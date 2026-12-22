@@ -41,18 +41,51 @@ final class JetFormBuilderAdapter implements FormAdapter {
 		$request = jet_fb_request_handler();
 		$data    = method_exists( $request, 'get_request' ) ? (array) $request->get_request() : array();
 		$types   = method_exists( $request, 'get_types' ) ? (array) $request->get_types() : array();
+		$form_id = method_exists( $handler, 'get_form_id' ) ? (int) $handler->get_form_id() : 0;
+		$known   = $form_id > 0 ? self::fields( parse_blocks( (string) get_post_field( 'post_content', $form_id ) ) ) : array();
 		$out     = array();
 		foreach ( $data as $name => $value ) {
 			if ( ! is_string( $name ) || str_starts_with( $name, '_' ) ) {
 				continue;
 			}
-			$out[] = array(
-				'name'  => $name,
-				'type'  => (string) ( $types[ $name ] ?? 'text' ),
-				'value' => $value,
+			$out[] = array_merge(
+				array(
+					'name'  => $name,
+					'type'  => (string) preg_replace( '/-field$/', '', (string) ( $types[ $name ] ?? 'text' ) ),
+					'value' => $value,
+				),
+				$known[ $name ] ?? array()
 			);
 		}
-		$form_id = method_exists( $handler, 'get_form_id' ) ? (int) $handler->get_form_id() : 0;
 		FormCollector::record( new FormSubmission( 'jetformbuilder', (string) $form_id, $form_id > 0 ? (string) get_the_title( $form_id ) : '', $out ) );
+	}
+
+	/**
+	 * Tipo, pregunta y opciones de cada campo, leídos de los bloques del formulario.
+	 *
+	 * @param array<array-key, mixed> $blocks Bloques.
+	 * @return array<string, array{label: string, type: string, options: array<array-key, string>}>
+	 */
+	private static function fields( array $blocks ): array {
+		$out = array();
+		foreach ( $blocks as $block ) {
+			if ( ! is_array( $block ) ) {
+				continue;
+			}
+			$out  += self::fields( (array) ( $block['innerBlocks'] ?? array() ) );
+			$attrs = (array) ( $block['attrs'] ?? array() );
+			$name  = $attrs['name'] ?? null;
+			if ( 1 !== preg_match( '#^jet-forms/([a-z-]+?)(-field)?$#', (string) ( $block['blockName'] ?? '' ), $m ) || ! is_string( $name ) || '' === $name ) {
+				continue;
+			}
+			// Un campo de texto puede ser contraseña, correo o teléfono (`field_type`); el de archivos se llama `media`.
+			$type         = 'text' === $m[1] ? (string) ( $attrs['field_type'] ?? 'text' ) : $m[1];
+			$out[ $name ] = array(
+				'label'   => (string) ( $attrs['label'] ?? '' ),
+				'type'    => 'media' === $type ? 'file' : $type,
+				'options' => FieldMapper::options( $attrs['field_options'] ?? null ),
+			);
+		}
+		return $out;
 	}
 }

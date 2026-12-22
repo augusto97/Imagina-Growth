@@ -98,10 +98,10 @@ final class FormCollector {
 		if ( null === $factory ) {
 			return false;
 		}
-		$fields   = (array) apply_filters( 'igr_form_fields', $sub->fields, $sub ); // Mapeo editable por formulario.
-		$mapped   = FieldMapper::map( array_values( $fields ) );
-		$ctx      = RequestContext::capture();
-		$props    = array(
+		$fields = (array) apply_filters( 'igr_form_fields', $sub->fields, $sub ); // Mapeo editable por formulario.
+		$mapped = FieldMapper::map( array_values( $fields ) );
+		$ctx    = RequestContext::capture();
+		$props  = array(
 			'form_plugin' => mb_substr( $sub->plugin, 0, 40 ),
 			'form_id'     => mb_substr( '' !== $sub->form_id ? $sub->form_id : 'unknown', 0, 64 ),
 			'form_name'   => mb_substr( wp_strip_all_tags( $sub->form_name ), 0, 200 ),
@@ -109,6 +109,10 @@ final class FormCollector {
 			'page_path'   => self::page_path(),
 			'consents'    => Json::obj( $mapped['consents'] ),
 		);
+		// Un hub que no conoce la v17 rechazaría el envío completo por una propiedad nueva: las respuestas van solo si la conoce.
+		if ( array() !== $mapped['answers'] && $factory->schema >= 17 ) {
+			$props['answers'] = $mapped['answers'];
+		}
 		$identity = $ctx['identity'];
 		if ( isset( $mapped['fields']['email'] ) ) {
 			$identity['email'] = strtolower( $mapped['fields']['email'] );

@@ -97,6 +97,9 @@ final class OrderPayload {
 		if ( 1 === preg_match( '/^[A-Za-z0-9_-]{8,64}$/', $cart ) ) {
 			$out['cart_token'] = $cart; // v3 (eventos.md §8).
 		}
+		if ( RemoteConfig::schema_version() >= 17 ) {
+			$out['coupon_discounts'] = self::coupon_discounts( $order );
+		}
 		return $out;
 	}
 
@@ -136,6 +139,26 @@ final class OrderPayload {
 			);
 		}
 		return $items;
+	}
+
+	/**
+	 * Lo que cada cupón rebajó de verdad (contrato v17), en la misma unidad que su monto: con impuestos si los precios
+	 * del pedido los incluyen. Un cupón de carrito no cubre el envío, así que puede rebajar menos de lo que vale.
+	 *
+	 * @param \WC_Order $order Pedido.
+	 * @return list<array{code: string, amount: string}>
+	 */
+	private static function coupon_discounts( \WC_Order $order ): array {
+		$out = array();
+		foreach ( $order->get_items( 'coupon' ) as $item ) {
+			if ( $item instanceof \WC_Order_Item_Coupon ) {
+				$out[] = array(
+					'code'   => mb_substr( (string) $item->get_code(), 0, 100 ),
+					'amount' => Money::format( (float) $item->get_discount() + ( $order->get_prices_include_tax() ? (float) $item->get_discount_tax() : 0.0 ) ),
+				);
+			}
+		}
+		return array_slice( $out, 0, 50 );
 	}
 
 	/**

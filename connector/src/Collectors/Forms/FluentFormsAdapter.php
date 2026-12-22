@@ -41,7 +41,10 @@ final class FluentFormsAdapter implements FormAdapter {
 		if ( self::is_spam( (int) $insert_id ) ) {
 			return;
 		}
-		$out = array();
+		$form   = is_object( $form ) ? get_object_vars( $form ) : (array) $form;
+		$design = json_decode( is_string( $form['form_fields'] ?? null ) ? $form['form_fields'] : '', true );
+		$known  = self::fields( is_array( $design ) ? (array) ( $design['fields'] ?? array() ) : array() );
+		$out    = array();
 		foreach ( (array) $data as $name => $value ) {
 			if ( ! is_string( $name ) || str_starts_with( $name, '_' ) || str_starts_with( $name, '__' ) ) {
 				continue;
@@ -59,15 +62,48 @@ final class FluentFormsAdapter implements FormAdapter {
 				);
 				continue;
 			}
-			$type  = 1 === preg_match( '/^(gdpr|terms)/', $name ) ? 'gdpr' : 'text';
 			$out[] = array(
 				'name'  => $name,
-				'type'  => $type,
+				'type'  => 1 === preg_match( '/^(gdpr|terms)/', $name ) ? 'gdpr' : 'text',
 				'value' => $value,
 			);
+			if ( isset( $known[ $name ] ) ) {
+				$out[ count( $out ) - 1 ] = array_merge( $out[ count( $out ) - 1 ], $known[ $name ] );
+			}
 		}
-		$form = is_object( $form ) ? get_object_vars( $form ) : (array) $form;
 		FormCollector::record( new FormSubmission( 'fluentforms', (string) ( $form['id'] ?? '' ), (string) ( $form['title'] ?? '' ), $out, (string) $insert_id ) );
+	}
+
+	/**
+	 * Tipo, pregunta y opciones de cada campo del diseño del formulario (también los que están dentro de columnas).
+	 *
+	 * @param array<array-key, mixed> $rows Campos del diseño.
+	 * @return array<string, array{label: string, type: string, options: array<array-key, string>}>
+	 */
+	private static function fields( array $rows ): array {
+		$out = array();
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			foreach ( (array) ( $row['columns'] ?? array() ) as $column ) {
+				$out += self::fields( is_array( $column ) ? (array) ( $column['fields'] ?? array() ) : array() );
+			}
+			$name = $row['attributes']['name'] ?? null;
+			if ( ! is_string( $name ) || '' === $name ) {
+				continue;
+			}
+			$element      = (string) ( $row['element'] ?? 'text' );
+			$settings     = (array) ( $row['settings'] ?? array() );
+			$options      = FieldMapper::options( $settings['advanced_options'] ?? null );
+			$label        = (string) ( $settings['label'] ?? '' );
+			$out[ $name ] = array(
+				'label'   => '' !== trim( $label ) ? $label : (string) ( $settings['admin_field_label'] ?? '' ),
+				'type'    => 'input_image' === $element ? 'file' : (string) preg_replace( '/^input_/', '', $element ),
+				'options' => array() !== $options ? $options : FieldMapper::options( $row['options'] ?? null ),
+			);
+		}
+		return $out;
 	}
 
 	/**

@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Tests\Wp;
 
+use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Collectors\CartCollector;
 use ImaginaGrowth\Connector\Collectors\OrderCollector;
 use ImaginaGrowth\Connector\Connection\Connection;
@@ -147,7 +148,7 @@ final class CartRestoreTest extends WpTestCase {
 		$this->assertNotEmpty( $updated );
 		$last = end( $updated );
 		$this->assertSame( 'crt_01JE4ZQ8K3M5N7P9R1S2T3V4W6', $last['properties']['restored_from'] );
-		$this->assertSame( EventFactory::SCHEMA_VERSION, $last['schema_version'] );
+		$this->assertSame( RemoteConfig::schema_version(), $last['schema_version'] );
 		$this->assertContract( $this->outbox_raw() );
 	}
 

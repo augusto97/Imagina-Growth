@@ -9,11 +9,15 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Tests\Wp;
 
+use ImaginaGrowth\Connector\Collectors\Forms\ElementorFormsAdapter;
 use ImaginaGrowth\Connector\Collectors\Forms\FieldMapper;
 use ImaginaGrowth\Connector\Collectors\Forms\FormCollector;
 use ImaginaGrowth\Connector\Collectors\Forms\FluentFormsAdapter;
 use ImaginaGrowth\Connector\Collectors\Forms\FormSubmission;
 use ImaginaGrowth\Connector\Collectors\Forms\GravityFormsAdapter;
+use ImaginaGrowth\Connector\Collectors\Forms\JetFormBuilderAdapter;
+use ImaginaGrowth\Connector\Collectors\Forms\NinjaFormsAdapter;
+use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Settings;
 use ImaginaGrowth\Connector\Tests\Support\WpTestCase;
 
@@ -134,6 +138,346 @@ final class FormsTest extends WpTestCase {
 		}
 	}
 
+	public function test_manda_todas_las_respuestas_con_su_pregunta_y_el_texto_que_vio_la_persona(): void {
+		$mapped = FieldMapper::map(
+			array(
+				array(
+					'name'  => 'your-email',
+					'label' => 'Correo',
+					'type'  => 'email',
+					'value' => 'ana@example.com',
+				),
+				array(
+					'name'  => 'confirma-email',
+					'label' => 'Confirma tu correo',
+					'type'  => 'email',
+					'value' => 'ana@example.com',
+				),
+				array(
+					'name'    => 'tipo',
+					'label'   => '¿Qué tipo de inmueble es?',
+					'type'    => 'select',
+					'value'   => 'opt_2',
+					'options' => array( 'opt_2' => 'Casa campestre' ),
+				),
+				array(
+					'name'    => 'dias',
+					'label'   => '¿Qué días puedes?',
+					'type'    => 'checkbox',
+					'value'   => array( '1', '3' ),
+					'options' => array(
+						1 => 'Lunes',
+						3 => 'Miércoles',
+					),
+				),
+				array(
+					'name'  => 'metros_cuadrados',
+					'type'  => 'number',
+					'value' => '0',
+				),
+				array(
+					'label' => '¿Cuál es tu presupuesto?',
+					'value' => '5 a 10 millones',
+				),
+				array(
+					'label' => '¿Tienes WhatsApp Business?',
+					'value' => 'Sí',
+				),
+				array(
+					'label' => 'Cuéntanos',
+					'type'  => 'textarea',
+					'value' => str_repeat( 'a', 3000 ),
+				),
+				array(
+					'label' => 'Algo más',
+					'type'  => 'text',
+					'value' => 'pago con 4111 1111 1111 1111',
+				),
+				array(
+					'label' => 'Número de identificación',
+					'value' => '1053123456',
+				),
+				array(
+					'name'  => 'origen',
+					'type'  => 'hidden',
+					'value' => 'interno-77',
+				),
+			)
+		);
+		$this->assertSame(
+			array(
+				array( 'tipo', '¿Qué tipo de inmueble es?', 'Casa campestre' ),
+				array( 'dias', '¿Qué días puedes?', 'Lunes, Miércoles' ),
+				array( 'metros_cuadrados', 'Metros cuadrados', '0' ),
+				array( 'cual_es_tu_presupuesto', '¿Cuál es tu presupuesto?', '5 a 10 millones' ),
+				array( 'tienes_whatsapp_business', '¿Tienes WhatsApp Business?', 'Sí' ),
+				array( 'cuentanos', 'Cuéntanos', str_repeat( 'a', 2000 ) ),
+			),
+			array_map( 'array_values', $mapped['answers'] )
+		);
+		$this->assertSame( '5 a 10 millones', $mapped['fields']['budget'] );
+		$json = (string) wp_json_encode( $mapped );
+		foreach ( array( '4111', '1053123456', 'interno-77' ) as $secret ) {
+			$this->assertStringNotContainsString( $secret, $json, 'nunca tarjetas, documentos ni campos ocultos' );
+		}
+		// Un formulario enorme no pasa de los topes.
+		$many = FieldMapper::map( array_map( static fn( int $i ): array => array( 'label' => 'Pregunta ' . $i, 'value' => str_repeat( 'b', 900 ) ), range( 1, 60 ) ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertLessThanOrEqual( 40, count( $many['answers'] ) );
+		$this->assertLessThanOrEqual( 12000, array_sum( array_map( static fn( array $a ): int => strlen( $a['answer'] ), $many['answers'] ) ) );
+	}
+
+	public function test_los_datos_del_evento_llegan_para_la_automatizacion_de_inscripcion(): void {
+		$map = static fn( string $name, string $label, string $type, string $value ): array => FieldMapper::map(
+			array(
+				array(
+					'name'  => $name,
+					'label' => $label,
+					'type'  => $type,
+					'value' => $value,
+				),
+			)
+		)['fields'];
+		$this->assertSame( array( 'event_date' => '2027-03-19 18:00' ), $map( 'event_date', '', 'hidden', '2027-03-19 18:00' ) );
+		$this->assertSame( array( 'event_date' => '2027-03-19 18:00' ), $map( 'fecha', 'Fecha del evento', 'select', '19/03/2027 6:00 pm' ) );
+		$this->assertSame( array( 'event_name' => 'Webinar de color' ), $map( 'x', 'Nombre del evento', 'hidden', 'Webinar de color' ) );
+		$this->assertSame( array(), $map( 'event_date', '', 'text', 'el próximo sábado' ), 'una fecha que no se entiende va solo como respuesta' );
+	}
+
+	public function test_las_respuestas_van_solo_si_el_hub_las_conoce(): void {
+		$send = static fn( string $entry ): bool => FormCollector::record(
+			new FormSubmission(
+				'fluentforms',
+				'3',
+				'Cotización',
+				array(
+					array(
+						'name'  => 'email',
+						'type'  => 'email',
+						'value' => 'luis@example.com',
+					),
+					array(
+						'label' => '¿Para cuándo lo necesitas?',
+						'value' => 'Este mes',
+					),
+				),
+				$entry
+			)
+		);
+		update_option( RemoteConfig::OPTION, array( 'settings' => array() ), false );
+		$this->assertTrue( $send( '1' ) );
+		update_option( RemoteConfig::OPTION, array( 'events' => array( 'schema_version' => 17 ) ), false );
+		$this->assertTrue( $send( '2' ) );
+		delete_option( RemoteConfig::OPTION );
+
+		$raw = $this->outbox_raw( 'form.submitted' );
+		$this->assertCount( 2, $raw );
+		$this->assertContract( $raw );
+		$this->assertSame( array( 16, 17 ), array_map( static fn( string $r ): int => json_decode( $r, true )['schema_version'], $raw ) );
+		$props = array_map( static fn( string $r ): array => json_decode( $r, true )['properties'], $raw );
+		$this->assertArrayNotHasKey( 'answers', $props[0], 'un hub sin la v17 rechazaría el envío' );
+		$this->assertSame(
+			array(
+				array(
+					'key'      => 'para_cuando_lo_necesitas',
+					'question' => '¿Para cuándo lo necesitas?',
+					'answer'   => 'Este mes',
+				),
+			),
+			$props[1]['answers']
+		);
+	}
+
+	public function test_cada_plugin_da_el_texto_de_la_opcion_y_no_su_valor(): void {
+		update_option( RemoteConfig::OPTION, array( 'events' => array( 'schema_version' => 17 ) ), false );
+		$answers = function (): array {
+			$raw = $this->outbox_raw( 'form.submitted' );
+			$this->assertContract( $raw );
+			return array_column( json_decode( (string) end( $raw ), true )['properties']['answers'], 'answer', 'question' );
+		};
+		GravityFormsAdapter::handle(
+			array(
+				'id'  => '900',
+				'1'   => 'v2',
+				'2.1' => 'l',
+				'2.2' => 'm',
+				'3'   => '["x"]',
+				'4'   => 'Instalación|50000',
+			),
+			array(
+				'id'     => 4,
+				'title'  => 'Contacto',
+				'fields' => array(
+					array(
+						'id'      => 1,
+						'type'    => 'select',
+						'label'   => 'Tamaño',
+						'choices' => array(
+							array(
+								'text'  => 'Más de 100 m²',
+								'value' => 'v2',
+							),
+						),
+					),
+					array(
+						'id'      => 2,
+						'type'    => 'checkbox',
+						'label'   => 'Días',
+						'choices' => array(
+							array(
+								'text'  => 'Lunes',
+								'value' => 'l',
+							),
+							array(
+								'text'  => 'Martes',
+								'value' => 'm',
+							),
+						),
+					),
+					array(
+						'id'      => 3,
+						'type'    => 'multiselect',
+						'label'   => 'Zonas',
+						'choices' => array(
+							array(
+								'text'  => 'Exterior',
+								'value' => 'x',
+							),
+						),
+					),
+					array(
+						'id'    => 4,
+						'type'  => 'option',
+						'label' => 'Extra',
+					),
+				),
+			)
+		);
+		$this->assertSame(
+			array(
+				'Tamaño' => 'Más de 100 m²',
+				'Días'   => 'Lunes, Martes',
+				'Zonas'  => 'Exterior',
+				'Extra'  => 'Instalación',
+			),
+			$answers()
+		);
+
+		FluentFormsAdapter::handle(
+			901,
+			array(
+				'dropdown' => 'opt_a',
+				'clave_x'  => 'secreto',
+				'lead_src' => 'oculto',
+			),
+			(object) array(
+				'id'          => 2,
+				'title'       => 'Cotización',
+				'form_fields' => (string) wp_json_encode(
+					array(
+						'fields' => array(
+							array(
+								'element' => 'container',
+								'columns' => array(
+									array(
+										'fields' => array(
+											array(
+												'element'  => 'select',
+												'attributes' => array( 'name' => 'dropdown' ),
+												'settings' => array(
+													'label' => '¿Qué buscas?',
+													'advanced_options' => array(
+														array(
+															'label' => 'Un apartamento',
+															'value' => 'opt_a',
+														),
+													),
+												),
+											),
+										),
+									),
+								),
+							),
+							array(
+								'element'    => 'input_password',
+								'attributes' => array( 'name' => 'clave_x' ),
+							),
+							array(
+								'element'    => 'input_hidden',
+								'attributes' => array( 'name' => 'lead_src' ),
+							),
+						),
+					)
+				),
+			)
+		);
+		$this->assertSame( array( '¿Qué buscas?' => 'Un apartamento' ), $answers() );
+
+		NinjaFormsAdapter::handle(
+			array(
+				'form_id' => 5,
+				'fields'  => array(
+					array(
+						'key'     => 'listselect_1',
+						'label'   => 'Sede',
+						'type'    => 'listselect',
+						'value'   => 'n',
+						'options' => array(
+							array(
+								'label' => 'Norte',
+								'value' => 'n',
+							),
+						),
+					),
+				),
+			)
+		);
+		$this->assertSame( array( 'Sede' => 'Norte' ), $answers() );
+
+		ElementorFormsAdapter::handle(
+			new class() {
+				public function get( string $key ): array {
+					return 'fields' === $key ? array(
+						'sede' => array(
+							'id'        => 'sede',
+							'title'     => '¿En qué sede?',
+							'type'      => 'select',
+							'value'     => 's1',
+							'raw_value' => 's1',
+						),
+					) : array();
+				}
+				public function get_form_settings( string $key ): mixed {
+					return 'form_fields' === $key ? array(
+						array(
+							'custom_id'     => 'sede',
+							'field_options' => "Centro|s1\nNorte|s2",
+						),
+					) : 'Contacto';
+				}
+			}
+		);
+		$this->assertSame( array( '¿En qué sede?' => 'Centro' ), $answers() );
+
+		$jet = new \ReflectionMethod( JetFormBuilderAdapter::class, 'fields' );
+		$jet->setAccessible( true );
+		$this->assertSame(
+			array(
+				'plan'  => array(
+					'label'   => '¿Qué plan?',
+					'type'    => 'select',
+					'options' => array( 'p1' => 'Básico' ),
+				),
+				'clave' => array(
+					'label'   => 'Clave',
+					'type'    => 'password',
+					'options' => array(),
+				),
+			),
+			$jet->invoke( null, parse_blocks( '<!-- wp:jet-forms/select-field {"name":"plan","label":"¿Qué plan?","field_options":[{"label":"Básico","value":"p1"}]} /--><!-- wp:jet-forms/text-field {"name":"clave","label":"Clave","field_type":"password"} /-->' ) )
+		);
+		delete_option( RemoteConfig::OPTION );
+	}
+
 	public function test_envio_generico_cumple_el_contrato(): void {
 		$ok = FormCollector::record(
 			new FormSubmission(
@@ -237,11 +581,12 @@ final class FormsTest extends WpTestCase {
 		$form = \WPCF7_ContactForm::get_template( array( 'title' => 'Contacto' ) );
 		$form->set_properties(
 			array(
-				'form' => '<label>Tu nombre [text* your-name]</label> <label>Correo [email* your-email]</label> <label>Celular [tel your-phone]</label> [textarea your-message] [acceptance acepto-whatsapp optional] Quiero recibir ofertas por WhatsApp [/acceptance] [submit "Enviar"]',
+				'form' => '<label>Tu nombre [text* your-name]</label> <label>Correo [email* your-email]</label> <label>Celular [tel your-phone]</label> <label>¿Qué área? [select area "Ventas|ventas@tienda.co" "Soporte|soporte@tienda.co"]</label> <label>¿Cuántas paredes son? <br> [number paredes]</label> [textarea your-message] [acceptance acepto-whatsapp optional] Quiero recibir ofertas por WhatsApp [/acceptance] [submit "Enviar"]',
 			)
 		);
 		$id = $form->save();
 		$this->assertGreaterThan( 0, $id );
+		update_option( RemoteConfig::OPTION, array( 'events' => array( 'schema_version' => 17 ) ), false );
 		$form  = \WPCF7_ContactForm::get_instance( $id );
 		$_POST = array(
 			'_wpcf7'          => (string) $id,
@@ -251,6 +596,8 @@ final class FormsTest extends WpTestCase {
 			'your-name'       => 'Ana Ruiz',
 			'your-email'      => 'ANA@Example.com',
 			'your-phone'      => '300 123 4567',
+			'area'            => 'Soporte',
+			'paredes'         => '4',
 			'your-message'    => 'Quiero una cotización',
 			'acepto-whatsapp' => '1',
 		);
@@ -275,6 +622,15 @@ final class FormsTest extends WpTestCase {
 			),
 			$env['properties']['fields']
 		);
+		$this->assertSame(
+			array(
+				'¿Qué área?'            => 'Soporte',
+				'¿Cuántas paredes son?' => '4',
+				'Your message'          => 'Quiero una cotización',
+			),
+			array_column( $env['properties']['answers'], 'answer', 'question' )
+		);
+		$this->assertStringNotContainsString( 'soporte@tienda.co', $raw[0], 'el correo interno del área no se manda' );
 		$this->assertSame( array( 'whatsapp_marketing' => true ), $env['properties']['consents'] );
 		$this->assertSame( 'ana@example.com', $env['identity']['email'] );
 		$this->assertSame( '300 123 4567', $env['identity']['phone'] );

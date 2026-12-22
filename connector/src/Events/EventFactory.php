@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ImaginaGrowth\Connector\Events;
 
 use DateTimeInterface;
+use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Json;
 use ImaginaGrowth\Connector\Support\Uuid;
@@ -20,10 +21,11 @@ use ImaginaGrowth\Connector\Support\Uuid;
 final class EventFactory {
 
 	/**
-	 * Versión del contrato de todos los eventos del plugin (eventos.md §8). 0.1.22: la 16, por `li_fat_id` en
-	 * `context.click_ids` (el clic de un anuncio de LinkedIn); la 15 fue por `gtin` en `catalog.product_upserted`.
+	 * Versión del contrato de todos los eventos del plugin (eventos.md §8). 0.1.25: la 17, por `answers` en
+	 * `form.submitted` (todas las respuestas con su pregunta); la 16 fue por `li_fat_id` en `context.click_ids`. Con un hub
+	 * que no la conoce salen con la 16 (`$schema`): lo que agrega la 17 se manda solo si `$schema >= 17`.
 	 */
-	public const SCHEMA_VERSION = 16;
+	public const SCHEMA_VERSION = 17;
 
 	/**
 	 * Constructor.
@@ -31,11 +33,13 @@ final class EventFactory {
 	 * @param string $site_id  ID del sitio (`st_…`).
 	 * @param string $platform `woocommerce` o `wordpress`.
 	 * @param string $version  Versión del plugin.
+	 * @param int    $schema   Versión del contrato con la que salen los eventos (`RemoteConfig::schema_version()`).
 	 */
 	public function __construct(
 		private readonly string $site_id,
 		private readonly string $platform,
-		private readonly string $version = IGR_VERSION
+		private readonly string $version = IGR_VERSION,
+		public readonly int $schema = self::SCHEMA_VERSION
 	) {}
 
 	/**
@@ -46,7 +50,7 @@ final class EventFactory {
 		if ( '' === $site_id ) {
 			return null;
 		}
-		return new self( $site_id, class_exists( 'WooCommerce' ) ? 'woocommerce' : 'wordpress' ); // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- Valor del contrato (source.platform).
+		return new self( $site_id, class_exists( 'WooCommerce' ) ? 'woocommerce' : 'wordpress', IGR_VERSION, RemoteConfig::schema_version() ); // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- Valor del contrato (source.platform).
 	}
 
 	/**
@@ -70,7 +74,7 @@ final class EventFactory {
 		$event_id = null !== $key && '' !== $key ? Uuid::event( $this->site_id, $key ) : Uuid::v7();
 
 		$envelope = array(
-			'schema_version' => self::SCHEMA_VERSION,
+			'schema_version' => $this->schema,
 			'event_id'       => $event_id,
 			'event'          => $event,
 			'occurred_at'    => $occurred,

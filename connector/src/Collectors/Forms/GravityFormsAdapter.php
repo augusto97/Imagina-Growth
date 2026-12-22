@@ -71,11 +71,22 @@ final class GravityFormsAdapter implements FormAdapter {
 				}
 				$value = $parts;
 			}
+			if ( is_string( $value ) && 'multiselect' === $type ) {
+				$list  = json_decode( $value, true );
+				$value = is_array( $list ) ? $list : explode( ',', $value );
+			} elseif ( is_string( $value ) && is_serialized( $value ) ) {
+				// Un campo «Lista» guarda sus filas serializadas: Gravity las da en texto.
+				$value = is_object( $field ) && method_exists( $field, 'get_value_export' ) ? (string) $field->get_value_export( $entry, $id, true ) : null;
+			} elseif ( in_array( $type, array( 'product', 'option', 'shipping' ), true ) ) {
+				// «opción|precio»: solo la opción.
+				$value = array_map( static fn( mixed $v ): string => explode( '|', (string) $v )[0], (array) $value );
+			}
 			$out[] = array(
-				'name'  => (string) ( $f['adminLabel'] ?? '' ),
-				'label' => $label,
-				'type'  => $type,
-				'value' => $value,
+				'name'    => (string) ( $f['adminLabel'] ?? '' ),
+				'label'   => $label,
+				'type'    => $type,
+				'value'   => $value,
+				'options' => FieldMapper::options( $f['choices'] ?? null ),
 			);
 		}
 		FormCollector::record( new FormSubmission( 'gravity', (string) ( $form['id'] ?? '' ), (string) ( $form['title'] ?? '' ), $out, isset( $entry['id'] ) ? (string) $entry['id'] : null ) );

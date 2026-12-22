@@ -88,7 +88,9 @@ return [
 
     // Valores por defecto del sitio (docs/api-connector.md §5.1, eventos.md §5).
     'site_defaults' => [
-        'paid_statuses' => ['processing', 'completed'],
+        // Con los estados de los plugins de envío (0.75.0, `ShippingSettings::STATUSES`): un pedido despachado sigue pagado.
+        // En contraentrega no cuentan: ahí mandan `cod_paid_statuses`.
+        'paid_statuses' => ['processing', 'completed', 'shipped', 'partial-shipped', 'in-transit', 'out-for-delivery', 'delivered'],
         'cod_gateways' => ['cod'],
         'cod_paid_statuses' => ['completed'],
         'offline_gateways' => ['bacs', 'cheque', 'cod'],
@@ -112,7 +114,7 @@ return [
     // Versión del plugin que trae este paquete del hub en public/downloads (infra/release/build.sh). Una prueba la
     // compara con la cabecera de connector/imagina-growth-connector.php: suben juntas.
     'plugin' => [
-        'latest_version' => env('IGR_PLUGIN_LATEST_VERSION', '0.1.24'),
+        'latest_version' => env('IGR_PLUGIN_LATEST_VERSION', '0.1.25'),
         'download_path' => '/downloads/imagina-growth-connector.zip',
     ],
 

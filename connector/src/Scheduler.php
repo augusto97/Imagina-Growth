@@ -24,6 +24,7 @@ final class Scheduler {
 	public const RECONCILE      = 'igr_catalog_reconcile';
 	public const RECONCILE_STEP = 'igr_catalog_reconcile_step';
 	public const BACKFILL       = 'igr_backfill_step';
+	public const PENDING        = 'igr_pending_payments';
 
 	/**
 	 * Tareas recurrentes y su intervalo en segundos.
@@ -34,6 +35,7 @@ final class Scheduler {
 		self::PURGE     => DAY_IN_SECONDS,
 		self::CONFIG    => DAY_IN_SECONDS,
 		self::RECONCILE => DAY_IN_SECONDS,
+		self::PENDING   => 5 * MINUTE_IN_SECONDS,
 	);
 
 	/**
@@ -48,6 +50,9 @@ final class Scheduler {
 	 */
 	public static function ensure_recurring(): void {
 		foreach ( self::RECURRING as $hook => $interval ) {
+			if ( self::PENDING === $hook && ! class_exists( 'WooCommerce' ) ) {
+				continue; // Sin tienda no hay pagos pendientes.
+			}
 			if ( self::has_action_scheduler() ) {
 				if ( false === as_has_scheduled_action( $hook, array(), self::GROUP ) ) {
 					$start = self::RECONCILE === $hook ? self::next_night() : time() + 5;

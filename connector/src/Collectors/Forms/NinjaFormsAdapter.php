@@ -39,10 +39,11 @@ final class NinjaFormsAdapter implements FormAdapter {
 		foreach ( (array) ( $data['fields'] ?? array() ) as $field ) {
 			$field = (array) $field;
 			$out[] = array(
-				'name'  => (string) ( $field['key'] ?? '' ),
-				'label' => (string) ( $field['label'] ?? '' ),
-				'type'  => (string) ( $field['type'] ?? 'text' ),
-				'value' => $field['value'] ?? null,
+				'name'    => (string) ( $field['key'] ?? '' ),
+				'label'   => (string) ( $field['label'] ?? '' ),
+				'type'    => (string) ( $field['type'] ?? 'text' ),
+				'value'   => $field['value'] ?? null,
+				'options' => FieldMapper::options( $field['options'] ?? ( $field['settings']['options'] ?? null ) ),
 			);
 		}
 		$sub_id = $data['actions']['save']['sub_id'] ?? null;

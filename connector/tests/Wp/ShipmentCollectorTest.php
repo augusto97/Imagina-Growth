@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Tests\Wp;
 
+use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Collectors\ShipmentCollector;
 use ImaginaGrowth\Connector\Commands\Handlers\OrderStatus;
 use ImaginaGrowth\Connector\Events\Recorder;
@@ -103,7 +104,7 @@ final class ShipmentCollectorTest extends WpTestCase {
 		$this->assertSame( 'shipped', $props['status'] );
 		$this->assertNull( $props['detail'] );
 		$this->assertSame( 'wc_shipment_tracking', $props['source'] );
-		$this->assertSame( \ImaginaGrowth\Connector\Events\EventFactory::SCHEMA_VERSION, $events[0]['schema_version'] );
+		$this->assertSame( RemoteConfig::schema_version(), $events[0]['schema_version'] );
 		$this->assertArrayHasKey( 'email', $events[0]['identity'] );
 
 		// Guardar otra vez no repite nada.

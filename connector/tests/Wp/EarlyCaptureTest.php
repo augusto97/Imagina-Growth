@@ -119,7 +119,7 @@ final class EarlyCaptureTest extends WpTestCase {
 		$this->assertGreaterThan( gmdate( 'Y-m-d H:i:s', time() + 10 ), $rows[0]['next_attempt_at'], 'sale después del debounce' );
 		$this->assertContract( array( $rows[0]['payload'] ) );
 		$event = json_decode( (string) $rows[0]['payload'], true );
-		$this->assertSame( \ImaginaGrowth\Connector\Events\EventFactory::SCHEMA_VERSION, $event['schema_version'] );
+		$this->assertSame( RemoteConfig::schema_version(), $event['schema_version'] );
 		$this->assertSame( 'server', $event['source']['type'] );
 		$this->assertSame( 'ana@example.com', $event['identity']['email'] );
 		$this->assertSame( '+573001234567', $event['identity']['phone'] );

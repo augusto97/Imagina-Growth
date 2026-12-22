@@ -59,7 +59,11 @@ final class Installer {
 	 * Tras actualizar el plugin: renueva la configuración en una tarea (nunca en la petición del visitante).
 	 */
 	public static function after_update(): void {
-		Scheduler::async( Scheduler::CONFIG );
+		// `next` y no `async`: con la lectura diaria ya programada, `async` no encolaría otra y la versión nueva seguiría un
+		// día con la configuración de antes.
+		Scheduler::next( Scheduler::CONFIG, 0 );
+		// Las tareas nuevas de esta versión, sin esperar a que alguien entre al admin.
+		Scheduler::ensure_recurring();
 		// Una importación que falló con la versión anterior (como la de un sitio sin WooCommerce con la 0.1.4) se
 		// reanuda sola: la versión nueva puede haber arreglado el motivo.
 		Runner::retry_failed();

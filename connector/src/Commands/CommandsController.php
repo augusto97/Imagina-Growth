@@ -57,6 +57,8 @@ final class CommandsController {
 		'order.update_address'      => Handlers\OrderUpdateAddress::class,
 		// Hub 0.56.0 (plugin 0.1.19): preguntas frecuentes de la ficha, tomadas de los chats.
 		'product.qa.set'            => Handlers\ProductQaSet::class,
+		// Hub 0.75.0 (plugin 0.1.25): el dueño cambió los ajustes de pedidos en el panel.
+		'config.refresh'            => Handlers\ConfigRefresh::class,
 	);
 
 	/**

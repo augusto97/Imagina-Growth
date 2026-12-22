@@ -46,10 +46,12 @@ final class FormidableAdapter implements FormAdapter {
 				continue;
 			}
 			$out[] = array(
-				'name'  => (string) ( $field->field_key ?? '' ),
-				'label' => (string) ( $field->name ?? '' ),
-				'type'  => (string) ( $field->type ?? 'text' ),
-				'value' => $metas[ $field->id ] ?? null,
+				'name'    => (string) ( $field->field_key ?? '' ),
+				'label'   => (string) ( $field->name ?? '' ),
+				'type'    => (string) ( $field->type ?? 'text' ),
+				'value'   => $metas[ $field->id ] ?? null,
+				// Con «valores separados» guarda el valor de la opción, no su texto.
+				'options' => ! empty( $field->field_options['separate_value'] ) ? FieldMapper::options( $field->options ?? null ) : array(),
 			);
 		}
 		$form = class_exists( 'FrmForm' ) ? \FrmForm::getOne( (int) $form_id ) : null;

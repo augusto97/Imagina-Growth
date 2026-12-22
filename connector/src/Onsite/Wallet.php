@@ -166,14 +166,16 @@ final class Wallet {
 				'code'    => $prev,
 			);
 		}
-		$total = (float) $cart->get_total( 'edit' );
+		// Solo lo que un cupón puede rebajar (0.1.25): los productos después de los demás cupones, sin el envío. Con los
+		// impuestos si los precios los incluyen, igual que descuenta WooCommerce.
+		$total = (float) $cart->get_cart_contents_total() + ( wc_prices_include_tax() ? (float) $cart->get_cart_contents_tax() : 0.0 );
 		if ( $total <= 0 ) {
 			return array(
 				'ok'      => false,
 				'message' => __( 'No hay nada por pagar en tu carrito.', 'imagina-growth' ),
 			);
 		}
-		$body     = array(
+		$body = array(
 			'customer_ref' => 'wc:' . $user_id,
 			'cart_total'   => Money::format( $total ),
 			'currency'     => get_woocommerce_currency(),

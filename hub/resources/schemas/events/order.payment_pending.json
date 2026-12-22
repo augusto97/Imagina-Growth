@@ -30,6 +30,14 @@
       ],
       "maxLength": 2048
     },
+    "pay_instructions": {
+      "description": "Cómo pagar, tal como la tienda lo muestra en su página de gracias: cuentas o instrucciones del método que se confirma a mano (schema 17).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 500
+    },
     "order": {
       "$ref": "_defs.json#/$defs/order"
     }

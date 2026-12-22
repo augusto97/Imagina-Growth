@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Connection;
 
+use ImaginaGrowth\Connector\Events\EventFactory;
 use ImaginaGrowth\Connector\Support\Http;
 use ImaginaGrowth\Connector\Support\Logger;
 
@@ -20,7 +21,8 @@ final class RemoteConfig {
 	public const OPTION = 'igr_remote_config';
 
 	private const DEFAULTS = array(
-		'paid_statuses'     => array( 'processing', 'completed' ),
+		// Con los estados de los plugins de envío (0.1.25): un pedido pagado que se despacha sigue siendo una venta.
+		'paid_statuses'     => array( 'processing', 'completed', 'shipped', 'partial-shipped', 'in-transit', 'out-for-delivery', 'delivered' ),
 		'cod_gateways'      => array( 'cod' ),
 		'cod_paid_statuses' => array( 'completed' ),
 		'offline_gateways'  => array( 'bacs', 'cheque', 'cod' ),
@@ -118,6 +120,17 @@ final class RemoteConfig {
 		self::$settings = null;
 		\ImaginaGrowth\Connector\Tracking\TrackerConfig::rebuild();
 		return true;
+	}
+
+	/**
+	 * Versión del contrato con la que salen los eventos: la del plugin o la del hub, la menor. Un hub rechaza las versiones
+	 * que no conoce, así que hasta que anuncie la suya (`events.schema_version` de `/v1/s/config`, desde el hub 0.75.0) se
+	 * manda la 16, la última que conocen los de antes.
+	 */
+	public static function schema_version(): int {
+		$stored = get_option( self::OPTION, array() );
+		$known  = is_array( $stored ) && is_array( $stored['events'] ?? null ) ? ( $stored['events']['schema_version'] ?? null ) : null;
+		return min( EventFactory::SCHEMA_VERSION, is_int( $known ) && $known >= 16 ? $known : 16 );
 	}
 
 	/**

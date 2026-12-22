@@ -3,7 +3,7 @@ Contributors: imaginalaweb
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.1.24
+Stable tag: 0.1.25
 License: Propietaria
 
 Conecta tu sitio WordPress o tu tienda WooCommerce con Imagina Growth: datos de clientes, analítica, mensajería y fidelización, sin poner lento tu sitio.
@@ -15,6 +15,15 @@ El plugin envía a Imagina Growth lo que pasa en tu sitio (pedidos, carritos, cl
 La conexión se hace desde Ajustes → Imagina Growth con el código que te da la plataforma.
 
 == Changelog ==
+
+= 0.1.25 =
+Nada se pierde (Imagina Growth 0.75.0). Funciona también con una plataforma anterior.
+
+* Un pedido pagado que pasa a «Enviado», «Entregado» o un estado propio de la tienda sigue contando como venta. El panel conoce ahora todos los estados y métodos de pago de tu tienda, con su nombre.
+* «Pago pendiente» funciona con cualquier método (PSE, Efecty, Nequi, tarjeta o transferencia): una tarea avisa a los 20 minutos sin pagar, sin tocar el pago. Con transferencia lleva los datos de cuenta que ya muestras en la página de gracias.
+* Los formularios envían todas las respuestas, con la pregunta que vio la persona. Nunca contraseñas, tarjetas, documentos ni archivos.
+* «Usar saldo» ya no cuenta el envío, que un cupón no cubre, y se informa cuánto descontó cada cupón.
+* La búsqueda de productos dice cuáles necesitan envío.
 
 = 0.1.24 =
 Chat de la web en vivo (Imagina Growth 0.72.0).

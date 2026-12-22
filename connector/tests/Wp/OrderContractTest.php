@@ -180,7 +180,11 @@ final class OrderContractTest extends WpTestCase {
 		$this->assertCount( 1, $this->outbox( 'order.paid' ) );
 	}
 
-	public function test_transferencia_en_espera_emite_pago_pendiente(): void {
+	/**
+	 * Desde la 0.1.25 «pago pendiente» sale a los 20 minutos con cualquier método (PendingPaymentsTest), no al crear el
+	 * pedido.
+	 */
+	public function test_transferencia_en_espera_no_avisa_pago_pendiente_de_una_vez(): void {
 		$this->connect();
 		OrderCollector::register();
 		$order = $this->order(
@@ -190,9 +194,6 @@ final class OrderContractTest extends WpTestCase {
 			)
 		);
 		$order->update_status( 'on-hold' );
-		$pending = $this->outbox( 'order.payment_pending' );
-		$this->assertCount( 1, $pending );
-		$this->assertContract( $this->outbox_raw( 'order.payment_pending' ) );
-		$this->assertSame( 'bacs', $pending[0]['properties']['payment_method'] );
+		$this->assertCount( 0, $this->outbox( 'order.payment_pending' ) );
 	}
 }

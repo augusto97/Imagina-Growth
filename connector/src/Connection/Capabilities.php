@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Connection;
 
+use ImaginaGrowth\Connector\Support\Json;
+
 /**
  * WooCommerce, HPOS, checkout de bloques, suscripciones, COGS, formularios, banner, caché y pasarelas.
  */
@@ -52,7 +54,7 @@ final class Capabilities {
 	public static function detect(): array {
 		$active = array_map( 'strval', (array) get_option( 'active_plugins', array() ) );
 		$wc     = class_exists( 'WooCommerce' );
-		return array(
+		$found  = array(
 			'woocommerce'     => $wc,
 			'hpos'            => $wc && class_exists( \Automattic\WooCommerce\Utilities\OrderUtil::class ) && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled(),
 			'checkout_blocks' => $wc && self::checkout_blocks(),
@@ -64,6 +66,41 @@ final class Capabilities {
 			'gateways'        => $wc ? self::gateways() : array(),
 			'imagina_search'  => (bool) array_filter( $active, static fn( string $f ): bool => str_starts_with( $f, 'imagina-search/' ) ),
 		);
+		if ( $wc ) {
+			// 0.1.25: con sus nombres, para que el dueño elija en el panel qué cuenta como venta y qué se paga a mano.
+			$found['order_statuses']  = Json::obj( self::order_statuses() );
+			$found['payment_methods'] = Json::obj( self::payment_methods() );
+		}
+		return $found;
+	}
+
+	/**
+	 * Estados de pedido de la tienda (también los de otros plugins), sin el prefijo `wc-`.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function order_statuses(): array {
+		$out = array();
+		foreach ( wc_get_order_statuses() as $id => $name ) {
+			$out[ (string) preg_replace( '/^wc-/', '', (string) $id ) ] = mb_substr( wp_strip_all_tags( (string) $name ), 0, 120 );
+		}
+		return array_slice( $out, 0, 100, true );
+	}
+
+	/**
+	 * Métodos de pago habilitados, con el nombre que ve el comprador.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function payment_methods(): array {
+		$out = array();
+		foreach ( WC()->payment_gateways()->payment_gateways() as $gateway ) {
+			if ( 'yes' === $gateway->enabled ) {
+				$title                        = trim( wp_strip_all_tags( (string) $gateway->get_title() ) );
+				$out[ (string) $gateway->id ] = mb_substr( '' !== $title ? $title : (string) $gateway->id, 0, 120 );
+			}
+		}
+		return array_slice( $out, 0, 100, true );
 	}
 
 	/**

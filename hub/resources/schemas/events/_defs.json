@@ -304,6 +304,28 @@
           },
           "maxItems": 50
         },
+        "coupon_discounts": {
+          "description": "Lo que cada cupón rebajó de verdad, en la misma unidad que su monto (schema 17).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "code",
+              "amount"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "amount": {
+                "$ref": "#/$defs/money"
+              }
+            },
+            "additionalProperties": false
+          },
+          "maxItems": 50
+        },
         "items": {
           "type": "array",
           "items": {

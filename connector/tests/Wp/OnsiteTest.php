@@ -308,7 +308,14 @@ final class OnsiteTest extends WpTestCase {
 		$this->assertStringContainsString( 'wc-ajax=igr_wallet_redeem', Wallet::html() );
 
 		WC()->cart->add_to_cart( $this->product( '282000' )->get_id(), 1 );
+		// El envío no lo cubre un cupón de carrito: no entra en lo que se pide (0.1.25).
+		$fee = static function ( \WC_Cart $cart ): void {
+			$cart->set_shipping_total( '12000' );
+			$cart->set_total( (string) ( (float) $cart->get_total( 'edit' ) + 12000 ) );
+		};
+		add_action( 'woocommerce_after_calculate_totals', $fee );
 		WC()->cart->calculate_totals();
+		$this->assertSame( 294000.0, (float) WC()->cart->get_total( 'edit' ) );
 		// El hub crea el cupón con coupon.create antes de responder (api-connector.md §5.5).
 		( new CouponCreate() )->handle(
 			array(
@@ -356,6 +363,7 @@ final class OnsiteTest extends WpTestCase {
 		$this->assertMatchesRegularExpression( '/^[a-f0-9]{16,64}$/', $body['cart_token'] );
 		$this->assertSame( array( Wallet::TIMEOUT ), array_values( array_unique( $timeouts ) ) );
 
+		remove_action( 'woocommerce_after_calculate_totals', $fee );
 		// Ya aplicado: no vuelve a llamar al hub.
 		$calls = count( $this->http );
 		$this->assertTrue( Wallet::redeem( $user )['ok'] );
@@ -441,7 +449,7 @@ final class OnsiteTest extends WpTestCase {
 		OrderCollector::on_checkout_processed( $order->get_id(), array(), $order );
 		$created = $this->outbox( 'order.created' );
 		$this->assertNotEmpty( $created );
-		$this->assertSame( \ImaginaGrowth\Connector\Events\EventFactory::SCHEMA_VERSION, $created[0]['schema_version'] );
+		$this->assertSame( RemoteConfig::schema_version(), $created[0]['schema_version'] );
 		$this->assertSame( 'ANA7K2', $created[0]['context']['last_touch']['referral_code'] );
 		$this->assertArrayNotHasKey( 'referral_code', $created[0]['context']['first_touch'] );
 		$this->assertContract( $this->outbox_raw( 'order.created' ) );

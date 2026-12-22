@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Tests\Wp;
 
+use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Collectors\SubscriptionCollector;
 use ImaginaGrowth\Connector\Events\EventFactory;
 use ImaginaGrowth\Connector\Events\SubscriptionEvents;
@@ -83,7 +84,7 @@ final class SubscriptionCollectorTest extends WpTestCase {
 		SubscriptionCollector::on_created( $sub );
 		$created = $this->events( 'subscription.created' );
 		$this->assertCount( 1, $created );
-		$this->assertSame( EventFactory::SCHEMA_VERSION, $created[0]['schema_version'] );
+		$this->assertSame( RemoteConfig::schema_version(), $created[0]['schema_version'] );
 		$this->assertSame( 'server', $created[0]['source']['type'] );
 		$this->assertSame( Uuid::event( self::SITE_ID, 'subscription:' . self::SUB_ID . ':created' ), $created[0]['event_id'] );
 		$this->assertSame(

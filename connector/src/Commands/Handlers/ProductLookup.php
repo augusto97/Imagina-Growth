@@ -88,28 +88,31 @@ final class ProductLookup implements Command {
 					$attributes[ wc_attribute_label( (string) $name, $product ) ] = (string) $value;
 				}
 				$variations[] = array(
-					'id'           => (string) $variation->get_id(),
-					'attributes'   => (object) $attributes,
-					'price'        => Money::format( $variation->get_price() ),
-					'stock_status' => (string) $variation->get_stock_status(),
-					'stock_qty'    => $variation->managing_stock() ? (int) $variation->get_stock_quantity() : null,
+					'id'             => (string) $variation->get_id(),
+					'attributes'     => (object) $attributes,
+					'price'          => Money::format( $variation->get_price() ),
+					'stock_status'   => (string) $variation->get_stock_status(),
+					'stock_qty'      => $variation->managing_stock() ? (int) $variation->get_stock_quantity() : null,
+					'needs_shipping' => (bool) $variation->needs_shipping(),
 				);
 			}
 		}
 		$image = (int) $product->get_image_id();
 		$url   = $image > 0 ? wp_get_attachment_image_url( $image, 'woocommerce_thumbnail' ) : false;
 		return array(
-			'id'            => (string) $product->get_id(),
-			'name'          => wp_strip_all_tags( (string) $product->get_name() ),
-			'sku'           => '' !== (string) $product->get_sku() ? (string) $product->get_sku() : null,
-			'price'         => Money::format( $product->get_price() ),
-			'regular_price' => Money::format_or_null( '' !== (string) $product->get_regular_price() ? $product->get_regular_price() : null ),
-			'sale_price'    => $product->is_on_sale() ? Money::format_or_null( $product->get_sale_price() ) : null,
-			'stock_status'  => (string) $product->get_stock_status(),
-			'stock_qty'     => $product->managing_stock() ? (int) $product->get_stock_quantity() : null,
-			'url'           => (string) $product->get_permalink(),
-			'image'         => is_string( $url ) ? $url : null,
-			'variations'    => $variations,
+			'id'             => (string) $product->get_id(),
+			'name'           => wp_strip_all_tags( (string) $product->get_name() ),
+			'sku'            => '' !== (string) $product->get_sku() ? (string) $product->get_sku() : null,
+			'price'          => Money::format( $product->get_price() ),
+			'regular_price'  => Money::format_or_null( '' !== (string) $product->get_regular_price() ? $product->get_regular_price() : null ),
+			'sale_price'     => $product->is_on_sale() ? Money::format_or_null( $product->get_sale_price() ) : null,
+			'stock_status'   => (string) $product->get_stock_status(),
+			'stock_qty'      => $product->managing_stock() ? (int) $product->get_stock_quantity() : null,
+			'url'            => (string) $product->get_permalink(),
+			'image'          => is_string( $url ) ? $url : null,
+			// 0.75.0: un servicio o algo virtual no se envía; con eso el hub sabe si puede cobrar con un enlace directo.
+			'needs_shipping' => (bool) $product->needs_shipping(),
+			'variations'     => $variations,
 		);
 	}
 }

@@ -127,22 +127,27 @@ final class OrderEvents {
 	}
 
 	/**
-	 * `order.payment_pending` (pago fuera de línea por confirmar).
+	 * `order.payment_pending` (el pedido lleva un rato sin pagarse, con cualquier método menos contraentrega).
 	 *
 	 * @param \WC_Order $order Pedido.
 	 * @return array<string, mixed>
 	 */
 	public function payment_pending( \WC_Order $order ): array {
+		$props = array(
+			'order_id'       => (string) $order->get_id(),
+			'payment_method' => mb_substr( (string) $order->get_payment_method(), 0, 100 ),
+			'total'          => Money::format( $order->get_total() ),
+			'currency'       => (string) $order->get_currency(),
+			// «En espera» ya no se paga en el checkout: su página de gracias muestra la cuenta o el comprobante para pagar.
+			'pay_url'        => mb_substr( (string) ( $order->needs_payment() ? $order->get_checkout_payment_url() : $order->get_checkout_order_received_url() ), 0, 2048 ),
+			'order'          => OrderPayload::from( $order ),
+		);
+		if ( $this->factory->schema >= 17 ) {
+			$props['pay_instructions'] = PayInstructions::for_order( $order );
+		}
 		return $this->factory->make(
 			'order.payment_pending',
-			array(
-				'order_id'       => (string) $order->get_id(),
-				'payment_method' => mb_substr( (string) $order->get_payment_method(), 0, 100 ),
-				'total'          => Money::format( $order->get_total() ),
-				'currency'       => (string) $order->get_currency(),
-				'pay_url'        => $order->needs_payment() ? mb_substr( (string) $order->get_checkout_payment_url(), 0, 2048 ) : null,
-				'order'          => OrderPayload::from( $order ),
-			),
+			$props,
 			array(
 				'key'      => 'order:' . $order->get_id() . ':payment_pending',
 				'identity' => self::identity( $order ),

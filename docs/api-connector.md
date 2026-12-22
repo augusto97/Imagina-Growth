@@ -167,7 +167,9 @@ En el hub, **Sitios → Conectar manualmente** genera un código ligado al espac
   "timezone": "America/Bogota", "currency": "COP", "locale": "es_CO",
   "capabilities": { "hpos": true, "checkout_blocks": true, "subscriptions": false, "cogs": false,
                     "forms": ["cf7"], "cookie_banner": "complianz", "cache": "litespeed",
-                    "gateways": ["wompi", "cod", "bacs"], "imagina_search": false }
+                    "gateways": ["wompi", "cod", "bacs"], "imagina_search": false,
+                    "order_statuses": { "processing": "Procesando", "empacado": "Empacado" },   // plugin 0.1.25: todos los de la tienda, con su nombre
+                    "payment_methods": { "wompi": "Wompi", "cod": "Pagas al recibir" } }        // plugin 0.1.25: los métodos activos, con su nombre
 }
 ```
 
@@ -252,7 +254,7 @@ y desde ahí le firma los comandos en v2 (§2.3).
   "site_id": "st_...",
   "workspace": { "id": "ws_...", "name": "...", "country": "CO", "timezone": "America/Bogota", "currency": "COP", "locale": "es-CO" },
   "settings": {
-    "paid_statuses": ["processing", "completed"],
+    "paid_statuses": ["processing", "completed", "shipped", "delivered"], // los que eligió el dueño en «Ventas y pagos» (eventos.md §5)
     "cod_gateways": ["cod"],                       // contraentrega: cuenta como venta solo en cod_paid_statuses
     "cod_paid_statuses": ["completed"],
     "offline_gateways": ["bacs", "cheque", "cod"],
@@ -294,9 +296,13 @@ y desde ahí le firma los comandos en v2 (§2.3).
     "download_url": "https://growth.imagina.cloud/downloads/imagina-growth-connector.zip",
     "status": "current"                            // current | update_available | outdated, según la última versión informada
   },
-  "signature": { "versions": [1, 2] }             // versiones de la firma que acepta y usa el hub (§2.3); [2] con la v1 apagada
+  "signature": { "versions": [1, 2] },            // versiones de la firma que acepta y usa el hub (§2.3); [2] con la v1 apagada
+  "events": { "schema_version": 17 }              // 0.75.0: la última versión del contrato de eventos que acepta el hub (eventos.md §8)
 }
 ```
+
+`events.schema_version` (0.75.0): el plugin (0.1.25) manda sus eventos con la menor entre su versión y esta, y lo que agregó una
+versión nueva (las `answers` de un formulario, por ejemplo) solo si el hub ya la conoce. Un hub que no manda el dato recibe la 16.
 
 - **`early_capture`:** con `true`, el plugin envía `checkout.contact_captured` (v6, `eventos.md` §4.2) cuando un
   invitado escribe un correo o un teléfono válido en el checkout, y muestra el aviso junto al campo. El hub vuelve a
@@ -363,8 +369,10 @@ Lo llaman los *exporters* y *erasers* de WordPress (`connector/CLAUDE.md` §11) 
 La **única llamada síncrona** del plugin al hub, y la inicia la persona: el botón «Usar saldo» del checkout (M13). Va firmada (§2) y tiene un *timeout* de 3 s; si el hub no responde, el checkout sigue igual y muestra «No pudimos usar tu saldo ahora».
 
 ```json
-{ "customer_ref": "wc:77", "cart_total": "282000.00", "currency": "COP", "cart_token": "a3f9c2e1b7d84f0e9c1a2b3c4d5e6f70" }
+{ "customer_ref": "wc:77", "cart_total": "270000.00", "currency": "COP", "cart_token": "a3f9c2e1b7d84f0e9c1a2b3c4d5e6f70" }
 ```
+
+- **`cart_total`:** lo que un cupón puede rebajar: los productos después de los otros cupones, **sin envío** (plugin 0.1.25; antes iba con envío), y con impuestos solo si la tienda muestra los precios con impuestos. Al pagarse el pedido, el hub confirma lo que el cupón rebajó de verdad (`order.coupon_discounts`) y devuelve el resto al saldo.
 
 - **`cart_token`:** el token de carrito del plugin (hexadecimal, el mismo de `order.cart_token`), opcional. El mismo carrito que lo pide otra vez recibe el mismo cupón.
 - **Respuesta `200`:** `{"coupon": {"code": "SALDO-7K2Q9XAB", "amount": "35000.00", "expires_at": "2026-11-19T15:04:05+00:00"}, "balance": "35000.00"}`. El hub crea un cupón de un solo uso (`coupon.create`, `source_type: wallet`) por `min(saldo, cart_total)` y lo deja como débito **pendiente**. El cupón **ya existe en el sitio** cuando el hub responde (el `coupon.create` corre dentro de la misma llamada), así que el plugin solo lo aplica al carrito.
@@ -405,6 +413,7 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
 |---|---|---|
 | `site.diagnostics` | — | versiones, capacidades, outbox (`pending`, `sending`, `dead`, el más antiguo), Action Scheduler (atrasadas), últimos errores enmascarados, estado del backfill |
 | `catalog.resync` | — | `{"queued": true}` |
+| `config.refresh` (0.75.0, plugin 0.1.25) | — | `{"refreshed": bool}`: vuelve a pedir `/v1/s/config` ya, cuando el dueño cambia qué cuenta como venta. Un plugin anterior responde `unknown_command` y toma el cambio en su revisión diaria |
 | `backfill.start` | `{"from": "YYYY-MM-DD"?, "restart": bool}` | `{"queued": true}` |
 | `secret.rotate` | `{"secret_box": "…"}` (plugin 0.1.23+) o `{"secret": "sk_..."}` (anteriores) | `{"rotated": true}`. El plugin guarda el nuevo como actual y el anterior 24 h. El hub firma este comando con el secreto **anterior**. Desde la 0.67.0 (auditoría G3): el secreto nuevo va cifrado en `secret_box` = base64url sin relleno de `nonce (24 bytes) ‖ crypto_secretbox(secreto, nonce, HKDF-SHA256(secreto que firma, 32, info "igr-secret-rotate-v1"))` (vectores en `hub/tests/fixtures/signature/secret-box.json`); el plugin 0.1.23 sigue aceptando `secret` de un hub anterior. Mientras el anterior siga vigente, otra rotación devuelve `409 rotation_in_progress`, salvo que repita el mismo secreto (el hub reintenta con el mismo si no supo la respuesta: `200` sin cambios). El hub guarda el secreto nuevo antes de enviarlo (`pending_secret`) y, mientras no sabe si el sitio lo aplicó, acepta también ese en lo que firma el sitio |
 
@@ -413,7 +422,7 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
 | `coupon.create` | `{"code": "VUELVE-7K2Q", "kind": "percent\|fixed_cart\|fixed_product\|free_shipping", "amount": "10.00", "expires_at": "YYYY-MM-DD"?, "usage_limit": 1, "email_restrictions": ["ana@…"]?, "individual_use": true, "minimum_amount": "100000.00"?, "product_ids": ["88"]?, "category_ids": ["12"]?, "free_shipping": false, "description": "Flujo «Carrito abandonado»"}` | `{"coupon_id": "991", "code": "VUELVE-7K2Q"}`. Si el código ya existe con los mismos datos, devuelve el mismo (idempotente); si existe distinto o es un cupón del dueño, `409 coupon_exists`. Vale hasta el final del día de `expires_at` en la hora de la tienda, con `usage_limit_per_user = 1`. `free_shipping` se guarda como `fixed_cart` de monto 0 con envío gratis. Desde el plugin 0.1.23 (G5), un cupón `percent` de varios usos (`usage_limit` > 1) sin `email_restrictions` (el de un afiliado) no pasa del 50 % (`IGR_MAX_SHARED_COUPON_PERCENT` o el filtro `igr_max_shared_coupon_percent` lo cambian): `422 invalid_args`. Los de un solo uso o con el correo del cliente no tienen ese tope |
 | `coupon.disable` | `{"code": "VUELVE-7K2Q"}` | `{"disabled": true}` (queda en borrador). Solo los que creó Imagina Growth: con uno del dueño, `409 coupon_not_managed` |
 | `order.add_note` | `{"order_id": "1234", "note": "Pedido recuperado por Imagina Growth", "customer_note": false}` | `{"note_id": "77"}` |
-| `product.lookup` | `{"ids": ["88"]?, "search": "pintura"?, "limit": 10}` | `{"products": [{"id", "name", "sku", "price", "regular_price", "sale_price", "stock_status", "stock_qty", "url", "image", "variations": []}]}` con stock y precio **en vivo** |
+| `product.lookup` | `{"ids": ["88"]?, "search": "pintura"?, "limit": 10}` | `{"products": [{"id", "name", "sku", "price", "regular_price", "sale_price", "stock_status", "stock_qty", "url", "image", "needs_shipping", "variations": []}]}` con stock y precio **en vivo**. `needs_shipping` (0.75.0, plugin 0.1.25; también en cada variación): si se envía. El hub solo usa `order.create_payment_link` cuando todo dice `false`; sin el dato, lo trata como físico |
 | `order.status` | `{"number": "1234", "email": "…"? , "phone": "…"?}` (debe coincidir uno) | `{"status", "status_label", "total", "currency", "created_at", "tracking"?}`. Desde el plugin 0.1.17, `tracking` trae las guías de cualquiera de los plugins de seguimiento que lee el connector (`[{provider, number, url, status}]`, hasta 5; antes, solo WooCommerce Shipment Tracking). Si no coincide, responde igual que un pedido inexistente: `404 not_found`. Sin correo ni teléfono, `422 invalid_args` |
 
 El resto de comandos de `connector/CLAUDE.md` §8 se agregan en su fase.

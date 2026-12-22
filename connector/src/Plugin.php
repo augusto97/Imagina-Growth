@@ -31,6 +31,7 @@ use ImaginaGrowth\Connector\Onsite\Store;
 use ImaginaGrowth\Connector\Onsite\Wallet;
 use ImaginaGrowth\Connector\Collectors\CustomerCollector;
 use ImaginaGrowth\Connector\Collectors\OrderCollector;
+use ImaginaGrowth\Connector\Collectors\PendingPayments;
 use ImaginaGrowth\Connector\Collectors\ReviewCollector;
 use ImaginaGrowth\Connector\Collectors\SiteCollector;
 use ImaginaGrowth\Connector\Collectors\ShipmentCollector;
@@ -163,6 +164,8 @@ final class Plugin {
 			BrowserPush::register();
 			SubscriptionCollector::register();
 			ShipmentCollector::register();
+			// 0.1.25 (hub 0.75.0): «pago pendiente» con cualquier pasarela, desde una tarea.
+			add_action( Scheduler::PENDING, array( PendingPayments::class, 'run' ) );
 			add_action( 'woocommerce_thankyou', array( CartCollector::class, 'reset_token' ), 5, 0 );
 		};
 		// WooCommerce suele cargar después (orden alfabético), pero no siempre.

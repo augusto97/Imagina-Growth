@@ -60,6 +60,23 @@
         "budget": {
           "type": "string",
           "maxLength": 300
+        },
+        "event_date": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Fecha y hora del evento al que se inscribe (v17: también desde el plugin): AAAA-MM-DD HH:MM"
+        },
+        "event_name": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "event_url": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "recording_url": {
+          "type": "string",
+          "maxLength": 2048
         }
       },
       "additionalProperties": {
@@ -95,6 +112,36 @@
       "additionalProperties": {
         "type": "boolean"
       }
+    },
+    "answers": {
+      "type": "array",
+      "maxItems": 40,
+      "description": "v17: todas las respuestas que no son datos de contacto, con la pregunta que vio la persona y el texto que eligió. Son datos personales: el hub las guarda cifradas y no llegan a ClickHouse.",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "answer": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false,
@@ -113,6 +160,29 @@
       "consents": {
         "email_marketing": false
       }
+    },
+    {
+      "form_plugin": "fluentforms",
+      "form_id": "3",
+      "form_name": "Cotización",
+      "fields": {
+        "email": "ana@ejemplo.com",
+        "budget": "5 a 10 millones"
+      },
+      "page_path": "/cotiza/",
+      "consents": {},
+      "answers": [
+        {
+          "key": "tipo",
+          "question": "¿Qué tipo de inmueble es?",
+          "answer": "Casa campestre"
+        },
+        {
+          "key": "presupuesto",
+          "question": "¿Cuál es tu presupuesto?",
+          "answer": "5 a 10 millones"
+        }
+      ]
     }
   ],
   "x-invalid-examples": [
@@ -122,6 +192,17 @@
       "fields": {
         "password": "secreto"
       }
+    },
+    {
+      "form_plugin": "cf7",
+      "form_id": "12",
+      "fields": {},
+      "answers": [
+        {
+          "question": "Sin clave",
+          "answer": "x"
+        }
+      ]
     }
   ]
 }

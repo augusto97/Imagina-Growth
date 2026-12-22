@@ -341,6 +341,18 @@ final class CommandsPhase2Test extends WpTestCase {
 		$this->assertSame( '', get_comment_meta( $own, 'igr_request_id', true ) );
 	}
 
+	public function test_product_lookup_dice_si_el_producto_se_envia(): void {
+		$paint   = $this->product( '150000', array( 'name' => 'Pintura' ) );
+		$service = $this->product( '80000', array( 'name' => 'Asesoría de color' ) );
+		$service->set_virtual( true );
+		$service->save();
+
+		[ , $body ] = $this->run_command( 'product.lookup', array( 'ids' => array( (string) $paint->get_id(), (string) $service->get_id() ) ) );
+		$ships      = array_column( $body['data']['products'], 'needs_shipping', 'id' );
+		$this->assertTrue( $ships[ (string) $paint->get_id() ] );
+		$this->assertFalse( $ships[ (string) $service->get_id() ] );
+	}
+
 	public function test_product_lookup_precio_y_stock_en_vivo(): void {
 		$paint = $this->product(
 			'150000',

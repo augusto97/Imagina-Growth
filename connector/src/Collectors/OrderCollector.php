@@ -17,8 +17,9 @@ use ImaginaGrowth\Connector\Support\Logger;
 use ImaginaGrowth\Connector\Tracking\RequestContext;
 
 /**
- * `order.created`, `order.paid`, `order.status_changed`, `.completed`, `.cancelled`, `.failed`,
- * `order.payment_pending` y `order.refunded`. Los pedidos se envían siempre, sin importar el rol.
+ * `order.created`, `order.paid`, `order.status_changed`, `.completed`, `.cancelled`, `.failed`
+ * y `order.refunded`. Los pedidos se envían siempre, sin importar el rol. `order.payment_pending` sale de
+ * `PendingPayments`, a los 20 minutos sin pagarse.
  */
 final class OrderCollector {
 
@@ -129,9 +130,6 @@ final class OrderCollector {
 			Recorder::record( $events->status_changed( $order, $f, $t ) );
 			if ( in_array( $t, array( 'completed', 'cancelled', 'failed' ), true ) ) {
 				Recorder::record( $events->terminal( $order, $t ) );
-			}
-			if ( in_array( $t, array( 'on-hold', 'pending' ), true ) && RemoteConfig::is_offline( (string) $order->get_payment_method() ) ) {
-				Recorder::record( $events->payment_pending( $order ) );
 			}
 			self::maybe_paid( $order );
 		} catch ( \Throwable $e ) {

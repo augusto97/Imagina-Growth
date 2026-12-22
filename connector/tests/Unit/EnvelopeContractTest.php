@@ -147,7 +147,7 @@ final class EnvelopeContractTest extends TestCase {
 		// La v9 (0.30.0) suma cuatro eventos del navegador que envía el tracker (`recommendation.viewed`,
 		// `recommendation.clicked`, `banner.viewed` y `banner.clicked`). El plugin no los envía desde el servidor: sigue en
 		// la 6 y su sobre sigue siendo válido. El tracker compilado que lleva el plugin salió con la 9 y, desde el 0.1.22, sale
-		// con la 16 (`li_fat_id`).
+		// con la 16 (`li_fat_id`): la 17 no cambia nada del navegador.
 		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
 		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 		$versions = $schema['properties']['schema_version']['enum'];
@@ -157,7 +157,7 @@ final class EnvelopeContractTest extends TestCase {
 			$this->assertFileExists( $dir . '/' . $event . '.json' );
 		}
 		$tracker = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/tracker.min.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local compilado.
-		$this->assertStringContainsString( 'schema_version:' . EventFactory::SCHEMA_VERSION, $tracker );
+		$this->assertStringContainsString( 'schema_version:16', $tracker );
 		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.0' );
 		$this->assertSame( array(), Schema::errors( $factory->make( 'custom.igr_test', array() ) ) );
 	}
@@ -351,7 +351,7 @@ final class EnvelopeContractTest extends TestCase {
 		$dir      = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
 		$schema   = json_decode( (string) file_get_contents( $dir . '/_envelope.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 		$versions = $schema['properties']['schema_version']['enum'];
-		$this->assertSame( 16, EventFactory::SCHEMA_VERSION );
+		$this->assertGreaterThanOrEqual( 16, EventFactory::SCHEMA_VERSION );
 		$this->assertContains( 16, $versions, 'el contrato del hub acepta la 16' );
 		$defs = json_decode( (string) file_get_contents( $dir . '/_defs.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- archivo local del contrato.
 		$this->assertArrayHasKey( 'li_fat_id', $defs['$defs']['click_ids']['properties'] );
@@ -371,7 +371,7 @@ final class EnvelopeContractTest extends TestCase {
 		);
 		$this->assertSame( array( 'li_fat_id' => '8c9e1a7f-2b4d-4e3a-9f10-1234567890ab' ), $src['last']['click_ids'] ?? null );
 
-		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.22' );
+		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.24', 16 );
 		$event   = $factory->make(
 			'form.submitted',
 			array(
@@ -407,5 +407,37 @@ final class EnvelopeContractTest extends TestCase {
 		$envelope             = $factory->make( 'custom.x', array( 'a' => 1 ) );
 		$envelope['identity'] = array();
 		$this->assertNotSame( array(), Schema::errors( $envelope ), '[] en vez de {} debe fallar' );
+	}
+
+	public function test_el_contrato_v17_trae_todas_las_respuestas_de_un_formulario(): void {
+		// La v17 (hub 0.75.0, plugin 0.1.25) suma `answers` a `form.submitted`: cada respuesta con su pregunta.
+		$factory = new EventFactory( self::SITE, 'wordpress', '0.1.25' ); // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- Valor del contrato.
+		$props   = array(
+			'form_id'     => '3',
+			'form_plugin' => 'fluentforms',
+			'fields'      => array( 'email' => 'ana@ejemplo.com' ),
+			'answers'     => array(
+				array(
+					'key'      => 'tipo',
+					'question' => '¿Qué tipo de inmueble es?',
+					'answer'   => 'Casa campestre',
+				),
+			),
+		);
+		$event   = $factory->make( 'form.submitted', $props );
+		$this->assertSame( 17, EventFactory::SCHEMA_VERSION );
+		$this->assertSame( 17, $event['schema_version'] );
+		$this->assertSame( array(), Schema::errors( $event ) );
+
+		$bad                                      = $event;
+		$bad['properties']['answers'][0]['valor'] = 'x';
+		$this->assertNotSame( array(), Schema::errors( $bad ), 'una clave que no está en el contrato no vale' );
+		$bad                          = $event;
+		$bad['properties']['answers'] = array_fill( 0, 41, $props['answers'][0] );
+		$this->assertNotSame( array(), Schema::errors( $bad ), 'hasta 40 respuestas' );
+
+		// El plugin de antes (v16, sin `answers`) sigue valiendo.
+		unset( $props['answers'] );
+		$this->assertSame( array(), Schema::errors( ( new EventFactory( self::SITE, 'wordpress', '0.1.24', 16 ) )->make( 'form.submitted', $props ) ) ); // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- Valor del contrato.
 	}
 }

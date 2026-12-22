@@ -44,17 +44,49 @@ final class ContactForm7Adapter implements FormAdapter {
 		$submission = \WPCF7_Submission::get_instance();
 		$posted     = $submission ? (array) $submission->get_posted_data() : array();
 		$fields     = array();
+		$template   = (string) $form->prop( 'form' );
 		foreach ( $form->scan_form_tags() as $tag ) {
-			if ( '' === (string) $tag->name ) {
+			// El «quiz» es la pregunta contra robots, no una respuesta.
+			if ( '' === (string) $tag->name || 'quiz' === (string) $tag->basetype ) {
 				continue;
 			}
 			$fields[] = array(
 				'name'  => (string) $tag->name,
-				'label' => '',
+				'label' => self::label( $template, (string) $tag->name ),
 				'type'  => (string) $tag->basetype,
-				'value' => $posted[ $tag->name ] ?? null,
+				'value' => self::chosen( $tag, $posted[ $tag->name ] ?? null ),
 			);
 		}
 		FormCollector::record( new FormSubmission( 'cf7', (string) $form->id(), (string) $form->title(), $fields ) );
+	}
+
+	/**
+	 * La pregunta de un campo: Contact Form 7 no la guarda, así que se lee de la `<label>` que lo envuelve en la plantilla.
+	 *
+	 * @param string $template Plantilla del formulario.
+	 * @param string $name     Nombre del campo.
+	 */
+	private static function label( string $template, string $name ): string {
+		if ( 1 !== preg_match( '/<label\b[^>]*>((?:(?!<\/label>).)*?)\[[a-z0-9_]+\*?\s+' . preg_quote( $name, '/' ) . '[\s\]]/is', $template, $m ) ) {
+			return '';
+		}
+		return trim( (string) preg_replace( '/\s+/', ' ', wp_strip_all_tags( (string) preg_replace( '/\[[^\]]*\]/', ' ', $m[1] ) ) ) );
+	}
+
+	/**
+	 * Una lista con «Texto|valor» guarda el valor (por ejemplo, el correo de un área): se manda el texto que eligió la persona,
+	 * que es lo que trae el envío.
+	 *
+	 * @param mixed $tag   Campo (`WPCF7_FormTag`).
+	 * @param mixed $value Valor que guardó Contact Form 7.
+	 */
+	private static function chosen( mixed $tag, mixed $value ): mixed {
+		$pipes = $tag->pipes ?? null;
+		if ( ! $pipes instanceof \WPCF7_Pipes || $pipes->collect_befores() === $pipes->collect_afters() ) {
+			return $value;
+		}
+		$sent = map_deep( wp_unslash( $_POST[ $tag->name ] ?? array() ), 'sanitize_text_field' ); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Contact Form 7 ya validó el envío.
+		$seen = array_values( array_intersect( $pipes->collect_befores(), (array) $sent ) );
+		return array() !== $seen ? $seen : $value;
 	}
 }

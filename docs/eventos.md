@@ -1,7 +1,7 @@
 # Contrato de eventos y datos que se recogen
 
 > Fuente de verdad del dato. El hub valida cada evento contra su JSON Schema en `hub/resources/schemas/events/<evento>.json`. El connector y el tracker tienen pruebas de contrato contra esos mismos esquemas.
-> `schema_version` actual: **16** (el hub acepta de la 1 a la 16; ver §8)
+> `schema_version` actual: **17** (el hub acepta de la 1 a la 17; ver §8)
 
 ---
 
@@ -154,7 +154,7 @@ Convenciones: `objeto.acción` en inglés y en pasado. Montos en la moneda del p
 | `order.completed` | estado `completed` | `order_id`, `order?` |
 | `order.cancelled` / `order.failed` | estados correspondientes | `order_id`, `reason?`, `order?` |
 | `order.refunded` | `woocommerce_order_refunded` | `order_id`, `refund_id`, `amount`, `is_partial`, `reason?`, `refunded_at?`, `items[]?`, `order?` |
-| `order.payment_pending` | queda `on-hold` o `pending` con método offline (transferencia, Efecty, Baloto, PSE pendiente, contraentrega por confirmar) | `order_id`, `payment_method`, `total`, `currency?`, `pay_url?`, `order?` |
+| `order.payment_pending` | lleva 20 minutos `pending` u `on-hold` sin pagarse, con cualquier pasarela (PSE, Efecty, Nequi, tarjeta, transferencia…); nunca contraentrega, y una vez por pedido (plugin 0.1.25; antes, apenas quedaba así y solo con un método manual) | `order_id`, `payment_method`, `total`, `currency?`, `pay_url?` (la página de pago, o la de gracias si está `on-hold`), `pay_instructions?` (v17: los datos para pagar que la tienda ya muestra en esa página, hasta 500; no se guardan en ClickHouse), `order?` |
 | `coupon.applied` | `woocommerce_applied_coupon` | `cart_token`, `code` |
 | `customer.registered` | `user_register` (rol cliente) / `woocommerce_created_customer` | `customer_ref`, `first_name`, `last_name`, `email`, `phone?`, `marketing_optin?`, `billing?` (ciudad, estado, país), `registered_at?`, `locale?` |
 | `customer.updated` | `profile_update`, `woocommerce_customer_save_address` | `customer_ref`, `changed[]` y solo los campos que cambiaron |
@@ -178,7 +178,7 @@ Convenciones: `objeto.acción` en inglés y en pasado. Montos en la moneda del p
 
 | Evento | Origen | Propiedades |
 |---|---|---|
-| `form.submitted` | CF7, WPForms, Gravity, Fluent Forms, Elementor Forms, JetFormBuilder, Formidable, formularios del hub | `form_plugin`, `form_id`, `form_name`, `fields` (mapeados: `email`, `phone`, `first_name`, `last_name`, `company`, `city`, `message`, `service`, `budget`), `page_path`, `consents{}`. Las **páginas de captura del hub** (`/p/{slug}`, M12) lo emiten desde el hub con `source.type = hub`, `form_plugin = igr_landing`, `form_id = lp_…` y `consents` con `email_marketing`, `whatsapp_marketing` y `sms_marketing`: dispara flujos, segmentos y webhooks como cualquier formulario, pero no crea un lead de origen `form` (la página ya crea el suyo con origen `landing`) ni sale como conversión a anuncios |
+| `form.submitted` | CF7, WPForms, Gravity, Fluent Forms, Elementor Forms, JetFormBuilder, Formidable, formularios del hub | `form_plugin`, `form_id`, `form_name`, `fields` (mapeados: `email`, `phone`, `first_name`, `last_name`, `company`, `city`, `message`, `service`, `budget`, y desde la v17 `event_date`, `event_name`, `event_url` y `recording_url`), `answers` (v17: todas las respuestas con la pregunta que vio la persona; cifradas en el hub, nunca en ClickHouse), `page_path`, `consents{}`. Las **páginas de captura del hub** (`/p/{slug}`, M12) lo emiten desde el hub con `source.type = hub`, `form_plugin = igr_landing`, `form_id = lp_…` y `consents` con `email_marketing`, `whatsapp_marketing` y `sms_marketing`: dispara flujos, segmentos y webhooks como cualquier formulario, pero no crea un lead de origen `form` (la página ya crea el suyo con origen `landing`) ni sale como conversión a anuncios |
 | `lead.created` | hub, a partir de `form.submitted` o de un chat entrante (WhatsApp, Messenger o Instagram) con intención de compra | `lead_source`, `score` |
 | `appointment.booked` / `.rescheduled` / `.confirmed` (v8) / `.cancelled` / `.completed` / `.no_show` | agenda del hub | `appointment_id`, `service_id`, `starts_at` |
 | `quote.requested` | cotizador del hub | `quote_id`, `items`, `estimated_total` |
@@ -250,6 +250,7 @@ Lista completa: `cart.abandoned` (lo marca el job de carritos), `message.queued`
   "payment_method": { "id": "wompi", "title": "Wompi - PSE", "is_offline": false },
   "shipping_method": { "id": "flat_rate", "title": "Envío nacional" },
   "coupons": ["BIENVENIDA10"],
+  "coupon_discounts": [{ "code": "BIENVENIDA10", "amount": "30000.00" }],   // opcional (v17): lo que rebajó cada cupón, con impuestos si los precios los incluyen
   "items": [{
     "item_id": "55", "product_id": "88", "variation_id": "91", "sku": "PNT-AZ-1G",
     "name": "Pintura Azul 1 galón", "category_ids": ["12"], "brand": "Pintuco",
@@ -274,7 +275,7 @@ Lista completa: `cart.abandoned` (lo marca el job de carritos), `message.queued`
 
 **Importación histórica:** cada pedido se importa como `order.created` (con `occurred_at` = fecha de creación) y, si ya se pagó, `order.paid` (con `occurred_at` = fecha de pago); cada reembolso como `order.refunded`. Todos con `source.type = import` y la foto actual del pedido.
 
-**Estados pagados por defecto:** `processing`, `completed`. Cada sitio puede mapear estados personalizados como pagados o no pagados (por ejemplo, `wc-despachado`).
+**Estados pagados por defecto:** `processing`, `completed` y los de los plugins de envío más usados (`shipped`, `partial-shipped`, `in-transit`, `out-for-delivery`, `delivered`; 0.75.0). Cada sitio elige los suyos entre los que tiene la tienda (Conexiones → la tienda → «Ventas y pagos»). Un pedido que ya se pagó sigue contando aunque pase a un estado que no está en la lista; deja de contar solo si queda cancelado, fallido, reembolsado, pendiente de pago o en la papelera, o si el dueño quita de la lista el estado en el que está.
 
 **Contraentrega:** el pedido cuenta como venta cuando pasa a `completed` o a un estado configurado como «entregado y cobrado». Mientras tanto se reporta aparte como «venta por confirmar».
 
@@ -303,7 +304,7 @@ Solo es **determinista**: nunca se unen perfiles por probabilidad. Los identific
 6. `anonymous_id`
 
 - Un `anonymous_id` que aparece junto a un identificador fuerte se asocia a ese contacto. Los eventos anónimos pasados se atribuyen por la tabla `identity_map` en ClickHouse; no se reescriben.
-- Dos contactos que comparten un identificador fuerte se **fusionan** (`merged_into_id`). La fusión queda auditada y se puede revertir hasta 30 días.
+- Dos contactos que comparten un identificador fuerte se **fusionan** (`merged_into_id`). La fusión queda auditada y se puede revertir hasta 30 días. Desde la 0.75.0 pasa al que queda **todo** lo del absorbido (chats, leads, citas, cotizaciones, puntos, preferencias…; `ContactTables` decide tabla por tabla), con un solo chat por número, y una baja de cualquiera de los dos gana.
 - Un `link_token` nunca muestra datos personales en el sitio. Solo vincula para analítica y atribución. Los datos sensibles en pantalla (puntos, saldo) se muestran solo con sesión iniciada.
 
 ### 6.3 Atribución de clics a WhatsApp
@@ -354,6 +355,7 @@ LinkedIn (0.66.0) recibe además la empresa (`companyName`) y el cargo cuando se
 | 14 | 2026-12-15 | Comentarios e historias (hub 0.53.0): el hub genera `social.inbound` (§4.6) con cada mensaje que entra por Instagram Direct o Messenger (sin el texto), con el tipo `story_reply` o `story_mention` cuando responde o menciona una historia y `button` con `button_payload` cuando toca una pregunta sugerida, para los flujos que reaccionan a eso. Solo cambia un evento del hub: ningún sitio envía nada nuevo, el connector sigue en la 13 y el tracker en la 9, y un evento v13 o anterior sigue siendo válido. |
 | 15 | 2026-12-15 | GTIN del catálogo (hub 0.56.0, plugin 0.1.19): `catalog.product_upserted` suma `gtin` (opcional, `string\|null`, solo dígitos, de 8 a 14). El plugin lo toma del campo «GTIN, UPC, EAN o ISBN» de WooCommerce 9.2+ (`global_unique_id`) o de las metas de los plugins de feeds (filtro `igr_gtin_meta_keys`) y manda `null` si no es válido. El hub lo guarda en `products.gtin` y lo pone en el feed de reseñas para Google Shopping (modulos.md M15); un evento sin `gtin` no borra el que ya tenía el producto. Como el GTIN entra al `hash` del producto, la conciliación nocturna del catálogo reenvía una vez todos los productos después de actualizar el plugin. El connector del plugin 0.1.19 envía la 15 en todos sus eventos; el tracker sigue en la 9. Un evento v14 o anterior sigue siendo válido. |
 | 16 | 2026-12-17 | Clic de LinkedIn (hub 0.66.0, plugin 0.1.22): `context.click_ids` (y el primer y el último contacto) suma `li_fat_id`, el parámetro que LinkedIn agrega al enlace de un anuncio. El tracker lo lee de la URL y lo guarda en `_igr_src` como los demás clics; el connector lo toma de la petición. El hub clasifica la visita como «LinkedIn pagado» (`paid_linkedin`, inteligencia.md §2) y lo manda a la Conversions API de LinkedIn como `LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID` (§7). Además, `lead.created.origin` acepta `linkedin_lead_form` (formularios de clientes potenciales de LinkedIn por Lead Sync; `form_id` lleva `linkedin:<formulario>`). El tracker y el connector del plugin 0.1.22 envían la 16 en todos sus eventos (los demás no cambian). Un evento v15 o anterior sigue siendo válido. |
+| 17 | 2026-12-22 | Todas las respuestas de un formulario (hub 0.75.0, plugin 0.1.25): `form.submitted` suma `answers` (opcional, hasta 40): `key` (el campo), `question` (la pregunta que vio la persona, hasta 200) y `answer` (el texto que escribió o eligió, no el valor interno de la opción; hasta 2.000). Van todas menos los datos de contacto (que ya están en `fields`), contraseñas, tarjetas, documentos de identidad, archivos y campos ocultos. `fields` suma `event_date`, `event_name`, `event_url` y `recording_url` también desde el plugin. Son datos personales: el hub las guarda cifradas (`form_submissions`) y no llegan a ClickHouse, a los registros ni a `raw`. También opcionales en la 17: `coupon_discounts` en el objeto `order` (§5) y `pay_instructions` en `order.payment_pending`. **Compatibilidad:** `/v1/s/config` anuncia la última versión que acepta el hub (`events.schema_version`); el plugin manda la menor entre la suya y esa, y lo que agrega la 17 solo si el hub la conoce (sin el dato, la 16). El tracker sigue en la 16. Un evento v16 o anterior sigue siendo válido: de un plugin de antes el hub guarda lo que venía en `fields`. |
 
 **Regla de identidad para el navegador (v2):** en eventos con `source.type = browser`, el hub **ignora** `identity.customer_ref` salvo en un `identify` con `token` válido. Así nadie puede atribuirse la identidad de otro cliente desde el navegador.
 
