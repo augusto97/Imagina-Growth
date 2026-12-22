@@ -3,9 +3,15 @@
 use App\Analytics\Builders\KpiDailyBuilder;
 use App\Analytics\Builders\SessionsBuilder;
 use App\Analytics\Ch;
+use App\Analytics\Dashboards\SearchesDashboard;
+use App\Analytics\Semantic\Filters;
+use App\Analytics\Semantic\Period;
 use App\Domain\Intelligence\Console\BuildSessionsCommand;
+use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->useIngestInfrastructure();
@@ -167,4 +173,19 @@ it('0.42.0: la corrida programada salta los espacios de trabajo sin eventos desd
     $this->runWorker();
     $this->artisan('igr:sessions:build')->assertSuccessful();
     expect($count())->toBe(2);
+});
+
+it('«Búsquedas» suma todos los términos aunque la lista muestre los más buscados (0.81.0)', function () {
+    $site = DB::table('sites')->where('id', $this->site->id)->value('ch_id');
+    // 210 términos: 205 de una sola búsqueda sin resultados y 5 de dos búsquedas con resultados.
+    $terms = [...array_map(fn (int $i) => ["raro {$i}", 0], range(1, 205)), ...array_merge(...array_map(fn (int $i) => [["pintura {$i}", 8], ["pintura {$i}", 8]], range(1, 5)))];
+    app(Ch::class)->insert('events', array_map(fn (array $t, int $i) => ['workspace_id' => $this->ws->ch_id, 'site_id' => $site, 'event_id' => (string) Str::uuid7(), 'event' => 'search.performed',
+        'occurred_at' => now()->subDays(2)->format('Y-m-d H:i:s.v'), 'received_at' => now()->format('Y-m-d H:i:s.v'), 'session_id' => "s_{$i}",
+        'properties' => ['query' => $t[0], 'results_count' => $t[1]]], $terms, array_keys($terms)));
+
+    $data = app(CurrentWorkspace::class)->run($this->ws, fn () => app(SearchesDashboard::class)->handle($this->ws, Period::make('America/Bogota', now()->subDays(10)->toDateString(), now()->toDateString()), new Filters));
+
+    expect($data['total_searches'])->toBe(215)
+        ->and($data['zero_result_share'])->toEqualWithDelta(205 / 215, 0.0001)
+        ->and($data['terms'])->toHaveCount(50);
 });

@@ -229,7 +229,9 @@ saber dónde quedó cada cosa.
   [contacts]. En «Métricas» [inbox] ves qué tan rápida se siente la bandeja en tu dispositivo.
   Las otras pantallas de Conversaciones: Tableros [boards] (cada asesor arma los suyos con las columnas que quiera y mueve
   a las personas arrastrando o desde el chat; es aparte del embudo de Leads), Ventas sin cerrar [lost_sales] (los chats en
-  los que alguien quería comprar y no compró: cuánto valían, por qué y a quién escribirle uno por uno) y Comentarios
+  los que alguien quería comprar y no compró: cuánto valían, por qué y a quién escribirle uno por uno), Cobros [charges]
+  (todos los enlaces de pago, con cuánto te deben por moneda, quién mandó cada uno, los que llegaron por menos en «Por
+  revisar», «Recordar» y descarga; sale en el menú cuando conectas una cuenta de cobros [connections_payments]) y Comentarios
   [comments] (los de tus publicaciones de Instagram y Facebook: se responden en público, por privado o se ocultan; la IA
   puede hacerlo sola o dejarlo para aprobar, y viene apagada).
 - Dentro de Estrategias, mensajes automáticos y campañas: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista

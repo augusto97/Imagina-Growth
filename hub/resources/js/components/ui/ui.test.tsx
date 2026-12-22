@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { checklistProgress, withCurrentStep } from './checklist';
 import { Chip, ChipGroup } from './chip';
 import { ChoiceCard } from './choice-card';
 import { ConfirmDialog } from './confirm-dialog';
+import { CopyFallback, useCopyFallback } from './copy-fallback';
 import { CopyButton, CopyField } from './copy-field';
 import { DeviceFrame } from './device-frame';
 import { EmptyState } from './empty-state';
@@ -179,6 +180,31 @@ describe('CopyField y CopyButton', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Copiar enlace' }));
         expect(writeText).toHaveBeenCalledWith('https://growth.imagina.cloud/p/sonrisa');
         expect(await screen.findByText('Copiado')).toBeInTheDocument();
+    });
+
+    it('si el navegador no deja copiar, no dice «Copiado»: muestra el texto seleccionado y cómo copiarlo (0.81.0)', async () => {
+        for (const clipboard of [undefined, { writeText: vi.fn().mockRejectedValue(new Error('NotAllowedError')) }]) {
+            Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
+            const onCopied = vi.fn();
+            render(
+                <>
+                    <CopyButton value="igr_clave_123" onCopied={onCopied}>
+                        Copiar la clave
+                    </CopyButton>
+                    <CopyFallback />
+                </>,
+            );
+            fireEvent.click(screen.getByRole('button', { name: /Copiar la clave/ }));
+            const dialog = await screen.findByRole('dialog', { name: 'Cópialo a mano' });
+            const box = within(dialog).getByLabelText<HTMLTextAreaElement>('Texto para copiar');
+            expect(box.value).toBe('igr_clave_123');
+            await waitFor(() => expect([box.selectionStart, box.selectionEnd]).toEqual([0, 13]));
+            expect(within(dialog).getByText(/Tu navegador no dejó copiarlo/)).toBeInTheDocument();
+            expect(screen.queryByText('Copiado')).toBeNull();
+            expect(onCopied).not.toHaveBeenCalled();
+            useCopyFallback.getState().close();
+            cleanup();
+        }
     });
 
     it('con texto, el botón dice lo que copia', () => {

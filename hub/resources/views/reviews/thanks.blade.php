@@ -61,8 +61,10 @@
     if (copy) copy.addEventListener('click', function () {
         var link = copy.getAttribute('data-copy') || '';
         var done = function () { status.textContent = @json(__('¡Copiado! Pégalo donde quieras.')); tell('copy'); };
-        if (navigator.clipboard) { navigator.clipboard.writeText(link).then(done, function () { document.getElementById('refer-link').select(); }); }
-        else { document.getElementById('refer-link').select(); }
+        // Si el navegador no deja copiar, el enlace queda seleccionado y se explica (0.81.0).
+        var manual = function () { document.getElementById('refer-link').select(); status.textContent = @json(__('Tu navegador no dejó copiarlo: ya está seleccionado, cópialo a mano.')); };
+        if (navigator.clipboard) { navigator.clipboard.writeText(link).then(done, manual); }
+        else { manual(); }
     });
 })();
 </script>

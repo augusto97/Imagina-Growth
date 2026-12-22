@@ -31,6 +31,9 @@ Route::post('onboarding/strategies', [OnboardingController::class, 'strategies']
 // 0.15.0: «Tu agente aprende» y «Pruébalo y elige cómo atiende».
 Route::get('onboarding/agent/learn', [OnboardingAgentController::class, 'status']);
 Route::post('onboarding/agent/learn', [OnboardingAgentController::class, 'learn'])->middleware('throttle:6,1');
+// 0.81.0: el borrador de lo que se escribe del negocio (se guarda solo al dejar de escribir).
+Route::get('onboarding/agent/draft', [OnboardingAgentController::class, 'draft']);
+Route::put('onboarding/agent/draft', [OnboardingAgentController::class, 'saveDraft'])->middleware('throttle:60,1');
 Route::post('onboarding/agent/apply', [OnboardingAgentController::class, 'apply'])->middleware('throttle:20,1');
 Route::post('onboarding/agent/start', [OnboardingAgentController::class, 'start'])->middleware('throttle:20,1');
 // 0.20.0: el chat de prueba desde el celular llega en vivo al último paso (se pregunta cada pocos segundos).

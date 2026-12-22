@@ -1,13 +1,15 @@
-import { Check, ChevronsUpDown, Lock, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sparkles, Sun, SunMoon, Wand2 } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { Check, ChevronsUpDown, Lock, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sparkles, Sun, SunMoon, UserRound, Wand2 } from 'lucide-react';
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Workspace } from '@/api/types';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
 import { Tooltip } from '@/components/ui/tooltip';
+import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { dropBrowserPush } from '@/lib/browserPush';
@@ -19,6 +21,7 @@ import { preloadAssistant } from '@/features/assistant/AssistantHost';
 import { useAssistant } from '@/features/assistant/model';
 import { NoticeBell } from '@/features/notices/NoticeBell';
 import { preloadCommandPalette } from './commandPaletteLoader';
+import { fold } from './commandSearch';
 import { BrandMark, Logo } from './Logo';
 import { inboxBadgeView, type InboxBadgeView, useInboxBadgeCounts } from './inboxBadge';
 import { locatePage, navContext, sectionLink, sectionLock, sectionName, visibleSections, type NavLock, type NavSection } from './nav';
@@ -53,10 +56,81 @@ function WithTooltip({ collapsed, label, children }: { collapsed: boolean; label
 /** Botón cuadrado de la barra contraída (centrado en la columna de 56 px). */
 const ICON_BUTTON = 'igr:mx-auto igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-lg';
 
+/** Desde cuántos negocios el menú para cambiar trae buscador (0.81.0): con menos, la lista se recorre de un vistazo. */
+const SEARCH_FROM = 8;
+
+/**
+ * La lista de negocios del menú (0.81.0): se desplaza si no cabe y, con muchos, se busca por el nombre sin importar tildes.
+ * Con el teclado: se escribe, Enter abre el primero y la flecha abajo pasa a la lista.
+ */
+function WorkspaceList() {
+    const { t } = useTranslation();
+    const navigate = useNavigate();
+    const desktop = useMedia(DESKTOP_QUERY);
+    const { workspace, me } = useWorkspace();
+    const [q, setQ] = useState('');
+    const list = useRef<HTMLDivElement>(null);
+    const searchable = me.workspaces.length >= SEARCH_FROM;
+    const shown = me.workspaces.filter((ws) => fold(ws.name).includes(fold(q.trim())));
+    const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Escape' || e.key === 'Tab') return;
+        // Lo que se escribe es para el buscador, no para saltar a una opción por su inicial como hace el menú.
+        e.stopPropagation();
+        const items = list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            items?.[0]?.focus();
+        } else if (e.key === 'Enter' && q.trim() !== '') {
+            e.preventDefault();
+            items?.[0]?.click();
+        }
+    };
+    return (
+        <>
+            {searchable ? (
+                <div className="igr:p-1">
+                    <Input
+                        type="search"
+                        // En el celular no se abre el teclado solo: taparía la lista.
+                        autoFocus={desktop}
+                        value={q}
+                        onChange={(e) => setQ(e.target.value)}
+                        onKeyDown={onKeyDown}
+                        aria-label={t('nav.searchWorkspace')}
+                        placeholder={t('nav.searchWorkspace')}
+                        className="igr:h-8"
+                    />
+                </div>
+            ) : null}
+            <div ref={list} className="igr:max-h-[min(20rem,50vh)] igr:overflow-y-auto">
+                {shown.map((ws: Workspace) => (
+                    <DropdownMenuItem
+                        key={ws.id}
+                        onSelect={() => void navigate(`/w/${ws.id}`)}
+                        // Pasar el puntero no le quita el foco al buscador a mitad de una palabra.
+                        onPointerMove={searchable ? (e) => e.preventDefault() : undefined}
+                        onPointerLeave={searchable ? (e) => e.preventDefault() : undefined}
+                        className="igr:hover:bg-accent"
+                    >
+                        <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded igr:bg-muted igr:text-[10px] igr:font-semibold">{workspaceInitials(ws.name)}</span>
+                        <span className="igr:min-w-0 igr:flex-1 igr:truncate">{ws.name}</span>
+                        {ws.id === workspace.id ? <Check /> : null}
+                    </DropdownMenuItem>
+                ))}
+            </div>
+            {shown.length === 0 ? (
+                <p role="status" className="igr:px-2 igr:py-1.5 igr:text-[13px] igr:text-muted-foreground">
+                    {t('nav.noWorkspace')}
+                </p>
+            ) : null}
+        </>
+    );
+}
+
 function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { workspace, me } = useWorkspace();
+    const { workspace } = useWorkspace();
     return (
         <DropdownMenu>
             <WithTooltip collapsed={collapsed} label={workspace.name}>
@@ -80,15 +154,7 @@ function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
             </WithTooltip>
             <DropdownMenuContent align="start" side={collapsed ? 'right' : 'bottom'} className="igr:w-64">
                 <DropdownMenuLabel>{t('nav.workspaces')}</DropdownMenuLabel>
-                {me.workspaces.map((ws: Workspace) => (
-                    <DropdownMenuItem key={ws.id} onSelect={() => void navigate(`/w/${ws.id}`)}>
-                        <span className="igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded igr:bg-muted igr:text-[10px] igr:font-semibold">
-                            {workspaceInitials(ws.name)}
-                        </span>
-                        <span className="igr:flex-1 igr:truncate">{ws.name}</span>
-                        {ws.id === workspace.id ? <Check /> : null}
-                    </DropdownMenuItem>
-                ))}
+                <WorkspaceList />
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => void navigate('/onboarding')}>
                     <Plus />
@@ -269,6 +335,10 @@ function UserMenu({ collapsed }: { collapsed: boolean }) {
                 </DropdownMenuTrigger>
             </WithTooltip>
             <DropdownMenuContent align={collapsed ? 'end' : 'start'} side={collapsed ? 'right' : 'top'} className="igr:w-60">
+                <DropdownMenuItem onSelect={() => void navigate('/cuenta')}>
+                    <UserRound />
+                    {t('nav.account')}
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void navigate('/seguridad')}>
                     <ShieldCheck />
                     <span className="igr:flex-1">{t('nav.security')}</span>

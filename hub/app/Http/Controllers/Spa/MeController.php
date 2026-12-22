@@ -12,6 +12,7 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
+use App\Domain\Workspaces\Support\EmailChange;
 use App\Domain\Workspaces\Support\MenuNotice;
 use App\Domain\Workspaces\Support\NavTools;
 use App\Domain\Workspaces\Support\TwoFactorRequirement;
@@ -43,7 +44,7 @@ final class MeController
 
         $all = $direct->concat($viaAgency)->concat($viaPlatform)->values();
         $computed = $features->forMany($all);
-        $billing = Presenters::billingFor(array_values(array_unique($all->map(fn (Workspace $ws) => (string) $ws->account_id)->all())));
+        $billing = Presenters::billingFor($all);
         // «Fijar en el menú» (0.15.0): lo de la persona en todos sus espacios, en una consulta.
         $ids = array_values($all->map(fn (Workspace $ws) => (string) $ws->id)->all());
         $pins = NavTools::pins((string) $user->getKey(), $ids);
@@ -61,7 +62,7 @@ final class MeController
                 }
 
                 return [
-                    ...Presenters::workspace($ws, $role, $computed[$ws->id] ?? null, $billing[(string) $ws->account_id] ?? null, $pins[$ws->id] ?? [], $calls[(string) $ws->id] ?? null),
+                    ...Presenters::workspace($ws, $role, $computed[$ws->id] ?? null, $billing[(string) $ws->id] ?? null, $pins[$ws->id] ?? [], $calls[(string) $ws->id] ?? null),
                     // 0.34.0 (A14): entra por la agencia sin ser del equipo del negocio (la franja «Estás como soporte en…»);
                     // desde la 0.44.0 también como soporte de la plataforma (`support_via`).
                     'support' => ! is_string($directRole),
@@ -80,6 +81,10 @@ final class MeController
                 'locale' => $user->locale,
                 'two_factor_enabled' => $user->hasTwoFactorEnabled(),
                 'two_factor_pending' => ($user->getAttributes()['two_factor_secret'] ?? null) !== null && ! $user->hasTwoFactorEnabled(),
+                // 0.81.0: la plataforma le quitó la 2FA; se le pide activarla otra vez, con cualquier rol.
+                'two_factor_reset' => TwoFactorRequirement::resetPending($user),
+                // 0.81.0: el correo nuevo que falta confirmar (Mi cuenta).
+                'pending_email' => EmailChange::pending($user),
                 'is_platform_admin' => $user->is_platform_admin,
                 // 0.20.0: el aviso de que el menú cambió, solo para quien usó el menú de antes (MenuNotice).
                 'menu_notice' => MenuNotice::pending($user),

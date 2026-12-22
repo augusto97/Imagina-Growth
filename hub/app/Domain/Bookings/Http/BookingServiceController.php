@@ -13,6 +13,7 @@ use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Payments\Models\PaymentAccount;
+use App\Domain\Payments\Support\Gateways;
 use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -189,7 +190,8 @@ final class BookingServiceController
             if ($problem !== null && $after->isDirty(['payment_mode', 'payment_account_id'])) {
                 $account = $rules->account($after);
                 throw ValidationException::withMessages($account === null
-                    ? ['payment_mode' => __('Conecta Mercado Pago o Wompi en Conexiones → Cobros para cobrar tus citas.')]
+                    ? ['payment_mode' => Gateways::forCurrency((string) ($workspace->currency ?: 'COP')) === []
+                        ? PaymentTexts::connectFirst((string) $workspace->currency) : __('Conecta Mercado Pago o Wompi en Conexiones → Cobros para cobrar tus citas.')]
                     : ['payment_account_id' => __('Tu cuenta de :provider cobra en :theirs y tus precios están en :yours. Usa una cuenta en la misma moneda.',
                         ['provider' => PaymentTexts::provider($account->provider), 'theirs' => $account->currency, 'yours' => $workspace->currency])]);
             }

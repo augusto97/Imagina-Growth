@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Payments\Http\ChargesController;
 use App\Domain\Payments\Http\PaymentAccountController;
 use App\Domain\Payments\Http\PaymentLinkController;
 use Illuminate\Support\Facades\Route;
@@ -18,3 +19,9 @@ Route::delete('payments/accounts/{account}', [PaymentAccountController::class, '
 Route::post('inbox/conversations/{conversation}/payment-links', [PaymentLinkController::class, 'fromChat'])->where('conversation', 'cnv_[0-9A-Z]{26}')->middleware('throttle:30,1');
 Route::post('leads/{lead}/payment-links', [PaymentLinkController::class, 'fromLead'])->where('lead', 'ld_[0-9A-Z]{26}')->middleware('throttle:30,1');
 Route::post('payments/links/{link}/cancel', [PaymentLinkController::class, 'cancel'])->where('link', 'pyl_[0-9A-Z]{26}')->middleware('throttle:30,1');
+
+// «Cobros» (0.81.0): todos los enlaces del negocio, el archivo, «Recordar» y «Ya lo revisé».
+Route::get('payments/links', [ChargesController::class, 'index']);
+Route::get('payments/links/export', [ChargesController::class, 'export'])->middleware('throttle:10,1');
+Route::post('payments/links/{link}/remind', [ChargesController::class, 'remind'])->where('link', 'pyl_[0-9A-Z]{26}')->middleware('throttle:30,1');
+Route::post('payments/links/{link}/reviewed', [ChargesController::class, 'reviewed'])->where('link', 'pyl_[0-9A-Z]{26}')->middleware('throttle:30,1');

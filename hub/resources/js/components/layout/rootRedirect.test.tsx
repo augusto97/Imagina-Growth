@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { meQuery } from '@/api/queries';
 import type { Me } from '@/api/types';
 import { useUi } from '@/stores/ui';
-import { RootRedirect } from './guards';
+import { needsTwoFactor, RootRedirect } from './guards';
 
 const me = {
     user: { id: 'usr_1', name: 'Laura', email: 'laura@example.test', locale: 'es-CO', two_factor_enabled: true, two_factor_pending: false, is_platform_admin: false },
@@ -17,7 +17,8 @@ const me = {
 } as unknown as Me;
 
 function Where() {
-    return <p>{useLocation().pathname}</p>;
+    const { pathname, search } = useLocation();
+    return <p>{pathname + search}</p>;
 }
 
 afterEach(() => {
@@ -50,5 +51,16 @@ describe('/bandeja (el aviso del celular que llegó sin datos, 0.77.0)', () => {
         cleanup();
         go('/');
         expect(await screen.findByText('/w/ws_2')).toBeInTheDocument();
+        cleanup();
+        // El enlace para conectar una cuenta venció (0.81.0): se dice en Conexiones, no se queda callado en Inicio.
+        go('/?conexion=invalida');
+        expect(await screen.findByText('/w/ws_2/conexiones?conexion=invalida')).toBeInTheDocument();
+    });
+});
+
+describe('verificación restablecida por la plataforma (0.81.0)', () => {
+    it('la pide otra vez aunque el rol no la exija', () => {
+        expect(needsTwoFactor(me, false)).toBe(false);
+        expect(needsTwoFactor({ ...me, user: { ...me.user, two_factor_enabled: false, two_factor_reset: true } }, false)).toBe(true);
     });
 });

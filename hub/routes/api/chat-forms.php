@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
  * Dentro de /api/w/{workspace} (routes/api.php).
  */
 
+Route::get('whatsapp-forms', [ChatFormController::class, 'catalog']);
 $cnv = 'cnv_[0-9A-Z]{26}';
 Route::get('inbox/conversations/{conversation}/forms', [ChatFormController::class, 'options'])->where('conversation', $cnv);
 Route::post('inbox/conversations/{conversation}/forms', [ChatFormController::class, 'send'])->where('conversation', $cnv)->middleware('throttle:20,1');

@@ -207,7 +207,7 @@ return [
         'points' => 'los puntos',
         'channel' => 'el canal',
         'template_id' => 'la plantilla',
-        'segment_id' => 'el segmento',
+        'segment_id' => 'el grupo de clientes',
         'plan_id' => 'el plan',
         'file' => 'el archivo',
         'logo' => 'el logo',

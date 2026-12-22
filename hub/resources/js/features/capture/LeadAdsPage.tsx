@@ -18,6 +18,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { errorMessage } from '@/features/contacts/errors';
+import { GuideHelpLink } from '@/features/guides/GuideHelpLink';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatNumber, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -162,7 +163,12 @@ function SourceRow({ source, canManage, onForms }: { source: LeadAdSource; canMa
                 {' · '}
                 {source.last_lead_at ? t('capture.ads.lastLead', { when: formatRelative(source.last_lead_at, workspace.locale) }) : t('capture.ads.noLeadsYet')}
             </p>
-            {source.last_error ? <p className="igr:text-caption igr:text-destructive">{source.last_error}</p> : null}
+            {source.last_error ? (
+                <div>
+                    <p className="igr:text-caption igr:text-destructive">{source.last_error}</p>
+                    <GuideHelpLink card="meta" />
+                </div>
+            ) : null}
             {canManage ? (
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
                     <Button size="sm" variant="outline" onClick={onForms}>
@@ -490,6 +496,7 @@ function LinkedInSourceRow({ source, canManage, onForms }: { source: LeadAdSourc
                 {sync.key !== 'syncError' ? (source.webhook === 'active' ? t('capture.ads.linkedin.webhookOn') : t('capture.ads.linkedin.webhookOff')) : null}
             </p>
             {sync.key === 'syncError' ? <p className="igr:text-caption igr:text-destructive">{sync.error}</p> : source.last_error ? <p className="igr:text-caption igr:text-destructive">{source.last_error}</p> : null}
+            {sync.key === 'syncError' || source.last_error ? <GuideHelpLink card="linkedin" problem="page_role" /> : null}
             {canManage ? (
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
                     <Button size="sm" variant="outline" onClick={onForms}>

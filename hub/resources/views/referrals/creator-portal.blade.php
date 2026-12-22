@@ -32,9 +32,18 @@
         @foreach ($links as $i => $link)
             <div class="copy">
                 <input id="link-{{ $i }}" type="text" readonly value="{{ $link }}" aria-label="{{ __('Tu enlace') }}" onfocus="this.select()">
-                <button type="button" class="secondary" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('link-{{ $i }}').value).then(() => { this.textContent = '{{ __('Copiado') }}'; })">{{ __('Copiar') }}</button>
+                <button type="button" class="secondary" onclick="copyLink(this, document.getElementById('link-{{ $i }}'))">{{ __('Copiar') }}</button>
             </div>
         @endforeach
+        <p class="muted" id="copy-status" role="status"></p>
+        <script>
+            // Dice «Copiado» solo si se copió; si el navegador no deja, el enlace queda seleccionado y se explica (0.81.0).
+            function copyLink(button, input) {
+                var manual = function () { input.select(); document.getElementById('copy-status').textContent = @json(__('Tu navegador no dejó copiarlo: ya está seleccionado, cópialo a mano.')); };
+                if (!navigator.clipboard) { manual(); return; }
+                navigator.clipboard.writeText(input.value).then(function () { button.textContent = @json(__('Copiado')); }, manual);
+            }
+        </script>
         @if ($coupons !== [])
             <h2 style="margin-top:16px">{{ __('Tus cupones') }}</h2>
             <div class="chips">

@@ -434,7 +434,7 @@ it('me: 401 sin token válido; con token, la forma completa con la sección de r
         // 0.59.0: el singular de «Puntos Pintor» para «1 Punto Pintor».
         ->and($me->json('points.currency_singular'))->toBe('Punto Pintor')
         ->and($me->json('points.balance'))->toBeInt()
-        ->and(contractKeys($me->json('tier')))->toBe(['benefits', 'name', 'next_name', 'progress_pct'])
+        ->and(contractKeys($me->json('tier')))->toBe(['benefits', 'missing', 'name', 'next_name', 'progress_pct'])
         ->and($me->json('wallet'))->toBe(['balance' => '35000.00', 'currency' => 'COP'])
         // 0.56.0 (C3): `label` (lo que da, en palabras) y `min_order` (compra mínima en texto o null) para el pago.
         ->and(contractKeys($me->json('rewards.0')))->toBe(['affordable', 'id', 'kind', 'label', 'min_order', 'name', 'needed', 'points'])

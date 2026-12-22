@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Analytics\Ch;
 use App\Analytics\Console\ClickHouseMigrateCommand;
+use App\Domain\Billing\Support\AccountBilling;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Ingest\Console\IngestWorkCommand;
@@ -71,6 +72,8 @@ class AppServiceProvider extends ServiceProvider
         foreach (WorkspaceRole::abilities() as $ability) {
             Gate::define('ws.'.$ability, fn (User $user): bool => app(CurrentWorkspace::class)->role()?->can($ability) ?? false);
         }
+        // 0.81.0: sin un dueño en la cuenta, un administrador ve el plan y paga.
+        Gate::define('ws.manageBilling', fn (User $user): bool => AccountBilling::allowed($user));
 
         // Contraseñas de al menos 10 caracteres (registro, restablecer, cambiarla e igr:admin:create; Password::default()),
         // como mucho 128 y que no sean comunes (0.67.0, A10: lista local, NotCommonPassword). Sin `uncompromised()`: pide la

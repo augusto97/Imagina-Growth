@@ -6,7 +6,7 @@ import { BillingBanner } from '@/features/billing/BillingBanner';
 import { ClosedBusinessScreen } from '@/features/settings/ClosedBusinessScreen';
 import { CurrencyChangeBanner } from '@/features/settings/CurrencyChangeBanner';
 import { isClosed, landingWorkspace } from '@/features/settings/closure';
-import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Compass } from 'lucide-react';
 import { useMe } from '@/api/queries';
 import type { Me, Workspace } from '@/api/types';
@@ -102,6 +102,7 @@ export function RequireAuth({ children }: { children?: React.ReactNode }) {
 export function RootRedirect({ to }: { to?: string }) {
     const { data: me } = useMe();
     const last = useUi((s) => s.lastWorkspaceId);
+    const [search] = useSearchParams();
     if (!me) {
         return <FullPageSkeleton />;
     }
@@ -110,11 +111,13 @@ export function RootRedirect({ to }: { to?: string }) {
     }
     // Un negocio cerrado (0.34.0, A14) solo si no queda otro abierto.
     const target = landingWorkspace(me, last);
-    return <Navigate to={`/w/${target?.id ?? ''}${to ? `/${to}` : ''}`} replace />;
+    // 0.81.0: el enlace para conectar una cuenta venció o ya se usó: se dice en Conexiones, donde se vuelve a empezar.
+    const page = search.get('conexion') === 'invalida' ? 'conexiones?conexion=invalida' : to;
+    return <Navigate to={`/w/${target?.id ?? ''}${page ? `/${page}` : ''}`} replace />;
 }
 
 export function needsTwoFactor(me: Me, workspaceRequires: boolean): boolean {
-    return me.require_two_factor && workspaceRequires && !me.user.two_factor_enabled;
+    return (me.require_two_factor && workspaceRequires && !me.user.two_factor_enabled) || me.user.two_factor_reset === true;
 }
 
 /** Shell de la app dentro de /w/:workspaceId. */

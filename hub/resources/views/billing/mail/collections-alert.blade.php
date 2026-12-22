@@ -5,6 +5,16 @@
 {{ __('Alguien las cambió o las revocó. Mientras tanto tus clientes no pueden pagar los planes con :provider y no se confirma ningún pago.', ['provider' => $provider]) }}
 
 {{ __('Copia las llaves vigentes de tu cuenta y guárdalas en Plataforma → Ajustes → Cobros en línea. Al probar la conexión se retoma todo.') }}
+@elseif ($kind === 'trials')
+# {{ __('Hay clientes en prueba sin fecha de fin') }}
+
+{{ __('Estas cuentas siguen en prueba y nada las termina: no se facturan ni se frenan solas.') }}
+
+@foreach ($accounts as $account)
+- {{ $account }}
+@endforeach
+
+{{ __('En Plataforma → Clientes, ponles hasta cuándo va la prueba o déjalas en automático para que se rijan por su plan y sus facturas.') }}
 @else
 # {{ __('Hay cobros automáticos que no llegaron') }}
 

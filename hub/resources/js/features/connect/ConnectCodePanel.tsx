@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConnectCode } from '@/api/types';
 import { Button } from '@/components/ui/button';
+import { copyText } from '@/components/ui/copy-field';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PLUGIN_DOWNLOAD_URL } from '@/features/sites/PluginDownload';
 import { api } from '@/lib/api';
@@ -67,13 +68,9 @@ export function ConnectCodePanel({ workspaceId, waiting, store }: { workspaceId:
 
     const copy = async () => {
         if (!code.data) return;
-        try {
-            await navigator.clipboard.writeText(code.data.code);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 2500);
-        } catch {
-            setCopied(false);
-        }
+        const ok = await copyText(code.data.code);
+        setCopied(ok);
+        if (ok) window.setTimeout(() => setCopied(false), 2500);
     };
 
     return (

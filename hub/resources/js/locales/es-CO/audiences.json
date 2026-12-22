@@ -11,7 +11,7 @@
                 "help": "Tu espacio de trabajo usa el modo estricto: entra a la audiencia solo quien aceptó que usemos sus datos para anuncios. Se envían solo hashes del correo y el teléfono, nunca los datos en claro."
             },
             "unless_revoked": {
-                "title": "Se suben todos los contactos del segmento, menos quien rechazó los anuncios",
+                "title": "Se suben todos los contactos del grupo, menos quien rechazó los anuncios",
                 "help": "Se envían solo hashes del correo y el teléfono, nunca los datos en claro. Quien revoca el consentimiento de anuncios sale de todas las audiencias en minutos."
             }
         },
@@ -21,22 +21,22 @@
         },
         "empty": {
             "title": "Todavía no sincronizas audiencias",
-            "description": "Usa un atajo o elige un segmento: se sube ahora y se actualiza cada 12 horas con las altas y las bajas."
+            "description": "Usa un atajo o elige un grupo de clientes: se sube ahora y se actualiza cada 12 horas con las altas y las bajas."
         },
         "created": "Audiencia creada. La primera sincronización empieza en segundo plano.",
         "create": {
             "title": "Nueva audiencia",
-            "help": "Un segmento se sube a una audiencia de la plataforma y se mantiene al día cada 12 horas.",
+            "help": "Un grupo de clientes se sube a una audiencia de la plataforma y se mantiene al día cada 12 horas.",
             "noUsable": "Ningún destino tiene lo necesario para audiencias. Completa sus datos en la pestaña Destinos.",
             "destination": "Destino",
             "usePreset": "Crear",
-            "segment": "Segmento",
-            "chooseSegment": "Elige un segmento",
+            "segment": "Grupo de clientes",
+            "chooseSegment": "Elige un grupo",
             "segmentOption_one": "{{name}} ({{count}} contacto)",
             "segmentOption_other": "{{name}} ({{count}} contactos)",
             "purpose": "Para qué",
             "name": "Nombre en la plataforma",
-            "namePlaceholder": "Imagina Growth · nombre del segmento",
+            "namePlaceholder": "Imagina Growth · nombre del grupo",
             "submit": "Crear audiencia"
         },
         "preset": {

@@ -90,7 +90,7 @@
         },
         "facts": {
             "metric": "Métrica",
-            "dimension": "Segmento",
+            "dimension": "Dónde",
             "value": "Valor",
             "baseline": "Antes (referencia)",
             "recent": "Ahora",

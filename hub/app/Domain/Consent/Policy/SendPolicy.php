@@ -114,6 +114,30 @@ final class SendPolicy
     }
 
     /**
+     * «Recordar» un cobro pendiente por el chat de la persona (0.81.0, cumplimiento.md §4.1). Tiene que poder salir como
+     * mensaje del chat (ventana, número y bloqueos) y, además, un recordatorio de pago nunca va a quien se dio de baja ni
+     * fuera del horario legal, aunque acabe de escribir. Si hace más de 24 horas que no escribe (`$answering` falso) ya no es
+     * parte de la conversación y cumple todas las reglas del marketing, como un seguimiento.
+     */
+    public function reminder(PolicyRequest $request, bool $answering, bool $reserve = false): PolicyDecision
+    {
+        $chat = $this->check($request);
+        if (! $chat->allowed()) {
+            return $chat;
+        }
+        if (! $answering) {
+            return $this->followUp($request, $reserve);
+        }
+        $commercial = $request->as(MessageKind::Marketing);
+        $blocked = $this->recheck($commercial);
+        if (in_array($blocked, [PolicyDecision::UNSUBSCRIBED, PolicyDecision::SUPPRESSED, PolicyDecision::EXCLUDED_REGISTRY], true)) {
+            return PolicyDecision::deny($blocked);
+        }
+
+        return $this->windowAllows($commercial);
+    }
+
+    /**
      * Devuelve el cupo de frecuencia reservado si el envío no llegó al proveedor
      * (por ejemplo, la plantilla falló). `reservedAt` es el momento de la reserva.
      */

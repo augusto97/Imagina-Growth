@@ -37,6 +37,11 @@ export const router = createBrowserRouter([
                         // Claude pide conectarse al servidor MCP con OAuth (0.34.0, A14; docs/api-publica.md §11).
                         { path: '/conectar-mcp', lazy: async () => ({ Component: (await import('@/features/connect/ConnectMcpPage')).ConnectMcpPage }) },
                     ]),
+                    // «Mi cuenta», junto a Seguridad, y el enlace que llega al correo nuevo (0.81.0).
+                    ...withFeatureTexts('account', [
+                        { path: '/cuenta', lazy: async () => ({ Component: (await import('@/features/account/AccountPage')).AccountPage }) },
+                        { path: '/confirmar-correo/:token', lazy: async () => ({ Component: (await import('@/features/account/ConfirmEmailPage')).ConfirmEmailPage }) },
+                    ]),
                     ...withFeatureTexts('security', [{ path: '/seguridad', lazy: async () => ({ Component: (await import('@/features/security/SecurityPage')).SecurityPage }) }]),
                     ...withFeatureTexts('onboarding', [
                         { path: '/onboarding', lazy: async () => ({ Component: (await import('@/features/onboarding/CreateWorkspacePage')).CreateWorkspacePage }) },

@@ -316,6 +316,8 @@ function AnswerView({
                             {t('assistant.turnOn')}
                         </Link>
                     </Button>
+                ) : own && !workspace.abilities.includes('manageWorkspace') ? (
+                    <p className="igr:mt-1">{t('agent.aiUnavailable.askOwner')}</p>
                 ) : own ? (
                     <Button asChild size="sm" variant="outline" className="igr:mt-2" onClick={onNavigate}>
                         <Link to={`/w/${workspace.id}/ia`}>

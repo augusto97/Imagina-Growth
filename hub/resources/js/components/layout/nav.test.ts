@@ -101,6 +101,10 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(where('/bandeja/agente')).toBe('conversations/agent');
         expect(where('/tableros')).toBe('conversations/boards');
         expect(where('/ventas-sin-cerrar')).toBe('conversations/lostSales');
+        // «Cobros» (0.81.0) solo sale en el menú si el negocio cobra por enlace, y no es una sección aparte.
+        const withCharges = (charges: boolean) => visibleSections({ abilities: ALL, connections: { site: 'none', channels: ['whatsapp'], charges } }).find((s) => s.key === 'conversations')?.items.map((i) => i.key) ?? [];
+        expect(withCharges(true)).toContain('charges');
+        expect(withCharges(false)).not.toContain('charges');
         // Las herramientas de Mensajes y En tu web viven en Estrategias, con sus URL de siempre.
         expect(where('/flujos/fl_1')).toBe('strategies/flows+');
         expect(where('/campanas/calendario')).toBe('strategies/calendar');
@@ -191,6 +195,12 @@ describe('secciones del menú (rediseño v2 §3, enfoque v3 §2)', () => {
         expect(services).not.toContain('recommendations');
         expect(services).toContain('reviews');
         expect(services).toContain('leads');
+    });
+
+    it('un administrador que no paga ve «Plan y facturación» en Ajustes (0.81.0); marketing, no', () => {
+        const settings = (abilities: Ability[]) => visibleSections({ abilities }).find((s) => s.key === 'settings')?.items.map((i) => i.key) ?? [];
+        expect(settings(['viewWorkspace', 'viewDashboards', 'manageWorkspace'])).toEqual(expect.arrayContaining(['billing', 'consumption']));
+        expect(settings(['viewWorkspace', 'viewDashboards', 'manageMarketing'])).not.toContain('billing');
     });
 
     it('quita las secciones que quedan vacías para el rol', () => {

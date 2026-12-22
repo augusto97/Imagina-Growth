@@ -24,6 +24,7 @@ Route::post('affiliates', [AffiliateController::class, 'store']);
 Route::get('affiliates/{affiliate}', [AffiliateController::class, 'show']);
 Route::patch('affiliates/{affiliate}', [AffiliateController::class, 'update']);
 Route::delete('affiliates/{affiliate}', [AffiliateController::class, 'destroy']);
+Route::post('affiliates/{affiliate}/restore', [AffiliateController::class, 'restore']);
 Route::post('affiliates/{affiliate}/portal-link', [AffiliateController::class, 'portalLink']);
 Route::post('affiliates/{affiliate}/store-coupon', [AffiliateController::class, 'storeCoupon']);
 

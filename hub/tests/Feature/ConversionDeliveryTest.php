@@ -80,7 +80,7 @@ it('no reintenta un token inválido y deja un mensaje humano en el destino', fun
     measurementHandle($this, measurementDeliveryJob($this));
     Queue::assertNotPushed(DeliverConversion::class);
     expect(measurementDeliveries($this)[0])->toMatchArray(['status' => 'failed', 'error_code' => 'meta:190'])
-        ->and(measurementFresh($this, $this->meta)->last_error)->toContain('token de acceso de Meta no es válido');
+        ->and(measurementFresh($this, $this->meta)->last_error)->toContain('Vuelve a conectar Meta en Conexiones');
 });
 
 it('no envía si el destino se pausó mientras la conversión esperaba', function () {

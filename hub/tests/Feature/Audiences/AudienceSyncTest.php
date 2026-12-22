@@ -253,7 +253,7 @@ it('Google (0.69.8): si Google no responde al renovar el acceso, la audiencia no
 
     // Un acceso revocado sí pide volver a autorizar.
     $this->artisan('igr:audiences:sync', ['--sync' => true])->assertSuccessful();
-    expect($sync->refresh()->status)->toBe('error')->and($sync->last_error)->toContain('invalid_grant')->and($sync->last_error)->toContain('Vuelve a autorizar');
+    expect($sync->refresh()->status)->toBe('error')->and($sync->last_error)->toContain('invalid_grant')->and($sync->last_error)->toContain('Conecta Google en Conexiones');
     Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), 'datamanager.googleapis.com'));
 });
 

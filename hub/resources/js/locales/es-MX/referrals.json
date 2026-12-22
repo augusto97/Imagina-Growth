@@ -2,12 +2,12 @@
     "referrals": {
         "affiliates": {
             "payoutPlaceholder": "Banco y CLABE interbancaria",
-            "linkCodeHelp": "Su enlace queda como tutienda.mx/?ref=CODIGO"
+            "linkCodeHelp": "Su enlace queda como tusitio.mx/?ref=CODIGO"
         },
         "preview": {
             "desktop": "Computadora",
-            "accountUrl": "tutienda.mx/mi-cuenta",
-            "thanksUrl": "tutienda.mx/pedido-recibido"
+            "accountUrl": "tusitio.mx/mi-cuenta",
+            "thanksUrl": "tusitio.mx/pedido-recibido"
         }
     }
 }

@@ -22,7 +22,7 @@ export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof 
     return (
         <Menu.Item
             className={cn(
-                'igr:flex igr:cursor-default igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:py-1.5 igr:text-[13px] igr:outline-none igr:select-none igr:data-[highlighted]:bg-accent igr:data-[disabled]:opacity-50 igr:[&_svg]:size-4 igr:[&_svg]:text-muted-foreground',
+                'igr:flex igr:cursor-default igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:py-1.5 igr:text-[13px] igr:outline-none igr:select-none igr:data-[highlighted]:bg-accent igr:data-[disabled]:opacity-50 igr:[&_svg]:size-4 igr:[&_svg]:shrink-0 igr:[&_svg]:text-muted-foreground',
                 className,
             )}
             {...props}

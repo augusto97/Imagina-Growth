@@ -6,8 +6,10 @@ use App\Domain\Platform\Http\ImpersonationController;
 use App\Http\Controllers\Connector\ExchangeController;
 use App\Http\Controllers\Spa\AuditLogController;
 use App\Http\Controllers\Spa\ContactController;
+use App\Http\Controllers\Spa\EmailChangeController;
 use App\Http\Controllers\Spa\GettingStartedController;
 use App\Http\Controllers\Spa\InvitationController;
+use App\Http\Controllers\Spa\LeaveWorkspaceController;
 use App\Http\Controllers\Spa\MeController;
 use App\Http\Controllers\Spa\MemberController;
 use App\Http\Controllers\Spa\MenuNoticeController;
@@ -39,6 +41,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('me/sessions', [SessionController::class, 'index']);
     Route::delete('me/sessions/{session}', [SessionController::class, 'destroy'])->middleware('throttle:30,1');
     Route::post('me/sessions/close-others', [SessionController::class, 'closeOthers'])->middleware('throttle:10,1');
+    // Mi cuenta (0.81.0): confirmar o cancelar el correo nuevo y salir de un negocio por cuenta propia.
+    Route::post('me/email/confirm', [EmailChangeController::class, 'confirm'])->middleware('throttle:10,1');
+    Route::delete('me/email', [EmailChangeController::class, 'destroy'])->middleware('throttle:10,1');
+    Route::delete('me/workspaces/{workspace}', LeaveWorkspaceController::class)->middleware('throttle:10,1');
     // 0.67.0 (A7/D4): con tope por persona (además del de cuentas propias de CreateWorkspace).
     Route::post('workspaces', [WorkspaceController::class, 'store'])->middleware('throttle:'.SecurityAuthServiceProvider::WORKSPACE_CREATE);
     // 0.34.0 (A14): la pantalla «Conectar un producto de Imagina» (docs/api-publica.md §8.1).

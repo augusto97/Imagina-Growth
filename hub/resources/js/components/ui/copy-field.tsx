@@ -3,16 +3,19 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import { Button, type ButtonProps } from './button';
+import { useCopyFallback } from './copy-fallback';
 
 /**
- * Copia un texto al portapapeles y lo confirma en el botón (palomita por 1,5 s) y para el lector de pantalla. En http
- * (sin contexto seguro) no hay portapapeles: el valor sigue a la vista para copiarlo a mano.
+ * Copia un texto al portapapeles. Todos los botones de copiar pasan por aquí y dicen «Copiado» solo si responde `true`
+ * (0.81.0): sin permiso o en http (sin contexto seguro) no se copia, y el texto sale seleccionado para copiarlo a mano
+ * (`CopyFallback`).
  */
 export async function copyText(value: string): Promise<boolean> {
     try {
         await navigator.clipboard.writeText(value);
         return true;
     } catch {
+        useCopyFallback.getState().show(value);
         return false;
     }
 }
@@ -52,11 +55,13 @@ export function CopyButton({
             aria-label={children ? undefined : name}
             title={children ? undefined : name}
             onClick={() => {
-                void copyText(value);
-                setCopied(true);
-                onCopied?.();
-                if (timer.current !== null) window.clearTimeout(timer.current);
-                timer.current = window.setTimeout(() => setCopied(false), 1500);
+                void copyText(value).then((ok) => {
+                    if (!ok) return;
+                    setCopied(true);
+                    onCopied?.();
+                    if (timer.current !== null) window.clearTimeout(timer.current);
+                    timer.current = window.setTimeout(() => setCopied(false), 1500);
+                });
             }}
         >
             {copied ? <Check aria-hidden /> : <Copy aria-hidden />}

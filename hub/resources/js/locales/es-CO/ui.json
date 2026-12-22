@@ -71,7 +71,10 @@
         "copy": {
             "copy": "Copiar",
             "copied": "Copiado",
-            "copyThing": "Copiar {{thing}}"
+            "copyThing": "Copiar {{thing}}",
+            "manualTitle": "Cópialo a mano",
+            "manualBody": "Tu navegador no dejó copiarlo. Ya está seleccionado: cópialo con Ctrl + C (Cmd + C en Mac) o mantenlo presionado en el celular.",
+            "manualLabel": "Texto para copiar"
         },
         "hscroll": {
             "left": "Ver lo anterior",

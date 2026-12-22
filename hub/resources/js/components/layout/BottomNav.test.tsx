@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { useUi } from '@/stores/ui';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { BottomNav, bottomSections } from './BottomNav';
+import { MobileNav } from './MobileNav';
 import { conversationInPath, inboxBadgeView } from './inboxBadge';
 import { navContext, SECTIONS, sectionLink, visibleSections } from './nav';
 
@@ -48,13 +50,18 @@ function phone(on: boolean) {
     }));
 }
 
-function renderBar(path: string, badge: { unread: number; needs_person: number } | null = null, ws: Workspace = workspace) {
+function renderBar(path: string, badge: { unread: number; needs_person: number } | null = null, ws: Workspace = workspace, top = false) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     if (badge) client.setQueryData(['ws', ws.id, 'inbox', 'badge'], badge);
     return render(
         <QueryClientProvider client={client}>
             <MemoryRouter initialEntries={[path]}>
                 <WorkspaceContext.Provider value={{ workspace: ws, me: { ...me, workspaces: [ws] } }}>
+                    {top ? (
+                        <TooltipProvider>
+                            <MobileNav />
+                        </TooltipProvider>
+                    ) : null}
                     <BottomNav />
                 </WorkspaceContext.Provider>
             </MemoryRouter>
@@ -104,6 +111,21 @@ describe('barra de abajo del celular', () => {
         phone(false);
         renderBar(chat);
         expect(screen.getByRole('navigation', { name: 'Accesos rápidos' })).toBeInTheDocument();
+    });
+
+    it('un solo menú (0.81.0): arriba no se repite si está «Menú» abajo; con un chat abierto en el celular no sale ninguna barra', () => {
+        renderBar('/w/ws_1/contactos', null, workspace, true);
+        expect(screen.getByRole('button', { name: /^Buscar/ })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Abrir el menú' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Menú' })).toBeInTheDocument();
+        cleanup();
+        renderBar('/w/ws_1/bandeja/cnv_01HZZZZZZZZZZZZZZZZZZZZZZZ', null, workspace, true);
+        expect(screen.queryByRole('banner')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Menú' })).toBeNull();
+        cleanup();
+        // Sin barra de abajo (nada de lo suyo sale ahí), el menú sigue arriba.
+        renderBar('/w/ws_1/ajustes', null, { ...workspace, abilities: [] }, true);
+        expect(Boolean(screen.queryByRole('button', { name: 'Abrir el menú' }))).toBe(screen.queryByRole('button', { name: 'Menú' }) === null);
     });
 
     it('sin la bandeja (rol sin permiso), Conversaciones no sale', () => {

@@ -5,6 +5,7 @@ import { useSite } from '@/api/queries';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { copyText } from '@/components/ui/copy-field';
 import { DescriptionList, EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
@@ -27,7 +28,7 @@ function Copyable({ value }: { value: string }) {
         <button
             type="button"
             className="igr:rounded igr:bg-muted igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-xs igr:hover:bg-accent"
-            onClick={() => void navigator.clipboard.writeText(value).then(() => toast.success(t('common.copied')))}
+            onClick={() => void copyText(value).then((ok) => ok && toast.success(t('common.copied')))}
             title={t('common.copy')}
         >
             {value}

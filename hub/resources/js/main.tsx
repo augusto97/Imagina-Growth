@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { queryClient } from '@/app/queryClient';
 import { router } from '@/app/router';
+import { CopyFallback } from '@/components/ui/copy-fallback';
 import { Toaster } from '@/components/ui/toaster';
 import { installDeployRecovery } from '@/lib/deployRecovery';
 import { listenNoticeClicks } from '@/lib/noticeClicks';
@@ -45,6 +46,7 @@ if (root) {
                     <ThemeSync />
                     <RouterProvider router={router} />
                     <Toaster />
+                    <CopyFallback />
                 </TooltipProvider>
             </QueryClientProvider>
         </StrictMode>,

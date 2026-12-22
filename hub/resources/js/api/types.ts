@@ -68,7 +68,13 @@ export interface Workspace {
     /** Kit de marca del negocio (0.30.0): el color que usan el chat, los widgets nuevos y los correos. */
     brand_kit?: { color: string | null };
     /** M21: estado de facturación de la cuenta (aviso de gracia o suspensión). */
-    billing?: { status: 'trial' | 'active' | 'grace' | 'suspended'; grace_ends_at: string | null; trial_ends_at: string | null };
+    billing?: {
+        status: 'trial' | 'active' | 'grace' | 'suspended';
+        /** Por qué está en gracia o suspendido (0.81.0): factura vencida, prueba terminada, volumen de este negocio o a mano. */
+        reason?: 'overdue' | 'trial' | 'overage' | 'manual' | null;
+        grace_ends_at: string | null;
+        trial_ends_at: string | null;
+    };
     /** Módulos del plan activos en este espacio de trabajo (M21; el menú oculta los demás). */
     modules?: PlanModule[];
     /** Tipo de negocio según sus sitios y su plan: null = todavía no se sabe. */
@@ -107,6 +113,8 @@ export interface WorkspaceConnections {
     channels: string[];
     /** Cobros (0.51.0): hay Mercado Pago o Wompi conectado y activo («Cobrar» en el chat). */
     payments?: boolean;
+    /** Usa cobros (0.81.0): tiene o tuvo una pasarela, o algún enlace de pago. Con eso sale «Cobros» en el menú. */
+    charges?: boolean;
 }
 
 /** Módulos del plan (config/igr-plans.php). */
@@ -152,6 +160,10 @@ export interface Me {
         locale: string;
         two_factor_enabled: boolean;
         two_factor_pending: boolean;
+        /** 0.81.0: la plataforma le quitó la verificación (perdió el celular) y se le pide activarla otra vez, con cualquier rol. */
+        two_factor_reset?: boolean;
+        /** 0.81.0: el correo nuevo que falta confirmar («Mi cuenta»). */
+        pending_email?: { email: string; expires_at: string } | null;
         is_platform_admin: boolean;
         /** El aviso de que el menú cambió (0.20.0): solo para quien usó el menú de antes de la 0.15.0, una vez. */
         menu_notice?: boolean;

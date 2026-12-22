@@ -16,7 +16,9 @@ final class SearchesDashboard extends Dashboard
     {
         [$fsql, $params] = $filters->eventsSql();
         $rows = Ch::forWorkspace($workspace)->select(
+            // Los totales son de todos los términos (0.81.0): la ventana se calcula antes del LIMIT, así la lista puede cortarse.
             "SELECT q.query AS query, count() AS searches, uniqExact(q.session_id) AS sessions,
+                    sum(count()) OVER () AS all_searches, sum(countIf(q.results = 0)) OVER () AS all_zero,
                     countIf(q.results = 0) AS zero_results, avg(q.results) AS avg_results,
                     uniqExactIf(q.session_id, s.purchased = 1) AS converted
              FROM (
@@ -41,11 +43,11 @@ final class SearchesDashboard extends Dashboard
             'conversion' => self::ratio((int) $r['converted'], (int) $r['sessions']),
         ], $rows);
         $zero = array_values(array_filter($terms, fn ($t) => $t['zero_results'] > 0 && $t['zero_results'] >= $t['searches'] / 2));
-        $total = array_sum(array_column($terms, 'searches'));
+        $total = (int) ($rows[0]['all_searches'] ?? 0);
 
         return [
             'total_searches' => $total,
-            'zero_result_share' => self::ratio(array_sum(array_column($terms, 'zero_results')), $total),
+            'zero_result_share' => self::ratio((int) ($rows[0]['all_zero'] ?? 0), $total),
             'terms' => array_slice($terms, 0, 50),
             'zero_results' => array_slice($zero, 0, 20),
         ];

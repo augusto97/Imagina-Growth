@@ -122,6 +122,8 @@ export interface NavItem {
     children?: { key: string; to: string }[];
     /** Tecla después de «g». */
     shortcut?: string;
+    /** Solo sale si el negocio la usa (0.81.0): «Cobros», cuando hay una pasarela o algún enlace de pago. */
+    onlyIf?: 'charges';
     /** Herramienta de Estrategias: el grupo de la subnavegación. Sale en el menú solo si se usa (`itemInUse`). */
     group?: NavGroup;
 }
@@ -204,6 +206,15 @@ export const SECTIONS: NavSection[] = [
                 ability: 'viewAllContacts',
                 module: 'inbox',
                 requires: ['channel'],
+            },
+            {
+                // Todos los enlaces de pago (0.81.0), también los de citas y los del agente: solo si el negocio usa cobros.
+                key: 'charges',
+                to: 'cobros',
+                icon: CreditCard,
+                tone: 'emerald',
+                ability: 'useInbox',
+                onlyIf: 'charges',
             },
             {
                 // Comentarios de Instagram y Facebook (0.53.0): verlos, contestarlos en público u ocultarlos y escribir por privado.
@@ -567,7 +578,8 @@ export const SECTIONS: NavSection[] = [
                 to: 'facturacion',
                 icon: CreditCard,
                 tone: 'violet',
-                ability: 'manageBilling',
+                // 0.81.0: un administrador ve el plan y el uso; las facturas y el cambio de plan, solo quien paga (`BillingPage`).
+                ability: 'manageWorkspace',
             },
             {
                 key: 'consumption',
@@ -757,8 +769,11 @@ export function itemUnlock(t: TFunction, key: string, ctx: TextContext): string 
 }
 
 /** ¿Aplica al rol y al tipo de negocio? (lo que no aplica se oculta; lo que falta lleva candado). */
-export function itemVisible(item: Pick<NavItem, 'ability' | 'audience'>, ctx: NavContext): boolean {
+export function itemVisible(item: Pick<NavItem, 'ability' | 'audience' | 'onlyIf'>, ctx: NavContext): boolean {
     if (item.ability && !ctx.abilities.includes(item.ability)) {
+        return false;
+    }
+    if (item.onlyIf && ctx.connections?.[item.onlyIf] !== true) {
         return false;
     }
     // El tipo de negocio (asistente, vertical o sitios) decide; sin él, las capacidades. Solo se oculta cuando el dato

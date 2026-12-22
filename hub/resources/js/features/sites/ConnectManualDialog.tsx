@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { keys } from '@/api/queries';
 import type { ConnectCode, Site } from '@/api/types';
 import { Button } from '@/components/ui/button';
+import { copyText } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
@@ -73,8 +74,7 @@ function ConnectCodeBody({ workspaceId, onConnected }: { workspaceId: string; on
 
     const copy = async () => {
         if (code.data) {
-            await navigator.clipboard.writeText(code.data.code);
-            setCopied(true);
+            setCopied(await copyText(code.data.code));
         }
     };
 

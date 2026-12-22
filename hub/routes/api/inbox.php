@@ -54,6 +54,7 @@ Route::get('inbox/templates', [InboxController::class, 'templates']);
 Route::get('inbox/agents', [InboxController::class, 'agents']);
 Route::post('inbox/presence', [InboxController::class, 'presence']);
 Route::get('inbox/metrics', [InboxController::class, 'metrics']);
+Route::get('inbox/metrics/export', [InboxController::class, 'exportMetrics'])->middleware('throttle:20,1');
 Route::get('inbox/settings', [InboxSettingsController::class, 'show']);
 // Equipos de la bandeja (0.39.0): Ventas, Soporte… con sus miembros y cómo reparten.
 $itm = 'itm_[0-9A-Z]{26}';

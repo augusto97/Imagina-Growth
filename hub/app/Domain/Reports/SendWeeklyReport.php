@@ -8,9 +8,9 @@ use App\Domain\Intelligence\Ai\Agent\Support\QualityTrends;
 use App\Domain\Intelligence\Ai\Features\Analyst\WeeklyAnalyst;
 use App\Domain\Reports\Mail\WeeklyReportMail;
 use App\Domain\Services\Leads\Support\LeadFunnelReport;
-use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\WorkspaceOwners;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\WorkspaceLocale;
 use Carbon\CarbonImmutable;
@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 /**
- * Envía el resumen semanal a los dueños del espacio de trabajo (que no lo
+ * Envía el resumen semanal a los dueños del espacio de trabajo (`WorkspaceOwners`; que no lo
  * hayan desactivado en workspace_user.notifications.weekly_report) y lo
  * registra en report_deliveries. Idempotente por semana.
  */
@@ -43,7 +43,7 @@ final class SendWeeklyReport
             return ['status' => 'already_sent', 'recipients' => [], 'delivery_id' => (string) $existing->id];
         }
 
-        $recipients = $workspace->users()->withPivot('notifications')->wherePivot('role', WorkspaceRole::Owner->value)->get()
+        $recipients = WorkspaceOwners::users($workspace)
             ->filter(fn (User $u) => (json_decode((string) $u->pivot?->getAttribute('notifications'), true)['weekly_report'] ?? true) !== false)
             ->values();
         $facts = $this->report->facts($workspace, $weekStart);

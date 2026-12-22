@@ -244,6 +244,7 @@
                     "review": "Revísala y envíala, o cámbiala antes.",
                     "complaint": "Es una queja: revisa la respuesta antes de enviarla.",
                     "numbers": "No respondió para no inventar datos que no tiene. Respóndelo tú.",
+                    "unfinished": "No alcanzó a terminar. Mira en la publicación si ya salió una respuesta y, si no, respóndelo tú.",
                     "refused": "Prefirió no responder este comentario. Respóndelo tú.",
                     "meta": "{{network}} no dejó enviar la respuesta. Revísala y envíala otra vez."
                 },

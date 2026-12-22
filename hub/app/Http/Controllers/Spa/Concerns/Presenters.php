@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Spa\Concerns;
 
 use App\Domain\Agency\Support\AgencyAccess;
+use App\Domain\Billing\Support\AccountBilling;
+use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Platform\Legal\Support\LegalPages;
 use App\Domain\Sites\Models\Site;
@@ -16,15 +18,14 @@ use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use App\Domain\Workspaces\Support\BrandKit;
 use App\Domain\Workspaces\Support\NavTools;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
-use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Arr;
 
 /** Formas JSON compartidas por los controladores de la SPA (IDs con prefijo). */
 final class Presenters
 {
     /**
      * @param  array{modules: list<string>, capabilities: array{store: bool|null, services: bool|null}, connections: array{site: string, channels: list<string>}, upgrade_plans: array<string, string>, business_type: string|null, in_use: list<string>}|null  $features  ya calculados en lote (WorkspaceFeatures::forMany)
-     * @param  array{status: string, grace_ends_at: string|null, trial_ends_at: string|null}|null  $billing  ya leído en lote (billingFor)
+     * @param  array{status: string, reason: string|null, grace_ends_at: string|null, trial_ends_at: string|null, stands_in: bool}|null  $billing  ya leído en lote (billingFor)
      * @param  list<string>|null  $pins  lo que la persona fijó en el menú, ya leído en lote (NavTools::pins)
      * @param  array{enabled: bool}|false|null  $calls  las llamadas de WhatsApp ya leídas en lote (CallingAccount::forWorkspaces); false = leerlas aquí
      * @return array<string, mixed>
@@ -33,6 +34,7 @@ final class Presenters
     {
         $features ??= app(WorkspaceFeatures::class)->for($ws);
         $user = self::user();
+        $billing ??= self::billingFor([$ws])[(string) $ws->id];
         $pins ??= $user !== null ? (NavTools::pins((string) $user->getKey(), [$ws->id])[$ws->id] ?? []) : [];
 
         return [
@@ -58,9 +60,11 @@ final class Presenters
                 ...$role->grantedAbilities(), ...AgencyAccess::extraAbilities(self::user(), $ws),
                 // M21: el panel interno de la plataforma, solo para el equipo de Imagina.
                 ...((bool) (self::user()?->getAttributes()['is_platform_admin'] ?? false) ? ['platformAdmin'] : []),
+                // 0.81.0: sin un dueño en la cuenta, un administrador ve las facturas y paga.
+                ...($role === WorkspaceRole::Admin && $billing['stands_in'] ? ['manageBilling'] : []),
             ])),
-            // M21: estado de facturación de la cuenta, para el aviso de gracia o suspensión en todo el panel.
-            'billing' => $billing ?? self::billing($ws),
+            // M21: el estado de cobro que rige en este negocio y por qué, para el aviso de gracia o suspensión en todo el panel.
+            'billing' => Arr::except($billing, 'stands_in'),
             'branding' => self::branding($ws),
             // 0.30.0 (A10): el color del kit de marca del negocio (el editor de correo lo ofrece primero).
             'brand_kit' => ['color' => BrandKit::color($ws)],
@@ -83,30 +87,24 @@ final class Presenters
         ];
     }
 
-    /** @return array{status: string, grace_ends_at: string|null, trial_ends_at: string|null} */
-    private static function billing(Workspace $ws): array
-    {
-        return self::billingFor([(string) $ws->account_id])[(string) $ws->account_id];
-    }
-
     /**
-     * El estado de facturación de varias cuentas en una consulta (`/api/me` con todos los espacios de una agencia).
+     * El estado de cobro de varios negocios y si la persona hace las veces del dueño, en una consulta cada cosa (`/api/me` con
+     * todos los espacios de una agencia).
      *
-     * @param  list<string>  $accountIds
-     * @return array<string, array{status: string, grace_ends_at: string|null, trial_ends_at: string|null}>
+     * @param  iterable<Workspace>  $workspaces
+     * @return array<string, array{status: string, reason: string|null, grace_ends_at: string|null, trial_ends_at: string|null, stands_in: bool}> por id de negocio
      */
-    public static function billingFor(array $accountIds): array
+    public static function billingFor(iterable $workspaces): array
     {
-        $rows = $accountIds === [] ? collect() : DB::table('accounts')->whereIn('id', $accountIds)->get(['id', 'billing_status', 'grace_ends_at', 'trial_ends_at'])->keyBy('id');
-        $iso = fn (mixed $v) => $v !== null ? CarbonImmutable::parse((string) $v)->toIso8601String() : null;
+        $accounts = [];
+        foreach ($workspaces as $ws) {
+            $accounts[(string) $ws->id] = (string) $ws->account_id;
+        }
+        $user = self::user();
+        $standsIn = $user !== null ? AccountBilling::standInFor($user, array_values(array_unique($accounts))) : [];
         $out = [];
-        foreach ($accountIds as $id) {
-            $account = $rows->get($id);
-            $out[$id] = [
-                'status' => (string) ($account->billing_status ?? 'active'),
-                'grace_ends_at' => $iso($account->grace_ends_at ?? null),
-                'trial_ends_at' => $iso($account->trial_ends_at ?? null),
-            ];
+        foreach (BillingStatus::forWorkspaces(array_map('strval', array_keys($accounts))) as $id => $status) {
+            $out[$id] = $status + ['stands_in' => in_array($accounts[$id], $standsIn, true)];
         }
 
         return $out;

@@ -29,6 +29,7 @@
     "inbox": "bandeja",
     "boards": "tableros",
     "lost_sales": "ventas-sin-cerrar",
+    "charges": "cobros",
     "comments": "comentarios",
     "agent": "bandeja/agente",
     "agent_train": "bandeja/agente?seccion=entrenar",

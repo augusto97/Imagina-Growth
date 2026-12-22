@@ -42,6 +42,8 @@ export interface RequestOptions {
     method?: Method;
     body?: unknown;
     signal?: AbortSignal;
+    /** La petición sigue aunque la página se cierre (0.81.0: el borrador que se guarda al salir). Hasta 64 KB. */
+    keepalive?: boolean;
 }
 
 function readCookie(name: string): string | null {
@@ -128,7 +130,7 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
         body = JSON.stringify(options.body);
     }
 
-    return fetch(path, { method, headers, body, credentials: 'same-origin', signal: options.signal });
+    return fetch(path, { method, headers, body, credentials: 'same-origin', signal: options.signal, ...(options.keepalive ? { keepalive: true } : {}) });
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
