@@ -1,7 +1,7 @@
 # Contrato de eventos y datos que se recogen
 
 > Fuente de verdad del dato. El hub valida cada evento contra su JSON Schema en `hub/resources/schemas/events/<evento>.json`. El connector y el tracker tienen pruebas de contrato contra esos mismos esquemas.
-> `schema_version` actual: **18** (el hub acepta de la 1 a la 18; ver §8)
+> `schema_version` actual: **20** (el hub acepta de la 1 a la 20; ver §8)
 
 ---
 
@@ -219,12 +219,12 @@ Los de la Fase 5 (v5), solo del hub (ningún sitio los puede enviar):
 - `lead.stage_changed`: `lead_id`, `from`, `to`, `by` (user, system, ai o api) y, desde la v11 (0.46.0), `pipeline_id` (el embudo, `lpl_…`; opcional), para que un flujo se dispare solo con la etapa de un embudo («Crear automatización al entrar»).
 - `lead.won`: `lead_id`, `value`, `currency`, `days_to_win` y `service`. Es la **conversión offline** que va a Meta y a Google (M18).
 - `lead.lost`: `lead_id` y `reason`.
-- `appointment.booked`: `appointment_id`, `service_id`, `service_name`, `staff_id`, `starts_at`, `duration_min`, `location`, `channel` y `lead_id`.
-- `appointment.rescheduled`: `from_starts_at` y `starts_at`. `appointment.cancelled`: `by` y `reason`. `appointment.completed` y `appointment.no_show`.
+- `appointment.booked`: `appointment_id`, `service_id`, `service_name`, `staff_id`, `starts_at`, `duration_min`, `location` (`onsite`, `online`, `phone` o `whatsapp`), `channel` y `lead_id`; si el servicio tiene precio, también `paid`, `price` y `currency` (v20). Si el servicio se paga antes, sale cuando entra el pago y nace la cita: una hora apartada sin pagar no emite nada.
+- `appointment.rescheduled`: `from_starts_at` y `starts_at`. `appointment.cancelled`: `by` y `reason` (`refunded`: devolvieron el pago y la cita se canceló sola, v20). `appointment.completed` y `appointment.no_show`.
 - `quote.requested`: `quote_id`, `calculator_id`, `calculator_name`, `estimate_min`, `estimate_max`, `currency` y `lead_id`.
 
 Negocios sin tienda (v8, rediseño v2 §11.4), solo del hub:
-- `appointment.confirmed`: `appointment_id`, `service_id`, `starts_at` (la hora de la cita al confirmarla) y `by` (contact, staff o system). Sale al confirmar la cita por el botón o el texto «Confirmo» de WhatsApp, por el enlace de la cita o desde el panel; una vez por hora de la cita (si se reprograma y se vuelve a confirmar, sale otra). Es la meta del flujo 23 «Confirmación de cita».
+- `appointment.confirmed`: `appointment_id`, `service_id`, `starts_at` (la hora de la cita al confirmarla) y `by` (contact, staff o system). Sale al confirmar la cita por el botón o el texto «Confirmo» de WhatsApp, por el enlace de la cita o desde el panel; una vez por hora de la cita (si se reprograma y se vuelve a confirmar, sale otra). Es la meta del flujo 23 «Confirmación de cita». Una cita que se paga antes nace confirmada (0.79.0): solo sale `appointment.booked` con `paid: true`, y no entra a ese flujo.
 - `quote.sent`: `source` (`calculator`: el cotizador le mostró el precio estimado a la persona, justo después de `quote.requested`; `stage`: su lead entró a una etapa de cotización, `proposal`, `quoted` u `offer`, desde una que no lo era), `lead_id`, `quote_id?`, `stage?`, `service?`, `value?` y `currency?`. Dispara el flujo 22 «Cotización sin respuesta» y alimenta las cotizaciones enviadas de los resultados de servicios.
 
 Envíos (v13, 0.49.0), solo del hub:
@@ -360,6 +360,7 @@ LinkedIn (0.66.0) recibe además la empresa (`companyName`) y el cargo cuando se
 | 17 | 2026-12-22 | Todas las respuestas de un formulario (hub 0.75.0, plugin 0.1.25): `form.submitted` suma `answers` (opcional, hasta 40): `key` (el campo), `question` (la pregunta que vio la persona, hasta 200) y `answer` (el texto que escribió o eligió, no el valor interno de la opción; hasta 2.000). Van todas menos los datos de contacto (que ya están en `fields`), contraseñas, tarjetas, documentos de identidad, archivos y campos ocultos. `fields` suma `event_date`, `event_name`, `event_url` y `recording_url` también desde el plugin. Son datos personales: el hub las guarda cifradas (`form_submissions`) y no llegan a ClickHouse, a los registros ni a `raw`. También opcionales en la 17: `coupon_discounts` en el objeto `order` (§5) y `pay_instructions` en `order.payment_pending`. **Compatibilidad:** `/v1/s/config` anuncia la última versión que acepta el hub (`events.schema_version`); el plugin manda la menor entre la suya y esa, y lo que agrega la 17 solo si el hub la conoce (sin el dato, la 16). El tracker sigue en la 16. Un evento v16 o anterior sigue siendo válido: de un plugin de antes el hub guarda lo que venía en `fields`. |
 | 18 | 2026-12-22 | Leads desde el chat de la web (hub 0.76.0): `lead.created.origin` acepta `web_chat` (y `channel` lleva el mismo valor). Solo cambia un evento del hub: ningún sitio envía nada nuevo, el connector sigue en la 17 y el tracker en la 16, y un evento v17 o anterior sigue siendo válido. |
 | 19 | 2026-12-22 | La tienda al día (hub 0.78.0, plugin 0.1.27): `order.updated` (§4.2), la foto de un pedido que cambió sin cambiar de estado; `review.submitted` suma `body` y `author_name` (opcionales) y `review.updated` avisa que la tienda editó, retiró o volvió a mostrar una reseña; `flow.exited.reason` acepta `order_closed` (el pedido se canceló, falló, se reembolsó o se borró). Borrar un pedido usa `order.status_changed` con `to: trash`, que un hub anterior ya acepta. El connector del plugin 0.1.27 envía la 19 si el hub la anuncia (si no, la que anuncie, sin nada de esto); el tracker sigue en la 16. Un evento v18 o anterior sigue siendo válido. |
+| 20 | 2026-12-22 | Citas que se pagan antes (hub 0.79.0): `appointment.booked` suma `paid`, `price` y `currency` (opcionales) y su `location` acepta `whatsapp`; `appointment.cancelled.reason` puede ser `refunded` (devolvieron el pago). Una hora apartada que espera el pago no emite eventos. Solo cambian eventos del hub: ningún sitio envía nada nuevo, el connector sigue en la 19 y el tracker en la 16, y un evento v19 o anterior sigue siendo válido. |
 
 **Regla de identidad para el navegador (v2):** en eventos con `source.type = browser`, el hub **ignora** `identity.customer_ref` salvo en un `identify` con `token` válido. Así nadie puede atribuirse la identidad de otro cliente desde el navegador.
 

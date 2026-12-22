@@ -211,7 +211,7 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
   - **La lectura con IA** sigue registrando la baja cuando la persona la pide con claridad en sus propias palabras (confianza de 0,8 o más), nunca con una dudosa suelta. **[validar con el abogado]**
 - **La persona detiene el marketing desde WhatsApp** (código 131050, o «Detener» en el webhook `user_preferences`): se revoca el consentimiento de marketing de WhatsApp de ese contacto, como una baja, con la evidencia de Meta. Los mensajes transaccionales siguen. Si después toca «Reanudar», el permiso vuelve solo si lo había quitado ese «Detener»; una baja escrita («BAJA») o una revocación de otro origen no se deshacen así, y «Reanudar» nunca crea un permiso que no existía.
 - **Marketing Messages API:** se usa para el marketing por su entrega optimizada y sus métricas. La Cloud API queda para servicio, utilidad y conversaciones.
-- **Botones y listas (lote 4):** los horarios que ofrece el agente para agendar, mover o cancelar una cita son mensajes interactivos de **servicio**: solo salen dentro de la ventana de 24 h de una conversación que abrió la persona (SendPolicy), con los límites de Meta verificados (`WhatsAppInteractive`). La reactivación con IA es **marketing**: consentimiento del canal, ventana legal y frecuencia, y fuera de las 24 h solo con una plantilla de marketing aprobada con la personalización en sus variables.
+- **Botones y listas (lote 4):** los horarios que ofrece el agente para agendar, mover o cancelar una cita son mensajes interactivos de **servicio**: solo salen dentro de la ventana de 24 h de una conversación que abrió la persona (SendPolicy), con los límites de Meta verificados (`WhatsAppInteractive`). La reactivación con IA es **marketing**: consentimiento del canal, ventana legal y frecuencia, y fuera de las 24 h solo con una plantilla de marketing aprobada con la personalización en sus variables. Los de una hora apartada (0.79.0: el enlace de pago, el recordatorio, la confirmación, que se venció o que elija otra hora) también son de servicio: van por el chat solo con la ventana abierta y, si no, por correo. Las acciones que inicia el equipo en el chat (0.79.0: agendar o pedir datos) también: solo empiezan y siguen si la persona escribió en las últimas 24 horas, en cualquier canal; terminan si pide la baja, y no pueden pedir documentos, tarjetas ni claves.
 - **IA en WhatsApp:** desde el 15 de enero de 2026 Meta prohíbe los asistentes de IA de propósito general en la plataforma empresarial. Los agentes limitados a la operación del negocio (ventas, soporte, citas, pedidos) están permitidos. El agente de M11 debe quedarse **siempre dentro del alcance del negocio**, por diseño y por prompt.
 - **Calidad del número:** se monitorea. Si baja a «media», se frenan las campañas de marketing de ese número y se avisa.
 - **Restricciones de Meta (0.77.0, `RestrictWhatsAppAccount`):** los avisos `account_update` y «Comprobar conexión» guardan qué prohibió Meta (iniciar conversaciones, responder, llamar) y hasta cuándo. Se detiene solo eso: con las conversaciones iniciadas por la empresa restringidas esperan las campañas y las plantillas, y se sigue respondiendo dentro de las 24 horas. Se quita al vencer o cuando Meta avisa, y el dueño recibe un aviso al empezar y otro al terminar.
@@ -293,6 +293,10 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   y lo que la IA vio en sus fotos y PDF, con la fecha del mensaje); la supresión los borra con sus mensajes y archivos,
   junto con las notas de sus chats (también la del comprobante y las instrucciones para la IA), la historia de esos
   chats y los avisos al equipo sobre ellos.
+- **Citas que se pagan antes (0.79.0):** la exportación y su PDF incluyen las horas que apartó (`held_times`), lo que
+  respondió por el chat (`chat_questions`) y sus enlaces personales (`personal_booking_links`, sin el enlace); la supresión
+  los borra. Si había un pago sin hora o por devolver, el equipo recibe un aviso para devolverlo: la plata sigue siendo de
+  la persona.
 - **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
 
@@ -311,6 +315,8 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Vistas de página crudas | 25 meses |
 | Mensajes | 24 meses (después, archivo agregado: `message_archive_daily`, sin datos personales; `igr:retention:purge`, `IGR_RETENTION_MESSAGES_DAYS`) |
 | Filas para corregir de una importación (0.78.0, cifradas) | 7 días |
+| Enlaces personales para agendar (0.79.0: solo su huella) | 90 días después de vencer |
+| Lo que la persona respondió en una acción del chat (0.79.0, cifrado) | 90 días después de terminar; queda que la acción pasó, sin las respuestas |
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |

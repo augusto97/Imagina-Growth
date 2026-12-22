@@ -1,5 +1,53 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.79.0: citas con pago previo y acciones dentro del chat
+
+Quién puede agendar cada servicio y quién paga antes lo decides tú, y desde un chat puedes pedirle al bot que agende o haga unas
+preguntas por ti. Se instala con el botón de actualizar. No trae plugin nuevo. **Nada cambia hasta que lo configures:** tus
+servicios siguen abiertos y sin cobro, y no trae etiquetas, servicios ni precios puestos.
+
+**Quién agenda y quién paga** (Agenda → Servicios → editar → «Para quién es y si se paga»)
+- **Un servicio puede ser solo para algunas personas,** por etiqueta o por grupo. Por ejemplo: la clase de un gimnasio para quien
+  tiene membresía, el control de un paciente en tratamiento o el soporte de un cliente con plan. A los demás no se les ofrece.
+- **Se puede cobrar antes de agendar,** con tu cuenta de Mercado Pago o Wompi, y dejarlo gratis para quien tú digas.
+- **Un máximo por persona.** Por ejemplo: una sola primera consulta, clase de prueba o asesoría gratis.
+- **Dices en qué casos ofrecerlo,** para que el agente elija bien entre tus servicios.
+- **«Probar con una persona»** muestra qué vería y cuánto pagaría cada quien antes de publicarlo.
+
+**Cómo funciona el pago**
+- **La hora queda apartada mientras paga** (30 minutos, o lo que elijas) y nadie más la puede tomar. Al entrar el pago, la cita se
+  confirma sola y la persona recibe la confirmación. Si no paga, la hora se libera.
+- **Funciona igual en la página de reservas, con el agente y en el chat.** El efectivo queda por fuera: tarda más que el tiempo
+  apartado.
+- **Si el pago llega tarde y la hora ya se ocupó,** la persona elige otra sin volver a pagar, y te avisamos.
+- **Cancelar dice antes si se devuelve el dinero,** según las horas de anticipación que pongas. La devolución la haces tú en tu
+  cuenta de pagos y la marcas aquí: la plataforma nunca devuelve dinero sola.
+- **La venta queda en tus cifras** con el servicio, el canal y la conversación de donde salió.
+
+**Enlace personal**
+- **Tus clientes agendan con un enlace solo para ellos,** sin escribir sus datos y sin pagar lo que tienen gratis. Se envía
+  desde el chat o su perfil, sirve 30 días y lo puedes anular. En la página abierta, escribir el celular de otro cliente no
+  quita el cobro: así nadie se hace pasar por él.
+
+**Acciones dentro del chat**
+- **Un botón «Acciones» en el editor, o `/`:** agendar una cita, pedir datos, cobrar, enviar su enlace para agendar y el
+  formulario de WhatsApp.
+- **«Agendar una cita»:** el bot ofrece los horarios, entiende respuestas como «el jueves en la tarde» y agenda o cobra. Eliges el
+  servicio y para cuándo, o dejas que la persona elija, y ves antes lo que le va a llegar.
+- **«Pedir datos»:** armas tus preguntas una vez, en Bandeja → Ajustes (o partes de un ejemplo para cotizar, para antes de la cita,
+  para una entrega o para soporte), y el bot las hace una por una. Las respuestas quedan en una
+  nota del chat y, si quieres, en los campos del contacto. No deja preguntar por cédulas, tarjetas ni claves.
+- **Ves cómo va y la detienes cuando quieras.** Se detiene sola si escribes, si la persona pide a alguien, si se molesta o si
+  pregunta otra cosa. Mientras corre, ni el agente ni los flujos le escriben.
+- **Al terminar** sigues tú o sigue la IA, como elijas al empezar.
+
+**El agente con IA**
+- **Ofrece solo lo que cada persona puede agendar,** dice el precio antes de apartar la hora y manda el enlace de pago.
+- **«Ver otros días»** en los horarios, y las citas quedan con el canal por el que llegaron.
+
+**Para quien administra el servidor:** si cambiaste a mano el archivo de Caddy, agrega `reservar/mi` a la regla que oculta los
+enlaces privados en los registros (`infra/caddy/Caddyfile`). Si nunca lo tocaste, se actualiza solo.
+
 ## 2026-12-22 — Versión 0.78.0: la tienda y los clientes al día
 
 Lo que cambia en tu tienda se ve bien aquí, y corregir los datos de una persona ya no exige rodeos. Se instala con el botón de

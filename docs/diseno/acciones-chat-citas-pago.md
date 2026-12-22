@@ -57,9 +57,24 @@ Decisiones de producto:
 
 ---
 
-## 2. Los tres casos del dueño, configurados
+## 2. Cómo lo usa cada negocio
 
-La agenda queda con **tres servicios**. Es más claro que uno solo con excepciones: cada uno tiene su nombre, su
+Nada de esto viene puesto: la app no trae etiquetas, servicios ni precios de fábrica, y un servicio nuevo es abierto y
+gratis. Cada negocio arma lo suyo con las mismas piezas (quién, dónde, cuántas veces, si se paga y quién no lo paga):
+
+| Negocio | Solo para algunas personas | Gratis, con máximo | Se paga antes |
+|---|---|---|---|
+| Consultorio o clínica | Control para pacientes en tratamiento | Primera valoración, 1 por persona | Consulta particular |
+| Gimnasio o academia | Clase para quien tiene membresía | Clase de prueba, 1 por persona | Clase suelta (gratis con membresía) |
+| Abogados o contadores | Reunión del cliente con contrato mensual | Primera llamada, 1 por persona | Consulta de una hora |
+| Salón de belleza o barbería | Horarios de clientes VIP | — | Servicios largos (gratis para VIP, si quiere) |
+| Tienda | Cita privada para VIP | Asesoría por videollamada, 1 cada 90 días | Instalación o clase del producto |
+| Agencia o soporte técnico | Soporte del cliente con plan | Asesoría para un proyecto nuevo, 1 por persona | Hora de soporte (gratis con plan) |
+
+La última fila, que es el caso con el que se pidió la función, se desarrolla completa como **ejemplo**. Los textos de la
+app, los de la página pública y las preguntas de ejemplo no nombran ningún tipo de negocio.
+
+En ese ejemplo, la agenda queda con **tres servicios**. Es más claro que uno solo con excepciones: cada uno tiene su nombre, su
 duración y su regla, y el agente sabe cuál ofrecer.
 
 | | Soporte de tu plan | Asesoría para tu página web | Soporte por horas |
@@ -127,14 +142,16 @@ Una sección nueva, **«Para quién es y si se paga»**, después de «Lo básic
 
 1. **Quién puede agendarlo**
    - «Cualquiera» (de fábrica).
+   - «Solo tu equipo»: no sale en la página ni en el chat; se guarda como «Cualquiera» con las dos casillas de «Dónde se
+     ofrece» sin marcar.
    - «Solo algunas personas»: «Tienen alguna de estas etiquetas» y «o están en alguno de estos grupos». Hasta 10 de
      cada uno; basta con cumplir una. Ayuda: «A los demás no les sale en la página ni se lo ofrece el agente.»
 2. **Dónde se ofrece:** casillas «Página de reservas» y «Chat (el agente y tus asesores)». Con «Solo algunas personas»,
    la primera se reemplaza por: «No sale en la página pública. Esas personas lo agendan por el chat o con su enlace
    personal.»
-3. **Cuándo ofrecerlo** (hasta 300 caracteres). Ejemplo en gris: «Quiere una página web nueva o rediseñar la que tiene.»
+3. **Cuándo ofrecerlo** (hasta 300 caracteres). Ejemplo en gris: «Es su primera vez y quiere saber si le sirve.»
    Ayuda: «Lo lee el agente para saber cuál ofrecer. El cliente no lo ve.»
-4. **Máximo por persona:** «Sin límite», 1, 2, 3 o 5; y «cada»: «Una sola vez en total», 30, 90 o 365 días.
+4. **Máximo por persona:** «Sin límite», 1, 2, 3 o 5; y «Cada cuánto»: «En total», 30, 90 o 365 días.
 5. **Pago**
    - «No se paga aquí» (de fábrica). El precio, si lo hay, solo se muestra, como hoy.
    - «Se paga antes de confirmar», que abre:
@@ -156,13 +173,16 @@ Al guardar, el servidor no deja activar el pago si falta algo, y lo dice:
 - «Elige al menos una etiqueta o un grupo.»
 
 Si la cuenta de cobros se desconecta después, el servicio **no** pasa a ser gratis: deja de ofrecer horarios y la
-tarjeta dice «No se puede agendar: conecta tu cuenta de cobros».
+tarjeta dice «No se puede agendar: conecta o revisa tu cuenta de cobros».
 
 ### 3.2 La lista de servicios
 
-Cada tarjeta muestra sus reglas en etiquetas: «Solo con plan», «Se paga antes», «1 por persona», «Solo por el chat».
+Cada tarjeta muestra sus reglas en etiquetas: «Solo «Plan de soporte»» (o «Solo algunas personas» si son varias
+condiciones), «Se paga antes», «1 por persona», «Solo por el chat», «Solo tu equipo». El botón de copiar el enlace solo sale
+si el servicio está en la página pública.
 
-Arriba, **«Probar con una persona»**: se busca un contacto y sale qué le ofrecería el sistema y por qué. Ejemplo: «Carlos
+Arriba, **«Probar con una persona»**: se busca un contacto y sale qué puede agendar y por qué. Ahí mismo se crea su enlace
+personal (para copiarlo o mandarlo a su correo) y se anulan los que tiene vigentes. Ejemplo: «Carlos
 Pérez: Soporte de tu plan (tiene la etiqueta «Plan de soporte») · Asesoría para tu página web (no: ya la usó el 12 de
 diciembre) · Soporte por horas (paga $80.000)».
 
@@ -183,14 +203,17 @@ mensaje de cierre. Cada pregunta tiene su texto (hasta 200 caracteres), tipo, si
 - **Tipos:** texto, número, fecha, una opción de una lista, sí o no, y correo.
 - **Dónde se guarda:** «Solo en el resumen» o un campo del contacto del mismo tipo. No se ofrecen los campos marcados
   como sensibles.
-- Aviso del costo: «Este juego usa hasta 7 mensajes por persona. Con la API oficial, Meta cobra los mensajes de servicio
+- **Una opción de una lista:** de 2 a 10. Si se guarda en un campo de lista, llegan puestas las de ese campo y se pueden quitar.
+- El atajo no puede ser el de una acción (`/agendar`, `/cobrar`…).
+- Aviso del costo (uno por pregunta y el de cierre): «Usa hasta 7 mensajes por persona. Con la API oficial, Meta cobra los mensajes de servicio
   después de los primeros 1.000 del mes.»
 - **Lo que no se puede pedir:** el servidor rechaza preguntas por documentos, tarjetas o claves. Texto: «Por seguridad no
   pedimos cédulas, NIT, tarjetas ni contraseñas por el chat. Cambia esa pregunta.»
 
-De fábrica no hay ninguno. La pantalla vacía ofrece dos ejemplos para copiar: «Datos para soporte» (sitio web, qué
-necesita, desde cuándo pasa) y «Datos para cotizar una página» (a qué se dedica, qué quiere en la página, si ya tiene
-dominio, para cuándo).
+De fábrica no hay ninguno. La pantalla vacía ofrece cuatro ejemplos para copiar, que sirven a cualquier negocio: «Datos para
+cotizar» (qué necesita, para cuándo, ciudad, presupuesto), «Antes de la cita» (primera vez, qué quiere resolver, algo que
+debamos saber), «Datos para la entrega» (ciudad, dirección, quién recibe, indicaciones) y «Datos para soporte» (con qué
+necesita ayuda, qué pasa, desde cuándo).
 
 ---
 
@@ -241,8 +264,9 @@ apagadas, con el valor al lado: «Sitio web: ya lo tenemos (mitienda.com)».
 ### 4.4 Mientras corre
 
 - **La barra de la IA** (la delgada de arriba del chat) cambia: «Agendando con Carlos · le ofrecimos 9 horarios» o
-  «Pidiendo datos a Carlos · pregunta 2 de 4», con el botón **«Detener»**. Al tocar el texto: «La inició Laura a las
-  10:12 a. m. Si escribes en el chat, se detiene. Se cierra sola si no responde en 2 horas.»
+  «Pidiendo datos a Carlos · pregunta 2 de 4», con el botón **«Detener»**. Al tocar el texto, en
+  renglones: «La inició Laura a las 10:12 a. m.», «Si escribes en el chat, se detiene» y «Se cierra sola si no responde
+  antes de las 12:12 p. m.» (la hora exacta: el tiempo vuelve a empezar con cada respuesta).
 - **En el editor,** sobre el texto: «Si escribes, la acción se detiene.» Las notas internas no la detienen.
 - **En la lista de chats,** la etiqueta «Agendando» o «Pidiendo datos».
 - El asesor no recibe un aviso por cada respuesta: solo uno al final.
@@ -262,13 +286,16 @@ La nota interna y el aviso (campana y celular) dicen **qué pasó**, no «tienes
 | No entendimos | «No entendimos dos respuestas de Carlos. Sigue tú.» |
 | No respondió | «Carlos no respondió en 2 horas. Cerramos la agenda.» |
 
-Sale **un solo aviso** por hecho: si la acción agendó, va el de la cita nueva y no otro por la acción.
+Sale **un solo aviso** por hecho: si la acción agendó, va el de la cita nueva y no otro por la acción (los dos llevan la misma
+clave). El de la acción le llega a quien la inició y, si sigue una persona, también a quien atiende el chat. Cuando la detuvo
+alguien del equipo no sale aviso: ya lo sabe.
 
 ### 4.6 La hora apartada en el chat
 
 Mientras espera el pago, debajo de la barra sale una tarjeta (también si la apartó el agente): «Hora apartada: jueves 7 de
 enero, 3:00 p. m. · espera el pago de $80.000 hasta las 10:45 a. m.», con «Reenviar enlace» y «Soltar la hora». Si pagó y
-la hora se ocupó: «Pagó $80.000 y le falta elegir hora», con «Ofrecerle horarios» y «Elegir yo».
+la hora se ocupó: «Pagó $80.000 y le falta elegir hora», con «Ofrecerle horarios» y «Elegir yo» (muestra los horarios libres
+ahí mismo, sin ir a la agenda).
 
 ### 4.7 Agendar desde el panel
 
@@ -288,6 +315,8 @@ seguir; dueño y administradores sí, con «Agendar de todas formas».
 
 Los horarios salen como hoy: hasta 3 botones, una lista de hasta 10 en WhatsApp oficial, o números en los demás
 canales. La última opción es siempre **«Ver otros días»**. En los canales sin botones, esa opción es el último número.
+Al **mover** una cita no sale esa opción (`bk1:m` lleva un servicio, no la cita): si quiere otro día, lo escribe y el agente
+le ofrece los de ese día, como hoy.
 
 Textos fijos (todos por `__()`, con el nombre del servicio, la fecha y el valor reales):
 
@@ -303,6 +332,7 @@ Textos fijos (todos por `__()`, con el nombre del servicio, la fecha y el valor 
 | Pagó tarde y la hora se ocupó | «¡Recibimos tu pago de :valor! Tu hora del :cuando se ocupó mientras llegaba. No tienes que pagar otra vez: elige otra aquí.» |
 | No se entendió | «No te entendí bien. Toca uno de los horarios o dime qué día te sirve.» |
 | Pasa a una persona | «Te paso con :nombre para seguir.» |
+| Dijo que ahora no | «Listo, sin problema. Cuando quieras seguir, escríbeme por aquí.» |
 | Falla el enlace de pago | «No pudimos crear tu enlace de pago. Una persona del equipo te ayuda en breve.» |
 
 En las preguntas, el mensaje de entrada va junto con la primera, y luego sale una por mensaje. Las que se pueden saltar
@@ -333,10 +363,10 @@ Si un dato no sirve: «Necesito un número. ¿Me lo escribes otra vez?», «No r
 
 Sirve para que un cliente con plan agende solo, sin escribir su teléfono y sin que nadie más pueda hacerse pasar por él.
 
-- **Cómo lo recibe:** se lo manda el asesor o el agente por el chat, o lo pide en la página: «¿Tienes un plan con
-  nosotros? Pide tu enlace para agendar.» Escribe su correo y **siempre** ve lo mismo: «Si ese correo tiene acceso, en
+- **Cómo lo recibe:** se lo manda el asesor o el agente por el chat, o lo pide en la página: «¿Ya eres cliente? Pide
+  tu enlace para agendar con lo que tienes.» Escribe su correo y **siempre** ve lo mismo: «Si ese correo tiene acceso, en
   unos minutos te llega un enlace para agendar.» Así la página no dice quién es cliente.
-- **Qué ve al abrirlo:** «Hola, Carlos. Agenda con tu plan», los servicios que puede agendar y el formulario sin nombre ni
+- **Qué ve al abrirlo:** «Hola, Carlos. Agenda tu cita», los servicios que puede agendar y el formulario sin nombre ni
   contacto: «La cita queda a nombre de Carlos P. (••• 4567)».
 - **Vence a los 30 días** (24 horas si lo pidió en la página). Vencido: «Este enlace ya no sirve. Pide otro o escríbenos.»
 
@@ -349,10 +379,13 @@ Sirve para que un cliente con plan agende solo, sin escribir su teléfono y sin 
 ```php
 namespace App\Domain\Bookings\Rules;
 
-final class BookingRules
+class BookingRules
 {
-    /** @param 'chat'|'link'|'team'|'typed' $identity de dónde sabemos quién es */
-    public function decide(Workspace $ws, BookingService $service, ?Contact $contact, string $identity): BookingDecision;
+    /**
+     * @param 'chat'|'link'|'team'|'typed' $identity de dónde sabemos quién es
+     * @param 'page'|'link'|'chat'|'panel'|null $place dónde lo agenda; null: no se mira el lugar
+     */
+    public function decide(Workspace $ws, BookingService $service, ?Contact $contact, string $identity, ?string $place = null): BookingDecision;
 
     /** @param 'page'|'link'|'chat'|'panel' $place @return list<array{service: BookingService, decision: BookingDecision}> */
     public function offered(Workspace $ws, ?Contact $contact, string $identity, string $place): array;
@@ -375,6 +408,10 @@ final readonly class BookingDecision
 
 El orden: módulo del plan → servicio activo → lugar → restricción → máximo por persona → pago.
 
+`decide` no lanza excepciones: el «no» va en `reason`. La clase no es `final` para que una prueba del cobro o del chat ponga
+la decisión que necesita. El lugar entra también en `decide` para que `ScheduleAppointment` lo revise al agendar, no solo al
+listar.
+
 | Identidad | Quién | Servicios restringidos | «No lo pagan» |
 |---|---|---|---|
 | `chat` | Escribe desde su propio número o cuenta | Sí | Sí |
@@ -384,19 +421,21 @@ El orden: módulo del plan → servicio activo → lugar → restricción → m�
 
 Lo que alguien escribe en un formulario público no prueba quién es: cualquiera podría poner el teléfono de un cliente.
 **El chat de la web es `typed`:** el visitante pudo dejar el correo de otra persona. Si dice que tiene un plan, el agente le
-ofrece «Pide tu enlace» o lo pasa a una persona. Mientras corre una acción que inició un asesor, la identidad es `team`: el
+ofrece «Pide tu enlace» o lo pasa a una persona. De las horas apartadas y los pagos sin hora solo ve y mueve los que nacieron
+en ese mismo chat. Mientras corre una acción que inició un asesor, la identidad es `team`: el
 asesor responde por quién es.
 
 - **Etiquetas:** contra `contacts.tags`, sin importar mayúsculas ni tildes, en el perfil que quedó tras una unión.
 - **Grupos dinámicos:** se evalúan en vivo para esa persona. Si ClickHouse no responde, vale la última pertenencia
   guardada. Si no hay, la respuesta es **no** (ni acceso ni gratis) y queda en el registro técnico.
 - **Grupos hechos a mano:** `segment_memberships`.
-- **Máximo por persona:** cuentan las citas activas, cumplidas y no asistidas, las horas apartadas vigentes y las pagadas
-  sin hora. No cuentan las canceladas ni las apartadas que vencieron.
+- **Máximo por persona:** cuentan las citas activas, cumplidas y no asistidas, y las pagadas sin hora. No cuentan las
+  canceladas ni las horas apartadas sin pagar: elegir otra hora reemplaza la que ya tenía (§8.1), así que no suma.
 - **Pago apagado** (`payment_off`): sin cuenta de cobros activa, sin precio o con otra moneda, el servicio de pago no se
-  puede agendar. Nunca pasa a ser gratis. Cubre también a quien cambia la moneda del negocio.
-- Si se borra una etiqueta o un grupo que usa un servicio, el servicio **no** queda abierto: avisa «Este servicio usa un
-  grupo que ya no existe» y nadie nuevo lo puede agendar hasta corregirlo.
+  puede agendar por quien lo paga; quien está en «No lo pagan» sí. Nunca pasa a ser gratis. Cubre también a quien cambia la moneda del negocio.
+- Un grupo que usa un servicio no se puede borrar (la pantalla dice dónde se usa). Si aun así ya no existe, el servicio
+  **no** queda abierto: nadie cumple esa parte de la regla, las demás etiquetas y grupos siguen valiendo y la tarjeta avisa
+  «Este servicio usa un grupo que ya no existe».
 
 ### 6.2 Una sola puerta para agendar
 
@@ -406,9 +445,19 @@ final class ScheduleAppointment
     /** @throws SlotTaken | BookingNotAllowed | BookingBusy | PaymentLinkFailed */
     public function handle(Workspace $ws, BookingService $service, CarbonImmutable $start, Contact $contact, BookingRequest $request): BookingOutcome;
 }
-// BookingRequest: identity, channel, staffId, notes, answers, source, siteId, conversation, userId, confirmedInChat, waive, waiveReason
-// BookingOutcome: kind booked|held, appointment, hold, link
+// Bookings\Data\BookingRequest: identity, channel, staffId, notes, answers, source, siteId, conversation, userId, confirmedInChat,
+//   teamSlots, otherTime, skipRule, waive, waiveReason · place(): 'page'|'link'|'chat'|'panel'
+// Bookings\Data\BookingOutcome: kind booked|held, appointment, hold, link · booked(…), held(…), manageToken()
+// Bookings\Exceptions\{BookingNotAllowed ($decision), BookingBusy, PaymentLinkFailed} · Bookings\Support\SlotTaken (ya existía)
 ```
+
+- `teamSlots` y `otherTime` son los horarios del equipo y «Otra hora» de la 0.78.0. No salen de `identity`: en una acción del
+  chat la identidad es `team`, pero la hora la elige el cliente y vale la anticipación mínima.
+- `skipRule` es «Agendar de todas formas» y `waive`, «Agendar sin cobrar». El permiso (`manageServices`) lo revisa quien llama.
+- `channel`: `page`, `agent`, `manual` (el panel) o `inbox` (una acción que inició un asesor). `agent` e `inbox` cuentan como
+  el lugar «Chat».
+- Quien llama decide qué dice con cada excepción y con un `held`. Desde el Paso 0 cada uno debe atender `BookingNotAllowed`,
+  `BookingBusy`, `PaymentLinkFailed` y el apartado en su archivo: la página (Grupo 1), el panel (Grupo 2) y el chat (Grupo 3).
 
 Los tres lugares que hoy llaman a `BookAppointment` (la página, el panel y el chat, por donde entra también el formulario de
 WhatsApp) pasan a `ScheduleAppointment`. `BookAppointment` queda interno: una prueba de arquitectura falla si algo fuera de
@@ -469,7 +518,9 @@ camino. La columna `payment_mode` ya deja el espacio (`none`, `before` y, despu�
 - `paid` → `refunded` directo, si devuelven el dinero sin cancelar antes. Si la cita es futura, se cancela sola
   (`by = system`), se libera la hora y se avisa al equipo.
 
-Los estados de la cita no cambian (`booked`, `confirmed`, `rescheduled`, `cancelled`, `completed`, `no_show`).
+Los estados de la cita no cambian (`booked`, `confirmed`, `rescheduled`, `cancelled`, `completed`, `no_show`). **Una cita
+pagada nace `confirmed`** y sigue así si la mueven el cliente o el equipo: pagar es confirmar. Por eso no emite
+`appointment.confirmed`, su recordatorio no pide «Confirmo» y no entra al flujo «Confirmación de cita».
 
 ### 7.3 La acción del chat (`chat_tasks.status`)
 
@@ -485,6 +536,7 @@ Al terminar, `ai_hold` vuelve a:
 
 - «Me lo devuelve a mí»: `team`, con las mismas horas de pausa que si el asesor hubiera escrito.
 - «Sigue la IA»: `null`, y el modo de los ajustes del agente. Solo si terminó `done`; en los demás casos, `team`.
+- Si la IA estaba apagada en ese chat o alguien la había puesto a mano, queda como estaba: la acción no cambia esa decisión.
 
 ---
 
@@ -497,13 +549,19 @@ Al terminar, `ai_hold` vuelve a:
    dos horas: `pay_until` (lo que ve el cliente y cuando vence el enlace) y `held_until` (5 minutos más, para un pago que
    venía en camino).
 3. **Fuera del candado** crea el lead (`LeadIntake`, origen `booking`) y el enlace. Si la pasarela falla, el apartado pasa
-   a `released` con motivo `link_failed`, el cliente ve el texto de error y el chat pasa a una persona.
+   a `released` con motivo `link_failed`, el cliente ve el texto de error y el chat pasa a una persona, con una nota de qué
+   quería reservar. A dueños y administradores les llega un aviso (uno al día por causa) con el motivo en palabras simples y
+   qué revisar en Conexiones → Cobros, sin datos de la persona.
 4. La hora elegida debe empezar después de `pay_until`. En un servicio de pago, el aviso mínimo es el mayor entre «Aviso
    mínimo» y «Tiempo para pagar».
 
 **Un apartado vigente por persona.** Si toca otra hora del mismo servicio y le quedan 10 minutos o más, se mueve el mismo
 apartado y sirve el mismo enlace: «Listo, cambié tu hora al :cuando. El enlace de pago es el mismo.» En cualquier otro
 caso se suelta el anterior (`replaced`), se anula su enlace y se crea uno nuevo.
+
+**Quién reemplaza qué.** Lo que alguien escribe en la página no prueba quién es: solo reemplaza lo que esa persona apartó
+ahí mismo, nunca lo del chat o del panel; la misma hora pedida otra vez en menos de 10 minutos devuelve el mismo apartado
+(dos toques). El chat de la web solo mueve lo que nació en ese chat.
 
 ### 8.2 Llega el pago
 
@@ -518,7 +576,7 @@ caso se suelta el anterior (`replaced`), se anula su enlace y se crea uno nuevo.
 1. Su apartado sigue vigente (`held` y `held_until` en el futuro) → crea la cita. La revisión de choques ignora su propio
    apartado. Un `held` con la hora pasada cuenta como vencido, aunque la tarea programada no lo haya marcado.
 2. Venció o se soltó, pero la hora sigue libre y es futura → crea la cita. El aviso mínimo se mide desde que la apartó, no
-   desde que entró el pago.
+   desde que entró el pago. Si se soltó porque cambió de hora (`replaced`), se prueba primero el punto 3: quiere la nueva.
 3. La persona tiene **otro** apartado vigente del mismo servicio y el pago alcanza → confirma ese y anula su enlace.
    El pago **se muda**: ese apartado toma el `payment_link_id`, el enlace toma su `booking_id` y el viejo se queda sin
    enlace. Así la reparación de §8.3 no lo vuelve a encontrar.
@@ -530,9 +588,13 @@ Después de crear la cita salen, cada uno con su clave: el evento `appointment.b
 correo, el mensaje del chat y el traspaso «Cuando agenda una cita, pásala a tu equipo». `finished_at` se guarda al final;
 si el proceso muere a la mitad, `igr:bookings:holds` lo retoma y nada se repite.
 
-Los mensajes del chat pasan por un contrato, `BookingChatMessages` (`held`, `reminder`, `extended`, `confirmed`, `expired`,
-`unplaced`). Decide si se puede escribir por el chat; si no, sale el correo. Lo llama quien cobra y lo implementa quien hace
-el chat, así los dos grupos no tocan los mismos archivos.
+Los mensajes del chat pasan por un contrato, `Bookings\Contracts\BookingChatMessages` (`held`, `reminder`, `extended`,
+`confirmed`, `expired`, `unplaced`). Decide si se puede escribir por el chat y devuelve `true` si el mensaje salió; con
+`false`, quien llama manda el correo. No lanza excepciones y repetir la llamada no repite el mensaje. Lo llama quien cobra y
+lo implementa quien hace el chat (`Bookings\Chat\HoldChatMessages`), así los dos grupos no tocan los mismos archivos.
+
+`PaymentLinkSettled` y `PaymentLinkReversed` (`Domain/Payments/Events`) llevan `workspaceId`, `linkId` y `bookingId` (null si
+el enlace no es de una cita), y salen después de confirmar la transacción.
 
 **Pago confirmado aunque el plan ya no incluya la agenda:** la cita se crea igual. Nunca se pierde un pago.
 
@@ -541,20 +603,21 @@ el chat, así los dos grupos no tocan los mismos archivos.
 `igr:bookings:holds` corre cada minuto y, por cada negocio:
 
 1. **Recuerda** una vez, 10 minutos antes de `pay_until`, si el plazo era de 30 minutos o más y el chat permite escribir.
-2. **Revisa** en la pasarela los apartados que llegaron a `held_until` (hasta 50 por vuelta).
+2. **Revisa** en la pasarela los apartados a los que les falta un minuto o menos para `held_until`, o que ya llegaron
+   (hasta 50 por vuelta): así la extensión llega antes de que la hora quede libre.
 3. **Extiende una sola vez**, 30 minutos, si la pasarela dijo que hay un pago en proceso (`payment_links.processing_at`),
    como un PSE. Avisa: «Tu pago está en proceso. Te guardo la hora hasta las :hora.»
 4. **Vence** los demás, anula el enlace en la pasarela y avisa al cliente.
 5. **Repara:** apartados `held`, `expired` o `released` con el enlace pagado, y `booked` sin `finished_at` con más de 2
    minutos.
 
-El enlace del hub no se marca `cancelled` al vencer: sigue `pending` y `igr:payments:check` lo revisa una hora más, por si
+El enlace del hub no se marca `cancelled` al vencer ni al soltar la hora: sigue `pending` y `igr:payments:check` lo revisa una hora más, por si
 se perdió el aviso. Si la pasarela no responde, el apartado vence igual: el paso 5 y el pago tardío lo resuelven.
 
 ### 8.4 El dinero y el lead
 
-- El enlace guarda `lead_id` **solo** si el lead nació de esta cita (`origin = booking` y `origin_ref` = la cita). Al
-  pagar, ese lead se gana (`counts_in = lead`).
+- El enlace guarda `lead_id` **solo** si el lead nació de esta cita (`origin = booking` y `origin_ref` = la cita) o de otra
+  hora del mismo servicio que la persona apartó y no pagó. Al pagar, ese lead se gana (`counts_in = lead`).
 - Si la persona ya tenía otro lead abierto, el enlace va sin lead y el cobro cuenta aparte (`counts_in = charge`). El
   lead de «Página web nueva» sigue abierto y la cita queda en su ficha, como hoy.
 - Para eso, `CreatePaymentLink` y `SettlePaymentLink` no buscan lead cuando el enlace tiene `booking_id`.
@@ -575,7 +638,10 @@ se perdió el aviso. Si la pasarela no responde, el apartado vence igual: el pas
   la pasarela avisa, el hub la marca sola; si no, está «Ya la devolví» (dueño y administradores).
 - **Pago repetido:** si un enlace ya pagado recibe otro pago aprobado que supera el valor, queda en la auditoría
   (`payments.duplicate`) y avisa: «Mario pagó dos veces «Soporte por horas» ($80.000). Devuélvele uno en Mercado Pago: pago
-  123456790.» Aplica a todos los enlaces, no solo a las citas. Además, al confirmar la cita se cierra el enlace.
+  123456790.» Aplica a todos los enlaces, no solo a las citas. Además, al confirmar la cita se cierra el enlace. Si pagó dos
+  enlaces de la misma cita, el segundo no cuenta como venta (`counts_in` vacío).
+- **Si borran a la persona** con una devolución pendiente o un pago sin hora, el equipo recibe el aviso de ese pago: sin su
+  ficha nadie lo vería en la agenda.
 - **Contracargo:** igual que una devolución, con el motivo en el aviso.
 
 ### 8.6 El motor de las acciones
@@ -586,11 +652,11 @@ Carpeta `app/Domain/Inbox/Tasks`:
 |---|---|
 | `StartChatTask` | Revisa ventana, canal, plan y que no haya otra. Asigna el chat si no tiene dueño, guarda el estado de la IA, pone `ai_hold = task` y `ai_mode = off`, y manda el primer mensaje. Si no sale, deshace todo y dice por qué |
 | `EndChatTask` | La única salida. Devuelve la IA a su estado, escribe la nota, el evento del chat y el aviso |
-| `ChatTaskInbound` (oyente) | Con `ai_hold = task`, encola `AdvanceChatTask` con 3 segundos de espera, para juntar mensajes seguidos |
+| `ChatTaskInbound` (oyente) | Con `ai_hold = task`, encola `AdvanceChatTask` con 3 segundos de espera, para juntar mensajes seguidos. No le toca lo que ya tiene dueño: el botón de otra cosa, la confirmación de un cambio de un pedido o «cancelar» cuando tiene una cita por venir |
 | `AdvanceChatTask` (cola `default`, un trabajo a la vez por chat) | Lee lo que respondió y da el paso siguiente |
 | `BookingTask`, `QuestionsTask` | Los pasos de cada acción |
 | `TaskReplyReader` | Entiende una respuesta escrita |
-| `ExpireChatTasksCommand` (`igr:inbox:tasks`, cada 5 minutos) | Vence las que nadie respondió |
+| `ExpireChatTasksCommand` (`igr:inbox:tasks`, cada 5 minutos) | Vence las que nadie respondió. Si la persona sí respondió y no se leyó (se perdió el trabajo), la atiende en vez de cerrarla |
 
 **Los toques de horarios los sigue atendiendo `ChatBookingReply`,** haya o no una acción. Si la hay, al terminar llama a
 `EndChatTask` con `booked` o `held`. Por eso los botones y las listas que ya le llegaron al cliente siguen sirviendo aunque
@@ -608,14 +674,18 @@ Identificadores nuevos en `ChatBookingIds`:
 
 Cada uno revisa que el servicio, el apartado o la acción sean de **esa** persona.
 
+Cuando la respuesta a un toque dice que sigue una persona del equipo (la regla no lo deja, no hay horarios, la pasarela
+falló), el chat queda esperándola (`needs_person`) si lo atendía la IA o una acción; si ya lo atiende alguien, no se toca.
+
 **Cómo entiende un texto** (`TaskReplyReader`), en orden:
 
-1. Palabras claras: «ya no», «cancelar», «un asesor», «una persona». Terminan la acción.
+1. Palabras claras: «ya no», «cancelar», «un asesor», «una persona». Terminan la acción. En una pregunta de texto o de sí o no,
+   «no» y «por ahora no» son la respuesta, no el final.
 2. Fechas y horas sin IA: hoy, mañana, pasado mañana, un día de la semana, «el 15», «en la tarde», «a las 3». Muestra
    horarios de ese momento.
 3. La IA (función `chat_task_reader`, nivel `fast`), solo si el plan la incluye y queda presupuesto. Devuelve datos, no
-   texto: `{intent: time|answer|not_now|person|upset|other, date, part, time, value}`. Cada fecha u opción se valida contra
-   la agenda o la pregunta.
+   texto: `{intent: time|answer|unclear|not_now|person|upset|other, date, part, time, value}`. Cada fecha u opción se valida
+   contra la agenda o la pregunta.
 4. Si no se entendió, repite la pregunta una vez. A la segunda, se la pasa al asesor.
 
 Una nota de voz espera su transcripción. Si no hay, responde: «¿Me lo escribes, por favor?». Una foto vale como respuesta
@@ -623,7 +693,8 @@ de una pregunta de texto («Mandó una foto») y queda en el chat.
 
 **Guardar las respuestas:** al terminar cada una, no al final; si la acción se detiene, lo respondido no se pierde. Al
 contacto entran con `ContactFieldValues`, que nunca pisa lo que escribió una persona. Un correo **no** cambia el
-contacto solo: el resumen ofrece «Guardar como su correo».
+contacto solo: queda en el resumen y el asesor lo pone en su ficha. El número de una tarjeta que alguien escriba se guarda
+tapado («•••• 1111»).
 
 **Topes:** 12 mensajes al agendar, 20 al pedir datos, 2 horas sin respuesta y 24 horas en total. Se configuran en
 `config/igr-inbox.php` (nuevo, `tasks`).
@@ -635,9 +706,13 @@ contacto solo: el resumen ofrece «Guardar como su correo».
 | `Inbox/Listeners/OnInboundMessage` | Con `task`: no sale la bienvenida ni la ausencia, no arranca `WatchResponseTime` y no manda el push de cada mensaje. La baja (`optedOutByKeyword`) termina la acción |
 | `Inbox/Actions/UpdateConversation` | `pauseForTeam`, `take`, `aiMode`, `handoff` y cerrar el chat terminan antes la acción. Es el punto único: por ahí pasan los mensajes del panel, los de la app del celular y las llamadas |
 | `Agent/Support/AgentAttention::refresh` | `task` no se borra al empezar un ciclo nuevo; si quedó sin acción viva, sí |
-| `Agent/FollowUp/FollowUpPlan` | Con `task` no hay seguimiento. Con un apartado vigente, tampoco |
+| `Agent/FollowUp/FollowUpPlan`, `Agent/Support/AgentFollowUp` | Con `task` no hay seguimiento. Con un apartado vigente, tampoco |
+| `Inbox/Actions/CloseIdleChats` | Con `task` no pregunta «¿Sigues ahí?» ni cierra: la acción tiene su propio tiempo |
+| `Flows/Engine/Handlers/ChatReplyHandler` | Con `task`, «Responder en el chat» sigue por «falló» (`chat_busy`): la persona no recibe dos respuestas |
+| `Ai/Features/Classifiers/ClassifyInboundMessage` | La baja que entiende la IA también termina la acción (`opt_out`) |
+| `Inbox/Actions/SendInboxMessage` | Escribir sin quitarle el chat a la IA también la detiene |
 | `Agent/Actions/ApplyChatOrganizing` | Nada: ya exige `ai_hold` vacío |
-| `Contacts/Actions/JoinChats`, `Messaging/Actions/JoinSplitAccounts` | Terminan la acción del chat que desaparece (`merged`) |
+| `Contacts/Actions/JoinChats` | Termina la acción del chat que desaparece (`merged`). `JoinSplitAccounts` pasa por aquí |
 | `Inbox/Queries/InboxQuery` | Suma `task` y `hold` al detalle, el evento `chat_task` y la etiqueta en la lista |
 | `RunConversationAgent`, `AiNoReply`, `WebChat`, `WaitingChats` | Nada: con `ai_mode = off` y `ai_hold = task` ya se quedan quietos. Se prueba |
 
@@ -656,7 +731,8 @@ Los mensajes de una acción quedan con el actor `ai`, igual que la agenda en el 
 `payment` puede ser `none`, `before` o `free`; con `free` no va el precio. En un servicio que no se cobra pero tiene
 precio, `price` va igual que hoy.
 
-- `offer_appointment_slots` vuelve a revisar la regla. Si no puede: `{"available": false, "reason": "max_reached"}`.
+- `offer_appointment_slots` vuelve a revisar la regla. Si no puede: `{"available": false, "reason": "max_reached"}`; en los
+  demás casos, `"reason": "not_available"`, para que el agente no le cuente la regla al cliente.
 - `my_appointments` suma las horas apartadas: servicio, hora, valor, hasta cuándo, enlace y estado (`waiting`,
   `processing` o `paid_choose_time`). Así responde «¿ya entró mi pago?» con un hecho.
 - Un toque del cliente en un horario de pago lo resuelve `ChatBookingReply`: aparta y manda el enlace. El agente no crea
@@ -664,7 +740,7 @@ precio, `price` va igual que hoy.
 - Regla nueva en `PromptBuilder`: «Ofrece solo los servicios de list_booking_services: ya están filtrados para esta
   persona. Usa offer_when para escoger. Si payment es before, dilo antes de mostrar horarios: cuánto cuesta, que se paga
   antes y que el enlace le llega al elegir. Nunca digas que es gratis algo que no lo es, ni ofrezcas descuentos, ni digas
-  que un pago entró. Si dice que tiene un plan y no ves un servicio sin costo, no prometas nada: pásala a una persona.»
+  que un pago entró; si pregunta por el pago de una cita, responde con lo que dice my_appointments. Si dice que tiene un plan y no ves un servicio sin costo, no prometas nada: pásala a una persona.»
 - La prueba del panel no aparta horas ni crea enlaces: dice qué habría pasado.
 
 Los formularios de WhatsApp (`SendChatForm`, `ChatForms`) ofrecen solo lo que da `BookingRules::offered`. En uno de pago,
@@ -679,10 +755,16 @@ el nombre dice «Soporte por horas · $80.000, se paga antes», y la respuesta s
   así tampoco se nota por el tiempo. El correo va al que está guardado, no al que escribieron.
 - `/p/{clave}/cita/{token}`: `ManageToken` busca primero en las citas y después en los apartados. `/estado` responde
   `{state, pay_until}` para que la página se actualice (cada 5 segundos, hasta 10 minutos).
+- **Lo que alguien escribe no dice si ya es cliente:** si no puede agendar por el máximo por persona, por sus citas por venir
+  o por horas sin pagar, la página responde lo mismo: «No pudimos agendar con esos datos. Si ya tienes una cita con nosotros,
+  cámbiala desde su enlace; si no, escríbenos y te ayudamos.» Con su enlace personal sí ve el porqué en su lista.
+- En un servicio que se paga antes solo salen horas que empiezan después de que se acabe el tiempo para pagar.
 - `mi`, `mi-enlace` e `i` quedan reservados: el slug de un servicio no puede ser ninguno.
 - **Contra quien quiera llenar la agenda sin pagar:** se mantienen el sello, la trampa y el tope diario por red. Se suman
   2 apartados vigentes por red y, tras 3 que vencieron sin pago en 24 horas (por persona o por red): «Escríbenos para
-  agendar.» La red se cuenta con `RateLimiter` y su huella; no se guarda en el apartado.
+  agendar.» La red se cuenta en la caché con su huella (los apartados que salieron de ella); no se guarda en el apartado.
+- El token del enlace personal no queda en los registros de Caddy ni en `tracked_links` (`LinkRewriter` no lo cambia por un
+  enlace rastreado).
 
 ### 8.10 Las pasarelas
 
@@ -755,7 +837,7 @@ Siete migraciones, todas nuevas. Los servicios que ya existen quedan como hoy: a
 
 **`2027_10_05_100500_create_booking_access_links_table`:** `id`, `workspace_id`, `contact_id`, `token_hash` (char 64,
 único), `created_via` (`chat`, `team`, `page`), `created_by`, `expires_at`, `last_used_at`, `uses`, `revoked_at`, fechas.
-El enlace en claro solo se muestra al crearlo.
+Índices `(workspace_id, contact_id)` y `(expires_at)`. El enlace en claro solo se muestra al crearlo.
 
 **`2027_10_05_100600_create_chat_question_sets_table`:** `id`, `workspace_id`, `name` (80), `shortcut` (32), `intro`,
 `outro` (300), `questions` (json: `id`, `text`, `type`, `options`, `optional`, `field`), `active`, `created_by`, fechas.
@@ -768,7 +850,7 @@ El enlace en claro solo se muestra al crearlo.
 - `step` (32), `data` y `summary` (cifrados), `question_set_id`, `booking_id`, `after` (`team`, `ai`), `prior` (json con
   `ai_mode`, `ai_hold` y `ai_resume_at`).
 - `prompts`, `misses`, `last_inbound_id`, `started_by`, `ended_by`, `last_prompt_at`, `expires_at`, `ended_at`, fechas.
-- Índices: `(status, expires_at)`, `(workspace_id, conversation_id, created_at)`.
+- Índices: `(status, expires_at)`, `(workspace_id, conversation_id, created_at)`, `(workspace_id, contact_id)`.
 
 `conversations` no cambia: `ai_hold` (string 16) acepta el valor `task`.
 
@@ -786,13 +868,13 @@ Dentro de `/api/w/{workspace}`. Todo con `BelongsToWorkspace`; lo ajeno es 404.
 | Ruta | Permiso | Qué hace |
 |---|---|---|
 | `POST`, `PATCH bookings/services…` | `manageServices` | Ya existen: aceptan los campos nuevos |
-| `GET bookings/services/for/{contact}` | `useLeads` y ver a esa persona | Lo que puede agendar y por qué |
-| `POST bookings/appointments` | `useLeads` | Ya existe: suma `waive` y `waive_reason` (`manageServices`). Responde 201 con la cita o con el apartado y su enlace |
+| `GET bookings/services/for/{contact}` | `useLeads` y ver a esa persona | Lo que puede agendar y por qué: `{data: ServiceForContact[], links: ActiveAccessLink[]}` (sus enlaces personales vigentes, sin la dirección) |
+| `POST bookings/appointments` | `useLeads` | Ya existe: suma `skip_rule`, `waive` y `waive_reason` (`manageServices`). Responde 201 con la cita o con el apartado y su enlace |
 | `GET bookings/appointments` | `useLeads` | Suma `holds` del rango y los conteos de los tres filtros |
 | `POST bookings/holds/{hold}/resend`, `/release` | `useLeads` | Reenviar el enlace o soltar la hora |
 | `POST bookings/holds/{hold}/place` | `useLeads` | Poner hora a un pago que no la tiene |
 | `POST bookings/appointments/{ap}/refunded`, `bookings/holds/{hold}/refunded` | `manageServices` | «Ya la devolví» |
-| `POST bookings/access-links`, `DELETE bookings/access-links/{bal}` | `useLeads` | Crear (y mandar por el chat o el correo) o anular |
+| `POST bookings/access-links`, `DELETE bookings/access-links/{bal}` | `useLeads` | Crear (`{contact, via?: chat\|email, conversation?}`; `sent_via` null: hay que copiarlo) o anular |
 | `GET inbox/conversations/{cnv}/actions` | quien atiende el chat | Las acciones, si se pueden y por qué no; servicios y juegos de preguntas para esa persona |
 | `POST inbox/conversations/{cnv}/tasks` | quien atiende el chat | `{kind, service?, date?, part?, question_set?, skip?, after}`. 20 por minuto |
 | `POST inbox/conversations/{cnv}/tasks/{ctk}/stop` | quien atiende el chat | Detener |
@@ -804,6 +886,11 @@ iniciar todas las acciones. No puede agendar sin cobro ni saltarse una restricci
 
 Crear pide el módulo del plan (`RequirePlanModule:bookings` o `:inbox`). Detener, soltar, devolver y poner hora **no** lo
 piden: lo pagado se atiende aunque el plan haya cambiado.
+
+**La forma exacta de cada respuesta** son los tipos de `features/agenda/types.ts` (`ServiceForContact`, `BookingHold`,
+`AppointmentPayment`, `PaymentCounts`, `BookResult`, `AccessLink`) y de `features/inbox/types.ts` (`ChatActions`, `ChatTask`,
+`StartChatTask`, `ChatQuestionSet`). El hub responde así y las respuestas simuladas de la interfaz los usan. La lista de chats
+lleva solo `task_kind`; el chat abierto, `task` y `hold`.
 
 La API pública v1 no agenda hoy y sigue igual. Cuando lo haga, usará `ScheduleAppointment` con `identity = typed`.
 
@@ -843,8 +930,8 @@ lead.
   (`docs/cumplimiento.md` §5). Agendar usa de 2 a 4 mensajes; un juego de preguntas, uno por pregunta y dos más. Lo dicen
   el editor de preguntas y Consumo.
 - **Derechos del consumidor:** quien paga a distancia puede tener derecho a retractarse o a que le reversen el pago (en
-  Colombia, Ley 1480 de 2011, arts. 47 y 51) **[verificar con abogado]**. El pie de la página de pago enlaza los términos
-  del negocio y dice cuándo se devuelve.
+  Colombia, Ley 1480 de 2011, arts. 47 y 51) **[verificar con abogado]**. El pie de la página de pago muestra la
+  política de la agenda, enlaza la de datos del negocio (los términos no tienen dirección propia) y dice cuándo se devuelve.
 
 ---
 
@@ -857,6 +944,8 @@ lead.
 - **Las páginas con token** van con `no-store`, `noindex` y `Referrer-Policy: no-referrer`.
 - **Uniones de perfiles** (`ContactTables`): `booking_holds`, `chat_tasks` y `booking_access_links` van en `MOVE`; las dos
   primeras, también en `CHATS`. `MergeContactsTest` falla si una tabla con `contact_id` se olvida.
+  `chat_tasks.active_conversation_id` no se mueve (es única: el chat que queda puede tener su propia acción) y por eso está en
+  `ContactTables::CHAT_MARKS`. Al unir dos chats, el Grupo 3 termina la acción del que se cierra con `merged`.
 - **Borrar a una persona** (`DeleteContactData`): borra sus apartados, acciones y enlaces, y anula los enlaces de pago
   vivos. El pago queda sin nombre, como hoy. **Exportar** suma los apartados y las respuestas.
 - **Aislamiento:** todo por `workspace_id`, también los candados y las claves de Redis. El token de una cita se busca dentro
@@ -939,12 +1028,16 @@ Un paso previo corto y cuatro grupos. Cada archivo tiene **un solo dueño**; qui
 
 ### Paso 0 — Base (primero, solo)
 
-Las siete migraciones, los modelos (`BookingHold`, `BookingAccessLink`, `ChatTask`, `ChatQuestionSet`) con sus fábricas, y
-las firmas de §6.1 y §6.2 con su comportamiento de hoy: todo permitido y sin pago. Además:
+Las siete migraciones, los modelos (`BookingHold`, `BookingAccessLink`, `ChatTask`, `ChatQuestionSet`) con sus ayudas de
+prueba (el hub no usa fábricas de Eloquent: `bookingHold()` y `bookingAccessLink()` en `Bookings/BookingFixtures.php`,
+`chatTaskRunning()` y `chatTaskQuestions()` en `Inbox/ChatTaskFixtures.php`), y las firmas de §6.1 y §6.2 con su
+comportamiento de hoy: todo permitido y sin pago. Además:
 
 - **Los tres que hoy agendan pasan a `ScheduleAppointment`** (página, panel y chat), con su prueba de arquitectura.
 - **Separa los archivos que tocarían dos grupos:** `saveService` y `deleteService` pasan a `BookingServiceController`;
-  `manage`, `act` e `ics` de la página pública pasan a `BookingManageController`. Sin cambiar rutas ni respuestas.
+  `manage`, `act` e `ics` de la página pública pasan a `BookingManageController`. Lo que comparten la página y la cita queda
+  en `BookingPageParts` (calendario, marca, tarjeta del servicio) y `BookingTicket` (los datos de `bookings.manage`). Sin
+  cambiar rutas ni respuestas.
 - Registra las tablas en `ContactTables`, las acciones de §14 en `AuditActions` y `task` en el comentario de `ai_hold`.
 - Crea los textos vacíos `agenda-rules.json`, `agenda-payment.json` y `chat-actions.json` en los tres idiomas, y los declara
   en las rutas de la agenda y la bandeja.
@@ -957,8 +1050,9 @@ las firmas de §6.1 y §6.2 con su comportamiento de hoy: todo permitido y sin p
 
 ### Grupo 1 — Reglas, página y enlace personal
 
-- `Bookings/Rules/*`, `Bookings/Access/*`, `Models/BookingService.php`, `Http/BookingServiceController.php`.
-- `Http/Public/{BookingPageController,PublicBooking}.php`, `routes/public/bookings.php`,
+- `Bookings/Rules/*`, `Bookings/Access/*`, `Models/BookingService.php`, `Http/BookingServiceController.php`,
+  `routes/api/booking-services.php`.
+- `Http/Public/{BookingPageController,BookingPageParts,PublicBooking}.php`, `routes/public/bookings.php`,
   `resources/views/bookings/{services,page,_*,access,…}` (menos `hold`).
 - `Messaging/Forms/{Support/ChatForms,Actions/SendChatForm}.php`.
 - `config/igr-public.php` (topes de la página).
@@ -967,21 +1061,23 @@ las firmas de §6.1 y §6.2 con su comportamiento de hoy: todo permitido y sin p
 
 ### Grupo 2 — Apartar, cobrar y devolver
 
-- `Bookings/Holds/*`, `Bookings/Actions/*` (con `ScheduleAppointment`), `Support/{SlotFinder,ManageToken,AppointmentEvents}`,
+- `Bookings/Holds/*`, `Bookings/Data/*`, `Bookings/Exceptions/*`, `Bookings/Contracts/*`, `Models/{BookingHold,Appointment}.php`,
+  `routes/api/bookings.php`, `Bookings/Actions/*` (con `ScheduleAppointment`), `Support/{SlotFinder,ManageToken,AppointmentEvents}`,
   `Console/*`, `Bookings/ModuleServiceProvider.php`, `config/igr-bookings.php`, `Http/BookingController.php`,
   `Http/BookingHoldController.php`, `routes/api/booking-holds.php`, `routes/public/booking-holds.php` (el estado del
-  apartado), `Http/Public/BookingManageController.php`, `views/bookings/{hold,manage}.blade.php`.
+  apartado), `Http/Public/{BookingManageController,BookingTicket}.php`, `views/bookings/{hold,manage}.blade.php`.
 - `Domain/Payments/*`, `Agency/Queries/MoneyGenerated.php`, `Notices/Jobs/NotifyAppointmentTeam.php`,
-  `Privacy/Actions/*`, esquemas de eventos y `docs/eventos.md`.
+  `Privacy/Actions/*`, `Console/Commands/RetentionPurgeCommand.php` (lo de «Se borra solo» de §10), esquemas de eventos y
+  `docs/eventos.md`.
 - Interfaz: `features/agenda/{AgendaPage,CalendarTab,HourGrid,MonthGrid,AppointmentList,AppointmentPanel,BookDialog}.tsx`,
-  `api.ts` y `model.ts`. Textos en `agenda-payment.json`.
+  `api.ts`, `model.ts` y `types.ts`. Textos en `agenda-payment.json`.
 
 ### Grupo 3 — El chat agenda y pregunta (hub)
 
 En dos entregas:
 
-- **3a, la agenda en el chat:** `Bookings/Chat/*` (`ChatBookingReply`, `ChatBookingIds`, `ChatSlots`, `BookingAgentTools` y la
-  versión real de `BookingChatMessages`), `Agent/Support/PromptBuilder.php` y los arreglos de §1.2.
+- **3a, la agenda en el chat:** `Bookings/Chat/*` (`ChatBookingReply`, `ChatBookingIds`, `ChatSlots`, `BookingAgentTools` y
+  `HoldChatMessages`, la versión real de `BookingChatMessages`), `Agent/Support/PromptBuilder.php` y los arreglos de §1.2.
 - **3b, las acciones:** `Inbox/Tasks/*`, `routes/api/chat-tasks.php`, `config/igr-inbox.php`, `Inbox/ModuleServiceProvider.php`,
   los archivos de §8.7 y la función `chat_task_reader` en `config/igr-ai.php`.
 
@@ -1004,6 +1100,8 @@ Paso 0 ──► Grupo 1 ─┐
   puede agendar y nada se cobra.
 - Se une en este orden: 1, 2, 3a, 3b y 4. **Se puede publicar por partes:** 1, 2 y 3a resuelven las citas con reglas y
   pago; 3b y 4, las acciones en el chat.
+- `routeTexts.ts` ya declara los tres textos nuevos y su prueba acepta que un módulo siga vacío. Si una pantalla usa textos de
+  otro módulo, se regenera con `UPDATE_ROUTE_TEXTS=1` y lo declarado de los vacíos se conserva.
 - «Se paga antes» y «Solo algunas personas» no se muestran en el editor hasta tener 1, 2 y 3a: con menos, el chat dejaría
   una hora apartada sin mandar el enlace.
 - Al unir, se actualizan `docs/modulos.md` (M11, M18), `docs/modelo-de-datos.md`, `docs/inteligencia.md`,
@@ -1013,9 +1111,9 @@ Paso 0 ──► Grupo 1 ─┐
 
 ## 18. Fuera de la primera versión
 
-- Pagar con un producto de WooCommerce y paquetes de horas («compra 5 y agéndalas cuando quieras»).
+- Pagar una cita con un producto de WooCommerce.
 - Devolver el dinero desde la plataforma con la API de la pasarela.
-- Anticipos (pagar una parte), cupones y propinas en las citas.
+- Cupones y propinas en las citas.
 - Convertir en pago una cita gratis ya agendada («esta era de soporte por horas»).
 - Automatización «Apartó y no pagó». Es comercial: necesita consentimiento, horario y su evento.
 - Iniciar una acción con la ventana cerrada, con una plantilla.
@@ -1024,6 +1122,25 @@ Paso 0 ──► Grupo 1 ─┐
 - Comandos creados por el negocio y ejecutar desde el chat sus acciones propias o una automatización.
 - Pausar una acción y seguirla después.
 - Apartar también en Google Calendar o en Outlook mientras espera el pago.
+
+### 18.1 Lo que sigue: anticipos y paquetes (en la hoja de ruta)
+
+Aprobadas por el dueño. Van después de la lista de `docs/auditoria-2026-12.md` y sirven a cualquier negocio que use la agenda.
+Se diseñan a fondo antes de programar; esto es lo ya acordado:
+
+1. **0.82.0 Anticipos.** Pagar solo una parte para reservar (salones, clínicas, restaurantes, talleres).
+   - En «Se paga antes de confirmar» se elige cuánto: todo, un porcentaje o un valor fijo.
+   - La página, el chat y el agente dicen siempre las dos cifras: cuánto se paga hoy y cuánto queda para el día de la cita.
+   - La cita muestra lo que falta. El equipo lo cobra con otro enlace o marca «Ya lo pagó aquí». El total se cuenta una vez.
+   - Si la persona cancela, se devuelve o no lo mismo que hoy: lo que diga el servicio.
+2. **0.83.0 Paquetes de sesiones.** Comprar varias y agendarlas cuando quiera (gimnasios, terapias, clases, horas de soporte).
+   - Un paquete tiene nombre, cuántas sesiones, de qué servicios, precio y hasta cuándo sirve.
+   - Se vende con un enlace de pago (página, chat o equipo), o el equipo lo registra a mano si ya lo pagaron.
+   - Cada cita agendada descuenta una sesión y una cancelada a tiempo la devuelve. Nunca queda en negativo.
+   - La persona ve cuántas le quedan en su enlace personal y el agente se lo dice cuando pregunta. El dinero cuenta al vender
+     el paquete, no en cada cita.
+
+En las dos: nada se enciende solo, los servicios de hoy siguen igual y el dinero va a la cuenta del negocio.
 
 ---
 

@@ -169,6 +169,8 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.76.0 Las cifras cuadran:** ventas por fecha de pago con los cobros por enlace y los clientes ganados, una sola regla para comparar en todas las pantallas, informes que no salen a medias, filtros de dispositivo y ciudad, y cambio de moneda que recalcula (`docs/auditoria-2026-12.md`).
 - **0.77.0 Conexiones firmes:** reconectar un número o una página sin perder sus chats ni sus ajustes, avisar cuando un canal, la IA o las copias fallan, campañas y mensajes automáticos que esperan a que el canal vuelva, y campañas que salen por el número de cada chat (`docs/auditoria-2026-12.md`).
 - **0.78.0 La tienda y los clientes al día:** pedidos editados o borrados que se corrigen solos, teléfono y correo que se pueden cambiar, importación que dice qué falló, enlace público para pedir o borrar los datos, bandeja sin tropiezos, agenda y embudos para el equipo, y campañas y automatizaciones que no repiten ni pierden mensajes (`docs/auditoria-2026-12.md`).
+- **0.79.0 Citas con pago y acciones en el chat:** quién puede agendar cada servicio y quién paga antes, con la hora apartada mientras paga; un enlace personal para agendar con lo que cada cliente tiene; y «Acciones» en el editor del chat para que el bot agende o pida datos por el asesor (`docs/diseno/acciones-chat-citas-pago.md`).
+- **Lo que sigue:** 0.80.0 Aprovechar lo conectado y 0.81.0 Cuenta, equipo y pulido (`docs/auditoria-2026-12.md`), 0.82.0 Anticipos (pagar una parte para reservar) y 0.83.0 Paquetes de sesiones (comprar varias y agendarlas después) (`docs/diseno/acciones-chat-citas-pago.md` §18.1).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---

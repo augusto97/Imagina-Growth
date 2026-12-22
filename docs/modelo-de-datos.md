@@ -982,3 +982,13 @@ no se distinguen de uno puesto a mano se quedan como estaban.
 `2027_09_28_780402`: `push_subscriptions` (la de la bandeja) es única por (`workspace_id`, `user_id`, `endpoint_hash`) en vez de (`user_id`,
 `endpoint_hash`): el mismo navegador recibe los avisos de cada negocio donde la persona los activó. Al activarlos otra persona en ese navegador se
 borran los de quien lo usaba antes.
+
+### Acciones del chat (0.79.0)
+
+`2027_10_05_100600` y `2027_10_05_100700` (docs/diseno/acciones-chat-citas-pago.md §10):
+
+- `chat_question_sets` (prefijo `qs`): las preguntas del equipo para pedir datos (`name`, `shortcut` único por espacio, `intro`, `outro`, `questions`
+  JSON con hasta 8: `id`, `text`, `type`, `options`, `optional`, `field`).
+- `chat_tasks` (prefijo `ctk`): una acción que inició el equipo en un chat (`kind`, `status`, `end_reason`, `step`, `prior` con cómo estaba la IA).
+  `active_conversation_id` es única y se vacía al terminar: una sola viva por chat. `data` (lo que respondió) y `summary` van cifrados; `data` se borra
+  a los 90 días de terminar. Mientras corre, `conversations.ai_hold` vale `task`.

@@ -15,6 +15,10 @@
 | Conexión por vencer, vencida o desconectada | `ConnectionAlerts` | correo de la plataforma a dueños y administradores | correo de la plataforma configurado | Bien (ya usaba el correo de la plataforma) | Además la **campana** |
 | Canal que dejó de enviar o que Meta restringió, y cuando ya funciona (0.77.0) | `ConnectionAlerts::channelProblem`, `channelRestricted` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse | — |
 | Campaña en pausa porque algo no la deja salir, o ya lista para reanudar (0.77.0) | `HoldCampaign` | campana (`campaign.held`, `campaign.ready`) | — | Nuevo: antes los que faltaban se perdían | — |
+| Terminó una acción del chat (0.79.0) | `EndChatTask` | «Mis avisos» → Conversaciones (`conversation.task_ended`), a quien la inició y, si sigue una persona, a quien atiende el chat | — | Nuevo: dice cómo terminó. Si agendó, sale el de la cita y no este | — |
+| Pagó y le falta hora (0.79.0) | `ConfirmPaidHold` | «Mis avisos» → Citas (`appointment.unplaced`), a dueños, administradores y quien atiende | — | Nuevo: el pago llegó tarde y la hora ya estaba ocupada | — |
+| Pago repetido (0.79.0) | `ApplyGatewayPayment` | «Mis avisos» → Conversaciones (`payment.duplicate`), a quienes reciben `payment.received` | — | Nuevo: un enlace pagado dos veces, para devolver uno | — |
+| No se pudo crear el enlace de pago de una cita (0.79.0) | `HoldSlot` | «Mis avisos» → Conexiones (`connection.alert`), a dueños y administradores, una vez al día por causa | — | Nuevo: dice el motivo y qué revisar en Conexiones → Cobros, sin datos de la persona | — |
 | Copias de seguridad, Horizon o colas con problemas (0.77.0) | `PlatformAlerts` (`growth:monitor --ping`) | correo, solo a quienes administran la plataforma | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; sale sin pasar por las colas | — |
 | Clave de IA propia que dejó de servir, o ya funciona (0.77.0) | `ConnectionAlerts::aiKey` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; nunca lleva la clave | — |
 | IA del mes al 80 % y al 100 % (0.77.0) | `UsageAlerts::ai` | correo de la plataforma y campana (aviso `ai.budget`) | correo de la plataforma configurado | Nuevo: una vez por umbral, mes y tope | — |
@@ -97,6 +101,9 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
 | Pago recibido | Ana Gómez pagó $ 150.000 | «Diseño del logo»: Mercado Pago aprobó el pago. |
 | Pago devuelto | Devolvieron el pago de Ana Gómez por $ 150.000 | Qué pasó y si el lead volvió a otra etapa |
 | Comprobante | Ana Gómez mandó un comprobante de pago | Por $ 85.000, según la imagen. La IA no lo confirma… |
+| Terminó una acción (0.79.0) | Carlos respondió «Datos para soporte» | Sitio: mitienda.com · Necesita: no carga el pago |
+| Pagó y le falta hora (0.79.0) | Mario pagó y le falta elegir hora | Soporte por horas, $80.000. Su hora se ocupó mientras llegaba el pago. |
+| Pago repetido (0.79.0) | Mario pagó dos veces «Soporte por horas» | $80.000. Devuélvele uno en Mercado Pago: pago 123456790. |
 | Comentarios por revisar (0.78.0) | Una queja en los comentarios de Facebook | Luz: Me estafaron, no llegó mi pedido |
 | Mensaje programado que no salió | No salió tu mensaje programado para Ana Gómez | El motivo |
 | Cita | Nueva cita: Valoración inicial | Ana Gómez agendó para el viernes 27… |
