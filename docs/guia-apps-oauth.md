@@ -234,7 +234,7 @@ acciones de conversión y su propiedad de Analytics.
 
 1. En [console.cloud.google.com](https://console.cloud.google.com) crea el proyecto «Imagina Growth».
 2. **APIs y servicios → Biblioteca**, habilita: **Google Ads API**, **Data Manager API**, **Google Analytics
-   Admin API** y **Google Calendar API**. Si falta una, el destino o la audiencia dice «La API … no está activada»
+   Admin API** y **Google Calendar API**, y **Google Drive API** si las copias de seguridad van a Google Drive (0.80.0). Si falta una, el destino o la audiencia dice «La API … no está activada»
    y se reintenta sola cuando la habilitas.
 
 La Data Manager API admite 300 peticiones por minuto y 100.000 al día **por proyecto** (todos los clientes juntos);
@@ -257,6 +257,7 @@ pasado el tope, los envíos se reintentan solos.
 | `https://www.googleapis.com/auth/datamanager` | enviar ventas, leads ganados y audiencias (Data Manager API) |
 | `https://www.googleapis.com/auth/analytics.edit` | listar propiedades de Analytics y crear el secreto del Measurement Protocol |
 | `https://www.googleapis.com/auth/calendar.events` y `.../calendar.freebusy` | la agenda de citas (las dos son obligatorias: sin `freebusy` la agenda no ve las horas ocupadas) |
+| `https://www.googleapis.com/auth/drive.file` | copias de seguridad de la plataforma en Google Drive (0.80.0): solo lo que la app crea. No es un alcance sensible ([Google](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)). Solo lo pide Plataforma → Copias de seguridad, nunca a los clientes |
 
 ### 2.3 Cliente OAuth
 

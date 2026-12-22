@@ -25,13 +25,19 @@
 | `campaigns:write` | Crear **borradores** de campaña (y, en MCP, de segmento) |
 | `leads:read` | Ver leads |
 | `leads:write` | Crear leads y cambiar su etapa |
+| `conversations:read` | Leer los chats de la bandeja, sus mensajes y las plantillas que pueden salir (0.80.0) |
+| `conversations:write` | Responder chats con las mismas reglas de la bandeja (0.80.0) |
+| `appointments:read` | Ver servicios, horarios libres y citas (0.80.0) |
+| `appointments:write` | Agendar, mover y cancelar citas (0.80.0) |
+| `payments:read` | Ver los enlaces de pago (0.80.0) |
+| `payments:write` | Crear enlaces de pago; para mandarlos por el chat hace falta además `conversations:write` (0.80.0) |
 | `webhooks:manage` | Suscribir y borrar webhooks (REST hooks de Zapier, Make y n8n) |
 | `analytics:read` | Consultar métricas e indicadores |
 | `agent:read` | Leer lo que sabe el agente de ventas (solo MCP, 0.70.0) |
 | `agent:write` | Cambiar lo que sabe el agente de ventas; sin permiso para la bandeja queda por revisar (solo MCP, 0.70.0) |
 | `mcp` | Usar el servidor MCP (se agrega solo a los tokens de tipo MCP) |
 
-Sin el alcance, la respuesta es `403 missing_scope`.
+Sin el alcance, la respuesta es `403 missing_scope`. Los alcances nuevos no se agregan solos a los tokens que ya existen: para usarlos se crea un token con ellos.
 
 ## 3. Plan y límites
 
@@ -43,7 +49,7 @@ Sin el alcance, la respuesta es `403 missing_scope`.
 ## 4. Formato
 
 - JSON en UTF-8, fechas ISO 8601, montos como texto decimal (`"282000.00"`) en la moneda del negocio salvo que el campo diga otra.
-- IDs con prefijo: `ws_`, `st_`, `ct_`, `ord_`, `sg_`, `cmp_`, `ld_`, `whk_`.
+- IDs con prefijo: `ws_`, `st_`, `ct_`, `ord_`, `sg_`, `cmp_`, `ld_`, `whk_`, `cnv_` (conversación), `msg_` (mensaje), `tpl_` (plantilla), `ap_` (cita), `bs_` (servicio), `sf_` (persona que atiende), `pyl_` (enlace de pago) y `usr_` (persona del equipo).
 - **Paginación por cursor:** `?limit=` (1 a 100, 25 por defecto) y `?cursor=` con el `next_cursor` de la respuesta anterior. Lo más nuevo primero. `next_cursor: null` = última página.
 
 ```json
@@ -62,20 +68,24 @@ Siempre con la misma forma; `code` es estable (para programas) y `message` va en
 |---|---|
 | 400 | `bad_request` |
 | 401 | `unauthenticated`, `token_revoked` |
-| 402 | `plan_required` |
+| 402 | `plan_required` (el plan no incluye la API o, al agendar, la agenda) |
 | 403 | `missing_scope`, `forbidden` |
 | 404 | `not_found` |
-| 409 | `idempotency_conflict`, `idempotency_in_progress`, `leads_disabled` |
-| 422 | `validation_failed`, `no_site`, `invalid_query`, `events_rejected` |
+| 409 | `idempotency_conflict`, `idempotency_in_progress`, `leads_disabled`; al responder un chat, `outside_hours` y `try_later` (con `Retry-After`); en citas, `slot_taken`, `payment_required`, `paid_appointment` y `conflict` |
+| 422 | `validation_failed`, `no_site`, `invalid_query`, `events_rejected`; al responder un chat, los motivos de la tabla «Conversaciones» (§7); en citas, `not_allowed`; en enlaces de pago, `no_payment_account` |
 | 429 | `rate_limited` |
 | 501 | `vitals_not_enabled` |
+| 503 | `unavailable` (con `Retry-After`: otra persona está agendando en ese momento) |
 
 ## 6. Idempotencia
 
-Las escrituras (`POST contacts`, `events`, `campaigns`, `leads`, `webhooks`, `PATCH leads/{id}`) aceptan `Idempotency-Key: <tu-clave>` (hasta 255 caracteres). Durante 24 h:
+Las escrituras (`POST contacts`, `events`, `campaigns`, `leads`, `webhooks`, `conversations/{id}/messages`, `appointments` con sus `reschedule` y `cancel`, `payment-links`, y `PATCH leads/{id}`) aceptan `Idempotency-Key: <tu-clave>` (hasta 255 caracteres). Durante 24 h:
 
 - la misma clave con el mismo cuerpo devuelve la respuesta guardada con `Idempotent-Replayed: true`;
 - la misma clave con otro cuerpo responde `409 idempotency_conflict`.
+- los rechazos (4xx) también se guardan: para volver a intentar lo que se rechazó (por ejemplo, después de `outside_hours`), usa una clave nueva.
+
+Al responder un chat, manda siempre la clave: la misma nunca envía dos mensajes, aunque hayan pasado las 24 h.
 
 Los eventos además son idempotentes por `event_id`.
 
@@ -89,7 +99,7 @@ Los eventos además son idempotentes por `event_id`.
 | `POST contacts` | `contacts:write` | Crea o une por correo/teléfono (`email`, `phone`, `first_name`, `last_name`, `city`, `country`, `renewal_at` (AAAA-MM-DD, flujo 20 de renovación; `null` la borra), `tags`, `overwrite`, `site_id`, `consents`) |
 | `POST events` | `events:write` | Hasta 100 eventos: `custom.*`, `form.submitted`, `identify` |
 | `POST vitals` | `events:write` | Métricas web de Imagina Turbo (501 hasta que exista `page.vitals`) |
-| `GET orders` · `GET orders/{ord_…}` | `orders:read` | Pedidos; filtros `contact_id`, `status`, `paid`, `created_since`, `updated_since`; el detalle trae las líneas |
+| `GET orders` · `GET orders/{ord_…}` | `orders:read` | Pedidos; filtros `contact_id`, `status`, `paid`, `created_since`, `updated_since` (por la hora en que llegó aquí, ver abajo); el detalle trae las líneas |
 | `GET segments` · `GET segments/{sg_…}` | `segments:read` | Segmentos con `member_count` |
 | `POST campaigns` | `campaigns:write` | Borrador de campaña (`name`, `channel`, `segment_ids`) con `panel_url` para revisarla |
 | `GET leads` · `GET leads/{ld_…}` | `leads:read` | Leads; filtros `stage`, `contact_id`, `temperature`, `updated_since` |
@@ -97,16 +107,30 @@ Los eventos además son idempotentes por `event_id`.
 | `PATCH leads/{ld_…}` | `leads:write` | `stage` (+ `lost_reason`), `value`, `next_step`, `next_step_at`, `external_crm_id` |
 | `GET analytics/catalog` | `analytics:read` | Métricas y dimensiones con su definición |
 | `POST analytics/query` | `analytics:read` | `metrics` (1–4), `dimensions` (0–2), `from`, `to`, `compare`, `granularity`, `channel`, `device`, `city`, `limit` |
-| `GET analytics/kpis` | `analytics:read` | KPI del tablero por `month=AAAA-MM` o `from`/`to`, con comparación (`compare_period` dice con qué fechas) |
+| `GET analytics/kpis` | `analytics:read` | KPI del tablero, los chats, sus ventas, los leads y las citas por `month=AAAA-MM` o `from`/`to`, con comparación (`compare_period` dice con qué fechas); con `daily=1`, también `daily`, una fila por día (0.80.0) |
+| `GET conversations` · `GET conversations/{cnv_…}` | `conversations:read` | Chats de la bandeja; filtros `contact_id`, `status` (`open`, `pending`, `closed`), `channel` (`whatsapp`, `messenger`, `instagram`, `web`), `updated_since` (con mensajes desde esa hora) |
+| `GET conversations/{cnv_…}/messages` | `conversations:read` | Mensajes del chat, lo más nuevo primero |
+| `GET conversations/{cnv_…}/templates` | `conversations:read` | Plantillas aprobadas que pueden salir por el número de ese chat y sus variables |
+| `POST conversations/{cnv_…}/messages` | `conversations:write` | Responde con `text` o con `template_id` + `variables`; `reply_to`, `keep_ai` |
+| `GET booking-services` · `GET booking-services/{bs_…}/slots` | `appointments:read` | Servicios que se pueden agendar y sus horarios libres (`date`, `days` hasta 14, `staff_id`) |
+| `GET appointments` · `GET appointments/{ap_…}` | `appointments:read` | Citas; filtros `from`, `to`, `status`, `contact_id`, `updated_since` |
+| `POST appointments` | `appointments:write` | Agenda (`contact_id`, `service_id`, `start`, `staff_id`, `notes`) |
+| `POST appointments/{ap_…}/reschedule` · `…/cancel` | `appointments:write` | Mueve a otro horario libre (`start`) o cancela (`reason`) |
+| `GET payment-links` · `GET payment-links/{pyl_…}` | `payments:read` | Enlaces de pago; filtros `contact_id`, `status`, `updated_since` |
+| `POST payment-links` | `payments:write` | Crea un enlace (`contact_id` o `conversation_id`, `concept`, `amount`, `kind`, `hours`) y, con `send: true`, lo manda por ese chat |
 | `GET/POST webhooks` · `DELETE webhooks/{whk_…}` | `webhooks:manage` | Suscripciones REST hooks (§10) |
 
 **Comparación (0.76.0):** `compare` es `month` (los mismos días del mes pasado), `previous` (el periodo anterior), `year` o `none`. Sin mandarlo, un mes del calendario se compara con los mismos días del mes pasado y cualquier otro rango con el periodo anterior, como en el panel; la respuesta trae el modo que se usó. `revenue` son todas las ventas del negocio por su fecha de pago (`orders_revenue` + `links_revenue` + `won_revenue`, inteligencia.md §1).
+
+### «Lo nuevo desde…» en pedidos (0.80.0)
+
+`updated_since` compara con la hora en que el pedido **llegó o cambió en Imagina Growth** (`synced_at` en cada pedido), no con la fecha de la tienda: un pedido que la tienda manda tarde también aparece. La primera página trae `next_updated_since`: guárdalo y mándalo como `updated_since` en la siguiente consulta. Va dos minutos atrás a propósito, así que un pedido puede venir repetido: reconócelo por su `id`.
 
 ### Contactos y consentimiento
 
 - Sin `contacts:pii`, `email`, `phone`, `first_name` y `last_name` vuelven enmascarados (`a***@ejemplo.com`).
 - Los consentimientos **solo** se registran si vienen en `consents`: `[{ "channel": "whatsapp", "action": "granted", "legal_text_version": "v3", "occurred_at": "…", "page_url": "…" }]`. Quedan con origen `api`, el token como evidencia y la versión del texto legal (si no se envía, la vigente del canal). Quien llama responde por haber mostrado ese texto (cumplimiento.md §3.1).
-- Se necesita un sitio conectado (o `site_id`): la identidad se resuelve igual que en la ingesta.
+- No hace falta tener un sitio web conectado (0.80.0): un negocio que solo atiende por WhatsApp también crea contactos y leads. Con varios sitios, `site_id` dice de cuál viene; sin él se usa el primero. Un `site_id` que no existe responde `422 no_site`. Los eventos (`POST events`) sí necesitan un sitio.
 
 ### Eventos
 
@@ -119,6 +143,47 @@ POST /api/v1/events
 
 El hub arma el sobre de eventos.md §2 (`source.type = server`, `sdk = hub/api-v1`), valida sobre y propiedades contra el contrato y lo manda a la misma ingesta que el plugin. Motivos de rechazo: `event_not_allowed`, `properties`, `envelope`, `site_not_found`, `site_mismatch`, `too_large`.
 
+### Conversaciones (0.80.0)
+
+```json
+POST /api/v1/conversations/cnv_01JD…/messages
+Idempotency-Key: pedido-1234-listo
+{ "text": "Tu pedido ya está listo para recoger." }
+→ 201 { "data": { "id": "msg_01JD…", "direction": "out", "from": "api", "type": "text", "text": "…", "status": "queued", … } }
+```
+
+- **Mismas reglas que la bandeja.** `text` solo sale si la persona escribió en las últimas 24 horas (`can_reply` y `window_expires_at` lo dicen en la conversación); en un WhatsApp por QR y en el chat de la web no existe ese límite. Fuera de la ventana se usa `template_id` con una plantilla de `GET …/templates`. El marketing necesita el permiso de la persona, no le sale a quien pidió no recibir más mensajes y espera al horario legal. En Messenger e Instagram un sistema tiene 24 horas: los 7 días son solo para una persona del equipo.
+- Si no puede salir, no se guarda ningún mensaje y la respuesta dice por qué:
+
+| HTTP | `code` | Qué hacer |
+|---|---|---|
+| 422 | `window_closed` | Pasaron las 24 horas: usa una plantilla |
+| 422 | `opted_out` | La persona pidió no recibir más mensajes |
+| 422 | `no_consent` | Falta su permiso para mensajes de marketing |
+| 422 | `channel_unavailable` | El número o la página está desconectado, o la persona no tiene ese canal |
+| 422 | `template_unavailable` | La plantilla no está aprobada o es de otro número |
+| 422 | `not_sent` | Otro motivo; `message` lo explica |
+| 409 | `outside_hours` | Es de marketing y no es hora: vuelve a intentarlo después de `Retry-After` |
+| 409 | `try_later` | Es de marketing y la persona ya recibió los que le tocan por ahora o está conversando con el negocio: después de `Retry-After` |
+
+- Como cuando responde el equipo, **la IA se pausa** en ese chat; con `"keep_ai": true` sigue atendiendo. La respuesta sale en la bandeja como «Otro sistema (API)» y no cuenta en los tiempos de respuesta del equipo.
+- `from` dice quién escribió: `contact`, `team`, `ai`, `api` o `automation`. Los archivos salen como `kind`, `mime` y `caption`, sin enlace para bajarlos.
+- Sin `contacts:pii`, los correos y teléfonos que aparezcan dentro de un texto salen tapados. Los chats marcados como personales no existen para la API (`404`).
+- Todavía no se puede empezar un chat con alguien que nunca ha escrito ni recibido un mensaje: para eso están las campañas y las automatizaciones.
+
+### Citas (0.80.0)
+
+- Pide los horarios (`GET booking-services/{id}/slots?date=2027-01-15&days=7`) y agenda con uno de sus `start`. Son los mismos que ve un cliente en la página de reservas, con su anticipación mínima y su cupo por día. A la persona le llega el mismo aviso que si agendara ella y la cita aparece en la agenda del equipo.
+- `409 slot_taken`: alguien tomó el horario; pide los horarios otra vez. `422 not_allowed`: la regla del servicio no lo permite para esa persona (`message` lo explica y `fields.service_id` trae el motivo).
+- **Un servicio que se paga antes** (`pay_before: true`) todavía no se agenda por la API: `409 payment_required`, y no se aparta la hora ni se manda ningún cobro. Comparte la página de reservas o agéndalo desde la agenda.
+- Una cita ya pagada no se cancela por la API (`409 paid_appointment`): en la agenda se decide si se devuelve el dinero.
+
+### Enlaces de pago (0.80.0)
+
+- Usan la cuenta de Mercado Pago o Wompi del negocio (`422 no_payment_account` si no hay). Crear un enlace no cobra nada: cobra cuando la persona lo paga. `kind` es `payment` o `deposit` (anticipo) y `hours` cuánto dura.
+- Con `conversation_id` y `"send": true`, sale por ese chat con las reglas de arriba: la respuesta trae `message_id` o, si no pudo salir, `not_sent: {code, message}` (el enlace ya existe: compártelo por otro medio).
+- Para saber cuándo pagó, suscribe un webhook a `payment_link.paid` (§9).
+
 ## 8. Ecosistema Imagina
 
 En **API e integraciones → Ecosistema Imagina**, «Conectar» crea un token con los alcances del producto y, si se da su URL, el webhook con sus eventos:
@@ -128,13 +193,17 @@ En **API e integraciones → Ecosistema Imagina**, «Conectar» crea un token co
 | Imagina CRM | contactos (con datos personales), leads, pedidos | `contact.created`, `form.submitted`, `lead.*`, `appointment.*`, `quote.requested`, `order.paid` |
 | Imagina Base | contactos, pedidos, segmentos | `order.*`, `customer.registered` (para las listas de Base, mejor §8.3) |
 | Imagina Proposals | contactos, leads | `lead.stage_changed`, `lead.won`, `quote.requested` |
-| Imagina Reports | `analytics:read` (`GET analytics/kpis?month=`), segmentos, pedidos | — |
+| Imagina Reports | `analytics:read` (`GET analytics/kpis`), segmentos, pedidos | — (los pasos, abajo) |
 | Imagina Search | `analytics:read`, `events:write` | — |
 | Imagina Turbo | `events:write` (`POST vitals`) | — |
 
 [verificar] Nombres y URL de cada producto con su equipo.
 
-**Ecosistema primero (0.34.0, revisión de módulos A14):** «Ecosistema Imagina» es la primera pestaña de API e integraciones y la de entrada, y Conexiones muestra arriba cuántos productos de Imagina están conectados con un enlace a esa pestaña. Cada tarjeta dice desde cuándo está conectado y su último uso, y tiene «Desconectar» (revoca los tokens del producto y borra sus webhooks, `DELETE integrations/ecosystem/{producto}`; auditoría `integration.ecosystem_disconnected`). «Conectar» abre la página del producto donde empieza la conexión si su URL https está configurada (`IGR_ECOSYSTEM_{CRM|BASE|PROPOSALS|REPORTS|SEARCH|TURBO}_CONNECT_URL`, `igr.api.ecosystem.connect_urls`); si no, la tarjeta dice que se conecta desde el producto. «Conectar a mano» (crear el token y pegarlo) sigue funcionando igual.
+**Ecosistema primero (0.34.0, revisión de módulos A14):** «Ecosistema Imagina» es la primera pestaña de API e integraciones y la de entrada, y Conexiones muestra arriba cuántos productos de Imagina están conectados con un enlace a esa pestaña. Cada tarjeta dice desde cuándo está conectado y su último uso, y tiene «Desconectar» (revoca los tokens del producto y borra sus webhooks, `DELETE integrations/ecosystem/{producto}`; auditoría `integration.ecosystem_disconnected`). «Conectar» abre la página del producto donde empieza la conexión si su URL https está configurada (`IGR_ECOSYSTEM_{CRM|BASE|PROPOSALS|REPORTS|SEARCH|TURBO}_CONNECT_URL`, `igr.api.ecosystem.connect_urls`).
+
+**El camino que funciona hoy (0.80.0):** la tarjeta sale solo si el producto ya está conectado, si tiene su página para conectar o si tiene un camino propio (`way` en el resumen: `sync`, Base, §8.3; `report`, Reports; `signals`, Proposals, §8.4). CRM, Search y Turbo no se muestran hasta que tengan dónde conectarse; sus alcances y la autorización de §8.1 siguen iguales. Sincronizar con Base o recibir los avisos de Proposals cuenta como conectado, con su último paso o su error en `link`.
+
+**Las cifras en Imagina Reports (0.80.0):** «Ver los pasos» da la dirección (`GET analytics/kpis?from={start}&to={end}&daily=1`), la clave y las métricas para pegar en una fuente «Endpoint» de Reports. Reports admite una sola fuente «Endpoint» por sitio.
 
 ### 8.1 Conectar un producto sin copiar el token
 
@@ -214,13 +283,34 @@ Fuente: la guía de integraciones de Imagina Base (la skill `imagina-base-integr
 
 [verificar] La prueba con una Imagina Base real (conectar, crear la lista y sus campos, el aviso de vuelta).
 
+### 8.4 Avisos de Imagina Proposals (0.80.0)
+
+En la tarjeta de Imagina Proposals, «Recibir sus avisos» da una dirección (`POST /webhooks/imagina-proposals/{prc_…}`) para crear un webhook en Proposals, y ahí se pega la clave que Proposals muestra una sola vez (cifrada, nunca vuelve a salir).
+
+- **Firma:** `X-Imp-Signature: sha256=` + HMAC-SHA256 del cuerpo crudo. Una firma mala, o una conexión sin clave, responde 401; una que ya no existe, 410. Cada aviso cuenta una vez por `event_id`.
+- **Qué hace:** con `proposal.viewed`, `proposal.accepted` o `proposal.signed`, y `proposal.payment.paid`, busca a la persona por `data.contact.email` y lo anota en su lead abierto (o en el que se cerró en los últimos 90 días): el número, el total y su moneda. No guarda el correo, el asunto ni el enlace. Sin persona o sin lead no crea nada.
+- **La etapa:** el negocio elige a cuál pasa con cada aviso; sin elegir, solo se anota. Solo avanza, solo en el embudo principal y nunca un lead cerrado. Al ganarlo usa el total de la propuesta si está en la moneda del negocio.
+- **En el panel:** `GET|POST|PUT|DELETE integrations/imagina-proposals` (permiso `manageApi`).
+
 ## 9. Webhooks salientes
 
 ### 9.1 Suscripción
 
 En **API e integraciones → Webhooks** (o por la API, §10): URL **HTTPS pública**, eventos exactos (`order.paid`), por grupo (`lead.*`) o todos (`*`), y si incluye datos personales. El secreto `whsec_…` se muestra una sola vez; se puede rotar.
 
-Eventos: los de eventos.md §4 que llegan a la ingesta o genera el hub (pedidos, carritos, contactos, leads, citas, cotizaciones, mensajes, reseñas, fidelización, suscripciones, `custom.*`), más `contact.created` (contacto nuevo, una vez por contacto) y `webhook.ping` (prueba).
+Eventos: los de eventos.md §4 que llegan a la ingesta o genera el hub (pedidos, carritos, contactos, leads, citas, cotizaciones, mensajes, reseñas, fidelización, suscripciones, `custom.*`), más los que solo existen aquí:
+
+| Evento | Cuándo | `data` |
+|---|---|---|
+| `contact.created` | Contacto nuevo, una vez por contacto | — |
+| `chat.message_received` (0.80.0) | Llegó un mensaje a la bandeja, por cualquier canal | `message_id`, `conversation_id`, `channel`, `type`, `opted_out`; `text` solo con datos personales |
+| `chat.opened`, `chat.closed` (0.80.0) | Se abrió (o reabrió) o se cerró un chat | `conversation_id`, `channel`, `by`; al cerrar, `resolution_seconds` |
+| `chat.assigned` (0.80.0) | El chat quedó a cargo de alguien, o de nadie | `conversation_id`, `channel`, `by`, `assigned_to` |
+| `chat.handoff` (0.80.0) | La IA lo pasó a una persona | `conversation_id`, `channel`, `by`, `reason` |
+| `payment_link.paid`, `payment_link.expired`, `payment_link.refunded` (0.80.0) | Pagaron un enlace, venció sin pagar (hasta una hora y 10 minutos después), o se devolvió ese pago | `payment_link_id`, `kind`, `amount`, `paid_amount`, `currency`, `provider`, `payment_method`, `paid_at`, `conversation_id`, `lead_id`, `appointment_id`; `concept` solo con datos personales |
+| `webhook.ping` | Prueba | — |
+
+`by` es `team`, `ai`, `contact`, `api` o `system`. Los chats marcados como personales no salen por ningún webhook de chat.
 
 ### 9.2 Cuerpo
 
@@ -236,7 +326,7 @@ Eventos: los de eventos.md §4 que llegan a la ingesta o genera el hub (pedidos,
 }
 ```
 
-Sin «incluir datos personales», `data` va sin correos, teléfonos, nombres ni direcciones y no hay bloque `contact`. Con la opción: `data` completo y `"contact": { "email", "phone", "first_name", "last_name" }`. `id` es el `event_id`: úsalo para no procesar dos veces.
+Sin «incluir datos personales», `data` va sin correos, teléfonos, nombres ni direcciones y no hay bloque `contact`. Con la opción: `data` completo y `"contact": { "email", "phone", "first_name", "last_name" }`, y en `chat.message_received`, `whatsapp.inbound`, `social.inbound` y `message.sent`, el texto del mensaje en `data.text` (0.80.0; hasta 4.096 caracteres, o lo que dijo la nota de voz). El texto se toma al enviar y no queda en el registro: si la persona borró el mensaje, un reenvío ya no lo lleva. `id` es el `event_id`: úsalo para no procesar dos veces.
 
 ### 9.3 Cabeceras y firma
 
@@ -254,18 +344,21 @@ Verifica la firma sobre los bytes recibidos, con comparación de tiempo constant
 $ok = abs(time() - $t) <= 300 && hash_equals(hash_hmac('sha256', $t.'.'.$body, $secret), $v1);
 ```
 
-### 9.4 Entrega, reintentos y pausa
+### 9.4 Entrega, reintentos y cortes
 
 - Éxito: respuesta 2xx en menos de 10 s. No se siguen redirecciones.
 - Si falla: reintentos a **1 min, 5 min, 30 min, 2 h y 12 h** (6 intentos en total).
-- Tras **15 fallos seguidos** la suscripción se **pausa** y los dueños reciben un correo. Se reactiva desde el panel.
-- El registro de entregas (30 días) muestra cada intento con su código y duración; se puede **reenviar** cualquier entrega (mismo cuerpo, mismo `id`) y **probar** con `webhook.ping`.
+- **Un corte no apaga nada ni pierde avisos (0.80.0).** Tras **15 fallos seguidos** los avisos se **guardan** en vez de enviarse, y se prueba cada tanto con el más antiguo (a los 5 minutos, luego a los 15 y después cada hora). Cuando el sistema responde, lo guardado sale solo, de a 200 por minuto.
+- A la **hora** de estar así los dueños reciben un correo. Solo después de **3 días** sin una sola respuesta buena se **pausa**, con otro correo; se reactiva desde el panel.
+- El registro de entregas (30 días) muestra cada intento con su código y duración; se puede **reenviar** cualquier entrega (mismo cuerpo, mismo `id`), **reenviar todos los que fallaron** desde una hora (hasta 5.000 por vez; los que ya llegaron no se repiten) y **probar** con `webhook.ping`.
+- Al volver de un corte los avisos pueden llegar en desorden: usa `occurred_at` para saber cuál es el más nuevo e `id` para no procesar dos veces.
 
 ## 10. Zapier, Make y n8n
 
 - **Zapier y Make (REST hooks):** con un token con `webhooks:manage`, al activar el disparador hacen `POST /api/v1/webhooks` con `{ "url": "<su URL>", "events": ["lead.created"] }` (guardan el `secret` y el `id`) y al apagarlo `DELETE /api/v1/webhooks/{id}`. Para recibir datos personales, `"include_pii": true` y el token con `contacts:pii`.
 - **n8n:** nodo *Webhook* como URL de una suscripción creada en el panel; verifica la firma en un nodo *Code* con el secreto. Para acciones, nodo *HTTP Request* con `Authorization: Bearer igr_…`.
-- Acciones típicas: crear o actualizar contacto (`POST contacts`), crear lead (`POST leads`), mover etapa (`PATCH leads/{id}`), enviar evento (`POST events`).
+- Acciones típicas: crear o actualizar contacto (`POST contacts`), crear lead (`POST leads`), mover etapa (`PATCH leads/{id}`), enviar evento (`POST events`), responder un chat (`POST conversations/{id}/messages`), agendar (`POST appointments`) y crear un enlace de pago (`POST payment-links`).
+- Un caso completo: `chat.message_received` avisa del mensaje, tu sistema lee el chat con `GET conversations/{id}/messages` y responde con `POST conversations/{id}/messages`, con el `id` del aviso como `Idempotency-Key`.
 
 ## 11. Servidor MCP
 

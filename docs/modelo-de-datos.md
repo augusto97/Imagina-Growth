@@ -61,7 +61,7 @@ Convenciones para MariaDB:
 |---|---|
 | `orders` | id, workspace_id, site_id, external_id, number, contact_id?, status, is_paid, is_cod (contraentrega: «venta por confirmar» hasta cobrarse), paid_at, currency, subtotal, discount, shipping, tax, total, refunded, total_ws, net_ws, cost_ws?, payment_method_id, payment_method_title, is_offline_payment, shipping_city, shipping_region_code, shipping_country, coupon_codes (json), coupon_discounts? (json: lo que rebajó cada cupón, 0.75.0), items_count, is_first_order, order_index (n.º de compra del contacto), created_via, channel_first, channel_last, utm_last (json), wc_attribution (json), attributed_message_id?, attributed_flow_id?, attributed_campaign_id?, attributed_referral_id?, attributed_affiliate_id?, customer_ref?, created_at y updated_at (**fechas de la tienda**: creación y última modificación del pedido), projected_at (cuándo lo escribió el hub), snapshot_hash (hash de la última foto aplicada: la misma foto no se reescribe), pay_url? (0.16.0: el enlace «pagar este pedido» de WooCommerce de `order.payment_pending`, cifrado, solo HTTPS; se borra al pagarse) |
 | `order_items` | id, workspace_id, order_id, product_id (interno), external_product_id, external_variation_id?, sku, name, category_ids (json), qty, unit_price, line_total, cost? |
-| `products` | id, workspace_id, site_id, external_id, parent_external_id?, type, sku, name, slug, permalink, image_url, brand?, gtin? (0.56.0), price, regular_price, sale_price?, stock_status, stock_qty?, rating_avg, rating_count, cost?, status, content_hash, views_30d, purchases_30d, view_to_purchase_30d, updated_at |
+| `products` | id, workspace_id, site_id, external_id, parent_external_id?, type, sku, name, slug, permalink, image_url, brand?, gtin? (0.56.0), short_description?, description?, specs? («Material: Lana», una línea por atributo) y tags? (0.80.0, `2027_10_12_800601`, texto plano para el agente con IA), price, regular_price, sale_price?, stock_status, stock_qty?, rating_avg, rating_count, cost?, status, content_hash, views_30d, purchases_30d, view_to_purchase_30d, updated_at |
 | `product_categories` | id, workspace_id, site_id, external_id, parent_external_id?, name, slug |
 | `carts` | id, workspace_id, site_id, token, contact_id?, anonymous_id, items (json), subtotal, currency, coupons (json), status (`active`, `abandoned`, `recovered`, `converted`, `expired`), checkout_started_at?, abandoned_at?, last_activity_at, restore_url_token, recovered_order_id? |
 | `coupons_issued` | id, workspace_id, site_id, code, contact_id?, source_type (`flow`, `campaign`, `loyalty`, `referral`, `widget`, `wallet`; `affiliate` desde la 0.56.0), source_id, kind (`percent`, `fixed_cart`, `fixed_product`, `free_shipping`), amount, expires_at, external_coupon_id, redeemed_order_id?, status |
@@ -86,7 +86,7 @@ Convenciones para MariaDB:
 | `channel_accounts` | id, workspace_id, channel (`email`, `whatsapp`, `sms`), provider (`ses`, `smtp`, `meta_cloud`, `zender`, `imagina_whats`, `infobip`, `twilio`), display_name, config (cifrado: tokens, waba_id, phone_number_id, dominio y estado de DKIM), quality_rating?, messaging_limit_tier?, is_default, status |
 | `messages` | id, workspace_id, contact_id, channel_account_id, channel, provider, provider_message_id, direction (`out`, `in`), kind (`marketing`, `utility`, `service`, `authentication`, `transactional`), source_type (`flow`, `campaign`, `inbox`, `api`, `system`; en coexistencia de WhatsApp, `business_app` = escrito desde la app del celular e `history` = historial copiado al conectar, sin `sent_at` y con `idempotency_key = wa:{id}`), source_id, template_id?, status, cost_estimated, cost_currency, queued_at, sent_at, delivered_at, read_at, opened_at, clicked_at, replied_at, failed_reason?, conversation_id?. Se guarda 24 meses (cumplimiento.md §10) y después queda en el archivo agregado `message_archive_daily` (§18) |
 | `tracked_links` | code, workspace_id, message_id, contact_id, url, created_at |
-| `conversations` | id, workspace_id, contact_id, channel_account_id, status (`open`, `pending`, `closed`), assignee_id?, labels (json), ai_mode (`off`, `assist`, `auto`), window_expires_at, last_inbound_at, last_outbound_at, first_response_seconds? (lo que esperó el cliente a una persona en el ciclo, 0.76.0; null si nadie la esperó), ad_entry_at? (llegó de un anuncio de clic a WhatsApp, 0.45.0), ad_free_until? (hasta cuándo Meta no cobra, 0.45.0) |
+| `conversations` | id, workspace_id, contact_id, channel_account_id, status (`open`, `pending`, `closed`), assignee_id?, labels (json), ai_mode (`off`, `assist`, `auto`), window_expires_at, last_inbound_at, last_outbound_at, first_response_seconds? (lo que esperó el cliente a una persona en el ciclo, 0.76.0; null si nadie la esperó), ad_entry_at? (llegó de un anuncio de clic a WhatsApp, 0.45.0), ad_free_until? (hasta cuándo Meta no cobra, 0.45.0), blocked_at?, blocked_by? y blocked_scope? (`provider`, `window`, `here`, `failed`: la persona está bloqueada y hasta dónde llega, 0.80.0; índice con workspace_id) |
 | `conversation_messages` | se reutiliza `messages` con `conversation_id`; los adjuntos van en `message_attachments` |
 | `quick_replies` | id, workspace_id, shortcut, title, body (puede llevar `{{ contacto.* }}` y `{{ tienda.* }}`), attachment (json: path en el disco privado, name, kind, mime, size; 0.32.0), location (json: lat, lng, name?, address?; 0.32.0) |
 | `calls` | id, workspace_id, channel_account_id, conversation_id?, contact_id?, provider_call_id (único con `channel_account_id`), direction (`in`, `out`), status (`ringing`, `answered`, `completed`, `missed`, `rejected`, `failed`), answered_by? (usuario), rejected_by? (usuario; null si la rechazó el hub por la regla), started_at, answered_at?, ended_at?, duration_seconds?, cost_minor? y currency? (solo las salientes: el costo real de Meta, si llega), placed_by? (usuario que llamó), purpose? (`service` | `sales`) y country? (país del número llamado; los tres solo en las salientes, 0.36.0), end_reason? (`no_one_available`, `out_of_hours`, `timeout`, `rejected`, `customer`, `agent`, `failed`), timestamps. Índices (`workspace_id`, `started_at`), (`workspace_id`, `status`), (`conversation_id`, `started_at`) y `contact_id`. Llamadas de WhatsApp por la API oficial (0.35.0, migración `2027_01_11_350100_create_calls_table`, `docs/diseno/llamadas-whatsapp.md` §4): **sin audio ni texto de la llamada**, y el SDP nunca se guarda aquí (la oferta va cifrada a la caché hasta 2 minutos). Exportar, borrar y unir contactos las incluyen; se purgan a los 730 días, como los mensajes. Lo que se activó en cada número va en `channel_accounts.config.calling` (`enabled`, `callback_permission`, `show_icon`, `synced_at`, `hours_fingerprint`, `last_error`) |
@@ -131,7 +131,7 @@ Convenciones para MariaDB:
 | `leads` | id, workspace_id, contact_id, stage, value_ws?, owner_id?, source (json), score, last_activity_at, won_at?, lost_at?, lost_reason?, qualified_conversion_at? (0.46.0) |
 | `booking_services` | id, workspace_id, name, duration_min, buffer_min, price?, location (`onsite`, `online`), staff_ids (json) |
 | `booking_availability` | id, workspace_id, staff_id?, weekday, start_time, end_time, exceptions (json) |
-| `appointments` | id, workspace_id, contact_id, service_id, staff_id?, starts_at, ends_at, status, external_calendar_event_id?, reminders (json) |
+| `appointments` | id, workspace_id, contact_id, service_id, staff_id?, starts_at, ends_at, status, external_calendar_event_id?, calendar_start_at? (la hora que el hub dejó en ese evento, 0.80.0), calendar_change? (json: la persona movió o borró el evento y falta decidir), reminders (json) |
 
 ## 9. Inteligencia, uso y privacidad
 
@@ -222,7 +222,7 @@ CREATE TABLE conversion_deliveries (
 ) ENGINE = MergeTree PARTITION BY toYYYYMM(delivered_at) ORDER BY (workspace_id, delivered_at);
 ```
 
-`conversion_deliveries` suma (migración `0201`): `destination_id`, `target` (endpoint), `conversion` (evento estándar de la plataforma), `source_event`, `error_code`, `final` (1 = resultado definitivo) y `test` (1 = modo de prueba). `events` tiene índices bloom en `contact_id` y `anonymous_id` (migración `0006`) para el perfil 360.
+`conversion_deliveries` suma (migración `0201`): `destination_id`, `target` (endpoint), `conversion` (evento estándar de la plataforma), `source_event`, `error_code`, `final` (1 = resultado definitivo) y `test` (1 = modo de prueba). Desde la 0.80.0 `status` también es `processing` (Google la recibió y no ha dicho si la cuenta) y `not_counted` (no encontró un clic de un anuncio). `events` tiene índices bloom en `contact_id` y `anonymous_id` (migración `0006`) para el perfil 360.
 
 **Reglas para ClickHouse**
 - Toda consulta pasa por `App\Analytics\Ch::forWorkspace($ws)`, que inyecta `workspace_id` y no permite consultas sin él.
@@ -243,7 +243,7 @@ Se agregaron en `2026_11_19_000100_create_phase1_tables` junto con las tablas de
 | `segments` | `system_key`, `channel_counts`, `created_by`, `deleted_at` | segmentos de la biblioteca, conteo por canal disponible y borrado lógico |
 | `ad_destinations` | `name`, `mode` (`server_only`, `with_pixel`, `full`), `test_event_code`, `last_delivered_at` | modos de M06 y modo de prueba de Meta |
 | `ad_destinations` | `spend_account`, `spend_from`, `spend_through`, `spend_tried_at`, `spend_filled_at`, `spend_error` | qué días de gasto ya se trajeron de esa cuenta publicitaria y si los 90 días de historia terminaron (0.75.0, `2027_09_07_750500`); sin cubrir el periodo no hay retorno |
-| `ad_destinations` | `deliveries` (json) | lo último de cada envío, `{envío: {delivered_at, error, error_at}}` (0.77.0, `2027_09_21_770500`); `last_error` sigue siendo el resumen: el error de un envío o, si no hay, el del gasto |
+| `ad_destinations` | `deliveries` (json) | lo último de cada envío, `{envío: {delivered_at, error, error_at}}` (0.77.0, `2027_09_21_770500`), y desde la 0.80.0 `sent_at` (Google la recibió) y `rejected` (el error es un rechazo de Google después de recibirla); `last_error` sigue siendo el resumen: el error de un envío o, si no hay, el del gasto |
 | `workspaces.settings` | `measurement.whatsapp_ads` (bool, opcional) | el interruptor de los avisos a Meta de los chats de anuncios de WhatsApp (0.75.0); sin valor sigue a los destinos de Meta |
 | `insights` | `fingerprint`, `dismissed_at` | no repetir un hallazgo descartado durante 30 días salvo que empeore (`inteligencia.md` §5) |
 | `report_deliveries` (nueva) | id, workspace_id, kind (`weekly`, `monthly`), period_start, period_end, facts, recipients, delivered_at | registro de los informes enviados al dueño (M05) |
@@ -324,7 +324,7 @@ La base es la migración `2026_11_21_000100_create_phase3_tables`; cada módulo 
 - `products.purchases_7d`, `purchases_90d`, `trend_score` y `stats_computed_at` (`2026_11_21_500100`): ventas por ventana y tendencia para las recomendaciones (`views_30d` y `purchases_30d` ya existían y ahora se llenan).
 - `commerce_settings` (nueva, `2026_11_21_500100`): ajustes de recomendaciones y avisos por espacio de trabajo.
 - `onsite_banners` (nueva, `2026_11_21_500100`): banners por audiencia (segmento, puntos, carrito pendiente, en riesgo). No van en `onsite_widgets` porque se resuelven por visitante en `/banner`, sin caché; `text` puede usar nombre y puntos solo con token, `text_public` nunca.
-- `audience_syncs` y `audience_members` (nuevas): la sincronización de un segmento con un destino de anuncios y el último conjunto enviado, para mandar solo las altas y bajas. `2026_11_21_500100`: `purpose` (público, exclusión o semilla de similares), `last_added`, `last_removed`, `skipped_no_consent`, `last_attempt_at` y `created_by` en las sincronizaciones; `identifiers` (los hashes enviados, cifrados) en los miembros, para sacar a alguien aunque cambie o se borre su perfil.
+- `audience_syncs` y `audience_members` (nuevas): la sincronización de un segmento con un destino de anuncios y el último conjunto enviado, para mandar solo las altas y bajas. `2026_11_21_500100`: `purpose` (público, exclusión o semilla de similares), `last_added`, `last_removed`, `skipped_no_consent`, `last_attempt_at` y `created_by` en las sincronizaciones; `identifiers` (los hashes enviados, cifrados) en los miembros, para sacar a alguien aunque cambie o se borre su perfil. `2027_10_12_800301` (0.80.0): `platform_account` (la cuenta de anuncios donde vive la lista), `match_rate` (% que reconoció Google) y `match_checked_at`.
 
 **Supresión (cumplimiento.md §9):** al borrar un contacto se borran sus mensajes, conversaciones, recorridos de flujos, destinatarios de campañas, preferencias, libro de puntos, referidos, huellas, solicitudes de reseña y NPS, avisos y capturas; se desvinculan los carritos, cupones, afiliados y reseñas publicadas (sin nombre del autor), y sale de las audiencias con los hashes guardados.
 
@@ -425,8 +425,8 @@ La base es la migración `2026_11_23_000100_create_phase5_tables` (más `2026_11
 - `accounts.billing_status` (`trial`, `active`, `grace`, `suspended`), `trial_ends_at` y `grace_ends_at`: sin cortes bruscos.
 
 **API y webhooks (M19)**
-- `webhook_subscriptions`: además de §7, `consecutive_failures`, `last_success_at` y `created_by`.
-- `webhook_deliveries` (nueva): cada intento de entrega con su código, duración y siguiente intento (registro visible).
+- `webhook_subscriptions`: además de §7, `consecutive_failures`, `last_success_at` y `created_by`. Desde la 0.80.0 (migración `2027_10_12_800501`), lo de un corte: `failing_since` (primer fallo sin un éxito después), `holding_since` (desde cuándo guarda en vez de enviar), `next_probe_at`, `backlog_since` (desde cuándo hay entregas guardadas; índice), `warned_at` (ya se avisó) y `paused_reason` (`failing` si se pausó sola).
+- `webhook_deliveries` (nueva): cada intento de entrega con su código, duración y siguiente intento (registro visible). `error = held` y sin código es una entrega guardada mientras el sistema no responde; `contact_id` (0.80.0, con índice) es para borrar las de una persona. El texto de un mensaje nunca se guarda aquí.
 - `api_clients` (nueva): los clientes de la API y del servidor MCP con sus alcances; los tokens son de Sanctum.
 
 ## 16. Conexiones con un clic (lote 3 de la auditoría)
@@ -589,7 +589,7 @@ Migración `2027_03_30_460100_add_lead_stage_rules` (`modulos.md` M18 «El agent
 
 | Tabla | Columna | Para qué |
 |---|---|---|
-| `lead_pipelines` | `stage_rules` (json, null) | `{stages: {clave: {goal, questions, advance_when, stale_days}}, qualified?}`: lo de cada etapa abierta —qué hace la IA, las preguntas en orden, cuándo pasa un lead a ella y a los cuántos días está quieto— y la etapa que cuenta como lead calificado para Meta (`qualified`; `none` = ninguna; sin la clave, `qualified` si el embudo la tiene). Aparte de `stages`, así editar las etapas no lo pierde (`StageRules::keepFor` deja solo las que siguen abiertas) |
+| `lead_pipelines` | `stage_rules` (json, null) | `{stages: {clave: {goal, questions, advance_when, stale_days}}, qualified?}`: lo de cada etapa abierta —qué hace la IA, las preguntas en orden, cuándo pasa un lead a ella y a los cuántos días está quieto— y la etapa que cuenta como lead calificado para los anuncios (`qualified`; `none` = ninguna; sin la clave, `qualified` si el embudo la tiene). Aparte de `stages`, así editar las etapas no lo pierde (`StageRules::keepFor` deja solo las que siguen abiertas) |
 | `leads` | `qualified_conversion_at` (timestamp, null) | Cuándo salió el aviso de lead calificado (`QualifiedLead`, `Jobs\SendQualifiedLead`): una vez por lead |
 
 `conversation_events` suma el tipo `lead_stage` (`{from, to, label, reason}`, actor `ai`) y `lead_activities` el `why` del tipo `stage` y la actividad `conversion` con `kind = qualified`.
@@ -657,7 +657,7 @@ Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar s
 | `expires_at` | timestamp, null | Hasta cuándo se puede pagar (72 horas por defecto, hasta 30 días) |
 | `paid_at`, `paid_amount`, `provider_payment_id`, `payment_method` | null | Lo que dice la pasarela al consultar el pago: fecha, monto, ID y medio (PSE, Nequi, tarjeta…) |
 | `counts_in` | varchar 8, null | Dónde cuenta el dinero al pagarse: `lead` (ganó el lead) o `charge` (venta desde conversaciones sin lead) |
-| `created_via`, `created_by` | varchar 10, char 26 null | `inbox` o `lead`, y quién lo creó |
+| `created_via`, `created_by` | varchar 10, char 26 null | `inbox`, `lead` o `api` (0.80.0: otro sistema), y quién lo creó |
 | `checked_at` | timestamp, null | La última vez que el hub buscó el pago en la pasarela sin aviso |
 
 No guarda datos del pagador. `conversation_events` suma `payment_link` (`{link, status, amount, currency, kind,
@@ -847,6 +847,8 @@ Sin migración: `workspaces.settings.inbox.service` guarda `{response: {enabled,
 
 Migración `2027_07_10_640100_create_imagina_base_sync_tables` (`modulos.md` M19, `hub/CLAUDE.md` §21). Los tres modelos usan `BelongsToWorkspace`.
 
+`proposal_connections` (prefijo `prc`; una por espacio de trabajo, `2027_10_12_800603`): secret? (cifrado), stages? (JSON `{viewed, signed, paid}` con etapas del embudo principal), last_event_at?, last_result? (`test|moved|noted|no_contact|no_lead`), created_by?. Los avisos de Imagina Proposals (0.80.0, api-publica.md §8.4); lo que llega queda en `lead_activities` con `kind = proposal`.
+
 `base_connections` (prefijo `ibc`; una por espacio de trabajo):
 
 | Columna | Tipo | Para qué |
@@ -992,3 +994,13 @@ borran los de quien lo usaba antes.
 - `chat_tasks` (prefijo `ctk`): una acción que inició el equipo en un chat (`kind`, `status`, `end_reason`, `step`, `prior` con cómo estaba la IA).
   `active_conversation_id` es única y se vacía al terminar: una sola viva por chat. `data` (lo que respondió) y `summary` van cifrados; `data` se borra
   a los 90 días de terminar. Mientras corre, `conversations.ai_hold` vale `task`.
+
+### Plantillas, leads de anuncios y consumo de Meta (0.80.0)
+
+- `2027_10_12_800201`: índice de `wa_templates.meta_template_id` (varios números comparten una plantilla de Meta).
+- `2027_10_12_800202`: `lead_ad_leads.recovered` (Meta no lo entregó y se trajo después; `status` suma `skipped`: pidió borrar sus datos) y
+  `lead_ad_sources.checked_at` (hasta cuándo se revisó que no faltara ninguno).
+- `2027_10_12_800203`: `wa_meta_costs`: workspace_id, phone (solo números), month (`Y-m`), messages, cost (null si Meta no lo muestra), currency y
+  synced_at. Único por (espacio de trabajo, teléfono, mes): un número que se vuelve a conectar no se cuenta dos veces.
+- `2027_10_12_800602`: `ai_agent_settings.charges` (JSON: `{enabled, currency, per_person, per_day, items: [{key, concept, amount, kind, when}]}`;
+  null = apagado; inteligencia.md §6.21).

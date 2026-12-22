@@ -176,6 +176,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
    **Las quejas y los chats en curso (0.47.0, `ChatGuard`, paso 5c del motor):** a quien se quejó en un chat en los últimos 7 días (la intención `complaint` del chat) no le sale ninguna promoción (`open_complaint`, no se aplaza); a quien está conversando —un chat abierto en el que escribió en las últimas 12 horas— la promoción se aplaza hasta 12 horas después de su último mensaje (`active_chat`). Las dos reglas vienen encendidas y se apagan en «Reglas de envío» (`frequency.skip_complaints` y `frequency.pause_active_chat`). Solo marketing: el servicio y las respuestas del chat no cambian.
 
+   **Personas bloqueadas (0.80.0, `ChatBlock`):** a quien el equipo bloqueó en un chat no le sale nada por esa cuenta, tampoco un aviso transaccional (`contact_blocked`, no se aplaza); por otro canal, las reglas de siempre. Lo que escriba se guarda con la misma retención que los demás mensajes y pedir la baja se cumple igual.
+
    **Avisos del navegador (0.57.0, paso 0b del motor):** el canal `push` tiene su propio paso al principio: la suscripción activa como consentimiento, la misma ventana legal y los mismos festivos (también como utilidad) y topes propios por suscripción (1 al día y 3 a la semana) que no gastan ni miran el cupo de los demás canales. Detalle en §10.8.
 
    **A la vista (0.34.0, M10):** Configuración → Consentimiento → «Reglas de envío» muestra el horario legal de cada país con contactos, los próximos festivos, los límites y lo aplazado esta semana con su motivo. El negocio ajusta el tope semanal de 1 a 6 y «Un canal por semana»; uno al día es fijo, y el horario y los festivos no se cambian (docs/modulos.md M20).
@@ -298,6 +300,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
   los borra. Si había un pago sin hora o por devolver, el equipo recibe un aviso para devolverlo: la plata sigue siendo de
   la persona.
 - **Después de borrar (0.78.0):** su correo y su teléfono quedan bloqueados **solo para promociones** (`suppressions.reason = erased`, sin guardar el dato): si vuelve a comprar, le llegan los avisos de su pedido. También se quitan sus citas futuras de Google Calendar y las copias de sus datos que se le habían entregado. Si la tienda edita uno de sus pedidos o reseñas de antes, el hub lo pone al día sin volver a crear a la persona ni traer su nombre.
+- **Datos de la cita en el calendario (0.80.0):** el evento en Google Calendar u Outlook lleva el nombre, el teléfono y el correo del cliente, para que quien atiende sepa con quién se reúne, y lo invita (solo si dejó su correo al agendar). El calendario es la cuenta que el negocio conectó; los invitados no se ven entre sí. El negocio elige en Agenda → Personas y horarios: con el cliente invitado, con sus datos sin invitarlo o solo el servicio. Al borrar a la persona se quitan los eventos de todas sus citas, también las pasadas; la copia que quedó en el calendario del propio cliente es suya.
 - **Revocación:** inmediata en todo el sistema (< 1 min).
 
 ---

@@ -1,5 +1,93 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.80.0: aprovechar lo conectado
+
+Lo que ya conectaste se usa completo: WhatsApp, Messenger, Instagram, anuncios, calendario, correo, SMS y tu tienda. Se instala con el
+botón de actualizar. Trae el plugin 0.1.28 para tus sitios: descárgalo del panel y actualízalo cuando puedas. **Nada que te cueste
+dinero ni que le escriba a un cliente se enciende solo.**
+
+**En el chat**
+- **La etapa y los tableros van juntos** en «En qué va», arriba de la barra lateral. Siguen a la vista al bajar y se cambian con un clic,
+  también en el celular.
+- **Todos los emojis,** por categorías, con buscador en español, los que usaste hace poco y tono de piel.
+- **El pedido del catálogo de WhatsApp se ve en el chat,** con sus productos, cantidades y total, y el agente lo entiende. Es una
+  solicitud, no una venta: cuenta cuando se paga.
+- **De qué anuncio llegó:** arriba del chat sale el título, el texto y la imagen del anuncio, y el agente sabe por qué producto le
+  escriben. En Messenger e Instagram, Meta solo da el título y la imagen.
+- **El nombre del anuncio en Resultados:** sale con el título que vio la persona, aunque no hayas conectado tu cuenta de
+  anuncios.
+- **«Visto» al abrir un chat.** La persona ve que leyeron su mensaje, y en tu celular ese chat deja de estar sin leer. Se apaga en
+  Bandeja → Ajustes; si lo apagas, en WhatsApp tampoco sale «escribiendo…», porque Meta los manda juntos.
+- **Messenger e Instagram:** «escribiendo…» mientras responde la IA, botones para tocar en vez de escribir el número, y si la persona
+  borra un mensaje, aquí también se borra.
+- **Bloquear a quien molesta,** en el menú del chat. En WhatsApp oficial, Messenger e Instagram ya no puede escribirte; WhatsApp solo lo
+  permite si escribió en las últimas 24 horas, y si no, se bloquea cuando vuelva a escribir. En los demás canales queda en silencio
+  aquí. A una persona bloqueada no le sale nada por ese canal, tampoco los avisos de su pedido.
+- **El enlace de pago cobra el envío:** escribes la ciudad y la dirección, ves las tarifas de tu tienda y eliges una. El total lo
+  calcula tu tienda. Pide el plugin 0.1.28.
+
+**El agente con IA**
+- **Sabe de qué está hecho un producto:** descripción, características y etiquetas de tu catálogo.
+- **Puede cobrar, si tú lo enciendes** (Agente con IA → Cómo atiende → Cobros). Solo cobra valores de una lista que escribes tú, con un máximo por persona y
+  por día. Nunca pone un precio por su cuenta.
+
+**WhatsApp y anuncios de Meta**
+- **Si Meta pausa o rechaza una plantilla,** se entera cada número que la usa y las campañas que la esperan. Eliminarla borra solo esa, y
+  si Meta no la borró, aquí sigue con el motivo.
+- **«Traer los que faltan»** recupera los clientes potenciales de tus formularios de anuncios que no llegaron, y una revisión diaria lo
+  hace sola. Entran marcados «Recuperado», sin bienvenida ni mensajes automáticos.
+- **Un aviso cuando un formulario de anuncios deja de traer leads.**
+- **«Según Meta» en Consumo:** lo que Meta dice que cobró, junto a nuestro estimado. No incluye las llamadas.
+
+**Anuncios de Google, TikTok y LinkedIn**
+- **«Entregada» quiere decir que Google la contó.** Primero sale «Recibida», y desde los 30 minutos se le pregunta. Si la rechazó, dice
+  por qué.
+- **Un lead calificado se puede enviar a Google Ads y a LinkedIn,** cuando elijas la acción o la regla de cada uno.
+- **Cambiar o quitar una cuenta de anuncios** ya no mezcla datos de la anterior.
+- **Borrar una audiencia** la borra también en Google y en TikTok, y se ve cuánta gente reconoció Google.
+- **«Lo que enviamos»** muestra solo lo que cada plataforma recibe.
+
+**Agenda, correo y SMS**
+- **Si mueves o borras una cita en Google Calendar u Outlook,** la agenda te pregunta qué hacer antes de avisarle al cliente.
+- **En tu calendario se ve con quién es la cita:** el evento lleva el nombre, el teléfono y el correo del cliente, quién atiende, el lugar
+  y el enlace a la cita. En Google Calendar y Outlook quedan invitados el cliente, si dejó su correo, y quien atiende. Si no quieres
+  invitarlo o prefieres que solo salga el servicio, se cambia en Agenda → Personas y horarios.
+- **El saldo de SMS se actualiza cada día** y te avisa cuando queda poco.
+- **Un correo que el proveedor ya bloqueó no se vuelve a intentar,** y el perfil de la persona dice el motivo.
+
+**Tu tienda**
+- **Suscripciones:** ves quién pausó o pidió cancelar, y hay una automatización lista para preguntarle qué pasó. La enciendes tú.
+- **Reconectar un sitio es más corto:** si quedó desconectado, el plugin muestra «Volver a conectar», sin pasar por Avanzado.
+- **Wompi:** si tu tienda ya lo usa, no tienes que cambiar nada para ver los pagos.
+
+**Cobros por enlace**
+- **«Pagó un cobro» y «Se venció un cobro sin pagar»** sirven para automatizaciones y grupos, y lo pagado por enlace sale en el perfil.
+
+**Integraciones y API**
+- **Un corte de tu sistema ya no apaga los webhooks ni pierde avisos:** se guardan y salen cuando vuelve. Hay eventos nuevos de chats,
+  citas y cobros; el texto de un mensaje solo va si activaste los datos personales.
+- **La API pública** lee y responde chats con las mismas reglas de la bandeja, agenda citas y crea enlaces de pago, con permisos aparte.
+  Pedir «lo nuevo desde…» ya no se salta pedidos, y un negocio sin sitio web también puede crear contactos y leads.
+- **El ecosistema muestra solo lo que funciona hoy:** Imagina Base con su último paso, los pasos para llevar tus cifras a Imagina Reports
+  y los avisos de Imagina Proposals, que anotan en el lead si vio, aceptó o pagó la propuesta y, si quieres, lo mueven de etapa.
+
+**Copias de seguridad (quien administra la plataforma)**
+- **Eliges a dónde van** en Plataforma → Copias de seguridad: Google Drive con un botón, Amazon S3 o un servicio compatible (Cloudflare R2,
+  Backblaze B2, Wasabi, DigitalOcean Spaces, Hetzner, Google Cloud Storage), o el Storage Box de siempre. La pantalla pide solo lo que
+  necesita cada uno y dice dónde encontrarlo.
+- **Van cifradas en los tres casos.** Guarda la frase de cifrado: sin ella no se pueden leer.
+- Lo que ya tenías configurado sigue igual.
+
+**Lo que vas a notar al actualizar**
+- Las citas nuevas y las que muevas le mandan al cliente la invitación de Google Calendar u Outlook. Las que ya tenías agendadas solo
+  reciben los datos: no se le escribe a nadie.
+- Pueden aparecer clientes potenciales viejos marcados «Recuperado», con un solo aviso al equipo.
+- Un webhook suscrito a todo empieza a recibir también los eventos nuevos.
+- El catálogo se vuelve a enviar una vez, la noche después de actualizar el plugin.
+
+**Para quien administra el servidor:** `IGR_WEBHOOKS_PAUSE_AFTER_FAILURES` ya no se usa. Ahora son `IGR_WEBHOOKS_HOLD_AFTER_FAILURES`,
+`IGR_WEBHOOKS_WARN_AFTER_MINUTES` e `IGR_WEBHOOKS_PAUSE_AFTER_HOURS`, y no hay que ponerlas si te sirve lo de fábrica.
+
 ## 2026-12-22 — Versión 0.79.0: citas con pago previo y acciones dentro del chat
 
 Quién puede agendar cada servicio y quién paga antes lo decides tú, y desde un chat puedes pedirle al bot que agende o haga unas

@@ -72,7 +72,7 @@ Todos los servicios `growth-*` tienen `PartOf=growth.target` y `WantedBy=growth.
   release-signing.pub.pem             0644     llave pública ed25519 que valida las versiones (opcional, §3)
   clickhouse-default.pass             0600     contraseña aleatoria del usuario `default` de ClickHouse (nadie lo usa)
   backup.conf                         0600     destino, retención y heartbeats de Better Stack (§6; lo escribe el panel)
-  backup-rclone.conf                  0600     remotos de rclone del panel: sftp al Storage Box y crypt encima (§6)
+  backup-rclone.conf                  0600     remotos de rclone del panel: el destino (sftp, S3 o Google Drive) y crypt encima (§6)
   backup-ssh/                         0700     llave SSH de las copias (id_ed25519 0600, se genera una vez) y known_hosts
 /var/lib/growth/<unidad>/             estado interno de cada proceso de FrankenPHP
 /var/lib/growth-backup/               root 0700    pedido de copias mientras se atiende, candado y estado interno (§6)
@@ -295,7 +295,7 @@ la última; 409 si ya hay un pedido o una actualización en curso).
 ## 6. Copias y vigilancia
 
 - `growth-backup-mariadb.timer` (03:15 UTC): `mariadb-backup --backup` + `--prepare`, comprimida, binlogs
-  cerrados, subida con `rclone` al remoto de `/etc/growth/backup.conf` (Storage Box, remoto cifrado). Después, los
+  cerrados, subida con `rclone` al remoto de `/etc/growth/backup.conf` (cifrado, en el destino que se eligió: Storage Box, S3 o Google Drive; §6.1). Después, los
   **archivos de la app** (0.10.1, paso `files`): `rclone sync` de `shared/storage/app` (fotos y documentos de la
   bandeja, fotos de reseñas, imágenes de las landing, documentos de «Lo que sabe», PDF de reportes y facturas,
   logos) a `files/current`, sin los temporales cifrados (`private/imports`, `private/exports`). Solo viaja lo nuevo o
@@ -336,15 +336,27 @@ Nada se configura por consola: el superadmin (con 2FA) guarda el destino, prueba
 el resultado de cada una desde `/plataforma` → «Copias de seguridad». La app nunca corre como root: deja un pedido y
 lo atiende un despachador de root, igual que el actualizador (§5).
 
-**Destino:** un Storage Box de Hetzner por SFTP (servidor `uXXXXXX.your-storagebox.de`, usuario, puerto 23 por
-defecto y carpeta). Entra con una **llave SSH que genera el servidor** (recomendado; el panel muestra la pública y
-los pasos) o con la contraseña del Storage Box (guardada solo del lado de root). Las copias van **cifradas** con una
+**Destino:** se elige uno de tres (0.80.0; `type`, y sin él es `sftp`, como antes). Los pasos para crear cada uno están
+en `infra/backup/README.md`.
+
+| Destino | Qué se escribe | Protección si alguien toma root |
+|---|---|---|
+| **Storage Box u otro SFTP** (`sftp`) | servidor (`uXXXXXX.your-storagebox.de`), usuario, puerto (23 en Hetzner) y carpeta. Entra con una **llave SSH que genera el servidor** (recomendado; el panel muestra la pública y los pasos) o con la contraseña | instantáneas automáticas de Hetzner |
+| **S3 y compatibles** (`s3`) | servicio (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, Hetzner Object Storage, Google Cloud Storage u otro), bucket, carpeta, región o dirección, clave de acceso y clave secreta | versiones del bucket y una clave que no las puede borrar (la más fuerte) |
+| **Google Drive** (`drive`) | carpeta (por defecto «Imagina Growth – Copias»); la cuenta se conecta con un botón, con la app de Google de la plataforma y el alcance `drive.file` | ninguna: quien tenga el permiso puede borrar lo que la app subió |
+
+El panel arma la dirección del servicio de S3 cuando se puede deducir: R2, con el ID de la cuenta; B2, Wasabi, Spaces y
+Hetzner, con la región; Amazon no la necesita. Se usa siempre por https y se rechaza una dirección interna. Google Cloud
+Storage necesita rclone 1.63 o más nuevo: con el 1.60 de Ubuntu 24.04 la copia sube pero no se puede leer, y la prueba lo
+dice. Al cambiar de destino, las copias anteriores se quedan donde estaban y la primera en el nuevo va completa.
+
+Las copias van **cifradas** antes de salir, sea cual sea el destino, con una
 frase de cifrado que el dueño escribe (o genera en el navegador) y guarda en su gestor de contraseñas: sin ella las
 copias no se pueden leer. Además: días a conservar y los tres heartbeats de Better Stack de las copias.
 
 **Puente app → root:**
 
-1. **Pedido** (`PUT /api/platform/backups/settings`, `POST …/test`, `…/run`, `…/install-key`, `…/refresh`;
+1. **Pedido** (`PUT /api/platform/backups/settings`, `POST …/test`, `…/run`, `…/install-key`, `…/drive/connect`, `…/refresh`;
    `App\Domain\Backups`): la app valida con las mismas listas blancas que root, pide la contraseña del panel para
    guardar el destino o instalar la llave, y escribe (temporal + rename, **0600** de growth)
    `shared/state/backup-request.json`. Responde 409 si hay otro pedido sin atender (uno que root no tomó en
@@ -353,15 +365,25 @@ copias no se pueden leer. Además: días a conservar y los tres heartbeats de Be
 
    ```json
    {"id": "bkp_…", "action": "configure", "requested_by": "usr_…", "requested_at": "…",
-    "config": {"host": "u123456.your-storagebox.de", "port": 23, "user": "u123456", "path": "imagina-growth",
+    "config": {"type": "sftp", "host": "u123456.your-storagebox.de", "port": 23, "user": "u123456", "path": "imagina-growth",
                "auth": "key", "keep_days": 30,
                "heartbeats": {"mariadb": "https://uptime.betterstack.com/api/v1/heartbeat/…", "clickhouse": null, "verify": ""}},
     "secrets": {"password": null, "encryption_password": "…"}}
    ```
 
-   `action`: `configure | test | backup_now | install_key | refresh`. Heartbeats: una URL la pone, `""` la quita y
+   Con `type = s3`, `config` lleva `provider` (`aws | r2 | b2 | wasabi | spaces | hetzner | gcs | other`), `bucket`,
+   `path`, `region` y `endpoint` (solo el servidor, sin https), y `secrets`, `access_key` y `secret_key` (`null` conserva
+   las guardadas, si el servicio es el mismo). Con `type = drive`, `config` lleva solo `path`.
+
+   `action`: `configure | test | backup_now | install_key | connect_drive | refresh`. Heartbeats: una URL la pone, `""` la quita y
    `null` deja la guardada. Secretos: `null` conserva el guardado (`encryption_password` es obligatoria la primera
    vez; `password`, con `auth = password` si no hay una). `install_key` solo trae `secrets.password`.
+
+   **Google Drive:** `POST …/drive/connect` (contraseña del panel) devuelve la dirección de Google con un `state` firmado
+   de un solo uso, atado a ese superadmin. Google vuelve a la misma `/oauth/google/callback` de las conexiones: ahí se
+   comprueba otra vez que es superadmin con 2FA, se cambia el código por el permiso y se deja el pedido `connect_drive`
+   (`config`: `client_id` y la cuenta; `secrets`: `client_secret`, `access_token`, `refresh_token` y `expires_at`). El
+   permiso no se guarda en la base de datos ni en los registros. Vuelve a `/plataforma?pestana=backups&drive=ok|cancelado|error`.
 2. **Despacho:** `growth-backup.path` (root) vigila el pedido y arranca `growth-backup-dispatch.service`
    (`/usr/local/lib/growth/backup/growth-backup-dispatch`, oneshot, hasta 5 min). El despachador:
    - toma un candado (`/var/lib/growth-backup/dispatch.lock`) y **mueve** el pedido a `/var/lib/growth-backup`
@@ -377,9 +399,13 @@ copias no se pueden leer. Además: días a conservar y los tres heartbeats de Be
      `/etc/growth/backup-rclone.conf` (remoto `growth-storagebox` sftp con la llave o la contraseña y
      `known_hosts_file`, y `growth-backup` crypt sobre la carpeta, nombres cifrados) y `/etc/growth/backup.conf`
      (`GROWTH_BACKUP_REMOTE=growth-backup:growth`, `GROWTH_RCLONE_CONFIG`, el destino, la retención y los heartbeats;
-     conserva lo puesto a mano que el panel no maneja: `GROWTH_BACKUP_LOCAL_DAYS`, `GROWTH_VERIFY_FROM_REMOTE` y
+     con S3 el remoto es `growth-s3` y con Drive, `growth-drive`; el crypt se llama siempre `growth-backup`, así que
+     las tareas de la noche y la restauración son las mismas; conserva lo puesto a mano que el panel no maneja: `GROWTH_BACKUP_LOCAL_DAYS`, `GROWTH_VERIFY_FROM_REMOTE` y
      `CLICKHOUSE_BACKUP_*`), los dos **0600** con un temporal + rename; enciende los tres timers y prueba la conexión;
-   - `test`: crea la carpeta, escribe un archivo pequeño (cifrado) y lo borra, y anota el espacio libre;
+   - `connect_drive`: guarda el permiso en la sección `[growth-drive]` de `backup-rclone.conf` (rclone lo renueva ahí
+     mismo; por eso ese archivo está en `/etc/growth` y no en `/root`, de solo lectura para las unidades);
+   - `test`: crea la carpeta, escribe un archivo pequeño (cifrado) y lo borra (en S3 y Drive también lo lista y lo lee), y
+     anota el espacio libre si el destino lo dice;
    - `backup_now`: si no hay una copia corriendo, deja las dos «en cola» y `systemctl start --no-block
      growth-backup-mariadb.service growth-backup-clickhouse.service`;
    - `install_key`: con la contraseña (de un solo uso, en una configuración temporal 0600 que se borra) agrega la
@@ -390,8 +416,9 @@ copias no se pueden leer. Además: días a conservar y los tres heartbeats de Be
 
    ```json
    {"version": 1, "updated_at": "…", "configured": true, "managed": true, "manual_remote": null,
-    "destination": {"host": "…", "port": 23, "user": "…", "path": "…", "auth": "key", "keep_days": 30},
-    "secrets": {"password": false, "encryption": true}, "heartbeats": {"mariadb": true, "clickhouse": false, "verify": false},
+    "destination": {"type": "sftp", "host": "…", "port": 23, "user": "…", "path": "…", "auth": "key", "keep_days": 30},
+    "secrets": {"password": false, "encryption": true, "s3": false}, "drive": null,
+    "heartbeats": {"mariadb": true, "clickhouse": false, "verify": false},
     "timers_enabled": true, "ssh_key": {"public": "ssh-ed25519 …", "fingerprint": "SHA256:…", "created_at": "…"},
     "host_key": {"fingerprint": "SHA256:…"},
     "last_request": {"id": "bkp_…", "action": "test", "requested_by": "usr_…", "state": "running|succeeded|failed",
@@ -399,10 +426,15 @@ copias no se pueden leer. Además: días a conservar y los tres heartbeats de Be
     "last_test": {"ok": true, "code": null, "message": null, "at": "…", "free_bytes": 1099511627776}}
    ```
 
+   Con S3, `destination` trae `provider`, `bucket`, `path`, `region`, `endpoint` y `access_key_hint` (los últimos 4 de la
+   clave de acceso); con Drive, `path`. `drive` es `{"account": "…", "connected_at": "…"}` si hay una cuenta conectada.
+
    y cada copia deja `backup-job-{mariadb,clickhouse,verify}.json`: `state` (`queued | running | succeeded |
    failed`), fechas, `name`, `size_bytes`, `code` y `message` si falló, y `last_success` (la última buena). Los
    códigos (`auth_failed`, `connection_refused`, `timeout`, `host_not_found`, `host_key_changed`, `upload_failed`,
-   `verify_mismatch`, `missing_tool`…) los explica el panel en palabras. El próximo horario lo calcula la app con los
+   `verify_mismatch`, `missing_tool`, y los de cada destino: `s3_key_invalid`, `s3_secret_invalid`, `bucket_not_found`,
+   `region_wrong`, `drive_reconnect`, `drive_api_off`, `daily_limit`…) los explica el panel en palabras y con el nombre del
+   destino. El próximo horario lo calcula la app con los
    mismos horarios de los timers (`growth.backups.schedule`).
 
 **Cómo llega a un servidor que ya está en 0.1.9, sin consola:** con el botón de actualizar. El `growth-update` de
@@ -416,7 +448,8 @@ instalación nueva. Si la unidad todavía no existe, el panel dice que el servid
 
 Una configuración hecha a mano (remoto en `/root/.config/rclone/rclone.conf`) sigue funcionando: el panel la muestra,
 la prueba y lanza copias con ella; guardar un destino en el panel la reemplaza. Para restaurar en otro servidor hacen
-falta la carpeta del Storage Box y la frase de cifrado (`infra/backup/RESTAURACION.md`).
+falta el mismo destino con su carpeta y la frase de cifrado, y con Google Drive también la misma app de Google
+(`infra/backup/RESTAURACION.md`).
 
 ## 7. Instalación (`install.sh`)
 

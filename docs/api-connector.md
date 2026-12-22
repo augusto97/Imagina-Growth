@@ -304,7 +304,7 @@ y desde ahí le firma los comandos en v2 (§2.3).
     "status": "current"                            // current | update_available | outdated, según la última versión informada
   },
   "signature": { "versions": [1, 2] },            // versiones de la firma que acepta y usa el hub (§2.3); [2] con la v1 apagada
-  "events": { "schema_version": 19 }              // 0.75.0: la última versión del contrato de eventos que acepta el hub (eventos.md §8)
+  "events": { "schema_version": 22 }              // 0.75.0: la última versión del contrato de eventos que acepta el hub (eventos.md §8)
 }
 ```
 
@@ -445,6 +445,13 @@ El resto de comandos de `connector/CLAUDE.md` §8 se agregan en su fase.
 | `review.reply` | `{"comment_id": "551", "body": "…", "author_name": "Pinturas La 14"}` | `{"comment_id": "552"}` (respuesta del dueño como comentario hijo). Con `"reply_id": "552"` cambia la que ya está y, sin `body`, la quita (`comment_id: null`): solo con el plugin 0.1.27 o posterior (`PluginRelease::REVIEW_REPLY_EDIT`); con uno anterior el hub no lo manda y la reseña dice que hay que actualizarlo |
 | `review.unpublish` | `{"comment_id": "551"}` | `{"ok": true}` (la deja pendiente; la moderación la rechazó después de publicada) |
 | `customer.set_tier` | `{"customer_ref": "wc:77", "tier_key": "tr_plata", "tier_name": "Plata", "role": "cliente_plata"?}` | `{"ok": true}`. Guarda la meta `igr_tier` y, si viene `role`, se lo agrega al usuario sin quitarle sus otros roles; el rol anterior de un nivel lo quita. Sin `tier_key` borra el nivel y su rol: el hub lo manda así cuando la persona se queda sin ninguno (0.78.0). Nunca asigna roles del sistema ni uno que dé más que `read`: `422 role_not_allowed`. Desde el plugin 0.1.23 (auditoría G15): si `role` ya existe (de un plugin de precios o de una versión anterior) se usa tal cual; si no existe, se crea solo con `read`, con el nombre visible del nivel y con el prefijo `igr_` (`cliente_plata` → `igr_cliente_plata`; uno que ya empieza por `igr_` no cambia), para que otro plugin que se instale después no le agregue permisos a un rol con su nombre. Como mucho 20 roles creados por el plugin (anotados en `igr_roles` y borrados al desinstalar); el 21 responde `422 role_not_allowed` |
+
+| Comando (envío en el enlace de pago, plugin 0.1.28, hub 0.80.0) | `args` | `data` |
+|---|---|---|
+| `shipping.quote` | `{"items": [{"product_id", "variation_id"?, "qty"}], "address"?: {"country"?, "state"?, "city"?, "postcode"?, "address_1"?, "address_2"?}}` | `{"needs_shipping", "currency", "country", "state", "countries": [{"code", "name"}], "states": [{"code", "name"}], "fields": {"state"?, "city"?, "postcode"?: {"label", "required"}}, "missing": ["state"], "rates": [{"id", "label", "cost", "total"}]}`. Las calcula el carrito de WooCommerce en memoria (zonas, transportadoras, envío gratis, impuestos), sin sesión, sin pedido y sin eventos. `cost` va con impuestos y `total` es el del pedido completo |
+| `order.create_payment_link` con envío | además de `items`, `billing`, `customer_ref` y `coupon`: `"shipping": {"address": {…}, "rate_id": "flat_rate:3", "total": "162000.00"}` | además de `order_id`, `number`, `url`, `total` y `currency`: `items_total`, `shipping_total` y `shipping_label`. Se vuelve a calcular: `409 shipping_unavailable` si esa tarifa ya no está, `409 total_changed` si el total no es el que se vio (más de 1), `409 multiple_packages` si la tienda reparte el pedido en varios envíos, `422 invalid_args` sin dirección completa; en todos, sin crear el pedido |
+
+Un plugin anterior ignora `shipping` y crearía el pedido sin cobrarlo: el hub solo lo manda desde `PluginRelease::SHIPPING_QUOTE`.
 
 | Comando (plugin 0.1.11, hub 0.32.0) | `args` | `data` |
 |---|---|---|
