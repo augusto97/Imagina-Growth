@@ -1,9 +1,7 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { keys, wsPath } from '@/api/queries';
+import { wsPath } from '@/api/queries';
 import { Callout } from '@/components/ui/callout';
 import { ErrorState } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -87,29 +85,6 @@ export function CurrencyPreviewNotice({ preview }: { preview: ReturnType<typeof 
                 <li>{t('business.currency.typed')}</li>
                 {typed > 0 ? <li>{t('business.currency.leads', { count: typed })}</li> : null}
             </ul>
-        </Callout>
-    );
-}
-
-/** Mientras se pasan los montos, en todo el panel: las cifras pueden salir a medias. Al terminar se vuelven a pedir. */
-export function CurrencyChangeBanner() {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const qc = useQueryClient();
-    const change = workspace.settings.currency_change as { from: string; to: string; finished_at: string | null } | undefined;
-    const running = change !== undefined && change.finished_at === null;
-    const before = useRef(running);
-    useEffect(() => {
-        if (before.current && !running) void qc.invalidateQueries({ queryKey: keys.workspace(workspace.id) });
-        before.current = running;
-        if (!running) return;
-        const timer = window.setInterval(() => void qc.invalidateQueries({ queryKey: keys.me }), 15_000);
-        return () => window.clearInterval(timer);
-    }, [running, qc, workspace.id]);
-    if (!running) return null;
-    return (
-        <Callout tone="info" icon={LoaderCircle} className="igr:mb-4" title={t('business.currency.running.title', { from: change.from, to: change.to })}>
-            {t('business.currency.running.body')}
         </Callout>
     );
 }

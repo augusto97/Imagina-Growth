@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
-import { CurrencyChangeBanner, type CurrencyPreview, CurrencyPreviewNotice, useCurrencyPreview } from './CurrencyChange';
+import { type CurrencyPreview, CurrencyPreviewNotice, useCurrencyPreview } from './CurrencyChange';
+import { CurrencyChangeBanner } from './CurrencyChangeBanner';
 
 /*
  * Cambiar la moneda del negocio (0.76.0): se dice qué implica antes de guardar, lo que lo impide sale con qué hacer y el

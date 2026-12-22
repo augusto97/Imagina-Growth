@@ -67,10 +67,6 @@
                 "points": "Tu programa de puntos está activo y usa montos en {{from}}. Páusalo, cambia la moneda, ajusta sus reglas y vuelve a activarlo.",
                 "flows_one": "Una automatización activa empieza por un monto en {{from}}. Páusala, cambia la moneda, ajusta el monto y vuelve a activarla.",
                 "flows_other": "{{count}} automatizaciones activas empiezan por un monto en {{from}}. Páusalas, cambia la moneda, ajusta el monto y vuelve a activarlas."
-            },
-            "running": {
-                "title": "Estamos pasando tus montos de {{from}} a {{to}}",
-                "body": "Tarda unos minutos. Mientras tanto, algunas cifras pueden salir incompletas."
             }
         },
         "hours": {

@@ -88,6 +88,10 @@
             "stale": "La tasa no se ha actualizado en los últimos días.",
             "attribution": "Tasas de Exchange Rate API"
         },
+        "currencyChange": {
+            "title": "Estamos pasando tus montos de {{from}} a {{to}}",
+            "body": "Tarda unos minutos. Mientras tanto, algunas cifras pueden salir incompletas."
+        },
         "draftReport": {
             "badge": "Borrador · datos hasta el {{date}}",
             "title": "¿Enviar el borrador de {{month}}?",
