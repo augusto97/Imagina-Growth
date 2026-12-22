@@ -13,6 +13,9 @@ use App\Domain\Api\Support\EcosystemAuthorization;
 use App\Domain\Api\Support\EcosystemPresets;
 use App\Domain\Api\Support\Scopes;
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\ImaginaBase\Models\BaseConnection;
+use App\Domain\ImaginaBase\Models\BaseSync;
+use App\Domain\ImaginaProposals\Models\ProposalConnection;
 use App\Domain\Platform\Support\PlatformSupport;
 use App\Domain\Webhooks\Http\WebhookPresenter;
 use App\Domain\Webhooks\Support\WebhookEvents;
@@ -42,6 +45,7 @@ final class IntegrationsController
         $base = rtrim((string) config('app.url'), '/');
         $active = ApiClient::query()->whereNull('revoked_at')->whereNotNull('preset')->orderByDesc('created_at')->get(['id', 'preset', 'created_at', 'last_used_at'])->groupBy('preset');
         $connectUrls = (array) config('igr.api.ecosystem.connect_urls', []);
+        $links = ['base' => self::baseLink(), 'proposals' => self::proposalsLink()];
 
         return new JsonResponse([
             'plan' => ['api' => $entitlements->allows($workspace, 'api'), 'mcp' => $entitlements->allows($workspace, 'mcp')],
@@ -55,13 +59,18 @@ final class IntegrationsController
             'events' => WebhookEvents::GROUPS,
             // Ecosistema primero (0.34.0, A14): si está conectado, desde cuándo y su último uso, y dónde empieza
             // «Conectar» en el producto (si su equipo ya lo tiene; sin eso, se conecta desde el producto o a mano).
-            'ecosystem' => array_map(function (string $key, array $p) use ($active, $connectUrls): array {
+            'ecosystem' => array_map(function (string $key, array $p) use ($active, $connectUrls, $links): array {
                 $clients = $active->get($key) ?? collect();
                 $url = is_string($connectUrls[$key] ?? null) && str_starts_with((string) $connectUrls[$key], 'https://') ? (string) $connectUrls[$key] : null;
 
+                $link = $links[$key] ?? null;
+
                 return [
                     'key' => $key, 'name' => $p['name'], 'scopes' => $p['scopes'], 'events' => $p['events'],
-                    'connected' => $clients->isNotEmpty(),
+                    'way' => EcosystemPresets::WAYS[$key] ?? null,
+                    // Conectado también es sincronizar o recibir sus avisos, sin token (0.80.0).
+                    'connected' => $clients->isNotEmpty() || $link !== null,
+                    'link' => $link,
                     'connections' => $clients->count(),
                     'connected_at' => $clients->min('created_at')?->toIso8601String(),
                     'last_used_at' => $clients->max('last_used_at')?->toIso8601String(),
@@ -71,6 +80,37 @@ final class IntegrationsController
             'authorize_url' => $base.'/oauth/ecosystem/authorize',
             'token_url' => $base.'/oauth/ecosystem/token',
         ]);
+    }
+
+    /**
+     * La sincronización con Imagina Base y su último paso (0.80.0).
+     *
+     * @return array{status: 'ok'|'error'|'pending', since: string|null, at: string|null, detail: string|null}|null
+     */
+    private static function baseLink(): ?array
+    {
+        $connection = BaseConnection::query()->first();
+        if ($connection === null) {
+            return null;
+        }
+        $syncs = BaseSync::query()->where('enabled', true)->orderByDesc('last_synced_at')->get();
+        $failed = $connection->isActive() ? $syncs->firstWhere('status', 'error') : $connection;
+        $last = $syncs->first(fn (BaseSync $s): bool => $s->last_synced_at !== null);
+
+        return [
+            'status' => $failed !== null ? 'error' : ($last !== null ? 'ok' : 'pending'),
+            'since' => $connection->created_at?->toIso8601String(),
+            'at' => $last?->last_synced_at?->toIso8601String(),
+            'detail' => $failed !== null ? $failed->last_error : $last?->list_name,
+        ];
+    }
+
+    /** @return array{status: 'ok'|'error'|'pending', since: string|null, at: string|null, detail: string|null}|null */
+    private static function proposalsLink(): ?array
+    {
+        $c = ProposalConnection::query()->first();
+
+        return $c === null || ! $c->isReady() ? null : ['status' => $c->last_event_at !== null ? 'ok' : 'pending', 'since' => $c->created_at?->toIso8601String(), 'at' => $c->last_event_at?->toIso8601String(), 'detail' => $c->last_result];
     }
 
     /** GET integrations/tokens */

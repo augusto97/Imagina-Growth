@@ -6,7 +6,8 @@ namespace App\Domain\Webhooks\Actions;
 
 use App\Domain\Webhooks\Models\WebhookDelivery;
 use App\Domain\Webhooks\Models\WebhookSubscription;
-use App\Domain\Webhooks\Support\SubscriptionIndex;
+use App\Domain\Webhooks\Support\WebhookBacklog;
+use App\Domain\Webhooks\Support\WebhookText;
 use App\Support\Hmac\Signature;
 use App\Support\Net\SafeHttp;
 use App\Support\Net\UnsafeUrl;
@@ -17,17 +18,17 @@ use Throwable;
  * Hace el POST de un intento (docs/api-publica.md §9.3): cabeceras `X-IGR-Signature`
  * (`t=…,v1=…`, el mismo esquema del connector), `X-IGR-Event`, `X-IGR-Delivery` y
  * `X-IGR-Attempt`. Éxito = 2xx en menos de 10 s. Si falla, programa el siguiente intento
- * (1 min, 5 min, 30 min, 2 h, 12 h) y, tras N fallos seguidos, pausa la suscripción y avisa
- * a los dueños por correo.
+ * (1 min, 5 min, 30 min, 2 h, 12 h). Si el sistema no responde (0.80.0, `TrackWebhookHealth`), lo que
+ * toca enviar se guarda hasta que vuelva (`WebhookBacklog`); solo `$probe` sale, para ver si ya volvió.
  */
 final class SendWebhook
 {
     /** Segundos de espera antes de cada reintento. */
     public const BACKOFF = [60, 300, 1800, 7200, 43200];
 
-    public function __construct(private readonly QueueWebhookDelivery $queue, private readonly NotifyWebhookPaused $notify) {}
+    public function __construct(private readonly QueueWebhookDelivery $queue, private readonly TrackWebhookHealth $health) {}
 
-    public function handle(int $deliveryId): ?WebhookDelivery
+    public function handle(int $deliveryId, bool $probe = false): ?WebhookDelivery
     {
         /** @var WebhookDelivery|null $delivery */
         $delivery = WebhookDelivery::withoutWorkspaceScope()->find($deliveryId);
@@ -39,13 +40,13 @@ final class SendWebhook
         if ($sub === null) {
             return null;
         }
-        if ($sub->status === WebhookSubscription::PAUSED && $delivery->kind !== 'ping' && $delivery->kind !== 'replay') {
-            $delivery->forceFill(['error' => 'paused', 'next_attempt_at' => null])->save();
+        if ($sub->waits() && ! $probe && $delivery->kind !== 'ping' && $delivery->kind !== 'replay') {
+            WebhookBacklog::hold($delivery);
 
             return $delivery;
         }
 
-        $body = (string) $delivery->payload;
+        $body = WebhookText::fill($sub, $delivery);
         $started = microtime(true);
         $status = null;
         $error = null;
@@ -82,40 +83,25 @@ final class SendWebhook
         ])->save();
 
         if ($delivery->kind === 'ping') {
+            // Una prueba que sale bien también dice que ya volvió: lo guardado empieza a salir.
+            if ($error === null && $sub->status === WebhookSubscription::FAILING) {
+                $this->health->ok($sub);
+            }
+
             return $delivery;
         }
         if ($error === null) {
-            if ($sub->consecutive_failures > 0 || $sub->status !== WebhookSubscription::ACTIVE) {
-                $wasFailing = $sub->status === WebhookSubscription::FAILING;
-                $sub->forceFill(['consecutive_failures' => 0, 'status' => $sub->status === WebhookSubscription::PAUSED ? WebhookSubscription::PAUSED : WebhookSubscription::ACTIVE])->save();
-                if ($wasFailing) {
-                    SubscriptionIndex::forget($sub->workspace_id);
-                }
-            }
-            $sub->forceFill(['last_success_at' => now()])->save();
+            $this->health->ok($sub);
 
             return $delivery;
         }
-
-        $sub->consecutive_failures++;
-        $pauseAfter = max(1, (int) config('igr.webhooks.pause_after_failures', 15));
-        if ($sub->consecutive_failures >= $pauseAfter && $sub->status !== WebhookSubscription::PAUSED) {
-            $sub->status = WebhookSubscription::PAUSED;
-            $sub->save();
-            SubscriptionIndex::forget($sub->workspace_id);
-            $this->notify->handle($sub, $error);
-
-            return $delivery;
-        }
-        if ($sub->status === WebhookSubscription::ACTIVE) {
-            $sub->status = WebhookSubscription::FAILING;
-        }
-        $sub->save();
 
         // Reintentos automáticos solo para entregas de eventos (no para reenvíos manuales ni pruebas).
-        $retryIndex = $delivery->attempt - 1;
-        if (in_array($delivery->kind, ['event', 'retry'], true) && isset(self::BACKOFF[$retryIndex]) && $sub->status !== WebhookSubscription::PAUSED) {
-            $this->queue->handle($sub, $delivery->event, $delivery->event_id, $body, 'retry', $delivery->attempt + 1, now()->addSeconds(self::BACKOFF[$retryIndex]));
+        $retries = in_array($delivery->kind, ['event', 'retry'], true);
+        $wait = self::BACKOFF[$delivery->attempt - 1] ?? null;
+        $this->health->failed($sub, $error, $status, $retries && $wait === null);
+        if ($retries && ($wait !== null || $sub->waits())) {
+            $this->queue->handle($sub, $delivery->event, $delivery->event_id, (string) $delivery->payload, 'retry', $delivery->attempt + 1, now()->addSeconds($wait ?? 0), $delivery->contact_id);
         }
 
         return $delivery;

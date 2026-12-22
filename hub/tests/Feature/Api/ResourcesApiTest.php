@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Api\Actions\ResolveApiContact;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
@@ -55,6 +56,29 @@ it('lista y muestra pedidos con sus líneas, filtrados por contacto', function (
     $mine = $this->getJson('/api/v1/orders?contact_id='.$contact->publicId(), apiHeaders($token))->assertOk()->json('data');
     expect($mine)->toHaveCount(1)->and($mine[0]['number'])->toBe('1001')->and($mine[0]['total'])->toBe('100000.00')->and($mine[0]['contact_id'])->toBe($contact->publicId());
     $this->getJson('/api/v1/orders/'.$mine[0]['id'], apiHeaders($token))->assertOk()->assertJsonPath('data.items', []);
+});
+
+it('«lo nuevo desde…» trae el pedido que la tienda mandó tarde y dice desde cuándo pedir la próxima vez', function () {
+    $this->travelTo('2026-12-20 15:00:00');
+    ($this->in)(function () {
+        // Cambiaron el lunes en la tienda: uno llegó ese día y el otro, después de un corte, el domingo siguiente.
+        foreach ([['1001', '2026-12-14 10:05:00'], ['1002', '2026-12-20 14:30:00']] as [$number, $arrived]) {
+            Order::query()->create(['workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => $number, 'number' => $number,
+                'status' => 'processing', 'is_paid' => true, 'currency' => 'COP', 'subtotal' => '1000.00', 'total' => '1000.00', 'total_ws' => '1000.00', 'refunded' => '0.00'])
+                ->forceFill(['created_at' => '2026-12-14 10:00:00', 'updated_at' => '2026-12-14 10:00:00', 'projected_at' => $arrived])->save();
+        }
+    });
+    [$token] = apiToken($this->ws, ['orders:read']);
+    $res = $this->getJson('/api/v1/orders?updated_since=2026-12-20T14:00:00Z', apiHeaders($token))->assertOk();
+    expect(array_column($res->json('data'), 'number'))->toBe(['1002'])
+        ->and($res->json('data.0.synced_at'))->toStartWith('2026-12-20T14:30:00')->and($res->json('data.0.updated_at'))->toStartWith('2026-12-14T10:00:00')
+        // Un par de minutos antes de ahora: lo que se estaba guardando en ese momento no se pierde.
+        ->and($res->json('next_updated_since'))->toBe('2026-12-20T14:58:00Z');
+
+    // Solo en la primera página: el de la última dejaría por fuera lo que llega mientras se pasan las hojas.
+    $first = $this->getJson('/api/v1/orders?limit=1', apiHeaders($token))->assertOk()->json();
+    expect($first)->toHaveKey('next_updated_since')->and($first['next_cursor'])->not->toBeNull();
+    expect($this->getJson('/api/v1/orders?limit=1&cursor='.urlencode($first['next_cursor']), apiHeaders($token))->assertOk()->json())->not->toHaveKey('next_updated_since');
 });
 
 it('lista segmentos con su número de miembros', function () {
@@ -119,6 +143,16 @@ it('consulta métricas de la capa semántica y los KPI del mes', function () {
         ->assertUnprocessable()->assertJsonPath('error.code', 'invalid_query');
     $this->getJson('/api/v1/analytics/kpis?month=2026-10', apiHeaders($token))->assertOk()
         ->assertJsonPath('period.from', '2026-10-01')->assertJsonPath('period.to', '2026-10-31')->assertJsonStructure(['kpis' => ['revenue', 'orders', 'aov'], 'compare']);
+
+    // Para Imagina Reports (0.80.0): lo de los chats, los leads y las citas, y una fila por día con números.
+    $report = $this->getJson('/api/v1/analytics/kpis?from=2026-07-01&to=2026-09-30&daily=1', apiHeaders($token))->assertOk()
+        ->assertJsonStructure(['kpis' => ['chats', 'chat_sales', 'ai_chat_sales', 'leads_new', 'appointments_booked']])->json();
+    expect($report['daily'])->toHaveCount(92)->and($report['daily'][0]['date'])->toBe('2026-07-01')->and($report['daily'][91]['date'])->toBe('2026-09-30')
+        ->and(array_keys($report['daily'][0]))->toBe(['date', 'revenue', 'orders', 'sessions', 'chats', 'chat_sales', 'leads_new', 'appointments_booked']);
+    foreach ([...array_values($report['kpis']), $report['daily'][0]['revenue'], $report['daily'][0]['chats']] as $n) {
+        expect(is_int($n) || is_float($n))->toBeTrue();
+    }
+    expect($this->getJson('/api/v1/analytics/kpis?month=2026-10', apiHeaders($token))->json())->not->toHaveKey('daily');
 });
 
 it('las métricas web de Imagina Turbo entran como page.vitals (contrato v5) a ClickHouse', function () {
@@ -132,4 +166,14 @@ it('las métricas web de Imagina Turbo entran como page.vitals (contrato v5) a C
     $this->runWorker();
     $rows = $this->chRows($this->ws, 'SELECT event, source_type, toInt64(properties.lcp_ms) AS lcp FROM events WHERE workspace_id = {workspace_id:UInt32}');
     expect($rows)->toHaveCount(1)->and($rows[0]['event'])->toBe('page.vitals')->and($rows[0]['source_type'])->toBe('server')->and((int) $rows[0]['lcp'])->toBe(2100);
+});
+
+it('con varios sitios, las métricas web van al sitio de esa página', function () {
+    [$second] = $this->connectedSite($this->ws, 'blog.co');
+    ($this->in)(function () use ($second) {
+        expect(ResolveApiContact::siteOf('https://www.blog.co/entrada')?->id)->toBe($second->id)
+            ->and(ResolveApiContact::siteOf('https://tienda.co/')?->id)->toBe($this->site->id)
+            ->and(ResolveApiContact::siteOf('https://otra.co/'))->toBeNull()
+            ->and(ResolveApiContact::site(null)?->id)->toBe($this->site->id);
+    });
 });

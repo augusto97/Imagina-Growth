@@ -1,4 +1,4 @@
-import { ArrowRight, Database, ExternalLink, Unplug } from 'lucide-react';
+import { ArrowRight, Database, ExternalLink, TriangleAlert, Unplug } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -17,30 +17,35 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type EcosystemPreset, type IntegrationsOverview, useConnectPreset, useDisconnectPreset } from './api';
-import { connectedProducts, presetConnect, productMark, safeConnectUrl } from './ecosystem';
+import { connectedProducts, productMark, safeConnectUrl, visibleProducts } from './ecosystem';
+import { ProposalsDialog } from './ProposalsDialog';
+import { ReportsDialog } from './ReportsDialog';
 import { SecretReveal } from './SecretReveal';
 
 /**
  * Productos de Imagina La Web (ecosistema primero, 0.34.0, A14): se conectan desde el producto con su flujo de
  * autorización (sin copiar el token; docs/api-publica.md §8.1). Cada tarjeta dice si está conectado, desde cuándo y su
- * último uso, y deja desconectarlo. «Conectar a mano» (un token con sus alcances y, si aplica, su webhook) sigue igual.
+ * último uso, y deja desconectarlo. Desde la 0.80.0 cada una muestra el camino que funciona hoy: la lista de Base, los
+ * pasos de Reports y los avisos de Proposals; los productos que todavía no tienen dónde conectarse no salen.
  */
 export function EcosystemTab({ ws, overview }: { ws: string; overview: IntegrationsOverview }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [connecting, setConnecting] = useState<EcosystemPreset | null>(null);
     const [leaving, setLeaving] = useState<EcosystemPreset | null>(null);
+    const [setup, setSetup] = useState<'report' | 'signals' | null>(null);
     const disconnect = useDisconnectPreset(ws);
-    const connected = connectedProducts(overview.ecosystem);
+    const products = visibleProducts(overview.ecosystem);
+    const connected = connectedProducts(products);
     return (
         <>
             {/* Como los catálogos de Zapier y Make: la marca de cada producto, si está conectado y la acción exacta. */}
             <div className="igr:mb-4 igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                 <p className="igr:text-support igr:text-muted-foreground">{t('integrations.ecosystem.intro')}</p>
-                <Badge variant={connected > 0 ? 'success' : 'secondary'}>{t('integrations.ecosystem.summary', { on: connected, total: overview.ecosystem.length })}</Badge>
+                <Badge variant={connected > 0 ? 'success' : 'secondary'}>{t('integrations.ecosystem.summary', { on: connected, total: products.length })}</Badge>
             </div>
             <div className="igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3">
-                {overview.ecosystem.map((p) => {
+                {products.map((p) => {
                     const url = safeConnectUrl(p.connect_url);
                     const mark = productMark(p);
                     return (
@@ -73,17 +78,20 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
                                 </Link>
                             )}
                             <div className="igr:mt-3 igr:flex-1 igr:space-y-2 igr:text-caption igr:text-muted-foreground">
-                                {p.connected ? (
+                                {p.connected && (
                                     <p>
-                                        {t('integrations.ecosystem.since', { date: formatDate(p.connected_at, workspace.locale) })}
-                                        {' · '}
-                                        {p.last_used_at
-                                            ? t('integrations.ecosystem.lastUsed', { when: formatRelative(p.last_used_at, workspace.locale) })
-                                            : t('integrations.ecosystem.neverUsed')}
+                                        {t('integrations.ecosystem.since', { date: formatDate(p.connected_at ?? p.link?.since, workspace.locale) })}
+                                        {(p.connections ?? 0) > 0 && (
+                                            <>
+                                                {' · '}
+                                                {p.last_used_at
+                                                    ? t('integrations.ecosystem.lastUsed', { when: formatRelative(p.last_used_at, workspace.locale) })
+                                                    : t('integrations.ecosystem.neverUsed')}
+                                            </>
+                                        )}
                                     </p>
-                                ) : presetConnect(p) === 'fromProduct' ? (
-                                    <p className="igr:rounded-md igr:bg-muted/60 igr:px-2.5 igr:py-2">{t('integrations.ecosystem.fromProduct', { name: p.name })}</p>
-                                ) : null}
+                                )}
+                                <LastStep preset={p} locale={workspace.locale} />
                                 {/* Los alcances y eventos son para quien programa: a la vista solo si los pide (0.59.0). */}
                                 <details className="igr:group">
                                     <summary className="igr:w-fit igr:cursor-pointer igr:rounded igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring">
@@ -99,8 +107,13 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
                                     )}
                                 </details>
                             </div>
-                            <div className="igr:mt-4 igr:flex igr:flex-wrap igr:gap-2 igr:border-t igr:pt-3">
-                                {p.connected ? (
+                            <div className="igr:mt-4 igr:flex igr:flex-wrap igr:gap-2 igr:border-t igr:pt-3 igr:empty:hidden">
+                                {p.way === 'report' || p.way === 'signals' ? (
+                                    <Button size="sm" variant={p.connected ? 'outline' : 'default'} onClick={() => setSetup(p.way as 'report' | 'signals')} disabled={p.way === 'report' && !overview.plan.api}>
+                                        {t(p.way === 'report' ? 'integrations.ecosystem.reportSteps' : p.connected ? 'integrations.ecosystem.signalsEdit' : 'integrations.ecosystem.signalsSetup')}
+                                    </Button>
+                                ) : null}
+                                {(p.connections ?? 0) > 0 ? (
                                     <Button variant="outline" size="sm" onClick={() => setLeaving(p)}>
                                         <Unplug aria-hidden />
                                         {t('integrations.ecosystem.disconnect')}
@@ -113,14 +126,19 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
                                         </a>
                                     </Button>
                                 ) : null}
-                                <Button variant="ghost" size="sm" onClick={() => setConnecting(p)} disabled={!overview.plan.api}>
-                                    {p.connected ? t('integrations.ecosystem.newToken') : t('integrations.ecosystem.manual')}
-                                </Button>
+                                {/* Un token a mano solo sirve si el producto tiene dónde pegarlo. */}
+                                {p.way == null && (
+                                    <Button variant="ghost" size="sm" onClick={() => setConnecting(p)} disabled={!overview.plan.api}>
+                                        {p.connected ? t('integrations.ecosystem.newToken') : t('integrations.ecosystem.manual')}
+                                    </Button>
+                                )}
                             </div>
                         </Card>
                     );
                 })}
             </div>
+            {setup === 'report' && <ReportsDialog ws={ws} overview={overview} onClose={() => setSetup(null)} />}
+            {setup === 'signals' && <ProposalsDialog ws={ws} onClose={() => setSetup(null)} />}
             {connecting && <ConnectDialog key={connecting.key} ws={ws} preset={connecting} onClose={() => setConnecting(null)} />}
             <ConfirmDialog
                 open={leaving !== null}
@@ -143,6 +161,23 @@ export function EcosystemTab({ ws, overview }: { ws: string; overview: Integrati
             />
         </>
     );
+}
+
+/** El último paso de lo que se conecta sin token (0.80.0): cuándo sincronizó Base o llegó un aviso de Proposals, o qué falló. */
+function LastStep({ preset, locale }: { preset: EcosystemPreset; locale: string }) {
+    const { t } = useTranslation();
+    const link = preset.link;
+    if (!link) return null;
+    const of = preset.way === 'signals' ? 'signals' : 'sync';
+    if (link.status === 'error') {
+        return (
+            <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-destructive">
+                <TriangleAlert aria-hidden className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" />
+                {t('integrations.ecosystem.sync.error', { error: link.detail ?? t('integrations.ecosystem.sync.errorUnknown') })}
+            </p>
+        );
+    }
+    return <p>{t(`integrations.ecosystem.${of}.${link.status}`, { when: formatRelative(link.at, locale), name: link.detail ?? '' })}</p>;
 }
 
 function ConnectDialog({ ws, preset, onClose }: { ws: string; preset: EcosystemPreset; onClose: () => void }) {

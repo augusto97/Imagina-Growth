@@ -76,8 +76,8 @@ final class LeadsController
      * Crear un lead
      *
      * Con `contact_id` o con `email`/`phone` (se crea o une el contacto). `external_id` es la
-     * referencia en tu sistema: repetirla no crea otro lead. Requiere `leads:write`. Acepta
-     * `Idempotency-Key`.
+     * referencia en tu sistema: repetirla no crea otro lead. No hace falta tener un sitio conectado.
+     * Requiere `leads:write`. Acepta `Idempotency-Key`.
      */
     public function store(Request $request, LeadIntake $intake, ResolveApiContact $resolver): JsonResponse
     {
@@ -108,8 +108,8 @@ final class LeadsController
                 return ApiError::make(422, 'validation_failed', ApiError::defaultMessage(422), ['contact_id' => [__('No existe ese contacto.')]]);
             }
         } else {
-            if ($site === null) {
-                return ApiError::make(422, 'no_site', __('Conecta un sitio antes de crear contactos por la API, o envía un site_id válido.'));
+            if (ResolveApiContact::missing($data['site_id'] ?? null, $site)) {
+                return ApiError::make(422, 'no_site', __('No existe ese sitio. Envía un site_id válido, o no lo mandes.'), ['site_id' => [__('Sitio no encontrado.')]]);
             }
             try {
                 [$contact] = $resolver->handle($workspace, $site, $data);

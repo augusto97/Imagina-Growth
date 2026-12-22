@@ -22,9 +22,15 @@ use InvalidArgumentException;
 /**
  * Métricas de la capa semántica (hub/CLAUDE.md §10): las mismas definiciones del tablero.
  */
-#[Group('Analítica', weight: 7)]
+#[Group('Analítica', weight: 10)]
 final class AnalyticsController
 {
+    /** Lo que también dice `analytics/kpis` (0.80.0): lo de los chats, los leads y las citas, para el reporte del cliente. */
+    private const ACTIVITY_KPIS = ['chats', 'chat_sales', 'chat_orders', 'ai_chat_sales', 'team_chat_sales', 'leads_new', 'leads_won', 'appointments_booked'];
+
+    /** Las cifras por día de `daily=1`. */
+    private const DAILY = ['revenue', 'orders', 'sessions', 'chats', 'chat_sales', 'leads_new', 'appointments_booked'];
+
     public function __construct(private readonly CurrentWorkspace $current, private readonly MetricQueryRunner $runner) {}
 
     /**
@@ -78,6 +84,8 @@ final class AnalyticsController
      * incluyen los cobros por enlace y los clientes ganados sin pedido. Por mes con `month=AAAA-MM`
      * (para el reporte mensual de Imagina Reports), que se compara con los mismos días del mes pasado,
      * o por rango con `from` y `to`, contra el periodo anterior; sin nada, los últimos 30 días.
+     * También van los chats, las ventas que salieron de ellos, los leads y las citas. Con `daily=1`
+     * llega `daily`, una fila por día con las cifras que se pueden graficar.
      * Requiere `analytics:read`.
      */
     public function kpis(Request $request): JsonResponse
@@ -86,9 +94,10 @@ final class AnalyticsController
             'month' => ['sometimes', 'date_format:Y-m'],
             'from' => ['sometimes', 'date_format:Y-m-d'],
             'to' => ['sometimes', 'date_format:Y-m-d'],
+            'daily' => ['sometimes', 'boolean'],
         ]);
 
-        return new JsonResponse(self::kpisFor($this->current->get(), $this->runner, $request->query('month'), $request->query('from'), $request->query('to')));
+        return new JsonResponse(self::kpisFor($this->current->get(), $this->runner, $request->query('month'), $request->query('from'), $request->query('to'), $request->boolean('daily')));
     }
 
     /**
@@ -96,7 +105,7 @@ final class AnalyticsController
      *
      * @return array<string, mixed>
      */
-    public static function kpisFor(Workspace $workspace, MetricQueryRunner $runner, mixed $month, mixed $from, mixed $to): array
+    public static function kpisFor(Workspace $workspace, MetricQueryRunner $runner, mixed $month, mixed $from, mixed $to, bool $daily = false): array
     {
         $tz = (string) ($workspace->timezone ?: 'America/Bogota');
         if (is_string($month) && preg_match('/^\d{4}-\d{2}$/', $month) === 1) {
@@ -104,8 +113,9 @@ final class AnalyticsController
             $from = $start->format('Y-m-d');
             $to = $start->endOfMonth()->format('Y-m-d');
         }
-        $period = Period::make($tz, is_string($from) ? $from : null, is_string($to) ? $to : null);
-        $result = $runner->run($workspace, new MetricQuery(OverviewDashboard::KPIS, [], $period));
+        $period = Period::make($tz, is_string($from) ? $from : null, is_string($to) ? $to : null, null, $daily ? 'day' : null);
+        $metrics = [...OverviewDashboard::KPIS, ...self::ACTIVITY_KPIS];
+        $result = $runner->run($workspace, new MetricQuery($metrics, [], $period));
 
         return [
             'period' => ['from' => $period->from->format('Y-m-d'), 'to' => $period->to->subDay()->format('Y-m-d'), 'timezone' => $tz],
@@ -114,7 +124,7 @@ final class AnalyticsController
             'compare' => $result['compare_totals'] ?? null,
             // Contra qué fechas (0.76.0): un mes a medias, contra los mismos días del mes pasado.
             'compare_period' => $period->toArray()['compare'],
-            'units' => array_combine(OverviewDashboard::KPIS, array_map(fn (string $m) => Catalog::METRICS[$m]['unit'], OverviewDashboard::KPIS)),
-        ];
+            'units' => array_combine($metrics, array_map(fn (string $m) => Catalog::METRICS[$m]['unit'], $metrics)),
+        ] + ($daily ? ['daily' => $runner->run($workspace, new MetricQuery(self::DAILY, ['date'], $period))['rows']] : []);
     }
 }

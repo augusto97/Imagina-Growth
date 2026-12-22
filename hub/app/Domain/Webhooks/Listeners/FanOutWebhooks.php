@@ -6,10 +6,8 @@ namespace App\Domain\Webhooks\Listeners;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\EventProps;
-use App\Domain\Webhooks\Actions\QueueWebhookDelivery;
-use App\Domain\Webhooks\Models\WebhookSubscription;
+use App\Domain\Webhooks\Actions\PublishWebhookEvent;
 use App\Domain\Webhooks\Support\SubscriptionIndex;
-use App\Domain\Webhooks\Support\WebhookPayload;
 use App\Ingest\Events\EventIngested;
 use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Facades\Cache;
@@ -22,11 +20,12 @@ use Ramsey\Uuid\Uuid;
  */
 final class FanOutWebhooks
 {
-    public function __construct(private readonly QueueWebhookDelivery $queue) {}
+    public function __construct(private readonly PublishWebhookEvent $publish) {}
 
     public function handle(EventIngested $event): void
     {
-        $ids = SubscriptionIndex::matching($event->workspaceId, $event->event);
+        // Los cobros por enlace los manda `PublishHubChanges` con el chat, el lead y la cita (0.80.0): aquí saldrían dos veces.
+        $ids = str_starts_with($event->event, 'payment_link.') ? [] : SubscriptionIndex::matching($event->workspaceId, $event->event);
         $wantsContact = $event->contactId !== null ? SubscriptionIndex::matching($event->workspaceId, 'contact.created') : [];
         if ($ids === [] && $wantsContact === []) {
             return;
@@ -34,10 +33,7 @@ final class FanOutWebhooks
         $properties = is_array($event->envelope['properties'] ?? null) ? $event->envelope['properties'] : [];
         $occurredAt = is_string($event->envelope['occurred_at'] ?? null) ? $event->envelope['occurred_at'] : now()->toIso8601String();
 
-        foreach ($this->subscriptions($ids) as $sub) {
-            $payload = WebhookPayload::build($sub, $event->event, $event->eventId, $occurredAt, $event->siteId, $event->contactId, $properties);
-            $this->queue->handle($sub, $event->event, $event->eventId, $payload);
-        }
+        $this->publish->to($ids, $event->event, $event->eventId, $occurredAt, $event->siteId, $event->contactId, $properties);
 
         if ($wantsContact !== [] && $event->contactId !== null) {
             $this->contactCreated($event, $wantsContact);
@@ -77,22 +73,6 @@ final class FanOutWebhooks
             'first_event' => $event->event,
             'first_source' => EventProps::sanitize((array) ($contact->getAttribute('first_source') ?? [])),
         ];
-        foreach ($this->subscriptions($subscriptionIds) as $sub) {
-            $payload = WebhookPayload::build($sub, 'contact.created', $eventId, $createdAt->toIso8601String(), $event->siteId, $contact->id, $data);
-            $this->queue->handle($sub, 'contact.created', $eventId, $payload);
-        }
-    }
-
-    /**
-     * @param  list<string>  $ids
-     * @return iterable<WebhookSubscription>
-     */
-    private function subscriptions(array $ids): iterable
-    {
-        if ($ids === []) {
-            return [];
-        }
-
-        return WebhookSubscription::withoutWorkspaceScope()->whereIn('id', $ids)->where('status', '!=', WebhookSubscription::PAUSED)->get();
+        $this->publish->to($subscriptionIds, 'contact.created', $eventId, $createdAt->toIso8601String(), $event->siteId, $contact->id, $data);
     }
 }

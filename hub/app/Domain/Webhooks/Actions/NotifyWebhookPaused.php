@@ -16,28 +16,46 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Throwable;
 
-/** Avisa por correo a los dueños que un webhook se pausó por fallos seguidos. */
+/** Avisa por correo a los dueños que un webhook no responde y estamos guardando todo (`waiting`, 0.80.0) o que se pausó (`paused`). */
 final class NotifyWebhookPaused
 {
     public function __construct(private readonly MessageDispatcher $dispatcher, private readonly CurrentWorkspace $current) {}
 
-    public function handle(WebhookSubscription $sub, string $lastError): void
+    /** Lleva un rato sin responder: se guarda todo y sale cuando vuelva. No hay nada que reenviar a mano. */
+    public function waiting(WebhookSubscription $sub, string $lastError): void
+    {
+        $this->send($sub, $lastError, 'webhook_waiting', __('Un sistema conectado no responde'),
+            __('El webhook «:name» a :host no responde desde hace un rato. No se pierde nada: guardamos los avisos y los enviamos apenas vuelva. Revisa el sistema que los recibe.', self::names($sub)));
+    }
+
+    /** Lleva días sin responder: quedó en pausa. */
+    public function paused(WebhookSubscription $sub, string $lastError): void
+    {
+        $this->send($sub, $lastError, 'webhook_paused', __('Pausamos un webhook que no responde'),
+            __('El webhook «:name» a :host lleva :n horas sin responder y quedó en pausa: ya no guarda avisos nuevos. Revisa el sistema que los recibe y actívalo de nuevo desde API e integraciones; al activarlo sale lo que quedó guardado.',
+                self::names($sub) + ['n' => max(1, (int) config('igr.webhooks.pause_after_hours', 72))]));
+    }
+
+    /** @return array{name: string, host: string} */
+    private static function names(WebhookSubscription $sub): array
+    {
+        $host = (string) parse_url($sub->url, PHP_URL_HOST);
+
+        return ['name' => $sub->name ?? $host, 'host' => $host];
+    }
+
+    private function send(WebhookSubscription $sub, string $lastError, string $key, string $title, string $summary): void
     {
         $workspace = Workspace::query()->find($sub->workspace_id);
         if ($workspace === null) {
             return;
         }
-        $this->current->run($workspace, function () use ($workspace, $sub, $lastError): void {
+        $this->current->run($workspace, function () use ($workspace, $sub, $lastError, $key, $title, $summary): void {
             TemplateLibrary::install($workspace, TemplateRef::TEAM_ALERT);
             $templateId = TemplateRef::resolve($workspace->id, 'email', null, TemplateRef::TEAM_ALERT);
             if ($templateId === null) {
                 return;
             }
-            $host = (string) parse_url($sub->url, PHP_URL_HOST);
-            $title = __('Pausamos un webhook que no responde');
-            $summary = __('El webhook «:name» a :host falló :n veces seguidas y quedó en pausa. Revisa el servidor que lo recibe y reactívalo desde API e integraciones.', [
-                'name' => $sub->name ?? $host, 'host' => $host, 'n' => $sub->consecutive_failures,
-            ]);
             $url = rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/integraciones';
             $owners = $workspace->users()->wherePivot('role', WorkspaceRole::Owner->value)->pluck('email')->map(fn ($e) => (string) $e)->all();
             foreach (array_slice($owners, 0, 10) as $i => $to) {
@@ -51,7 +69,7 @@ final class NotifyWebhookPaused
                         sourceId: $sub->id,
                         templateId: $templateId,
                         context: ['aviso' => ['titulo' => $title, 'resumen' => $summary, 'detalle' => __('Último error: :error', ['error' => $lastError]), 'texto' => $summary, 'url' => $url]],
-                        idempotencyKey: 'webhook_paused:'.$sub->id.':'.now()->format('YmdHi').':'.$i,
+                        idempotencyKey: $key.':'.$sub->id.':'.now()->format('YmdHi').':'.$i,
                         to: $to,
                     ));
                 } catch (Throwable $e) {

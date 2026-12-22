@@ -4,15 +4,27 @@ declare(strict_types=1);
 
 namespace App\Domain\Api\Http\V1;
 
+use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\OrderItem;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Messaging\Coexistence\BusinessAppMessages;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\ConversationWindow;
+use App\Domain\Messaging\Support\SharedContent;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 
 /**
  * Cómo se ve cada recurso en la API pública (docs/api-publica.md §7). IDs con prefijo,
@@ -86,6 +98,7 @@ final class Presenters
             'channel_last' => $o->getAttribute('channel_last'),
             'created_at' => self::date($o->getAttribute('created_at')),
             'updated_at' => self::date($o->getAttribute('updated_at')),
+            'synced_at' => self::date($o->projected_at),
         ];
         if ($withItems) {
             $data['items'] = $o->items->map(fn (OrderItem $i) => [
@@ -143,6 +156,125 @@ final class Presenters
             'last_activity_at' => self::date($l->last_activity_at),
             'created_at' => self::date($l->created_at),
             'updated_at' => self::date($l->updated_at),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function conversation(Conversation $c, ?ChannelAccount $account): array
+    {
+        // Para otro sistema la ventana son 24 horas: los 7 días de Messenger e Instagram son solo de una persona del equipo.
+        $open = $account !== null && ConversationWindow::state($account->channel, $c->window_expires_at, $c->last_inbound_at, unofficial: $account->isUnofficial()) === ConversationWindow::OPEN;
+
+        return [
+            'id' => $c->publicId(),
+            'contact_id' => PrefixedId::encode('ct', $c->contact_id),
+            'channel' => $account?->channel->value,
+            'status' => $c->status,
+            'assigned_to' => $c->assignee_id !== null ? PrefixedId::encode('usr', $c->assignee_id) : null,
+            'labels' => array_values((array) ($c->labels ?? [])),
+            'ai_mode' => $c->ai_mode,
+            'can_reply' => $open && $account->isConnected(),
+            'window_expires_at' => self::date($c->window_expires_at),
+            'unread_count' => $c->unread_count,
+            'waiting_since' => self::date($c->awaiting_since),
+            'last_message_at' => self::date($c->last_message_at),
+            'last_inbound_at' => self::date($c->last_inbound_at),
+            'last_outbound_at' => self::date($c->last_outbound_at),
+            'created_at' => self::date($c->getAttribute('created_at')),
+        ];
+    }
+
+    /**
+     * @param  string|null  $author  quién escribió un saliente (el actor de `conversation_events`)
+     * @param  Collection<int, MessageAttachment>|null  $files
+     * @return array<string, mixed>
+     */
+    public static function message(Message $m, ?string $author, ?Collection $files, bool $pii): array
+    {
+        $payload = (array) $m->payload;
+        $revoked = ! empty($payload['revoked']);
+        $show = fn (?string $v): ?string => $v === null || $v === '' ? null : ($pii ? $v : Pii::scrub($v));
+
+        return [
+            'id' => $m->publicId(),
+            'direction' => $m->direction,
+            'from' => match (true) {
+                $m->direction === 'in' => 'contact',
+                in_array($author, ['ai', 'api'], true) => $author,
+                $author === null ? in_array($m->source_type, BusinessAppMessages::SOURCES, true) : ! in_array($author, ['system', 'flow', 'auto'], true) => 'team',
+                default => 'automation',
+            },
+            'type' => $revoked ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text')),
+            'text' => $revoked ? null : $show(SharedContent::describe($payload)),
+            'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
+            'status' => $m->status,
+            'failed_reason' => $m->failed_reason !== null ? Pii::scrub($m->failed_reason) : null,
+            'attachments' => $revoked || $files === null ? [] : $files->map(fn (MessageAttachment $a) => ['kind' => $a->kind, 'mime' => $a->mime, 'caption' => $show($a->caption)])->values()->all(),
+            'created_at' => self::date($m->sent_at ?? $m->created_at),
+            'delivered_at' => self::date($m->delivered_at),
+            'read_at' => self::date($m->read_at),
+        ];
+    }
+
+    /**
+     * @param  Collection<string, BookingStaff>  $staff  por su id interno
+     * @return array<string, mixed>
+     */
+    public static function service(BookingService $s, Collection $staff): array
+    {
+        return [
+            'id' => $s->publicId(),
+            'name' => $s->name,
+            'description' => $s->description,
+            'duration_min' => (int) $s->duration_min,
+            'price' => self::money($s->price),
+            'location' => $s->location,
+            'pay_before' => $s->payment_mode === 'before',
+            'staff' => $staff->filter(fn (BookingStaff $p) => ($s->staff_ids ?? []) === [] || in_array($p->id, (array) $s->staff_ids, true))
+                ->map(fn (BookingStaff $p) => ['id' => $p->publicId(), 'name' => $p->name])->values()->all(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function appointment(Appointment $a, bool $pii): array
+    {
+        return [
+            'id' => $a->publicId(),
+            'service_id' => PrefixedId::encode('bs', $a->service_id),
+            'staff_id' => $a->staff_id !== null ? PrefixedId::encode('sf', $a->staff_id) : null,
+            'contact_id' => PrefixedId::encode('ct', $a->contact_id),
+            'lead_id' => $a->lead_id !== null ? PrefixedId::encode('ld', $a->lead_id) : null,
+            'status' => $a->status,
+            'channel' => $a->channel,
+            'starts_at' => self::date($a->starts_at),
+            'ends_at' => self::date($a->ends_at),
+            'payment_status' => $a->payment_status,
+            'notes' => $a->notes === null || $pii ? $a->notes : Pii::scrub($a->notes),
+            'created_at' => self::date($a->getAttribute('created_at')),
+            'updated_at' => self::date($a->getAttribute('updated_at')),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function paymentLink(PaymentLink $l, bool $pii): array
+    {
+        return [
+            'id' => $l->publicId(),
+            'contact_id' => $l->contact_id !== null ? PrefixedId::encode('ct', $l->contact_id) : null,
+            'conversation_id' => $l->conversation_id !== null ? PrefixedId::encode('cnv', $l->conversation_id) : null,
+            'lead_id' => $l->lead_id !== null ? PrefixedId::encode('ld', $l->lead_id) : null,
+            'kind' => $l->kind,
+            'concept' => $pii ? $l->concept : Pii::scrub($l->concept),
+            'amount' => self::money($l->amount),
+            'currency' => $l->currency,
+            'provider' => $l->provider,
+            'status' => $l->status,
+            'url' => $l->isPending() ? $l->url : null,
+            'expires_at' => self::date($l->expires_at),
+            'paid_at' => self::date($l->paid_at),
+            'paid_amount' => self::money($l->paid_amount),
+            'payment_method' => $l->payment_method,
+            'created_at' => self::date($l->created_at),
         ];
     }
 

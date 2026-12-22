@@ -17,7 +17,7 @@ use Illuminate\Http\Request;
  * Suscripciones de webhooks desde la API (REST hooks): Zapier, Make y n8n se suscriben al
  * activar un disparador y se dan de baja al apagarlo.
  */
-#[Group('Webhooks', weight: 8)]
+#[Group('Webhooks', weight: 11)]
 final class WebhookApiController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}

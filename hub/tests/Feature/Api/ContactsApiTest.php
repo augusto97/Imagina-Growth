@@ -82,10 +82,24 @@ it('Idempotency-Key repite la misma respuesta y rechaza otro cuerpo con 409', fu
     $this->postJson('/api/v1/contacts', ['email' => 'otra@ejemplo.com'], $headers)->assertStatus(409)->assertJsonPath('error.code', 'idempotency_conflict');
 });
 
-it('sin un sitio conectado explica que falta conectar uno', function () {
+it('un negocio sin sitio web crea contactos y leads igual; un site_id que no existe sí se dice', function () {
     $ws = $this->workspaceFor($this->userWith2fa(), 'Sin sitio');
-    [$token] = apiToken($ws, ['contacts:write']);
-    $this->postJson('/api/v1/contacts', ['email' => 'ana@ejemplo.com'], apiHeaders($token))->assertUnprocessable()->assertJsonPath('error.code', 'no_site');
+    [$token] = apiToken($ws, ['contacts:write', 'leads:write', 'events:write', 'contacts:pii']);
+    $this->postJson('/api/v1/contacts', ['email' => 'ana@ejemplo.com', 'phone' => '300 111 2233'], apiHeaders($token))
+        ->assertCreated()->assertJsonPath('data.email', 'ana@ejemplo.com');
+    // El lead une a la misma persona por su WhatsApp.
+    $lead = $this->postJson('/api/v1/leads', ['phone' => '+573001112233', 'service' => 'Asesoría'], apiHeaders($token))->assertCreated()->json('data');
+    $contact = app(CurrentWorkspace::class)->run($ws, fn () => Contact::query()->sole());
+    expect($lead['contact_id'])->toBe($contact->publicId());
+
+    foreach (['contacts', 'leads'] as $path) {
+        $this->postJson('/api/v1/'.$path, ['email' => 'luz@ejemplo.com', 'site_id' => 'st_01JD0000000000000000000000'], apiHeaders($token))
+            ->assertUnprocessable()->assertJsonPath('error.code', 'no_site')->assertJsonPath('error.fields.site_id.0', 'Sitio no encontrado.');
+    }
+    // El de otro negocio tampoco existe para este.
+    $this->postJson('/api/v1/contacts', ['email' => 'luz@ejemplo.com', 'site_id' => $this->site->publicId()], apiHeaders($token))->assertUnprocessable();
+    $this->postJson('/api/v1/vitals', ['page' => 'https://otra.co/', 'lcp_ms' => 2100, 'inp_ms' => 180, 'cls' => 0.05], apiHeaders($token))
+        ->assertUnprocessable()->assertJsonPath('error.code', 'no_site');
 });
 
 it('guarda la fecha de renovación (flujo 20) y la borra con null', function () {

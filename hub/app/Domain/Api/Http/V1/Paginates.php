@@ -20,8 +20,9 @@ trait Paginates
      *
      * @param  Builder<TModel>  $query
      * @param  callable(TModel): array<string, mixed>  $map
+     * @param  array<string, mixed>  $extra  lo que va además de la página (p. ej. `next_updated_since`)
      */
-    protected function paginate(Builder $query, Request $request, callable $map): JsonResponse
+    protected function paginate(Builder $query, Request $request, callable $map, array $extra = []): JsonResponse
     {
         $limit = max(1, min(100, (int) $request->query('limit', '25')));
         $page = $query->orderByDesc($query->getModel()->getQualifiedKeyName())->cursorPaginate($limit);
@@ -29,7 +30,7 @@ trait Paginates
         return new JsonResponse([
             'data' => array_map($map, $page->items()),
             'next_cursor' => $page->nextCursor()?->encode(),
-        ]);
+        ] + $extra);
     }
 
     protected function since(Request $request, string $param): ?string

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -20,12 +21,14 @@ import {
     useDeleteWebhook,
     usePingWebhook,
     useReplayDelivery,
+    useReplayFailed,
     useRotateSecret,
     useSaveWebhook,
     useWebhookDeliveries,
     useWebhooks,
 } from './api';
 import { SecretReveal } from './SecretReveal';
+import { replaySince, webhookNotice } from './webhookHealth';
 
 const STATUS_TONE = {
     active: 'success',
@@ -37,6 +40,7 @@ const STATE_VARIANT = {
     failed: 'destructive',
     pending: 'warning',
     sending: 'secondary',
+    held: 'warning',
 } as const;
 
 export function WebhooksTab({ ws, overview }: { ws: string; overview: IntegrationsOverview }) {
@@ -165,9 +169,10 @@ export function WebhooksTab({ ws, overview }: { ws: string; overview: Integratio
                                 </Button>
                             </div>
                         </CardHeader>
+                        <HealthNotice h={h} />
                         {open === h.id && (
                             <CardContent>
-                                <DeliveriesLog ws={ws} id={h.id} />
+                                <DeliveriesLog ws={ws} webhook={h} />
                             </CardContent>
                         )}
                     </Card>
@@ -198,21 +203,98 @@ export function WebhooksTab({ ws, overview }: { ws: string; overview: Integratio
     );
 }
 
-function DeliveriesLog({ ws, id }: { ws: string; id: string }) {
+/** Qué pasa con el sistema que recibe los avisos (0.80.0): si está caído, lo que falta espera y sale solo. */
+export function HealthNotice({ h }: { h: WebhookRow }) {
+    const { t } = useTranslation();
+    const notice = webhookNotice(h);
+    if (notice === null) return null;
+    const count = h.waiting ?? 0;
+    return (
+        <CardContent>
+            <Callout tone={notice === 'sending' ? 'info' : 'warning'} title={t(`integrations.webhooks.health.${notice}`, { count })}>
+                {notice === 'holding'
+                    ? t('integrations.webhooks.health.holdingHelp', { count, since: formatDateTime(h.failing_since), next: formatDateTime(h.next_probe_at) })
+                    : t(`integrations.webhooks.health.${notice}Help`)}
+            </Callout>
+        </CardContent>
+    );
+}
+
+/** «Reenviar los que fallaron» (0.80.0): desde qué hora; los que ya llegaron no se repiten. */
+export function ReplayFailedDialog({ ws, webhook, onClose }: { ws: string; webhook: WebhookRow; onClose: () => void }) {
+    const { t } = useTranslation();
+    const replay = useReplayFailed(ws);
+    const [since, setSince] = useState(() => replaySince(webhook));
+    const at = new Date(since);
+    const valid = since !== '' && !Number.isNaN(at.getTime());
+    return (
+        <Dialog open onOpenChange={(o) => !o && onClose()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{t('integrations.webhooks.replayFailedTitle')}</DialogTitle>
+                    <DialogDescription>{t('integrations.webhooks.replayFailedHelp')}</DialogDescription>
+                </DialogHeader>
+                <form
+                    id="replay-failed"
+                    className="igr:space-y-1.5"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!valid) return;
+                        replay.mutate(
+                            { id: webhook.id, since: at.toISOString() },
+                            {
+                                onSuccess: (r) => {
+                                    const more = r.more ? t('integrations.webhooks.replayFailedMore') : undefined;
+                                    if (r.queued > 0) toast.success(t('integrations.webhooks.replayFailedOk', { count: r.queued }), more);
+                                    else toast.info(t('integrations.webhooks.replayFailedNone'));
+                                    onClose();
+                                },
+                            },
+                        );
+                    }}
+                >
+                    <Label htmlFor="replay-since">{t('integrations.webhooks.replayFailedSince')}</Label>
+                    <Input id="replay-since" type="datetime-local" value={since} onChange={(e) => setSince(e.target.value)} required />
+                    <FieldError message={replay.error ? errorMessage(replay.error, t) : undefined} />
+                </form>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>
+                        {t('integrations.cancel')}
+                    </Button>
+                    <Button type="submit" form="replay-failed" loading={replay.isPending} disabled={!valid}>
+                        {t('integrations.webhooks.replay')}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function DeliveriesLog({ ws, webhook }: { ws: string; webhook: WebhookRow }) {
     const { t } = useTranslation();
     const [failedOnly, setFailedOnly] = useState(false);
-    const log = useWebhookDeliveries(ws, id, failedOnly);
+    const [replaying, setReplaying] = useState(false);
+    const log = useWebhookDeliveries(ws, webhook.id, failedOnly);
     const replay = useReplayDelivery(ws);
 
     return (
         <div className="igr:space-y-2">
-            <div className="igr:flex igr:items-center igr:justify-between">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                 <h3 className="igr:text-[13px] igr:font-semibold">{t('integrations.webhooks.log')}</h3>
-                <label className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs">
-                    <input type="checkbox" checked={failedOnly} onChange={(e) => setFailedOnly(e.target.checked)} />
-                    {t('integrations.webhooks.failedOnly')}
-                </label>
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
+                    <label className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs">
+                        <input type="checkbox" checked={failedOnly} onChange={(e) => setFailedOnly(e.target.checked)} />
+                        {t('integrations.webhooks.failedOnly')}
+                    </label>
+                    {webhook.status !== 'paused' && (
+                        <Button variant="outline" size="sm" onClick={() => setReplaying(true)}>
+                            <RotateCw className="igr:size-3.5" aria-hidden />
+                            {t('integrations.webhooks.replayFailedButton')}
+                        </Button>
+                    )}
+                </div>
             </div>
+            {replaying && <ReplayFailedDialog ws={ws} webhook={webhook} onClose={() => setReplaying(false)} />}
             {log.isError ? (
                 <ErrorState error={log.error} onRetry={() => void log.refetch()} />
             ) : log.isPending ? (

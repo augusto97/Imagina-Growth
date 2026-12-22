@@ -50,4 +50,11 @@ final class EcosystemPresets
             'include_pii' => false,
         ],
     ];
+
+    /**
+     * El camino que ya funciona sin que el producto tenga su botón «Conectar» (0.80.0): la lista de Base, los pasos de
+     * Reports y los avisos de Proposals. La tarjeta de los demás sale cuando el producto tiene dónde empezar
+     * (`connect_urls`) o ya está conectado.
+     */
+    public const WAYS = ['base' => 'sync', 'reports' => 'report', 'proposals' => 'signals'];
 }

@@ -7,13 +7,15 @@ namespace App\Domain\Api\Support;
 /**
  * Alcances de los tokens de la API pública y del servidor MCP (M19, docs/api-publica.md).
  * Un token solo puede lo que dicen sus alcances; `contacts:pii` es el único que deja ver
- * correos y teléfonos completos. `agent:read` y `agent:write` (0.70.0) son lo que sabe el agente con IA (MCP).
+ * correos y teléfonos completos. `agent:read` y `agent:write` (0.70.0) son lo que sabe el agente con IA (MCP). Los de los
+ * chats, las citas y los cobros (0.80.0) no los tiene ningún token de antes: hay que crear uno que los marque.
  */
 final class Scopes
 {
     public const ALL = [
         'contacts:read', 'contacts:write', 'contacts:pii', 'events:write', 'orders:read',
         'segments:read', 'campaigns:write', 'leads:read', 'leads:write', 'webhooks:manage',
+        'conversations:read', 'conversations:write', 'appointments:read', 'appointments:write', 'payments:read', 'payments:write',
         'analytics:read', 'agent:read', 'agent:write', 'mcp',
     ];
 

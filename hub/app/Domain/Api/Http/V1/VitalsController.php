@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
  * evento `page.vitals` a ClickHouse para cruzarlas con la conversión. Solo funciona cuando el
  * contrato de eventos incluye `page.vitals`; mientras tanto responde 501.
  */
-#[Group('Ecosistema', weight: 9)]
+#[Group('Ecosistema', weight: 12)]
 final class VitalsController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
@@ -29,7 +29,8 @@ final class VitalsController
     /**
      * Enviar métricas web de una página
      *
-     * `page` (URL), `lcp_ms`, `inp_ms`, `cls` y opcionales `ttfb_ms`, `device` y `samples`.
+     * `page` (URL), `lcp_ms`, `inp_ms`, `cls` y opcionales `ttfb_ms`, `device`, `samples` y `site_id`
+     * (si falta, el sitio con el dominio de esa página). Necesita un sitio conectado.
      * Requiere `events:write`.
      */
     public function store(Request $request, SchemaRegistry $schemas, EnvelopeChecker $checker, IngestStream $stream): JsonResponse
@@ -47,9 +48,10 @@ final class VitalsController
             'samples' => ['sometimes', 'integer', 'min:1'],
             'site_id' => ['sometimes', 'string', 'max:40'],
         ]);
-        $site = ResolveApiContact::site($data['site_id'] ?? null);
+        // Sin `site_id`, el sitio de esa página (0.80.0): con varios, antes todas iban al primero.
+        $site = isset($data['site_id']) ? ResolveApiContact::site((string) $data['site_id']) : (ResolveApiContact::siteOf((string) $data['page']) ?? ResolveApiContact::site(null));
         if ($site === null) {
-            return ApiError::make(422, 'no_site', __('Conecta un sitio antes de enviar métricas web.'));
+            return ApiError::make(422, 'no_site', __('Las métricas son de una página web: conecta el sitio primero, o envía un site_id válido.'));
         }
         unset($data['site_id']);
         $envelope = json_decode((string) json_encode([

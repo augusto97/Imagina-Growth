@@ -21,6 +21,7 @@ return [
         'zender' => (int) env('IGR_HOOKS_ZENDER_PER_MINUTE', 3000),
         'imagina_whats' => (int) env('IGR_HOOKS_IMAGINA_WHATS_PER_MINUTE', 3000),
         'imagina_base' => (int) env('IGR_HOOKS_IMAGINA_BASE_PER_MINUTE', 1200),
+        'imagina_proposals' => (int) env('IGR_HOOKS_IMAGINA_PROPOSALS_PER_MINUTE', 300),
         'payments' => (int) env('IGR_HOOKS_PAYMENTS_PER_MINUTE', 120),
         // Los cobros de la plataforma (Mercado Pago y PayPal): uno por pasarela para toda la instalación.
         'billing' => (int) env('IGR_HOOKS_BILLING_PER_MINUTE', 600),

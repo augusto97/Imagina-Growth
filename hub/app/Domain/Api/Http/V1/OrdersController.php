@@ -19,11 +19,17 @@ final class OrdersController
 {
     use Paginates;
 
+    /** Minutos que se repiten de una consulta a la siguiente: un pedido que se estaba guardando no se queda por fuera. */
+    private const OVERLAP_MINUTES = 2;
+
     /**
      * Listar pedidos
      *
      * Filtros opcionales: `contact_id`, `status`, `paid` (true/false), `created_since` y
-     * `updated_since` (ISO 8601). Requiere `orders:read`.
+     * `updated_since` (ISO 8601). Para traer solo lo nuevo, manda en `updated_since` el
+     * `next_updated_since` que te dimos la vez anterior: viene en la primera página y cuenta cuándo
+     * llegó cada pedido aquí (`synced_at`), no la hora de la tienda. Puede repetir alguno: une por
+     * `id`. Requiere `orders:read`.
      */
     public function index(Request $request): JsonResponse
     {
@@ -49,10 +55,13 @@ final class OrdersController
             $query->where('created_at', '>=', $created);
         }
         if (($updated = $this->since($request, 'updated_since')) !== null) {
-            $query->where('updated_at', '>=', $updated);
+            // Por la hora de llegada (0.80.0): uno que la tienda mandó tarde trae una hora de cambio vieja y se perdía.
+            $query->where('projected_at', '>=', $updated);
         }
+        // Solo en la primera página: guardar el de la última dejaría por fuera lo que llegó mientras se pasaban las hojas.
+        $next = $request->has('cursor') ? [] : ['next_updated_since' => now()->subMinutes(self::OVERLAP_MINUTES)->toIso8601ZuluString()];
 
-        return $this->paginate($query, $request, fn (Order $o) => Presenters::order($o));
+        return $this->paginate($query, $request, fn (Order $o) => Presenters::order($o), $next);
     }
 
     /**

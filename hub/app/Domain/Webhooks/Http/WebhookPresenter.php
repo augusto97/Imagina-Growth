@@ -6,6 +6,7 @@ namespace App\Domain\Webhooks\Http;
 
 use App\Domain\Webhooks\Models\WebhookDelivery;
 use App\Domain\Webhooks\Models\WebhookSubscription;
+use App\Domain\Webhooks\Support\WebhookBacklog;
 
 final class WebhookPresenter
 {
@@ -22,6 +23,12 @@ final class WebhookPresenter
             'status' => $s->status,
             'consecutive_failures' => (int) $s->consecutive_failures,
             'last_success_at' => $s->last_success_at?->toIso8601String(),
+            // Un corte (0.80.0): desde cuándo falla, cuántas esperan a que vuelva y cuándo se prueba otra vez.
+            'failing_since' => $s->failing_since?->toIso8601String(),
+            'holding' => $s->holding_since !== null,
+            'waiting' => WebhookBacklog::waiting($s),
+            'next_probe_at' => $s->next_probe_at?->toIso8601String(),
+            'paused_reason' => $s->paused_reason,
             'created_at' => $s->created_at?->toIso8601String(),
         ];
     }
@@ -38,7 +45,7 @@ final class WebhookPresenter
             'state' => $d->state(),
             'status_code' => $d->status_code,
             'duration_ms' => $d->duration_ms,
-            'error' => $d->error,
+            'error' => $d->error === WebhookBacklog::HELD ? null : $d->error,
             'next_attempt_at' => $d->next_attempt_at?->toIso8601String(),
             'created_at' => $d->created_at->toIso8601String(),
         ];

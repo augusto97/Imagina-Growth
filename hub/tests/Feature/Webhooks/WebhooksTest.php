@@ -6,6 +6,7 @@ use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Webhooks\Models\WebhookDelivery;
 use App\Domain\Webhooks\Models\WebhookSubscription;
+use App\Domain\Webhooks\Support\WebhookBacklog;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Ingest\Events\EventIngested;
 use App\Support\Hmac\Signature;
@@ -119,8 +120,53 @@ it('reintenta con espera creciente y vuelve a activa al responder bien', functio
     expect($sub->status)->toBe('active')->and($sub->consecutive_failures)->toBe(0)->and($sub->last_success_at)->not->toBeNull();
 });
 
-it('pausa la suscripción tras N fallos seguidos, avisa a los dueños y deja de enviar', function () {
-    config(['igr.webhooks.pause_after_failures' => 2]);
+it('un corte no apaga el webhook: guarda lo que pasa, prueba cada tanto y al volver sale todo', function () {
+    config(['igr.webhooks.hold_after_failures' => 2]);
+    $this->freezeSecond();
+    $up = false;
+    Http::fake(['hooks.ejemplo.test/*' => function () use (&$up) {
+        return $up ? Http::response('ok', 200) : Http::response('caído', 503);
+    }]);
+    [$id] = ($this->subscribe)();
+    $ids = array_map(fn (int $i) => '0193a7b2-6c1e-7f3a-9a51-2f6d1c0e4b7'.$i, range(1, 5));
+    event(($this->orderPaid)(null, $ids[0]));
+    event(($this->orderPaid)(null, $ids[1]));
+    // Dejó de enviar: lo que pasa en el corte queda guardado, sin tocar el sistema caído.
+    event(($this->orderPaid)(null, $ids[2]));
+    event(($this->orderPaid)(null, $ids[3]));
+    Http::assertSentCount(2);
+    $show = fn () => collect($this->actingAs($this->owner)->getJson(($this->api)('webhooks'))->json('data'))->firstWhere('id', $id);
+    expect($show())->toMatchArray(['status' => 'failing', 'holding' => true, 'waiting' => 3, 'next_probe_at' => now()->addMinutes(5)->toIso8601String()]);
+    $log = $this->actingAs($this->owner)->getJson(($this->api)('webhooks/'.$id.'/deliveries'))->json('data');
+    expect($log[0]['state'])->toBe('held')->and($log[0]['error'])->toBeNull();
+    expect($this->actingAs($this->owner)->getJson(($this->api)('webhooks/'.$id.'/deliveries?status=failed'))->json('data'))->toHaveCount(2);
+
+    // Un reintento que tocaba también espera, y a los 5 minutos se prueba con uno solo.
+    $this->travel(2)->minutes();
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    Http::assertSentCount(2);
+    expect($show()['waiting'])->toBe(4);
+    $this->travel(3)->minutes();
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    Http::assertSentCount(3);
+    expect($show())->toMatchArray(['status' => 'failing', 'waiting' => 4]);
+
+    // Volvió: la siguiente prueba lo dice y en el minuto que sigue sale lo guardado, cada evento una vez.
+    $up = true;
+    $this->travel(5)->minutes();
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    expect($show())->toMatchArray(['status' => 'active', 'holding' => false, 'waiting' => 3, 'consecutive_failures' => 0, 'failing_since' => null]);
+    event(($this->orderPaid)(null, $ids[4]));
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    expect($show()['waiting'])->toBe(0);
+    $ok = WebhookDelivery::withoutWorkspaceScope()->where('status_code', 200)->pluck('event_id')->sort()->values()->all();
+    expect($ok)->toBe($ids);
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    Http::assertSentCount(8); // 2 fallos, 1 prueba fallida y los 5 eventos
+});
+
+it('avisa a los dueños una vez si el corte sigue, y solo lo pausa tras días sin responder', function () {
+    config(['igr.webhooks.hold_after_failures' => 1]);
     $sent = [];
     app()->instance(MessageDispatcher::class, new class($sent) implements MessageDispatcher
     {
@@ -133,20 +179,123 @@ it('pausa la suscripción tras N fallos seguidos, avisa a los dueños y deja de 
             return DispatchResult::queued('msg_1');
         }
     });
-    Http::fake(['hooks.ejemplo.test/*' => Http::response('caído', 503)]);
+    $up = false;
+    Http::fake(['hooks.ejemplo.test/*' => function () use (&$up) {
+        return $up ? Http::response('ok', 200) : Http::response('caído', 503);
+    }]);
     [$id] = ($this->subscribe)();
-    event(($this->orderPaid)(null, '0193a7b2-6c1e-7f3a-9a51-2f6d1c0e4b71'));
-    event(($this->orderPaid)(null, '0193a7b2-6c1e-7f3a-9a51-2f6d1c0e4b72'));
+    $sub = fn () => ($this->in)(fn () => WebhookSubscription::findByPublicId($id));
+    event(($this->orderPaid)());
+    $this->travel(30)->minutes();
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    expect($sent)->toBe([]);
+    foreach ([45, 60, 60] as $minutes) {
+        $this->travel($minutes)->minutes();
+        $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    }
+    expect($sent)->toHaveCount(1)->and($sent[0]->to)->toBe($this->owner->email)
+        ->and($sent[0]->context['aviso']['resumen'])->toContain('No se pierde nada')->and($sent[0]->context['aviso']['url'])->toEndWith('/integraciones')
+        ->and($sub()->status)->toBe('failing');
 
-    $sub = ($this->in)(fn () => WebhookSubscription::findByPublicId($id));
-    expect($sub->status)->toBe('paused')->and($sent)->toHaveCount(1)
-        ->and($sent[0]->to)->toBe($this->owner->email)->and($sent[0]->context['aviso']['url'])->toEndWith('/integraciones');
-
+    $this->travel(72)->hours();
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    expect($sub()->status)->toBe('paused')->and($sub()->paused_reason)->toBe('failing')->and($sent)->toHaveCount(2)
+        ->and($sent[1]->context['aviso']['resumen'])->toContain('72 horas');
+    // En pausa ya no guarda ni prueba.
+    $calls = count(Http::recorded());
     event(($this->orderPaid)(null, '0193a7b2-6c1e-7f3a-9a51-2f6d1c0e4b73'));
-    Http::assertSentCount(2);
+    $this->travel(2)->hours();
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    expect(Http::recorded())->toHaveCount($calls);
 
-    // Al reactivarla vuelve a recibir y su contador se reinicia.
-    $this->actingAs($this->owner)->patchJson(($this->api)('webhooks/'.$id), ['status' => 'active'])->assertOk()->assertJsonPath('data.consecutive_failures', 0);
+    // Al reactivarlo empieza de cero y sale lo que había quedado guardado.
+    $up = true;
+    $this->actingAs($this->owner)->patchJson(($this->api)('webhooks/'.$id), ['status' => 'active'])->assertOk()
+        ->assertJsonPath('data.consecutive_failures', 0)->assertJsonPath('data.paused_reason', null)->assertJsonPath('data.waiting', 1);
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    expect($sub()->status)->toBe('active')->and($sub()->backlog_since)->toBeNull()->and(Http::recorded())->toHaveCount($calls + 1);
+});
+
+it('con poco movimiento, lo que agotó sus reintentos sin una sola respuesta buena se guarda en vez de perderse', function (int $code, string $state) {
+    Http::fake(['hooks.ejemplo.test/*' => Http::response('no', $code)]);
+    [$id] = ($this->subscribe)();
+    event(($this->orderPaid)());
+    foreach ([1, 5, 30, 120, 720] as $minutes) {
+        $this->travel($minutes * 60 + 1)->seconds();
+        $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    }
+    Http::assertSentCount(6);
+    // Un 422 es que ese contenido no lo acepta: el sistema está vivo y no hay nada que esperar.
+    expect(WebhookDelivery::withoutWorkspaceScope()->orderByDesc('id')->first()->state())->toBe($state)
+        ->and(($this->in)(fn () => WebhookSubscription::findByPublicId($id))->waits())->toBe($state === 'held');
+})->with([[503, 'held'], [422, 'failed']]);
+
+it('una prueba que sale bien suelta lo guardado, y cambiar la dirección empieza de cero', function () {
+    config(['igr.webhooks.hold_after_failures' => 1]);
+    Http::fakeSequence('hooks.ejemplo.test/*')->push('caído', 500)->whenEmpty(Http::response('ok', 200));
+    Http::fake(['nuevo.ejemplo.test/*' => Http::response('caído', 500)]);
+    [$id] = ($this->subscribe)();
+    event(($this->orderPaid)());
+    $sub = fn () => ($this->in)(fn () => WebhookSubscription::findByPublicId($id));
+    expect($sub()->waits())->toBeTrue();
+    $this->actingAs($this->owner)->postJson(($this->api)('webhooks/'.$id.'/ping'))->assertOk()->assertJsonPath('data.state', 'ok');
+    expect($sub()->status)->toBe('active')->and($sub()->waits())->toBeFalse();
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    expect($sub()->backlog_since)->toBeNull()->and(WebhookDelivery::withoutWorkspaceScope()->where('attempt', 2)->sole()->state())->toBe('ok');
+
+    $this->actingAs($this->owner)->patchJson(($this->api)('webhooks/'.$id), ['url' => 'https://nuevo.ejemplo.test/x'])->assertOk();
+    event(($this->orderPaid)(null, '0193a7b2-6c1e-7f3a-9a51-2f6d1c0e4b71'));
+    expect($sub()->waits())->toBeTrue();
+    $this->actingAs($this->owner)->patchJson(($this->api)('webhooks/'.$id), ['url' => 'https://hooks.ejemplo.test/otra'])->assertOk()->assertJsonPath('data.status', 'active')->assertJsonPath('data.waiting', 1);
+    $this->artisan('igr:webhooks:retry')->assertSuccessful();
+    expect($sub()->backlog_since)->toBeNull();
+});
+
+it('«Reenviar los que fallaron desde…» manda solo lo que nunca llegó, una vez y con el mismo cuerpo', function () {
+    [$id] = ($this->subscribe)();
+    $sub = ($this->in)(fn () => WebhookSubscription::findByPublicId($id));
+    $row = fn (string $event, int $attempt, ?int $status, ?string $error, string $at, string $kind = 'event', array $more = []) => WebhookDelivery::withoutWorkspaceScope()->create($more + [
+        'workspace_id' => $this->ws->id, 'subscription_id' => $sub->id, 'event' => 'order.paid', 'event_id' => $event, 'payload' => '{"id":"'.$event.'"}',
+        'attempt' => $attempt, 'kind' => $kind, 'status_code' => $status, 'error' => $error, 'created_at' => $at,
+    ]);
+    $row('viejo', 1, 500, 'HTTP 500', now()->subDays(3)->toDateTimeString());
+    $row('perdido', 1, 500, 'HTTP 500', now()->subHours(5)->toDateTimeString());
+    $row('perdido', 2, null, 'paused', now()->subHours(4)->toDateTimeString(), 'retry');
+    $row('llego', 1, 500, 'HTTP 500', now()->subHours(5)->toDateTimeString());
+    $row('llego', 2, 200, null, now()->subHours(4)->toDateTimeString(), 'retry');
+    $row('espera', 1, 500, 'HTTP 500', now()->subHours(1)->toDateTimeString());
+    $row('espera', 2, null, null, now()->subHours(1)->toDateTimeString(), 'retry', ['next_attempt_at' => now()->addHour()]);
+    $row('prueba', 1, 500, 'HTTP 500', now()->subHours(1)->toDateTimeString(), 'ping');
+
+    Http::fake(['hooks.ejemplo.test/*' => Http::response('ok', 200)]);
+    $url = ($this->api)('webhooks/'.$id.'/replay-failed');
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Marketing, true);
+    $this->actingAs($viewer)->postJson($url, ['since' => now()->subDay()->toIso8601String()])->assertForbidden();
+    $this->actingAs($this->owner)->postJson($url, ['since' => now()->addDay()->toIso8601String()])->assertUnprocessable();
+    $this->actingAs($this->owner)->postJson($url, ['since' => now()->subDay()->toIso8601String()])->assertOk()->assertJsonPath('queued', 1)->assertJsonPath('more', false)->assertJsonPath('data.waiting', 0);
+    Http::assertSentCount(1);
+    Http::assertSent(fn (HttpRequest $r) => $r->body() === '{"id":"perdido"}' && $r->header('X-IGR-Attempt')[0] === '3');
+    // Ya llegó: repetirlo no reenvía nada.
+    $this->actingAs($this->owner)->postJson($url, ['since' => now()->subDay()->toIso8601String()])->assertOk()->assertJsonPath('queued', 0);
+    expect(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'webhook.replayed')->count())->toBe(1);
+
+    $this->actingAs($this->owner)->patchJson(($this->api)('webhooks/'.$id), ['status' => 'paused'])->assertOk();
+    $this->actingAs($this->owner)->postJson($url, ['since' => now()->subDays(5)->toIso8601String()])->assertUnprocessable()->assertJsonValidationErrors('since');
+});
+
+it('lo guardado sale de a poco para no tumbar al que acaba de volver', function () {
+    [$id] = ($this->subscribe)();
+    $sub = ($this->in)(fn () => WebhookSubscription::findByPublicId($id));
+    foreach (range(1, 5) as $i) {
+        WebhookDelivery::withoutWorkspaceScope()->create(['workspace_id' => $this->ws->id, 'subscription_id' => $sub->id, 'event' => 'order.paid', 'event_id' => 'e'.$i,
+            'payload' => '{}', 'attempt' => 1, 'kind' => 'event', 'error' => 'held', 'created_at' => now()->subMinutes(10 - $i)]);
+    }
+    WebhookBacklog::mark($sub->id, now()->subMinutes(9));
+    Http::fake(['hooks.ejemplo.test/*' => Http::response('ok', 200)]);
+    expect(WebhookBacklog::drain($sub->refresh(), 2))->toBe(2)->and(WebhookBacklog::waiting($sub->refresh()))->toBe(3)
+        ->and(WebhookBacklog::drain($sub, 2))->toBe(2)->and(WebhookBacklog::drain($sub->refresh(), 2))->toBe(1)
+        ->and($sub->refresh()->backlog_since)->toBeNull();
+    Http::assertSentCount(5);
 });
 
 it('reenvía una entrega con el mismo cuerpo y envía una prueba al instante', function () {

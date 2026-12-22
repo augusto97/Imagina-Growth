@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace App\Domain\Webhooks\Http;
 
+use App\Domain\Webhooks\Actions\ReplayFailedDeliveries;
 use App\Domain\Webhooks\Actions\SaveWebhookSubscription;
 use App\Domain\Webhooks\Actions\SendWebhook;
 use App\Domain\Webhooks\Models\WebhookDelivery;
 use App\Domain\Webhooks\Models\WebhookSubscription;
+use App\Domain\Webhooks\Support\WebhookBacklog;
 use App\Domain\Webhooks\Support\WebhookPayload;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Webhooks en el panel (M19): crear, editar, pausar, rotar el secreto, probar, ver el
@@ -96,7 +100,7 @@ final class WebhookController
         $sub = $this->find($webhook);
         $query = WebhookDelivery::query()->where('subscription_id', $sub->id)->orderByDesc('id');
         if ($request->query('status') === 'failed') {
-            $query->where(fn ($q) => $q->whereNotNull('error')->orWhere('status_code', '>=', 300));
+            $query->where(fn ($q) => $q->where(fn ($e) => $e->whereNotNull('error')->where('error', '!=', WebhookBacklog::HELD))->orWhere('status_code', '>=', 300));
         }
         if (is_string($before = $request->query('before')) && ctype_digit($before)) {
             $query->where('id', '<', (int) $before);
@@ -122,11 +126,29 @@ final class WebhookController
         }
         $copy = WebhookDelivery::query()->create([
             'workspace_id' => $original->workspace_id, 'subscription_id' => $original->subscription_id, 'event' => $original->event,
-            'event_id' => $original->event_id, 'payload' => $original->payload, 'attempt' => $attempt, 'kind' => 'replay', 'created_at' => now(),
+            'event_id' => $original->event_id, 'contact_id' => $original->contact_id, 'payload' => $original->payload, 'attempt' => $attempt, 'kind' => 'replay', 'created_at' => now(),
         ]);
         $result = $send->handle($copy->id) ?? $copy;
 
         return new JsonResponse(['data' => WebhookPresenter::delivery($result->refresh())]);
+    }
+
+    /** POST webhooks/{webhook}/replay-failed {since} — vuelve a poner en la fila lo que nunca llegó desde esa fecha (0.80.0). */
+    public function replayFailed(Request $request, string $webhook, ReplayFailedDeliveries $replay): JsonResponse
+    {
+        Gate::authorize('ws.manageApi');
+        $sub = $this->find($webhook);
+        $data = $request->validate(['since' => ['required', 'date', 'before_or_equal:now']]);
+        if ($sub->status === WebhookSubscription::PAUSED) {
+            throw ValidationException::withMessages(['since' => __('Este webhook está en pausa. Actívalo primero y vuelve a intentarlo.')]);
+        }
+        $queued = $replay->handle($sub, Carbon::parse((string) $data['since']));
+        $sub = $this->find($webhook);
+        if ($queued > 0 && $sub->holding_since === null) {
+            WebhookBacklog::drain($sub); // los primeros salen ya; los demás, cada minuto
+        }
+
+        return new JsonResponse(['queued' => $queued, 'more' => $queued >= ReplayFailedDeliveries::MAX, 'data' => WebhookPresenter::subscription($this->find($webhook))]);
     }
 
     /** @return array<string, list<mixed>> */

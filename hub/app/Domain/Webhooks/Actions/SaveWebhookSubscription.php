@@ -53,6 +53,7 @@ final class SaveWebhookSubscription
                 'consecutive_failures' => 0, 'created_by' => $userId,
             ]);
         }
+        $moved = $sub->exists && isset($data['url']) && $data['url'] !== $sub->url;
         foreach (['name', 'url', 'events', 'include_pii', 'preset'] as $field) {
             if (array_key_exists($field, $data)) {
                 $sub->setAttribute($field, $data[$field]);
@@ -60,9 +61,12 @@ final class SaveWebhookSubscription
         }
         if (isset($data['status']) && in_array($data['status'], [WebhookSubscription::ACTIVE, WebhookSubscription::PAUSED], true)) {
             $sub->status = $data['status'];
-            if ($data['status'] === WebhookSubscription::ACTIVE) {
-                $sub->consecutive_failures = 0;
-            }
+        }
+        // Al reactivarlo, pausarlo o cambiar la dirección se empieza de cero (0.80.0); lo guardado sale cuando esté activo.
+        if (isset($data['status']) || $moved) {
+            $sub->forceFill(['consecutive_failures' => 0, 'failing_since' => null, 'holding_since' => null, 'next_probe_at' => null, 'warned_at' => null,
+                'paused_reason' => isset($data['status']) ? null : $sub->paused_reason]);
+            $sub->status = $sub->status === WebhookSubscription::FAILING ? WebhookSubscription::ACTIVE : $sub->status;
         }
         $isNew = ! $sub->exists;
         $sub->save();

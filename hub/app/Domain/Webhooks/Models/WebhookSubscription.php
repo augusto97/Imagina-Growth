@@ -24,6 +24,12 @@ use Illuminate\Support\Carbon;
  * @property string $status active | failing | paused
  * @property int $consecutive_failures
  * @property Carbon|null $last_success_at
+ * @property Carbon|null $failing_since desde el primer fallo sin una respuesta buena después (0.80.0)
+ * @property Carbon|null $holding_since desde cuándo se guarda en vez de enviar, porque no responde (0.80.0, `TrackWebhookHealth`)
+ * @property Carbon|null $next_probe_at cuándo se vuelve a probar mientras se guarda
+ * @property Carbon|null $backlog_since desde cuándo hay entregas guardadas (`WebhookBacklog`); null: ninguna
+ * @property Carbon|null $warned_at cuándo se avisó de este corte
+ * @property string|null $paused_reason failing (se pausó sola) o null (la pausó una persona)
  * @property string|null $created_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -40,6 +46,8 @@ class WebhookSubscription extends Model
 
     public const PAUSED = 'paused';
 
+    public const PAUSED_BY_FAILURES = 'failing';
+
     protected $fillable = ['workspace_id', 'name', 'url', 'events', 'include_pii', 'preset', 'secret', 'status', 'consecutive_failures', 'last_success_at', 'created_by'];
 
     protected $hidden = ['secret'];
@@ -52,7 +60,18 @@ class WebhookSubscription extends Model
             'secret' => 'encrypted',
             'consecutive_failures' => 'integer',
             'last_success_at' => 'datetime',
+            'failing_since' => 'datetime',
+            'holding_since' => 'datetime',
+            'next_probe_at' => 'datetime',
+            'backlog_since' => 'datetime',
+            'warned_at' => 'datetime',
         ];
+    }
+
+    /** ¿Lo que toca enviar se guarda? El sistema que lo recibe no responde, o está en pausa. */
+    public function waits(): bool
+    {
+        return $this->holding_since !== null || $this->status === self::PAUSED;
     }
 
     public function wants(string $event): bool

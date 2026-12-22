@@ -7,26 +7,30 @@ namespace App\Domain\Webhooks\Support;
 /**
  * Eventos a los que se puede suscribir un webhook (docs/api-publica.md §9), agrupados para el
  * selector del panel. Son los eventos del contrato (eventos.md §4) que llegan a la ingesta o
- * que genera el hub, más `contact.created` (contacto nuevo, lo detecta el hub) y
- * `webhook.ping` (prueba).
+ * que genera el hub, más los que solo existen aquí (`SYNTHETIC`): `contact.created` (contacto nuevo, lo detecta el
+ * hub), los del chat y los cobros por enlace (0.80.0, `PublishHubChanges`) y `webhook.ping` (prueba).
  */
 final class WebhookEvents
 {
     public const GROUPS = [
+        'chats' => ['chat.message_received', 'chat.opened', 'chat.assigned', 'chat.handoff', 'chat.closed'],
+        'payments' => ['payment_link.paid', 'payment_link.expired', 'payment_link.refunded'],
         'orders' => ['order.created', 'order.paid', 'order.payment_pending', 'order.completed', 'order.cancelled', 'order.refunded', 'order.failed', 'order.status_changed'],
         'carts' => ['checkout.started', 'checkout.contact_captured', 'cart.abandoned'],
         'contacts' => ['contact.created', 'customer.registered', 'customer.updated', 'form.submitted', 'widget.submitted', 'consent.granted', 'consent.revoked'],
         'leads' => ['lead.created', 'lead.stage_changed', 'lead.won', 'lead.lost'],
-        'appointments' => ['appointment.booked', 'appointment.rescheduled', 'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'quote.requested'],
-        'messages' => ['message.sent', 'message.delivered', 'message.read', 'message.clicked', 'message.replied', 'message.failed', 'message.unsubscribed', 'whatsapp.inbound', 'social.inbound'],
-        'reviews' => ['review.submitted', 'review.collected', 'nps.answered', 'survey.answered'],
-        'loyalty' => ['points.earned', 'points.redeemed', 'tier.changed', 'referral.converted', 'wallet.credited'],
-        'subscriptions' => ['subscription.created', 'subscription.renewed', 'subscription.renewal_failed', 'subscription.cancelled'],
+        'appointments' => ['appointment.booked', 'appointment.confirmed', 'appointment.rescheduled', 'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'quote.requested', 'quote.sent'],
+        'messages' => ['message.sent', 'message.delivered', 'message.read', 'message.clicked', 'message.replied', 'message.failed', 'message.bounced', 'message.complained', 'message.opened', 'message.unsubscribed', 'whatsapp.inbound', 'social.inbound'],
+        'reviews' => ['review.submitted', 'review.updated', 'review.collected', 'nps.answered', 'survey.answered'],
+        'loyalty' => ['points.earned', 'points.redeemed', 'points.expired', 'tier.changed', 'referral.converted', 'wallet.credited', 'wallet.debited'],
+        'subscriptions' => ['subscription.created', 'subscription.renewed', 'subscription.renewal_failed', 'subscription.cancel_requested', 'subscription.paused',
+            'subscription.reactivated', 'subscription.cancelled', 'subscription.expired'],
         'shipments' => ['shipment.updated', 'shipment.status_changed'],
         'custom' => ['custom.*'],
     ];
 
-    public const SYNTHETIC = ['contact.created', 'webhook.ping'];
+    public const SYNTHETIC = ['contact.created', 'chat.message_received', 'chat.opened', 'chat.assigned', 'chat.handoff', 'chat.closed',
+        'payment_link.paid', 'payment_link.expired', 'payment_link.refunded', 'webhook.ping'];
 
     /** @return list<string> */
     public static function all(): array

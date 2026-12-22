@@ -41,18 +41,28 @@
 # {{ __('Tu clave de IA de :provider ya funciona otra vez', ['provider' => $provider]) }}
 
 {{ __('La IA de :workspace volvió a responder con tu clave. No tienes que hacer nada más.', ['workspace' => $workspaceName]) }}
+@elseif ($state === 'lead_ads')
+# {{ __('Dejaron de llegar los leads de :provider', ['provider' => $provider]) }}
+
+{{ $detail }}
+
+{{ __('Las personas que llenen los formularios de :account mientras tanto no se pierden: si lo arreglas antes de 90 días, las traemos con su fecha real.', ['account' => $account ?? $provider]) }}
+@elseif ($state === 'low_balance')
+# {{ __('Te queda poco saldo de :provider', ['provider' => $provider]) }}
+
+{{ $detail }}
 @else
 # {{ __('Hay que volver a conectar :provider', ['provider' => $provider]) }}
 
 {{ __('La conexión de :workspace con :provider:account se cerró o venció. Mientras no la vuelvas a conectar, no podemos usarla: no salen las ventas hacia tus anuncios, los mensajes de ese canal ni lo que dependa de ella.', ['workspace' => $workspaceName, 'provider' => $provider, 'account' => $account !== null ? ' ('.$account.')' : '']) }}
 @endif
 
-@if ($detail !== null && $detail !== '' && ! in_array($state, ['ai_key', 'problem', 'restricted'], true))
+@if ($detail !== null && $detail !== '' && ! in_array($state, ['ai_key', 'problem', 'restricted', 'lead_ads', 'low_balance'], true))
 {{ __('Detalle: :detail', ['detail' => $detail]) }}
 @endif
 
 <x-mail::button :url="$url">
-{{ match (true) { str_starts_with($state, 'ai_key') => __('Ir a Ajustes → IA'), str_starts_with($state, 'problem'), str_starts_with($state, 'restricted') => __('Ir a Conexiones'), default => __('Reconectar') } }}
+{{ match (true) { str_starts_with($state, 'ai_key') => __('Ir a Ajustes → IA'), str_starts_with($state, 'problem'), str_starts_with($state, 'restricted'), $state === 'low_balance' => __('Ir a Conexiones'), $state === 'lead_ads' => __('Ir a Leads de anuncios'), default => __('Reconectar') } }}
 </x-mail::button>
 
 {{ __('Te avisamos una sola vez por cada cambio. Si ya lo resolviste, ignora este correo.') }}

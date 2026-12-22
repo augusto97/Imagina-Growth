@@ -89,7 +89,8 @@ final class ContactsController
      *
      * Une por correo o teléfono (la misma resolución de identidad de la ingesta). Los consentimientos
      * solo se registran si vienen en `consents`, con origen `api` y la versión del texto legal que
-     * aceptó la persona. Requiere `contacts:write`. Acepta `Idempotency-Key`.
+     * aceptó la persona. No hace falta tener un sitio conectado; con varios, di cuál en `site_id` (si no,
+     * se usa el primero). Requiere `contacts:write`. Acepta `Idempotency-Key`.
      */
     public function upsert(Request $request, ResolveApiContact $resolver, RecordConsent $consents, ConsentTexts $texts, RecordAuditLog $audit): JsonResponse
     {
@@ -114,8 +115,8 @@ final class ContactsController
         ]);
         $workspace = $this->current->get();
         $site = ResolveApiContact::site($data['site_id'] ?? null);
-        if ($site === null) {
-            return ApiError::make(422, 'no_site', __('Conecta un sitio antes de crear contactos por la API, o envía un site_id válido.'), ['site_id' => [__('Sitio no encontrado.')]]);
+        if (ResolveApiContact::missing($data['site_id'] ?? null, $site)) {
+            return ApiError::make(422, 'no_site', __('No existe ese sitio. Envía un site_id válido, o no lo mandes.'), ['site_id' => [__('Sitio no encontrado.')]]);
         }
         $client = ApiContext::client($request);
         $now = CarbonImmutable::now();

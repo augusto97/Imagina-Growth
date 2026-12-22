@@ -17,11 +17,35 @@ export function integrationTab(requested: string | null, mcpDraft: string | null
 }
 
 /**
- * Qué hace «Conectar» en la tarjeta de un producto: ir a la página del producto donde empieza la conexión (`open`), o
- * decir dónde está el botón en el producto (`fromProduct`), porque la conexión siempre empieza allá.
+ * Los productos con un camino que funciona hoy (0.80.0): ya conectados, con su página para conectar o con uno propio
+ * (`way`). Los demás no salen: antes la tarjeta mandaba a buscar un botón que ese producto todavía no tiene.
  */
-export function presetConnect(preset: Pick<EcosystemPreset, 'connect_url'>): 'open' | 'fromProduct' {
-    return safeConnectUrl(preset.connect_url) !== null ? 'open' : 'fromProduct';
+export const visibleProducts = (presets: EcosystemPreset[] | undefined): EcosystemPreset[] =>
+    (presets ?? []).filter((p) => p.connected || safeConnectUrl(p.connect_url) !== null || Boolean(p.way));
+
+/** La dirección para la fuente «Endpoint» de Imagina Reports: Reports cambia `{start}` y `{end}` por las fechas del reporte. */
+export const reportsUrl = (baseUrl: string): string => `${baseUrl}/analytics/kpis?from={start}&to={end}&daily=1`;
+
+/** Las cifras que se copian en Reports: el total y, si la hay, la serie por día (con `_by_date`, Reports la dibuja sola). */
+const REPORT_METRICS: ReadonlyArray<{ key: string; daily: boolean }> = [
+    { key: 'revenue', daily: true },
+    { key: 'orders', daily: true },
+    { key: 'aov', daily: false },
+    { key: 'sessions', daily: true },
+    { key: 'chats', daily: true },
+    { key: 'chat_sales', daily: true },
+    { key: 'leads_new', daily: true },
+    { key: 'leads_won', daily: false },
+    { key: 'appointments_booked', daily: true },
+];
+
+export function reportsMapping(label: (key: string) => string, perDay: (name: string) => string): string {
+    return JSON.stringify(
+        REPORT_METRICS.flatMap(({ key, daily }) => [
+            { key, label: label(key), type: 'scalar', path: `kpis.${key}` },
+            ...(daily ? [{ key: `${key}_by_date`, label: perDay(label(key)), type: 'series', path: 'daily', label_field: 'date', value_field: key }] : []),
+        ]),
+    );
 }
 
 /** Solo una URL https se abre. */

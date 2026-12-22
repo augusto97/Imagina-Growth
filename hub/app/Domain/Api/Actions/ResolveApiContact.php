@@ -22,7 +22,8 @@ final class ResolveApiContact
     public function __construct(private readonly IdentityResolver $identity) {}
 
     /**
-     * El sitio con el que se registra la identidad: el pedido o el primero conectado.
+     * El sitio con el que se registra la identidad: el pedido o el primero conectado. Null si no hay (un negocio que solo
+     * vende por WhatsApp crea contactos y leads igual, 0.80.0) o si el que piden no existe (`missing`).
      */
     public static function site(?string $publicId): ?Site
     {
@@ -34,11 +35,29 @@ final class ResolveApiContact
             ?? Site::query()->orderBy('created_at')->first();
     }
 
+    /** ¿Pidieron un sitio que no existe en este negocio? */
+    public static function missing(?string $publicId, ?Site $site): bool
+    {
+        return $site === null && $publicId !== null && $publicId !== '';
+    }
+
+    /** El sitio de una página, por su dominio; null si ninguno la tiene. */
+    public static function siteOf(string $url): ?Site
+    {
+        $host = preg_replace('/^www\./', '', strtolower((string) parse_url($url, PHP_URL_HOST)));
+        if ($host === null || $host === '') {
+            return null;
+        }
+        $same = fn (mixed $h): bool => is_string($h) && preg_replace('/^www\./', '', strtolower($h)) === $host;
+
+        return Site::query()->orderBy('created_at')->get()->first(fn (Site $s) => $same($s->host) || array_filter((array) ($s->domains ?? []), $same) !== []);
+    }
+
     /**
      * @param  array{email?: string|null, phone?: string|null, first_name?: string|null, last_name?: string|null, city?: string|null, country?: string|null, overwrite?: bool}  $data
      * @return array{0: Contact, 1: bool}
      */
-    public function handle(Workspace $workspace, Site $site, array $data): array
+    public function handle(Workspace $workspace, ?Site $site, array $data): array
     {
         $email = isset($data['email']) && filter_var(trim((string) $data['email']), FILTER_VALIDATE_EMAIL) ? trim((string) $data['email']) : null;
         $country = isset($data['country']) ? strtoupper((string) $data['country']) : null;

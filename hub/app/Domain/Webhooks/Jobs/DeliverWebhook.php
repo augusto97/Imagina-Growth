@@ -19,10 +19,16 @@ final class DeliverWebhook implements ShouldQueue
 
     public int $timeout = 30;
 
-    public function __construct(public readonly int $deliveryId) {}
+    /** La entrega con la que se mira si el sistema que la recibe ya volvió (0.80.0). Los encolados antes no la traen. */
+    public bool $probe = false;
+
+    public function __construct(public readonly int $deliveryId, bool $probe = false)
+    {
+        $this->probe = $probe;
+    }
 
     public function handle(SendWebhook $send): void
     {
-        $send->handle($this->deliveryId);
+        $send->handle($this->deliveryId, $this->probe);
     }
 }

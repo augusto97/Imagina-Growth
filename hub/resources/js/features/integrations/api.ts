@@ -16,6 +16,24 @@ export interface EcosystemPreset {
     last_used_at?: string | null;
     /** Dónde empieza «Conectar» en el producto (https), si su equipo ya lo ofrece. */
     connect_url?: string | null;
+    /** El camino que ya funciona sin ese botón (0.80.0): la lista de Base, los pasos de Reports o los avisos de Proposals. */
+    way?: 'sync' | 'report' | 'signals' | null;
+    /** Conectado sin token (0.80.0): la sincronización con Base o los avisos de Proposals, y su último paso. */
+    link?: { status: 'ok' | 'error' | 'pending'; since: string | null; at: string | null; detail: string | null } | null;
+}
+
+/** Imagina Proposals (0.80.0): la dirección para sus avisos y a qué etapa pasa el lead con cada uno. */
+export const PROPOSAL_STEPS = ['viewed', 'signed', 'paid'] as const;
+export type ProposalStep = (typeof PROPOSAL_STEPS)[number];
+export interface ProposalsOverview {
+    connection: {
+        url: string;
+        ready: boolean;
+        stages: Partial<Record<ProposalStep, string>>;
+        last_event_at: string | null;
+        last_result: 'test' | 'moved' | 'noted' | 'no_contact' | 'no_lead' | null;
+    } | null;
+    stages: Array<{ key: string; label: string }>;
 }
 
 export interface IntegrationsOverview {
@@ -59,6 +77,13 @@ export interface WebhookRow {
     status: 'active' | 'failing' | 'paused';
     consecutive_failures: number;
     last_success_at: string | null;
+    /** Un corte (0.80.0): desde cuándo falla, cuántas entregas esperan a que vuelva y cuándo se prueba otra vez. */
+    failing_since?: string | null;
+    holding?: boolean;
+    waiting?: number;
+    next_probe_at?: string | null;
+    /** `failing`: se pausó solo porque estuvo días sin responder. */
+    paused_reason?: string | null;
     created_at: string | null;
 }
 
@@ -68,7 +93,7 @@ export interface DeliveryRow {
     event_id: string;
     attempt: number;
     kind: 'event' | 'retry' | 'replay' | 'ping';
-    state: 'ok' | 'failed' | 'pending' | 'sending';
+    state: 'ok' | 'failed' | 'pending' | 'sending' | 'held';
     status_code: number | null;
     duration_ms: number | null;
     error: string | null;
@@ -158,6 +183,24 @@ export function useDisconnectPreset(ws: string) {
     });
 }
 
+export function useProposalsConnection(ws: string) {
+    return useQuery({
+        queryKey: [...base(ws), 'proposals'],
+        queryFn: ({ signal }) => api.get<ProposalsOverview>(`${wsPath(ws)}/integrations/imagina-proposals`, signal),
+    });
+}
+
+export function useProposalsActions(ws: string) {
+    const qc = useQueryClient();
+    const path = `${wsPath(ws)}/integrations/imagina-proposals`;
+    const onSuccess = () => qc.invalidateQueries({ queryKey: base(ws) });
+    return {
+        start: useMutation({ mutationFn: () => api.post<ProposalsOverview>(path), onSuccess }),
+        save: useMutation({ mutationFn: (input: { secret?: string; stages: Partial<Record<ProposalStep, string>> }) => api.put<ProposalsOverview>(path, input), onSuccess }),
+        leave: useMutation({ mutationFn: () => api.delete<ProposalsOverview>(path), onSuccess }),
+    };
+}
+
 export function useWebhooks(ws: string) {
     return useQuery({
         queryKey: [...base(ws), 'webhooks'],
@@ -211,6 +254,16 @@ export function useReplayDelivery(ws: string) {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (id: string) => api.post<{ data: DeliveryRow }>(`${wsPath(ws)}/webhook-deliveries/${id}/replay`),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: base(ws) }),
+    });
+}
+
+/** «Reenviar los que fallaron desde…» (0.80.0): vuelven a la fila los que nunca llegaron desde esa hora. */
+export function useReplayFailed(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, since }: { id: string; since: string }) =>
+            api.post<{ queued: number; more: boolean; data: WebhookRow }>(`${wsPath(ws)}/webhooks/${id}/replay-failed`, { since }),
         onSuccess: () => void qc.invalidateQueries({ queryKey: base(ws) }),
     });
 }
