@@ -27,7 +27,7 @@ use Carbon\CarbonInterface;
  */
 final class AiNoReply
 {
-    public const REASONS = ['team_hours', 'no_balance', 'ai_disabled', 'provider', 'understanding', 'unreadable', 'window_closed', 'not_customer', 'blocked', 'unknown'];
+    public const REASONS = ['team_hours', 'no_balance', 'ai_disabled', 'provider', 'understanding', 'unreadable', 'window_closed', 'not_customer', 'blocked', 'reconnecting', 'channel_off', 'unknown'];
 
     /** @return array{reason: string, since: string}|null */
     public static function for(Conversation $c, AgentSettings $settings, Workspace $workspace, ?CarbonInterface $now = null): ?array
@@ -47,8 +47,12 @@ final class AiNoReply
         if ($status['reply_at'] !== null) {
             return null;
         }
-        $turn = AgentTurn::query()->where('conversation_id', $c->id)->where('inbound_message_id', $last->id)->where('is_test', false)->latest('id')->first();
+        // El número no envía ahora (0.75.0): en pausa, desconectado o mientras Meta lo reconecta.
         $account = ChannelAccount::query()->find($c->channel_account_id);
+        if ($account !== null && ! $account->isActive()) {
+            return ['reason' => $account->acceptsSends() ? 'reconnecting' : 'channel_off', 'since' => CarbonImmutable::instance($since)->toIso8601String()];
+        }
+        $turn = AgentTurn::query()->where('conversation_id', $c->id)->where('inbound_message_id', $last->id)->where('is_test', false)->latest('id')->first();
         $reason = self::reason(
             turnStatus: $turn?->status,
             turnReason: $turn?->handoff_reason,

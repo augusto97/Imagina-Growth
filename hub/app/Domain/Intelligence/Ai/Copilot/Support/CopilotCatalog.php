@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Copilot\Support;
 use App\Domain\Campaigns\Http\CampaignPresenter;
 use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Campaigns\Support\CommercialCalendar;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Workspaces\Models\Workspace;
@@ -41,7 +42,7 @@ final class CopilotCatalog
     /** @return array<int, string> */
     public function activeChannels(Workspace $workspace): array
     {
-        return DB::table('channel_accounts')->where('workspace_id', $workspace->id)->where('status', 'active')
+        return DB::table('channel_accounts')->where('workspace_id', $workspace->id)->whereIn('status', ChannelAccount::CONNECTED)
             ->pluck('channel')->map(fn ($c) => (string) $c)->unique()->values()->all();
     }
 

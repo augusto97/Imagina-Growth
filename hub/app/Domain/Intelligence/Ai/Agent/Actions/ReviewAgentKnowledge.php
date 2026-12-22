@@ -332,7 +332,7 @@ final class ReviewAgentKnowledge
             return null;
         }
         $facts = array_map(fn (string $r) => trim(($byRef[$r]['question'] ?? '').' '.$byRef[$r]['text']), $refs);
-        $ok = fn (string $text): bool => $text === '' || $origin === 'rules' || $this->numbers->validate($text, $facts)->ok();
+        $ok = fn (string $text): bool => $text === '' || $origin === 'rules' || $this->numbers->exact($text, $facts)->ok();
         $title = self::clean((string) $draft['title'], 160);
         $summary = self::clean((string) $draft['summary'], 400);
         $question = $kind === 'conflict' ? self::clean((string) $draft['question'], 240) : '';

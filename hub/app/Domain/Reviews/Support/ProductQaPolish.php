@@ -85,7 +85,7 @@ final class ProductQaPolish
         }
         $text = $out['question']."\n".$out['answer'];
         $problems = [];
-        $check = $this->numbers->validate($text, $facts);
+        $check = $this->numbers->exact($text, $facts);
         if (! $check->ok()) {
             $problems[] = 'cifras que no estaban: '.implode(', ', $check->unknown);
         }

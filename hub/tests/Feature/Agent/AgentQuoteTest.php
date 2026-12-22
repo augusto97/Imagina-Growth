@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Intelligence\Ai\Agent\Support\ProcedureTemplates;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Data\AiTool;
+use App\Domain\Intelligence\Ai\Support\ExactFigures;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -171,6 +172,6 @@ it('en una frase de dinero, el número que escribió el cliente no respalda un p
     // Una cantidad que escribió sigue valiendo, también junto a un precio.
     expect($guard->check('Perfecto, anoto 7 para tu pedido.', [$search], [], ['quiero 7'])['ok'])->toBeTrue()
         ->and($guard->check('Las 7 camisetas cuestan $250 cada una.', [$search], [], ['quiero 7'])['ok'])->toBeTrue()
-        ->and(ReplyGuard::moneyFigures("Hola, son 40 m².\nCuesta $250 y 1,2 millones el resto. Te anoto 7. Precio final: 300."))
+        ->and(ExactFigures::amounts("Hola, son 40 m².\nCuesta $250 y 1,2 millones el resto. Te anoto 7. Precio final: 300."))
         ->toBe("\$250\n1,2 millones\n300");
 });

@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Checkbox, Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -404,6 +405,7 @@ function AgentIdentityCard({ editor, draft }: { editor: AgentEditor; draft: Agen
 
 function DiscountFields({ value, onChange }: { value: AgentSettings['discount_rules']; onChange: (v: AgentSettings['discount_rules']) => void }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const set = (patch: Partial<AgentSettings['discount_rules']>) => onChange({ ...value, ...patch });
     return (
         <div className="igr:space-y-3">
@@ -416,7 +418,7 @@ function DiscountFields({ value, onChange }: { value: AgentSettings['discount_ru
                     </div>
                     <div>
                         <Label htmlFor="agent-own-min">{t('agent.settings.minSubtotal')}</Label>
-                        <Input id="agent-own-min" className="igr:mt-1.5" type="number" min={0} value={value.min_subtotal ?? ''} onChange={(e) => set({ min_subtotal: e.target.value })} />
+                        <MoneyInput id="agent-own-min" wrapperClassName="igr:mt-1.5" currency={workspace.currency} locale={workspace.locale} value={value.min_subtotal} onValueChange={(v) => set({ min_subtotal: v })} />
                     </div>
                     <div className="igr:md:col-span-2">
                         <Label htmlFor="agent-own-discount">{t('agent.settings.discountText')}</Label>

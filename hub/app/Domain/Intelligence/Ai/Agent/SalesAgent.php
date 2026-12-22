@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent;
 
 use App\Domain\Bookings\Chat\ChatBookingIds;
 use App\Domain\Bookings\Listeners\AppointmentReply;
+use App\Domain\Capture\Forms\FormAnswers;
 use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
 use App\Domain\Capture\Support\TeamOptIn;
 use App\Domain\Capture\Support\WhatsAppOptIn;
@@ -307,6 +308,7 @@ final class SalesAgent implements ConversationAgent
             $run->transferTargets = [];
         }
         $run->memory = AgentMemory::for($contact, $settings);
+        $run->formAnswers = $contact !== null ? FormAnswers::forAi($contact->id) : [];
         $run->chatInstructions = ChatInstructions::texts($conversation);
         $rows = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $seenUntil = $rows->max('id');
@@ -348,9 +350,11 @@ final class SalesAgent implements ConversationAgent
                 self::joinTeam($run, $view, $previous);
             }
             $run->memory = AgentMemory::for($contact, $settings);
+            $run->formAnswers = $contact !== null ? FormAnswers::forAi($contact->id) : [];
             $run->chatInstructions = ChatInstructions::texts($conversation);
             self::readMedia($run, $conversation, $inbound);
             $run->quoted = self::quoteOf($conversation, $inbound);
+            $run->optOutDoubt = (((array) $inbound->payload)['optout_doubt'] ?? false) === true;
             $turn = $this->respond($run, $history, $mode, $inbound, false, $watchNewer ? (string) $inbound->id : null);
             if (! $multi || $turn->status !== 'transferred' || $run->transferRequest === null || $hop > TransferConversationAgent::MAX_PER_MESSAGE) {
                 break;
@@ -387,6 +391,7 @@ final class SalesAgent implements ConversationAgent
         if ($run->memory !== null) {
             $customerTexts = [...$customerTexts, ...$run->memory['facts']];
         }
+        $customerTexts = [...$customerTexts, ...$run->formAnswers];
         $run->customerTexts = $customerTexts;
         // Lo que el negocio ya le dijo en este chat (0.24.1: la IA, que pasó esta misma revisión, y el equipo): repetir esas
         // cifras, como el precio que ya le dio, no es inventarlas.

@@ -347,17 +347,17 @@ final class TrainAgent
                 continue;
             }
             $touched = isset($change['ref']) ? [trim(($byRef[$change['ref']]['question'] ?? '').' '.$byRef[$change['ref']]['text'])] : [];
-            if ($this->numbers->validate(trim(($change['question'] ?? '').' '.($change['text'] ?? '')), [...$facts, ...$touched])->ok()) {
+            if ($this->numbers->exact(trim(($change['question'] ?? '').' '.($change['text'] ?? '')), [...$facts, ...$touched])->ok()) {
                 $changes[] = $change;
             }
         }
         $known = [...$facts, ...array_map(fn (array $i) => trim(($i['question'] ?? '').' '.$i['text']), $items)];
         $reply = self::clean((string) $json['respuesta'], self::REPLY_MAX);
-        if ($reply === '' || ! $this->numbers->validate($reply, $known)->ok()) {
+        if ($reply === '' || ! $this->numbers->exact($reply, $known)->ok()) {
             $reply = $changes !== [] ? __('Esto es lo que cambiaría. Revísalo y, si está bien, aplícalo.') : __('Entendido.');
         }
         $question = self::clean((string) ($json['siguiente_pregunta'] ?? ''), self::NEXT_MAX);
-        if ($question !== '' && ! $this->numbers->validate($question, $known)->ok()) {
+        if ($question !== '' && ! $this->numbers->exact($question, $known)->ok()) {
             $question = '';
         }
         $ask = ['kind' => 'ai'];

@@ -55,7 +55,7 @@ final class AgentSettingsController
             'store_connected' => Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->exists(),
             'can_manage' => Gate::allows('ws.manageInbox'),
             // Dónde responde (las cuentas activas que conversan) y con qué horario pasa a las personas.
-            'channels' => array_values(array_map('strval', ChannelAccount::query()->where('status', 'active')
+            'channels' => array_values(array_map('strval', ChannelAccount::query()->whereIn('status', ChannelAccount::CONNECTED)
                 ->whereIn('channel', [Channel::WhatsApp->value, Channel::Messenger->value, Channel::Instagram->value, Channel::Web->value])
                 ->distinct()->orderBy('channel')->pluck('channel')->map(fn ($c) => $c instanceof Channel ? $c->value : (string) $c)->all())),
             'business_hours' => BusinessHours::of($ws),

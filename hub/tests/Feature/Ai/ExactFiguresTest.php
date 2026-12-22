@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domain\Inbox\Premium\ComposerRewrite;
+use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
+use App\Domain\Intelligence\Ai\Data\AiRequest;
+use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
+use App\Domain\Intelligence\Ai\Support\NumberValidator;
+use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Messaging\Comments\CommentDraft;
+
+/*
+ * Cifras exactas en todo lo que lee un cliente (0.75.0): ni precios redondeados, ni porcentajes que salen de un stock, ni
+ * promociones o montos en letras sin respaldo, ni regateos aceptados. El redondeo queda para los informes.
+ */
+
+/** Lo que sabe el negocio: un producto de $239.000 con 4 unidades, el envío y su ficha. */
+function exactFacts(): array
+{
+    return [
+        ['products' => [['name' => 'Silla Eames', 'price' => '239000', 'stock' => 4, 'price_formatted' => '$ 239.000', 'measures' => '3x2 m']]],
+        'ficha' => 'Horario de 8 a 18. Envío: $15.000; gratis desde $150.000. Descuento del 10 al 15 % en tapetes. Garantía de 12 meses. Instalación: 80 mil.',
+    ];
+}
+
+it('acepta lo que está en los hechos, escrito como sea', function (string $text) {
+    expect(app(NumberValidator::class)->exact($text, exactFacts())->unknown)->toBe([]);
+})->with([
+    'La silla cuesta $239.000.', '239.000 COP', '$239.000,00', 'Vale 239 mil pesos.', 'Son 239k.', 'Vale doscientos treinta y nueve mil pesos.',
+    'Quedan 4 unidades.', 'El envío cuesta $15.000 y es gratis desde $150.000.', 'Hay 10 % de descuento en tapetes.', 'Hasta un quince por ciento en tapetes.',
+    'La instalación vale $80.000.', 'La instalación vale ochenta mil pesos.', 'Tiene garantía de 12 meses.', 'Mide 3x2 m.',
+    // No son cifras ni promesas.
+    '¡Mil gracias por escribirnos!', 'Es 100 % algodón.', 'No manejamos 2x1.', 'No tenemos descuento de mitad de precio.', 'Es un TV 4K.',
+    'Tenemos dos o tres opciones para ti.', 'Te esperamos el 12 de enero de 2027 a las 3:30 pm.', 'Abrimos en 2020.',
+]);
+
+it('rechaza un monto redondeado, un porcentaje o una promoción que nadie fijó', function (string $text) {
+    expect(app(NumberValidator::class)->exact($text, exactFacts())->ok())->toBeFalse();
+})->with([
+    'Cuesta $200.000.', 'Cuesta $240.000.', 'Cuesta $239.500.', 'Cuesta $230 mil.', 'Cuesta $239.', 'Vale 0,24 millones.', 'El envío cuesta $20.000.',
+    'Te lo dejo en 200 mil.', 'Te lo dejo en 200k.', 'Te lo dejo en 200 lucas.', 'Te lo dejo en doscientos mil pesos.', 'Te lo dejo en doscientos treinta mil.',
+    'Cuesta un millón doscientos mil.', 'Vale 2000 pesos.', 'La silla cuesta 2000.',
+    // El stock (4) y los meses de garantía (12) no son porcentajes.
+    'Te doy un 4 % de descuento.', 'Te doy un 12% de descuento.', 'Te doy cincuenta por ciento de descuento.', 'Te lo dejo con el 100 % de descuento.',
+    'Tenemos 2x1.', 'Tenemos 2 por 1.', 'Es dos por uno.', 'Lleva 2 y paga 1.', 'Paga 2 y lleva 3.', 'Promo 3x2 en sillas.', 'Te la dejo a mitad de precio.',
+]);
+
+it('los informes siguen redondeando: es otra regla', function () {
+    $v = app(NumberValidator::class);
+    expect($v->validate('Vendiste cerca de $240.000.', ['ventas' => 239000])->ok())->toBeTrue()
+        ->and($v->exact('Vendiste cerca de $240.000.', ['ventas' => 239000])->ok())->toBeFalse();
+});
+
+it('el agente no acepta el precio que propone el cliente, pero sí sus cantidades y medidas', function () {
+    $guard = app(ReplyGuard::class);
+    $search = ['name' => 'search_products', 'input' => [], 'output' => ['found' => true, 'products' => [['name' => 'Silla', 'price' => '239000', 'stock' => 4]]], 'error' => null];
+    $customer = ['¿Me la dejas en 200? O en 200 mil. Quiero 40.', '¿Tienen 2x1?', 'También necesito una valla de 3x2'];
+
+    foreach (['Listo, te la dejo en 200.', 'Listo, te la dejo en 200 mil.', 'Va, te queda en 200k.', 'Te la dejo en doscientos pesos.', 'Sí, tenemos 2x1.', 'Te hago el 40 % de descuento.', 'Te queda en $240.000.'] as $reply) {
+        expect($guard->check($reply, [$search], [], $customer)['ok'])->toBeFalse($reply);
+    }
+    foreach (['Anoto 40 para ti. La silla cuesta $239.000.', 'Son 40 sillas a 239 mil cada una.', 'Quedan 4 unidades.', 'Para tu valla de 3x2, ¿qué material prefieres?'] as $reply) {
+        expect($guard->check($reply, [$search], [], $customer)['unknown'])->toBe([], $reply);
+    }
+    // El total que ya calculó la herramienta.
+    $cart = ['name' => 'create_checkout_link', 'input' => [], 'output' => ['ok' => true, 'subtotal' => '478000'], 'error' => null];
+    expect($guard->check('Las 2 sillas quedan en $478.000.', [$search, $cart], [], $customer)['ok'])->toBeTrue();
+});
+
+it('un mensaje a un cliente se corrige con cifras exactas y no toma su regateo como precio', function () {
+    $this->ws = $this->workspaceFor($this->userWith2fa());
+    $facts = ['producto' => 'Silla', 'precio' => 239000, 'cliente_dijo' => '¿me la dejas en 200 mil?'];
+    $request = AiRequest::ask($this->ws->id, 'reactivation', 'Escribes a un cliente.', 'Hechos: '.json_encode($facts));
+    $ai = FakeAiGateway::install()->reply('Te la dejo en 200 mil.')->reply('La silla cuesta $239.000.');
+
+    $result = app(NarrativeWriter::class)->write($request, $facts, fn () => 'plantilla', exact: true, moneyFacts: ['precio' => 239000]);
+    expect($result->text)->toBe('La silla cuesta $239.000.')
+        ->and($result->validation['attempts'][0]['unknown'])->toBe(['200 mil'])
+        ->and(end($ai->requests)['request']->messages[2]['content'])->toContain('sin redondear');
+});
+
+it('la respuesta a un comentario y la ayuda para redactar tampoco cambian el precio', function () {
+    $comment = app(CommentDraft::class);
+    expect($comment->problems('Cuesta $240.000 😊', ['Silla Eames a $239.000']))->not->toBe([])
+        ->and($comment->problems('¡Tenemos 2x1!', ['Silla Eames a $239.000']))->not->toBe([])
+        ->and($comment->problems('Cuesta $239.000 😊', ['Silla Eames a $239.000']))->toBe([]);
+    $rewrite = app(ComposerRewrite::class);
+    expect($rewrite->problems('Te sale en 239 mil', 'Te sale en $240.000'))->not->toBe([])
+        ->and($rewrite->problems('sale en 239.000', 'El valor es de $239.000.'))->toBe([]);
+});

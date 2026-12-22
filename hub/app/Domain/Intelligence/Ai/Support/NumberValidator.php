@@ -22,6 +22,9 @@ use App\Domain\Intelligence\Ai\Data\NumberValidation;
  *   se escribió la cifra, son iguales. Un porcentaje también coincide con una
  *   proporción (0,183 → 18,3 %). Los ceros finales cuentan como redondeo
  *   (`$185.000` cubre 185.432). El signo no cuenta: la dirección va en palabras.
+ *
+ * Esa tolerancia es solo para informes y análisis internos (`validate`). Lo que lee un cliente, y lo que el agente aprende
+ * para decírselo, va con `exact` (0.75.0): un precio redondeado es un precio que no existe.
  */
 final class NumberValidator
 {
@@ -63,6 +66,64 @@ final class NumberValidator
         }
 
         return new NumberValidation($checked, array_values(array_unique($unknown)));
+    }
+
+    /**
+     * Para lo que lee un cliente (0.75.0, `ExactFigures`): cada monto debe ser el del hecho (solo se perdonan los decimales
+     * que no se escriben, nunca más del 1 %), un porcentaje solo se compara con porcentajes y una promoción («2x1») o un
+     * monto en letras también necesita respaldo.
+     *
+     * Con `$moneyFacts`, los montos y las promociones valen solo si están ahí: lo que propuso el cliente («¿me lo dejas en
+     * 200?») respalda una cantidad, nunca un precio.
+     *
+     * @param  array<mixed>  $facts
+     * @param  array<mixed>|null  $moneyFacts
+     */
+    public function exact(string $text, array $facts, ?array $moneyFacts = null): NumberValidation
+    {
+        $trusted = $moneyFacts === null ? null : ExactFigures::facts($moneyFacts);
+        $known = ExactFigures::facts($facts);
+        [$checked, $unknown] = $this->unbacked($text, $known);
+        if ($trusted !== null && ($amounts = ExactFigures::amounts($text)) !== '') {
+            $unknown = [...$unknown, ...$this->unbacked($amounts, $trusted)[1]];
+        }
+        foreach (ExactFigures::promos($text) as $promo => $raw) {
+            $checked[] = $raw;
+            if (! ExactFigures::backsPromo(($trusted ?? $known)['promos'], $promo)) {
+                $unknown[] = $raw;
+            }
+        }
+
+        return new NumberValidation($checked, array_values(array_unique($unknown)));
+    }
+
+    /**
+     * @param  array{numbers: list<float>, percents: list<float>, promos: array<string, true>}  $known
+     * @return array{0: list<string>, 1: list<string>} las cifras revisadas y las que no están
+     */
+    private function unbacked(string $text, array $known): array
+    {
+        $free = array_map('floatval', (array) config('igr-ai.validator.free_integers', [1, 2, 3]));
+        $checked = [];
+        $unknown = [];
+        foreach (ExactFigures::figures($this->stripIgnored($text, true)) as $f) {
+            if ($f['plain'] && ! $f['money'] && $f['decimals'] === 0 && in_array($f['values'][0], $free, true)) {
+                continue;
+            }
+            $checked[] = $f['raw'];
+            $half = 0.5 * 10 ** (-$f['decimals']);
+            foreach ($f['values'] as $value) {
+                foreach ($known[$f['percent'] ? 'percents' : 'numbers'] as $fact) {
+                    // Un promedio de 4,65 se puede escribir «4,7»; un monto o un entero, casi exacto.
+                    if (abs($fact - $value) <= ($f['money'] || $f['decimals'] === 0 ? min($half, 0.01 * $fact) : $half) + 1e-9) {
+                        continue 3;
+                    }
+                }
+            }
+            $unknown[] = $f['raw'];
+        }
+
+        return [$checked, $unknown];
     }
 
     /**
@@ -140,8 +201,8 @@ final class NumberValidator
         return array_values(array_unique($out, SORT_REGULAR));
     }
 
-    /** Quita lo que no es una cifra para validar: fechas, años, horas y viñetas. */
-    private function stripIgnored(string $text): string
+    /** Quita lo que no es una cifra para validar: fechas, años, horas y viñetas. Con `$exact`, «2000 pesos» o «cuesta 2000» no es un año. */
+    private function stripIgnored(string $text, bool $exact = false): string
     {
         $months = self::MONTHS;
         // Un enlace no es una cifra (el carrito, el pago o la tienda: http://127.0.0.1:8080/?igr_cart=…).
@@ -149,7 +210,8 @@ final class NumberValidator
         $text = (string) preg_replace('/\b\d{1,2}(\s*(?:,|y|al|a|-|–)\s*\d{1,2})*\s+de\s+(?:'.$months.')\b/iu', ' ', $text);
         $text = (string) preg_replace('/\b(?:'.$months.')\.?\s+\d{1,2}\b/iu', ' ', $text);
         $text = (string) preg_replace('/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/u', ' ', $text);
-        $text = (string) preg_replace('/(?<![\d.,$])\b(19|20)\d{2}\b(?![.,]\d)/u', ' ', $text);
+        [$price, $currency] = $exact ? ['(?<!cuesta |cuestan |vale |valen |precio |precio: )', '(?!\s?(?:%|(?:pesos|d[oó]lares|bol[ií]vares|usd|cop|mxn|mil|millones)\b))'] : ['', ''];
+        $text = (string) preg_replace('/(?<![\d.,$])'.$price.'\b(19|20)\d{2}\b(?![.,]\d)'.$currency.'/iu', ' ', $text);
         $text = (string) preg_replace('/\b\d{1,2}:\d{2}\b/u', ' ', $text);
         $text = (string) preg_replace('/^\s*\d+[.)]\s/mu', ' ', $text);
 

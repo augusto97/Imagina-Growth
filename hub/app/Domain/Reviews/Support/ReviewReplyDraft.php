@@ -92,7 +92,7 @@ final class ReviewReplyDraft
             return ['el texto quedó vacío o pasa de '.self::MAX_CHARS.' caracteres'];
         }
         $out = [];
-        $check = $this->numbers->validate($candidate, $facts);
+        $check = $this->numbers->exact($candidate, $facts);
         if (! $check->ok()) {
             $out[] = 'cifras que no estaban: '.implode(', ', $check->unknown);
         }

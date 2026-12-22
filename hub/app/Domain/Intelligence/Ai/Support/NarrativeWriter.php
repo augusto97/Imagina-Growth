@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Log;
  * toda cifra exista en `facts`, si falla regenera **una** vez diciéndole al modelo
  * cuáles cifras no están, y si vuelve a fallar (o la IA no está disponible) usa la
  * plantilla sin IA. Lo usan el analista semanal, «Pregúntale a tus datos», los
- * resúmenes, el copiloto y el agente de ventas.
+ * resúmenes, el copiloto y los mensajes a clientes (con `$exact`).
  */
 final class NarrativeWriter
 {
@@ -32,8 +32,10 @@ final class NarrativeWriter
      * @param  Closure(): string  $fallback  el texto sin IA
      * @param  Closure(AiResult): string|null  $textOf  qué parte de la respuesta se valida (por defecto, el texto
      *                                                  o todos los textos del JSON)
+     * @param  bool  $exact  el texto lo lee un cliente (0.75.0): cifras exactas, sin redondear (`NumberValidator::exact`)
+     * @param  array<mixed>|null  $moneyFacts  con `$exact`, los hechos que respaldan un monto (sin lo que escribió el cliente)
      */
-    public function write(AiRequest $request, array $facts, Closure $fallback, ?Closure $textOf = null): NarrativeResult
+    public function write(AiRequest $request, array $facts, Closure $fallback, ?Closure $textOf = null, bool $exact = false, ?array $moneyFacts = null): NarrativeResult
     {
         $textOf ??= fn (AiResult $r): string => $r->json !== null ? self::strings($r->json) : $r->text;
         $usage = new AiUsage;
@@ -49,14 +51,15 @@ final class NarrativeWriter
                     throw new AiUnavailable('refusal');
                 }
                 $text = $textOf($result);
-                $check = $this->validator->validate($text, $facts);
+                $check = $exact ? $this->validator->exact($text, $facts, $moneyFacts) : $this->validator->validate($text, $facts);
                 $attempts[] = $check->toArray();
                 if ($check->ok()) {
                     return new NarrativeResult($result->json !== null ? $text : $result->text, $result->json, 'ai',
                         ['attempts' => $attempts, 'ok' => true], $model, $usage);
                 }
                 $current = $current->followUp($result->json !== null ? (string) json_encode($result->json, JSON_UNESCAPED_UNICODE) : $result->text,
-                    'Estas cifras no están en los hechos: '.implode(', ', $check->unknown).'. Reescribe la respuesta usando solo cifras que aparezcan en los hechos, tal como están o redondeadas; si no tienes la cifra, dilo sin número.');
+                    'Estas cifras no están en los hechos: '.implode(', ', $check->unknown).'. Reescribe la respuesta usando solo cifras que aparezcan en los hechos, '
+                    .($exact ? 'tal como están, sin redondear ni ofrecer algo que no esté ahí' : 'tal como están o redondeadas').'; si no tienes la cifra, dilo sin número.');
             }
             $reason = 'numbers';
         } catch (AiUnavailable $e) {

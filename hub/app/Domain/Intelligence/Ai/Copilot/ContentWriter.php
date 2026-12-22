@@ -589,7 +589,7 @@ final class ContentWriter
         $prompt = (string) json_encode(['pedido' => array_filter($brief, fn ($v) => $v !== null && $v !== ''), 'tono_de_marca' => $tone !== null ? array_intersect_key($tone, array_flip(['summary', 'traits', 'do', 'dont'])) : null], JSON_UNESCAPED_UNICODE);
         $request = AiRequest::ask($workspace->id, 'content', $system, $prompt, $schema);
         $facts = ['pedido' => $brief];
-        $result = $this->writer->write($request, $facts, fn () => '', self::validatedText(...));
+        $result = $this->writer->write($request, $facts, fn () => '', self::validatedText(...), exact: true);
         if (! $result->fromAi() || $result->json === null) {
             $reason = (string) ($result->validation['fallback_reason'] ?? 'numbers');
             if ($reason !== 'numbers') {
@@ -600,7 +600,7 @@ final class ContentWriter
         if ($rules !== null && ($problems = $rules($result->json)) !== []) {
             // Una corrección por las reglas del canal (las de Meta, el largo del SMS), validando otra vez las cifras.
             $retry = $this->writer->write($request->followUp((string) json_encode($result->json, JSON_UNESCAPED_UNICODE),
-                'No cumple las reglas del canal: '.implode(' ', $problems).' Corrígelo.'), $facts, fn () => '', self::validatedText(...));
+                'No cumple las reglas del canal: '.implode(' ', $problems).' Corrígelo.'), $facts, fn () => '', self::validatedText(...), exact: true);
             if ($retry->fromAi() && $retry->json !== null) {
                 return $retry->json;
             }

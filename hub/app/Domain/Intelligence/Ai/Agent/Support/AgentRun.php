@@ -58,6 +58,9 @@ final class AgentRun
     /** @var array{facts: list<string>, pending: string|null}|null lo que recuerda de la persona (0.12.0, `AgentMemory`) */
     public ?array $memory = null;
 
+    /** @var list<string> lo que respondió en los formularios del sitio y de los anuncios (0.75.0, `FormAnswers::forAi`) */
+    public array $formAnswers = [];
+
     /** @var list<AgentProcedure> los procedimientos que ve el turno (0.17.0): los activos y, en la prueba, el que se prueba */
     public array $procedures = [];
 
@@ -89,6 +92,9 @@ final class AgentRun
      * @var array{from: 'business'|'customer', text: string}|null
      */
     public ?array $quoted = null;
+
+    /** Respondió algo dudoso a una promoción (0.75.0, `OptOutWords`): se le pregunta si quiere dejar de recibirlas. */
+    public bool $optOutDoubt = false;
 
     /** El turno que se está preparando (0.22.0): las ejecuciones de las acciones propias quedan ligadas a él. */
     public ?string $turnId = null;

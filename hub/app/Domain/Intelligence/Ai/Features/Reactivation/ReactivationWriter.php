@@ -8,6 +8,7 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\OrderItem;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
+use App\Domain\Intelligence\Ai\Support\ExactFigures;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
@@ -53,7 +54,7 @@ final class ReactivationWriter
     {
         $facts = self::facts($workspace, $contact, $mode, $offer, $lookbackDays);
         $request = AiRequest::ask($workspace->id, self::FEATURE, self::system(), "Hechos (JSON):\n".json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), self::schema());
-        $result = $this->writer->write($request, $facts, fn (): string => self::fallback($facts));
+        $result = $this->writer->write($request, $facts, fn (): string => self::fallback($facts), exact: true, moneyFacts: self::moneyFacts($facts));
         $text = $result->json !== null ? trim((string) ($result->json['mensaje'] ?? '')) : trim($result->text);
         $summary = $result->json !== null && is_string($result->json['resumen'] ?? null) && trim($result->json['resumen']) !== '' ? trim($result->json['resumen']) : null;
         $text = LeadMessageWriter::onlyKnownLinks($text, $facts);
@@ -112,6 +113,21 @@ final class ReactivationWriter
             ], fn ($v) => $v !== null) : null,
             'oferta' => $offer !== null && trim($offer) !== '' ? mb_substr(trim($offer), 0, 200) : null,
         ], fn ($v) => $v !== null && $v !== '');
+    }
+
+    /**
+     * Los hechos que respaldan un monto (0.75.0): sin lo que escribió el cliente, porque su regateo no es un precio.
+     *
+     * @param  array<string, mixed>  $facts
+     * @return array<string, mixed>
+     */
+    public static function moneyFacts(array $facts): array
+    {
+        $messages = (array) ($facts['ultima_conversacion']['mensajes'] ?? []);
+        $of = fn (string $who): array => array_column(array_filter($messages, fn ($m) => is_array($m) && ($m['de'] ?? null) === $who), 'texto');
+        $facts['ultima_conversacion'] = ['negocio' => $of('negocio'), 'medidas' => ExactFigures::measures(implode("\n", $of('cliente')))];
+
+        return $facts;
     }
 
     public static function system(): string

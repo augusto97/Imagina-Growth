@@ -181,7 +181,7 @@ final class DraftAgentProcedure
             }
             // Las cifras deben estar en los chats o en la ficha; lo que no, queda por fuera.
             $text = implode("\n", [$draft['trigger'], $draft['steps'], $draft['cautions'], $draft['handoff']]);
-            if (! $this->numbers->validate($text, $facts)->ok()) {
+            if (! $this->numbers->exact($text, $facts)->ok()) {
                 continue;
             }
             $out[] = $draft;

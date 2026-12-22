@@ -42,6 +42,7 @@ import { SegmentedControl } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { itemVisible, navContext } from '@/components/layout/nav';
+import { MoneyInput } from '@/components/ui/money-input';
 import { useActivateStrategy } from '@/features/strategies/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -676,7 +677,7 @@ function SettingsStudio({
                                     </div>
                                     <div>
                                         <Label htmlFor="agent-min">{t('agent.settings.minSubtotal')}</Label>
-                                        <Input id="agent-min" className="igr:mt-1.5" type="number" min={0} value={discount.min_subtotal ?? ''} onChange={(e) => setDiscount({ min_subtotal: e.target.value })} />
+                                        <MoneyInput id="agent-min" wrapperClassName="igr:mt-1.5" currency={workspace.currency} locale={workspace.locale} value={discount.min_subtotal} onValueChange={(v) => setDiscount({ min_subtotal: v })} />
                                     </div>
                                     <div className="igr:md:col-span-2">
                                         <Label htmlFor="agent-discount-desc">{t('agent.settings.discountText')}</Label>

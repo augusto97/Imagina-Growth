@@ -125,7 +125,7 @@ final class FollowUpRoute
     {
         $out = [];
         $account = ChannelAccount::query()->find($c->channel_account_id);
-        $own = $account !== null && $account->isActive() ? $account : null;
+        $own = $account !== null && $account->acceptsSends() ? $account : null;
         if ($own !== null && ! $own->channel->hasNoWindow()) {
             $open = ConversationWindow::state($own->channel, $c->window_expires_at, $c->last_inbound_at, $at, $own->isUnofficial()) === ConversationWindow::OPEN;
             if ($open) {
@@ -172,7 +172,7 @@ final class FollowUpRoute
     private static function blocked(Conversation $c, array $rules, CarbonImmutable $at): string
     {
         $account = ChannelAccount::query()->find($c->channel_account_id);
-        if ($account === null || ! $account->isActive()) {
+        if ($account === null || ! $account->acceptsSends()) {
             return PolicyDecision::CHANNEL_UNAVAILABLE;
         }
         if ($account->channel === Channel::WhatsApp && ($rules['paid_templates'] || AdFreeWindow::freeUntil($c, $at) !== null)) {

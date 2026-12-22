@@ -264,7 +264,7 @@ final class GenerateAgentQuestions
         $text = self::clean((string) $draft['question']);
         $facts = array_map('strval', (array) $draft['facts']);
         if ($text === '' || mb_strlen($text) > AgentQuestion::MAX_CHARS || PiiScrubber::scrub($text) !== $text
-            || ($origin === 'ai' && ! $this->numbers->validate($text, $facts)->ok())) {
+            || ($origin === 'ai' && ! $this->numbers->exact($text, $facts)->ok())) {
             return null;
         }
         /** @var list<array{id: string, kind: string, customer: string, ai: string, team: string, times: int, gap: ?string, turn: ?string}> $signals */
@@ -273,7 +273,7 @@ final class GenerateAgentQuestions
         $proposed = self::clean((string) $draft['proposed']);
         // La respuesta sugerida sale de lo que respondió el equipo: sin datos de personas y con sus cifras, o no va.
         if ($proposed !== '' && ($team === '' || PiiScrubber::scrub($proposed) !== $proposed || mb_strlen($proposed) > 1000
-            || ! $this->numbers->validate($proposed, [$team])->ok())) {
+            || ! $this->numbers->exact($proposed, [$team])->ok())) {
             $proposed = '';
         }
         $hash = AgentLessons::hash($text);

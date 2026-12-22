@@ -47,6 +47,7 @@ final class ShopperReviewSummary
             new AiRequest($workspaceId, 'review_summary', self::system(), [['role' => 'user', 'content' => "Reseñas publicadas del producto (JSON):\n".json_encode($facts, JSON_UNESCAPED_UNICODE)]], ReviewSummary::schema()),
             $facts,
             fn () => '',
+            exact: true, // lo lee quien va a comprar
         );
         if (! $result->fromAi() || $result->json === null) {
             return null;

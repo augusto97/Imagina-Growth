@@ -417,7 +417,7 @@ final class CampaignCopilot
 
                         continue;
                     }
-                    $check = $this->numbers->validate($text, $copyFacts);
+                    $check = $this->numbers->exact($text, $copyFacts);
                     if (! $check->ok()) {
                         if ($strictCopy && ! $final) {
                             $problems["channels.{$i}.intro"] = __('En el mensaje de WhatsApp hay cifras que no están en el pedido: :n. Quítalas o usa las del pedido.', ['n' => implode(', ', $check->unknown)]);
@@ -446,7 +446,7 @@ final class CampaignCopilot
                     if ($value === '') {
                         continue;
                     }
-                    $check = $this->numbers->validate($value, $copyFacts);
+                    $check = $this->numbers->exact($value, $copyFacts);
                     if (! $check->ok()) {
                         if ($strictCopy && ! $final) {
                             $problems["channels.{$i}.{$slot}"] = __('En «:slot» hay cifras que no están en el pedido: :n. Quítalas o usa las del pedido.', ['slot' => $slot, 'n' => implode(', ', $check->unknown)]);

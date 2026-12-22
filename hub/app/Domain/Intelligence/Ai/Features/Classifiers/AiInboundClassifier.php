@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
+use App\Domain\Messaging\Support\OptOutWords;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Support\Facades\Cache;
 
@@ -51,6 +52,10 @@ final class AiInboundClassifier implements InboundClassifier
                 return $fallback;
             }
 
+            // Una frase dudosa («no más», «cancelar») no es una baja aunque el modelo la lea así (0.75.0, `OptOutWords`).
+            if ($intent === 'optout' && OptOutWords::vague($text)) {
+                $intent = 'other';
+            }
             /** @var 'purchase'|'support'|'complaint'|'optout'|'personal'|'other' $intent */
             /** @var 'positive'|'neutral'|'negative' $sentiment */
             $classification = new InboundClassification($intent, $sentiment, max(0.0, min(1.0, (float) ($json['confidence'] ?? 0))), 'ai');
@@ -69,7 +74,7 @@ final class AiInboundClassifier implements InboundClassifier
             .'no toda conversación es de un cliente. Te paso el mensaje, las últimas líneas de la conversación y lo que se sabe del contacto. '
             .'intent: purchase (quiere comprar o contratar: pregunta precio, disponibilidad, stock, envío, cotización, citas o medios de pago de lo que vende el negocio), '
             .'support (un pedido, una compra o una cita que ya hizo: cambios, garantías, facturas, seguimiento), complaint (queja o reclamo), '
-            .'optout (pide que no le escriban más, que lo saquen de la lista o que borren su número; no lo es si solo dice «no» a una pregunta), '
+            .'optout (pide que no le escriban más, que lo saquen de la lista o que borren su número; no lo es si solo dice «no» a una pregunta, ni un «no más», «para» o «cancelar» sueltos, ni si quiere cancelar un pedido, un plan o un servicio), '
             .'personal (charla de familia, amigos o conocidos: saludos sin pedir nada del negocio, planes, cariño, bromas, favores personales, '
             .'«¿cómo estás?», «nos vemos», «ya llegué»; también si el contacto está marcado como familia, equipo o proveedor), other (no se sabe). '
             .'Un saludo solo («hola», «buenas») de alguien sin historia es other, no purchase. Un «¿cuánto vale?» dentro de una charla familiar sobre algo '

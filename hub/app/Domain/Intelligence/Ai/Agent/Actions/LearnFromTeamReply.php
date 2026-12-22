@@ -102,7 +102,7 @@ final class LearnFromTeamReply
         $text = trim((string) preg_replace('/\s+/u', ' ', (string) ($json['leccion'] ?? '')));
         // Sin datos de la persona (la IA no debe escribirlos; si lo hace, se descarta) y cifras solo del equipo.
         if ($text === '' || PiiScrubber::scrub($text) !== $text || mb_strlen($text) > AgentLesson::MAX_CHARS
-            || ! $this->numbers->validate($text, [$teamText])->ok()) {
+            || ! $this->numbers->exact($text, [$teamText])->ok()) {
             $this->mark($turn, 'discarded');
 
             return null;

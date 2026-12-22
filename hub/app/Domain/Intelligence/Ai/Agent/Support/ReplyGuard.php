@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Intelligence\Ai\Support\ExactFigures;
 use App\Domain\Intelligence\Ai\Support\LinkGuard;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 
@@ -13,7 +14,8 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
  * 1. Toda cifra de la respuesta debe estar en lo que devolvieron las herramientas
  *    en este turno (también los trozos de la biblioteca, `search_knowledge`), en la
  *    ficha del negocio o, si es un entero pequeño (cantidades, hasta 999), en lo que
- *    escribió la persona.
+ *    escribió la persona. Exacta (0.75.0, `NumberValidator::exact`): un precio redondeado, un «2x1» o un «mitad de precio»
+ *    que nadie fijó, y un monto en letras, tampoco salen.
  * 2. Si la respuesta habla de precio (un monto que no es de la ficha, «cuesta»,
  *    «precio») o de stock («unidades», «agotado», «quedan»), en el turno tuvo que
  *    haber una consulta exitosa a la tienda (`search_products`, que desde la 0.6.0
@@ -41,9 +43,6 @@ final class ReplyGuard
 
     private const PRICE_WORDS = '/\b(precio|cuesta|cuestan|valor|vale|valen)\b/iu';
 
-    /** Una frase que habla de dinero, también sin el signo («250 pesos», «descuento del 10 %»). */
-    private const MONEY_SENTENCE = '/(?:\$|US\$|COP|MXN|USD)\s?\d|\d\s?(?:pesos|d[oó]lares|bol[ií]vares|usd|cop|mxn)\b|\b(?:precio|precios|cuesta|cuestan|costo|valor|vale|valen|descuento|oferta|cobro|cobramos)\b/iu';
-
     /**
      * Consultas a la tienda: el catálogo sincronizado, el producto en vivo, el carrito, los servicios de la agenda (precio que fija el
      * negocio) y los horarios libres (un «quedan estos horarios» habla de la agenda, no de stock).
@@ -52,9 +51,6 @@ final class ReplyGuard
     private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'reschedule_appointment', 'calculate_quote'];
 
     private const STOCK_WORDS = '/\b(agotad[oa]s?|existencias|sin stock|en stock|hay stock|quedan|inventario)\b|\d+\s+unidades?\b/iu';
-
-    /** Los montos de una frase de dinero: con signo o moneda, porcentajes y escalas, o una cifra suelta antes del final. */
-    private const MONEY_FIGURE = '/(?:US\$|\$|COP|MXN|USD)\s?\d(?:[\d.,]*\d)?(?:\s(?:mil\s+millones|millones|millón|mil|M)\b)?|\d(?:[\d.,]*\d)?\s?(?:%|por\s?ciento\b|(?:mil\s+millones|millones|millón|mil)\b|(?:pesos|d[oó]lares|bol[ií]vares|usd|cop|mxn)\b)|(?<![\p{L}\d_.,])\d(?:[\d.,]*\d)?(?=\s*(?:[.,;:!?)]\s|[.,;:!?)]?$))/iu';
 
     public function __construct(private readonly NumberValidator $numbers) {}
 
@@ -71,11 +67,10 @@ final class ReplyGuard
         $trusted = array_values(array_filter(array_map(fn (array $c) => $c['output'], $toolCalls)));
         $trusted[] = ['policies' => $policies];
         $trusted[] = ['said' => $said];
-        $validation = $this->numbers->validate($reply, [...$trusted, ['customer' => $this->customerNumbers($customerTexts)]]);
-        // En las frases de dinero, los números de la persona no respaldan un monto.
-        $money = self::moneyFigures($reply);
-        $strict = $money === '' ? null : $this->numbers->validate($money, $trusted);
-        $unknown = array_values(array_unique([...$validation->unknown, ...($strict === null ? [] : $strict->unknown)]));
+        // Las medidas que pidió la persona («una valla de 3x2») no son una promoción.
+        $trusted[] = ['measures' => ExactFigures::measures(implode("\n", $customerTexts))];
+        // En las frases de dinero, los números de la persona no respaldan un monto (0.42.0).
+        $validation = $this->numbers->exact($reply, [...$trusted, ['customer' => $this->customerNumbers($customerTexts)]], $trusted);
 
         // Una acción propia que consultó el sistema del negocio (0.22.0, `action_<key>`) también es una consulta en vivo.
         $lookedUp = collect($toolCalls)->contains(fn (array $c) => (in_array($c['name'], self::LIVE_LOOKUPS, true) || str_starts_with($c['name'], 'action_'))
@@ -86,7 +81,7 @@ final class ReplyGuard
         // el chat (0.24.1): repetir el precio que ya le dio no es un precio nuevo.
         $knowledge = array_values(array_filter(array_map(fn (array $c) => in_array($c['name'], ['search_knowledge', 'open_procedure'], true) && $c['error'] === null
             && ($c['output']['found'] ?? false) === true ? $c['output'] : null, $toolCalls)));
-        $onlyKnownNumbers = $this->numbers->validate($reply, [$policies, ['said' => $said], ...$knowledge])->ok();
+        $onlyKnownNumbers = $this->numbers->exact($reply, [$policies, ['said' => $said], ...$knowledge])->ok();
         $claimsPrice = ! $onlyKnownNumbers && (preg_match(self::MONEY, $reply) === 1 || preg_match(self::PRICE_WORDS, $reply) === 1);
         $claimsStock = preg_match(self::STOCK_WORDS, $reply) === 1;
         $needsLookup = ($claimsPrice || $claimsStock) && ! $lookedUp;
@@ -98,21 +93,8 @@ final class ReplyGuard
             $said,
         ], $ownHosts);
 
-        return ['ok' => $unknown === [] && ! $needsLookup && $links === [], 'unknown' => $unknown, 'needs_lookup' => $needsLookup,
+        return ['ok' => $validation->ok() && ! $needsLookup && $links === [], 'unknown' => $validation->unknown, 'needs_lookup' => $needsLookup,
             'checked' => count($validation->checked), 'links' => $links];
-    }
-
-    /** Los montos de las frases (o líneas) de la respuesta que hablan de dinero, uno por línea; vacío si ninguno. */
-    public static function moneyFigures(string $reply): string
-    {
-        $figures = [];
-        foreach (preg_split('/(?<=[.!?])\s+|\n+/u', $reply) ?: [] as $sentence) {
-            if (preg_match(self::MONEY_SENTENCE, $sentence) === 1 && preg_match_all(self::MONEY_FIGURE, $sentence, $m) > 0) {
-                array_push($figures, ...$m[0]);
-            }
-        }
-
-        return implode("\n", array_map('trim', $figures));
     }
 
     /**
@@ -123,7 +105,7 @@ final class ReplyGuard
     {
         $out = [];
         foreach ($texts as $text) {
-            if (preg_match_all('/(?<![\d.,$])\d{1,3}(?![\d.,])/u', $text, $m) > 0) {
+            if (preg_match_all('/(?<![\d.,$])\d{1,3}(?!\d|[.,]\d)/u', $text, $m) > 0) {
                 foreach ($m[0] as $n) {
                     $out[] = (int) $n;
                 }
