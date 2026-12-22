@@ -115,7 +115,10 @@ it('conecta WhatsApp oficial a mano, sincroniza plantillas y no repite el númer
         ->and($res->getContent())->not->toContain('EAAB-negocio');
     expect(WaTemplate::withoutWorkspaceScope()->where('name', 'bienvenida')->value('status'))->toBe('APPROVED');
 
-    $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/manual", ['waba_id' => '333333', 'phone_number_id' => '444444', 'access_token' => str_repeat('x', 30)])->assertUnprocessable()->assertJsonValidationErrors('phone_number_id');
+    // El mismo número en el mismo negocio es volver a conectarlo (0.77.0): la misma cuenta. En otro negocio, no se deja.
+    $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/manual", ['waba_id' => '333333', 'phone_number_id' => '444444', 'access_token' => str_repeat('x', 30)])->assertCreated()->assertJsonPath('data.id', $res->json('data.id'));
+    $other = $this->workspaceFor($this->owner, 'Otro negocio');
+    $this->actingAs($this->owner)->postJson("/api/w/{$other->publicId()}/channels/whatsapp/manual", ['waba_id' => '333333', 'phone_number_id' => '444444', 'access_token' => str_repeat('x', 30)])->assertUnprocessable()->assertJsonValidationErrors(['phone_number_id' => 'otro negocio']);
     $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/manual", ['waba_id' => '333333', 'phone_number_id' => '555555', 'access_token' => str_repeat('x', 30)])->assertUnprocessable()->assertJsonValidationErrors('access_token');
 });
 

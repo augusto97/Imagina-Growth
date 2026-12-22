@@ -40,6 +40,21 @@ final class WabaSubscription
     }
 
     /**
+     * Lo que se le dice al dueño si lo que le escriban no va a llegar a la bandeja; null si quedó bien (0.77.0: lo usan
+     * conectar a mano, «Comprobar conexión» y «Cambiar token», y solo entonces se quita el aviso de la tarjeta).
+     *
+     * @param  array{subscribed: bool, ours: bool|null, error: string|null}  $result
+     */
+    public static function problem(array $result): ?string
+    {
+        return match (true) {
+            ! $result['subscribed'] => (string) __('El número quedó conectado para enviar, pero no pudimos suscribir la cuenta a los avisos de Meta (:msg): los mensajes que te escriban no llegarán a la bandeja. Revisa que el token tenga el permiso whatsapp_business_management y vuelve a conectar.', ['msg' => $result['error']]),
+            $result['ours'] === false => (string) __('Ese token es de otra app de Meta: puedes enviar, pero los mensajes que te escriban llegan a esa app y no a la bandeja. Conecta el número con «Conectar WhatsApp con un clic» o crea el token con la app de Imagina Growth.'),
+            default => null,
+        };
+    }
+
+    /**
      * Las apps suscritas a la cuenta, o null si Meta no respondió.
      *
      * @return list<array{id: string, name: string|null}>|null

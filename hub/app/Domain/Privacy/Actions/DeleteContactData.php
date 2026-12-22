@@ -241,9 +241,9 @@ final class DeleteContactData
                 }
             }
             // Avisos (lote 0.4.0): los del centro de avisos y el registro de lo que se avisó por sus leads y citas
-            // (llevan su nombre o su correo enmascarado).
+            // (llevan su nombre o su correo enmascarado), y los de sus pagos sin chat (0.77.0: «Ana Gómez pagó …»).
             $appointments = $ws('appointments')->whereIn('contact_id', $ids)->pluck('id')->all();
-            foreach (array_chunk(array_merge($leads, $appointments), 500) as $chunk) {
+            foreach (array_chunk(array_merge($leads, $appointments, $ids), 500) as $chunk) {
                 $ws('notices')->whereIn('subject_id', $chunk)->delete();
                 $ws('notice_log')->whereIn('subject_id', $chunk)->delete();
             }

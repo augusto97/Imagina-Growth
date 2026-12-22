@@ -233,7 +233,7 @@ final class ReviewSettingsController
             // «Reseñas que venden» en la ficha (0.34.0, W10): el resumen, los filtros y «Escribir reseña» salen con el plugin 0.1.12.
             'storefront' => [
                 'plugin' => OnsiteCommerceStats::plugin(PluginRelease::STORE_WIDGETS_V3),
-                'ai_available' => app(AiAvailability::class)->reason($ws) === null,
+                'ai_available' => ! app(AiAvailability::class)->blocked($ws),
                 'summaries' => ProductReviewSummary::query()->count(),
                 'min_reviews' => RefreshProductReviewSummaries::MIN_REVIEWS,
             ],

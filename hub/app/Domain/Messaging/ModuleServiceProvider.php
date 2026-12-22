@@ -8,12 +8,15 @@ use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Messaging\Calls\Console\SyncCallHoursCommand;
 use App\Domain\Messaging\Calls\Listeners\ResyncCallHours;
 use App\Domain\Messaging\Comments\Console\PollLinkedInCommentsCommand;
+use App\Domain\Messaging\Console\CheckImaginaWhatsCommand;
 use App\Domain\Messaging\Console\FillImaginaWhatsNamesCommand;
 use App\Domain\Messaging\Console\RecoverInboundCommand;
 use App\Domain\Messaging\Console\RefreshWhatsAppNumbersCommand;
+use App\Domain\Messaging\Console\RepairSplitAccountsCommand;
 use App\Domain\Messaging\Console\RequeueDeferredCommand;
 use App\Domain\Messaging\Console\ResolveStuckMessagesCommand;
 use App\Domain\Messaging\Console\SesSetupCommand;
+use App\Domain\Messaging\Console\SubscribePageEchoesCommand;
 use App\Domain\Messaging\Console\SyncImaginaWhatsRepliesCommand;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Forms\Listeners\ApplyChatFormReply;
@@ -48,17 +51,23 @@ final class ModuleServiceProvider extends ServiceProvider
         Message::saved(fn (Message $m) => WebChatPulse::messageSaved($m));
         Conversation::saved(fn (Conversation $c) => WebChatPulse::conversationSaved($c));
         if ($this->app->runningInConsole()) {
-            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, RecoverInboundCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class]);
+            $this->commands([RequeueDeferredCommand::class, ResolveStuckMessagesCommand::class, RecoverInboundCommand::class, SesSetupCommand::class, SyncImaginaWhatsRepliesCommand::class, CheckImaginaWhatsCommand::class, SyncCallHoursCommand::class, FillImaginaWhatsNamesCommand::class, PollLinkedInCommentsCommand::class, RefreshWhatsAppNumbersCommand::class, RepairSplitAccountsCommand::class, SubscribePageEchoesCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:messages:requeue')->everyMinute()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:messages:stuck')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // Mensajes que entraron y quedaron sin chat (0.75.0): la primera vez, toda la historia; después, los últimos días.
             $schedule->command('igr:messages:recover-inbound')->hourlyAt(7)->withoutOverlapping()->onOneServer();
+            // Los números y páginas que quedaron en dos cuentas al volver a conectarlos (0.77.0): por tandas hasta terminar.
+            $schedule->command('igr:channels:repair-splits')->hourlyAt(41)->withoutOverlapping()->onOneServer();
+            // Lo que el equipo responde desde Messenger (0.77.0): las páginas ya conectadas se suscriben una vez.
+            $schedule->command('igr:messenger:echoes')->hourlyAt(53)->withoutOverlapping()->onOneServer();
             // Los comentarios de las páginas de LinkedIn (0.66.0): LinkedIn no avisa por webhook sin el ID de la app.
             $schedule->command('igr:linkedin:comments')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // Lo que el equipo respondió desde la app de WhatsApp con Imagina Whats y no llegó por webhook (0.8.1).
             $schedule->command('igr:imagina-whats:sync-replies')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+            // Los números de Imagina Whats que se desvincularon del celular, y lo que faltó mientras tanto (0.77.0).
+            $schedule->command('igr:imagina-whats:check')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // El nombre de WhatsApp de quienes ya escribieron por Imagina Whats (0.36.3): solo los números pendientes.
             $schedule->command('igr:imagina-whats:names --pending')->hourlyAt(47)->withoutOverlapping()->onOneServer();
             // Los festivos del horario de llamadas de WhatsApp avanzan (Meta guarda hasta 20 y rechaza los pasados).

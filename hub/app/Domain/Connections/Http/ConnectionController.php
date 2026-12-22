@@ -73,6 +73,8 @@ final class ConnectionController
         return response()->json([
             'providers' => $out,
             'calendar_connections' => $connections->filter(fn (OAuthConnection $c) => str_starts_with($c->subject, 'staff:'))->count(),
+            // Las que hay que volver a conectar (0.77.0): la tarjeta de la agenda no dice «conectado» sin más.
+            'calendar_problems' => $connections->filter(fn (OAuthConnection $c) => str_starts_with($c->subject, 'staff:') && ! $c->isActive())->count(),
         ]);
     }
 

@@ -39,6 +39,26 @@ final class WhatsAppNumberHealth
             return false;
         }
         self::apply($account, $info['quality_rating'], $info['messaging_limit_tier']);
+        if ($account->problem !== null) {
+            self::recheck($account, $meta);
+        }
+
+        return true;
+    }
+
+    /**
+     * Un número con problemas que ya respondió a Meta (0.77.0): la clave, el permiso o el registro ya sirven; si era el pago o
+     * una sanción, se le pregunta si puede enviar. Devuelve si quedó bien.
+     */
+    public static function recheck(ChannelAccount $account, MetaCloudDriver $meta): bool
+    {
+        if (in_array($account->problem, ChannelFault::LATE, true) && $meta->canSend($account) !== 'AVAILABLE') {
+            return false;
+        }
+        if (in_array($account->problem, [ChannelFault::NUMBER, ChannelFault::PERMISSION], true) && ($meta->liveOnApi($account) !== true || $meta->canSend($account) === 'BLOCKED')) {
+            return false; // leer el número no prueba que pueda enviar
+        }
+        app(ChannelHealth::class)->recovered($account);
 
         return true;
     }

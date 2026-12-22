@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Connections\Models\OAuthConnection;
+use App\Domain\Measurement\Audiences\Platforms\MetaAudiences;
 use App\Domain\Measurement\Conversions\Platforms\MetaCapiTarget;
 use App\Domain\Measurement\Conversions\Platforms\TikTokTarget;
 use App\Domain\Measurement\Enums\Platform;
@@ -86,6 +87,36 @@ it('Meta: Login for Business, elige el conjunto de datos y la cuenta, y la Conve
     Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), 'me/permissions'));
     $destination = $destination->fresh();
     expect($destination->oauth_connection_id)->toBeNull()->and($destination->status)->toBe('active')->and($destination->credential('access_token'))->toBe('EAA-pegado-a-mano');
+});
+
+it('Meta (0.77.0): sirve la cuenta publicitaria sin píxel (gasto y audiencias) y el píxel sin cuenta (ventas de la web)', function () {
+    $connection = connectMetaLogin($this);
+    $url = "{$this->api}/connections/{$connection->publicId()}/measurement";
+    Http::fake([
+        'graph.test/v27.0/act_998877/insights*' => Http::response(['data' => []]),
+        'graph.test/v27.0/11112222*' => Http::response(['id' => '11112222', 'name' => 'Píxel de la tienda']),
+    ]);
+    $this->actingAs($this->owner)->postJson($url, [])->assertUnprocessable()->assertJsonPath('reason', 'asset');
+    $this->postJson($url, ['ad_account_id' => '4444'])->assertUnprocessable()->assertJsonPath('reason', 'asset');
+
+    // Solo la cuenta: trae el gasto y sirve para audiencias; no envía ventas ni pone un píxel en el sitio.
+    $spend = $this->postJson($url, ['ad_account_id' => '998877'])->assertOk()->json('destination');
+    expect($spend)->toMatchArray(['status' => 'active', 'pixel_id' => null, 'spend_import' => true, 'endpoints' => ['meta_capi' => false]])
+        ->and(array_column($spend['parts'], 'key'))->toBe(['spend']);
+    $destination = app(CurrentWorkspace::class)->run($this->ws, fn () => AdDestination::query()->sole());
+    expect(app(MetaCapiTarget::class)->supports($destination, 'order.paid'))->toBeFalse()
+        ->and(app(MetaAudiences::class)->missing($destination))->toBeNull();
+
+    // Después, solo el píxel: se suma y la cuenta de antes se conserva.
+    $both = $this->postJson($url, ['dataset_id' => '11112222'])->assertOk()->json('destination');
+    expect($both)->toMatchArray(['id' => $spend['id'], 'pixel_id' => '11112222', 'spend_import' => true, 'endpoints' => ['meta_capi' => true]]);
+
+    // Un píxel sin cuenta: envía las ventas y la audiencia dice qué falta.
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $destination->delete());
+    $pixel = $this->postJson($url, ['dataset_id' => '11112222'])->assertOk()->json('destination');
+    expect($pixel)->toMatchArray(['pixel_id' => '11112222', 'spend_import' => false, 'endpoints' => ['meta_capi' => true]])->and(array_column($pixel['parts'], 'key'))->toBe(['meta_capi']);
+    $destination = app(CurrentWorkspace::class)->run($this->ws, fn () => AdDestination::query()->sole());
+    expect(app(MetaAudiences::class)->missing($destination))->toContain('Conexiones → Meta');
 });
 
 it('Meta (0.69.9): pide los conjuntos de datos de todas las cuentas publicitarias de a 50 y reconoce el token vencido con HTTP 400', function () {

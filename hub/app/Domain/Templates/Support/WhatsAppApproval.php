@@ -6,6 +6,7 @@ namespace App\Domain\Templates\Support;
 
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,12 +34,20 @@ final class WhatsAppApproval
     /** La plantilla no existe (o es de otro canal o espacio de trabajo). */
     public const MISSING = 'missing';
 
+    /** Está en la cuenta de Meta de otro número, no en la del que va a enviar (0.77.0). */
+    public const OTHER_NUMBER = 'other_number';
+
+    /** El número elegido ya no está conectado (0.77.0). */
+    public const NUMBER_GONE = 'number_gone';
+
     /**
-     * Null si la plantilla (ID interno o público `tpl_…`) se puede enviar; si no, el código y el motivo en palabras.
+     * Null si la plantilla (ID interno o público `tpl_…`) se puede enviar; si no, el código y el motivo en palabras. Con
+     * `$accountId` (ID interno o público del número elegido, 0.77.0), tiene que estar aprobada en ese número; sin él, en
+     * alguno de los conectados.
      *
      * @return array{code: string, message: string, name: string|null}|null
      */
-    public static function issue(string $workspaceId, string $templateId): ?array
+    public static function issue(string $workspaceId, string $templateId, ?string $accountId = null): ?array
     {
         $id = self::decode($templateId);
         $template = DB::table('templates')->where('workspace_id', $workspaceId)->where('id', $id)->first(['name', 'channel', 'wa_template_id', 'body_text']);
@@ -61,7 +70,47 @@ final class WhatsAppApproval
             ];
         }
 
-        return self::fromStatus((string) $wa->status, $name, $wa->rejected_reason !== null ? (string) $wa->rejected_reason : null);
+        $sender = new WhatsAppSender($workspaceId);
+        if ($accountId !== null) {
+            return self::numberIssue($sender, self::decode($accountId), $id, $name);
+        }
+        $issue = self::fromStatus((string) $wa->status, $name, $wa->rejected_reason !== null ? (string) $wa->rejected_reason : null);
+        $numbers = $sender->numbers();
+        foreach ($numbers as $number) {
+            if ($sender->sends($number, $id)) {
+                return null;
+            }
+        }
+        if ($issue !== null || $numbers === []) {
+            return $issue;
+        }
+
+        // Aprobada, pero en la cuenta de un número que ya no está: ninguno de los conectados la puede enviar.
+        return ['code' => self::OTHER_NUMBER, 'name' => $name,
+            'message' => __('La plantilla «:name» está aprobada en otro número, que ya no está conectado. Envíala a revisión con tu número de ahora o elige otra.', ['name' => $name])];
+    }
+
+    /**
+     * Lo que impide enviarla desde el número elegido, o null.
+     *
+     * @return array{code: string, message: string, name: string|null}|null
+     */
+    private static function numberIssue(WhatsAppSender $sender, string $accountId, string $templateId, string $name): ?array
+    {
+        $numbers = $sender->numbers();
+        $number = array_values(array_filter($numbers, fn (ChannelAccount $a): bool => $a->id === $accountId))[0] ?? null;
+        if ($number === null) {
+            return ['code' => self::NUMBER_GONE, 'message' => __('El número de WhatsApp que elegiste ya no está conectado: elige otro o déjalo en automático.'), 'name' => $name];
+        }
+        $version = $sender->version($number, $templateId);
+        if ($version !== null) {
+            return self::fromStatus($version->status, $name, $version->rejected_reason);
+        }
+        $other = array_values(array_filter($numbers, fn (ChannelAccount $a): bool => $sender->sends($a, $templateId)))[0] ?? null;
+
+        return ['code' => self::OTHER_NUMBER, 'name' => $name, 'message' => $other !== null
+            ? __('La plantilla «:name» está aprobada en «:other», no en «:number». Cambia el número, elige otra plantilla o envíala a revisión con este.', ['name' => $name, 'other' => $other->display_name, 'number' => $number->display_name])
+            : __('La plantilla «:name» no está aprobada en «:number». Envíala a revisión con este número o elige otra.', ['name' => $name, 'number' => $number->display_name])];
     }
 
     /**

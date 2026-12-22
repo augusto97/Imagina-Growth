@@ -37,7 +37,12 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $is_default
  * @property string $status
  * @property string|null $last_error
- * @property string|null $alert_state último estado avisado por correo (expires_7d, expires_1d, expired, disconnected, reconnecting)
+ * @property int $send_failures envíos seguidos que fallaron por la cuenta (0.77.0, `ChannelHealth`)
+ * @property string|null $problem qué le pasa a la cuenta (`ChannelFault`); null = funciona
+ * @property CarbonInterface|null $problem_since
+ * @property array<string, mixed>|null $restriction lo que Meta le prohibió y hasta cuándo (`WhatsAppRestriction`)
+ * @property CarbonInterface|null $inbound_synced_at hasta cuándo se revisaron los entrantes en Imagina Whats
+ * @property string|null $alert_state último estado avisado por correo (expires_7d, expires_1d, expired, disconnected, reconnecting, problem)
  * @property CarbonInterface|null $alert_sent_at
  * @property CarbonInterface|null $risk_accepted_at
  * @property string|null $risk_accepted_by
@@ -65,9 +70,30 @@ class ChannelAccount extends Model
     /** Con el canal puesto: envía ahora o vuelve solo en minutos. Lo que decide qué se ofrece y por dónde sale. */
     public const CONNECTED = ['active', self::RECONNECTING];
 
+    /**
+     * Lo que es de la conexión con Meta: lo único que cambia al volver a conectar (`reconnectedWith`, 0.77.0). Lo demás de
+     * `config` son ajustes del negocio (llamadas, respuestas a comentarios…) y se queda.
+     */
+    private const CONNECTION_KEYS = ['access_token', 'page_access_token', 'waba_id', 'phone_number_id', 'page_id', 'ig_user_id', 'connected_via',
+        'coexistence', 'already_on_api', 'reconnect', 'comments'];
+
+    /**
+     * Lo que queda guardado de una cuenta desconectada para cuando vuelva (0.77.0): los identificadores, los ajustes y el PIN
+     * que Meta pide para volver a registrar el número. Nunca un token ni una clave: una clave nueva de `config` que no esté
+     * aquí se borra al desconectar.
+     */
+    private const KEPT_KEYS = ['domain', 'from_email', 'waba_id', 'phone_number_id', 'page_id', 'ig_user_id', 'two_step_pin', 'capi_dataset_id',
+        'calling', 'comment_replies', 'comment_ai'];
+
     protected $fillable = ['workspace_id', 'channel', 'provider', 'display_name', 'config', 'oauth_connection_id', 'identity', 'external_id', 'quality_rating', 'messaging_limit_tier', 'warmup_started_at', 'is_default', 'status', 'last_error', 'alert_state', 'alert_sent_at', 'risk_accepted_at', 'risk_accepted_by'];
 
     protected $hidden = ['config'];
+
+    protected $attributes = ['send_failures' => 0];
+
+    /** Los datos con los que se envía: si cambian, las fallas de antes ya no cuentan (0.77.0). */
+    private const SECRETS = ['access_token', 'page_access_token', 'phone_number_id', 'api_key', 'api_secret', 'host', 'port', 'encryption', 'username', 'password',
+        'account_sid', 'auth_token', 'application_id', 'application_token', 'base_url', 'account_id', 'wa_account_id', 'from'];
 
     protected function casts(): array
     {
@@ -79,6 +105,10 @@ class ChannelAccount extends Model
             'warmup_started_at' => 'datetime',
             'alert_sent_at' => 'datetime',
             'removed_at' => 'datetime',
+            'send_failures' => 'integer',
+            'problem_since' => 'datetime',
+            'restriction' => 'array',
+            'inbound_synced_at' => 'datetime',
         ];
     }
 
@@ -92,7 +122,29 @@ class ChannelAccount extends Model
             if ($account->status !== 'disconnected' && $account->removed_at !== null) {
                 $account->removed_at = null;
             }
+            if ($account->exists && $account->startsClean()) {
+                $account->send_failures = 0;
+                $account->problem = null;
+                $account->problem_since = null;
+            }
         });
+    }
+
+    /**
+     * ¿Es otra vez una cuenta sin fallas? (0.77.0) Al desconectarla o reconectarla y al cambiar la clave con la que envía. El
+     * aviso de que ya funciona sale con el primer envío bueno (`ChannelHealth::worked`).
+     */
+    private function startsClean(): bool
+    {
+        if ($this->problem === null && $this->send_failures === 0) {
+            return false;
+        }
+        if ($this->isDirty('oauth_connection_id') || ($this->isDirty('status') && in_array('disconnected', [$this->status, $this->getOriginal('status')], true))) {
+            return true;
+        }
+        $only = array_flip(self::SECRETS);
+
+        return $this->isDirty('config') && array_intersect_key($this->config ?? [], $only) != array_intersect_key((array) ($this->getOriginal('config') ?? []), $only);
     }
 
     /**
@@ -121,6 +173,81 @@ class ChannelAccount extends Model
     public function mergeConfig(array $values): void
     {
         $this->config = array_replace($this->config ?? [], $values);
+    }
+
+    /** @return array<string, mixed> `config` de una cuenta que se desconecta (`KEPT_KEYS`) */
+    public function configToKeep(): array
+    {
+        return array_intersect_key($this->config ?? [], array_flip(self::KEPT_KEYS));
+    }
+
+    /**
+     * La configuración al volver a conectar esta misma cuenta (0.77.0): los identificadores y el token nuevos sobre los
+     * ajustes de antes.
+     *
+     * @param  array<string, mixed>  $fresh
+     * @return array<string, mixed>
+     */
+    public function reconnectedWith(array $fresh): array
+    {
+        $before = $this->config ?? [];
+        $kept = array_diff_key($before, array_flip(self::CONNECTION_KEYS));
+        $otherId = ($before['phone_number_id'] ?? null) !== ($fresh['phone_number_id'] ?? null);
+        if ($otherId || $this->status === 'disconnected') {
+            // Meta da la copia de los contactos y del historial una vez por conexión: con la nueva se vuelve a pedir, y así
+            // entra lo que se habló mientras estuvo desconectada (los mensajes que ya están no se repiten).
+            $kept = array_diff_key($kept, array_flip(['synced', 'sync_requests', 'history', 'contacts']));
+        }
+        // Las llamadas se encienden en Meta por número, y el conjunto de datos es de la cuenta de WhatsApp.
+        if ($otherId) {
+            unset($kept['calling']);
+        }
+        if (($before['waba_id'] ?? null) !== ($fresh['waba_id'] ?? null)) {
+            unset($kept['capi_dataset_id']);
+        }
+
+        return $fresh + $kept;
+    }
+
+    /**
+     * La cuenta que ya tuvo ese número o esa página en el espacio de trabajo activo, también si se desconectó (0.77.0): al
+     * volver a conectarla se usa la misma, con su historial, sus reglas y sus ajustes. Antes se creaba otra y el historial
+     * quedaba partido. `$number`: el mismo teléfono puede volver con otro ID si quedó en otra cuenta de WhatsApp.
+     */
+    public static function previous(string $provider, string $externalId, ?string $number = null): ?self
+    {
+        $query = fn () => self::query()->where('provider', $provider)->orderByRaw("status = 'disconnected'")->orderByDesc('created_at')->orderByDesc('id');
+        $same = $query()->where('external_id', $externalId)->first();
+        if ($same !== null || self::digits($number) === null) {
+            return $same;
+        }
+
+        return $query()->get()->first(fn (self $a): bool => self::digits($a->identity) === self::digits($number));
+    }
+
+    /** Un teléfono con indicativo, solo sus números; null si no lo es (una página, un número de prueba corto). */
+    public static function digits(?string $number): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $number) ?? '';
+
+        return strlen($digits) >= 10 ? $digits : null;
+    }
+
+    /** La conexión se hizo pegando un token de Meta: ese token se cambia en la tarjeta (0.77.0), no volviendo a conectar. */
+    public function usesPastedToken(): bool
+    {
+        return in_array($this->provider, ['meta_cloud', 'meta_messenger', 'meta_instagram'], true)
+            && $this->oauth_connection_id === null && $this->status !== 'disconnected';
+    }
+
+    /** Lo que dijo Meta y qué hacer (0.77.0): con un token pegado se cambia en la tarjeta; con un clic se vuelve a conectar. */
+    public function withAdvice(string $problem): string
+    {
+        return mb_substr(rtrim($problem, '. ').'. '.match (true) {
+            $this->usesPastedToken() => __('Si sigue igual, toca «Cambiar token» y pega uno nuevo.'),
+            $this->provider === 'meta_cloud' => __('Si sigue igual, vuelve a conectar WhatsApp en Conexiones.'),
+            default => __('Si sigue igual, vuelve a conectar Meta en Conexiones y deja marcada esta página.'),
+        }, 0, 500);
     }
 
     /** Envía ahora (y la IA responde). Para saber si el canal está puesto, `isConnected`; si recibe, `receives`. */
@@ -152,6 +279,15 @@ class ChannelAccount extends Model
         $since = $this->reconnectingSince();
 
         return $since === null || $since->greaterThan(CarbonImmutable::now()->subHours((int) config('igr-messaging.meta.reconnect.hold_hours', 24)));
+    }
+
+    /**
+     * ¿Se cayó solo? (0.77.0) Desconectado por el proveedor o con error. Lo que una persona quitó o puso en pausa no: lo que iba
+     * a salir por ahí no espera a que vuelva. Un número que Meta reconecta ya tuvo su día de espera (`acceptsSends`).
+     */
+    public function isDown(): bool
+    {
+        return ($this->status === 'disconnected' && $this->removed_at === null) || $this->status === 'error';
     }
 
     /** Desde cuándo espera a que Meta lo reconecte (también un número en pausa, que no cambia de estado), o null. */

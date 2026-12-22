@@ -492,7 +492,7 @@ final class GraphValidator
     private function sendConfig(string $id, string $channel, array $c, string $workspaceId): void
     {
         $template = TemplateRef::resolve($workspaceId, $channel, $c['template_id'] ?? null, $c['template_key'] ?? null);
-        $issue = $channel === 'whatsapp' ? TemplateRef::whatsappIssue($workspaceId, $c['template_id'] ?? null, $c['template_key'] ?? null) : null;
+        $issue = $channel === 'whatsapp' ? TemplateRef::whatsappIssue($workspaceId, $c['template_id'] ?? null, $c['template_key'] ?? null, $c['channel_account_id'] ?? null) : null;
         if ($issue !== null) {
             // Pendiente, rechazada o pausada en Meta: activo, cada envío quedaba `template_error` (revisión E4).
             $this->add($id, $issue);

@@ -7,13 +7,17 @@ namespace App\Domain\Messaging\Coexistence;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
+use App\Domain\Messaging\Inbound\InboundHandler;
+use App\Domain\Messaging\Jobs\RecordSocialEchoJob;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\OpenChat;
+use App\Domain\Messaging\Support\SocialSends;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\Log;
@@ -36,32 +40,54 @@ use Illuminate\Support\Facades\Log;
  *   encima del dueño y vuelve sola tras las horas sin mensajes del equipo de los ajustes del agente.
  * - Un mensaje editado o eliminado en la app cambia el que ya estaba guardado.
  * - Sin teléfono ni BSUID conocido del cliente no hay a quién ligarlo y se ignora.
+ *
+ * Instagram y Messenger (0.77.0, `MetaSocialDriver::echo`): lo que el equipo responde desde sus apps o desde Meta Business
+ * Suite hace lo mismo. Meta también avisa de lo que envió Imagina Growth, así que antes se descarta (`SocialSends`), y de sus
+ * respuestas automáticas (bienvenida, ausencia): esas se guardan sin pausar a la IA ni contar como respuesta (`automatic`).
  */
 final class RecordBusinessAppEcho
 {
+    /** Segundos desde que el cliente escribió en los que nadie alcanza a responder a mano: es una respuesta automática de Meta. */
+    public const AUTOMATIC_SECONDS = 5;
+
     public function __construct(
         private readonly CurrentWorkspace $current,
         private readonly BusinessAppContacts $contacts,
         private readonly UpdateConversation $update,
+        private readonly InboundHandler $inbound,
     ) {}
 
-    public function handle(ChannelAccount $account, BusinessAppMessage $m, bool $onlyExisting = false): ?Message
+    /** @param bool $waited ya esperó a que terminara el envío que estaba en curso (`RecordSocialEchoJob`) */
+    public function handle(ChannelAccount $account, BusinessAppMessage $m, bool $onlyExisting = false, bool $waited = false): ?Message
     {
         $workspace = Workspace::query()->find($account->workspace_id);
         if ($workspace === null) {
             return null;
         }
 
-        return $this->current->run($workspace, function () use ($workspace, $account, $m, $onlyExisting): ?Message {
+        return $this->current->run($workspace, function () use ($workspace, $account, $m, $onlyExisting, $waited): ?Message {
             if ($m->type === 'edit' || $m->type === 'revoke') {
                 BusinessAppMessages::amend($m);
 
                 return null;
             }
-            if (BusinessAppMessages::known($m->providerMessageId)) {
-                return null;  // Meta reintentó el webhook
+            $social = $account->channel->isSocial();
+            // Primero si hay un envío en curso y después si el ID es nuestro: al terminar, `SocialSends` guarda el ID antes.
+            $sending = $social && ! $waited && SocialSends::sending($account, (string) $m->userId);
+            if (BusinessAppMessages::known($m->providerMessageId) || ($social && SocialSends::sent($account, $m->providerMessageId))) {
+                return null;  // Meta reintentó el webhook, o lo envió Imagina Growth
             }
-            $contact = $onlyExisting ? $this->contacts->find($workspace, $m->phone, $m->userId) : ($this->contacts->resolve($workspace, $m->phone, $m->userId)[0] ?? null);
+            if ($sending) {
+                // Puede ser el que se está enviando: Meta avisa a veces antes de responder con el ID.
+                RecordSocialEchoJob::dispatch($workspace->id, $account->id, $m, $onlyExisting)->delay(now()->addSeconds(SocialSends::WAIT));
+
+                return null;
+            }
+            $contact = match (true) {
+                $social => $this->inbound->socialContact($workspace, $account, (string) $m->userId, create: ! $onlyExisting),
+                $onlyExisting => $this->contacts->find($workspace, $m->phone, $m->userId),
+                default => $this->contacts->resolve($workspace, $m->phone, $m->userId)[0] ?? null,
+            };
             if ($contact === null) {
                 if (! $onlyExisting) {
                     Log::notice('igr.messaging.echo_unmatched', ['account' => $account->id]);
@@ -73,13 +99,36 @@ final class RecordBusinessAppEcho
                 return null;
             }
             $conversation = OpenChat::for($account, $contact->id);
-            $message = BusinessAppMessages::store($workspace, $account, $contact, $conversation, $m, BusinessAppMessages::ECHO);
+            $automatic = $social && self::automatic($conversation, $m);
+            $message = BusinessAppMessages::store($workspace, $account, $contact, $conversation, $m, BusinessAppMessages::ECHO, $automatic);
             if ($message !== null) {
-                $this->answered($conversation, $message, $m);
+                $automatic ? $this->automaticSent($conversation, $message, $m) : $this->answered($conversation, $message, $m);
             }
 
             return $message;
         });
+    }
+
+    /**
+     * ¿Lo mandó Meta sola? Sus avisos no dicen cuáles son sus respuestas automáticas, así que se reconocen por el tiempo desde
+     * que el cliente empezó a esperar: por la hora de Meta si es su primer mensaje, o desde el primero si escribió varios.
+     */
+    private static function automatic(Conversation $c, BusinessAppMessage $m): bool
+    {
+        if ($c->awaiting_since === null || $c->last_inbound_at === null) {
+            return false;
+        }
+        $since = min($c->awaiting_since->getTimestampMs(), $c->last_inbound_at->getTimestampMs());
+
+        return $m->at->getTimestampMs() >= $since && $m->at->getTimestampMs() - $since <= self::AUTOMATIC_SECONDS * 1000;
+    }
+
+    /** Como la bienvenida propia (`SendAutoReply`): el cliente sigue esperando y la IA sigue atendiendo. */
+    private function automaticSent(Conversation $c, Message $message, BusinessAppMessage $m): void
+    {
+        $c->forceFill(['last_outbound_at' => $m->at, 'last_message_at' => $m->at])->save();
+        ConversationEvent::record($c->workspace_id, $c->id, 'message', AutoReply::ACTOR, ['message' => $message->publicId(), 'type' => $m->type]);
+        event(new InboxUpdated($c->workspace_id, $c->publicId(), 'outbound', $c->assignee_id));
     }
 
     private function answered(Conversation $c, Message $message, BusinessAppMessage $m): void

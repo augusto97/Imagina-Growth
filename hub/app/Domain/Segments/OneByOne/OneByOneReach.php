@@ -14,6 +14,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Support\ConversationWindow;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Services\Leads\Assistant\LeadReach;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -62,8 +63,10 @@ final class OneByOneReach
         if ($wa !== null) {
             $template = self::template($workspaceId);
             if ($template !== null) {
-                $chat = $conversations->first(fn (Conversation $c) => ($accounts->get($c->channel_account_id)?->channel) === Channel::WhatsApp);
-                $account = $chat !== null ? $accounts->get($chat->channel_account_id) : $wa;
+                // Su chat, si por ese número se puede enviar la plantilla (0.77.0); si no, por el que sí la tiene aprobada.
+                $sender = new WhatsAppSender($workspaceId);
+                $chat = $conversations->first(fn (Conversation $c) => ($own = $accounts->get($c->channel_account_id))?->channel === Channel::WhatsApp && $sender->sends($own, $template));
+                $account = $chat !== null ? $accounts->get($chat->channel_account_id) : $sender->pick($contact->id, $template, true);
 
                 return ['mode' => 'template', 'channel' => 'whatsapp', 'conversation' => $chat, 'account' => $account, 'template_id' => $template, 'reason' => null];
             }

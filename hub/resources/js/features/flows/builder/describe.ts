@@ -78,7 +78,11 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
             const kind = str(c.kind) || 'marketing';
             const template = stepTemplate(node, ctx.options?.templates);
             const message = template ? messageExcerpt(t, template.channel === 'email' ? (template.subject ?? template.preview) : template.preview) : null;
-            return { ...base(summarize(t, node, ctx.options), missing, missing ? [] : [t(`flows.canvas.details.kind.${kind}`, { defaultValue: t(`flows.kinds.${kind}`) })]), message };
+            const details = missing ? [] : [t(`flows.canvas.details.kind.${kind}`, { defaultValue: t(`flows.kinds.${kind}`) })];
+            // El número elegido en el paso (0.77.0); en automático no se dice nada.
+            const number = node.type === 'send_whatsapp' ? ctx.options?.whatsapp_numbers?.find((n) => n.id === c.channel_account_id) : undefined;
+            if (number) details.push(t('flows.canvas.details.number', { name: number.name }));
+            return { ...base(summarize(t, node, ctx.options), missing, details), message };
         }
         case 'send_push': {
             // El aviso del navegador: el título en el resumen, el texto como mensaje y a dónde lleva.

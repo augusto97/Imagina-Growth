@@ -180,6 +180,35 @@ it('elige la cuenta de Ads y el flujo de Analytics, crea el secreto del Measurem
         ->and(app(DataManagerTarget::class)->supports($destination, 'order.paid'))->toBeTrue();
 });
 
+it('0.77.0: si Google no entrega las cuentas de Ads, Analytics se puede elegir igual, con el motivo a la vista; y al revés', function () {
+    $this->connectGoogle();
+    $c = googleWorkspaceConnection();
+    $analytics = ['accountSummaries' => [['displayName' => 'Pinturas', 'propertySummaries' => [['property' => 'properties/321', 'displayName' => 'Tienda']]]]];
+    $notAdsUser = ['error' => ['code' => 401, 'status' => 'UNAUTHENTICATED', 'message' => 'Request had invalid authentication credentials.',
+        'details' => [['@type' => 'type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure', 'errors' => [['errorCode' => ['authenticationError' => 'NOT_ADS_USER']]]]]]];
+    $this->refake([
+        'googleads.googleapis.com/*' => Http::sequence()->push($notAdsUser, 401)->push(['error' => ['message' => 'The service is currently unavailable.']], 503)
+            ->push(['resourceNames' => ['customers/1234567890']])->push(['results' => [['customer' => ['id' => '1234567890', 'descriptiveName' => 'Pinturas']]]]),
+        'analyticsadmin.googleapis.com/*' => Http::sequence()->push($analytics)->push($analytics)->push(['error' => ['message' => 'Google Analytics Admin API has not been used']], 403),
+    ]);
+    $url = "{$this->api}/connections/{$c->publicId()}/assets";
+
+    $noAds = $this->actingAs($this->owner)->getJson($url)->assertOk();
+    expect($noAds->json('ads_customers'))->toBe([])->and($noAds->json('properties.0.id'))->toBe('properties/321')
+        ->and($noAds->json('problems'))->toHaveCount(1)->and($noAds->json('problems.0.part'))->toBe('ads')
+        ->and($noAds->json('problems.0.message'))->toContain('no tiene ninguna cuenta de Google Ads');
+
+    // Una caída de Google Ads también dice lo que respondió.
+    $down = $this->getJson($url)->assertOk();
+    expect($down->json('properties'))->toHaveCount(1)->and($down->json('problems.0.message'))->toContain('currently unavailable');
+
+    // Y al revés: sin Analytics, Google Ads se elige igual.
+    $noAnalytics = $this->getJson($url)->assertOk();
+    expect($noAnalytics->json('ads_customers.0.id'))->toBe('1234567890')->and($noAnalytics->json('properties'))->toBe([])
+        ->and($noAnalytics->json('problems'))->toHaveCount(1)->and($noAnalytics->json('problems.0.part'))->toBe('analytics')
+        ->and($noAnalytics->json('problems.0.message'))->toContain('Google Analytics no entregó la lista');
+});
+
 it('Analytics (0.59.2): si Google pide confirmar el aviso de recolección de datos, la pantalla lo pide y con la casilla lo confirma por la API', function () {
     $this->connectGoogle();
     $c = googleWorkspaceConnection();

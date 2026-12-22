@@ -72,9 +72,8 @@ final class UseConnectionForMeasurement
             'oauth_connection_id' => $connection->id,
             'pixel_id' => DestinationFields::pixelId($platform, $config),
             'status' => 'active',
-            'last_error' => null,
         ]);
-        $destination->forgetLinkedConnection();
+        $destination->forgetErrors()->forgetLinkedConnection();
         $destination->save();
         $this->audit->handle('measurement.destination_connected', $destination, ['platform' => $platform->value, 'connection' => $connection->publicId(), 'fields' => array_keys(array_filter($ids))], $destination->workspace_id);
         // Los últimos 90 días de gasto, en segundo plano (0.75.0); al volver a conectar, lo que haya quedado a medias.
@@ -90,15 +89,18 @@ final class UseConnectionForMeasurement
     private function meta(OAuthConnection $connection, array $input): array
     {
         $dataset = self::digits($input['dataset_id'] ?? null);
-        if ($dataset === null) {
-            throw new ConnectionError(__('Elige el conjunto de datos (píxel) de Meta.'), 'asset');
-        }
-        // El conjunto de datos tiene que verse con este token (es del negocio que autorizó).
-        $response = $this->meta->get($dataset, ['fields' => 'id,name'], $this->tokens->accessToken($connection));
-        if (! $response->successful()) {
-            throw new ConnectionError(__('Meta no deja usar ese conjunto de datos con esta conexión: :msg', ['msg' => MetaProvider::errorMessage($response)]), 'asset');
-        }
         $account = self::digits($input['ad_account_id'] ?? null);
+        // Con uno de los dos alcanza (0.77.0): el píxel envía las ventas de la web; la cuenta trae el gasto y las audiencias.
+        if ($dataset === null && $account === null) {
+            throw new ConnectionError(__('Elige el píxel, la cuenta publicitaria o los dos.'), 'asset');
+        }
+        if ($dataset !== null) {
+            // El conjunto de datos tiene que verse con este token (es del negocio que autorizó).
+            $response = $this->meta->get($dataset, ['fields' => 'id,name'], $this->tokens->accessToken($connection));
+            if (! $response->successful()) {
+                throw new ConnectionError(__('Meta no deja usar ese conjunto de datos con esta conexión: :msg', ['msg' => MetaProvider::errorMessage($response)]), 'asset');
+            }
+        }
         $granted = $connection->asset('granted');
         $allowed = $granted['ads_management'] ?? $granted['ads_read'] ?? null;
         if ($account !== null && is_array($allowed) && ! in_array($account, $allowed, true) && ! in_array('act_'.$account, $allowed, true)) {

@@ -21,6 +21,7 @@ import type { GalleryEntry } from '@/features/gallery/types';
 import { type TemplateSummary, useTemplate, useTemplates, useVariableExamples } from '@/features/templates/api';
 import { TemplatePreview } from '@/features/templates/editor/TemplatePreview';
 import { TemplateThumb } from '@/features/templates/Thumbs';
+import { SendingNumber } from '@/features/templates/wa/SendingNumber';
 import { WaStatusText } from '@/features/templates/WaStatus';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -72,6 +73,7 @@ export function ContentStep({
     const [name, setName] = useState(campaign.name);
     const [nameTouched, setNameTouched] = useState(false);
     const [channel, setChannel] = useState<CampaignChannel>(campaign.channel);
+    const [number, setNumber] = useState<string | null>(campaign.channel_account_id ?? null);
     const [askChannel, setAskChannel] = useState<CampaignChannel | null>(null);
     const [askReplace, setAskReplace] = useState<Choice | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
@@ -80,11 +82,12 @@ export function ContentStep({
     const active = options.active_channels.includes(channel);
     const nameMissing = name.trim() === '';
 
-    /** El nombre y el canal, si cambiaron, se guardan antes de crear el mensaje. */
+    /** El nombre, el canal y el número, si cambiaron, se guardan antes de crear el mensaje. */
     const saveBasics = async () => {
         const patch: CampaignPatch = {};
         if (name.trim() !== campaign.name) patch.name = name.trim();
         if (channel !== campaign.channel) patch.channel = channel;
+        if (channel === 'whatsapp' && number !== (campaign.channel_account_id ?? null)) patch.channel_account_id = number;
         if (Object.keys(patch).length > 0) await actions.update.mutateAsync(patch);
     };
 
@@ -177,6 +180,18 @@ export function ContentStep({
                     >
                         {channel === 'whatsapp' && options.marketing_blocked?.includes('whatsapp') ? t('campaigns.wizard.connectOfficialWhatsapp') : t('campaigns.wizard.connectChannel')}
                     </Callout>
+                ) : null}
+                {channel === 'whatsapp' ? (
+                    <SendingNumber
+                        id="w-number"
+                        className="igr:max-w-md"
+                        numbers={options.whatsapp_numbers ?? []}
+                        value={number}
+                        onChange={setNumber}
+                        disabled={!canManage || busy !== null}
+                        templateId={current?.id ?? null}
+                        canSubmit={canManage}
+                    />
                 ) : null}
             </StepCard>
 

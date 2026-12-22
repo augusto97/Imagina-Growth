@@ -10,6 +10,7 @@ use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Templates\Actions\SubmitWhatsAppTemplate;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Rendering\SampleData;
@@ -54,6 +55,27 @@ final class WhatsAppComposeController
         $model->refresh();
 
         return response()->json(TemplatePresenter::full($model, TemplateChecks::run($model, $workspace)) + ['whatsapp_submission' => $result]);
+    }
+
+    /**
+     * GET templates/{template}/whatsapp/numbers: los números entre los que se puede elegir y en qué va la plantilla en cada
+     * uno (0.77.0): `APPROVED`, `PENDING`… o null si en la cuenta de Meta de ese número no está.
+     */
+    public function numbers(string $template): JsonResponse
+    {
+        Gate::authorize('ws.viewDashboards');
+        $model = $this->find($template);
+        $sender = new WhatsAppSender($this->current->id());
+        $data = [];
+        foreach ($sender->numbers() as $i => $account) {
+            if (WhatsAppSender::official($account)) {
+                $version = $sender->version($account, $model->id);
+                $data[] = ['id' => $account->publicId(), 'name' => $account->display_name, 'phone' => $account->identity, 'is_default' => $i === 0,
+                    'status' => $version !== null ? strtoupper($version->status) : null];
+            }
+        }
+
+        return response()->json(['data' => $data]);
     }
 
     /**

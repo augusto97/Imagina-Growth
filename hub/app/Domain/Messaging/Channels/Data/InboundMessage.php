@@ -50,6 +50,8 @@ final class InboundMessage
          * automática contestan: Meta no deja enviar mientras no se tenga el control.
          */
         public readonly bool $standby = false,
+        /** El nombre del archivo de un documento (0.77.0): el aviso del celular dice «Documento: cotización.pdf». */
+        public readonly ?string $mediaName = null,
     ) {}
 
     /** El mismo mensaje con la opción elegida (una respuesta escrita a opciones numeradas, NumberedOptions). */
@@ -58,7 +60,7 @@ final class InboundMessage
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $this->text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
             $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId,
-            $this->standby);
+            $this->standby, $this->mediaName);
     }
 
     /**
@@ -70,7 +72,7 @@ final class InboundMessage
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $this->text, $this->buttonPayload, $this->contextMessageId,
             $this->ctwaClid, $sourceType, $sourceId, $this->profileName, $this->recipientId,
             $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId,
-            $this->standby);
+            $this->standby, $this->mediaName);
     }
 
     /** El mismo mensaje con otro texto y otra opción (la respuesta de un formulario ya traducida, 0.52.0). */
@@ -79,6 +81,6 @@ final class InboundMessage
         return new self($this->from, $this->providerMessageId, $this->type, $this->at, $text, $payload, $this->contextMessageId,
             $this->ctwaClid, $this->referralSourceType, $this->referralSourceId, $this->profileName, $this->recipientId,
             $this->mediaId, $this->mediaMime, $this->caption, $this->mediaUrl, $this->location, $this->contacts, $this->transcript, $this->formReply, $this->userId,
-            $this->standby);
+            $this->standby, $this->mediaName);
     }
 }

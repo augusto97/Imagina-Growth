@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\Http;
  * pasa por aquí y manda siempre `FIELDS` unida a lo que la página ya tenía para esta app (`GET /{página}/subscribed_apps`).
  *
  * Si Meta rechaza la lista (un token sin `pages_messaging`, por ejemplo), se intenta otra vez sin los de la ruta de la
- * conversación, después con lo de antes más `feed` y `leadgen`, y luego solo con `leadgen`: nunca se borra lo que ya
- * estaba. El token va en el encabezado.
+ * conversación, después sin los ecos, después con lo de antes más `feed` y `leadgen`, y luego solo con `leadgen`: nunca se
+ * borra lo que ya estaba. El token va en el encabezado.
  * https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps
  */
 final class MetaPageSubscription
@@ -31,14 +31,22 @@ final class MetaPageSubscription
      */
     public const ROUTING_FIELDS = ['standby', 'messaging_handovers'];
 
+    /**
+     * Lo que la página envía (0.77.0): lo que el equipo responde desde Messenger o Meta Business Suite entra al chat y pausa a
+     * la IA. En una página es un campo aparte; en Instagram llega dentro de `messages`. Pide lo mismo que los mensajes
+     * (`pages_messaging` y `pages_manage_metadata`). Si no queda, Messenger igual funciona.
+     * https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks/webhook-events/message-echoes
+     */
+    public const ECHO_FIELDS = ['message_echoes'];
+
     /** Comentarios de la página (`MetaCommentWebhook`) y clientes potenciales de Meta Lead Ads (`MetaLeadgenWebhook`). */
     public const BASE_FIELDS = ['feed', 'leadgen'];
 
     /** Todo lo que usa Imagina Growth de una página: lo que se suscribe y lo que dice la guía de la app (`SetupGuideValues`). */
-    public const FIELDS = [...self::MESSAGING_FIELDS, ...self::ROUTING_FIELDS, ...self::BASE_FIELDS];
+    public const FIELDS = [...self::MESSAGING_FIELDS, ...self::ECHO_FIELDS, ...self::ROUTING_FIELDS, ...self::BASE_FIELDS];
 
     /** Lo que se pide en cada intento, de más a menos. */
-    private const ATTEMPTS = [self::FIELDS, [...self::MESSAGING_FIELDS, ...self::BASE_FIELDS], self::BASE_FIELDS, ['leadgen']];
+    private const ATTEMPTS = [self::FIELDS, [...self::MESSAGING_FIELDS, ...self::ECHO_FIELDS, ...self::BASE_FIELDS], [...self::MESSAGING_FIELDS, ...self::BASE_FIELDS], self::BASE_FIELDS, ['leadgen']];
 
     /**
      * Suscribe la página a `FIELDS` sin quitarle los campos que ya tenía. `fields` es con lo que quedó la página (o lo

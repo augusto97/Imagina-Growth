@@ -67,8 +67,8 @@ final class ImaginaWhatsDriver implements ChannelDriver
             // «Responder a este mensaje» (0.27.0): Imagina Whats cita por su ID numérico del mensaje.
             $replyTo = $message->replyTo !== null && ctype_digit($message->replyTo) ? (int) $message->replyTo : null;
             $data = $message->media !== null
-                ? $client->sendMedia((int) $number, $message->to, $message->media['url'], $message->media['type'] === 'audio' ? null : mb_substr($body, 0, 4096), $message->messageId, 'igr-'.$message->messageId, $replyTo)
-                : $client->sendText((int) $number, $message->to, mb_substr($body, 0, 4096), $message->messageId, 'igr-'.$message->messageId, $replyTo);
+                ? $client->sendMedia((int) $number, $message->to, $message->media['url'], $message->media['type'] === 'audio' ? null : mb_substr($body, 0, 4096), $message->messageId, 'igr-'.$message->idempotencyKey(), $replyTo)
+                : $client->sendText((int) $number, $message->to, mb_substr($body, 0, 4096), $message->messageId, 'igr-'.$message->idempotencyKey(), $replyTo);
         } catch (ImaginaWhatsError $e) {
             $until = self::blockedUntil($e);
             if ($until !== null) {
@@ -104,14 +104,10 @@ final class ImaginaWhatsDriver implements ChannelDriver
                     }
                     break;
                 }
-                $from = self::phone($payload['from'] ?? null);
-                if ($from === null || $id === '' || ($payload['direction'] ?? 'in') !== 'in') {
-                    break; // grupos, usuarios sin número o algo que no es de una persona
+                $in = self::inboundFrom($payload, $account, $at('created_at'));
+                if ($in !== null) {
+                    $batch->inbound[] = ['account' => null, 'message' => $in];
                 }
-                if ($account !== null && ! self::forThisNumber($payload, $account)) {
-                    break;
-                }
-                $batch->inbound[] = ['account' => null, 'message' => self::inbound($payload, $from, $id, $at('created_at'))];
                 break;
             case 'wa.message.sent':
             case 'wa.message.delivered':
@@ -322,6 +318,24 @@ final class ImaginaWhatsDriver implements ChannelDriver
         return $phone === null ? null : (string) preg_replace(['/^\+521(\d{10})$/', '/^\+549(\d{10})$/'], ['+52$1', '+54$1'], $phone);
     }
 
+    /**
+     * Lo que escribió un cliente a este número, o null si no es eso (un grupo, un usuario sin número, otro número del mismo
+     * Imagina Whats). Lo usan el aviso (webhook) y `RecoverMissedInbound` (0.77.0).
+     *
+     * @param  array<string, mixed>  $payload  el `Message` de Imagina Whats
+     */
+    public static function inboundFrom(array $payload, ?ChannelAccount $account, ?CarbonImmutable $at = null): ?InboundMessage
+    {
+        $id = is_scalar($payload['id'] ?? null) ? (string) $payload['id'] : '';
+        $from = self::phone($payload['from'] ?? null);
+        $at ??= self::time($payload, ['created_at']);
+        if ($from === null || $id === '' || $at === null || ($payload['direction'] ?? 'in') !== 'in' || ($account !== null && ! self::forThisNumber($payload, $account))) {
+            return null;
+        }
+
+        return self::inbound($payload, $from, $id, $at);
+    }
+
     /** @param array<string, mixed> $payload */
     private static function inbound(array $payload, string $from, string $id, CarbonImmutable $at): InboundMessage
     {
@@ -364,6 +378,7 @@ final class ImaginaWhatsDriver implements ChannelDriver
             location: $location,
             contacts: $contacts,
             transcript: $type === 'audio' ? $transcript : null,
+            mediaName: $type === 'document' ? ($attachment['name'] ?? null) : null,
         );
     }
 

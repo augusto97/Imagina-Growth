@@ -8,11 +8,15 @@ use App\Analytics\Ch;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Support\ContactName;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Contacts\Support\NewContact;
 use App\Domain\Contacts\Support\PhoneContact;
+use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Events\InboundHints;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Inbox\Jobs\StoreInboundMedia;
 use App\Domain\Inbox\Models\ConversationNote;
+use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
@@ -78,7 +82,8 @@ final class InboundHandler
         private readonly UnsubscribeService $unsubscribe,
     ) {}
 
-    public function handle(ChannelAccount $account, InboundMessage $in): ?Message
+    /** @param  bool  $old  llegó mucho después de que lo escribieron (0.77.0, `RecoverMissedInbound`): entra callado */
+    public function handle(ChannelAccount $account, InboundMessage $in, bool $old = false): ?Message
     {
         $workspace = Workspace::query()->findOrFail($account->workspace_id);
         // Un mismo aviso que llega dos veces a la vez (el proveedor reintenta mientras el primero sigue en curso) entra
@@ -90,7 +95,7 @@ final class InboundHandler
             return null;
         }
         try {
-            $message = $this->inTurn($workspace, $account, $in->from !== '' ? $in->from : (string) $in->userId, fn (): ?Message => $this->receive($workspace, $account, $in));
+            $message = $this->inTurn($workspace, $account, $in->from !== '' ? $in->from : (string) $in->userId, fn (): ?Message => $this->receive($workspace, $account, $in, $old));
         } catch (Throwable $e) {
             if ($claim !== null) {
                 Cache::forget($claim);
@@ -147,9 +152,66 @@ final class InboundHandler
         }, 3);
     }
 
-    private function receive(Workspace $workspace, ChannelAccount $account, InboundMessage $in): ?Message
+    /**
+     * Un mensaje de hace rato (0.77.0): queda en el chat con su hora, sin leer y esperando respuesta si nadie contestó después.
+     * No despierta a la IA, a las automatizaciones ni a los mensajes automáticos (no hay `InboundMessageReceived` ni evento).
+     * Una palabra de baja sí se cumple, sin mandar la confirmación.
+     */
+    private function storeOld(Workspace $workspace, ChannelAccount $account, Contact $contact, InboundMessage $in): Message
     {
-        return $this->current->run($workspace, function () use ($workspace, $account, $in): ?Message {
+        $text = $in->text ?? $in->caption;
+        $media = $in->mediaId !== null || $in->mediaUrl !== null;
+        [$message, $chat, $reopened] = DB::transaction(function () use ($workspace, $account, $contact, $in, $text): array {
+            $chat = OpenChat::for($account, $contact->id);
+            $message = new Message([
+                'workspace_id' => $workspace->id, 'contact_id' => $contact->id, 'conversation_id' => $chat->id, 'channel_account_id' => $account->id,
+                'channel' => $account->channel, 'provider' => $account->provider, 'provider_message_id' => $in->providerMessageId,
+                'direction' => 'in', 'kind' => MessageKind::Service, 'source_type' => 'inbox', 'status' => 'received', 'queued_at' => $in->at,
+                'payload' => array_filter(['type' => $in->type, 'text' => $text, 'context_id' => $in->contextMessageId,
+                    'media' => self::media($in),
+                    'location' => $in->location, 'contacts' => $in->contacts, 'no_ai' => true, 'quiet' => true, 'late' => true,
+                    'transcript' => $in->transcript !== null && trim($in->transcript) !== ''
+                        ? ['status' => 'done', 'text' => mb_substr(trim($in->transcript), 0, 4000), 'provider' => $account->provider, 'at' => now()->toIso8601String()] : null], fn ($v) => $v !== null),
+            ]);
+            $message->setCreatedAt($in->at);
+            $message->save();
+            if ($chat->last_inbound_at === null || $chat->last_inbound_at->lessThan($in->at)) {
+                $chat->fill(['last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()]);
+            }
+            if ($chat->last_message_at === null || $chat->last_message_at->lessThan($in->at)) {
+                $chat->fill(['last_message_at' => $in->at]);
+            }
+            $reopened = false;
+            $answered = $chat->last_outbound_at !== null && $chat->last_outbound_at->greaterThanOrEqualTo($in->at);
+            $closedAfter = $chat->resolved_at !== null && $chat->resolved_at->greaterThanOrEqualTo($in->at);
+            if (! $answered && ! $closedAfter) {
+                if ($chat->resolved_at !== null || $chat->opened_at === null) {
+                    $reopened = true;
+                    $chat->forceFill(['status' => 'open', 'opened_at' => $in->at, 'resolved_at' => null, 'first_response_seconds' => null, 'ai_routed_at' => null]);
+                }
+                $chat->forceFill(['unread_count' => (int) $chat->unread_count + 1, 'awaiting_since' => $chat->awaiting_since ?? $in->at]);
+            }
+            $chat->save();
+
+            return [$message, $chat, $reopened];
+        }, 3);
+        if ($media && in_array($in->type, ['image', 'audio', 'video', 'document', 'sticker'], true)) {
+            $attachment = MessageAttachment::query()->create(['workspace_id' => $workspace->id, 'message_id' => $message->id, 'kind' => $in->type, 'mime' => $in->mediaMime,
+                'provider_media_id' => $in->mediaId, 'caption' => $text !== '' ? $text : null, 'created_at' => now()]);
+            StoreInboundMedia::dispatch($workspace->id, $attachment->id);
+        }
+        if (OptOutWords::clear($in->text) !== null) {
+            $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'keyword', null);
+        }
+        $waits = $chat->awaiting_since !== null && ContactRelationship::contactFlags($contact)['alerts'];
+        event(new InboxUpdated($workspace->id, $chat->publicId(), 'inbound', $waits ? app(AssignConversation::class)->auto($chat, [], $reopened) : $chat->assignee_id));
+
+        return $message;
+    }
+
+    private function receive(Workspace $workspace, ChannelAccount $account, InboundMessage $in, bool $old): ?Message
+    {
+        return $this->current->run($workspace, function () use ($workspace, $account, $in, $old): ?Message {
             if ($in->type === 'reaction') {
                 $this->react($account, $in);
 
@@ -194,6 +256,9 @@ final class InboundHandler
             if ($contact === null) {
                 return null;
             }
+            if ($old) {
+                return $this->storeOld($workspace, $account, $contact, $in);
+            }
             // Respuesta escrita a opciones numeradas (canales sin botones): vuelve como si hubiera tocado la opción. En
             // `standby` no: las opciones las puso otra app y lo que responde no es para Imagina Growth.
             $chosen = $in->standby ? null : $this->numberedChoice($account, $contact, $in);
@@ -221,7 +286,7 @@ final class InboundHandler
                 'status' => 'received',
                 'payload' => array_filter(['type' => $in->type, 'text' => $in->text ?? $in->caption, 'button_payload' => $in->buttonPayload,
                     'option_reply' => $chosen !== null ? true : null, 'context_id' => $in->contextMessageId,
-                    'media' => $in->mediaId !== null || $in->mediaUrl !== null ? array_filter(['id' => $in->mediaId, 'url' => $in->mediaUrl, 'mime' => $in->mediaMime]) : null,
+                    'media' => self::media($in),
                     'location' => $in->location, 'contacts' => $in->contacts, 'form' => $form['form'] ?? null,
                     'transcript' => $in->transcript !== null && trim($in->transcript) !== ''
                         ? ['status' => 'done', 'text' => mb_substr(trim($in->transcript), 0, 4000), 'provider' => $account->provider, 'at' => now()->toIso8601String()] : null,
@@ -615,6 +680,21 @@ final class InboundHandler
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /**
+     * El archivo del mensaje como se guarda (cifrado): con el nombre del documento (0.77.0), que dice el aviso del celular.
+     *
+     * @return array<string, string>|null
+     */
+    private static function media(InboundMessage $in): ?array
+    {
+        if ($in->mediaId === null && $in->mediaUrl === null) {
+            return null;
+        }
+        $name = trim(mb_substr((string) preg_replace('#^.*[/\\\\]#s', '', mb_scrub((string) $in->mediaName, 'UTF-8')), 0, 120));
+
+        return array_filter(['id' => $in->mediaId, 'url' => $in->mediaUrl, 'mime' => $in->mediaMime, 'filename' => $name]);
     }
 
     /** Token del sitio en el texto prellenado de WhatsApp: «(ref: K7Q2)». */

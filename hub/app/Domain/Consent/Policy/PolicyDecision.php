@@ -99,6 +99,15 @@ final class PolicyDecision
     /** Meta está reconectando el número tras un cambio de celular: el mensaje espera (0.75.0, `SendMessageJob`). */
     public const CHANNEL_RECONNECTING = 'channel_reconnecting';
 
+    /** La plantilla de WhatsApp es de otra cuenta de Meta que la del número que envía (0.77.0, `WhatsAppSender`). */
+    public const TEMPLATE_OTHER_NUMBER = 'template_other_number';
+
+    /** El canal no envía por culpa de la cuenta: el mensaje espera (0.77.0, `ChannelHealth`). */
+    public const CHANNEL_PROBLEM = 'channel_problem';
+
+    /** Meta restringió la cuenta de WhatsApp: espera lo que esa restricción impide (0.77.0, `WhatsAppRestriction`). */
+    public const CHANNEL_RESTRICTED = 'channel_restricted';
+
     private function __construct(
         public readonly string $decision,
         public readonly ?string $reason = null,
@@ -164,6 +173,9 @@ final class PolicyDecision
             self::CANCELLED => __('Se canceló la campaña'),
             self::CAMPAIGN_PAUSED => __('La campaña está en pausa'),
             self::CHANNEL_RECONNECTING => __('Meta está reconectando tu número: sale solo cuando vuelva'),
+            self::TEMPLATE_OTHER_NUMBER => __('La plantilla no está aprobada en el número que envía'),
+            self::CHANNEL_PROBLEM => __('El canal tiene un problema: sale solo cuando se arregle'),
+            self::CHANNEL_RESTRICTED => __('Meta restringió la cuenta de WhatsApp: sale solo cuando la levante'),
             default => $reason,
         };
     }

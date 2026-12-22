@@ -16,6 +16,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Messaging\Support\WhatsAppRestriction;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Phone\Phone;
@@ -92,6 +93,7 @@ final class OutboundCalls
     {
         $why = match (true) {
             ! CallingAccount::receives($account) => 'not_enabled',
+            WhatsAppRestriction::blocks($account, WhatsAppRestriction::CALLS) => 'restricted', // 0.77.0
             $phone === null => 'no_phone',
             self::live($conversation) !== null => 'live',
             $userId !== null && self::busy($userId) => 'busy',
@@ -111,6 +113,7 @@ final class OutboundCalls
     {
         return match ($reason) {
             'not_enabled' => __('Este número no tiene las llamadas de WhatsApp activadas.'),
+            'restricted' => __('Meta no deja hacer llamadas desde este número por ahora. Mira el motivo en Conexiones.'),
             'no_phone' => __('Este contacto no tiene un número de WhatsApp.'),
             'live' => __('Ya hay una llamada en curso en este chat.'),
             'busy' => __('Ya estás en otra llamada.'),

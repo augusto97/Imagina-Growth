@@ -338,7 +338,7 @@ final class ProductQuestionController
             'enabled' => ProductQa::enabledFor($workspace),
             'plugin' => OnsiteCommerceStats::plugin(PluginRelease::PRODUCT_QA),
             'limits' => ['items' => ProductQa::MAX_ITEMS, 'question' => ProductQa::MAX_QUESTION, 'answer' => ProductQa::MAX_ANSWER],
-            'ai_available' => Gate::any(['ws.useInbox', 'ws.manageMarketing']) && app(AiAvailability::class)->reason($workspace->id) === null,
+            'ai_available' => Gate::any(['ws.useInbox', 'ws.manageMarketing']) && ! app(AiAvailability::class)->blocked($workspace->id),
         ];
     }
 }

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { isApiError } from '@/lib/api';
 import { api } from '@/lib/api';
-import type { ChannelAccount } from '@/features/channels/api';
+import type { ChannelAccount, Provider as ChannelProvider } from '@/features/channels/api';
 import { type Destination, type DestinationsResponse, measurementKeys } from '@/features/measurement/api';
 
 /* Conexiones con un clic (docs/auditoria-2026-11.md §6). Rutas en hub/routes/api/connections.php. */
@@ -75,6 +75,8 @@ export interface LinkedInAssets {
 export interface ConnectionsResponse {
     providers: ProviderInfo[];
     calendar_connections: number;
+    /** De esas, las que hay que volver a conectar (0.77.0). */
+    calendar_problems?: number;
 }
 
 export type MetaAdsCode = 'ads_scope' | 'ads_none_picked' | 'ads_access';
@@ -93,6 +95,8 @@ export interface MetaAssets {
 export interface GoogleAssets {
     ads_customers: { id: string; name: string; manager: boolean; currency: string | null; login_customer_id: string | null }[];
     properties: { id: string; name: string; account: string }[];
+    /** Lo que Google no entregó (0.77.0): las cuentas de Ads o las propiedades de Analytics, con su motivo. */
+    problems?: { part: 'ads' | 'analytics'; message: string }[];
     scopes: { ads: boolean; data_manager: boolean; analytics: boolean };
 }
 
@@ -231,15 +235,25 @@ export function useStartConnection(ws: string) {
 }
 
 /** Estado que avisa el hub (ConnectionAlerts): vence en 7 días o menos, vence mañana, venció, Meta desconectó la cuenta o lleva horas reconectándola (0.75.0). */
-export type AlertState = 'expires_7d' | 'expires_1d' | 'expired' | 'disconnected' | 'reconnecting';
+export type AlertState =
+    | 'expires_7d'
+    | 'expires_1d'
+    | 'expired'
+    | 'disconnected'
+    | 'reconnecting'
+    | 'ai_key'
+    /** 0.77.0: conectado, pero no está enviando (la clave, el saldo, el celular…), o Meta le puso una restricción. */
+    | 'problem'
+    | 'restricted';
 
 export interface ConnectionAlert {
-    kind: 'connection' | 'channel';
+    /** `ai` (0.77.0): la clave de IA del negocio dejó de servir; se arregla en Ajustes → IA. */
+    kind: 'connection' | 'channel' | 'ai';
     id: string;
-    /** `microsoft` solo en el calendario de una persona de la agenda (0.60.0). */
-    provider: ProviderKey | 'microsoft';
+    /** `microsoft` solo en el calendario de una persona de la agenda (0.60.0); los de IA, en `kind = ai`. */
+    provider: ProviderKey | 'microsoft' | 'anthropic' | 'openai' | 'gemini' | 'openrouter' | ChannelProvider;
     /** De la conexión: del espacio de trabajo, de WhatsApp o del calendario de una persona; de una cuenta: su canal. */
-    subject: 'workspace' | 'whatsapp' | 'calendar' | 'messenger' | 'instagram';
+    subject: 'workspace' | 'whatsapp' | 'calendar' | 'messenger' | 'instagram' | 'email' | 'sms' | 'ai';
     state: AlertState;
     name: string | null;
     expires_at: string | null;

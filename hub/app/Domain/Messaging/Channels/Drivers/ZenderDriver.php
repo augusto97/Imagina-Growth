@@ -12,6 +12,7 @@ use App\Domain\Messaging\Channels\Data\SendResult;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelFault;
 use App\Support\Net\SafeHttp;
 use App\Support\Net\UnsafeUrl;
 use Carbon\CarbonImmutable;
@@ -81,7 +82,9 @@ final class ZenderDriver implements ChannelDriver
         }
         $error = $response->json('message');
 
-        return SendResult::failed(is_string($error) && trim($error) !== '' ? $error : (string) __('Zender respondió :status', ['status' => $response->status()]), (string) $response->status(), $response->serverError());
+        return SendResult::failed(is_string($error) && trim($error) !== '' ? $error : (string) __('Zender respondió :status', ['status' => $response->status()]), (string) $response->status(), $response->serverError(),
+            // Zender contesta 200 con el estado de verdad en el cuerpo: 401 y 403 son del secreto (0.77.0).
+            in_array($response->json('status'), [401, 403], true) ? ChannelFault::AUTH : null);
     }
 
     /**

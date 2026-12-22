@@ -18,6 +18,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\SmsRates;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\ExchangeRates;
@@ -62,7 +63,7 @@ final class ReviewCampaign
         $compliance['template_issues'] = self::templateIssues($campaign);
         $compliance['coupon_issues'] = self::couponIssues($campaign);
         // Dominio de correo nuevo (0.75.0): cuántos días tomará con el tope de cada día.
-        $account = ChannelAccount::defaultFor(Channel::from($campaign->channel));
+        $account = self::account($campaign);
         $compliance['warmup'] = $account === null ? null : SendCaps::warmupPlan($account,
             max(0, $compliance['will_send'] + (int) array_sum(array_column($compliance['deferred'], 'count')) - $holdout),
             CarbonImmutable::instance($campaign->send_at ?? $now), (string) ($workspace->country ?: 'CO'), $workspace->timezone);
@@ -72,11 +73,22 @@ final class ReviewCampaign
         return ['cost' => $cost, 'compliance' => $compliance];
     }
 
+    /** La cuenta que envía: el número elegido en la campaña o la de siempre del canal. */
+    private static function account(Campaign $campaign): ?ChannelAccount
+    {
+        return $campaign->channel_account_id !== null
+            ? ChannelAccount::query()->find($campaign->channel_account_id)
+            : ChannelAccount::defaultFor(Channel::from($campaign->channel));
+    }
+
     /** @return array<string, mixed> */
     private function compliance(Workspace $workspace, Campaign $campaign, int $total, CarbonImmutable $now): array
     {
         $channel = Channel::from($campaign->channel);
-        $account = ChannelAccount::defaultFor($channel);
+        $account = self::account($campaign);
+        // En automático, cada persona se revisa con el número que de verdad le va a escribir (0.77.0): su calidad manda.
+        $template = $channel === Channel::WhatsApp && $campaign->channel_account_id === null ? $campaign->variantList()[0]['template_id'] : null;
+        $sender = $template !== null ? new WhatsAppSender($workspace->id) : null;
         $query = $this->audience->query($workspace, $campaign->audience ?? [])->select('c.id');
         $estimated = $total > self::SAMPLE;
         $ids = $estimated
@@ -88,10 +100,12 @@ final class ReviewCampaign
         $denied = [];
         $firstSend = null;
         $lastSend = null;
-        foreach (array_chunk($ids, 500) as $chunk) {
+        foreach (array_chunk(array_values(array_map(strval(...), $ids)), 500) as $chunk) {
+            $sender?->preload($chunk);
             foreach (Contact::query()->whereIn('id', $chunk)->get() as $contact) {
                 $at = SendSchedule::forContact($campaign, $workspace, $contact->getAttribute('country'), $contact->getAttribute('timezone'), self::hour($contact), $now);
-                $decision = $this->policy->check(new PolicyRequest($workspace, $contact, $channel, MessageKind::Marketing, 'campaign', $account, $at));
+                $from = $sender !== null ? $sender->pick($contact->id, (string) $template, true, 'campaign') : $account;
+                $decision = $this->policy->check(new PolicyRequest($workspace, $contact, $channel, MessageKind::Marketing, 'campaign', $from, $at));
                 if ($decision->allowed()) {
                     $allowed++;
                     $firstSend = $firstSend === null || $at->lessThan($firstSend) ? $at : $firstSend;
@@ -113,7 +127,8 @@ final class ReviewCampaign
             'checked_at' => $now->toIso8601String(),
             'checked' => $checked,
             'estimated' => $estimated,
-            'channel_available' => $account !== null && $account->isConnected(),
+            // Con un número elegido que ya no está, lo dice `template_issues` (`WhatsAppApproval::NUMBER_GONE`).
+            'channel_available' => ChannelAccount::defaultFor($channel) !== null,
             'will_send' => (int) round($allowed * $scale),
             'deferred' => $bucket($deferred),
             'excluded' => $bucket($denied),
@@ -140,7 +155,7 @@ final class ReviewCampaign
             if ($variant['template_id'] === null) {
                 continue;
             }
-            $issue = WhatsAppApproval::issue((string) $campaign->workspace_id, $variant['template_id']);
+            $issue = WhatsAppApproval::issue((string) $campaign->workspace_id, $variant['template_id'], $campaign->channel_account_id);
             if ($issue !== null) {
                 $issues[] = ['variant' => $variant['key']] + $issue;
             }

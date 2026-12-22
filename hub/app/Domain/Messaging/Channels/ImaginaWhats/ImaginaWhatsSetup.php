@@ -189,6 +189,29 @@ final class ImaginaWhatsSetup
         }
     }
 
+    /**
+     * Imagina Whats apaga el aviso (webhook) después de 20 fallas seguidas (0.77.0), por ejemplo si la plataforma estuvo
+     * apagada un rato: se vuelve a encender. Si lo borraron se crea otro, salvo que el dueño lo haya hecho a mano.
+     */
+    public function keepWebhookOn(ChannelAccount $account, ImaginaWhatsClient $client): void
+    {
+        $url = self::webhookUrl($account);
+        $id = $account->credential('webhook_id');
+        $mine = array_values(array_filter($client->webhooks(), fn (array $w) => is_numeric($w['id'] ?? null) && self::sameUrl($w['url'] ?? null, $url)));
+        $hook = array_values(array_filter($mine, fn (array $w) => (string) $w['id'] === $id))[0] ?? ($id === self::MANUAL_ID ? $mine[0] ?? null : null);
+        if ($hook !== null) {
+            if (($hook['is_active'] ?? true) === false) {
+                $client->activateWebhook((int) $hook['id']);
+                Log::warning('igr.imagina_whats.webhook_reactivated', ['account' => $account->id]);
+            }
+
+            return;
+        }
+        if ($id !== null && $id !== self::MANUAL_ID && Cache::add(RedisKey::for($account->workspace_id, 'iw:webhook_again:'.$account->id), 1, now()->addHours(6))) {
+            $account->forceFill(['last_error' => $this->registerWebhook($account)])->save();
+        }
+    }
+
     /** @param array{status: int, keys: list<string>} $reply */
     private static function unread(ChannelAccount $account, string $step, array $reply): void
     {

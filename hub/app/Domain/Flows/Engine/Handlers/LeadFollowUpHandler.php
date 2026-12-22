@@ -113,7 +113,8 @@ final class LeadFollowUpHandler implements NodeHandler
             $tries[] = ['mode' => 'text', 'channel' => (string) $reach['channel'], 'account' => $reach['conversation']->channel_account_id, 'template' => null];
         } elseif ($reach['mode'] === 'template') {
             $template = TemplateRef::resolve($state->workspace->id, 'whatsapp', $c['template_id'] ?? null, null) ?? $reach['template_id'];
-            $tries[] = ['mode' => 'template', 'channel' => 'whatsapp', 'account' => $reach['conversation']?->channel_account_id, 'template' => $template];
+            // El número lo elige el despachador (0.77.0): el del último chat si allá está aprobada esa plantilla.
+            $tries[] = ['mode' => 'template', 'channel' => 'whatsapp', 'account' => null, 'template' => $template];
         }
         $hasEmail = is_string($state->contact?->email_bidx) && $state->contact->email_bidx !== '';
         if ($reach['mode'] !== 'email' && in_array('email', $channels, true) && $hasEmail && ChannelAccount::defaultFor(Channel::Email) !== null) {

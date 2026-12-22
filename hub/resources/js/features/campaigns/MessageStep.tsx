@@ -235,6 +235,7 @@ export function MessageStep({
                     canManage={canManage}
                     onDirtyChange={onDirtyChange}
                     onShowsCoupon={setShowsCoupon}
+                    accountId={campaign.channel_account_id}
                     toolbarStart={versions}
                 />
             ) : (

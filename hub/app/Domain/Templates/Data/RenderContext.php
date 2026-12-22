@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Templates\Data;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Models\Workspace;
 
 /**
@@ -21,6 +22,9 @@ use App\Domain\Workspaces\Models\Workspace;
  * - `catalogo`: novedades, en_oferta y categoria_<id> de la tienda (el carrusel del correo, 0.34.0).
  * - `enlaces`: baja, preferencias (los pone el despachador: cada mensaje los suyos).
  * - `campana`: nombre y variante (A/B) de la campaña que envía.
+ *
+ * `account` (0.77.0) es el número de WhatsApp que envía: cada cuenta de Meta tiene su propia versión aprobada
+ * (`WhatsAppSender::version`). Sin él, la enlazada.
  */
 final class RenderContext
 {
@@ -33,5 +37,6 @@ final class RenderContext
         public readonly Workspace $workspace,
         public readonly ?Contact $contact,
         public readonly array $vars = [],
+        public readonly ?ChannelAccount $account = null,
     ) {}
 }

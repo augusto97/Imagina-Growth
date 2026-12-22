@@ -17,6 +17,7 @@ use App\Domain\Messaging\Channels\Sms\SmsSender;
 use App\Domain\Messaging\Channels\UsesOwnMessageId;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\SmsRates;
 use App\Domain\Messaging\Support\WebhookUrlToken;
 use App\Support\Tenancy\RedisKey;
@@ -112,7 +113,9 @@ final class InfobipSmsDriver implements ChannelDriver, UsesOwnMessageId
             default => $error['message'] ?? __('Infobip respondió :status', ['status' => $status]),
         };
 
-        return SendResult::failed($reason, $error['code'], $response->serverError() || $status === 429);
+        return SendResult::failed($reason, $error['code'], $response->serverError() || $status === 429, match ($status) {
+            401 => ChannelFault::AUTH, 403 => ChannelFault::PERMISSION, default => null,
+        });
     }
 
     public function handleWebhook(Request $request, ?ChannelAccount $account): WebhookBatch

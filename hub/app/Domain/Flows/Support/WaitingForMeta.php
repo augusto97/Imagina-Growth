@@ -39,7 +39,7 @@ final class WaitingForMeta
 
                 continue;
             }
-            $issue = WhatsAppApproval::issue($workspaceId, $id);
+            $issue = WhatsAppApproval::issue($workspaceId, $id, is_string($config['channel_account_id'] ?? null) && $config['channel_account_id'] !== '' ? $config['channel_account_id'] : null);
             if ($issue === null) {
                 continue;
             }

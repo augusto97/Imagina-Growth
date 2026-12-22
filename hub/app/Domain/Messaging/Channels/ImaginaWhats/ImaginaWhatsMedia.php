@@ -65,7 +65,7 @@ final class ImaginaWhatsMedia
      * es de archivo aunque todavía no venga la URL.
      *
      * @param  array<string, mixed>  $payload
-     * @return array{url: string|null, mime: string|null, transcript: string|null, kind: string|null}|null
+     * @return array{url: string|null, mime: string|null, transcript: string|null, kind: string|null, name: string|null}|null
      */
     public static function attachment(array $payload): ?array
     {
@@ -91,14 +91,15 @@ final class ImaginaWhatsMedia
         if ($url === null && $mime === null && $first === [] && $kind === null) {
             return null;
         }
+        $name = self::firstString($first, ['name', 'filename', 'file_name']);
         if ($mime === null) {
-            $mime = self::mimeFromName(self::firstString($first, ['name', 'filename', 'file_name']) ?? (string) parse_url((string) $url, PHP_URL_PATH));
+            $mime = self::mimeFromName($name ?? (string) parse_url((string) $url, PHP_URL_PATH));
         }
         if ($mime === null && $kind !== null) {
             $mime = self::FALLBACK_MIME[$kind] ?? null;
         }
 
-        return ['url' => $url, 'mime' => $mime !== null ? strtolower($mime) : null, 'transcript' => $transcript, 'kind' => $kind];
+        return ['url' => $url, 'mime' => $mime !== null ? strtolower($mime) : null, 'transcript' => $transcript, 'kind' => $kind, 'name' => $name];
     }
 
     /**

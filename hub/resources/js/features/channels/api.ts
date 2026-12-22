@@ -21,6 +21,22 @@ export type AccountStatus = 'pending' | 'active' | 'reconnecting' | 'paused' | '
 /** En uso: envía o va a enviar en cuanto Meta termine de reconectarlo. */
 export const isConnected = (account: { status: AccountStatus }): boolean => account.status === 'active' || account.status === 'reconnecting';
 
+/** `token`: «Cambiar token»; `reconnect`: volver a conectar; `link`: vincular el celular (Imagina Whats); `check`: se arregla en el proveedor y se vuelve a probar. */
+export type ChannelFix = 'token' | 'reconnect' | 'link' | 'check';
+
+export interface ChannelProblem {
+    code: string;
+    since: string | null;
+    message: string;
+    action: ChannelFix;
+}
+
+/** Cómo va el QR o el código para volver a vincular un número de Imagina Whats (0.77.0). */
+export type RelinkState =
+    | { state: 'connected' }
+    | { state: 'no_permission'; url: string }
+    | { state: 'waiting'; qr?: string | null; code?: string | null; code_expires_at?: string | null; failed?: boolean };
+
 export interface ChannelAccount {
     id: string;
     channel: ChannelKind;
@@ -32,6 +48,12 @@ export interface ChannelAccount {
     quality_rating: string | null; // GREEN | YELLOW | RED
     messaging_limit_tier: string | null;
     last_error: string | null;
+    /** 0.77.0: por qué no está enviando, en palabras, y el botón que lo arregla; null si envía bien. */
+    problem?: ChannelProblem | null;
+    /** 0.77.0: lo que Meta le prohibió a la cuenta (iniciar conversaciones, responder) o un aviso suyo; null si nada. */
+    restriction?: { message: string; start: boolean; reply: boolean } | null;
+    /** 0.77.0: WhatsApp, Messenger o Instagram conectados a mano con un token de Meta: se puede cambiar sin desconectar. */
+    can_change_token?: boolean;
     risk_accepted_at: string | null;
     from_email: string | null;
     from_name: string | null;
@@ -343,6 +365,26 @@ export const useEmailWebhookSecret = (ws: string) =>
 
 export const useSyncChannel = (ws: string) =>
     useChannelMutation(ws, (id: string) => api.post<{ data: ChannelAccount; templates: number }>(`${wsPath(ws)}/channels/${id}/sync`));
+
+/** 0.77.0: «Cambiar token» de una conexión de Meta hecha a mano. `warning`: quedó guardado, pero lo que escriban no va a llegar. */
+export const useChangeChannelToken = (ws: string) =>
+    useChannelMutation(ws, ({ id, access_token }: { id: string; access_token: string }) => api.post<{ data: ChannelAccount; warning: string | null }>(`${wsPath(ws)}/channels/${id}/token`, { access_token }));
+
+/** 0.77.0: pide el QR o el código para volver a vincular el celular de un número de Imagina Whats. */
+export const useStartRelink = (ws: string) =>
+    useMutation({ mutationFn: ({ id, method }: { id: string; method: 'qr' | 'code' }) => api.post<{ data: RelinkState }>(`${wsPath(ws)}/channels/${id}/relink`, { method }) });
+
+/** Pregunta cada 3 segundos hasta que el celular queda vinculado. */
+export function useRelink(ws: string, id: string, enabled: boolean) {
+    return useQuery({
+        queryKey: ['channels', ws, 'relink', id] as const,
+        queryFn: ({ signal }) => api.get<{ data: RelinkState }>(`${wsPath(ws)}/channels/${id}/relink`, signal),
+        enabled,
+        gcTime: 0,
+        retry: false,
+        refetchInterval: (q) => (q.state.data?.data.state === 'connected' || q.state.status === 'error' ? false : 3000),
+    });
+}
 
 /** 0.67.0: «Regenerar la URL» del webhook de Infobip o BulkGate; la de antes deja de servir en el momento. */
 export const useRotateSmsWebhook = (ws: string) =>

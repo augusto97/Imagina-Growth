@@ -24,6 +24,7 @@ import { formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/
 import { useCampaignActions, useCampaignOptions, useCampaignReport } from './api';
 import { ChannelLabel, StatusBadge } from './labels';
 import { CouponPauseNotice, CouponResults } from './CampaignCoupon';
+import { CampaignHoldNotice } from './CampaignHold';
 import { MissingState } from './MissingState';
 import { repliesLine } from './money';
 import { SaveAsTemplateDialog } from './SaveAsTemplateDialog';
@@ -112,20 +113,20 @@ export function CampaignDetailPage() {
         <>
             {back}
             <Header campaign={campaign} />
-            {report.progress ? <SendingProgress progress={report.progress} paused={campaign.status === 'paused'} /> : null}
+            {report.progress ? <SendingProgress progress={report.progress} paused={campaign.status === 'paused'} auto={campaign.hold?.auto === true} /> : null}
             <Overview campaign={campaign} report={report} />
         </>
     );
 }
 
 /** «Van 200 de 5.000»: con un dominio de correo nuevo o un tope del número, el resto sale otro día (0.75.0). */
-export function SendingProgress({ progress: p, paused }: { progress: CampaignProgress; paused: boolean }) {
+export function SendingProgress({ progress: p, paused, auto = false }: { progress: CampaignProgress; paused: boolean; /** Sigue sola cuando se arregle lo que la detiene (0.77.0). */ auto?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     if (p.total === 0) return null;
     const label = t('campaigns.progress.label', { sent: formatNumber(p.sent, workspace.locale), total: formatNumber(p.total, workspace.locale) });
     const why = paused
-        ? t('campaigns.progress.paused')
+        ? t(auto ? 'campaigns.progress.held' : 'campaigns.progress.paused')
         : p.next_at
           ? t(p.reason === 'account_cap' ? 'campaigns.progress.nextCap' : 'campaigns.progress.next', { when: formatDateTime(p.next_at, workspace.locale, workspace.timezone) })
           : null;
@@ -225,7 +226,8 @@ function Header({ campaign }: { campaign: CampaignDetail }) {
                 }
             />
             <FieldError message={error ? errorMessage(error, t) : undefined} />
-            <div className="igr:mb-4 igr:empty:hidden">
+            <div className="igr:mb-4 igr:space-y-2 igr:empty:hidden">
+                <CampaignHoldNotice campaign={campaign} workspaceId={workspace.id} />
                 <CouponPauseNotice campaign={campaign} workspaceId={workspace.id} locale={workspace.locale} timezone={workspace.timezone} />
             </div>
             <Dialog open={confirmCancel} onOpenChange={setConfirmCancel}>

@@ -173,6 +173,34 @@ describe('«¿Con qué empiezas?»', () => {
         expect(await screen.findByRole('button', { name: 'Guardar como plantilla' })).toBeTruthy();
     });
 
+    it('con dos números de WhatsApp guarda el elegido antes de crear el mensaje (0.77.0)', async () => {
+        const wa: CampaignDetail = { ...campaign, channel: 'whatsapp', channel_account_id: null };
+        const numbers = [
+            { id: 'cha_1', name: 'Ventas', phone: null, is_default: true },
+            { id: 'cha_2', name: 'Soporte', phone: null, is_default: false },
+        ];
+        vi.spyOn(api, 'get').mockImplementation((path: string) => {
+            if (path.endsWith('/campaigns/cmp_1')) return Promise.resolve(wa);
+            if (path.endsWith('/campaigns/options')) return Promise.resolve({ ...options, active_channels: ['whatsapp'], whatsapp_numbers: numbers });
+            if (path.includes('/templates?')) return Promise.resolve({ data: [], meta: { whatsapp_connected: true } });
+            return pending();
+        });
+        vi.spyOn(api, 'post').mockImplementation(() => pending());
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue({ ...wa, channel_account_id: 'cha_2' });
+        const router = createMemoryRouter([{ path: '/w/:ws/campanas/:campaignId/editar', element: <CampaignWizardPage /> }], { initialEntries: ['/w/ws_1/campanas/cmp_1/editar?paso=content'] });
+        render(
+            <QueryClientProvider client={client()}>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <RouterProvider router={router} />
+                </WorkspaceContext.Provider>
+            </QueryClientProvider>,
+        );
+
+        fireEvent.change(await screen.findByLabelText('¿Desde qué número sale?'), { target: { value: 'cha_2' } });
+        fireEvent.click(await screen.findByRole('button', { name: /Escribir uno nuevo/ }));
+        await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/w/ws_1/campaigns/cmp_1', { channel_account_id: 'cha_2' }));
+    });
+
     it('sin nombre no crea nada y pide ponerle uno', async () => {
         vi.spyOn(api, 'get').mockImplementation((path: string) => {
             if (path.endsWith('/campaigns/cmp_1')) return Promise.resolve({ ...campaign, name: '' });

@@ -67,8 +67,8 @@ final class DisconnectConnection
 
             foreach (ChannelAccount::query()->where('oauth_connection_id', $connection->id)->get() as $account) {
                 // La página de LinkedIn (0.66.0) guarda además los ajustes de la IA en los comentarios para cuando vuelva.
-                $kept = $account->provider === LinkedInPageDriver::PROVIDER ? ['comment_ai'] : ['waba_id', 'phone_number_id', 'page_id', 'ig_user_id'];
-                $keep = array_intersect_key($account->config ?? [], array_flip($kept));
+                // Las de Meta, sus ajustes y sus identificadores (0.77.0): al reconectar vuelve la misma cuenta.
+                $keep = $account->provider === LinkedInPageDriver::PROVIDER ? array_intersect_key($account->config ?? [], ['comment_ai' => true]) : $account->configToKeep();
                 $account->forceFill(['oauth_connection_id' => null, 'status' => 'disconnected', 'is_default' => false, 'config' => $keep, 'last_error' => mb_substr($notice, 0, 500),
                     'removed_at' => $byPerson ? now() : null])->save();
             }

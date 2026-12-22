@@ -9,6 +9,7 @@ use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Email\ProviderDomain;
 use App\Domain\Messaging\Email\WebhookRegistration;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\EmailDomain;
 use InvalidArgumentException;
 
@@ -51,6 +52,7 @@ final class CheckApiEmailAccount
     public function check(ChannelAccount $account): array
     {
         $webhook = $this->webhook($account);
+        app(ChannelHealth::class)->retry($account); // el proveedor respondió (0.77.0): el próximo envío dirá si ya funciona
 
         return ['webhook' => $webhook] + $this->domain($account);
     }

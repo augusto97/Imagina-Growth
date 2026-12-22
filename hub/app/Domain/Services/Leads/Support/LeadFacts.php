@@ -59,11 +59,32 @@ final class LeadFacts
             'qualified' => __('Lead calificado en el chat (puntaje :score)', ['score' => $lead->score]),
             default => __('Lead nuevo (puntaje :score)', ['score' => $lead->score]),
         };
-        $who = array_values(array_filter([
-            $contact !== null && $contact->displayName() !== '' ? $contact->displayName() : __('Sin nombre'),
+        $who = [$contact !== null && $contact->displayName() !== '' ? $contact->displayName() : __('Sin nombre'), ...self::about($lead, $contact)];
+        $parts = self::parts($lead);
+
+        return $title.': '.implode(', ', $who).'.'.($parts !== [] ? ' '.implode(', ', $parts) : '');
+    }
+
+    /** Lo mismo para la campana y el celular (0.77.0), sin repetir el motivo ni el nombre: ya van en el título. */
+    public static function noticeText(Lead $lead, ?Contact $contact): string
+    {
+        $lines = [implode(', ', self::about($lead, $contact)), implode(', ', self::parts($lead)), __('Puntaje :score', ['score' => $lead->score])];
+
+        return implode('. ', array_map(mb_ucfirst(...), array_filter($lines, fn (string $v) => $v !== ''))).'.';
+    }
+
+    /** @return list<string> de dónde es y qué le interesa */
+    private static function about(Lead $lead, ?Contact $contact): array
+    {
+        return array_values(array_filter([
             $contact !== null && is_string($contact->getAttribute('city')) && $contact->getAttribute('city') !== '' ? (string) $contact->getAttribute('city') : null,
-            $lead->service !== null ? __('le interesa :service', ['service' => $lead->service]) : null,
+            $lead->service !== null ? (string) __('le interesa :service', ['service' => $lead->service]) : null,
         ]));
+    }
+
+    /** @return list<string> por dónde llegó y qué miró */
+    private static function parts(Lead $lead): array
+    {
         $parts = [];
         $channel = self::channelLabel(is_string($lead->source['channel'] ?? null) ? $lead->source['channel'] : null);
         if (in_array($lead->origin, ['whatsapp', 'messenger', 'instagram', 'web_chat'], true)) {
@@ -78,7 +99,7 @@ final class LeadFacts
             $parts[] = trans_choice('{1} vio Precios 1 vez|[2,*] vio Precios :n veces', $views, ['n' => $views]);
         }
 
-        return $title.': '.implode(', ', $who).'.'.($parts !== [] ? ' '.implode(', ', $parts) : '');
+        return $parts;
     }
 
     public static function pricingViews(Lead $lead): int

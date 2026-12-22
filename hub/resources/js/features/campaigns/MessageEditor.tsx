@@ -50,6 +50,8 @@ interface Props {
     onDirtyChange: (dirty: boolean) => void;
     /** Si lo que hay en el editor muestra el código del cupón. Estable, como `onDirtyChange`. */
     onShowsCoupon?: (shows: boolean) => void;
+    /** El número de WhatsApp elegido en la campaña (0.77.0): «Enviar a Meta» va a la cuenta de ese número. */
+    accountId?: string | null;
     /** A la izquierda de la barra del editor: las versiones de la prueba A/B. */
     toolbarStart?: ReactNode;
     ref?: Ref<MessageEditorHandle>;
@@ -71,7 +73,7 @@ export function MessageEditor({ templateId, ref, ...props }: Props) {
     return <Loaded key={template.data.id} template={template.data} ref={ref} {...props} />;
 }
 
-function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, toolbarStart, ref }: Omit<Props, 'templateId'> & { template: TemplateDetail }) {
+function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId = null, toolbarStart, ref }: Omit<Props, 'templateId'> & { template: TemplateDetail }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const qc = useQueryClient();
@@ -170,7 +172,7 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, toolbarStar
     const sendToMeta = async (acknowledge = false) => {
         try {
             if (dirty) await persist();
-            const res = await submitWa.mutateAsync({ id: template.id, acknowledge });
+            const res = await submitWa.mutateAsync({ id: template.id, acknowledge, account: accountId });
             apply(res);
             notifyOwnSubmission(t, res.whatsapp_submission);
             void qc.invalidateQueries({ queryKey: campaignKeys.all(workspace.id) });

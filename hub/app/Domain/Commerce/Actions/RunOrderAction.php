@@ -10,6 +10,7 @@ use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Commerce\Support\OrderChat;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
@@ -254,7 +255,7 @@ final class RunOrderAction
         if ($workspace !== null) {
             DeliverTeamNotice::for($workspace, new TeamNotice(
                 kind: 'order.action_failed', group: 'conversations',
-                title: __('No se pudo cambiar el pedido #:number', ['number' => $number]),
+                title: __('No se pudo cambiar el pedido #:number de :name', ['number' => $number, 'name' => ChatPreview::name($conversation)]),
                 body: self::failedBody($action->kind, $reason),
                 path: 'bandeja/'.$conversation->publicId(),
                 dedupe: 'oac-failed:'.$action->id, subjectType: 'conversation', subjectId: $conversation->id,

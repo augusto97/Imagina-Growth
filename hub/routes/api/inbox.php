@@ -15,6 +15,8 @@ $cnv = 'cnv_[0-9A-Z]{26}';
 Route::get('inbox/conversations', [InboxController::class, 'index']);
 // «Nuevo chat» y «Escribir» (C1, 0.27.0): abre o crea el chat de una persona sin enviar nada.
 Route::post('inbox/conversations', [InboxController::class, 'start'])->middleware('throttle:60,1');
+// «Devolver a la IA» varios chats a la vez (0.77.0).
+Route::post('inbox/conversations/give-back', [InboxController::class, 'giveBack'])->middleware('throttle:30,1');
 // El chat de una persona desde la cita o el lead (K2, 0.27.0): «Abrir chat» y los últimos mensajes.
 Route::get('inbox/contacts/{contact}/chat', [InboxController::class, 'contactChat']);
 Route::get('inbox/conversations/{conversation}', [InboxController::class, 'show'])->where('conversation', $cnv);

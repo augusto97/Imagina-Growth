@@ -15,6 +15,7 @@ use App\Domain\Messaging\Channels\Sms\BulkGateApi;
 use App\Domain\Messaging\Channels\Sms\SmsSender;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\SmsRates;
 use App\Domain\Messaging\Support\SmsText;
 use App\Support\Tenancy\RedisKey;
@@ -96,7 +97,7 @@ final class BulkGateSmsDriver implements ChannelDriver
         $body = BulkGateApi::credentials($applicationId, $token) + ['number' => [$to], 'text' => $text, 'channel' => ['sms' => $sms]];
         try {
             // La clave es el ID del mensaje del hub: el reintento recibe la respuesta del primero (con su message_id).
-            $response = BulkGateApi::post($message->isMarketing ? BulkGateApi::PROMOTIONAL_PATH : BulkGateApi::TRANSACTIONAL_PATH, $body, $message->messageId);
+            $response = BulkGateApi::post($message->isMarketing ? BulkGateApi::PROMOTIONAL_PATH : BulkGateApi::TRANSACTIONAL_PATH, $body, $message->idempotencyKey());
         } catch (ConnectionException) {
             return SendResult::failed(__('Sin conexión con BulkGate.'), 'connection', true);
         }
@@ -133,7 +134,9 @@ final class BulkGateSmsDriver implements ChannelDriver
             default => $error['message'] ?? __('BulkGate respondió :status', ['status' => $status]),
         };
 
-        return SendResult::failed($reason, $error['code'], $response->serverError() || $status === 429 || $inProgress);
+        return SendResult::failed($reason, $error['code'], $response->serverError() || $status === 429 || $inProgress, match ($status) {
+            401 => ChannelFault::AUTH, 403 => ChannelFault::PERMISSION, default => null,
+        });
     }
 
     public function handleWebhook(Request $request, ?ChannelAccount $account): WebhookBatch

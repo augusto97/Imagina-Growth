@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Actions;
 use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Validation\ValidationException;
@@ -34,39 +35,56 @@ final class ConnectSocialAccount
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['page_access_token' => __('Meta no reconoció la cuenta con ese token: :msg', ['msg' => $e->getMessage()])]);
         }
-        $existing = ChannelAccount::withoutWorkspaceScope()->where('provider', $driver->provider())->where('external_id', $info['external_id'])->where('status', '!=', 'disconnected')->first();
-        if ($existing !== null && ! ($connectionId !== null && $existing->workspace_id === $this->current->id())) {
-            throw ValidationException::withMessages(['page_id' => __('Esa cuenta ya está conectada en Imagina Growth.')]);
+        if (ChannelAccount::withoutWorkspaceScope()->where('provider', $driver->provider())->where('external_id', $info['external_id'])->where('status', '!=', 'disconnected')->where('workspace_id', '!=', $this->current->id())->exists()) {
+            throw ValidationException::withMessages(['page_id' => __('Esa cuenta ya está conectada en otro negocio de Imagina Growth. Desconéctala allá y vuelve a intentarlo.')]);
         }
-        // La lista completa de la página (0.69.4): mensajes, comentarios (`feed`, 0.53.0) y `leadgen` de Meta Lead Ads, unida a
-        // lo que ya tenía. Los comentarios y los mensajes de Instagram son de la app: Instagram solo necesita la página
-        // suscrita, no los campos de Messenger (0.69.9, `pageFieldsNeeded`).
-        $subscribeError = $driver->subscribePage($config['page_id'], $config['page_access_token'], $driver->pageFieldsNeeded());
+        // La misma cuenta de antes, aunque se haya desconectado (0.77.0): conserva sus chats, sus reglas y sus ajustes.
+        $existing = ChannelAccount::previous($driver->provider(), $info['external_id']);
+        $subscribed = self::subscribe($driver, $config);
+        $fresh = $config + ['connected_via' => $via] + $subscribed['config'];
         $attributes = [
             'workspace_id' => $this->current->id(),
             'channel' => $channel,
             'provider' => $driver->provider(),
-            'display_name' => mb_substr($name ?? $info['name'], 0, 120),
-            'config' => $config + ['connected_via' => $via] + ($subscribeError === null ? ['comments' => ['subscribed_at' => now()->toIso8601String()]] : []),
+            'display_name' => mb_substr($name ?? $existing->display_name ?? $info['name'], 0, 120),
+            'config' => $existing?->reconnectedWith($fresh) ?? $fresh,
             'oauth_connection_id' => $connectionId,
             'external_id' => $info['external_id'],
             'identity' => $info['name'],
             'status' => 'active',
-            'last_error' => $subscribeError !== null
-                ? mb_substr(__('No se pudo suscribir la app a los mensajes de la página (:msg). Hazlo en la app de Meta: Webhooks → :object.', ['msg' => $subscribeError, 'object' => $driver->webhookObject()]), 0, 500)
-                : null,
+            'last_error' => $subscribed['problem'],
+            'alert_state' => null,
+            'alert_sent_at' => null,
+            'is_default' => ! ChannelAccount::query()->where('channel', $channel->value)->where('is_default', true)->whereIn('status', ChannelAccount::CONNECTED)
+                ->when($existing !== null, fn ($q) => $q->whereKeyNot($existing?->id))->exists(),
         ];
-        if ($existing !== null) {
-            // Volver a conectar con un clic la misma página del mismo espacio de trabajo: se actualiza la cuenta.
-            $existing->forceFill($attributes)->save();
-            $account = $existing;
-        } else {
-            $account = ChannelAccount::query()->create($attributes + [
-                'is_default' => ! ChannelAccount::query()->where('channel', $channel->value)->where('is_default', true)->where('status', 'active')->exists(),
-            ]);
-        }
+        $account = $existing ?? new ChannelAccount;
+        $account->forceFill($attributes)->save();
+        app(ChannelHealth::class)->retry($account); // Meta aceptó el token y la página (0.77.0)
         $this->audit->handle('channel.created', $account, ['provider' => $driver->provider(), 'via' => $via], $account->workspace_id);
 
         return $account;
+    }
+
+    /**
+     * Suscribe la página y dice cómo queda la cuenta: el aviso en palabras si los mensajes no van a llegar (`problem`) y desde
+     * cuándo llegan sus comentarios (`config`). La usan también «Comprobar conexión», «Cambiar token» y volver a conectar Meta
+     * (0.77.0): el aviso solo se borra si la página quedó suscrita.
+     *
+     * La lista completa de la página (0.69.4): mensajes, comentarios (`feed`, 0.53.0) y `leadgen` de Meta Lead Ads, unida a
+     * lo que ya tenía. Los comentarios y los mensajes de Instagram son de la app: Instagram solo necesita la página
+     * suscrita, no los campos de Messenger (0.69.9, `pageFieldsNeeded`).
+     *
+     * @param  array<string, mixed>  $config
+     * @return array{problem: string|null, config: array<string, mixed>}
+     */
+    public static function subscribe(MetaSocialDriver $driver, array $config): array
+    {
+        $error = $driver->subscribePage((string) ($config['page_id'] ?? ''), (string) ($config['page_access_token'] ?? ''), $driver->pageFieldsNeeded());
+        if ($error === null) {
+            return ['problem' => null, 'config' => ['comments' => is_array($config['comments'] ?? null) ? $config['comments'] : ['subscribed_at' => now()->toIso8601String()]]];
+        }
+
+        return ['config' => [], 'problem' => mb_substr(__('Lo que te escriban no va a llegar a la bandeja: no se pudo suscribir la app a los mensajes de la página (:msg). Vuelve a conectarla con todos los permisos; si sigue igual, quien administra la app de Meta puede suscribirla en Webhooks → :object.', ['msg' => $error, 'object' => $driver->webhookObject()]), 0, 500)];
     }
 }

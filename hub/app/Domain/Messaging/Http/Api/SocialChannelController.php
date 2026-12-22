@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Http\Api;
 
+use App\Domain\Connections\Assets\MetaAssets;
+use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Messaging\Actions\ConnectSocialAccount;
 use App\Domain\Messaging\Channels\Drivers\MetaInstagramDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaMessengerDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaSocialDriver;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelHealth;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -58,21 +61,39 @@ final class SocialChannelController
     }
 
     /**
-     * Vuelve a comprobar el token y la página (estado de la conexión). Lo llama
-     * ChannelController::sync para las cuentas de Messenger e Instagram.
+     * «Comprobar conexión» de Messenger e Instagram (la llama ChannelController::sync): revisa el token y la página y la
+     * vuelve a suscribir (0.77.0). El aviso de la tarjeta solo se quita si quedó suscrita; con la conexión de un clic se
+     * pide antes el token de la página otra vez, por si el guardado ya no sirve.
      */
     public static function check(ChannelAccount $account, MetaSocialDriver $driver): ChannelAccount
     {
-        $config = array_map(fn ($v) => (string) $v, array_filter((array) $account->config, 'is_scalar'));
-        try {
-            $info = $driver->verify($config);
-        } catch (RuntimeException $e) {
-            $account->forceFill(['last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
-            throw ValidationException::withMessages(['account' => $e->getMessage()]);
+        $connection = $account->linkedConnection();
+        if ($connection !== null) {
+            try {
+                $account->mergeConfig(['page_access_token' => app(MetaAssets::class)->pageToken($connection, (string) $account->credential('page_id'))['access_token']]);
+            } catch (ConnectionError) {
+                // Se revisa con el que ya tenía.
+            }
         }
-        $account->forceFill(['identity' => $info['name'], 'last_error' => null])->save();
+        try {
+            $info = $driver->verify(self::scalars($account));
+        } catch (RuntimeException $e) {
+            $message = $account->withAdvice($e->getMessage());
+            $account->refresh()->forceFill(['last_error' => $message])->save();
+            throw ValidationException::withMessages(['account' => $message]);
+        }
+        $subscribed = ConnectSocialAccount::subscribe($driver, (array) $account->config);
+        $account->mergeConfig($subscribed['config']);
+        $account->forceFill(['identity' => $info['name'], 'last_error' => $subscribed['problem'], 'status' => $account->status === 'error' ? 'active' : $account->status])->save();
+        app(ChannelHealth::class)->retry($account); // Meta aceptó el token y la página (0.77.0)
 
         return $account;
+    }
+
+    /** @return array<string, string> */
+    private static function scalars(ChannelAccount $account): array
+    {
+        return array_map(fn ($v) => (string) $v, array_filter((array) $account->config, 'is_scalar'));
     }
 
     /** @param array<string, string> $config */

@@ -101,7 +101,7 @@ final class AnswerComment
         if (! $public && $privateIntents === [] && ! $settings['hide_spam']) {
             return ['skipped', 'nothing', []];
         }
-        if ($this->availability->reason($comment->workspace_id) !== null) {
+        if ($this->availability->blocked($comment->workspace_id)) {
             return ['skipped', 'unavailable', []];
         }
         if (! $this->withinHourlyCap($account)) {

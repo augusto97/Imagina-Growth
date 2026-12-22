@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Channels\Drivers;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Messaging\Channels\ChannelCapabilities;
 use App\Domain\Messaging\Channels\ChannelDriver;
+use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\Data\SendResult;
@@ -15,7 +16,10 @@ use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\MetaPageSubscription;
+use App\Domain\Messaging\Support\SocialSends;
+use App\Domain\Messaging\Support\WabaSubscription;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -31,7 +35,7 @@ use RuntimeException;
  *
  * - Entrantes: mensajes de texto, adjuntos (con la URL, que caduca), botones
  *   (postback) y respuestas rápidas. Los ecos (`is_echo`: lo que mandó la propia
- *   página) se ignoran. Desde la 0.69.9: un mensaje con varios adjuntos entra como un mensaje por adjunto (el primero
+ *   página) entran desde la 0.77.0 como respuesta del equipo si no los envió Imagina Growth (`echo`). Desde la 0.69.9: un mensaje con varios adjuntos entra como un mensaje por adjunto (el primero
  *   con el `mid` y el texto; los demás con `{mid}#2`, `#3`…); el aviso de traspaso de Meta sin mensaje (`admin_text`
  *   sin `mid`) no es un mensaje del cliente y se ignora; un `referral` sin mensaje (la persona volvió a un chat que ya
  *   existía desde un anuncio o un enlace m.me o ig.me) entra como `type = referral` y `InboundHandler` lo guarda para su
@@ -59,6 +63,13 @@ abstract class MetaSocialDriver implements ChannelDriver
 
     /** Subcódigo del error 10: otra app (la bandeja de Meta, su agente de IA u otra integración) controla la conversación. */
     public const THREAD_CONTROLLED_SUBCODE = '2018300';
+
+    /**
+     * El `app_id` con el que Meta firma lo que se escribe en sus bandejas. La documentación da dos para la de Messenger
+     * (la de los ecos y la del enrutamiento de conversaciones), así que valen ambos.
+     * https://developers.facebook.com/documentation/business-messaging/messenger-platform/conversation-routing
+     */
+    private const META_INBOXES = ['26390203743090', '263902037430900', '1217981644879628'];
 
     /** Proveedor en channel_accounts (`meta_messenger` | `meta_instagram`). */
     abstract public function provider(): string;
@@ -139,9 +150,9 @@ abstract class MetaSocialDriver implements ChannelDriver
         ], fn ($v) => $v !== null);
 
         if ($media === null) {
-            return $this->post($pageId, $token, $envelope + ['message' => ['text' => $text]]);
+            return $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => ['text' => $text]]);
         }
-        $sent = $this->post($pageId, $token, $envelope + ['message' => ['attachment' => [
+        $sent = $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => ['attachment' => [
             'type' => self::ATTACHMENT_TYPES[$media['type']],
             'payload' => ['url' => $media['url'], 'is_reusable' => false],
         ]]]);
@@ -149,7 +160,7 @@ abstract class MetaSocialDriver implements ChannelDriver
             return $sent;
         }
         // El pie va aparte. Si no sale, el archivo ya salió: no se reintenta (se duplicaría) y queda en el registro.
-        $caption = $this->post($pageId, $token, $envelope + ['message' => ['text' => $text]]);
+        $caption = $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => ['text' => $text]]);
         if (! $caption->ok) {
             Log::warning('igr.messaging.meta_social_caption_failed', ['provider' => $this->provider(), 'code' => $caption->errorCode]);
         }
@@ -168,22 +179,29 @@ abstract class MetaSocialDriver implements ChannelDriver
     abstract protected function mediaTypes(): array;
 
     /**
-     * Un mensaje a `POST /{page-id}/messages` (también la respuesta privada a un comentario, con `recipient.comment_id`).
+     * Un mensaje a `POST /{page-id}/messages` (también la respuesta privada a un comentario, con `recipient.comment_id`). Queda
+     * anotado (`SocialSends`) para reconocer el eco que Meta manda de él.
      *
      * @param  array<string, mixed>  $body
+     * @param  string|null  $recipient  sale con el PSID o IGSID que devuelve Meta
      */
-    protected function post(string $pageId, string $token, array $body): SendResult
+    protected function post(ChannelAccount $account, ?string $to, string $pageId, string $token, array $body, ?string &$recipient = null): SendResult
     {
-        try {
-            $response = Http::withToken($token)->timeout(20)->acceptJson()->post($this->url($pageId.'/messages'), $body);
-        } catch (ConnectionException $e) {
-            return SendResult::failed(__('Sin conexión con Meta: :msg', ['msg' => $e->getMessage()]), 'connection', true);
-        }
-        if ($response->successful() && is_string($response->json('message_id'))) {
-            return SendResult::sent((string) $response->json('message_id'));
-        }
+        return SocialSends::track($account, $to, function () use ($pageId, $token, $body, &$recipient): SendResult {
+            try {
+                $response = Http::withToken($token)->timeout(20)->acceptJson()->post($this->url($pageId.'/messages'), $body);
+            } catch (ConnectionException $e) {
+                return SendResult::failed(__('Sin conexión con Meta: :msg', ['msg' => $e->getMessage()]), 'connection', true);
+            }
+            if ($response->successful() && is_string($response->json('message_id'))) {
+                $id = $response->json('recipient_id');
+                $recipient = is_scalar($id) && preg_match('/^\d{1,40}$/', (string) $id) === 1 ? (string) $id : null;
 
-        return $this->error($response);
+                return SendResult::sent((string) $response->json('message_id'));
+            }
+
+            return $this->error($response);
+        });
     }
 
     /**
@@ -201,22 +219,12 @@ abstract class MetaSocialDriver implements ChannelDriver
         if ($pageId === null || $token === null) {
             return ['result' => SendResult::failed(__('Falta la página o el token en la cuenta.'), 'not_configured'), 'recipient' => null];
         }
-        $text = $this->fitText(trim($text));
-        try {
-            $response = Http::withToken($token)->timeout(20)->acceptJson()->post($this->url($pageId.'/messages'), [
-                'recipient' => ['comment_id' => $commentId], 'message' => ['text' => $text],
-            ]);
-        } catch (ConnectionException $e) {
-            return ['result' => SendResult::failed(__('Sin conexión con Meta: :msg', ['msg' => $e->getMessage()]), 'connection', true), 'recipient' => null];
-        }
-        if ($response->successful() && is_string($response->json('message_id'))) {
-            $recipient = $response->json('recipient_id');
+        $recipient = null;
+        $result = $this->post($account, null, $pageId, $token, [
+            'recipient' => ['comment_id' => $commentId], 'message' => ['text' => $this->fitText(trim($text))],
+        ], $recipient);
 
-            return ['result' => SendResult::sent((string) $response->json('message_id')),
-                'recipient' => is_scalar($recipient) && preg_match('/^\d{1,40}$/', (string) $recipient) === 1 ? (string) $recipient : null];
-        }
-
-        return ['result' => $this->error($response), 'recipient' => null];
+        return ['result' => $result, 'recipient' => $recipient];
     }
 
     public function handleWebhook(Request $request, ?ChannelAccount $account): WebhookBatch
@@ -257,6 +265,11 @@ abstract class MetaSocialDriver implements ChannelDriver
             foreach ($this->readMids($owner, $sender, $event['read']) as $mid) {
                 $batch->statuses[] = ['account' => $owner, 'update' => new StatusUpdate($mid, 'read', $at)];
             }
+
+            return;
+        }
+        if (is_array($event['message'] ?? null) && ($event['message']['is_echo'] ?? false) === true) {
+            $this->echo($batch, $owner, $event, $event['message'], $at);
 
             return;
         }
@@ -307,8 +320,8 @@ abstract class MetaSocialDriver implements ChannelDriver
 
             return; // traspasos (`pass_thread_control`), lecturas de otra app y otros eventos que no son mensajes
         }
-        if (($message['is_echo'] ?? false) === true || ($message['is_deleted'] ?? false) === true) {
-            return; // ecos de la propia página y borrados
+        if (($message['is_deleted'] ?? false) === true) {
+            return; // borrados
         }
         $mid = is_scalar($message['mid'] ?? null) ? trim((string) $message['mid']) : '';
         if ($mid === '') {
@@ -342,6 +355,41 @@ abstract class MetaSocialDriver implements ChannelDriver
                 recipientId: $owner,
                 mediaUrl: $url,
                 standby: $standby,
+            )];
+        }
+    }
+
+    /**
+     * Un mensaje que salió de la página o de la cuenta (0.77.0): el equipo respondió desde Instagram, Messenger o Meta
+     * Business Suite, u otra app. Messenger lo avisa por el campo `message_echoes`; Instagram, dentro de `messages`. Aquí el
+     * cliente es `recipient`. Lo que envió Imagina Growth se salta por su `app_id` y, si no viene, por el ID (`SocialSends`).
+     * https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks/webhook-events/message-echoes
+     *
+     * @param  array<string, mixed>  $event
+     * @param  array<string, mixed>  $message
+     */
+    private function echo(WebhookBatch $batch, string $owner, array $event, array $message, CarbonImmutable $at): void
+    {
+        $customer = is_scalar($event['recipient']['id'] ?? null) ? (string) $event['recipient']['id'] : '';
+        $mid = is_scalar($message['mid'] ?? null) ? trim((string) $message['mid']) : '';
+        $app = is_scalar($message['app_id'] ?? null) ? (string) $message['app_id'] : '';
+        // `is_self`: la cuenta se escribió a sí misma (las pruebas de Meta).
+        if ($customer === '' || $customer === $owner || $mid === '' || ($message['is_deleted'] ?? false) === true || ($message['is_self'] ?? false) === true
+            || ($app !== '' && $app === WabaSubscription::ourAppId())) {
+            return;
+        }
+        $attachments = array_values(array_filter((array) ($message['attachments'] ?? []), 'is_array'));
+        foreach ($attachments === [] ? [null] : $attachments as $i => $attachment) {
+            $batch->echoes[] = ['account' => $owner, 'message' => new BusinessAppMessage(
+                $i === 0 ? $mid : $mid.'#'.($i + 1),
+                outbound: true,
+                phone: null,
+                userId: $customer,
+                type: $this->typeOf($i === 0 ? $message : [], $attachment),
+                at: $at,
+                text: $i === 0 && is_string($message['text'] ?? null) && $message['text'] !== '' ? $message['text'] : null,
+                mediaUrl: $attachment !== null && is_string($attachment['payload']['url'] ?? null) ? $attachment['payload']['url'] : null,
+                otherApp: $app !== '' && ! in_array($app, self::META_INBOXES, true),
             )];
         }
     }
@@ -568,7 +616,10 @@ abstract class MetaSocialDriver implements ChannelDriver
         $retryable = $response->serverError() || $response->status() === 429 || in_array($code, self::RETRYABLE, true)
             || $response->json('error.is_transient') === true;
 
-        return SendResult::failed($this->errorMessage($response), $code, $retryable);
+        // 10 y 200 con subcódigo son de la persona (pasó la ventana, bloqueó la página); sin él, a la conexión le falta permiso (0.77.0).
+        $permission = in_array($code, ['10', '200'], true) && ! is_scalar($subcode);
+
+        return SendResult::failed($this->errorMessage($response), $code, $retryable, $permission ? ChannelFault::PERMISSION : null);
     }
 
     protected function errorMessage(Response $response): string

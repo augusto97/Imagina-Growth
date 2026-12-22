@@ -2,7 +2,9 @@
 
 use App\Domain\Messaging\Http\Api\ApiEmailChannelController;
 use App\Domain\Messaging\Http\Api\ChannelController;
+use App\Domain\Messaging\Http\Api\ChannelTokenController;
 use App\Domain\Messaging\Http\Api\ContactMessagesController;
+use App\Domain\Messaging\Http\Api\ImaginaWhatsLinkController;
 use App\Domain\Messaging\Http\Api\SmsChannelController;
 use App\Domain\Messaging\Http\Api\SocialChannelController;
 use App\Domain\Messaging\Http\Api\SuppressionController;
@@ -27,6 +29,11 @@ Route::post('channels/messenger', [SocialChannelController::class, 'messenger'])
 Route::post('channels/instagram', [SocialChannelController::class, 'instagram']);
 Route::get('channels/{channel}/dns', [ChannelController::class, 'dns']);
 Route::post('channels/{channel}/sync', [ChannelController::class, 'sync']);
+// 0.77.0: «Cambiar token» de WhatsApp, Messenger o Instagram conectados a mano.
+Route::post('channels/{channel}/token', ChannelTokenController::class)->middleware('throttle:20,1,igr-channel-token');
+// Volver a vincular el celular de Imagina Whats (0.77.0): la ventana pregunta cada tres segundos.
+Route::post('channels/{channel}/relink', [ImaginaWhatsLinkController::class, 'start'])->middleware('throttle:10,1,igr-channel-relink');
+Route::get('channels/{channel}/relink', [ImaginaWhatsLinkController::class, 'show'])->middleware('throttle:40,1,igr-channel-relink-poll');
 Route::post('channels/{channel}/imagina-whats-webhook', [ChannelController::class, 'imaginaWhatsWebhook'])->middleware('throttle:20,1');
 // Zender: el secreto del aviso que genera Zender y el dueño pega aquí (revisión 2026-12).
 Route::post('channels/{channel}/zender-webhook', [ChannelController::class, 'zenderWebhook'])->middleware('throttle:20,1');

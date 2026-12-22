@@ -132,6 +132,26 @@ it('coexistencia: el número sigue en la app de WhatsApp Business, no se registr
     expect($this->syncRequests)->toBe(2);
 });
 
+it('desconectar y volver a conectar con un clic es la misma cuenta: conserva sus ajustes y pide otra vez la copia de la app (0.77.0)', function () {
+    waSignupFakes($this, [waPhone('444444', true)]);
+    $connect = function (): string {
+        $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');
+
+        return (string) $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", ['state' => $state, 'code' => 'AQB', 'event' => 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', 'waba_id' => '333333'])->assertCreated()->json('data.id');
+    };
+    $id = $connect();
+    $account = ChannelAccount::withoutWorkspaceScope()->sole();
+    $account->mergeConfig(['calling' => ['enabled' => true, 'icon' => true], 'history' => ['progress' => 100]]);
+    $account->forceFill(['display_name' => 'Ventas'])->save();
+
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/channels/{$id}")->assertOk();
+    expect($connect())->toBe($id)->and($this->syncRequests)->toBe(4);
+    $back = ChannelAccount::withoutWorkspaceScope()->sole();
+    expect($back->status)->toBe('active')->and($back->display_name)->toBe('Ventas')->and($back->is_default)->toBeTrue()
+        ->and($back->config['calling'])->toBe(['enabled' => true, 'icon' => true])->and($back->config)->not->toHaveKey('history')
+        ->and($back->config['sync_requests'])->toBe(['smb_app_state_sync' => 'req-3', 'history' => 'req-4']);
+});
+
 it('varios números: devuelve la lista y conecta el que la persona elige', function () {
     waSignupFakes($this, [waPhone('444444'), waPhone('444445')]);
     $state = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/start")->json('state');

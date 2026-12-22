@@ -144,6 +144,17 @@ it('solo el dueño la conecta, aceptando el riesgo, con un número conectado; re
         ->and(iwRequests('/webhooks', 'POST'))->toHaveCount(1);
 });
 
+it('desconectar y volver a conectar el mismo número es la misma cuenta; otro teléfono con ese ID es una nueva (0.77.0)', function () {
+    $connect = fn () => $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/imagina-whats", ['api_key' => 'iw-clave-de-prueba', 'wa_account_id' => 7, 'accept_risk' => true])->assertCreated()->json('data.id');
+    $id = $connect();
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/channels/{$id}")->assertOk();
+    expect($connect())->toBe($id);
+
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/channels/{$id}")->assertOk();
+    $this->iw['numbers'] = [['phone' => '+573109998888'] + $this->iw['numbers'][0]];
+    expect($connect())->not->toBe($id);
+});
+
 it('envía texto con el número elegido, referencia e Idempotency-Key estables; la plantilla va compuesta y el marketing nunca', function () {
     $account = iwAccount($this);
     expect(iwSend($this, $account)->status)->toBe(DispatchResult::QUEUED);

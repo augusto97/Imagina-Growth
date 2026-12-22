@@ -19,6 +19,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Support\ConversationWindow;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -149,8 +150,10 @@ final class AiReactivateHandler implements NodeHandler
                     continue;
                 }
                 $template = self::template($state->workspace->id, $c['template_id'] ?? null);
-                if ($template !== null && ChannelAccount::defaultFor(Channel::WhatsApp) !== null) {
-                    $out[] = ['mode' => 'template', 'channel' => 'whatsapp', 'account' => null, 'template' => $template];
+                // El mismo número que se revisa es el que envía: el del último chat si allá está aprobada (0.77.0).
+                $number = $template !== null ? (new WhatsAppSender($state->workspace->id))->pick($contact->id, $template, true, 'flow') : null;
+                if ($number !== null) {
+                    $out[] = ['mode' => 'template', 'channel' => 'whatsapp', 'account' => $number->id, 'template' => $template];
                 }
             } elseif ($channel === 'email' && is_string($contact?->email_bidx) && $contact->email_bidx !== '' && ChannelAccount::defaultFor(Channel::Email) !== null) {
                 $out[] = ['mode' => 'email', 'channel' => 'email', 'account' => null, 'template' => null];

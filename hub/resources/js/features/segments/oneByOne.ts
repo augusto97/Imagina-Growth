@@ -162,6 +162,7 @@ export const WHY_REASONS = [
     'meta_marketing_limit',
     'channel_unavailable',
     'quality_low',
+    'template_other_number',
     'unofficial_marketing',
     'channel_no_marketing',
     'outside_human_agent_window',

@@ -11,11 +11,14 @@ use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsSetup;
 use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\ContactLinkToken;
 use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\WebhookSeen;
 use App\Domain\Messaging\Support\WebhookUrlToken;
+use App\Domain\Messaging\Support\WhatsAppRestriction;
 use App\Domain\Platform\Settings\SetupGuideValues;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\Gate;
 use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumberFormat;
@@ -56,6 +59,13 @@ final class ChannelAccountPresenter
             'quality_rating' => $account->quality_rating,
             'messaging_limit_tier' => $account->messaging_limit_tier,
             'last_error' => $account->last_error,
+            // 0.77.0: por qué no envía (y el botón que lo arregla) y lo que Meta le prohibió.
+            'problem' => $account->problem === null ? null : ['code' => $account->problem, 'since' => $account->problem_since?->toIso8601String(),
+                'message' => ChannelFault::message($account, $account->problem), 'action' => ChannelFault::action($account, $account->problem)],
+            'restriction' => WhatsAppRestriction::visible($account) ? ['message' => WhatsAppRestriction::message($account, (string) (app(CurrentWorkspace::class)->get()->timezone ?: 'America/Bogota')),
+                'start' => WhatsAppRestriction::blocks($account, WhatsAppRestriction::START), 'reply' => WhatsAppRestriction::blocks($account, WhatsAppRestriction::REPLY)] : null,
+            // 0.77.0: conectada a mano con un token de Meta; la tarjeta ofrece «Cambiar token».
+            'can_change_token' => $account->usesPastedToken(),
             'risk_accepted_at' => $account->risk_accepted_at?->toIso8601String(),
             'from_email' => $account->credential('from_email'),
             'from_name' => $account->credential('from_name'),

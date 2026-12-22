@@ -34,6 +34,7 @@ use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Push\PushPayload;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
@@ -451,6 +452,8 @@ final class FlowController
             // El WhatsApp por el que salen los pasos de WhatsApp y lo que puede (ChannelCapabilities): el constructor avisa
             // si un paso usa algo que ese número no manda (marketing, botones, plantillas, imagen del encabezado).
             'whatsapp' => self::whatsapp(),
+            // Los números entre los que se puede elegir en el paso de WhatsApp (0.77.0); con uno, el paso no pregunta.
+            'whatsapp_numbers' => (new WhatsAppSender($workspaceId))->choices(),
         ]);
     }
 

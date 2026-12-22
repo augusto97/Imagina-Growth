@@ -74,7 +74,7 @@ final class ResendDriver extends ApiEmailDriverBase
             'tags' => $email->igrMessageId !== null ? [['name' => 'igr_message', 'value' => $email->igrMessageId]] : null,
         ], fn ($v) => $v !== null);
         try {
-            $response = $this->client($account)->withHeaders(['Idempotency-Key' => $message->messageId])->post('/emails', $body);
+            $response = $this->client($account)->withHeaders(['Idempotency-Key' => $message->idempotencyKey()])->post('/emails', $body);
         } catch (ConnectionException $e) {
             return ApiEmailFailure::connection($this->provider(), $e);
         }

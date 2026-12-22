@@ -68,7 +68,7 @@ function socialPost($test, array $payload, ?string $secret = 'meta-app-secret')
 function socialEvent(string $sender, array $event, string $owner = '5551', string $object = 'page'): array
 {
     return ['object' => $object, 'entry' => [['id' => $owner, 'time' => now()->getTimestampMs(), 'messaging' => [
-        ['sender' => ['id' => $sender], 'recipient' => ['id' => $owner], 'timestamp' => now()->getTimestampMs()] + $event,
+        $event + ['sender' => ['id' => $sender], 'recipient' => ['id' => $owner], 'timestamp' => now()->getTimestampMs()],
     ]]]];
 }
 
@@ -108,15 +108,16 @@ it('Messenger: crea el contacto por PSID de la página, abre la ventana, pide el
     expect(($this->in)(fn () => [Contact::query()->count(), Conversation::query()->count(), Message::query()->where('direction', 'in')->count()]))->toBe([2, 1, 2]);
 });
 
-it('ignora los ecos de la página y aplica entregado y leído (Messenger por marca de tiempo)', function () {
+it('no repite el eco de lo que envió Imagina Growth y aplica entregado y leído (Messenger por marca de tiempo)', function () {
     socialPost($this, socialText('9001', 'Hola', 'm_IN1'))->assertOk();
     $contactId = ($this->in)(fn () => ContactIdentity::query()->where('type', 'messenger_psid')->value('contact_id'));
     socialDispatch($this, $this->messenger, $contactId);
     $out = ($this->in)(fn () => Message::query()->where('direction', 'out')->firstOrFail());
     expect($out->status)->toBe('sent');
 
-    socialPost($this, socialEvent('5551', ['message' => ['mid' => 'm_ECHO', 'text' => 'Hola, ¿te ayudo con algo más?', 'is_echo' => true]], '5551'))->assertOk();
-    expect(($this->in)(fn () => Message::query()->where('provider_message_id', 'm_ECHO')->exists()))->toBeFalse();
+    // Desde la 0.77.0 lo que escribe el equipo desde la app sí entra (`SocialEchoesTest`); lo nuestro, no.
+    socialPost($this, socialEvent('5551', ['recipient' => ['id' => '9001'], 'message' => ['mid' => $out->provider_message_id, 'text' => 'Hola, ¿te ayudo con algo más?', 'is_echo' => true]], '5551'))->assertOk();
+    expect(($this->in)(fn () => Message::query()->where('direction', 'out')->count()))->toBe(1);
 
     $this->travel(1)->minutes();
     socialPost($this, socialEvent('9001', ['delivery' => ['mids' => [$out->provider_message_id], 'watermark' => now()->getTimestampMs()]]))->assertOk();

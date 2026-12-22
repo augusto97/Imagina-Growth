@@ -46,9 +46,9 @@ final class TemplateRef
      * Por qué la plantilla de WhatsApp de un nodo no se puede enviar, en palabras (0.26.1, revisión E4); null si Meta la
      * aprobó o si el nodo no tiene plantilla. Por ID no basta con que exista: sin la aprobada de Meta cada envío quedaba
      * `template_error`. Por clave, si la de la biblioteca está instalada pero pendiente o rechazada, lo dice en lugar
-     * de «elige una plantilla».
+     * de «elige una plantilla». Con el número elegido en el nodo (`channel_account_id`, 0.77.0), tiene que estar aprobada en él.
      */
-    public static function whatsappIssue(string $workspaceId, mixed $templateId, mixed $templateKey): ?string
+    public static function whatsappIssue(string $workspaceId, mixed $templateId, mixed $templateKey, mixed $accountId = null): ?string
     {
         $id = self::resolve($workspaceId, 'whatsapp', $templateId, $templateKey);
         if ($id === null && is_string($templateKey) && $templateKey !== '') {
@@ -56,7 +56,7 @@ final class TemplateRef
                 ->where('library_key', $templateKey)->orderByDesc('updated_at')->value('id');
             $id = is_string($found) ? $found : null;
         }
-        $issue = $id !== null ? WhatsAppApproval::issue($workspaceId, $id) : null;
+        $issue = $id !== null ? WhatsAppApproval::issue($workspaceId, $id, is_string($accountId) && $accountId !== '' ? $accountId : null) : null;
 
         return $issue === null ? null : $issue['message'];
     }

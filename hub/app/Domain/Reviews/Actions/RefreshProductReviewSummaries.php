@@ -79,7 +79,7 @@ final class RefreshProductReviewSummaries
             $pending = 0;
             if (! ReviewSettings::for($workspace)['storefront']['ai_summary']) {
                 $skipped = 'off';
-            } elseif ($this->availability->reason($workspace->id) !== null) {
+            } elseif ($this->availability->blocked($workspace->id)) {
                 $skipped = 'ai';
             } else {
                 $todo = array_filter($qualifying, fn (array $q, string $key) => ($existing->get($key)?->fingerprint) !== $q['fingerprint'], ARRAY_FILTER_USE_BOTH);

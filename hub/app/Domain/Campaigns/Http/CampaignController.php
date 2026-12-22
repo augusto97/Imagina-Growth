@@ -6,6 +6,7 @@ namespace App\Domain\Campaigns\Http;
 
 use App\Domain\Campaigns\Actions\ApproveCampaign;
 use App\Domain\Campaigns\Actions\CampaignSender;
+use App\Domain\Campaigns\Actions\HoldCampaign;
 use App\Domain\Campaigns\Actions\ReviewCampaign;
 use App\Domain\Campaigns\Actions\StartCampaignMessage;
 use App\Domain\Campaigns\Actions\WaitForMetaApproval;
@@ -23,12 +24,15 @@ use App\Domain\Campaigns\Support\SendWindowExplainer;
 use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelHealth;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Http\TemplatePresenter;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
+use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -124,6 +128,8 @@ final class CampaignController
             'name' => ['sometimes', 'string', 'max:160'],
             'channel' => ['sometimes', Rule::in(Campaign::CHANNELS)],
             'audience' => ['sometimes', 'array'],
+            // El número de WhatsApp desde el que sale (0.77.0); null = automático.
+            'channel_account_id' => ['sometimes', 'nullable', 'string', 'max:40'],
             'template_id' => ['sometimes', 'nullable', 'string', 'max:40'],
             'variants' => ['sometimes', 'nullable', 'array', 'max:4'],
             'variants.*.key' => ['required', Rule::in(['A', 'B', 'C', 'D'])],
@@ -152,6 +158,11 @@ final class CampaignController
             }
         }
         $channel = $data['channel'] ?? $model->channel;
+        if ($channel !== 'whatsapp') {
+            $data['channel_account_id'] = null;
+        } elseif (isset($data['channel_account_id'])) {
+            $data['channel_account_id'] = $this->number($data['channel_account_id']);
+        }
         $templateFields = array_intersect(['template_id', 'variants'], array_keys($data)) !== [];
         // Otro canal sin mensaje nuevo: los mensajes de antes ya no sirven (0.62.0) y se borran al guardar.
         if (isset($data['channel']) && $data['channel'] !== $model->channel && ! $templateFields) {
@@ -206,7 +217,7 @@ final class CampaignController
             }
             // Cambiar algo invalida la revisión anterior.
             $locked->fill($data)->forceFill(['cost_estimate' => null, 'compliance_check' => null]);
-            if ($locked->status === Campaign::AWAITING_META || array_intersect(['channel', 'template_id', 'variants'], array_keys($data)) !== []) {
+            if ($locked->status === Campaign::AWAITING_META || array_intersect(['channel', 'channel_account_id', 'template_id', 'variants'], array_keys($data)) !== []) {
                 $locked->meta_wait = null; // deja de esperar a Meta, o cambió el contenido que Meta rechazó
             }
             if (in_array($locked->status, [Campaign::SCHEDULED, Campaign::AWAITING_META], true)) {
@@ -405,6 +416,8 @@ final class CampaignController
             'segments' => $segments,
             'templates' => $templates,
             'active_channels' => $accounts,
+            // Los números de WhatsApp desde los que puede salir (0.77.0): el asistente pregunta cuál solo si hay varios.
+            'whatsapp_numbers' => (new WhatsAppSender($ws->id))->choices(),
             // Canales conectados que no mandan marketing (hoy, solo un WhatsApp no oficial): la campaña dice por qué.
             'marketing_blocked' => $rows->pluck('channel')->unique()->diff($accounts)->values(),
             'rules' => AudienceQuery::RULES,
@@ -444,19 +457,24 @@ final class CampaignController
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
         $sender = app(CampaignSender::class);
+        $held = $action === 'resume' ? HoldCampaign::state($model) : null;
+        $heldBy = is_string($held['account_id'] ?? null) ? ChannelAccount::query()->find($held['account_id']) : null;
         match ($action) {
             'pause' => in_array($model->status, [Campaign::SCHEDULED, Campaign::SENDING], true)
                 ? $model->forceFill(['status' => Campaign::PAUSED])->save()
                 : throw ValidationException::withMessages(['status' => __('Solo se pausa una campaña programada o en envío.')]),
             // Reanudar olvida las fallas de la tienda con los cupones (0.34.0): vuelve a intentar ya.
             'resume' => $model->status === Campaign::PAUSED
-                ? $model->forceFill(['status' => $model->started_at !== null ? Campaign::SENDING : Campaign::SCHEDULED, 'stats' => CampaignSender::withoutCouponPause($model)])->save()
+                ? $model->forceFill(['status' => $model->started_at !== null ? Campaign::SENDING : Campaign::SCHEDULED, 'stats' => HoldCampaign::clear(CampaignSender::withoutCouponPause($model))])->save()
                 : throw ValidationException::withMessages(['status' => __('La campaña no está pausada.')]),
             default => in_array($model->status, [Campaign::SCHEDULED, Campaign::SENDING, Campaign::PAUSED], true)
                 ? $sender->cancel($model)
                 : throw ValidationException::withMessages(['status' => __('Esta campaña ya no se puede cancelar.')]),
         };
         if ($action === 'resume') {
+            if ($heldBy !== null) {
+                app(ChannelHealth::class)->retry($heldBy); // la detuvo un problema del canal (0.77.0): quien reanuda dice que ya lo arregló
+            }
             $sender->resumeMessages($model); // los que ya estaban en la fila cuando se pausó
         }
         $audit->handle('campaign.'.($action === 'pause' ? 'paused' : ($action === 'resume' ? 'resumed' : 'cancelled')), $model, [], $this->current->id());
@@ -502,6 +520,16 @@ final class CampaignController
         }
 
         return $key;
+    }
+
+    /** El ID interno del número elegido, si sigue conectado y manda plantillas de Meta (0.77.0). */
+    private function number(string $publicId): string
+    {
+        if (! in_array($publicId, array_column((new WhatsAppSender($this->current->id()))->choices(), 'id'), true)) {
+            throw ValidationException::withMessages(['channel_account_id' => __('Ese número de WhatsApp no está conectado: elige otro o déjalo en automático.')]);
+        }
+
+        return (string) PrefixedId::decode(ChannelAccount::ID_PREFIX, $publicId);
     }
 
     /** El mensaje propio de la variante: el mismo si ya es de la campaña; si es de Plantillas, una copia. */

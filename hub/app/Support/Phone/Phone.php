@@ -28,4 +28,16 @@ final class Phone
 
         return $util->format($number, PhoneNumberFormat::E164);
     }
+
+    /** Un teléfono como se lee («+57 300 1234567»); tal cual si no se puede interpretar. */
+    public static function display(string $e164): string
+    {
+        try {
+            $number = PhoneNumberUtil::getInstance()->parse($e164, null);
+        } catch (NumberParseException) {
+            return $e164;
+        }
+
+        return PhoneNumberUtil::getInstance()->format($number, PhoneNumberFormat::INTERNATIONAL);
+    }
 }

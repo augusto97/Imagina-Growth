@@ -243,6 +243,14 @@ final class SendPolicy
         return $commercial ? $this->frequency($request, $reserve) : PolicyDecision::allow();
     }
 
+    /** ¿La calidad de ese número en Meta frena el marketing? En rojo, todo; en amarillo, las campañas. */
+    public static function lowQuality(ChannelAccount $account, ?string $sourceType): bool
+    {
+        $quality = strtoupper((string) $account->quality_rating);
+
+        return $quality === 'RED' || ($quality === 'YELLOW' && $sourceType === 'campaign');
+    }
+
     private function evaluate(PolicyRequest $request, bool $reserve, bool $ownChat = false): PolicyDecision
     {
         if (WorkspaceClosure::isClosed($request->workspace)) {
@@ -270,8 +278,7 @@ final class SendPolicy
             return PolicyDecision::deny(PolicyDecision::CHANNEL_NO_MARKETING);
         }
         if ($commercial && $request->channel === Channel::WhatsApp) {
-            $quality = strtoupper((string) $account->quality_rating);
-            if ($quality === 'RED' || ($quality === 'YELLOW' && $request->sourceType === 'campaign')) {
+            if (self::lowQuality($account, $request->sourceType)) {
                 return PolicyDecision::deny(PolicyDecision::QUALITY_LOW);
             }
         }

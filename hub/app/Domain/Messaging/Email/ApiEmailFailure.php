@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Email;
 
 use App\Domain\Messaging\Channels\Data\SendResult;
+use App\Domain\Messaging\Support\ChannelFault;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 
@@ -39,13 +40,13 @@ final class ApiEmailFailure
             return SendResult::failed(self::domainMessage($provider).self::suffix($detail), ProviderText::code(self::DOMAIN.':'.$code), false);
         }
         if ($status === 401 || $status === 403) {
-            return SendResult::failed(self::keyMessage().self::suffix($detail), $code, false);
+            return SendResult::failed(self::keyMessage().self::suffix($detail), $code, false, $status === 401 ? ChannelFault::AUTH : ChannelFault::PERMISSION);
         }
         if ($status === 429 || $response->serverError()) {
             return SendResult::failed(__(':provider no recibió el correo por ahora (:status). Se reintenta.', ['provider' => ApiEmailProviders::name($provider), 'status' => $status]).self::suffix($detail), $code, true);
         }
 
-        return SendResult::failed($detail ?? __(':provider rechazó el correo (:status).', ['provider' => ApiEmailProviders::name($provider), 'status' => $status]), $code, false);
+        return SendResult::failed($detail ?? __(':provider rechazó el correo (:status).', ['provider' => ApiEmailProviders::name($provider), 'status' => $status]), $code, false, $status === 402 ? ChannelFault::BILLING : null);
     }
 
     public static function keyMessage(): string

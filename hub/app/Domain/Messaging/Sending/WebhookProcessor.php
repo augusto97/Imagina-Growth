@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Sending;
 
+use App\Domain\Campaigns\Actions\HoldCampaign;
+use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
@@ -11,6 +13,8 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Actions\DisconnectWhatsAppFromMeta;
 use App\Domain\Messaging\Actions\ReconnectWhatsAppFromMeta;
+use App\Domain\Messaging\Actions\RecoverMissedInbound;
+use App\Domain\Messaging\Actions\RestrictWhatsAppAccount;
 use App\Domain\Messaging\Calls\Actions\EndCall;
 use App\Domain\Messaging\Calls\Actions\ReceiveCall;
 use App\Domain\Messaging\Calls\Actions\RecordCallPermissionReply;
@@ -34,6 +38,8 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\AdFreeWindow;
+use App\Domain\Messaging\Support\ChannelFault;
+use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\HeldStatuses;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
@@ -77,6 +83,9 @@ final class WebhookProcessor
         private readonly MetaMarketingPreference $preferences,
         private readonly TwilioOptOut $twilioOptOut,
         private readonly DriverRegistry $drivers,
+        private readonly ChannelHealth $health,
+        private readonly HoldMessage $hold,
+        private readonly RestrictWhatsAppAccount $restrictions,
     ) {}
 
     /** @param list<string> $providers proveedores de este webhook (para buscar la cuenta) */
@@ -97,7 +106,8 @@ final class WebhookProcessor
         foreach ($batch->inbound as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
             if ($target !== null && $target->receives()) {
-                $this->inbound->handle($target, $item['message']);
+                // Imagina Whats entrega lo atrasado cuando el celular vuelve a conectarse (0.77.0): lo viejo entra callado.
+                $this->inbound->handle($target, $item['message'], old: $target->provider === ChannelAccount::IMAGINA_WHATS && RecoverMissedInbound::isOld($item['message']->at));
             }
         }
         // Coexistencia (lote 4): lo que el negocio escribe desde el celular va en el momento; el historial y la
@@ -105,8 +115,9 @@ final class WebhookProcessor
         foreach ($batch->echoes as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
             if ($target !== null && $target->receives()) {
-                // Imagina Whats (0.8.1): solo a conversaciones que ya existen (sus flujos y goteos no abren chats).
-                $this->echoes->handle($target, $item['message'], onlyExisting: $target->provider === ChannelAccount::IMAGINA_WHATS);
+                // Imagina Whats (0.8.1): solo a conversaciones que ya existen (sus flujos y goteos no abren chats). Igual con lo
+                // que envía otra app conectada a la página o a la cuenta de Instagram (0.77.0).
+                $this->echoes->handle($target, $item['message'], onlyExisting: $target->provider === ChannelAccount::IMAGINA_WHATS || $item['message']->otherApp);
             }
         }
         foreach ($batch->history as $item) {
@@ -154,6 +165,7 @@ final class WebhookProcessor
             match ($item['event']) {
                 MetaCloudDriver::OFFBOARDED => $this->reconnection->offboarded($item['waba'], $item['at']),
                 MetaCloudDriver::RECONNECTED => $this->reconnection->reconnected($item['waba'], $item['at']),
+                RestrictWhatsAppAccount::RESTRICTION, RestrictWhatsAppAccount::VIOLATION, RestrictWhatsAppAccount::DISABLED => $this->restrictions->handle($item['waba'], $item['event'], $item['blocks'] ?? [], $item['ban'] ?? null, $item['at']),
                 default => $this->offboarding->handle($item['waba'], $item['event'], $item['reason']),
             };
         }
@@ -431,6 +443,7 @@ final class WebhookProcessor
                 }
                 if ($first) {
                     $this->events->emit($workspace, $message, 'message.delivered', [], $at);
+                    $this->health->delivered($message);
                 }
                 break;
             case 'read':
@@ -456,6 +469,9 @@ final class WebhookProcessor
                 break;
             case 'failed':
                 if (! in_array($message->status, Message::FINAL, true)) {
+                    if ($this->returned($workspace, $message, $update)) {
+                        break;
+                    }
                     $message->forceFill(['status' => 'failed', 'failed_reason' => $update->error, 'error_code' => $update->errorCode])->save();
                     $this->releaseFrequency($workspace, $message);
                     $this->events->emit($workspace, $message, 'message.failed', ['reason' => $update->error !== null ? mb_substr($update->error, 0, 500) : null, 'error_code' => $update->errorCode], $at);
@@ -507,6 +523,33 @@ final class WebhookProcessor
                 }
                 break;
         }
+    }
+
+    /**
+     * El proveedor recibió el mensaje y avisó después que no salió por la cuenta (0.77.0): Meta sin método de pago (131042),
+     * restringida (131031, 368)… Se anota en la salud del canal y, en WhatsApp oficial, el mensaje vuelve a esperar en vez de
+     * perderse: ese envío ya no va a salir. Los demás proveedores contestarían el reintento con el mismo mensaje. Devuelve si
+     * quedó esperando.
+     */
+    private function returned(Workspace $workspace, Message $message, StatusUpdate $update): bool
+    {
+        $fault = $message->channel_account_id !== null ? ChannelFault::fromCode((string) $message->provider, $update->errorCode) : null;
+        $account = $fault !== null ? ChannelAccount::query()->find($message->channel_account_id) : null;
+        if ($account !== null && $fault !== null) {
+            $this->health->failed($account, $fault);
+        }
+        if ($message->provider !== 'meta_cloud' || $message->delivered_at !== null) {
+            return false;
+        }
+        $held = $account !== null
+            ? $this->hold->handle($workspace, $message, $account, PolicyDecision::CHANNEL_PROBLEM, error: $update->error, code: $update->errorCode, rejected: true)
+            : app(HoldCampaign::class)->byTemplate($workspace, $message, $update->errorCode);
+        if ($held) {
+            $message->forceFill(['provider_message_id' => null, 'sent_at' => null, 'payload' => ['sent_before' => true] + ($message->payload ?? [])]
+                + ($account === null ? ['status' => 'deferred', 'deferred_until' => null, 'policy_reason' => PolicyDecision::CAMPAIGN_PAUSED, 'failed_reason' => $update->error, 'error_code' => $update->errorCode] : []))->save();
+        }
+
+        return $held;
     }
 
     /** Estado más avanzado entre el actual y el nuevo (un webhook tardío no retrocede). */

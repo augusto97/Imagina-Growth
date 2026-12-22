@@ -87,7 +87,8 @@ final class GoogleProvider implements OAuthProvider
             'scope' => implode(' ', self::scopesFor($purpose)),
             'access_type' => 'offline',
             // Siempre la pantalla de consentimiento: así Google entrega un refresh token aunque ya se hubiera autorizado.
-            'prompt' => 'consent',
+            // En el calendario de una persona además deja elegir la cuenta: es como se cambia por otro (0.77.0).
+            'prompt' => $purpose === 'calendar' ? 'select_account consent' : 'consent',
             'include_granted_scopes' => 'true',
             'state' => $state,
             'code_challenge' => $codeChallenge,

@@ -17,6 +17,7 @@ import { AddConditionMenu, GroupEditor } from '@/features/segments/builder/Group
 import type { Group } from '@/features/segments/types';
 import { CHAT_REPLY_MAX, metaOf } from '../catalog';
 import { AiReactivateConfig } from './nodes/AiReactivateConfig';
+import { SendingNumber } from '@/features/templates/wa/SendingNumber';
 import { SendPushConfig } from './nodes/SendPushConfig';
 import { StepMessage } from './StepMessage';
 import { stepChannel, type StepChannel, stepTemplate } from './messagePreview';
@@ -311,6 +312,17 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                             <Callout tone="warning">{t('flows.config.unofficialMarketing', { name: options.whatsapp.name })}</Callout>
                         ) : channel === 'whatsapp' && options.whatsapp ? (
                             <TemplateAsTextNote caps={options.whatsapp} name={options.whatsapp.name} />
+                        ) : null}
+                        {channel === 'whatsapp' ? (
+                            <SendingNumber
+                                id={id('number')}
+                                numbers={options.whatsapp_numbers ?? []}
+                                value={typeof c.channel_account_id === 'string' && c.channel_account_id !== '' ? c.channel_account_id : null}
+                                onChange={(v) => set({ channel_account_id: v })}
+                                disabled={readOnly}
+                                templateId={selected?.id ?? null}
+                                canSubmit={!readOnly}
+                            />
                         ) : null}
                         {kind !== 'marketing' ? (
                             <Field label={t('flows.config.reason')} htmlFor={id('reason')} help={t('flows.config.reasonHelp')}>

@@ -12,6 +12,7 @@ use App\Domain\Messaging\Actions\CheckApiEmailAccount;
 use App\Domain\Messaging\Actions\ConnectWhatsAppNumber;
 use App\Domain\Messaging\Actions\CreateChannelAccount;
 use App\Domain\Messaging\Actions\ReconnectWhatsAppFromMeta;
+use App\Domain\Messaging\Actions\RestrictWhatsAppAccount;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\Drivers\ImaginaWhatsDriver;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
@@ -29,13 +30,16 @@ use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Jobs\CheckImaginaWhatsNumber;
 use App\Domain\Messaging\Jobs\FillImaginaWhatsContactNames;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\EmailDomain;
 use App\Domain\Messaging\Support\SesClientFactory;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Messaging\Support\UnofficialWhatsApp;
 use App\Domain\Messaging\Support\WabaSubscription;
+use App\Domain\Messaging\Support\WhatsAppNumberHealth;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Net\SafeUrl;
@@ -202,12 +206,7 @@ final class ChannelController
             $data['display_name'] ?? null,
         );
         // 0.69.0: sin suscribir la cuenta a los avisos, el número envía pero lo que te escriben no llega a la bandeja.
-        $webhook = WabaSubscription::ensure($data['waba_id'], $data['access_token']);
-        $warning = match (true) {
-            ! $webhook['subscribed'] => (string) __('El número quedó conectado para enviar, pero no pudimos suscribir la cuenta a los avisos de Meta (:msg): los mensajes que te escriban no llegarán a la bandeja. Revisa que el token tenga el permiso whatsapp_business_management y vuelve a conectar.', ['msg' => $webhook['error']]),
-            $webhook['ours'] === false => (string) __('Ese token es de otra app de Meta: puedes enviar, pero los mensajes que te escriban llegan a esa app y no a la bandeja. Conecta el número con «Conectar WhatsApp con un clic» o crea el token con la app de Imagina Growth.'),
-            default => null,
-        };
+        $warning = WabaSubscription::problem(WabaSubscription::ensure($data['waba_id'], $data['access_token']));
         if ($warning !== null) {
             $account->forceFill(['last_error' => mb_substr($warning, 0, 500)])->save();
         }
@@ -333,7 +332,11 @@ final class ChannelController
         $externalId = (string) $number['id'];
         // El nombre de los contactos del negocio (0.36.4): una clave nueva vuelve a intentar desde cero.
         $config = ['api_key' => $apiKey, 'wa_account_id' => $externalId, 'contact_names' => array_filter(ImaginaWhatsContactNames::onConnect(! in_array('contacts.view', $info['optional_missing'], true)), fn ($v) => $v !== null)];
-        $account = ChannelAccount::query()->where('provider', ChannelAccount::IMAGINA_WHATS)->where('external_id', $externalId)->where('status', '!=', 'disconnected')->first();
+        // Al volver a conectar el mismo número es la misma cuenta, con su historial (0.77.0); si allá vincularon otro, es una nueva.
+        $account = ChannelAccount::previous(ChannelAccount::IMAGINA_WHATS, $externalId);
+        if ($account?->status === 'disconnected' && ChannelAccount::digits($account->identity) !== ChannelAccount::digits($number['phone'])) {
+            $account = null;
+        }
         if ($account !== null) {
             $account->mergeConfig($config);
             $account->forceFill(['identity' => $number['phone'] ?? $account->identity, 'display_name' => mb_substr($data['display_name'] ?? $account->display_name, 0, 120), 'status' => 'active'])->save();
@@ -425,7 +428,8 @@ final class ChannelController
     }
 
     /**
-     * DELETE /api/w/{ws}/channels/{id} — se desconecta y se borran sus credenciales; el historial queda. Si la
+     * DELETE /api/w/{ws}/channels/{id} — se desconecta y se borran sus credenciales; el historial y los ajustes quedan
+     * para cuando se vuelva a conectar (0.77.0, `ChannelAccount::configToKeep`). Si la
      * cuenta se conectó con un clic y nadie más usa esa conexión de WhatsApp, también se revoca (la cuenta deja
      * de mandar sus webhooks a la app).
      */
@@ -439,7 +443,7 @@ final class ChannelController
         }
         // 0.71.1: lo quitó una persona (`removed_at`), así la bandeja no avisa que «se desconectó».
         $account->forceFill(['status' => 'disconnected', 'is_default' => false, 'oauth_connection_id' => null, 'last_error' => null, 'removed_at' => now(),
-            'config' => array_intersect_key($account->config ?? [], array_flip(['domain', 'from_email']))])->save();
+            'config' => $account->configToKeep()])->save();
         if ($connection !== null && $connection->provider === ConnectionProvider::MetaWhatsApp
             && ! ChannelAccount::query()->where('oauth_connection_id', $connection->id)->where('status', '!=', 'disconnected')->exists()) {
             $disconnect->handle($connection, byPerson: true);
@@ -449,8 +453,8 @@ final class ChannelController
         return response()->json(['ok' => true]);
     }
 
-    /** POST /api/w/{ws}/channels/{id}/sync — calidad del número y plantillas (WhatsApp oficial). */
-    public function sync(string $channel, MetaCloudDriver $meta, DriverRegistry $drivers, ImaginaWhatsSetup $setup, ReconnectWhatsAppFromMeta $reconnect): JsonResponse
+    /** POST /api/w/{ws}/channels/{id}/sync — «Comprobar conexión»: avisos de Meta, calidad del número y plantillas. */
+    public function sync(string $channel, MetaCloudDriver $meta, DriverRegistry $drivers, ImaginaWhatsSetup $setup, ReconnectWhatsAppFromMeta $reconnect, ChannelHealth $health): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $account = $this->find($channel);
@@ -472,17 +476,39 @@ final class ChannelController
 
             return response()->json(ApiEmailResponse::checked($account->fresh() ?? $account, $checked['webhook'], $checked['records'], $checked['provider_domain'], $checked['verified']));
         }
+        // SMTP, SES, Zender o Twilio con problemas (0.77.0): solo un envío dice si ya funciona, así que se vuelve a intentar.
+        if ($account->provider !== 'meta_cloud' && $account->problem !== null) {
+            $health->retry($account);
+
+            return response()->json(['data' => ChannelAccountPresenter::present($account), 'templates' => 0]);
+        }
         abort_unless($account->provider === 'meta_cloud', 422, __('Solo las cuentas de WhatsApp oficial tienen plantillas.'));
         if ($account->reconnectingSince() !== null) {
             $reconnect->check($account); // ¿Meta ya lo reconectó? (0.75.0)
         }
         try {
             $info = $meta->phoneInfo($account);
-            $account->forceFill(['quality_rating' => $info['quality_rating'], 'messaging_limit_tier' => $info['messaging_limit_tier'], 'identity' => $info['display_phone_number'] ?? $account->identity, 'last_error' => null])->save();
+            $account->forceFill(['quality_rating' => $info['quality_rating'], 'messaging_limit_tier' => $info['messaging_limit_tier'], 'identity' => $info['display_phone_number'] ?? $account->identity])->save();
+            // La cuenta se vuelve a suscribir a los avisos de Meta (0.77.0): el aviso de la tarjeta solo se quita si quedó suscrita.
+            // Un número que Meta no activó sigue con su motivo hasta que de verdad funcione en la API.
+            $problem = WabaSubscription::problem(WabaSubscription::ensure((string) $account->credential('waba_id'), (string) $account->credential('access_token')));
+            if ($account->status !== 'error') {
+                $account->forceFill(['last_error' => $problem !== null ? mb_substr($problem, 0, 500) : null])->save();
+            } elseif ($meta->liveOnApi($account) === true) {
+                $account->forceFill(['status' => 'active', 'last_error' => $problem !== null ? mb_substr($problem, 0, 500) : null])->save();
+                $this->ensureDefault($account);
+            }
             $count = $meta->syncTemplates($account);
+            if ($account->restriction !== null) {
+                app(RestrictWhatsAppAccount::class)->recheck($account, $meta); // ¿Meta ya la levantó? (0.77.0)
+            }
+            if ($account->problem !== null && ! WhatsAppNumberHealth::recheck($account, $meta) && $meta->canSend($account) !== 'BLOCKED') {
+                $health->retry($account); // Meta no lo tiene bloqueado (0.77.0): el próximo envío dirá si ya funciona
+            }
         } catch (RuntimeException $e) {
-            $account->forceFill(['last_error' => mb_substr($e->getMessage(), 0, 500)])->save();
-            throw ValidationException::withMessages(['account' => $e->getMessage()]);
+            $message = $account->withAdvice($e->getMessage());
+            $account->forceFill(['last_error' => $message])->save();
+            throw ValidationException::withMessages(['account' => $message]);
         }
 
         return response()->json(['data' => ChannelAccountPresenter::present($account), 'templates' => $count]);
@@ -590,6 +616,7 @@ final class ChannelController
             $account->forceFill(['last_error' => mb_substr($e->human(), 0, 500)])->save();
             throw ValidationException::withMessages(['account' => $e->human()]);
         }
+        CheckImaginaWhatsNumber::note($account, CheckImaginaWhatsNumber::fault($account, $info), asked: true);
         $status = is_string($info['status'] ?? null) ? $info['status'] : 'unknown';
         $problem = match (true) {
             $status === 'connected' && ($info['is_enabled'] ?? true) !== false => null,

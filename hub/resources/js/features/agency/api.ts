@@ -26,7 +26,7 @@ export type AgentState = 'on' | 'off' | 'no_ai' | 'not_in_plan';
 
 export interface ClientConversations {
     whatsapp: { state: WhatsappState; accounts: number; active: number };
-    agent: { state: AgentState; mode: 'off' | 'assist' | 'auto'; ai_reason: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | null };
+    agent: { state: AgentState; mode: 'off' | 'assist' | 'auto'; ai_reason: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | null };
     waiting: { count: number; oldest_since: string | null; minutes: number | null };
     setup: { finished: boolean; completed: number; total: number } | null;
     sales: { currency: string; total: string; orders: number };

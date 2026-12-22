@@ -10,6 +10,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Measurement\AdChats\ChatConversions;
 use App\Domain\Messaging\Models\Conversation;
@@ -178,9 +179,14 @@ final class SettlePaymentLink
         if ($targets === []) {
             return;
         }
+        $who = $conversation !== null ? ChatPreview::name($conversation) : ($contact?->displayName() ?? '');
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'payment.received', group: 'conversations',
-            title: $link->kind === 'deposit' ? __('Pagaron un anticipo de :amount', ['amount' => $amount]) : __('Pagaron :amount', ['amount' => $amount]),
+            title: match (true) {
+                $who === '' => $link->kind === 'deposit' ? __('Pagaron un anticipo de :amount', ['amount' => $amount]) : __('Pagaron :amount', ['amount' => $amount]),
+                $link->kind === 'deposit' => __(':name pagó un anticipo de :amount', ['name' => $who, 'amount' => $amount]),
+                default => __(':name pagó :amount', ['name' => $who, 'amount' => $amount]),
+            },
             body: __('«:concept»: :provider aprobó el pago.', ['concept' => $link->concept, 'provider' => $provider]),
             path: $conversation !== null ? 'bandeja/'.$conversation->publicId() : ($link->lead_id !== null ? 'leads?lead='.Lead::query()->find($link->lead_id)?->publicId() : 'bandeja'),
             dedupe: 'pyl:'.$link->id.':paid', subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null), subjectId: $conversation !== null ? $conversation->id : $link->contact_id,

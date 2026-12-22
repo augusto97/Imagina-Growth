@@ -155,9 +155,9 @@ it('quien no está en tus contactos queda con el del perfil', function () {
 it('sin el permiso contacts.view se conecta igual, lo dice y no insiste; con el permiso busca enseguida', function () {
     $this->iw['abilities'] = ['account.view', 'wa.send', 'wa.read', 'wa.accounts.view', 'webhooks.view', 'webhooks.manage'];
     $this->actingAs($this->owner)->getJson("{$this->api}/channels")->assertOk()
-        ->assertJsonPath('meta.imagina_whats.optional_abilities', ['contacts.view']);
+        ->assertJsonPath('meta.imagina_whats.optional_abilities', ['contacts.view', 'wa.accounts.manage']); // 0.77.0: volver a vincular desde aquí
     $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/imagina-whats/check", ['api_key' => 'iw-clave-de-prueba'])->assertOk()
-        ->assertJsonPath('data.missing', [])->assertJsonPath('data.optional_missing', ['contacts.view']);
+        ->assertJsonPath('data.missing', [])->assertJsonPath('data.optional_missing', ['contacts.view', 'wa.accounts.manage']);
     $body = ['api_key' => 'iw-clave-de-prueba', 'wa_account_id' => 7, 'accept_risk' => true];
     $this->actingAs($this->owner)->postJson("{$this->api}/channels/whatsapp/imagina-whats", $body)->assertCreated()
         ->assertJsonPath('data.contact_names', 'permission');

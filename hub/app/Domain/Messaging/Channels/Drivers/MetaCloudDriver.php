@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Channels\Drivers;
 
 use App\Domain\Connections\Actions\AttachWhatsAppNumber;
+use App\Domain\Messaging\Actions\RestrictWhatsAppAccount;
 use App\Domain\Messaging\Calls\Support\CallCost;
 use App\Domain\Messaging\Calls\Support\MetaCalling;
 use App\Domain\Messaging\Channels\ChannelCapabilities;
@@ -22,9 +23,11 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Jobs\RefreshWaTemplateJob;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
+use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\MetaHeaderSample;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WaRates;
+use App\Domain\Messaging\Support\WhatsAppRestriction;
 use App\Domain\Messaging\Support\WhatsAppUserId;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
@@ -223,6 +226,11 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                         $reason = $value['disconnection_info']['reason'] ?? null;
                         $batch->accountUpdates[] = ['waba' => $waba, 'event' => $event, 'reason' => is_scalar($reason) ? mb_substr((string) $reason, 0, 64) : null,
                             'at' => is_numeric($entry['time'] ?? null) ? (int) $entry['time'] : null];
+                    } elseif ($waba !== '' && in_array($event, RestrictWhatsAppAccount::EVENTS, true)) {
+                        // Restringida, suspendida, con una infracción o devuelta (0.77.0). Meta manda la hora en segundos.
+                        $ban = $value['ban_info']['waba_ban_state'] ?? null;
+                        $batch->accountUpdates[] = ['waba' => $waba, 'event' => $event, 'reason' => null, 'at' => is_numeric($entry['time'] ?? null) ? (int) $entry['time'] : null,
+                            'blocks' => WhatsAppRestriction::blocksFrom($value['restriction_info'] ?? null), 'ban' => is_string($ban) ? strtoupper($ban) : null];
                     }
                 } elseif ($field === 'user_preferences') {
                     $this->parsePreferences($batch, $value, $phoneId);
@@ -423,6 +431,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 contacts: $type === 'contacts' ? SharedContent::contacts($m['contacts'] ?? null) : null,
                 formReply: $form,
                 userId: $userId,
+                mediaName: is_string($media['filename'] ?? null) ? $media['filename'] : null,
             )];
         }
     }
@@ -844,9 +853,13 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         $fields = 'display_phone_number,verified_name,quality_rating';
         $get = fn (string $fields): Response => Http::withToken((string) $account->credential('access_token'))->timeout(15)->acceptJson()
             ->get($this->url((string) $account->credential('phone_number_id')), ['fields' => $fields]);
-        $response = $get($fields.','.self::LIMIT_FIELD);
-        if (! $response->successful() && $this->code($response) === '100') {
-            $response = $get($fields);
+        try {
+            $response = $get($fields.','.self::LIMIT_FIELD);
+            if (! $response->successful() && $this->code($response) === '100') {
+                $response = $get($fields);
+            }
+        } catch (ConnectionException) {
+            throw new \RuntimeException(__('No pudimos comunicarnos con Meta. Espera un momento y vuelve a intentar.'));
         }
         if (! $response->successful()) {
             throw new \RuntimeException($this->errorMessage($response));
@@ -876,6 +889,23 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         }
 
         return $response->successful() ? $response->json('platform_type') === 'CLOUD_API' && in_array($response->json('status'), AttachWhatsAppNumber::LIVE_STATUSES, true) : null;
+    }
+
+    /**
+     * ¿La cuenta puede enviar ahora? (0.77.0) `AVAILABLE`, `LIMITED` o `BLOCKED` (sin método de pago, restringida…); null si Meta
+     * no respondió. https://developers.facebook.com/documentation/business-messaging/whatsapp/support/health-status
+     */
+    public function canSend(ChannelAccount $account): ?string
+    {
+        try {
+            $response = Http::withToken((string) $account->credential('access_token'))->timeout(15)->acceptJson()
+                ->get($this->url((string) $account->credential('phone_number_id')), ['fields' => 'health_status']);
+        } catch (ConnectionException) {
+            return null;
+        }
+        $status = $response->successful() ? $response->json('health_status.can_send_message') : null;
+
+        return is_string($status) && $status !== '' ? strtoupper($status) : null;
     }
 
     /**
@@ -939,7 +969,10 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
         $retryable = ($response->serverError() && $code !== '134102') || $response->status() === 429 || in_array($code, self::RETRYABLE, true)
             || ($path === 'marketing_messages' && in_array($code, self::MARKETING_RETRYABLE, true));
 
-        return SendResult::failed($this->errorMessage($response), $code, $retryable);
+        // 100 con subcódigo 33: el número ya no existe en esa cuenta o el token no lo alcanza (0.77.0). Los demás 100 son del mensaje.
+        $gone = $code === '100' && (int) $response->json('error.error_subcode') === 33;
+
+        return SendResult::failed($this->errorMessage($response), $code, $retryable, $gone ? ChannelFault::NUMBER : null);
     }
 
     /** El código de error de Meta, o el estado HTTP si no viene. */

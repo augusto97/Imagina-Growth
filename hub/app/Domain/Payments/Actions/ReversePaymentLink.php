@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Payments\Actions;
 
 use App\Domain\Commerce\Support\OrderActions;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
@@ -159,9 +161,10 @@ final class ReversePaymentLink
             default => (string) __('se le devolvió el dinero al cliente'),
         };
         $stage = $reopened !== null && $lead !== null ? (Pipelines::for($lead)->stage($reopened)['label'] ?? $reopened) : null;
+        $who = $conversation !== null ? ChatPreview::name($conversation) : (string) Contact::query()->find($link->contact_id)?->displayName();
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'payment.refunded', group: 'conversations',
-            title: (string) __('Devolvieron un pago de :amount', ['amount' => $amount]),
+            title: (string) ($who !== '' ? __('Devolvieron el pago de :name por :amount', ['name' => $who, 'amount' => $amount]) : __('Devolvieron un pago de :amount', ['amount' => $amount])),
             body: (string) ($stage !== null
                 ? __('«:concept»: en :provider :why. Ya no cuenta como venta y el lead volvió a «:stage».', ['concept' => $link->concept, 'provider' => $provider, 'why' => $why, 'stage' => $stage])
                 : __('«:concept»: en :provider :why. Ya no cuenta como venta.', ['concept' => $link->concept, 'provider' => $provider, 'why' => $why])),

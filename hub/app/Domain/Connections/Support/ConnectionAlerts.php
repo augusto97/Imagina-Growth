@@ -7,14 +7,22 @@ namespace App\Domain\Connections\Support;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Mail\ConnectionAlertMail;
 use App\Domain\Connections\Models\OAuthConnection;
+use App\Domain\Intelligence\Ai\Keys\Models\AiProviderKey;
+use App\Domain\Intelligence\Ai\Keys\Support\AiKeyMessages;
+use App\Domain\Intelligence\Ai\Keys\Support\AiKeyStatus;
+use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelFault;
+use App\Domain\Messaging\Support\WhatsAppRestriction;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -29,6 +37,11 @@ use Throwable;
  *   DisconnectWhatsAppFromMeta).
  * - **Números que Meta no termina de reconectar** tras un cambio de celular, a las `meta.reconnect.alert_hours` horas
  *   (0.75.0, ReconnectWhatsAppFromMeta): antes no se avisa, porque casi siempre vuelven solos en minutos.
+ * - **Un canal que dejó de enviar** (0.77.0, ChannelHealth): la clave, el permiso, el saldo, una suspensión o el celular
+ *   desvinculado; y otra vez cuando vuelve a funcionar. Si se cae y vuelve varias veces en la misma hora, se avisa una vez.
+ * - **Lo que Meta le prohibió a la cuenta de WhatsApp** (0.77.0, WhatsAppRestriction) y cuándo se levantó.
+ * - **La clave de IA del negocio** (0.77.0, AiKeyStatus): sin saldo, revocada, sin permiso o sin el modelo elegido; y otra
+ *   vez cuando vuelve a servir. Nunca lleva la clave ni el detalle técnico del proveedor.
  *
  * El correo va a dueños y administradores del espacio de trabajo **una vez por cambio de estado**
  * (`alert_state`): `expires_7d` → `expires_1d` → `expired`, y se limpia cuando vuelve a estar bien. El Inicio y
@@ -46,6 +59,20 @@ class ConnectionAlerts
     public const DISCONNECTED = 'disconnected';
 
     public const RECONNECTING = ChannelAccount::RECONNECTING;
+
+    /** El canal no envía por culpa de la cuenta. */
+    public const PROBLEM = 'problem';
+
+    public const PROBLEM_OK = 'problem_ok';
+
+    /** Meta restringió la cuenta de WhatsApp. */
+    public const RESTRICTED = 'restricted';
+
+    public const RESTRICTED_OK = 'restricted_ok';
+
+    public const AI_KEY = 'ai_key';
+
+    public const AI_KEY_OK = 'ai_key_ok';
 
     /** Días que una cuenta de canal desconectada por Meta sigue en el aviso si nadie la reconecta. */
     public const CHANNEL_NOTICE_DAYS = 30;
@@ -152,6 +179,51 @@ class ConnectionAlerts
         $this->channel($account, self::RECONNECTING);
     }
 
+    /** El canal no envía por culpa de la cuenta (`ChannelHealth`): un aviso por problema. */
+    public function channelProblem(ChannelAccount $account): void
+    {
+        $fault = (string) $account->problem;
+        // Una cuenta que se cae y vuelve cada pocos minutos no llena el correo: el mismo problema, una vez por hora.
+        if ($fault === '' || ! Cache::add(RedisKey::for($account->workspace_id, 'channel_alert:'.$account->id.':'.$fault), 1, now()->addHour())) {
+            return;
+        }
+        $account->forceFill(['alert_state' => self::PROBLEM, 'alert_sent_at' => now()])->save();
+        $this->notifyChannel($account, self::PROBLEM, ChannelFault::message($account, $fault));
+    }
+
+    /** El canal volvió a enviar: se avisa solo si se había avisado del problema. */
+    public function channelRecovered(ChannelAccount $account): void
+    {
+        if ($account->alert_state !== self::PROBLEM) {
+            return;
+        }
+        $account->forceFill(['alert_state' => null, 'alert_sent_at' => null])->save();
+        $this->notifyChannel($account, self::PROBLEM_OK, null);
+    }
+
+    /** Meta le prohibió algo a la cuenta de WhatsApp, o ya se lo devolvió (`$message` null). */
+    public function channelRestricted(ChannelAccount $account, ?string $message): void
+    {
+        $this->notifyChannel($account, $message !== null ? self::RESTRICTED : self::RESTRICTED_OK, $message);
+    }
+
+    private function notifyChannel(ChannelAccount $account, string $state, ?string $detail): void
+    {
+        $workspace = Workspace::query()->find($account->workspace_id);
+        if ($workspace !== null) {
+            // Con la hora: el mismo problema puede volver y es otro aviso.
+            $this->send($workspace, $state, $account->channel->label(), $account->identity ?? $account->display_name, null, $detail, 'conexiones', $account->publicId().':'.now()->getTimestamp());
+        }
+    }
+
+    /** La clave de IA del negocio dejó de servir (`code`, con el modelo que falló) o ya sirve otra vez (sin `code`). */
+    public function aiKey(Workspace $workspace, AiProviderKey $key, ?string $code, string $model): void
+    {
+        // Con la hora: el mismo problema puede volver el mismo día y es otro aviso.
+        $this->send($workspace, $code !== null ? self::AI_KEY : self::AI_KEY_OK, AiProviders::label($key->provider), null, null,
+            $code !== null ? AiKeyMessages::for($key->provider, $code, $model) : null, 'ia', $key->publicId().':'.now()->getTimestamp());
+    }
+
     private function channel(ChannelAccount $account, string $state): void
     {
         if ($account->alert_state === $state) {
@@ -171,7 +243,7 @@ class ConnectionAlerts
      */
     public function problems(): array
     {
-        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::EXPIRES_7D => 4];
+        $order = [self::EXPIRED => 0, self::DISCONNECTED => 1, self::PROBLEM => 1, self::RESTRICTED => 1, self::AI_KEY => 1, self::RECONNECTING => 2, self::EXPIRES_1D => 3, self::EXPIRES_7D => 4];
         $out = [];
         foreach (OAuthConnection::query()->whereIn('status', [OAuthConnection::ACTIVE, OAuthConnection::EXPIRED, OAuthConnection::ERROR])->orderBy('created_at')->get() as $c) {
             $state = self::stateOf($c);
@@ -211,6 +283,38 @@ class ConnectionAlerts
                 'message' => $a->last_error,
             ];
         }
+        // Los que no envían por culpa de la cuenta y los que Meta restringió (0.77.0).
+        $timezone = $this->current->has() ? (string) ($this->current->get()->timezone ?: 'America/Bogota') : 'America/Bogota';
+        foreach (ChannelAccount::query()->where('status', '!=', 'disconnected')->where(fn ($q) => $q->whereNotNull('problem')->orWhereNotNull('restriction'))->orderBy('problem_since')->get() as $a) {
+            $restricted = $a->problem === null;
+            if ($restricted && ! WhatsAppRestriction::visible($a)) {
+                continue;
+            }
+            $out[] = [
+                'kind' => 'channel',
+                'id' => $a->publicId(),
+                'provider' => $a->provider === 'meta_cloud' ? 'meta_whatsapp' : (in_array($a->provider, ['meta_messenger', 'meta_instagram'], true) ? 'meta' : $a->provider),
+                'subject' => $a->channel->value,
+                'state' => $restricted ? self::RESTRICTED : self::PROBLEM,
+                'name' => $a->identity ?? $a->display_name,
+                'expires_at' => null,
+                'message' => $restricted ? WhatsAppRestriction::message($a, $timezone) : ChannelFault::message($a, (string) $a->problem),
+                'action' => $restricted ? 'check' : ChannelFault::action($a, (string) $a->problem),
+            ];
+        }
+        foreach (AiProviderKey::query()->where('status', 'error')->whereNotNull('alert_state')->orderBy('provider')->get() as $key) {
+            $problem = AiKeyStatus::problem($key->alert_state);
+            $out[] = [
+                'kind' => 'ai',
+                'id' => $key->publicId(),
+                'provider' => $key->provider,
+                'subject' => 'ai',
+                'state' => self::AI_KEY,
+                'name' => AiProviders::label($key->provider),
+                'expires_at' => null,
+                'message' => $problem !== null ? AiKeyMessages::for($key->provider, $problem['code'], $problem['model']) : null,
+            ];
+        }
         usort($out, fn (array $x, array $y): int => $order[$x['state']] <=> $order[$y['state']]);
 
         return $out;
@@ -233,6 +337,12 @@ class ConnectionAlerts
                 self::EXPIRES_1D => __('La conexión con :provider vence mañana', $vars),
                 self::DISCONNECTED => __('Tu :provider :account se desconectó', $vars),
                 self::RECONNECTING => __('Tu :provider :account todavía no vuelve', $vars),
+                self::PROBLEM => __('Tu :provider :account dejó de enviar', $vars),
+                self::PROBLEM_OK => __('Tu :provider :account ya funciona otra vez', $vars),
+                self::RESTRICTED => __('Meta restringió tu :provider :account', $vars),
+                self::RESTRICTED_OK => __('Meta quitó la restricción de tu :provider :account', $vars),
+                self::AI_KEY => __('Tu clave de IA de :provider dejó de funcionar', $vars),
+                self::AI_KEY_OK => __('Tu clave de IA de :provider ya funciona otra vez', $vars),
                 default => __('Vuelve a conectar :provider', $vars),
             },
             body: $detail !== null ? mb_substr($detail, 0, 300) : null,

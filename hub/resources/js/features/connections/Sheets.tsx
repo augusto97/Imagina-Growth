@@ -23,6 +23,8 @@ import { WhatsAppDialog } from '@/features/channels/dialogs/WhatsAppDialog';
 import { ZenderDialog } from '@/features/channels/dialogs/ZenderDialog';
 import { emailChoices, isEmailApiProvider, platformEmailAllowed } from '@/features/channels/providers';
 import { type Destination, useSaveDestination } from '@/features/measurement/api';
+import { DestinationParts, MissingHalf } from '@/features/measurement/DestinationParts';
+import { destinationErrors, missingHalf, onlySpend, showsParts } from '@/features/measurement/logic';
 import { ConnectManualDialog } from '@/features/sites/ConnectManualDialog';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { causeAction, causeTitle, SiteHealthBadge } from '@/features/sites/SiteHealth';
@@ -39,9 +41,9 @@ import { WhatsAppOneClick } from './WhatsAppOneClick';
 /* El detalle de cada tarjeta de Conexiones, en la hoja lateral: qué permite, su estado y cómo conectarla o arreglarla. */
 
 /** Un bloque de la hoja con su título. */
-export function SheetSection({ title, children, action }: { title: ReactNode; children: ReactNode; action?: ReactNode }) {
+export function SheetSection({ title, children, action, id }: { title: ReactNode; children: ReactNode; action?: ReactNode; id?: string }) {
     return (
-        <section className="igr:space-y-3 igr:border-t igr:py-5 igr:first:border-t-0 igr:first:pt-0">
+        <section id={id} className="igr:space-y-3 igr:border-t igr:py-5 igr:first:border-t-0 igr:first:pt-0">
             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
                 <h3 className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title}</h3>
                 {action}
@@ -259,11 +261,28 @@ export function CaptureSheet() {
 
 /* ——— Conversaciones: WhatsApp, Messenger, Instagram ——— */
 
-function Accounts({ accounts, onTest, onDns }: { accounts: ChannelAccount[]; onTest: (a: ChannelAccount) => void; onDns?: (a: ChannelAccount) => void }) {
+/** Dónde se conecta el canal, en esta misma hoja: «Volver a conectar» de una tarjeta con problemas baja hasta ahí (0.77.0). */
+const CONNECT_SECTION = 'conectar-canal';
+
+function goToConnect() {
+    document.getElementById(CONNECT_SECTION)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function Accounts({
+    accounts,
+    onTest,
+    onDns,
+    onReconnect = goToConnect,
+}: {
+    accounts: ChannelAccount[];
+    onTest: (a: ChannelAccount) => void;
+    onDns?: (a: ChannelAccount) => void;
+    onReconnect?: (a: ChannelAccount) => void;
+}) {
     return (
         <div className="igr:space-y-2">
             {accounts.map((a) => (
-                <AccountCard key={a.id} account={a} onTest={() => onTest(a)} onDns={() => onDns?.(a)} />
+                <AccountCard key={a.id} account={a} onTest={() => onTest(a)} onDns={() => onDns?.(a)} onReconnect={() => onReconnect(a)} />
             ))}
         </div>
     );
@@ -315,11 +334,15 @@ export function WhatsAppSheet({ accounts, meta, signup }: { accounts: ChannelAcc
                         ) : null
                     }
                 >
-                    <Accounts accounts={mine} onTest={setTestFor} />
+                    <Accounts
+                        accounts={mine}
+                        onTest={setTestFor}
+                        onReconnect={(a) => (isOwner && unofficial && (a.provider === 'zender' || a.provider === 'imagina_whats') ? setDialog(a.provider) : goToConnect())}
+                    />
                     {signup ? <WhatsAppConnections info={signup} /> : null}
                 </SheetSection>
             ) : null}
-            <SheetSection title={mine.length > 0 ? t('connections.hub.sheet.whatsapp.another') : t('connections.hub.sheet.connect')}>
+            <SheetSection id={CONNECT_SECTION} title={mine.length > 0 ? t('connections.hub.sheet.whatsapp.another') : t('connections.hub.sheet.connect')}>
                 {canManage ? (
                     <div className="igr:space-y-3">
                         {configured ? (
@@ -386,7 +409,7 @@ export function SocialSheet({ kind, accounts, meta, onPick }: { kind: 'messenger
                     <Accounts accounts={mine} onTest={setTestFor} />
                 </SheetSection>
             ) : null}
-            <SheetSection title={mine.length > 0 ? t('connections.hub.sheet.another') : t('connections.hub.sheet.connect')}>
+            <SheetSection id={CONNECT_SECTION} title={mine.length > 0 ? t('connections.hub.sheet.another') : t('connections.hub.sheet.connect')}>
                 {canManage ? (
                     <div className="igr:space-y-3">
                         <p className="igr:text-support igr:text-muted-foreground">{t(`connections.hub.sheet.${kind}.how`)}</p>
@@ -441,7 +464,7 @@ export function EmailSheet({ accounts, meta }: { accounts: ChannelAccount[]; met
             </SheetSection>
             {mine.length > 0 ? (
                 <SheetSection title={t('connections.hub.sheet.email.accounts')}>
-                    <Accounts accounts={mine} onTest={setTestFor} onDns={setDnsFor} />
+                    <Accounts accounts={mine} onTest={setTestFor} onDns={setDnsFor} onReconnect={() => setOpen(true)} />
                 </SheetSection>
             ) : null}
             <SheetSection title={mine.length > 0 ? t('connections.hub.sheet.another') : t('connections.hub.sheet.connect')}>
@@ -499,7 +522,7 @@ export function SmsSheet({ accounts }: { accounts: ChannelAccount[] }) {
             </SheetSection>
             {mine.length > 0 ? (
                 <SheetSection title={t('connections.hub.sheet.sms.accounts')}>
-                    <Accounts accounts={mine} onTest={setTestFor} />
+                    <Accounts accounts={mine} onTest={setTestFor} onReconnect={() => setOpen(true)} />
                 </SheetSection>
             ) : null}
             <SheetSection title={mine.length > 0 ? t('connections.hub.sheet.another') : t('connections.hub.sheet.connect')}>
@@ -518,6 +541,15 @@ export function SmsSheet({ accounts }: { accounts: ChannelAccount[] }) {
 }
 
 /* ——— Anuncios: Meta, Google, TikTok ——— */
+
+/** Cómo va cada envío (0.77.0): con más de uno, la lista; con uno solo, su error si falla. */
+export function DestinationProblems({ destination }: { destination: Destination }) {
+    const errors = destinationErrors(destination);
+    if (errors.length === 0) {
+        return showsParts(destination) ? <DestinationParts parts={destination.parts} /> : null;
+    }
+    return <Callout tone="warning">{showsParts(destination) ? <DestinationParts parts={destination.parts} /> : errors.map((e) => e.message).join(' ')}</Callout>;
+}
 
 export function AdsSheet({
     provider,
@@ -574,14 +606,19 @@ export function AdsSheet({
                 <SheetSection title={t('connections.hub.sheet.ads.sending')}>
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support">
                         <Badge variant={destination.status === 'active' && !destination.last_error ? 'success' : 'warning'}>
-                            {destination.status === 'active' ? t('connections.hub.sheet.ads.active') : t('connections.hub.sheet.ads.paused')}
+                            {destination.status !== 'active' ? t('connections.hub.sheet.ads.paused') : onlySpend(destination) ? t('connections.hub.sheet.ads.spendOnly') : t('connections.hub.sheet.ads.active')}
                         </Badge>
                         <span className="igr:text-muted-foreground">
-                            {destination.last_delivered_at ? t('connections.hub.sheet.ads.lastSent', { when: formatRelative(destination.last_delivered_at, workspace.locale) }) : t('connections.hub.sheet.ads.notYet')}
+                            {onlySpend(destination) ? null : destination.last_delivered_at ? t('connections.hub.sheet.ads.lastSent', { when: formatRelative(destination.last_delivered_at, workspace.locale) }) : t('connections.hub.sheet.ads.notYet')}
                         </span>
                     </div>
-                    {destination.last_error ? <Callout tone="warning">{destination.last_error}</Callout> : null}
-                    <div className="igr:rounded-lg igr:border igr:p-3">
+                    <DestinationProblems destination={destination} />
+                    {missingHalf(destination) !== null ? (
+                        <p className="igr:text-support igr:text-muted-foreground">
+                            <MissingHalf destination={destination} />
+                        </p>
+                    ) : null}
+                    <div className={onlySpend(destination) ? 'igr:hidden' : 'igr:rounded-lg igr:border igr:p-3'}>
                         <Switch
                             checked={cta}
                             disabled={!canManage || save.isPending}
@@ -626,7 +663,7 @@ export function AdsSheet({
 
 /* ——— Agenda ——— */
 
-export function CalendarSheet({ count }: { count: number }) {
+export function CalendarSheet({ count, problems }: { count: number; problems: number }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     return (
@@ -636,9 +673,10 @@ export function CalendarSheet({ count }: { count: number }) {
             </SheetSection>
             <SheetSection title={t('connections.hub.sheet.calendar.who')}>
                 <p className="igr:text-support igr:text-muted-foreground">{count > 0 ? t('connections.hub.sheet.calendar.count', { count }) : t('connections.hub.sheet.calendar.none')}</p>
+                {problems > 0 ? <Callout tone="warning">{t('connections.hub.sheet.calendar.reconnect', { count: problems })}</Callout> : null}
                 <Button asChild>
                     <Link to={`/w/${workspace.id}/agenda?pestana=personas`}>
-                        {t('connections.hub.sheet.calendar.go')}
+                        {t(problems > 0 ? 'connections.hub.sheet.calendar.goReconnect' : 'connections.hub.sheet.calendar.go')}
                         <ArrowRight aria-hidden />
                     </Link>
                 </Button>

@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $workspace_id
  * @property string $name
  * @property string $channel
+ * @property string|null $channel_account_id el número de WhatsApp elegido (0.77.0); null = automático (`WhatsAppSender`)
  * @property string $status
  * @property array<string, mixed> $audience
  * @property string|null $template_id
@@ -71,7 +72,7 @@ class Campaign extends Model
     public const SEND_MODES = ['now', 'scheduled', 'contact_timezone', 'best_time'];
 
     protected $fillable = [
-        'workspace_id', 'name', 'channel', 'status', 'audience', 'template_id', 'variants', 'ab_config', 'winner_variant',
+        'workspace_id', 'name', 'channel', 'channel_account_id', 'status', 'audience', 'template_id', 'variants', 'ab_config', 'winner_variant',
         'holdout_pct', 'coupon', 'send_at', 'send_mode', 'cost_estimate', 'compliance_check', 'meta_wait', 'stats', 'created_by', 'started_at', 'finished_at',
     ];
 

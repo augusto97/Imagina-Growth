@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Connections\Actions;
 
-use App\Domain\Bookings\Jobs\SyncAppointmentCalendar;
+use App\Domain\Bookings\Calendars\CalendarSwitch;
 use App\Domain\Bookings\Microsoft\OutlookCalendar;
-use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Capture\LeadAds\LinkedInLeads;
 use App\Domain\Connections\Assets\LinkedInAssets;
 use App\Domain\Connections\Data\TokenSet;
 use App\Domain\Connections\Enums\ConnectionProvider;
+use App\Domain\Connections\Jobs\RenewMetaPages;
 use App\Domain\Connections\Models\OAuthConnection;
 use App\Domain\Connections\Providers\GoogleProvider;
 use App\Domain\Connections\Providers\MicrosoftProvider;
@@ -28,9 +28,6 @@ use App\Support\Ids\PrefixedId;
  */
 final class CompleteAuthorization
 {
-    /** Citas futuras que se copian al calendario recién conectado. */
-    private const RESYNC_MAX = 300;
-
     /** Alcances sin los que la conexión no sirve para nada, por uso. */
     private const REQUIRED = [
         'google:measurement' => ['https://www.googleapis.com/auth/datamanager', 'https://www.googleapis.com/auth/adwords', 'https://www.googleapis.com/auth/analytics.edit'],
@@ -74,14 +71,23 @@ final class CompleteAuthorization
             throw new ConnectionError(__('Esa cuenta de Microsoft no tiene un buzón de Outlook en la nube (Exchange Online), así que no tiene un calendario que se pueda usar. Conecta la cuenta de trabajo con licencia de Microsoft 365 o una cuenta de Outlook.com.'), 'asset', false, 'no_mailbox');
         }
 
+        $staff = $purpose === 'calendar' && in_array($provider, [ConnectionProvider::Google, ConnectionProvider::Microsoft], true) ? $this->staff($subject) : null;
+        if ($staff !== null && $this->changesCalendar($staff, $provider, $subject, $tokens)) {
+            // Antes de guardar: si es otra cuenta del mismo proveedor, su acceso reemplaza al anterior (0.77.0).
+            app(CalendarSwitch::class)->leave($staff);
+        }
         $connection = $this->save($workspaceId, $userId, $provider, $subject, $tokens);
-        if ($purpose === 'calendar' && in_array($provider, [ConnectionProvider::Google, ConnectionProvider::Microsoft], true)) {
-            $this->linkCalendar($connection, $provider, $subject, $outlook['teams'] ?? null);
+        if ($staff !== null) {
+            $this->linkCalendar($connection, $provider, $staff, $outlook['teams'] ?? null);
         }
         if ($provider === ConnectionProvider::LinkedIn) {
             app(LinkedInLeads::class)->reattach($connection);
             // La página elegida vuelve a traer sus comentarios (0.66.0).
             LinkedInPageAccount::sync($connection);
+        }
+        if ($provider === ConnectionProvider::Meta) {
+            // Las páginas, cuentas de Instagram y formularios que ya usaban esta conexión toman su token nuevo (0.77.0).
+            RenewMetaPages::dispatch($workspaceId, $connection->id)->afterCommit();
         }
         $this->audit->handle('connection.connected', $connection, ['provider' => $provider->value, 'purpose' => $purpose, 'scopes' => $tokens->scopes], $workspaceId, null, $userId);
 
@@ -135,19 +141,12 @@ final class CompleteAuthorization
      *
      * `$teams`: si su calendario de Microsoft 365 puede crear reuniones de Teams (`OutlookCalendar::inspect`).
      *
-     * 0.69.7: si cambió el calendario (otro proveedor u otra cuenta), las citas futuras olvidan el evento del
-     * calendario anterior y se copian al nuevo.
+     * Las citas futuras quedan al día en el calendario conectado (`CalendarSwitch`, 0.77.0).
      */
-    private function linkCalendar(OAuthConnection $connection, ConnectionProvider $provider, string $subject, ?bool $teams): void
+    private function linkCalendar(OAuthConnection $connection, ConnectionProvider $provider, BookingStaff $staff, ?bool $teams): void
     {
-        $id = str_starts_with($subject, 'staff:') ? substr($subject, 6) : '';
-        $staff = PrefixedId::isUlid($id) ? BookingStaff::query()->find($id) : null;
-        if ($staff === null) {
-            throw new ConnectionError(__('No encontramos a esa persona de la agenda.'), 'asset');
-        }
         $microsoft = $provider === ConnectionProvider::Microsoft;
-        $before = (array) ($staff->calendar ?? []);
-        $previous = (string) ($before['connection_id'] ?? '');
+        $previous = (string) ($staff->calendar['connection_id'] ?? '');
         if ($previous !== '' && $previous !== $connection->id) {
             $old = OAuthConnection::query()->whereKey($previous)->first();
             if ($old !== null && $old->status !== OAuthConnection::REVOKED) {
@@ -165,25 +164,34 @@ final class CompleteAuthorization
             'teams' => $microsoft ? $teams : null,
         ], fn ($v) => $v !== null)])->save();
 
-        $changed = $before !== [] && (($before['provider'] ?? 'google') !== $provider->value || ($before['email'] ?? null) !== $connection->account_name);
-        $this->resyncAppointments($staff, $changed);
+        app(CalendarSwitch::class)->arrive($staff);
+    }
+
+    /** La persona de la agenda del sujeto `staff:{id}`. */
+    private function staff(string $subject): BookingStaff
+    {
+        $id = str_starts_with($subject, 'staff:') ? substr($subject, 6) : '';
+
+        return (PrefixedId::isUlid($id) ? BookingStaff::query()->find($id) : null)
+            ?? throw new ConnectionError(__('No encontramos a esa persona de la agenda.'), 'asset');
     }
 
     /**
-     * Las citas futuras de la persona van a su calendario recién conectado. Con `$forget` (cambió de calendario) dejan
-     * el ID del evento del anterior, que en el nuevo no existe. Las reuniones ya enviadas al cliente no cambian.
+     * ¿Conecta un calendario distinto del que tenía: el de otro proveedor u otra cuenta? Sin saber cuál era la cuenta (las
+     * conexiones de antes no la guardaban) se trata como la misma: cada cita busca su evento y, si no está, se crea.
      */
-    private function resyncAppointments(BookingStaff $staff, bool $forget): void
+    private function changesCalendar(BookingStaff $staff, ConnectionProvider $provider, string $subject, TokenSet $tokens): bool
     {
-        $query = Appointment::query()->where('staff_id', $staff->id)->whereIn('status', Appointment::ACTIVE)
-            ->where('starts_at', '>', now())->orderBy('starts_at')->limit(self::RESYNC_MAX);
-        foreach ($query->get() as $appointment) {
-            if ($forget && $appointment->external_calendar_event_id !== null) {
-                $appointment->forceFill(['external_calendar_event_id' => null])->save();
-            } elseif ($appointment->external_calendar_event_id !== null) {
-                continue;
-            }
-            SyncAppointmentCalendar::dispatch($staff->workspace_id, $appointment->id)->afterCommit();
+        if ($staff->calendarConnected() && $staff->calendarProvider() !== $provider->value) {
+            return true;
         }
+        $last = OAuthConnection::query()->where('provider', $provider->value)->where('subject', $subject)->first();
+        if ($last === null) {
+            return false;
+        }
+
+        return $last->external_id !== null && $tokens->externalId !== null
+            ? $last->external_id !== $tokens->externalId
+            : $last->account_name !== null && $tokens->accountName !== null && $last->account_name !== $tokens->accountName;
     }
 }

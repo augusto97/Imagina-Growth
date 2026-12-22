@@ -25,6 +25,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Sending\StopQueuedMessage;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -55,6 +56,9 @@ use Throwable;
  * en `context.cupon`. Si la tienda falla, el destinatario se aplaza (`coupon_failed`, `COUPON_RETRY_MINUTES`) hasta
  * `COUPON_ATTEMPTS` intentos, el lote se corta y la campaña espera (`stats.coupon.paused_until`); con
  * `COUPON_PAUSE_AFTER` fallas seguidas queda pausada hasta que alguien la reanude.
+ *
+ * Si el canal, la plantilla o el plan no dejan enviar (0.77.0, `HoldCampaign`), la campaña queda en pausa con el motivo y las
+ * personas que faltan siguen pendientes: no era por ellas.
  */
 final class CampaignSender
 {
@@ -77,6 +81,7 @@ final class CampaignSender
         private readonly MessageDispatcher $dispatcher,
         private readonly SendPolicy $policy,
         private readonly IssueCampaignCoupon $coupons,
+        private readonly HoldCampaign $hold,
     ) {}
 
     /** Cuántos destinatarios toma un lote de esta campaña. */
@@ -139,22 +144,42 @@ final class CampaignSender
         if ($coupon && self::couponPausedUntil($campaign, $now) !== null) {
             return 0; // la tienda falló hace poco: espera antes de volver a pedirle cupones
         }
+        $blocker = $this->hold->blocker($workspace, $campaign);
+        if ($blocker !== null) {
+            $this->hold->pause($workspace, $campaign, $blocker);
+
+            return 0;
+        }
         $due = CampaignRecipient::query()->where('campaign_id', $campaign->id)
             ->whereIn('status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED])
             ->where('scheduled_for', '<=', $now)
             ->orderBy('scheduled_for')->orderBy('id')->limit(self::batchFor($campaign))->get();
         $channel = Channel::from($campaign->channel);
-        $processed = 0;
+        // El número elegido o, en automático, el del último chat de cada persona (0.77.0): el mismo para el cupón y el envío.
+        $sender = $channel === Channel::WhatsApp && $campaign->channel_account_id === null ? new WhatsAppSender($workspace->id) : null;
+        $sender?->preload(array_values(array_map(strval(...), $due->pluck('contact_id')->all())));
+        $fixed = $campaign->channel_account_id !== null ? ChannelAccount::query()->find($campaign->channel_account_id) : ($sender === null && $coupon ? ChannelAccount::defaultFor($channel) : null);
+        $processed = $lowQuality = 0;
         foreach ($due as $recipient) {
             // Si la pausaron o la cancelaron a mitad del lote, no se preparan los que faltan.
             if ($processed > 0 && $processed % 25 === 0 && Campaign::query()->whereKey($campaign->id)->value('status') !== Campaign::SENDING) {
                 break;
             }
             $processed++;
+            $templateId = $campaign->templateFor($recipient->variant);
+            $from = $sender !== null && $templateId !== null ? $sender->pick($recipient->contact_id, $templateId, true, 'campaign') : $fixed;
             $context = ['campana' => ['nombre' => $campaign->name, 'variante' => $recipient->variant]];
             if ($coupon) {
-                $gate = $this->couponGate($workspace, $recipient, $channel, $now);
+                $gate = $this->couponGate($workspace, $recipient, $channel, $from, $now);
                 if ($gate !== null) {
+                    $reason = (string) ($gate['reason'] ?? '');
+                    if (($gate['status'] ?? null) === CampaignRecipient::DENIED && in_array($reason, HoldCampaign::DENIALS, true)) {
+                        if ($this->waitForChannel($workspace, $campaign, $recipient, $reason, $from, $sender, $now, $lowQuality, $due->count())) {
+                            break;
+                        }
+
+                        continue;
+                    }
                     $recipient->forceFill($gate)->save();
 
                     continue;
@@ -176,15 +201,23 @@ final class CampaignSender
                     kind: MessageKind::Marketing,
                     sourceType: 'campaign',
                     sourceId: $campaign->id,
-                    templateId: $campaign->templateFor($recipient->variant),
+                    templateId: $templateId,
                     context: $context,
                     idempotencyKey: 'campaign:'.$campaign->id.':'.$recipient->contact_id,
                     campaignId: $campaign->id,
+                    channelAccountId: $campaign->channel_account_id ?? ($sender !== null ? $from?->id : null),
                 ));
             } catch (Throwable $e) {
                 report($e);
                 Log::warning('igr.campaign.dispatch_failed', ['campaign' => $campaign->id, 'recipient' => $recipient->id]);
                 $recipient->forceFill(['status' => CampaignRecipient::FAILED, 'reason' => 'dispatch_error'])->save();
+
+                continue;
+            }
+            if ($result->status === DispatchResult::DENIED && in_array($result->reason, HoldCampaign::DENIALS, true)) {
+                if ($this->waitForChannel($workspace, $campaign, $recipient, (string) $result->reason, $from, $sender, $now, $lowQuality, $due->count())) {
+                    break;
+                }
 
                 continue;
             }
@@ -197,6 +230,24 @@ final class CampaignSender
         }
 
         return $processed;
+    }
+
+    /**
+     * El canal no dejó enviarle a esta persona (0.77.0): sigue pendiente. Devuelve si la campaña quedó en pausa. En automático con
+     * varios números, la calidad baja del de una persona no detiene a las demás: ella espera una hora, y solo si le pasa a
+     * todo el lote se detiene la campaña.
+     */
+    private function waitForChannel(Workspace $workspace, Campaign $campaign, CampaignRecipient $recipient, string $reason, ?ChannelAccount $from, ?WhatsAppSender $sender, CarbonImmutable $now, int &$lowQuality, int $batch): bool
+    {
+        if ($reason === PolicyDecision::QUALITY_LOW && $sender !== null && count($sender->numbers()) > 1) {
+            $recipient->forceFill(['status' => CampaignRecipient::DEFERRED, 'reason' => $reason, 'scheduled_for' => $now->addHour()])->save();
+            if (++$lowQuality < $batch) {
+                return false;
+            }
+        }
+        $this->hold->pause($workspace, $campaign, $this->hold->denied($workspace, $campaign, $reason, $from));
+
+        return true;
     }
 
     /** Hasta cuándo espera la campaña a la tienda después de una falla (null = no espera). */
@@ -233,7 +284,7 @@ final class CampaignSender
      *
      * @return array<string, mixed>|null los cambios del destinatario si no se envía ahora
      */
-    private function couponGate(Workspace $workspace, CampaignRecipient $recipient, Channel $channel, CarbonImmutable $now): ?array
+    private function couponGate(Workspace $workspace, CampaignRecipient $recipient, Channel $channel, ?ChannelAccount $from, CarbonImmutable $now): ?array
     {
         if ($recipient->coupon_id !== null) {
             return null;
@@ -242,7 +293,7 @@ final class CampaignSender
         if ($contact === null) {
             return ['status' => CampaignRecipient::DENIED, 'reason' => PolicyDecision::NO_ADDRESS];
         }
-        $decision = $this->policy->check(new PolicyRequest($workspace, $contact, $channel, MessageKind::Marketing, 'campaign', ChannelAccount::defaultFor($channel), $now));
+        $decision = $this->policy->check(new PolicyRequest($workspace, $contact, $channel, MessageKind::Marketing, 'campaign', $from, $now));
         if ($decision->deferred()) {
             DeferralLog::record($workspace, $decision->reason, $now);
 

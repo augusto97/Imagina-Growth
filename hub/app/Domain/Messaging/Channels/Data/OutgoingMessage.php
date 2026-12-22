@@ -18,6 +18,8 @@ namespace App\Domain\Messaging\Channels\Data;
  * `context.message_id` e Imagina Whats en `reply_to_message_id`; los demás lo ignoran y el mensaje sale sin cita.
  * `push` (0.57.0) es el aviso del navegador (`{title, body, url, image, ttl, topic}`, `url` ya rastreada); solo lo usa
  * `WebPushDriver`, con `to` = el ID público de la suscripción (`sps_…`).
+ * `round` (0.77.0): cuántas veces lo rechazó el proveedor por un problema de la cuenta ya arreglado. Imagina Whats, BulkGate
+ * y Resend guardan un día la respuesta de cada clave: con la misma, contestarían otra vez el rechazo (`HoldMessage`).
  */
 final class OutgoingMessage
 {
@@ -46,5 +48,12 @@ final class OutgoingMessage
         public readonly ?string $replyTo = null,
         public readonly ?array $location = null,
         public readonly ?array $push = null,
+        public readonly int $round = 0,
     ) {}
+
+    /** La clave de idempotencia para el proveedor: la misma en cada reintento y otra después de un rechazo de la cuenta. */
+    public function idempotencyKey(): string
+    {
+        return $this->messageId.($this->round > 0 ? '-'.$this->round : '');
+    }
 }

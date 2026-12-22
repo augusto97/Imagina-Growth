@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Jobs;
 
 use App\Domain\Billing\Usage\UsageActivity;
+use App\Domain\Campaigns\Actions\HoldCampaign;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Consent\Policy\PolicyRequest;
@@ -20,15 +21,19 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Push\ShopperPush;
+use App\Domain\Messaging\Sending\HoldMessage;
 use App\Domain\Messaging\Sending\StopQueuedMessage;
 use App\Domain\Messaging\Sending\WebhookProcessor;
 use App\Domain\Messaging\Support\AdFreeWindow;
+use App\Domain\Messaging\Support\ChannelFault;
+use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\MetaMarketingLimit;
 use App\Domain\Messaging\Support\SendCaps;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\TwilioOptOut;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Messaging\Support\WhatsAppRestriction;
 use App\Domain\Notices\Support\PlatformMail;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -62,6 +67,8 @@ use Throwable;
  *    el ID queda en `provider_message_id` al pasar a `sending`: si su reporte
  *    llega durante la llamada y ya dejó el mensaje entregado o fallido, la
  *    respuesta del envío no lo pisa.
+ * 5. Si la falla es de la cuenta y no de la persona (0.77.0, `ChannelFault`), se anota en `ChannelHealth` y el mensaje no se
+ *    pierde: espera a que la cuenta vuelva (`HoldMessage`). Con la cuenta con problemas sale uno de prueba cada pocos minutos.
  */
 final class SendMessageJob implements ShouldQueue, WorkspaceAware
 {
@@ -133,7 +140,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         });
     }
 
-    public function handle(SendPolicy $policy, DriverRegistry $drivers, MessageEvents $events, StopQueuedMessage $stop): void
+    public function handle(SendPolicy $policy, DriverRegistry $drivers, MessageEvents $events, StopQueuedMessage $stop, ChannelHealth $health, HoldMessage $hold): void
     {
         $message = Message::query()->find($this->messageId);
         if ($message === null || $message->status !== 'queued') {
@@ -182,8 +189,24 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
         if ($account === null || ! $account->isActive()) {
+            if ($account !== null && ($message->campaign_id !== null || $account->isDown()) && $hold->handle($workspace, $message, $account, PolicyDecision::CHANNEL_UNAVAILABLE)) {
+                return;
+            }
             $this->fail($message, $policy, $request, $events, __('La cuenta del canal ya no está activa.'), 'channel_unavailable');
 
+            return;
+        }
+
+        // Meta le prohibió a la cuenta justo esto, o la cuenta tiene un problema y no le toca a este mensaje probar (0.77.0).
+        if (WhatsAppRestriction::stops($account, $message)) {
+            if (! $hold->handle($workspace, $message, $account, PolicyDecision::CHANNEL_RESTRICTED)) {
+                $this->fail($message, $policy, $request, $events, WhatsAppRestriction::message($account, (string) ($workspace->timezone ?: 'America/Bogota')), PolicyDecision::CHANNEL_RESTRICTED);
+            }
+
+            return;
+        }
+        if (! $request->isTest && ! in_array($message->source_type, ChatPulse::LIVE_SOURCES, true)
+            && ($until = ChannelHealth::holdUntil($account)) !== null && $hold->handle($workspace, $message, $account, PolicyDecision::CHANNEL_PROBLEM, $until)) {
             return;
         }
 
@@ -239,6 +262,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 is_string($payload['context_id'] ?? null) && $payload['context_id'] !== '' ? $payload['context_id'] : null,
                 SharedContent::location($payload['location'] ?? null),
                 is_array($payload['push'] ?? null) ? self::push($payload['push']) : null,
+                (int) ($payload['round'] ?? 0),
             ));
         } catch (Throwable $e) {
             // Una excepción del driver dejaba el mensaje en `sending` para siempre (F9): queda fallido con el motivo.
@@ -262,12 +286,16 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
         if ($result->ok) {
-            $message->forceFill(['status' => 'sent', 'provider_message_id' => $result->providerMessageId, 'sent_at' => now()])->save();
+            $message->forceFill(['status' => 'sent', 'provider_message_id' => $result->providerMessageId, 'sent_at' => now(), 'failed_reason' => null, 'error_code' => null])->save();
+            $health->worked($account, $message);
             // La primera respuesta a quien llegó de un anuncio abre la ventana gratis de Meta (0.45.0).
             AdFreeWindow::replied($message);
             ChatPulse::delivery($message);
             UsageActivity::touch($workspace->id);
-            $events->emit($workspace, $message, 'message.sent');
+            // Meta lo devolvió después de recibirlo (sin método de pago…) y salió otra vez: ya se contó como enviado (0.77.0).
+            if (! ($payload['sent_before'] ?? false)) {
+                $events->emit($workspace, $message, 'message.sent');
+            }
             // Los estados que el proveedor avisó antes de esta respuesta (0.69.9): se aplican ahora, después de «enviado».
             if ($result->providerMessageId !== null && $result->providerMessageId !== '') {
                 app(WebhookProcessor::class)->replayHeld($result->providerMessageId);
@@ -291,6 +319,18 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
 
             return;
         }
+        $fault = ChannelFault::of($account->provider, $result);
+        if ($fault !== null) {
+            $health->failed($account, $fault);
+            if ($hold->handle($workspace, $message, $account, PolicyDecision::CHANNEL_PROBLEM, error: $result->error, code: $result->errorCode, rejected: true)) {
+                return;
+            }
+        } elseif (app(HoldCampaign::class)->byTemplate($workspace, $message, $result->errorCode)) {
+            // La plantilla no sirve para nadie: la campaña queda en pausa y este espera con los demás.
+            $message->forceFill(['status' => 'deferred', 'deferred_until' => null, 'policy_reason' => PolicyDecision::CAMPAIGN_PAUSED, 'failed_reason' => $result->error, 'error_code' => $result->errorCode])->save();
+
+            return;
+        }
         $this->fail($message, $policy, $request, $events, (string) $result->error, $result->errorCode);
     }
 
@@ -305,7 +345,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             if ($status === Campaign::CANCELLED) {
                 return PolicyDecision::CANCELLED;
             }
-            if ($status === Campaign::PAUSED) {
+            // Detenida por el canal, uno de los que esperan sale de prueba (0.77.0, `HoldCampaign`).
+            if ($status === Campaign::PAUSED && ! (($message->payload ?? [])['probe'] ?? false)) {
                 return PolicyDecision::CAMPAIGN_PAUSED;
             }
         }

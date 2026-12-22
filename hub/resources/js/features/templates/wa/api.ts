@@ -24,18 +24,39 @@ export interface WaWriteResult {
     problems: string[];
 }
 
+/** Un número de WhatsApp oficial desde el que puede salir una plantilla (0.77.0). */
+export interface WaNumber {
+    id: string;
+    name: string;
+    phone: string | null;
+    is_default: boolean;
+}
+
 const base = (ws: string) => `${wsPath(ws)}/templates`;
 
-/** «Enviar a Meta» (o dejarla lista con un WhatsApp no oficial). */
+/** En qué va la plantilla en la cuenta de Meta de cada número (0.77.0); `status` null: allá no está. */
+export function useWaTemplateNumbers(ws: string, id: string) {
+    return useQuery({
+        queryKey: ['ws', ws, 'templates', 'wa-numbers', id],
+        queryFn: ({ signal }) => api.get<{ data: (WaNumber & { status: string | null })[] }>(`${base(ws)}/${id}/whatsapp/numbers`, signal),
+        staleTime: 30_000,
+    });
+}
+
+/** «Enviar a Meta» (o dejarla lista con un WhatsApp no oficial); con `account`, a la cuenta de ese número. */
 export function useSubmitWhatsApp(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: ({ id, acknowledge }: { id: string; acknowledge?: boolean }) =>
-            api.post<TemplateDetail & { whatsapp_submission: WaSubmitResult }>(`${base(ws)}/${id}/whatsapp/submit`, acknowledge ? { acknowledge_category_warning: true } : {}),
+        mutationFn: ({ id, acknowledge, account }: { id: string; acknowledge?: boolean; account?: string | null }) =>
+            api.post<TemplateDetail & { whatsapp_submission: WaSubmitResult }>(`${base(ws)}/${id}/whatsapp/submit`, {
+                ...(acknowledge ? { acknowledge_category_warning: true } : {}),
+                ...(account ? { account } : {}),
+            }),
         onSuccess: (t) => {
             qc.setQueryData(['ws', ws, 'templates', 'one', t.id], t);
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'templates', 'list'] });
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'templates', 'wa-sources'] });
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'templates', 'wa-numbers', t.id] });
         },
     });
 }

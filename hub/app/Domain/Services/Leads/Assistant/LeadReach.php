@@ -10,6 +10,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Support\ConversationWindow;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Services\Leads\Models\LeadSettings;
 use Carbon\CarbonImmutable;
 
@@ -66,7 +67,9 @@ final class LeadReach
             $configured = LeadSettings::for($workspaceId)->assistantRules()['whatsapp_template_id'];
             $template = TemplateRef::resolve($workspaceId, 'whatsapp', $configured, self::TEMPLATE_KEY);
             if ($template !== null) {
-                $wa = $conversations->first(fn (Conversation $c) => ($accounts->get($c->channel_account_id)?->channel) === Channel::WhatsApp);
+                // Su chat, si por ese número se puede enviar la plantilla (0.77.0); si no, sale por otro que sí.
+                $sender = new WhatsAppSender($workspaceId);
+                $wa = $conversations->first(fn (Conversation $c) => ($own = $accounts->get($c->channel_account_id))?->channel === Channel::WhatsApp && $sender->sends($own, $template));
 
                 return ['mode' => 'template', 'channel' => 'whatsapp', 'conversation' => $wa, 'template_id' => $template, 'reason' => null];
             }

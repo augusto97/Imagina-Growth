@@ -89,6 +89,8 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
         expect(adsStatus(provider([]), destination({ status: 'paused' })).label).toBe('paused');
         expect(calendarStatus(2)).toMatchObject({ tone: 'on', params: { count: 2 } });
         expect(calendarStatus(0).tone).toBe('off');
+        // Conectada pero con el acceso vencido: no sale en verde (0.77.0).
+        expect(calendarStatus(2, 1)).toMatchObject({ tone: 'attention', label: 'calendarReconnect', params: { count: 1 } });
     });
 
     it('LinkedIn: sin conectar, vencida, sin cuenta elegida, con productos por aprobar, con errores o enviando', () => {
@@ -150,6 +152,16 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
         expect(authorizedImaginaWhats(null, null)).toBe(false);
     });
 
+    it('un canal conectado que no está enviando pide atención, no dice «Conectado» (0.77.0)', () => {
+        const wa = (over: object) => ({ channel: 'whatsapp', provider: 'meta_cloud', status: 'active', is_default: true, identity: '+57 300', display_name: 'WhatsApp', ...over }) as unknown as ChannelAccount;
+        const problem = { code: 'auth', since: null, message: 'x', action: 'token' };
+        expect(channelStatus([wa({ is_default: false, identity: '+57 301', problem }), wa({})], 'whatsapp')).toMatchObject({ tone: 'attention', label: 'problem', detail: '+57 301' });
+        expect(channelStatus([wa({ restriction: { message: 'x', start: true, reply: false } })], 'whatsapp')).toMatchObject({ tone: 'attention', label: 'restricted' });
+        // Un aviso de Meta que no frena nada no cambia el estado.
+        expect(channelStatus([wa({ restriction: { message: 'x', start: false, reply: false } })], 'whatsapp').label).toBe('connected');
+        expect(emailStatus([wa({ channel: 'email', provider: 'smtp', from_email: 'hola@moda.co', problem })])).toMatchObject({ tone: 'attention', label: 'problem', detail: 'hola@moda.co' });
+    });
+
     it('el resumen cuenta lo que funciona y lo que pide atención', () => {
         expect(summarize({ web: { tone: 'on', label: 'webOk' }, whatsapp: { tone: 'attention', label: 'error' }, email: { tone: 'off', label: 'notConnected' } }, ['web', 'whatsapp', 'email'])).toEqual({
             on: 1,
@@ -165,7 +177,7 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
             expect(hub.cards[key]?.allows, key).toBeTruthy();
         }
         for (const g of GROUPS) expect(hub.groups[g.key]?.title, g.key).toBeTruthy();
-        const labels = ['webNone', 'webPending', 'webDisconnected', 'webNoData', 'webLagging', 'notConnected', 'disconnected', 'connected_one', 'unofficial', 'error', 'paused', 'channelPaused', 'reconnecting', 'pending', 'emailDomain', 'emailSmtp', 'emailDns', 'reconnect', 'pickAccounts', 'deliveryError', 'sending', 'sendingManual', 'calendarOn_one', 'webOk_one', 'linkedinOn', 'linkedinMissing_one', 'linkedinMissing_other'];
+        const labels = ['webNone', 'webPending', 'webDisconnected', 'webNoData', 'webLagging', 'notConnected', 'disconnected', 'connected_one', 'unofficial', 'error', 'paused', 'channelPaused', 'reconnecting', 'problem', 'restricted', 'pending', 'emailDomain', 'emailSmtp', 'emailDns', 'reconnect', 'pickAccounts', 'deliveryError', 'sending', 'sendingManual', 'calendarOn_one', 'calendarReconnect_one', 'calendarReconnect_other', 'spendOnly', 'webOk_one', 'linkedinOn', 'linkedinMissing_one', 'linkedinMissing_other'];
         for (const label of labels) expect(hub.status[label], label).toBeTruthy();
     });
 });

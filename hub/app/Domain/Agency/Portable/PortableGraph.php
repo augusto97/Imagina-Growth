@@ -31,6 +31,9 @@ final class PortableGraph
                 $graph['nodes'][$i]['config']['to_owners'] = true;
                 $warnings[] = (string) __('El paso «Avisar al equipo» llega sin los correos ni teléfonos del negocio de origen: elige a quién avisar.');
             }
+            if ($type === NodeTypes::SEND_WHATSAPP) {
+                unset($graph['nodes'][$i]['config']['channel_account_id']); // el número es del negocio de origen: allá, en automático (0.77.0)
+            }
             if ($type === NodeTypes::WEBHOOK && trim((string) ($config['url'] ?? '')) !== '') {
                 $graph['nodes'][$i]['config']['url'] = '';
                 $warnings[] = (string) __('El paso «Webhook» llega sin dirección: la del origen es de otro negocio. Escribe la de este.');

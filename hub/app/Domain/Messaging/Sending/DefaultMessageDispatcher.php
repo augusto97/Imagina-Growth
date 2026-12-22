@@ -35,6 +35,7 @@ use App\Domain\Messaging\Support\SmsText;
 use App\Domain\Messaging\Support\SocialIdentity;
 use App\Domain\Messaging\Support\WaTemplateText;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Notices\Support\PlatformMail;
 use App\Domain\Sites\Models\Site;
@@ -100,9 +101,14 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         if ($message->channel === Channel::Push && ShopperPush::find($workspace->id, $message->to) === null) {
             return DispatchResult::denied(PolicyDecision::PUSH_NOT_SUBSCRIBED);
         }
-        $account = $message->channelAccountId !== null
-            ? ChannelAccount::query()->find($message->channelAccountId)
-            : ($message->channel === Channel::Push ? $this->pushAccount($workspace, $message->to) : ChannelAccount::defaultFor($message->channel));
+        // Una plantilla de WhatsApp sin un número elegido sale por el del último chat con la persona, si allá está aprobada (0.77.0).
+        $sender = $message->channel === Channel::WhatsApp && $message->templateId !== null ? new WhatsAppSender($workspace->id) : null;
+        $account = match (true) {
+            $message->channelAccountId !== null => ChannelAccount::query()->find($message->channelAccountId),
+            $message->channel === Channel::Push => $this->pushAccount($workspace, $message->to),
+            $sender !== null => $sender->pick($contact?->id, (string) $message->templateId, $message->kind->isCommercial(), $message->sourceType),
+            default => ChannelAccount::defaultFor($message->channel),
+        };
         // Correo transaccional o de utilidad sin un correo del negocio conectado: sale por el correo de la plataforma con
         // el nombre del negocio (lote 0.4.0, docs/avisos.md §3). Nunca marketing.
         if ($account === null && $message->channelAccountId === null && PlatformMail::covers($workspace, $message->channel, $message->kind)) {
@@ -114,6 +120,10 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         // El correo por la cuenta de SES de la plataforma solo con un plan que lo incluya (S3).
         if ($account->provider === 'ses' && ! PlatformSending::emailAllowed($workspace)) {
             return DispatchResult::denied(PlatformSending::DENIED);
+        }
+        // Nunca por un número en cuya cuenta de Meta no existe esa plantilla: Meta rechaza cada envío (0.77.0).
+        if ($sender !== null && $sender->elsewhere($account, (string) $message->templateId)) {
+            return DispatchResult::denied(PolicyDecision::TEMPLATE_OTHER_NUMBER);
         }
         $to = $this->recipient($message, $contact, $workspace, $account);
         if ($to === null) {
@@ -427,7 +437,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
         }
         $vars = $message->context;
         $vars['enlaces'] = array_merge((array) ($vars['enlaces'] ?? []), $links);
-        $rendered = app(TemplateRenderer::class)->render($message->templateId, new RenderContext($workspace, $contact, $vars));
+        $rendered = app(TemplateRenderer::class)->render($message->templateId, new RenderContext($workspace, $contact, $vars, $account));
 
         // Un proveedor sin plantillas de Meta (Zender, Imagina Whats): la plantilla se compone como texto con sus
         // parámetros, los botones de enlace escritos y las respuestas rápidas numeradas (WaTemplateText).

@@ -636,6 +636,13 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                         {campaign.is_ab ? ` · ${t('campaigns.list.ab')}` : ''}
                                     </span>
                                 </SummaryRow>
+                                {campaign.channel === 'whatsapp' && (campaign.channel_account_id || (options.whatsapp_numbers ?? []).length > 1) ? (
+                                    <SummaryRow label={t('campaigns.number.label')} onEdit={() => onEdit('content')}>
+                                        {!campaign.channel_account_id
+                                            ? t('campaigns.number.auto')
+                                            : (options.whatsapp_numbers?.find((n) => n.id === campaign.channel_account_id)?.name ?? t('campaigns.number.gone'))}
+                                    </SummaryRow>
+                                ) : null}
                                 {campaign.coupon ? (
                                     <SummaryRow label={t('campaigns.coupon.reviewLabel')} onEdit={() => onEdit('message')}>
                                         {couponSummary(t, campaign.coupon, options.workspace.currency, workspace.locale)}
@@ -669,7 +676,12 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                     {t('campaigns.review.noChannel')}
                                 </Callout>
                             ) : null}
-                            <TemplateIssues issues={compliance.template_issues ?? []} workspaceId={workspace.id} onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined} />
+                            <TemplateIssues
+                                issues={compliance.template_issues ?? []}
+                                workspaceId={workspace.id}
+                                onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined}
+                                onChangeNumber={canManage ? () => onEdit('content') : undefined}
+                            />
                             <CouponIssues issues={couponIssues} workspaceId={workspace.id} onFix={canManage ? (v) => onEdit('message', variantFromParam(v, variantsOf(campaign))) : undefined} />
                             {onlyMeta ? (
                                 <Callout tone="info" title={t('campaigns.waCompose.waitTitle')}>

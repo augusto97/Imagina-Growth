@@ -15,7 +15,7 @@ import { toast } from '@/stores/toast';
 import { type Connection, type ProviderInfo, useStartConnection } from './api';
 import { linkedinProducts } from './hub';
 import { ProviderConnection, ProviderUnavailable } from './ProviderParts';
-import { Allows, SheetSection } from './Sheets';
+import { Allows, DestinationProblems, SheetSection } from './Sheets';
 
 /**
  * La tarjeta de LinkedIn (0.66.0): conectar con un clic, qué productos de la app quedaron (Lead Sync, Conversions API y
@@ -156,7 +156,7 @@ export function LinkedInSheet({
                             </span>
                         </div>
                     ) : null}
-                    {destination?.last_error ? <Callout tone="warning">{destination.last_error}</Callout> : null}
+                    {destination ? <DestinationProblems destination={destination} /> : null}
                     <div className="igr:flex igr:flex-wrap igr:gap-2">
                         {leads && canSeeLeadAds ? (
                             <Button asChild size="sm" variant="outline">

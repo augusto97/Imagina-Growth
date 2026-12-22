@@ -14,6 +14,7 @@ use App\Domain\Messaging\Channels\Sms\SmsSender;
 use App\Domain\Messaging\Channels\Sms\SmsSetupFailed;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\WebhookUrlToken;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -106,6 +107,7 @@ final class SmsChannelController
         }
         $account->mergeConfig(['balance' => self::balanceConfig($balance)]);
         $account->forceFill(['last_error' => null])->save();
+        app(ChannelHealth::class)->retry($account); // la clave sirve (0.77.0)
 
         return $account;
     }

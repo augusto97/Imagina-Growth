@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Campaigns\Actions;
 
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Templates\Support\WhatsAppApproval;
@@ -94,6 +96,13 @@ final class ReleaseAwaitingCampaigns
         $templateId = $campaign->templateFor($variant !== '' ? $variant : null);
         if ($templateId === null) {
             return null;
+        }
+        if ($campaign->channel_account_id !== null) {
+            // Con un número elegido, el rechazo que cuenta es el de su cuenta de Meta (0.77.0).
+            $account = ChannelAccount::query()->find($campaign->channel_account_id);
+            $reason = $account !== null ? (new WhatsAppSender((string) $campaign->workspace_id))->version($account, $templateId)?->rejected_reason : null;
+
+            return $reason !== '' ? $reason : null;
         }
         $reason = DB::table('templates')->join('wa_templates', 'wa_templates.id', '=', 'templates.wa_template_id')
             ->where('templates.workspace_id', $campaign->workspace_id)->where('wa_templates.workspace_id', $campaign->workspace_id)

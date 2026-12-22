@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Coexistence;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Inbox\Jobs\StoreInboundMedia;
 use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -19,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  * Cómo se guardan los mensajes de la app de WhatsApp Business de un número en coexistencia (lote 4) y, desde la 0.8.1,
  * lo que el equipo escribe por fuera de la plataforma en un número de Imagina Whats (`ImaginaWhatsDriver::echoFrom`):
  *
- * - `source_type = business_app`: lo que el negocio escribe desde el celular (`smb_message_echoes`), en el momento.
+ * - `source_type = business_app`: lo que el negocio escribe desde el celular (`smb_message_echoes`), en el momento. Desde la
+ *   0.77.0 también lo que responde desde Instagram, Messenger o Meta Business Suite (`MetaSocialDriver::echo`).
  * - `source_type = history`: el historial copiado al conectar (entrantes y salientes).
  *
  * Son mensajes de servicio que **no pasaron por la plataforma**: no van por `MessageDispatcher` ni `SendPolicy`
@@ -27,7 +30,8 @@ use Illuminate\Support\Facades\DB;
  * (https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users).
  * Por eso quedan sin `sent_at` (no cuentan en el uso del plan ni en la interacción), no emiten eventos `message.*`
  * (no disparan flujos) y se excluyen de la atribución y del tablero de mensajería. El texto va cifrado en
- * `payload` como el de cualquier mensaje. La clave `wa:{id de WhatsApp}` los hace idempotentes.
+ * `payload` como el de cualquier mensaje. La clave `wa:{id de WhatsApp}` los hace idempotentes (`meta:{hash del ID}` en
+ * Instagram y Messenger, que mandan IDs muy largos).
  */
 final class BusinessAppMessages
 {
@@ -52,11 +56,18 @@ final class BusinessAppMessages
         return Message::query()->where('provider_message_id', $providerMessageId)->exists();
     }
 
-    /** Guarda el mensaje en la conversación, o devuelve null si ya existía. Corre con el espacio de trabajo activo. */
-    public static function store(Workspace $workspace, ChannelAccount $account, Contact $contact, Conversation $conversation, BusinessAppMessage $m, string $source): ?Message
+    /**
+     * Guarda el mensaje en la conversación, o devuelve null si ya existía. Corre con el espacio de trabajo activo.
+     *
+     * @param  bool  $automatic  una respuesta automática de Meta: la clave de `AutoReply` evita que cuente como de una persona
+     */
+    public static function store(Workspace $workspace, ChannelAccount $account, Contact $contact, Conversation $conversation, BusinessAppMessage $m, string $source, bool $automatic = false): ?Message
     {
-        // Con Imagina Whats el archivo llega por URL que caduca: queda el tipo (imagen, audio…) sin el archivo.
-        $media = $m->mediaId !== null || ($m->mediaMime !== null && $m->type !== 'text') ? array_filter(['id' => $m->mediaId, 'mime' => $m->mediaMime]) : null;
+        $social = $account->channel->isSocial();
+        // Con Imagina Whats el archivo llega por URL que caduca: queda el tipo (imagen, audio…) sin el archivo. El de Instagram
+        // y Messenger se baja enseguida, como los que manda el cliente.
+        $media = $m->mediaId !== null || $m->mediaUrl !== null || ($m->mediaMime !== null && $m->type !== 'text')
+            ? array_filter(['id' => $m->mediaId, 'url' => $m->mediaUrl, 'mime' => $m->mediaMime]) : null;
         $message = new Message([
             'workspace_id' => $workspace->id,
             'contact_id' => $contact->id,
@@ -67,9 +78,9 @@ final class BusinessAppMessages
             'direction' => $m->outbound ? 'out' : 'in',
             'kind' => MessageKind::Service,
             'source_type' => $source,
-            'idempotency_key' => self::key($m->providerMessageId),
+            'idempotency_key' => $social ? ($automatic ? AutoReply::KEY_PREFIX : '').'meta:'.hash('sha256', $m->providerMessageId) : self::key($m->providerMessageId),
             'status' => $m->outbound ? 'sent' : 'received',
-            'payload' => array_filter(['type' => $m->type, 'text' => $m->text, 'media' => $media, 'via' => BusinessAppContacts::ORIGIN], fn ($v) => $v !== null),
+            'payload' => array_filter(['type' => $m->type, 'text' => $m->text, 'media' => $media, 'via' => $social ? 'meta' : BusinessAppContacts::ORIGIN], fn ($v) => $v !== null),
             'queued_at' => $m->at,
             'conversation_id' => $conversation->id,
         ]);
@@ -79,8 +90,11 @@ final class BusinessAppMessages
         } catch (UniqueConstraintViolationException) {
             return null;  // otro proceso guardó el mismo mensaje a la vez
         }
-        if ($media !== null) {
-            self::attach($workspace, $message, $m);
+        if ($media !== null && (! $social || in_array($m->type, ['image', 'audio', 'video', 'document', 'sticker', ...StoreInboundMedia::SHARED], true))) {
+            $attachment = self::attach($workspace, $message, $m);
+            if ($m->mediaUrl !== null) {
+                StoreInboundMedia::dispatch($workspace->id, $attachment->id);
+            }
         }
 
         return $message;
@@ -145,9 +159,9 @@ final class BusinessAppMessages
         });
     }
 
-    private static function attach(Workspace $workspace, Message $message, BusinessAppMessage $m): void
+    private static function attach(Workspace $workspace, Message $message, BusinessAppMessage $m): MessageAttachment
     {
-        MessageAttachment::query()->create([
+        return MessageAttachment::query()->create([
             'workspace_id' => $workspace->id, 'message_id' => $message->id, 'kind' => $m->type, 'mime' => $m->mediaMime,
             'provider_media_id' => $m->mediaId, 'caption' => $m->text, 'created_at' => now(),
         ]);

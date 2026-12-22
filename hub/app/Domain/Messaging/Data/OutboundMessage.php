@@ -34,7 +34,7 @@ final class OutboundMessage
         public readonly ?string $templateId = null,
         public readonly array $context = [],
         public readonly ?string $idempotencyKey = null,
-        public readonly ?string $channelAccountId = null, // null: la cuenta por defecto del canal
+        public readonly ?string $channelAccountId = null, // null: la cuenta por defecto del canal; con una plantilla de WhatsApp, la del último chat (`WhatsAppSender`)
         public readonly ?string $flowId = null,
         public readonly ?string $campaignId = null,
         public readonly ?string $to = null,

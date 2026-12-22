@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import i18n from '@/lib/i18n';
+import i18n, { loadTexts } from '@/lib/i18n';
 import type { FlowOptions, GraphNode, TemplateOption } from '../types';
 import { describeNode } from './describe';
 import { FlowOutlineList } from './MobileFlowView';
@@ -165,5 +165,24 @@ describe('el panel del paso', () => {
         expect(screen.getByText('Olvidaste algo en tu carrito')).toBeTruthy();
         await userEvent.click(screen.getByRole('button', { name: 'Crear uno nuevo' }));
         expect(onCreate).toHaveBeenCalledWith('email', 'utility');
+    });
+
+    it('con varios números de WhatsApp el paso deja elegir desde cuál sale; con uno no cambia nada (0.77.0)', async () => {
+        await loadTexts(['templates']);
+        const onChange = vi.fn();
+        const numbers = [
+            { id: 'cha_1', name: 'Ventas', phone: null, is_default: true },
+            { id: 'cha_2', name: 'Soporte', phone: null, is_default: false },
+        ];
+        const step = node('send_whatsapp', { template_id: 'tpl_wa', kind: 'marketing' });
+        const panel = (whatsapp_numbers: FlowOptions['whatsapp_numbers']) =>
+            wrap(<NodePanel node={step} options={{ ...options, whatsapp_numbers }} issues={[]} readOnly={false} webhookSecret={null} onChange={onChange} onDelete={() => undefined} />);
+        const { rerender } = render(panel(numbers.slice(0, 1)));
+        expect(screen.queryByLabelText('¿Desde qué número sale?')).toBeNull();
+        rerender(panel(numbers));
+        await userEvent.selectOptions(screen.getByLabelText('¿Desde qué número sale?'), 'cha_2');
+        expect(onChange).toHaveBeenCalledWith({ template_id: 'tpl_wa', kind: 'marketing', channel_account_id: 'cha_2' });
+        const chosen = describeNode(t, node('send_whatsapp', { template_id: 'tpl_wa', channel_account_id: 'cha_2' }), { options: { ...options, whatsapp_numbers: numbers }, trigger: null, goal: null } as never);
+        expect(chosen.details).toContain('Desde «Soporte»');
     });
 });

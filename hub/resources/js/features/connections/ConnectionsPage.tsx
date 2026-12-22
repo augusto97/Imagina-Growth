@@ -164,7 +164,7 @@ export function ConnectionsPage() {
         instagram: accounts ? channelStatus(accounts, 'instagram', inUse.includes('instagram')) : undefined,
         email: accounts ? emailStatus(accounts) : undefined,
         sms: accounts ? channelStatus(accounts, 'sms') : undefined,
-        calendar: list.data ? calendarStatus(list.data.calendar_connections) : undefined,
+        calendar: list.data ? calendarStatus(list.data.calendar_connections, list.data.calendar_problems) : undefined,
     };
     for (const key of ADS) {
         statuses[key] = providers && (destinations.data || !canSeeDestinations) ? adsStatus(provider(key), destinationFor(dest, key)) : undefined;
@@ -263,7 +263,7 @@ export function ConnectionsPage() {
                                 {card === 'linkedin' ? (
                                     <LinkedInSheet info={provider('linkedin')} destination={destinationFor(dest, 'linkedin')} canSeeDestinations={canSeeDestinations} onPick={setChosen} />
                                 ) : null}
-                                {card === 'calendar' ? <CalendarSheet count={list.data?.calendar_connections ?? 0} /> : null}
+                                {card === 'calendar' ? <CalendarSheet count={list.data?.calendar_connections ?? 0} problems={list.data?.calendar_problems ?? 0} /> : null}
                             </SheetBody>
                         </>
                     ) : null}

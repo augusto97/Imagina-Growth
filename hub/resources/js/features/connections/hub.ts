@@ -1,6 +1,7 @@
 import type { Site } from '@/api/types';
 import { type ChannelAccount, type ChannelKind, isConnected, UNOFFICIAL_PROVIDERS } from '@/features/channels/api';
 import type { Destination, Platform } from '@/features/measurement/api';
+import { onlySpend } from '@/features/measurement/logic';
 import type { Connection, ProviderInfo } from './api';
 
 /*
@@ -113,6 +114,9 @@ export function channelStatus(accounts: readonly ChannelAccount[] | undefined, k
     // Solo con el número que Meta está reconectando: la tarjeta lo dice en lugar de «Conectado» (0.75.0).
     const moving = active.length > 0 && active.every((a) => a.status === 'reconnecting') ? active[0] : undefined;
     if (moving) return { tone: 'attention', label: 'reconnecting', detail: moving.identity ?? moving.display_name };
+    // Conectado, pero no está enviando o Meta le prohibió algo (0.77.0).
+    const failing = active.find((a) => a.problem) ?? active.find((a) => a.restriction && (a.restriction.start || a.restriction.reply));
+    if (failing) return { tone: 'attention', label: failing.problem ? 'problem' : 'restricted', detail: failing.identity ?? failing.display_name };
     if (active.length > 0) {
         const first = active.find((a) => a.is_default) ?? active[0];
         const unofficial = active.some((a) => UNOFFICIAL_PROVIDERS.includes(a.provider));
@@ -127,6 +131,8 @@ export function channelStatus(accounts: readonly ChannelAccount[] | undefined, k
 export function emailStatus(accounts: readonly ChannelAccount[] | undefined): CardStatus {
     const list = (accounts ?? []).filter((a) => a.channel === 'email' && a.status !== 'disconnected');
     const active = list.find((a) => a.status === 'active' && a.is_default) ?? list.find((a) => a.status === 'active');
+    const broken = list.find((a) => a.status === 'active' && a.problem);
+    if (broken) return { tone: 'attention', label: 'problem', detail: broken.from_email ?? broken.domain ?? broken.identity };
     if (active) {
         return { tone: 'on', label: active.provider === 'smtp' ? 'emailSmtp' : 'emailDomain', detail: active.from_email ?? active.domain ?? active.identity };
     }
@@ -149,6 +155,8 @@ export function adsStatus(info: ProviderInfo | undefined, destination: Destinati
     }
     if (connection && !destination) return { tone: 'attention', label: 'pickAccounts', detail: connection.account_name };
     if (destination && destination.last_error) return { tone: 'attention', label: 'deliveryError', detail: connection?.account_name ?? destination.pixel_id };
+    // Una cuenta publicitaria sin píxel (0.77.0): el gasto y las audiencias funcionan, las ventas no se envían.
+    if (sending && onlySpend(destination)) return { tone: 'on', label: 'spendOnly', detail: connection?.account_name ?? null };
     if (sending) return { tone: 'on', label: connection ? 'sending' : 'sendingManual', detail: connection?.account_name ?? destination.pixel_id };
     if (destination) return { tone: 'attention', label: 'paused', detail: destination.pixel_id };
     return { tone: 'off', label: 'notConnected' };
@@ -183,7 +191,8 @@ export function linkedinProducts(connection: Pick<Connection, 'uses' | 'linkedin
 }
 
 /** Agenda: cuántas personas conectaron su Google Calendar (las citas no se cruzan con su calendario). */
-export function calendarStatus(count: number | undefined): CardStatus {
+export function calendarStatus(count: number | undefined, problems = 0): CardStatus {
+    if (problems > 0) return { tone: 'attention', label: 'calendarReconnect', params: { count: problems } };
     return count && count > 0 ? { tone: 'on', label: 'calendarOn', params: { count } } : { tone: 'off', label: 'notConnected' };
 }
 

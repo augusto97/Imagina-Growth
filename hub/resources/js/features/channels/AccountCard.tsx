@@ -12,6 +12,7 @@ import { isApiError } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type ChannelAccount, isConnected, UNOFFICIAL_PROVIDERS, useDisconnectChannel, useRotateSmsWebhook, useSyncChannel, useUpdateChannel } from './api';
+import { AccountProblem } from './AccountProblem';
 import { CapabilityNotes } from './CapabilityNotes';
 import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
 import { IwManualWebhook } from './IwManualWebhook';
@@ -34,8 +35,10 @@ const CommentAiDialog = lazy(() => import('@/features/comments/CommentAiDialog')
 const IceBreakersDialog = lazy(() => import('./dialogs/IceBreakersDialog'));
 // Llamadas de WhatsApp (0.35.0): se descarga al abrirlo.
 const CallingDialog = lazy(() => import('./dialogs/CallingDialog'));
+// «Cambiar token» de una conexión hecha a mano (0.77.0): se descarga al abrirlo.
+const ChannelTokenDialog = lazy(() => import('./dialogs/ChannelTokenDialog'));
 
-export function AccountCard({ account, onTest, onDns }: { account: ChannelAccount; onTest: () => void; onDns: () => void }) {
+export function AccountCard({ account, onTest, onDns, onReconnect }: { account: ChannelAccount; onTest: () => void; onDns: () => void; onReconnect?: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     // TIER_1K → «1.000 clientes al día» (límite de conversaciones iniciadas por la empresa).
@@ -56,7 +59,9 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const canRotate = canManage && account.status !== 'disconnected' && (TOKEN_WEBHOOK_PROVIDERS as readonly string[]).includes(account.provider);
     const [profile, setProfile] = useState(false);
     const namesNotice = contactNamesNotice(account);
-    const retry = canMarketing ? webhookRetry(account) : null;
+    // 0.77.0: con un problema de la cuenta manda su aviso; el último error, que suele decir lo mismo, no se repite.
+    const lastError = account.problem ? null : account.last_error;
+    const retry = canMarketing ? webhookRetry({ ...account, last_error: lastError }) : null;
     const seen = webhookSeen(account);
     const [manual, setManual] = useState(false);
     // Zender (revisión 2026-12): sin el secreto que genera Zender no entran los mensajes; quien administra lo pega aquí.
@@ -70,7 +75,23 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
     const hook = cardWebhook(account);
     const sms = smsCardInfo(account);
     const Icon = ICONS[account.channel];
-    const fail = (error: unknown) => toast.error(t('channels.toast.updated'), isApiError(error) ? error.message : undefined);
+    const fail = (error: unknown) => toast.error(t('channels.toast.failed'), isApiError(error) ? error.message : undefined);
+    const isMetaCloud = account.provider === 'meta_cloud';
+    // 0.77.0: conectado a mano con un token de Meta; se cambia aquí sin desconectar.
+    const changeToken = canManage && account.can_change_token === true;
+    const [token, setToken] = useState(false);
+    // 0.77.0: estas se reactivan con su historial y sus ajustes al volver a conectarlas (`ChannelAccount::previous`).
+    const comesBack = isMetaCloud || account.provider === 'meta_messenger' || account.provider === 'meta_instagram' || account.provider === 'imagina_whats';
+    // «Comprobar conexión» (0.77.0): si Meta no dejó suscribir, lo dice; antes decía que todo estaba bien.
+    const check = () =>
+        sync.mutate(account.id, {
+            onSuccess: (r) => {
+                const wrong = r.data.problem?.message ?? r.data.last_error;
+                if (wrong) toast.error(t('channels.toast.checkedProblem'), wrong);
+                else toast.success(isMetaCloud ? t('channels.toast.synced', { count: r.templates }) : t('channels.toast.checked'));
+            },
+            onError: fail,
+        });
     const warmup = account.warmup;
 
     return (
@@ -82,7 +103,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                 <div className="igr:min-w-0 igr:flex-1">
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                         <h3 className="igr:truncate igr:text-[13px] igr:font-semibold">{account.display_name}</h3>
-                        <StatusBadge status={account.status} />
+                        {account.problem && isConnected(account) ? <Badge variant="destructive">{t('channels.status.problem')}</Badge> : <StatusBadge status={account.status} />}
                         {account.is_default && (
                             <Badge variant="secondary">
                                 <CheckCircle2 className="igr:size-3" aria-hidden="true" />
@@ -112,30 +133,10 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                         <DropdownMenuContent align="end">
                             {account.status === 'active' && canMarketing && !account.webhook_subscription && <DropdownMenuItem onSelect={onTest}>{t('channels.actions.test')}</DropdownMenuItem>}
                             {account.channel === 'email' && (account.provider === 'ses' || isEmailApiProvider(account.provider)) && <DropdownMenuItem onSelect={onDns}>{t('channels.actions.verifyDns')}</DropdownMenuItem>}
-                            {(account.webhook_subscription || account.provider === 'imagina_whats' || isEmailApiProvider(account.provider)) && canMarketing && (
-                                <DropdownMenuItem
-                                    onSelect={() =>
-                                        sync.mutate(account.id, {
-                                            onSuccess: () => toast.success(t('channels.toast.checked')),
-                                            onError: fail,
-                                        })
-                                    }
-                                >
-                                    {t('channels.actions.check')}
-                                </DropdownMenuItem>
+                            {(isMetaCloud || account.webhook_subscription || account.provider === 'imagina_whats' || isEmailApiProvider(account.provider)) && canMarketing && (
+                                <DropdownMenuItem onSelect={check}>{t(isMetaCloud ? 'channels.actions.sync' : 'channels.actions.check')}</DropdownMenuItem>
                             )}
-                            {account.provider === 'meta_cloud' && canMarketing && (
-                                <DropdownMenuItem
-                                    onSelect={() =>
-                                        sync.mutate(account.id, {
-                                            onSuccess: (r) => toast.success(t('channels.toast.synced', { count: r.templates })),
-                                            onError: fail,
-                                        })
-                                    }
-                                >
-                                    {t('channels.actions.sync')}
-                                </DropdownMenuItem>
-                            )}
+                            {changeToken && <DropdownMenuItem onSelect={() => setToken(true)}>{t('channels.actions.changeToken')}</DropdownMenuItem>}
                             {account.provider === 'meta_cloud' && canManage && <DropdownMenuItem onSelect={() => setProfile(true)}>{t('channels.actions.profile')}</DropdownMenuItem>}
                             {account.provider === 'meta_cloud' && canManage && account.calling ? (
                                 <DropdownMenuItem onSelect={() => setCalling(true)}>{t(account.calling.enabled ? 'channels.actions.callingOn' : 'channels.actions.calling')}</DropdownMenuItem>
@@ -205,10 +206,16 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                 </div>
             )}
             {account.status === 'paused' || account.status === 'reconnecting' ? <p className="igr:rounded-md igr:bg-warning/10 igr:p-2 igr:text-xs igr:text-warning">{t(`channels.statusHelp.${account.status}`)}</p> : null}
-            {account.last_error && <p className="igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">{account.last_error}</p>}
+            <AccountProblem account={account} checking={sync.isPending} onCheck={check} onToken={changeToken ? () => setToken(true) : undefined} onReconnect={onReconnect} />
+            {lastError && <p className="igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">{lastError}</p>}
+            {lastError && changeToken ? (
+                <Button size="sm" variant="outline" className="igr:self-start" onClick={() => setToken(true)}>
+                    {t('channels.actions.changeToken')}
+                </Button>
+            ) : null}
             {hook && !hook.manual ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                    {account.last_error ? null : <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.webhookSetup.missing')}</p>}
+                    {lastError ? null : <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.webhookSetup.missing')}</p>}
                     {canMarketing ? (
                         <Button
                             size="sm"
@@ -250,7 +257,7 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
             ) : null}
             {retry ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                    {retry === 'missing' && !account.last_error ? <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.webhookMissing')}</p> : null}
+                    {retry === 'missing' && !lastError ? <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.webhookMissing')}</p> : null}
                     <Button
                         size="sm"
                         variant="outline"
@@ -311,6 +318,11 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                     <IceBreakersDialog account={account} onClose={() => setBreakers(false)} />
                 </Suspense>
             ) : null}
+            {token ? (
+                <Suspense fallback={null}>
+                    <ChannelTokenDialog account={account} onClose={() => setToken(false)} />
+                </Suspense>
+            ) : null}
             {calling ? (
                 <Suspense fallback={null}>
                     <CallingDialog account={account} onClose={() => setCalling(false)} />
@@ -349,7 +361,10 @@ export function AccountCard({ account, onTest, onDns }: { account: ChannelAccoun
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>{t('channels.disconnect.title', { name: account.display_name })}</DialogTitle>
-                        <DialogDescription>{t('channels.disconnect.description')}</DialogDescription>
+                        <DialogDescription>
+                            {t('channels.disconnect.description')}
+                            {comesBack ? ` ${t('channels.disconnect.comesBack')}` : ''}
+                        </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setConfirm(false)}>

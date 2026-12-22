@@ -87,7 +87,7 @@ final class ChangeFlowStatus
             if ($id === null && $key === null) {
                 continue;
             }
-            $issue = TemplateRef::whatsappIssue($flow->workspace_id, $id, $key);
+            $issue = TemplateRef::whatsappIssue($flow->workspace_id, $id, $key, $type === NodeTypes::SEND_WHATSAPP ? $config['channel_account_id'] ?? null : null);
             if ($issue !== null) {
                 $issues['graph.nodes.'.(string) ($node['id'] ?? '')] = $issue;
             }

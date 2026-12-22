@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Http;
 
+use App\Domain\Campaigns\Actions\HoldCampaign;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CampaignMessages;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Support\Ids\PrefixedId;
 
 /** Forma JSON de una campaña para la SPA. */
@@ -39,11 +41,15 @@ final class CampaignPresenter
             $data += [
                 'audience' => $c->audience,
                 'template_id' => self::template($c->template_id),
+                // El número de WhatsApp elegido (0.77.0); null = automático.
+                'channel_account_id' => $c->channel_account_id === null ? null : PrefixedId::encode(ChannelAccount::ID_PREFIX, $c->channel_account_id),
                 'variants' => array_map(fn (array $v) => ['key' => $v['key'], 'template_id' => self::template($v['template_id']), 'weight' => $v['weight']], $c->variants === null ? [] : $c->variantList()),
                 'ab_config' => $c->ab_config,
                 // Cupón único por persona (0.34.0): las reglas y, si la tienda falló, `{failures, paused_until, paused_at}`.
                 'coupon' => $c->coupon,
                 'coupon_state' => $c->stats['coupon'] ?? null,
+                // Detenida por el canal, la plantilla o el plan (0.77.0): `{reason, message, at, auto, ready}`.
+                'hold' => $c->status === Campaign::PAUSED ? HoldCampaign::present($c) : null,
                 'cost_estimate' => $c->cost_estimate,
                 'compliance_check' => $c->compliance_check,
                 'editable' => $c->isEditable(),

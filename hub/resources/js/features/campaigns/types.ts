@@ -1,5 +1,6 @@
 import type { FxMeta } from '@/components/ui/fx-note';
 import type { CostFields, CostMeta } from '@/features/analytics/cost';
+import type { WaNumber } from '@/features/templates/wa/api';
 import type { CampaignMoney, MonthMoney, ReplySalesResult } from './money';
 /* Formas JSON de la API de campañas (hub/routes/api/campaigns.php, modulos.md M10). */
 
@@ -59,7 +60,8 @@ export interface PolicyBucket {
 /** Una plantilla de WhatsApp que Meta no aprobó (0.26.1): la campaña no se aprueba con ella. */
 export interface TemplateIssue {
     variant: string;
-    code: 'missing' | 'not_linked' | 'pending' | 'rejected' | 'paused' | 'disabled';
+    /** `other_number`: no está aprobada en el número elegido; `number_gone`: ese número ya no está conectado (0.77.0). */
+    code: 'missing' | 'not_linked' | 'pending' | 'rejected' | 'paused' | 'disabled' | 'other_number' | 'number_gone';
     message: string;
     name: string | null;
 }
@@ -235,6 +237,8 @@ export type MessageStart = { from: 'blank' } | { from: 'template'; template_id: 
 export interface CampaignDetail extends CampaignSummary {
     audience: Audience;
     template_id: string | null;
+    /** El número de WhatsApp desde el que sale (0.77.0); null o ausente: automático. */
+    channel_account_id?: string | null;
     variants: Variant[];
     /** El mensaje de cada versión con el suyo (0.62.0), en el orden de las versiones. */
     messages?: CampaignMessage[];
@@ -246,6 +250,17 @@ export interface CampaignDetail extends CampaignSummary {
     /** Cupón único por persona (0.34.0); null o ausente: sin cupón. */
     coupon?: CampaignCouponRules | null;
     coupon_state?: CouponState | null;
+    /** 0.77.0: en pausa porque el canal, la plantilla o el plan no la dejan salir; null si la pausó una persona. */
+    hold?: CampaignHold | null;
+}
+
+/** Lo que detiene la campaña. `auto`: sigue sola cuando se arregle; `ready`: ya se arregló y espera que alguien la reanude. */
+export interface CampaignHold {
+    reason: string;
+    message: string;
+    at: string;
+    auto: boolean;
+    ready: boolean;
 }
 
 export interface CampaignOptions {
@@ -263,6 +278,8 @@ export interface CampaignOptions {
         shows_coupon?: boolean;
     }[];
     active_channels: CampaignChannel[];
+    /** Los números de WhatsApp desde los que puede salir (0.77.0): se pregunta cuál solo si hay varios. */
+    whatsapp_numbers?: WaNumber[];
     /** Canales conectados que no mandan marketing (un WhatsApp no oficial): la campaña dice por qué. */
     marketing_blocked?: CampaignChannel[];
     rules: RuleType[];

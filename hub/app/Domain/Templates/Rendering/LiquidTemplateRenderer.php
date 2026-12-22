@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Rendering;
 
+use App\Domain\Messaging\Support\WhatsAppSender;
 use App\Domain\Templates\Contracts\TemplateRenderer;
 use App\Domain\Templates\Data\RenderContext;
 use App\Domain\Templates\Data\RenderedMessage;
@@ -78,6 +79,12 @@ final class LiquidTemplateRenderer implements TemplateRenderer
         $wa = $template->wa_template_id !== null
             ? DB::table('wa_templates')->where('workspace_id', $context->workspace->id)->where('id', $template->wa_template_id)->first()
             : null;
+        if ($wa !== null && $context->account !== null && $wa->channel_account_id !== $context->account->id) {
+            // Con varios números, la versión de la cuenta de Meta del que envía (0.77.0).
+            $version = (new WhatsAppSender($context->workspace->id))->version($context->account, $template->id)
+                ?? throw new TemplateRenderException(__('La plantilla de WhatsApp «:name» no está aprobada en el número que envía.', ['name' => $template->name]));
+            $wa = (object) $version->getAttributes();
+        }
         if ($wa === null && trim((string) $template->body_text) !== '' && WhatsAppApproval::textOnly($context->workspace->id)) {
             // Solo WhatsApp no oficial (0.28.0): el texto del editor sale tal cual, con sus datos, sin plantilla de Meta.
             $text = $this->plain((string) $template->body_text, $context, __('el texto de WhatsApp'));

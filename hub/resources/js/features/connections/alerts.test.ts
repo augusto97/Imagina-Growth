@@ -49,4 +49,23 @@ describe('aviso de conexiones por vencer o caídas', () => {
         expect(alertBody(t, moving)).toContain('Sigues recibiendo');
         expect(isUrgent(moving)).toBe(false);
     });
+
+    it('la clave de IA que dejó de servir (0.77.0): qué pasó y a Ajustes → IA', () => {
+        const key: ConnectionAlert = { ...base, kind: 'ai', provider: 'openai', subject: 'ai', state: 'ai_key', name: 'OpenAI', message: 'Tu cuenta de OpenAI no tiene saldo.' };
+        expect(alertTitle(t, key)).toBe('Tu clave de IA de OpenAI dejó de funcionar');
+        expect(alertBody(t, key)).toBe('Tu cuenta de OpenAI no tiene saldo.');
+        expect(isUrgent(key)).toBe(true);
+        expect(reconnectAction(key)).toEqual({ kind: 'link', path: 'ia' });
+    });
+
+    it('un canal que no está enviando o que Meta restringió (0.77.0): el motivo y a su tarjeta', () => {
+        const problem: ConnectionAlert = { ...base, kind: 'channel', provider: 'smtp', subject: 'email', state: 'problem', name: 'moda.co', message: 'Tu servidor de correo no acepta la contraseña.' };
+        expect(alertTitle(t, problem)).toBe('Tu Correo moda.co dejó de enviar');
+        expect(alertBody(t, problem)).toBe('Tu servidor de correo no acepta la contraseña.');
+        expect(reconnectAction(problem)).toEqual({ kind: 'link', path: 'conexiones?tarjeta=email' });
+        const restricted: ConnectionAlert = { ...problem, provider: 'meta_whatsapp', subject: 'whatsapp', state: 'restricted', name: '+57 300 0000000', message: null };
+        expect(alertTitle(t, restricted)).toBe('Meta restringió tu WhatsApp +57 300 0000000');
+        expect(alertBody(t, restricted)).toContain('tarjeta del canal');
+        expect([isUrgent(problem), isUrgent(restricted)]).toEqual([true, true]);
+    });
 });

@@ -45,34 +45,34 @@ final class GoogleAssets
 
     public function __construct(private readonly ConnectionTokens $tokens) {}
 
-    /** @return array{ads_customers: list<array<string, mixed>>, properties: list<array<string, mixed>>, scopes: array{ads: bool, data_manager: bool, analytics: bool}} */
+    /**
+     * Google Ads y Analytics van cada uno por su lado (0.77.0, como `MetaAssets`): si Google no entrega uno, el otro se
+     * puede elegir igual, y lo que falló va en `problems` con su motivo.
+     *
+     * @return array{ads_customers: list<array<string, mixed>>, properties: list<array<string, mixed>>, problems: list<array{part: string, message: string}>, scopes: array{ads: bool, data_manager: bool, analytics: bool}}
+     */
     public function list(OAuthConnection $connection): array
     {
         $token = $this->tokens->accessToken($connection);
-        $customers = $connection->hasScope(self::ADS) ? $this->customers($token) : [];
-        $properties = [];
-        if ($connection->hasScope(self::ANALYTICS)) {
-            // accountSummaries viene por páginas (0.69.8): con muchas cuentas, las propiedades de las siguientes faltaban.
-            $page = null;
-            for ($i = 0; $i < self::MAX_PAGES; $i++) {
-                $response = $this->get($this->admin('accountSummaries'), array_filter(['pageSize' => 200, 'pageToken' => $page]), $token);
-                foreach ((array) $response->json('accountSummaries', []) as $account) {
-                    foreach ((array) ($account['propertySummaries'] ?? []) as $p) {
-                        if (is_string($p['property'] ?? null)) {
-                            $properties[] = ['id' => $p['property'], 'name' => (string) ($p['displayName'] ?? $p['property']), 'account' => (string) ($account['displayName'] ?? '')];
-                        }
-                    }
-                }
-                $page = $response->json('nextPageToken');
-                if (! is_string($page) || $page === '') {
-                    break;
-                }
+        $problems = [];
+        $read = function (string $part, string $scope, callable $list) use ($connection, &$problems): array {
+            try {
+                return $connection->hasScope($scope) ? $list() : [];
+            } catch (ConnectionError $e) {
+                $problems[] = ['part' => $part, 'message' => $e->getMessage()];
+
+                return [];
             }
-        }
+        };
+        /** @var list<array<string, mixed>> $customers */
+        $customers = $read('ads', self::ADS, fn () => $this->customers($token));
+        /** @var list<array<string, mixed>> $properties */
+        $properties = $read('analytics', self::ANALYTICS, fn () => $this->properties($token));
 
         return [
             'ads_customers' => $customers,
             'properties' => $properties,
+            'problems' => $problems,
             'scopes' => [
                 'ads' => $connection->hasScope(self::ADS),
                 'data_manager' => $connection->hasScope('https://www.googleapis.com/auth/datamanager'),
@@ -180,6 +180,30 @@ final class GoogleAssets
         return in_array($response->status(), [400, 403], true) && str_contains(strtolower(self::message($response)), 'acknowledg');
     }
 
+    /** @return list<array{id: string, name: string, account: string}> */
+    private function properties(string $token): array
+    {
+        $properties = [];
+        // accountSummaries viene por páginas (0.69.8): con muchas cuentas, las propiedades de las siguientes faltaban.
+        $page = null;
+        for ($i = 0; $i < self::MAX_PAGES; $i++) {
+            $response = $this->get($this->admin('accountSummaries'), array_filter(['pageSize' => 200, 'pageToken' => $page]), $token);
+            foreach ((array) $response->json('accountSummaries', []) as $account) {
+                foreach ((array) ($account['propertySummaries'] ?? []) as $p) {
+                    if (is_string($p['property'] ?? null)) {
+                        $properties[] = ['id' => $p['property'], 'name' => (string) ($p['displayName'] ?? $p['property']), 'account' => (string) ($account['displayName'] ?? '')];
+                    }
+                }
+            }
+            $page = $response->json('nextPageToken');
+            if (! is_string($page) || $page === '') {
+                break;
+            }
+        }
+
+        return $properties;
+    }
+
     /** @return list<array<string, mixed>> */
     private function customers(string $token): array
     {
@@ -238,7 +262,10 @@ final class GoogleAssets
             throw new ConnectionError(__('No pudimos comunicarnos con Google. Vuelve a intentarlo en unos minutos.'), 'provider');
         }
         if ($strict && ! $response->successful()) {
-            throw new ConnectionError(__('Google Ads no entregó la lista (:msg).', ['msg' => self::message($response)]), 'provider');
+            // El error de quien no tiene Google Ads llega como una falla de credenciales: el motivo va en los detalles (0.77.0).
+            throw new ConnectionError(str_contains($response->body(), 'NOT_ADS_USER')
+                ? __('Esta cuenta de Google no tiene ninguna cuenta de Google Ads. Si usas otra, vuelve a conectar Google con ella.')
+                : __('Google Ads no entregó la lista (:msg).', ['msg' => self::message($response)]), 'provider');
         }
 
         return $response;

@@ -202,11 +202,12 @@ export function ImaginaWhatsDialog({
                                 <AbilityLine label={t('channels.imaginaWhats.abilitiesReceive')} abilities={abilities.receive} />
                                 {(info?.optional_abilities ?? []).length > 0 ? (
                                     <span className="igr:mt-1 igr:block">
-                                        {t('channels.imaginaWhats.optional')}{' '}
+                                        {t('channels.imaginaWhats.optional')}
                                         {(info?.optional_abilities ?? []).map((a) => (
-                                            <code key={a} className="igr:mr-1 igr:rounded igr:bg-muted igr:px-1 igr:py-0.5 igr:text-caption igr:text-foreground">
-                                                {a}
-                                            </code>
+                                            <span key={a} className="igr:mt-1 igr:block">
+                                                <code className="igr:mr-1 igr:rounded igr:bg-muted igr:px-1 igr:py-0.5 igr:text-caption igr:text-foreground">{a}</code>
+                                                {t(`channels.imaginaWhats.optionalUse.${a.replaceAll('.', '_')}`, { defaultValue: '' })}
+                                            </span>
                                         ))}
                                     </span>
                                 ) : null}

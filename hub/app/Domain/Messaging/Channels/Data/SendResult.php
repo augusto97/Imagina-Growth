@@ -11,6 +11,8 @@ use Carbon\CarbonImmutable;
  * de velocidad): el job reintenta. `retryAt` = el proveedor dijo hasta cuándo
  * no se puede (p. ej. el tope diario de calentamiento de Imagina Whats): el
  * mensaje queda aplazado hasta esa hora, sin gastar intentos. Si no, falla.
+ * `fault` (0.77.0) = la falla es de la cuenta y no de la persona (`ChannelFault`),
+ * cuando el código solo no alcanza para saberlo.
  */
 final class SendResult
 {
@@ -21,6 +23,7 @@ final class SendResult
         public readonly ?string $errorCode = null,
         public readonly bool $retryable = false,
         public readonly ?CarbonImmutable $retryAt = null,
+        public readonly ?string $fault = null,
     ) {}
 
     public static function sent(?string $providerMessageId): self
@@ -28,9 +31,9 @@ final class SendResult
         return new self(true, $providerMessageId);
     }
 
-    public static function failed(string $error, ?string $code = null, bool $retryable = false): self
+    public static function failed(string $error, ?string $code = null, bool $retryable = false, ?string $fault = null): self
     {
-        return new self(false, null, mb_substr($error, 0, 500), $code, $retryable);
+        return new self(false, null, mb_substr($error, 0, 500), $code, $retryable, fault: $fault);
     }
 
     /** El proveedor no acepta envíos hasta `$until`: el mensaje se aplaza, no falla. */

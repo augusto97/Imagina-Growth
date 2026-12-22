@@ -61,14 +61,13 @@ final class AttachWhatsAppNumber
         $elsewhere = ChannelAccount::withoutWorkspaceScope()->where('provider', 'meta_cloud')->where('external_id', $phoneNumberId)
             ->where('status', '!=', 'disconnected')->where('workspace_id', '!=', $connection->workspace_id)->exists();
         if ($elsewhere) {
-            throw ValidationException::withMessages(['phone_number_id' => __('Ese número ya está conectado en Imagina Growth.')]);
+            throw ValidationException::withMessages(['phone_number_id' => ConnectWhatsAppNumber::elsewhere()]);
         }
         $coexistence = (bool) ($wa['coexistence'] ?? false) || $phone['is_on_biz_app'];
-        $existing = ChannelAccount::query()->where('provider', 'meta_cloud')->where('external_id', $phoneNumberId)->where('oauth_connection_id', $connection->id)->first();
+        // La misma cuenta de antes, aunque se haya desconectado (0.77.0): el número se registra con el PIN que ya tenía.
+        $existing = ChannelAccount::previous('meta_cloud', $phoneNumberId, $phone['display_phone_number']);
         $pin = (string) ($existing?->config['two_step_pin'] ?? str_pad((string) random_int(0, 999_999), 6, '0', STR_PAD_LEFT));
         $config = ['waba_id' => $waba, 'phone_number_id' => $phoneNumberId, 'connected_via' => 'embedded_signup', 'coexistence' => $coexistence];
-        // Al reconectar se conserva lo ya copiado de la app (cada copia se pide una sola vez) y su avance.
-        $config += array_intersect_key($existing->config ?? [], array_flip(['synced', 'sync_requests', 'history', 'contacts']));
         $errors = [];
         $status = 'active';
 
@@ -87,7 +86,7 @@ final class AttachWhatsAppNumber
             $errors[] = __('No se pudo suscribir la app a los avisos de la cuenta: los mensajes que lleguen no se verán en la bandeja hasta reintentar.');
         }
 
-        $account = $this->connect->handle($config, $phone['verified_name'], $connection->id, $status, $errors !== [] ? implode(' ', $errors) : null);
+        $account = $this->connect->handle($config, null, $connection->id, $status, $errors !== [] ? implode(' ', $errors) : null);
         if ($coexistence) {
             // Después de crear la cuenta activa: los webhooks `smb_app_state_sync` e `history` empiezan a llegar en
             // segundos y se buscan por el ID del número.

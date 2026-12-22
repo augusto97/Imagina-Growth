@@ -57,6 +57,15 @@ final class ImaginaWhatsClient
     }
 
     /**
+     * POST /whatsapp/accounts/{id}/repair (`wa.accounts.manage`, 0.77.0): empieza a vincular el celular otra vez. Sin teléfono,
+     * con el código QR; con teléfono, con un código de ocho letras. Los dos salen después en `waAccount` (`meta`).
+     */
+    public function repair(int $id, ?string $phone = null): void
+    {
+        $this->call('POST', '/whatsapp/accounts/'.$id.'/repair', $phone !== null ? ['login_method' => 'pairing_code', 'phone' => $phone] : ['login_method' => 'qr']);
+    }
+
+    /**
      * POST /messages/whatsapp (202). `reference` vuelve en los webhooks.
      *
      * @return array<string, mixed>

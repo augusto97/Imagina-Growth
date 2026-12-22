@@ -78,6 +78,24 @@ function useSave(onDone: () => void, quiet: (reason: string | null) => boolean =
     };
 }
 
+/** Google no entregó una de las listas (0.77.0): se dice cuál y por qué, y lo demás se puede elegir y guardar. */
+function PartProblem({ title, message, onRetry, retrying }: { title: string; message: string; onRetry: () => void; retrying: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <Callout
+            tone="warning"
+            title={title}
+            action={
+                <Button type="button" size="sm" variant="outline" loading={retrying} onClick={onRetry}>
+                    {t('common.retry')}
+                </Button>
+            }
+        >
+            {message}
+        </Callout>
+    );
+}
+
 function GooglePicker({ connection, onDone }: { connection: Connection; onDone: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -106,6 +124,19 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
     if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
     const data = assets.data;
     const allActions = conversions.data?.conversion_actions ?? [];
+    const problem = (part: 'ads' | 'analytics') => {
+        const found = data.problems?.find((p) => p.part === part);
+        return found ? (
+            <PartProblem
+                title={t(`connections.pick.google.${part}Problem`)}
+                message={`${found.message} ${t(`connections.pick.google.${part}ProblemHelp`)}`}
+                onRetry={() => void assets.refetch()}
+                retrying={assets.isFetching}
+            />
+        ) : null;
+    };
+    const failed = (part: 'ads' | 'analytics') => data.problems?.some((p) => p.part === part) === true;
+    const reason = (error: unknown) => (isApiError(error) ? error.message : t('errors.generic'));
 
     return (
         <form
@@ -128,15 +159,20 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
             <section className="igr:space-y-3">
                 <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.google.ads')}</h3>
                 {!data.scopes.ads || !data.scopes.data_manager ? <p className="igr:text-xs igr:text-warning">{t('connections.pick.google.missingAds')}</p> : null}
-                <SelectField
-                    id="g-customer"
-                    label={t('connections.pick.google.customer')}
-                    value={customer}
-                    onChange={setCustomer}
-                    placeholder={t('connections.pick.none')}
-                    options={data.ads_customers.filter((c) => !c.manager).map((c) => ({ value: c.id, label: `${c.name} (${c.id})` }))}
-                    help={data.ads_customers.length === 0 ? t('connections.pick.google.noCustomers') : undefined}
-                />
+                {problem('ads') ?? (
+                    <SelectField
+                        id="g-customer"
+                        label={t('connections.pick.google.customer')}
+                        value={customer}
+                        onChange={setCustomer}
+                        placeholder={t('connections.pick.none')}
+                        options={data.ads_customers.filter((c) => !c.manager).map((c) => ({ value: c.id, label: `${c.name} (${c.id})` }))}
+                        help={data.ads_customers.length === 0 ? t('connections.pick.google.noCustomers') : undefined}
+                    />
+                )}
+                {chosen && conversions.isError ? (
+                    <PartProblem title={t('connections.pick.google.actionsProblem')} message={reason(conversions.error)} onRetry={() => void conversions.refetch()} retrying={conversions.isFetching} />
+                ) : null}
                 {chosen ? (
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                         {(['purchase', 'lead', 'lead_won', 'contact'] as const).map((k) => {
@@ -162,7 +198,11 @@ function GooglePicker({ connection, onDone }: { connection: Connection; onDone: 
             <section className="igr:space-y-3">
                 <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.google.analytics')}</h3>
                 {!data.scopes.analytics ? <p className="igr:text-xs igr:text-warning">{t('connections.pick.google.missingAnalytics')}</p> : null}
-                <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
+                {problem('analytics')}
+                {property !== '' && streams.isError ? (
+                    <PartProblem title={t('connections.pick.google.streamsProblem')} message={reason(streams.error)} onRetry={() => void streams.refetch()} retrying={streams.isFetching} />
+                ) : null}
+                <div className={failed('analytics') ? 'igr:hidden' : 'igr:grid igr:gap-3 igr:sm:grid-cols-2'}>
                     <SelectField
                         id="g-property"
                         label={t('connections.pick.google.property')}
@@ -301,7 +341,7 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
                 className="igr:space-y-3"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    run({ id: connection.id, dataset_id: dataset, ad_account_id: account || null });
+                    run({ id: connection.id, dataset_id: dataset || null, ad_account_id: account || null });
                 }}
             >
                 <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.meta.ads')}</h3>
@@ -337,8 +377,12 @@ function MetaPicker({ connection, onDone }: { connection: Connection; onDone: ()
                                 help={t('connections.pick.meta.adAccountHelp')}
                             />
                         </div>
+                        {/* Con una de las dos alcanza (0.77.0): se dice qué queda andando y qué falta. */}
+                        <p className="igr:text-xs igr:text-muted-foreground" role="status">
+                            {t(`connections.pick.meta.${(dataset === '') === (account === '') ? 'oneIsEnough' : dataset === '' ? 'onlyAccount' : 'onlyPixel'}`)}
+                        </p>
                         <div className="igr:flex igr:justify-end">
-                            <Button type="submit" size="sm" loading={save.isPending} disabled={dataset === ''}>
+                            <Button type="submit" size="sm" loading={save.isPending} disabled={dataset === '' && account === ''}>
                                 {t('connections.pick.save')}
                             </Button>
                         </div>
