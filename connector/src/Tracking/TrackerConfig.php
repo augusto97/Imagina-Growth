@@ -48,6 +48,7 @@ final class TrackerConfig {
 		$roles  = $settings['excluded_roles'] ?? null;
 		$mode   = (string) ( $remote['consent']['mode'] ?? 'auto' );
 		$onsite = is_array( $remote['onsite'] ?? null ) ? $remote['onsite'] : array();
+		$free   = is_array( $remote['loyalty']['free_shipping_tiers'] ?? null ) ? $remote['loyalty']['free_shipping_tiers'] : array();
 		Connection::update_state(
 			array(
 				'trk' => array(
@@ -71,6 +72,8 @@ final class TrackerConfig {
 					'forms' => (bool) $settings['forms'],
 					'roles' => null === $roles ? null : array_values( (array) $roles ),
 					'ons'   => self::onsite( $settings, $onsite ),
+					// 0.1.27 (hub 0.78.0): niveles que dan envío gratis en el pago (`Onsite\VipShipping`). No llega al navegador.
+					'fst'   => array_values( array_filter( $free, 'is_string' ) ),
 				),
 			)
 		);
@@ -106,15 +109,26 @@ final class TrackerConfig {
 			'pc'     => (bool) ( $settings['points_checkout'] ?? true ) && ! empty( $onsite['points_checkout'] ),
 			'aff'    => (bool) ( $settings['affiliate_codes'] ?? true ) && ! empty( $onsite['affiliate_codes'] ),
 			'qa'     => (bool) ( $settings['product_qa'] ?? true ) && ! empty( $onsite['product_qa'] ),
+			// 0.1.27: los avisos de producto en el hub, sin la casilla local (para `[igr_avisame]`).
+			'pw'     => (bool) $watch,
 			// 0.1.20 (hub 0.57.0): avisos del navegador (igr-push.js: tarjeta en el carrito y «Avísame en este navegador»).
 			'ps'     => (bool) ( $settings['push'] ?? true ) && ! empty( $onsite['push'] ),
 		);
 	}
 
 	/**
+	 * ¿Los avisos de producto están activos en el hub? Un estado guardado por un plugin anterior no lo dice: se supone que
+	 * sí, como hacía `bis`.
+	 */
+	public static function watches(): bool {
+		$trk = self::get();
+		return null !== $trk && (bool) ( $trk['ons']['pw'] ?? true );
+	}
+
+	/**
 	 * ¿Está activo un elemento en el sitio? (sin consultas: viene de `igr_state`).
 	 *
-	 * @param string $key bis, pd, points, rw, wallet, top, rp, rc, pc, aff, qa o ps.
+	 * @param string $key bis, pd, points, rw, wallet, top, rp, rc, pc, aff, qa, ps o pw.
 	 */
 	public static function on( string $key ): bool {
 		$trk = self::get();

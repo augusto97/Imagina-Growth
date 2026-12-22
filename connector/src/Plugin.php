@@ -21,6 +21,7 @@ use ImaginaGrowth\Connector\Onsite\Blocks;
 use ImaginaGrowth\Connector\Onsite\BrowserPush;
 use ImaginaGrowth\Connector\Onsite\CartRestore;
 use ImaginaGrowth\Connector\Onsite\Elementor\Registrar as ElementorWidgets;
+use ImaginaGrowth\Connector\Onsite\FirstPurchaseCoupon;
 use ImaginaGrowth\Connector\Onsite\PendingCoupon;
 use ImaginaGrowth\Connector\Onsite\PointsCoupon;
 use ImaginaGrowth\Connector\Onsite\PrepayOffer;
@@ -28,8 +29,10 @@ use ImaginaGrowth\Connector\Onsite\ProductQa;
 use ImaginaGrowth\Connector\Onsite\ServiceSlots;
 use ImaginaGrowth\Connector\Onsite\Shortcodes;
 use ImaginaGrowth\Connector\Onsite\Store;
+use ImaginaGrowth\Connector\Onsite\VipShipping;
 use ImaginaGrowth\Connector\Onsite\Wallet;
 use ImaginaGrowth\Connector\Collectors\CustomerCollector;
+use ImaginaGrowth\Connector\Collectors\OrderChanges;
 use ImaginaGrowth\Connector\Collectors\OrderCollector;
 use ImaginaGrowth\Connector\Collectors\PendingPayments;
 use ImaginaGrowth\Connector\Collectors\ReviewCollector;
@@ -155,7 +158,9 @@ final class Plugin {
 			Store::register();
 			Account::register();
 			Wallet::register();
+			VipShipping::register();
 			PendingCoupon::register();
+			FirstPurchaseCoupon::register();
 			PrepayOffer::register();
 			// 0.1.19 (hub 0.56.0): canje de puntos en el checkout, código único de afiliado y preguntas en la ficha.
 			PointsCoupon::register();
@@ -167,6 +172,10 @@ final class Plugin {
 			ShipmentCollector::register();
 			// 0.1.25 (hub 0.75.0): «pago pendiente» con cualquier pasarela, desde una tarea.
 			add_action( Scheduler::PENDING, array( PendingPayments::class, 'run' ) );
+			// 0.1.27 (hub 0.78.0): los pedidos editados, en la misma tarea, y la revisión de la noche con la del catálogo.
+			add_action( Scheduler::PENDING, array( OrderChanges::class, 'run' ), 20 );
+			add_action( Scheduler::RECONCILE, array( OrderChanges::class, 'start_night' ) );
+			add_action( Scheduler::PENDING, array( ReviewCollector::class, 'catch_up' ), 30 );
 			add_action( 'woocommerce_thankyou', array( CartCollector::class, 'reset_token' ), 5, 0 );
 		};
 		// WooCommerce suele cargar después (orden alfabético), pero no siempre.

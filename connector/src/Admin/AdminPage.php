@@ -562,7 +562,7 @@ JS;
 		$active  = is_array( $trk['ons'] ?? null ) ? $trk['ons'] : array();
 		$checked = static fn( bool $on ): string => $on ? ' checked' : '';
 		$rows    = array(
-			'bis'             => array( __( '«Avísame cuando vuelva» en los productos agotados', 'imagina-growth' ), 'bis' ),
+			'bis'             => array( __( '«Avísame cuando vuelva» en los productos agotados y en las opciones agotadas (talla, color)', 'imagina-growth' ), 'bis' ),
 			'price_drop'      => array( __( '«Avísame si baja de precio» en los productos con stock', 'imagina-growth' ), 'pd' ),
 			'points'          => array( __( '«Gana N puntos» en la ficha y en el carrito', 'imagina-growth' ), 'points' ),
 			'rewards'         => array( __( '«Mis recompensas» en Mi cuenta', 'imagina-growth' ), 'rw' ),
@@ -584,6 +584,8 @@ JS;
 				$inner .= '<p class="description" style="margin:-4px 0 8px 24px">' . esc_html( self::push_status( BrowserPush::public_key() ) ) . '</p>';
 			}
 		}
+		// 0.1.27: una ficha de Elementor u otro constructor no usa los ganchos de WooCommerce y estos tres no aparecían solos.
+		$inner .= '<p class="description">' . esc_html__( '¿No ves «Avísame», «Gana N puntos» o «Se compran juntos» en la ficha? Pasa cuando está hecha con Elementor u otro constructor. Pon ahí su widget de Elementor o su shortcode, que están más abajo. Si tu tema ya lo muestra solo, no sale dos veces.', 'imagina-growth' ) . '</p>';
 		$inner .= '</td></tr></tbody></table><p><button class="button button-primary">' . esc_html__( 'Guardar', 'imagina-growth' ) . '</button></p>';
 		self::form( 'igr_onsite', $inner );
 		echo '<h2>' . esc_html__( 'Dónde poner los widgets', 'imagina-growth' ) . '</h2><p>' . esc_html__( 'Los popups, barras y el botón de WhatsApp se configuran en el panel de Imagina Growth y aparecen solos. Para los elementos incrustados usa un bloque «Imagina Growth», un widget de Elementor o un shortcode:', 'imagina-growth' ) . '</p>';
@@ -594,6 +596,8 @@ JS;
 				'[igr_quiz id="wg_…"]'              => __( 'Quiz', 'imagina-growth' ),
 				'[igr_reco type="bought_together"]' => __( 'Recomendaciones: para_ti, bought_together, recently_viewed, best_sellers_category, trending o complete_cart', 'imagina-growth' ),
 				'[igr_reco type="bought_together" bundle="1"]' => __( '«Llévalos juntos» en la ficha: el producto y los que se compran con él, con el total y un solo botón', 'imagina-growth' ),
+				'[igr_avisame]'                     => __( '«Avísame cuando vuelva» en la ficha (con price_drop="1", también «Avísame si baja de precio»)', 'imagina-growth' ),
+				'[igr_puntos]'                      => __( '«Gana N puntos» en la ficha', 'imagina-growth' ),
 				'[igr_reviews layout="carousel"]'   => __( 'Reseñas: list, carousel, gallery o badge', 'imagina-growth' ),
 				'[igr_loyalty]'                     => __( 'Mis recompensas (solo en páginas con sesión)', 'imagina-growth' ),
 				'[igr_preguntas]'                   => __( 'Preguntas frecuentes del producto (en la ficha toma el producto actual; en otra página, id="88")', 'imagina-growth' ),

@@ -16,7 +16,8 @@ interface Me {
     tier?: { name?: string; next_name?: string | null; progress_pct?: number; benefits?: string[] } | null;
     wallet?: { balance?: string; currency?: string } | null;
     referral?: { code?: string; link?: string; share_text?: string; friend_reward?: string; referrer_reward?: string } | null;
-    rewards?: { id: string; name: string; points: number; kind?: string }[];
+    /** `needed` (hub 0.78.0): lo que hay que tener para canjearla si el mínimo del programa pide más de lo que cuesta. */
+    rewards?: { id: string; name: string; points: number; needed?: number; kind?: string }[];
     history?: { date?: string; points?: number; label?: string; state?: string }[];
     ways_to_earn?: string[];
 }
@@ -43,9 +44,9 @@ const CSS =
     'ul.bn{margin:6px 0 0;padding-left:18px}.ng{color:#b91c1c}del{color:#6b7280}.ac{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
     '.bt{display:inline-block;padding:9px 16px;border-radius:8px;border:1px solid var(--a);background:var(--a);color:var(--at);text-decoration:none;font-weight:600}.bt.s{background:transparent;color:var(--a)}' +
     // El botón flotante y su panel (a la izquierda por defecto: a la derecha suelen estar el chat y WhatsApp).
-    '.lb{position:fixed;bottom:16px;z-index:2147482998;display:inline-flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:12px 18px;border:0;border-radius:99px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25)}' +
+    '.lb{position:fixed;bottom:calc(16px + var(--igb,0px));z-index:2147482998;display:inline-flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:12px 18px;border:0;border-radius:99px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25)}' +
     '.lb svg{width:20px;height:20px}.L{left:16px}.R{right:16px}[hidden]{display:none!important}' +
-    '.pn{position:fixed;bottom:76px;z-index:2147482999;width:min(400px,calc(100% - 32px));max-height:min(640px,calc(100% - 100px));overflow:auto;background:#fff;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:0 16px 16px}' +
+    '.pn{position:fixed;bottom:calc(76px + var(--igb,0px));z-index:2147482999;width:min(400px,calc(100% - 32px));max-height:min(640px,calc(100% - 100px));overflow:auto;background:#fff;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:0 16px 16px}' +
     '.ph{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;background:#fff;padding:12px 0;z-index:1}.x{padding:2px 12px;font-size:20px;line-height:1.2}' +
     '@media (max-width:480px){.pn{left:0;right:0;bottom:0;width:100%;max-height:85vh;border-radius:16px 16px 0 0}}';
 
@@ -158,7 +159,7 @@ function mine(box: HTMLElement, x: Ctx, token: string): void {
                 // El botón y «Te faltan…» juntos a la derecha (con tres hijos, el botón quedaba en el medio).
                 const li = h('li', null, h('span', null, h('strong', null, rw.name), h('br'), h('span', { class: 'sm' }, num(rw.points) + ' ' + unit(rw.points))), h('span', { class: 'ac' }, why, btn));
                 const sync = (): void => {
-                    const short = rw.points - balance;
+                    const short = (rw.needed ?? rw.points) - balance;
                     btn.disabled = short > 0;
                     why.textContent = short > 0 ? 'Te faltan ' + num(short) + '.' : '';
                 };

@@ -55,13 +55,15 @@ final class Slots {
 	 * @param string               $slot   Tipo (form, quiz, reco, reviews, bis, points, loyalty, program, banner, wallet).
 	 * @param array<string, mixed> $ctx    `data-igr-ctx` (no puede depender del visitante en páginas cacheables).
 	 * @param int                  $height Altura reservada en px (0 = sin reservar).
+	 * @param bool                 $auto   Lo puso el plugin solo (0.1.27): si el negocio ya puso ese elemento en la
+	 *                                     página, el navegador recoge este y no sale dos veces.
 	 */
-	public static function html( string $slot, array $ctx, int $height ): string {
+	public static function html( string $slot, array $ctx, int $height, bool $auto = false ): string {
 		if ( ! self::available() ) {
 			return '';
 		}
 		$json  = (string) wp_json_encode( (object) $ctx, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-		$style = $height > 0 ? ' style="min-height:' . $height . 'px"' : '';
+		$style = ( $auto ? ' data-igr-auto="1"' : '' ) . ( $height > 0 ? ' style="min-height:' . $height . 'px"' : '' );
 		return '<div class="igr-slot igr-slot-' . esc_attr( $slot ) . '" data-igr-slot="' . esc_attr( $slot ) . '" data-igr-ctx="' . esc_attr( $json ) . '"' . $style . '></div>';
 	}
 
@@ -135,8 +137,9 @@ final class Slots {
 	 * de la ficha, igual para todos los visitantes) para pintar «Llévalos juntos» con el total.
 	 *
 	 * @param array<string, mixed> $atts `type`, `product_id`, `category_id`, `limit`, `title`, `height`, `bundle`.
+	 * @param bool                 $auto Lo puso el plugin solo.
 	 */
-	public static function reco( array $atts ): string {
+	public static function reco( array $atts, bool $auto = false ): string {
 		$kind = sanitize_key( (string) ( $atts['type'] ?? 'trending' ) );
 		$kind = in_array( $kind, self::RECO_KINDS, true ) ? $kind : 'trending';
 		$ctx  = array(
@@ -171,7 +174,7 @@ final class Slots {
 			}
 			$ctx['cart'] = array_values( array_unique( array_filter( $ids ) ) );
 		}
-		return self::html( 'reco', $ctx, self::height( $atts['height'] ?? null, 'reco' ) );
+		return self::html( 'reco', $ctx, self::height( $atts['height'] ?? null, 'reco' ), $auto );
 	}
 
 	/**
@@ -255,24 +258,103 @@ final class Slots {
 	 *
 	 * @param string $product_id Producto.
 	 * @param string $kind       back_in_stock o price_drop.
+	 * @param string $options    Producto con opciones (0.1.27): `any` (todo agotado: se ve desde el principio) o `wait`
+	 *                           (el navegador lo muestra al elegir una agotada, así que no reserva espacio).
+	 * @param bool   $auto       Lo puso el plugin solo.
 	 */
-	public static function bis( string $product_id, string $kind ): string {
-		return self::html(
-			'bis',
-			array(
-				'productId' => $product_id,
-				'kind'      => 'price_drop' === $kind ? 'price_drop' : 'back_in_stock',
-			),
-			self::HEIGHTS['bis']
+	public static function bis( string $product_id, string $kind, string $options = '', bool $auto = false ): string {
+		$ctx = array(
+			'productId' => $product_id,
+			'kind'      => 'price_drop' === $kind ? 'price_drop' : 'back_in_stock',
 		);
+		if ( '' !== $options ) {
+			$ctx['options'] = $options;
+		}
+		return self::html( 'bis', $ctx, 'wait' === $options ? 0 : self::HEIGHTS['bis'], $auto );
+	}
+
+	/**
+	 * Los «Avísame» de un producto: «cuando vuelva» si está agotado o alguna de sus opciones (talla, color) puede estarlo, y
+	 * «si baja de precio» si tiene stock.
+	 *
+	 * @param \WC_Product $p    Producto.
+	 * @param bool        $back Con «Avísame cuando vuelva».
+	 * @param bool        $drop Con «Avísame si baja de precio».
+	 * @param bool        $auto Lo puso el plugin solo.
+	 */
+	public static function watch_of( \WC_Product $p, bool $back, bool $drop, bool $auto = false ): string {
+		$id      = (string) $p->get_id();
+		$stock   = $p->is_in_stock();
+		$options = $p->is_type( array( 'variable', 'variable-subscription' ) ) ? ( $stock ? 'wait' : 'any' ) : '';
+		$html    = $back && ( ! $stock || '' !== $options ) ? self::bis( $id, 'back_in_stock', $options, $auto ) : '';
+		return $html . ( $drop && $stock ? self::bis( $id, 'price_drop', '', $auto ) : '' );
+	}
+
+	/**
+	 * `[igr_avisame]` y su widget de Elementor (0.1.27), para una ficha que no usa los ganchos de WooCommerce. No depende
+	 * de la casilla de los elementos automáticos, solo de que los avisos estén activos en el hub.
+	 *
+	 * @param array<string, mixed> $atts `product_id`, `price_drop` (`1`: también «Avísame si baja de precio»).
+	 */
+	public static function watch( array $atts = array() ): string {
+		$p = self::product_of( $atts['product_id'] ?? '' );
+		if ( null === $p || ! TrackerConfig::watches() ) {
+			return '';
+		}
+		return self::watch_of( $p, true, in_array( (string) ( $atts['price_drop'] ?? '' ), array( '1', 'true', 'yes' ), true ) );
 	}
 
 	/**
 	 * «Gana N puntos».
 	 *
-	 * @param array<string, string> $ctx `productId`, `price` o `cartTotal`.
+	 * @param array<string, string> $ctx  `productId`, `price` o `cartTotal`.
+	 * @param bool                  $auto Lo puso el plugin solo.
 	 */
-	public static function points( array $ctx ): string {
-		return self::html( 'points', $ctx, self::HEIGHTS['points'] );
+	public static function points( array $ctx, bool $auto = false ): string {
+		return self::html( 'points', $ctx, self::HEIGHTS['points'], $auto );
+	}
+
+	/**
+	 * «Gana N puntos» con un producto.
+	 *
+	 * @param \WC_Product $p    Producto.
+	 * @param bool        $auto Lo puso el plugin solo.
+	 */
+	public static function points_of( \WC_Product $p, bool $auto = false ): string {
+		return '' === (string) $p->get_price() ? '' : self::points(
+			array(
+				'productId' => (string) $p->get_id(),
+				'price'     => Money::format( $p->get_price() ),
+			),
+			$auto
+		);
+	}
+
+	/**
+	 * `[igr_puntos]` y su widget de Elementor (0.1.27); sin un programa activo, el navegador recoge el espacio.
+	 *
+	 * @param array<string, mixed> $atts `product_id`.
+	 */
+	public static function product_points( array $atts = array() ): string {
+		$p = self::product_of( $atts['product_id'] ?? '' );
+		return null === $p ? '' : self::points_of( $p );
+	}
+
+	/**
+	 * El producto indicado, el del bucle o el de la ficha.
+	 *
+	 * @param mixed $id ID (opcional).
+	 */
+	private static function product_of( mixed $id ): ?\WC_Product {
+		global $product;
+		if ( ! function_exists( 'wc_get_product' ) ) {
+			return null;
+		}
+		$id = self::numeric_id( $id );
+		if ( null === $id && $product instanceof \WC_Product ) {
+			return $product;
+		}
+		$p = wc_get_product( (int) ( $id ?? self::current_product() ) );
+		return $p instanceof \WC_Product && 'publish' === $p->get_status() ? $p : null;
 	}
 }

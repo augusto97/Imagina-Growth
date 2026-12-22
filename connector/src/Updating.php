@@ -21,7 +21,7 @@ namespace ImaginaGrowth\Connector;
 final class Updating {
 
 	/** Versión a la que pertenecen estos archivos: la misma de la cabecera del plugin (lo revisan las pruebas y `bin/build-zip.sh`). */
-	public const VERSION = '0.1.26';
+	public const VERSION = '0.1.27';
 
 	/**
 	 * ¿El instalador ya va a reemplazar la carpeta del plugin en esta petición?

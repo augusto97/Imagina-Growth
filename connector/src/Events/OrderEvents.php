@@ -103,6 +103,57 @@ final class OrderEvents {
 	}
 
 	/**
+	 * El pedido se borró o se mandó a la papelera (0.1.27): el `order.status_changed` de siempre, que también entiende un hub
+	 * anterior, sin la foto ni los datos de la persona.
+	 *
+	 * @param \WC_Order $order Pedido, antes de borrarse.
+	 * @param string    $from  Estado que tenía.
+	 * @param int       $at    Cuándo (hora UNIX).
+	 * @return array<string, mixed>
+	 */
+	public function deleted( \WC_Order $order, string $from, int $at ): array {
+		$from = str_starts_with( $from, 'wc-' ) ? substr( $from, 3 ) : $from;
+		return $this->factory->make(
+			'order.status_changed',
+			array(
+				'order_id' => (string) $order->get_id(),
+				'from'     => mb_substr( $from, 0, 40 ),
+				'to'       => 'trash',
+			),
+			array(
+				'occurred_at' => $at,
+				'key'         => 'order:' . $order->get_id() . ':status:' . $from . ':trash:' . $at,
+			)
+		);
+	}
+
+	/**
+	 * `order.updated` (v19): la foto de un pedido que cambió sin cambiar de estado. No es una venta nueva.
+	 *
+	 * @param \WC_Order            $order   Pedido.
+	 * @param string               $reason  `edited` o `review` (la revisión de la noche).
+	 * @param array<string, mixed> $payload Objeto `order` ya armado.
+	 * @param string               $version Qué versión del pedido es: con la misma, el mismo `event_id`.
+	 * @return array<string, mixed>
+	 */
+	public function updated( \WC_Order $order, string $reason, array $payload, string $version ): array {
+		return $this->factory->make(
+			'order.updated',
+			array(
+				'order_id' => (string) $order->get_id(),
+				'reason'   => $reason,
+				'order'    => $payload,
+			),
+			array(
+				'occurred_at' => $order->get_date_modified(),
+				'key'         => 'order:' . $order->get_id() . ':updated:' . $version,
+				'identity'    => self::identity( $order ),
+				'context'     => self::context( $order, false ),
+			)
+		);
+	}
+
+	/**
 	 * `order.completed`, `order.cancelled` u `order.failed`.
 	 *
 	 * @param \WC_Order $order Pedido.

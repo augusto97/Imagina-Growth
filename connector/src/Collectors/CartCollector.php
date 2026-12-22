@@ -17,7 +17,7 @@ use ImaginaGrowth\Connector\Support\Money;
 use ImaginaGrowth\Connector\Tracking\RequestContext;
 
 /**
- * `cart.item_added`, `cart.item_removed`, `cart.updated` (throttle de 30 s y solo si cambió),
+ * `cart.item_added`, `cart.item_removed`, `cart.updated` (throttle de 30 s, menos al quitar algo, y solo si cambió),
  * `checkout.started` (una vez por carrito) y `coupon.applied`.
  */
 final class CartCollector {
@@ -88,6 +88,14 @@ final class CartCollector {
 				'product_id'   => (string) (int) ( $item['product_id'] ?? 0 ),
 				'variation_id' => ! empty( $item['variation_id'] ) ? (string) (int) $item['variation_id'] : null,
 				'qty'          => (int) ( $item['quantity'] ?? 0 ),
+			)
+		);
+		// La foto completa que sigue sale ya, sin el límite de 30 s: es la que deja el hub como quedó el carrito (0.1.27).
+		WC()->session->set(
+			self::SESSION_HASH,
+			array(
+				'hash' => '',
+				'at'   => 0,
 			)
 		);
 	}

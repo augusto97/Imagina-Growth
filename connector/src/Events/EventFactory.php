@@ -22,11 +22,11 @@ use ImaginaGrowth\Connector\Updating;
 final class EventFactory {
 
 	/**
-	 * Versión del contrato de todos los eventos del plugin (eventos.md §8). 0.1.25: la 17, por `answers` en
-	 * `form.submitted` (todas las respuestas con su pregunta); la 16 fue por `li_fat_id` en `context.click_ids`. Con un hub
-	 * que no la conoce salen con la 16 (`$schema`): lo que agrega la 17 se manda solo si `$schema >= 17`.
+	 * Versión del contrato de todos los eventos del plugin (eventos.md §8). 0.1.27: la 19, por `order.updated`, `review.updated` y el
+	 * texto en `review.submitted`; la 17 fue por `answers` en `form.submitted` y la 16 por `li_fat_id` en `context.click_ids`. Con un
+	 * hub que no la conoce salen con la que anuncie, o la 16 (`$schema`): lo que agrega cada una se manda solo desde ella.
 	 */
-	public const SCHEMA_VERSION = 17;
+	public const SCHEMA_VERSION = 19;
 
 	/**
 	 * Constructor.

@@ -60,18 +60,13 @@ final class Store {
 	}
 
 	/**
-	 * «Avísame cuando vuelva» si está agotado; «Avísame si baja de precio» si está activo.
+	 * «Avísame cuando vuelva» si está agotado o tiene opciones (0.1.27: el navegador lo muestra al elegir una agotada);
+	 * «Avísame si baja de precio» si está activo.
 	 */
 	public static function product_watch(): void {
 		$p = self::product();
-		if ( null === $p ) {
-			return;
-		}
-		$id = (string) $p->get_id();
-		if ( ! $p->is_in_stock() && TrackerConfig::on( 'bis' ) ) {
-			echo Slots::bis( $id, 'back_in_stock' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Slots::html escapa.
-		} elseif ( $p->is_in_stock() && TrackerConfig::on( 'pd' ) ) {
-			echo Slots::bis( $id, 'price_drop' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Slots::html escapa.
+		if ( null !== $p ) {
+			echo Slots::watch_of( $p, TrackerConfig::on( 'bis' ), TrackerConfig::on( 'pd' ), true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Slots::html escapa.
 		}
 	}
 
@@ -80,14 +75,9 @@ final class Store {
 	 */
 	public static function product_points(): void {
 		$p = self::product();
-		if ( null === $p || ! TrackerConfig::on( 'points' ) || '' === (string) $p->get_price() ) {
-			return;
+		if ( null !== $p && TrackerConfig::on( 'points' ) ) {
+			echo Slots::points_of( $p, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Slots::html escapa.
 		}
-		$ctx = array(
-			'productId' => (string) $p->get_id(),
-			'price'     => Money::format( $p->get_price() ),
-		);
-		echo Slots::points( $ctx ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Slots::html escapa.
 	}
 
 	/**
@@ -115,7 +105,8 @@ final class Store {
 				'product_id' => (string) $p->get_id(),
 				'limit'      => 4,
 				'bundle'     => '1',
-			)
+			),
+			true
 		);
 		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Slots::html escapa.
 	}

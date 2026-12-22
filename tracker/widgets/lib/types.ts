@@ -161,6 +161,8 @@ export interface Targeting {
     segments?: string[];
     cart_value_min?: string | null;
     hide_for_subscribers?: boolean;
+    /** 0.78.0: da un cupón «solo para quien no ha comprado»; no se le muestra a un comprador (`visitor.json`). */
+    no_buyers?: boolean;
     frequency?: { max_views?: number; cooldown_days?: number };
 }
 
@@ -270,6 +272,8 @@ export interface Visitor {
     /** 0.55.0: solo si algún widget usa ciudades (en minúsculas y sin tildes). */
     city?: string | null;
     segments?: string[];
+    /** 0.78.0: ya compró; solo si algún widget es para quien no ha comprado. */
+    buyer?: boolean;
 }
 
 export interface Res<T> {

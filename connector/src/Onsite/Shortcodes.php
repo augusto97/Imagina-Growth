@@ -11,8 +11,9 @@ namespace ImaginaGrowth\Connector\Onsite;
 
 /**
  * `[igr_form id=""]`, `[igr_quiz id=""]`, `[igr_reco type=""]`, `[igr_reviews]`,
- * `[igr_loyalty]`, `[igr_program]` (0.30.0), `[igr_banner placement=""]` y, desde el 0.1.19,
- * `[igr_preguntas id=""]` (HTML del servidor, no un slot: `ProductQa`).
+ * `[igr_loyalty]`, `[igr_program]` (0.30.0), `[igr_banner placement=""]`, desde el 0.1.19,
+ * `[igr_preguntas id=""]` (HTML del servidor, no un slot: `ProductQa`) y, desde el 0.1.27, `[igr_avisame]`
+ * e `[igr_puntos]` para una ficha que no usa los ganchos de WooCommerce.
  */
 final class Shortcodes {
 
@@ -24,6 +25,8 @@ final class Shortcodes {
 		'igr_loyalty' => 'loyalty',
 		'igr_program' => 'program',
 		'igr_banner'  => 'banner',
+		'igr_avisame' => 'watch',
+		'igr_puntos'  => 'product_points',
 	);
 
 	/**

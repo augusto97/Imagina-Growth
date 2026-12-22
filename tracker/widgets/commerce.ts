@@ -1,16 +1,18 @@
 /*
  * Comercio en el sitio (igr-w-commerce.js, M16 y M13): recomendaciones, «avísame»
- * (vuelve a tener stock o baja de precio), «Gana N puntos» y el banner por segmento.
+ * (vuelve a tener stock o baja de precio) y «Gana N puntos» (el aviso por segmento va en notice.ts).
  * Cada slot ya trae su espacio reservado; si no hay nada que mostrar, se recoge.
- * Las recomendaciones y los banners cuentan lo que se vio de verdad y lo que se tocó
- * (eventos v9, docs/eventos.md §4.1): con eso el hub mide sus ventas. Los botones, los
- * enlaces y el banner «marca» van con el color de la tienda (`storeCss`, W2). Desde la
- * 0.34.0 (W8), «Agregar al carrito» en cada tarjeta y «Llévalos juntos» en la ficha.
+ * Las recomendaciones cuentan lo que se vio de verdad y lo que se tocó (lib/seen.ts):
+ * con eso el hub mide sus ventas. Los botones y los enlaces van con el color de la
+ * tienda (`storeCss`, W2). Desde la 0.34.0 (W8), «Agregar al carrito» en cada tarjeta
+ * y «Llévalos juntos» en la ficha. Desde la 0.78.0, «avísame» de la opción agotada que
+ * se eligió, y lo que el plugin pone solo no sale si el negocio ya lo puso (`again`).
  */
 import { CART_CSS, addButton, addToCart, woo } from './lib/cart';
 import { storeCss } from './lib/color';
-import { CARDS_CSS, collapse, h, money, overlayHost, productCard, register, safeUrl, shadow, uid } from './lib/dom';
-import type { ConsentText, Ctx, IgrPush, Product } from './lib/types';
+import { CARDS_CSS, collapse, h, money, productCard, register, safeUrl, shadow, uid } from './lib/dom';
+import { seen, send } from './lib/seen';
+import type { ConsentText, Ctx, IgrPush, Product, Renderer } from './lib/types';
 
 const CSS =
     CARDS_CSS +
@@ -18,10 +20,7 @@ const CSS =
     '.bs{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.bs .f{flex:1 1 220px}.l{display:block;font-weight:600;font-size:14px;margin-bottom:4px}' +
     // `[hidden]`: la casilla sin texto del canal (`.ck` es flex y si no, se vería vacía).
     '.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0 0}.pw{margin-top:8px}.ck input{margin-top:3px}.ok{color:#047857;font-weight:600}[hidden]{display:none!important}' +
-    '.pts{margin:6px 0;color:#92400e;font-weight:600}.pts:before{content:"★ ";color:#b45309}' +
-    '.bn{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;padding:12px 16px;border-radius:10px;background:var(--a);color:var(--at)}.bn p{margin:0}' +
-    '.bn a{color:inherit;font-weight:700}.bn.vip{background:#111827;color:#fff}.bn.warning{background:#b45309;color:#fff}.bn.info{background:#1e40af;color:#fff}.bn.success{background:#047857;color:#fff}' +
-    '.top{position:fixed;top:0;left:0;right:0;z-index:2147482999;border-radius:0;padding-right:52px}.x{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:inherit;font-size:22px;padding:4px 10px}';
+    '.pts{margin:6px 0;color:#92400e;font-weight:600}.pts:before{content:"★ ";color:#b45309}';
 
 const TITLES: Record<string, string> = {
     para_ti: 'Recomendados para ti',
@@ -39,38 +38,6 @@ const css = (x: Ctx): string => CSS + storeCss(x.theme);
 
 function str(v: unknown): string | undefined {
     return v === undefined || v === null || v === '' ? undefined : String(v);
-}
-
-const WI = window as unknown as { igr?: { push: (c: unknown[]) => unknown } };
-
-/** Un evento del navegador; `now` lo envía ya (el clic va antes de navegar). */
-export function send(name: string, props: Record<string, unknown>, now?: boolean): void {
-    try {
-        WI.igr?.push(['track', name, props]);
-        if (now) WI.igr?.push(['flush']);
-    } catch {
-        /* sin tracker */
-    }
-}
-
-/**
- * Llama `fn` una sola vez, cuando la mitad del elemento (o media pantalla, si es más alto) está a la vista. Un bloque
- * que nadie bajó a ver no cuenta como visto. Sin `IntersectionObserver` no se cuenta.
- */
-export function seen(el: Element, fn: () => void): void {
-    if (typeof IntersectionObserver != 'function') return;
-    const io = new IntersectionObserver(
-        (es) => {
-            for (const e of es)
-                if (e.intersectionRatio >= 0.5 || e.intersectionRect.height >= innerHeight / 2) {
-                    io.disconnect();
-                    fn();
-                    return;
-                }
-        },
-        { threshold: [0.25, 0.5] },
-    );
-    io.observe(el);
 }
 
 export function reco(host: HTMLElement | null, x: Ctx, ctx: Record<string, unknown>): void {
@@ -153,10 +120,45 @@ export function together(main: Product, ps: Product[], currency: string, click: 
     return h('div', { class: 'bd', role: 'group', 'aria-labelledby': tid }, h('h3', { id: tid }, 'Llévalos juntos'), ...rows, h('p', { class: 'bt' }, 'Total: ', total), btn, out);
 }
 
-/** «Avísame»: un campo (correo o WhatsApp) y, si el hub manda el texto, la casilla de marketing sin marcar. */
+type JQ = (e: unknown) => { on: (ev: string, fn: (e: { type: string; target: Element }, v?: Variation) => void) => unknown; trigger: (ev: string) => unknown };
+interface Variation {
+    variation_id?: number | string;
+    is_in_stock?: boolean;
+}
+
+/**
+ * «Avísame» de un producto con opciones (`ctx.options`, 0.78.0, plugin 0.1.27): el aviso es de la talla o el color que se
+ * eligió (cada opción tiene su propio ID en el catálogo). Con `wait` hay otras disponibles y solo se ve al elegir una
+ * agotada; con `any` todo está agotado y, sin elegir, el aviso es del producto.
+ */
 export function bis(host: HTMLElement | null, x: Ctx, ctx: Record<string, unknown>): void {
     const pid = str(ctx['productId']);
     if (!host || !pid) return;
+    if (!ctx['options']) return ask(host, x, ctx, pid);
+    let at = '';
+    const set = (v?: Variation): void => {
+        const next = v ? (v.is_in_stock ? '' : String(v.variation_id)) : ctx['options'] === 'any' ? pid : '';
+        // WooCommerce repite el evento con la misma opción: lo que la persona ya escribió no se borra.
+        if (next === at) return;
+        at = next;
+        host.hidden = !at;
+        if (at) ask(host, x, ctx, at);
+    };
+    set();
+    const listen = (): void => {
+        const $ = (window as unknown as { jQuery?: JQ }).jQuery;
+        const f = 'form.variations_form[data-product_id="' + pid + '"]';
+        if (!$) return;
+        $(document.body).on('found_variation reset_data', (e, v) => e.target.matches(f) && set(e.type === 'reset_data' ? undefined : v));
+        // La opción que ya venía elegida (en la dirección o por defecto) se avisó antes de que cargara este paquete.
+        $(f).trigger('check_variations');
+    };
+    if (document.readyState === 'complete') listen();
+    else addEventListener('load', listen);
+}
+
+/** Un campo (correo o WhatsApp) y, si el hub manda el texto, la casilla de marketing sin marcar. */
+function ask(host: HTMLElement, x: Ctx, ctx: Record<string, unknown>, pid: string): void {
     const kind = ctx['kind'] === 'price_drop' ? 'price_drop' : 'back_in_stock';
     const root = shadow(host, css(x));
     const fid = uid('w');
@@ -235,40 +237,32 @@ export function points(host: HTMLElement | null, x: Ctx, ctx: Record<string, unk
     });
 }
 
-export function banner(host: HTMLElement | null, x: Ctx, ctx: Record<string, unknown>): void {
-    if (!host) return;
-    const placement = ctx['placement'] === 'account' ? 'account' : 'top';
-    void x.get<{ banner?: { id?: string; text?: string; cta?: string; url?: string; style?: string } | null }>('banner', { placement, aid: x.aid(), token: x.token() }).then((r) => {
-        const b = r.status === 200 ? r.data.banner : null;
-        if (!b || !b.text) return collapse(host);
-        const style = ['vip', 'warning', 'info', 'success'].indexOf(String(b.style)) >= 0 ? String(b.style) : 'brand';
-        const url = safeUrl(b.url);
-        // «Marca» (y cualquier estilo que no se conoce): el color de la tienda con su texto legible (`css`).
-        const bid = /^bn_[A-Za-z0-9]{1,40}$/.test(String(b.id)) ? String(b.id) : '';
-        const link = url ? h('a', { href: url }, b.cta || 'Ver más') : null;
-        const box = h(
-            'div',
-            { class: 'bn ' + style + (placement === 'top' ? ' top' : ''), role: 'region', 'aria-label': 'Aviso' },
-            h('p', null, b.text),
-            link,
-        );
-        if (bid) link?.addEventListener('click', () => send('banner.clicked', { banner_id: bid, placement }, true));
-        if (placement === 'top') {
-            // Arriba va flotante (sin empujar la página) y se puede cerrar.
-            collapse(host);
-            const close = h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar' }, '×');
-            const o = overlayHost('banner');
-            close.addEventListener('click', () => o.remove());
-            box.append(close);
-            shadow(o, css(x)).append(box);
-        } else shadow(host, css(x)).append(box);
-        if (bid) seen(box, () => send('banner.viewed', { banner_id: bid, placement }));
-    });
+/**
+ * ¿El plugin puso esto solo (`data-igr-auto`) y el negocio ya lo tiene en la página, con un widget de Elementor o un código
+ * corto? Entonces el del plugin se recoge. Uno escondido (una sección solo para computador) no cuenta.
+ */
+function again(host: HTMLElement | null, ctx: Record<string, unknown>): boolean {
+    if (!host?.hasAttribute('data-igr-auto')) return false;
+    const same = (s: Element): boolean => {
+        try {
+            const c = JSON.parse(s.getAttribute('data-igr-ctx') || '{}') as Record<string, unknown>;
+            return c['productId'] === ctx['productId'] && c['kind'] === ctx['kind'] && s.getClientRects().length > 0;
+        } catch {
+            return false;
+        }
+    };
+    const twice = Array.from(document.querySelectorAll('[data-igr-slot=' + host.getAttribute('data-igr-slot') + ']:not([data-igr-auto])')).some(same);
+    if (twice) collapse(host);
+    return twice;
 }
 
+const slot =
+    (fn: (host: HTMLElement | null, x: Ctx, ctx: Record<string, unknown>) => void): Renderer =>
+    (host, _w, x, ctx) =>
+        again(host, ctx) ? false : fn(host, x, ctx);
+
 register({
-    reco: (host, _w, x, ctx) => reco(host, x, ctx),
-    bis: (host, _w, x, ctx) => bis(host, x, ctx),
-    points: (host, _w, x, ctx) => points(host, x, ctx),
-    banner: (host, _w, x, ctx) => banner(host, x, ctx),
+    reco: slot(reco),
+    bis: slot(bis),
+    points: slot(points),
 });

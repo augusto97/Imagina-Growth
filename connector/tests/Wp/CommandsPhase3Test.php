@@ -164,6 +164,56 @@ final class CommandsPhase3Test extends WpTestCase {
 		);
 	}
 
+	public function test_review_reply_cambia_o_quita_la_respuesta_que_ya_estaba_0_1_26(): void {
+		$product         = $this->product();
+		[ , $published ] = $this->run_command( 'review.publish', $this->review( $product->get_id() ) );
+		$review          = array(
+			'comment_id'  => (string) $published['data']['comment_id'],
+			'author_name' => 'Pinturas La 14',
+		);
+		$replies         = static fn(): array => array_map(
+			static fn( \WP_Comment $c ): string => $c->comment_content,
+			get_comments(
+				array(
+					'parent' => (int) $review['comment_id'],
+					'status' => 'all',
+				)
+			)
+		);
+		[ , $first ]     = $this->run_command( 'review.reply', $review + array( 'body' => 'Grasias, Ana' ) );
+		$reply           = array( 'reply_id' => $first['data']['comment_id'] );
+		[ $s, $edited ]  = $this->run_command( 'review.reply', $review + $reply + array( 'body' => '¡Gracias, Ana! O\'Neil te manda saludos' ) );
+		$this->assertSame( 200, $s, (string) wp_json_encode( $edited ) );
+		$this->assertSame( $reply['reply_id'], $edited['data']['comment_id'] );
+		$this->assertSame( array( '¡Gracias, Ana! O\'Neil te manda saludos' ), $replies() );
+
+		// El comentario de otra persona en esa reseña no se toca: la respuesta se publica aparte.
+		$other      = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $product->get_id(),
+				'comment_parent'  => (int) $review['comment_id'],
+				'comment_content' => 'A mí también me gustó',
+			)
+		);
+		[ , $apart ] = $this->run_command( 'review.reply', $review + array( 'reply_id' => (string) $other, 'body' => 'Qué bueno' ) ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing
+		$this->assertNotSame( (string) $other, $apart['data']['comment_id'] );
+		$this->assertSame( 'A mí también me gustó', get_comment( $other )->comment_content );
+
+		// Sin texto se quita; si ya no estaba, no falla.
+		foreach ( array( 1, 2 ) as $_ ) {
+			[ $s, $gone ] = $this->run_command( 'review.reply', $review + $reply );
+			$this->assertSame( 200, $s );
+			$this->assertNull( $gone['data']['comment_id'] );
+		}
+		$this->assertNull( get_comment( (int) $reply['reply_id'] ) );
+		// La que borraron en WordPress se vuelve a publicar al editarla.
+		[ , $again ] = $this->run_command( 'review.reply', $review + $reply + array( 'body' => 'De nuevo' ) );
+		$this->assertContains( 'De nuevo', $replies() );
+		$this->assertNotSame( $reply['reply_id'], $again['data']['comment_id'] );
+		[ $missing ] = $this->run_command( 'review.reply', $review );
+		$this->assertSame( 422, $missing, 'una respuesta nueva necesita texto' );
+	}
+
 	public function test_review_reply_y_unpublish(): void {
 		$product           = $this->product();
 		[ , $published ]   = $this->run_command( 'review.publish', $this->review( $product->get_id() ) );

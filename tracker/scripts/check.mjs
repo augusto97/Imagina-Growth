@@ -38,6 +38,9 @@ const limits = {
     // sugeridos con «Agregar» por la Store API y la popularidad. ≤ 6,25 KB porque son cuatro widgets en un paquete; solo
     // carga en una tienda donde alguno de ellos aplica y después de la página.
     'igr-w-store.js': 6400,
+    // El aviso por segmento (0.78.0, plugin 0.1.27): salió de igr-w-commerce.js porque el de arriba está en todas las
+    // páginas. Trae la barra que empuja la página (lib/pin.ts) y el recuerdo del cierre; solo carga con un aviso activo.
+    'igr-w-notice.js': 3584,
     // «Usar saldo» y, desde la 0.56.0 (plugin 0.1.19), el canje de puntos en el checkout (+256: la lista de recompensas
     // con «Canjear», el canje en el hub, aplicar el cupón por el plugin y sus mensajes); solo carga en el checkout con sesión.
     'igr-wallet.js': 2304,

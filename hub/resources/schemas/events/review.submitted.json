@@ -45,6 +45,16 @@
     },
     "created_at": {
       "$ref": "_defs.json#/$defs/datetime_or_null"
+    },
+    "body": {
+      "description": "El texto de la reseña, tal como se ve en la tienda (schema 19). No se guarda en ClickHouse.",
+      "type": "string",
+      "maxLength": 5000
+    },
+    "author_name": {
+      "description": "El nombre con el que firmó la reseña, público en la tienda (schema 19). No se guarda en ClickHouse.",
+      "type": "string",
+      "maxLength": 120
     }
   },
   "additionalProperties": false,
@@ -55,6 +65,15 @@
       "verified_owner": true,
       "review_id": "901",
       "status": "approved"
+    },
+    {
+      "product_id": "88",
+      "rating": 5,
+      "verified_owner": true,
+      "review_id": "901",
+      "status": "spam",
+      "body": "Cubre muy bien y no huele fuerte.",
+      "author_name": "Ana R."
     }
   ],
   "x-invalid-examples": [

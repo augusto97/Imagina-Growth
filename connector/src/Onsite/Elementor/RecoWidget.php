@@ -52,6 +52,14 @@ final class RecoWidget extends SlotWidget {
 			'product_id' => array( __( 'Producto (ID, opcional)', 'imagina-growth' ), 'text' ),
 			'limit'      => array( __( 'Cantidad', 'imagina-growth' ), 'number' ),
 			'title'      => array( __( 'Título (opcional)', 'imagina-growth' ), 'text' ),
+			'bundle'     => array(
+				__( '«Llévalos juntos» (solo con «Se compran juntos», en la ficha)', 'imagina-growth' ),
+				'select',
+				array(
+					''  => __( 'No', 'imagina-growth' ),
+					'1' => __( 'Sí, con el total y un solo botón', 'imagina-growth' ),
+				),
+			),
 		);
 	}
 }

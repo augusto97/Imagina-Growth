@@ -3,7 +3,7 @@ Contributors: imaginalaweb
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.1.26
+Stable tag: 0.1.27
 License: Propietaria
 
 Conecta tu sitio WordPress o tu tienda WooCommerce con Imagina Growth: datos de clientes, analítica, mensajería y fidelización, sin poner lento tu sitio.
@@ -15,6 +15,17 @@ El plugin envía a Imagina Growth lo que pasa en tu sitio (pedidos, carritos, cl
 La conexión se hace desde Ajustes → Imagina Growth con el código que te da la plataforma.
 
 == Changelog ==
+
+= 0.1.27 =
+La tienda y los clientes al día (Imagina Growth 0.78.0). Funciona también con una plataforma anterior.
+
+* Un pedido editado en WooCommerce se corrige en Imagina Growth en unos minutos, y uno borrado o en la papelera deja de contar. No hace nada en la petición que guarda el pedido ni en el pago.
+* Las reseñas llegan con su texto y su autor, y si se dejan pendientes o se borran salen de los widgets.
+* El saldo a favor se suma a los cupones de Imagina Growth; los cupones de uso individual de la tienda se respetan.
+* El envío gratis de un nivel VIP, cuando el negocio lo confirma, se da en el pago a quien compra con su cuenta.
+* Cupones solo para la primera compra.
+* «Avísame cuando vuelva» también al elegir una talla o un color agotado, y widgets y códigos cortos para fichas hechas con Elementor.
+* Al quitar una talla del carrito se quita solo esa.
 
 = 0.1.26 =
 Actualizar el plugin ya no puede dejar un error (Imagina Growth 0.77.0). Funciona también con una plataforma anterior.

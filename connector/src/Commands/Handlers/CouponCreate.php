@@ -28,6 +28,7 @@ final class CouponCreate implements Command {
 	public const META_FLAG   = 'igr_coupon';
 	public const META_SOURCE = 'igr_source';
 	public const META_HASH   = 'igr_coupon_hash';
+	public const META_FIRST  = 'igr_first_purchase';
 
 	private const KINDS = array(
 		'percent'       => 'percent',
@@ -60,6 +61,10 @@ final class CouponCreate implements Command {
 			'free_shipping'      => $a->bool( 'free_shipping', 'free_shipping' === ( $args['kind'] ?? '' ) ),
 			'description'        => $a->string( 'description', false, 200 ) ?? '',
 		);
+		// Solo para la primera compra (0.1.27): solo entra en la huella cuando viene, así los cupones ya creados no cambian.
+		if ( $a->bool( 'first_purchase_only', false ) ) {
+			$spec['first_purchase_only'] = true;
+		}
 		if ( 'percent' === $spec['kind'] && (float) $spec['amount'] > 100 ) {
 			throw Args::invalid( 'amount', 'no puede pasar de 100 en un porcentaje' );
 		}
@@ -116,6 +121,9 @@ final class CouponCreate implements Command {
 		$coupon->update_meta_data( self::META_FLAG, '1' );
 		$coupon->update_meta_data( self::META_SOURCE, $spec['description'] );
 		$coupon->update_meta_data( self::META_HASH, $hash );
+		if ( ! empty( $spec['first_purchase_only'] ) ) {
+			$coupon->update_meta_data( self::META_FIRST, '1' );
+		}
 		if ( '' !== CommandContext::request_id() ) {
 			$coupon->update_meta_data( 'igr_request_id', sanitize_text_field( CommandContext::request_id() ) );
 		}

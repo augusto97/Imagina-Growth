@@ -112,6 +112,7 @@ describe('puntos y banner', () => {
         const calls = hubFetch({ '/banner': (u) => [200, { banner: u.searchParams.get('placement') === 'account' ? { text: 'Eres VIP: envío gratis este mes', cta: 'Ver beneficios', url: 'https://tienda.co/vip', style: 'vip' } : null }] });
         const x = await ctx();
         await import('../widgets/commerce');
+        await import('../widgets/notice');
         const acc = slot('banner');
         const top = slot('banner');
         renderer('banner')(acc, null, x, { placement: 'account' });
@@ -203,6 +204,7 @@ describe('lo que se ve y se toca (v9, W5)', () => {
         });
         const x = await ctx();
         await import('../widgets/commerce');
+        await import('../widgets/notice');
         const acc = slot('banner');
         renderer('banner')(acc, null, x, { placement: 'account' });
         renderer('banner')(slot('banner'), null, x, { placement: 'top' });
@@ -245,6 +247,7 @@ describe('con el color de la tienda (W2)', () => {
         const x = await themed({ accent: '#7A1F1F', accent_text: '#FFFFFF' });
         expect(x.theme?.accent).toBe('#7A1F1F');
         await import('../widgets/commerce');
+        await import('../widgets/notice');
         const b = slot('bis');
         const bn = slot('banner');
         renderer('bis')(b, null, x, { productId: '88' });

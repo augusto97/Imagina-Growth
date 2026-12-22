@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace ImaginaGrowth\Connector;
 
 use ImaginaGrowth\Connector\Backfill\Runner;
+use ImaginaGrowth\Connector\Collectors\OrderChanges;
+use ImaginaGrowth\Connector\Collectors\ReviewCollector;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Outbox\Outbox;
 
@@ -67,6 +69,8 @@ final class Installer {
 		// Una importación que falló con la versión anterior (como la de un sitio sin WooCommerce con la 0.1.4) se
 		// reanuda sola: la versión nueva puede haber arreglado el motivo.
 		Runner::retry_failed();
+		// Las reseñas que llegaron sin su texto se vuelven a mandar, una sola vez (0.1.27).
+		add_option( ReviewCollector::TEXT_OPTION, 0, '', false );
 	}
 
 	/**
@@ -76,9 +80,11 @@ final class Installer {
 		global $wpdb;
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( Outbox::schema() );
+		dbDelta( OrderChanges::schema() ); // Esquema 3 (0.1.27): lo último que el hub recibió de cada pedido.
 		// Esquema 2 (0.1.23): carriles y grupo para que los pedidos salgan antes (G1). Solo se marca si quedaron.
 		$table = Outbox::table();
-		$ready = null !== $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table . ' LIKE %s', 'grp' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		$ready = null !== $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table . ' LIKE %s', 'grp' ) ) // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+			&& null !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( OrderChanges::table() ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		if ( ! $ready ) {
 			Connection::update_state( array( 'dbt' => time() ) );
 			return;
@@ -128,6 +134,7 @@ final class Installer {
 		global $wpdb;
 		Scheduler::unschedule_all();
 		$wpdb->query( 'DROP TABLE IF EXISTS ' . Outbox::table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . OrderChanges::table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
 
 		// Los roles de los niveles VIP que creó el plugin (`customer.set_tier`, G15), sin tocar los de otros plugins.
 		$roles = get_option( 'igr_roles', array() );

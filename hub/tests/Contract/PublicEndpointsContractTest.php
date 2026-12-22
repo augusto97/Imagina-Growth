@@ -54,7 +54,7 @@ beforeEach(function () {
             'expiry_policy' => $d['expiry_policy'], 'pending_days' => 15, 'wallet_rules' => $d['wallet_rules']]);
         app(DatabaseLoyaltyLedger::class)->forgetProgram();
         LoyaltyTier::query()->create(['program_id' => $program->id, 'name' => 'Bronce', 'rank' => 1, 'threshold_type' => 'spend_12m', 'threshold' => '0', 'benefits' => ['multiplier' => 1]]);
-        LoyaltyTier::query()->create(['program_id' => $program->id, 'name' => 'Plata', 'rank' => 2, 'threshold_type' => 'spend_12m', 'threshold' => '500000', 'benefits' => ['multiplier' => 1.5, 'free_shipping' => true]]);
+        LoyaltyTier::query()->create(['program_id' => $program->id, 'name' => 'Plata', 'rank' => 2, 'threshold_type' => 'spend_12m', 'threshold' => '500000', 'benefits' => ['multiplier' => 1.5, 'free_shipping' => true, 'free_shipping_confirmed' => true]]);
         $this->couponReward = LoyaltyReward::query()->create(['program_id' => $program->id, 'name' => '$20.000 de descuento', 'kind' => 'coupon_fixed', 'points_cost' => 500, 'value' => '20000.00', 'status' => 'active']);
         $this->walletReward = LoyaltyReward::query()->create(['program_id' => $program->id, 'name' => '$10.000 de saldo', 'kind' => 'wallet', 'points_cost' => 100, 'value' => '10000.00', 'status' => 'active']);
 
@@ -222,7 +222,9 @@ it('quiz con el contacto opcional: los campos no son obligatorios', function () 
 it('visitor.json: misma forma con o sin anonymous_id, privada y sin datos personales', function () {
     foreach (['', '?aid=aid-ana-123456'] as $q) {
         $res = $this->call('GET', "/p/{$this->key}/visitor.json{$q}", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co', 'HTTP_CF_IPCOUNTRY' => 'CO'])->assertOk();
-        expect(contractKeys($res->json()))->toBe(['country', 'known', 'returning', 'segments', 'subscribed'])
+        // `buyer` (0.78.0): solo si un widget publicado es para quien no ha comprado, como el popup de fábrica.
+        expect(contractKeys($res->json()))->toBe(['buyer', 'country', 'known', 'returning', 'segments', 'subscribed'])
+            ->and($res->json('buyer'))->toBeBool()
             ->and(contractKeys($res->json('subscribed')))->toBe(['email', 'whatsapp'])
             ->and($res->json('country'))->toBe('CO')
             ->and($res->headers->get('Cache-Control'))->toContain('no-store')
@@ -244,7 +246,11 @@ it('submit: 200, 409, 422 y 404 con la forma que lee el tracker', function () {
         ->and($ok->headers->get('Cache-Control'))->toContain('no-store')
         ->and($ok->headers->get('Access-Control-Allow-Origin'))->toBe('https://tienda.co');
 
-    $again = contractPost($this, "widgets/{$popup}/submit", ['anonymous_id' => 'aid-nuevo-1', 'variant' => 'a', 'step' => 1, 'fields' => ['phone' => '300 765 4321'], 'consents' => []])->assertStatus(409);
+    // Pedirlo otra vez muestra el mismo código (0.78.0); el 409 queda para uno que ya se usó o venció.
+    $repeat = ['anonymous_id' => 'aid-nuevo-1', 'variant' => 'a', 'step' => 1, 'fields' => ['phone' => '300 765 4321'], 'consents' => []];
+    expect(contractPost($this, "widgets/{$popup}/submit", $repeat)->assertOk()->json('coupon.code'))->toBe($ok->json('coupon.code'));
+    DB::table('coupons_issued')->where('code', $ok->json('coupon.code'))->update(['status' => 'redeemed']);
+    $again = contractPost($this, "widgets/{$popup}/submit", $repeat)->assertStatus(409);
     expect($again->json('ok'))->toBeFalse()->and($again->json('error'))->toBeString()->and($again->json('message'))->toBeString();
 
     $bad = contractPost($this, "widgets/{$popup}/submit", ['anonymous_id' => 'aid-nuevo-2', 'step' => 1, 'fields' => ['phone' => '12'], 'consents' => []], '181.50.1.3')->assertStatus(422);
@@ -431,7 +437,7 @@ it('me: 401 sin token válido; con token, la forma completa con la sección de r
         ->and(contractKeys($me->json('tier')))->toBe(['benefits', 'name', 'next_name', 'progress_pct'])
         ->and($me->json('wallet'))->toBe(['balance' => '35000.00', 'currency' => 'COP'])
         // 0.56.0 (C3): `label` (lo que da, en palabras) y `min_order` (compra mínima en texto o null) para el pago.
-        ->and(contractKeys($me->json('rewards.0')))->toBe(['affordable', 'id', 'kind', 'label', 'min_order', 'name', 'points'])
+        ->and(contractKeys($me->json('rewards.0')))->toBe(['affordable', 'id', 'kind', 'label', 'min_order', 'name', 'needed', 'points'])
         ->and($me->json('rewards'))->each(fn ($r) => $r->label->toBeString())
         ->and(contractKeys($me->json('referral')))->toBe(['code', 'friend_reward', 'link', 'referrer_reward', 'share_text'])
         ->and($me->json('referral.link'))->toStartWith('https://tienda.co/?ref=')
@@ -518,9 +524,12 @@ it('/v1/s/config dice qué módulos pinta el plugin', function () {
     // 0.56.0 (C1): `points_checkout` (hay recompensas que no son saldo) y `affiliate_codes` (algún afiliado da códigos únicos); `product_qa` (preguntas de la ficha).
     // 0.57.0: `push` (los avisos del navegador, apagados de fábrica) y, en la raíz, `push` null mientras estén apagados.
     expect($config->json('onsite'))->toBe(['loyalty' => true, 'wallet' => true, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false, 'points_checkout' => true, 'affiliate_codes' => false, 'product_qa' => true, 'push' => false])
-        ->and($config->json())->toHaveKey('push')->and($config->json('push'))->toBeNull();
+        ->and($config->json())->toHaveKey('push')->and($config->json('push'))->toBeNull()
+        // 0.78.0: los niveles VIP con envío gratis (plugin 0.1.27).
+        ->and($config->json('loyalty'))->toBe(['free_shipping_tiers' => [$this->commerceRun(fn () => LoyaltyTier::query()->where('name', 'Plata')->firstOrFail()->publicId())]]);
     $this->commerceRun(fn () => LoyaltyProgram::query()->update(['status' => 'paused']));
-    expect($this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->json('onsite'))->toBe(['loyalty' => false, 'wallet' => false, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false, 'points_checkout' => false, 'affiliate_codes' => false, 'product_qa' => true, 'push' => false]);
+    expect($this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->json('onsite'))->toBe(['loyalty' => false, 'wallet' => false, 'product_watch' => true, 'reco_product' => false, 'reco_cart' => false, 'points_checkout' => false, 'affiliate_codes' => false, 'product_qa' => true, 'push' => false])
+        ->and($this->signedJson('GET', '/v1/s/config', $this->site, $this->secret)->json('loyalty'))->toBe(['free_shipping_tiers' => []]);
 
     // 0.34.0 (W8): las recomendaciones solas en la ficha y en el carrito, si el bloque de cada lugar está encendido.
     $this->commerceRun(fn () => CommerceSettings::query()->updateOrCreate(['workspace_id' => $this->ws->id], [
@@ -538,4 +547,13 @@ it('/v1/s/wallet/redeem: cupón con el token de carrito del plugin (hex) y 409 c
     expect($this->signedJson('POST', '/v1/s/wallet/redeem', $this->site, $this->secret, $body)->json('coupon.code'))->toBe($ok->json('coupon.code'));
     $none = $this->signedJson('POST', '/v1/s/wallet/redeem', $this->site, $this->secret, ['customer_ref' => 'wc:999'] + $body)->assertStatus(409);
     expect($none->json())->toBe(['ok' => false, 'error' => ['code' => 'no_balance']]);
+});
+
+it('/v1/s/wallet/release: el cupón apagado devuelve el saldo y lo que falta responde con error.code (0.78.0)', function () {
+    $code = $this->signedJson('POST', '/v1/s/wallet/redeem', $this->site, $this->secret, ['customer_ref' => 'wc:77', 'cart_total' => '20000.00', 'currency' => 'COP', 'cart_token' => 'a3f9c2e1b7d84f0e9c1a2b3c4d5e6f70'])->json('coupon.code');
+    $release = fn (array $body) => $this->signedJson('POST', '/v1/s/wallet/release', $this->site, $this->secret, $body);
+    expect($release(['code' => $code])->assertOk()->json())->toBe(['ok' => true, 'released' => true])
+        ->and($release(['customer_ref' => 'wc:77', 'cart_token' => 'a3f9c2e1b7d84f0e9c1a2b3c4d5e6f70'])->assertStatus(202)->json())->toBe(['ok' => true, 'released' => false])
+        ->and($release(['code' => 'SALDO-NOEXISTE'])->assertStatus(404)->json())->toBe(['ok' => false, 'error' => ['code' => 'not_found']])
+        ->and($release([])->assertStatus(422)->json())->toBe(['ok' => false, 'error' => ['code' => 'invalid_args']]);
 });

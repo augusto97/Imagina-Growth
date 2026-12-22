@@ -712,11 +712,7 @@ if ( 'POST' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/widgets/([A
 		$respond( 422, array( 'ok' => false, 'message' => 'Revisa los datos e inténtalo de nuevo.', 'errors' => $errors ) );
 	}
 	$contact = strtolower( (string) ( $fields['email'] ?? '' ) ) . preg_replace( '/\D/', '', (string) ( $fields['phone'] ?? '' ) );
-	foreach ( $state['submits'] as $sub ) {
-		if ( '' !== $contact && $sub['widget_id'] === $m[2] && $sub['contact'] === $contact ) {
-			$respond( 409, array( 'ok' => false, 'error' => 'already_claimed', 'message' => 'Ya recibiste el cupón de esta promoción. Revisa tu correo o tu WhatsApp.' ) );
-		}
-	}
+	// Como el hub (0.78.0): repetir el envío muestra el mismo cupón; el código de abajo sale del contacto.
 	$state['submits'][] = array(
 		'widget_id'     => $m[2],
 		'kind'          => $widget['kind'],
@@ -1024,6 +1020,16 @@ if ( 'POST' === $method && '/v1/s/wallet/redeem' === $path ) {
 		$respond( 503, array( 'error' => 'coupon_create_failed', 'detail' => substr( $res, 0, 300 ) ) );
 	}
 	$respond( 200, array( 'coupon' => array( 'code' => $code, 'amount' => $amount, 'expires_at' => gmdate( 'Y-m-d\T23:59:59\Z', time() + 86400 ) ), 'balance' => number_format( $balance, 2, '.', '' ) ) );
+}
+
+// La tienda no pudo aplicar el cupón de saldo (0.1.27): el hub lo devuelve en el momento.
+if ( 'POST' === $method && '/v1/s/wallet/release' === $path ) {
+	if ( ! $verify() ) {
+		$respond( 401, array( 'error' => 'signature' ) );
+	}
+	$req                        = (array) json_decode( $body, true );
+	$state['wallet_releases'][] = $req;
+	$respond( isset( $req['code'] ) ? 200 : 202, array( 'ok' => true, 'released' => isset( $req['code'] ) ) );
 }
 
 $respond( 404, array( 'error' => 'not_found', 'path' => $path ) );

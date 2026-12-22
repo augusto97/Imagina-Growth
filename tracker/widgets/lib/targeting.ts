@@ -92,7 +92,7 @@ export function freqAllows(f: Freq | undefined, t: Targeting | undefined, kind: 
 /** ¿Hace falta `visitor.json` para decidir? */
 export function needsVisitor(w: WidgetCfg): boolean {
     const t = w.targeting ?? {};
-    return !!((t.countries && t.countries.length) || (t.cities && t.cities.length) || (t.segments && t.segments.length) || t.hide_for_subscribers || (t.new_visitors !== null && t.new_visitors !== undefined) || w.kind === 'referral_welcome');
+    return !!((t.countries && t.countries.length) || (t.cities && t.cities.length) || (t.segments && t.segments.length) || t.hide_for_subscribers || t.no_buyers || (t.new_visitors !== null && t.new_visitors !== undefined) || w.kind === 'referral_welcome');
 }
 
 /** Reglas que se resuelven en el navegador. */
@@ -137,6 +137,6 @@ export function visitorMatch(w: WidgetCfg, v: Visitor): boolean {
         const channels = (w.content?.consents ?? []).map((c) => c.channel);
         if ((channels.length ? channels : Object.keys(subs)).some((c) => subs[c])) return false;
     }
-    if (w.kind === 'referral_welcome' && v.known) return false;
+    if ((w.kind === 'referral_welcome' && v.known) || (t.no_buyers && v.buyer)) return false;
     return true;
 }

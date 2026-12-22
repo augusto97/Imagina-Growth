@@ -19,12 +19,20 @@ use ImaginaGrowth\Connector\Tracking\RequestContext;
 /**
  * `order.created`, `order.paid`, `order.status_changed`, `.completed`, `.cancelled`, `.failed`
  * y `order.refunded`. Los pedidos se envían siempre, sin importar el rol. `order.payment_pending` sale de
- * `PendingPayments`, a los 20 minutos sin pagarse.
+ * `PendingPayments`, a los 20 minutos sin pagarse, y `order.updated` (un pedido editado) de `OrderChanges`: los dos desde
+ * una tarea. Borrar un pedido o mandarlo a la papelera es un `order.status_changed` a `trash`, y restaurarlo, uno desde él.
  */
 final class OrderCollector {
 
 	/** Estados que nunca generan `order.created` (borradores del checkout de bloques). */
 	private const DRAFT_STATUSES = array( 'checkout-draft', 'auto-draft', 'trash' );
+
+	/**
+	 * Pedidos ya avisados como borrados en esta petición: WooCommerce y WordPress avisan los dos.
+	 *
+	 * @var array<int, true>
+	 */
+	private static array $deleted = array();
 
 	/**
 	 * Registra los hooks.
@@ -41,6 +49,14 @@ final class OrderCollector {
 		add_action( 'woocommerce_order_status_changed', array( self::class, 'on_status_changed' ), 20, 4 );
 		add_action( 'woocommerce_payment_complete', array( self::class, 'on_payment_complete' ), 20, 1 );
 		add_action( 'woocommerce_order_refunded', array( self::class, 'on_refunded' ), 20, 2 );
+
+		// Borrar y restaurar (0.1.27). Con pedidos como entradas, el escritorio usa las acciones de WordPress; con sus propias
+		// tablas, restaurar llega como un cambio de estado desde `trash`.
+		add_action( 'woocommerce_before_trash_order', array( self::class, 'on_deleted' ), 20, 1 );
+		add_action( 'woocommerce_before_delete_order', array( self::class, 'on_deleted' ), 20, 1 );
+		add_action( 'wp_trash_post', array( self::class, 'on_post_deleted' ), 20, 1 );
+		add_action( 'before_delete_post', array( self::class, 'on_post_deleted' ), 20, 1 );
+		add_action( 'untrashed_post', array( self::class, 'on_post_untrashed' ), 20, 1 );
 	}
 
 	/**
@@ -123,6 +139,12 @@ final class OrderCollector {
 			return;
 		}
 		try {
+			if ( 'trash' === $f ) {
+				// Restaurado: vuelve como estaba, no es una compra nueva (0.1.27).
+				unset( self::$deleted[ $order->get_id() ] );
+				Recorder::record( $events->status_changed( $order, $f, $t ) );
+				return;
+			}
 			// Un pedido de bloques pasa de borrador a pendiente: es su creación real.
 			if ( in_array( $f, self::DRAFT_STATUSES, true ) ) {
 				self::created( $order );
@@ -134,6 +156,55 @@ final class OrderCollector {
 			self::maybe_paid( $order );
 		} catch ( \Throwable $e ) {
 			Logger::error( 'Error al registrar el cambio de estado: ' . $e->getMessage(), array( 'order' => $order->get_id() ) );
+		}
+	}
+
+	/**
+	 * El pedido va a la papelera o se borra para siempre: deja de contar en el hub. Se registra antes de que desaparezca.
+	 *
+	 * @param mixed $order_id ID.
+	 */
+	public static function on_deleted( mixed $order_id ): void {
+		if ( Recorder::is_suppressed() || isset( self::$deleted[ (int) $order_id ] ) ) {
+			return;
+		}
+		$order  = wc_get_order( (int) $order_id );
+		$events = self::events();
+		// Un borrador del checkout nunca se mandó, y vaciar la papelera no cambia nada.
+		if ( ! $order instanceof \WC_Order || 'shop_order' !== $order->get_type() || in_array( $order->get_status(), self::DRAFT_STATUSES, true ) || null === $events ) {
+			return;
+		}
+		try {
+			Recorder::record( $events->deleted( $order, (string) $order->get_status(), time() ) );
+			self::$deleted[ $order->get_id() ] = true;
+		} catch ( \Throwable $e ) {
+			Logger::error( 'Error al registrar el pedido borrado: ' . $e->getMessage(), array( 'order' => $order->get_id() ) );
+		}
+	}
+
+	/**
+	 * Lo mismo cuando los pedidos son entradas de WordPress.
+	 *
+	 * @param mixed $post_id ID.
+	 */
+	public static function on_post_deleted( mixed $post_id ): void {
+		if ( 'shop_order' === get_post_type( (int) $post_id ) && ! OrderChanges::hpos() ) {
+			self::on_deleted( $post_id );
+		}
+	}
+
+	/**
+	 * Un pedido restaurado, cuando los pedidos son entradas de WordPress.
+	 *
+	 * @param mixed $post_id ID.
+	 */
+	public static function on_post_untrashed( mixed $post_id ): void {
+		if ( 'shop_order' !== get_post_type( (int) $post_id ) || OrderChanges::hpos() ) {
+			return;
+		}
+		$order = wc_get_order( (int) $post_id );
+		if ( $order instanceof \WC_Order ) {
+			self::on_status_changed( $post_id, 'trash', $order->get_status(), $order );
 		}
 	}
 

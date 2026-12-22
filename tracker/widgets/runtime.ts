@@ -35,7 +35,7 @@ export const CHUNKS: Record<string, string> = {
     reco: 'commerce',
     bis: 'commerce',
     points: 'commerce',
-    banner: 'commerce',
+    banner: 'notice',
     reviews: 'reviews',
     loyalty: 'loyalty',
     program: 'loyalty',
@@ -279,7 +279,7 @@ function launcher(w: WidgetCfg): void {
     const css = document.createElement('style');
     const b = document.createElement('button');
     css.textContent =
-        ':host{all:initial;font-family:inherit}button{position:fixed;bottom:16px;' +
+        ':host{all:initial;font-family:inherit}button{position:fixed;bottom:calc(16px + var(--igb,0px));' +
         (d.position === 'right' ? 'right' : 'left') +
         ':16px;z-index:2147482999;max-width:calc(100% - 32px);padding:12px 20px;border:0;border-radius:99px;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);background:' +
         (d.accent || '#1d4ed8') +

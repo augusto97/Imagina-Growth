@@ -18,10 +18,11 @@ import { waGreeting, waLink, waProductText } from './lib/wa';
 
 const CSS =
     // 0.59.0 (plugin 0.1.21): tamaño, forma, sombra y separación como variables del hub, con lo de siempre de respaldo.
+    // `--igb` (0.78.0): lo que mide una barra de abajo mientras se ve (lib/pin.ts); sin ella, el margen queda en 0.
     ':host{--y:var(--ob,20px);--x:var(--os,20px);--z:calc(var(--y) + var(--bs,56px) + 10px)}' +
-    'a{position:fixed;bottom:var(--y);right:var(--x);z-index:2147482998;display:flex;align-items:center;gap:8px;min-width:var(--bs,56px);height:var(--bs,56px);padding:0 16px;border-radius:var(--br,999px);background:var(--b);color:var(--f);text-decoration:none;font-weight:600;box-shadow:var(--sh,0 6px 20px rgba(0,0,0,.25))}' +
+    'a{position:fixed;margin-bottom:var(--igb);bottom:var(--y);right:var(--x);z-index:2147482998;display:flex;align-items:center;gap:8px;min-width:var(--bs,56px);height:var(--bs,56px);padding:0 16px;border-radius:var(--br,999px);background:var(--b);color:var(--f);text-decoration:none;font-weight:600;box-shadow:var(--sh,0 6px 20px rgba(0,0,0,.25))}' +
     '.left{right:auto;left:var(--x)}svg{height:50%;flex:none;fill:currentColor}a span{white-space:nowrap}.i{padding:0;justify-content:center}.i span{display:none}' +
-    'p{position:fixed;bottom:var(--z);right:var(--x);z-index:2147482998;margin:0;max-width:min(260px,calc(100vw - 40px));padding:10px 34px 10px 14px;border-radius:14px;background:#fff;color:#111827;font-size:14px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}' +
+    'p{position:fixed;bottom:var(--z);right:var(--x);z-index:2147482998;margin:0 0 var(--igb);max-width:min(260px,calc(100vw - 40px));padding:10px 34px 10px 14px;border-radius:14px;background:#fff;color:#111827;font-size:14px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}' +
     '.c{bottom:var(--z);min-width:44px;height:44px;padding:0;justify-content:center;font-size:20px}.u{bottom:calc(var(--z) + 56px)}' +
     'p button{position:absolute;top:4px;right:4px;width:26px;height:26px;border:0;border-radius:99px;background:none;color:#4b5563;font-size:18px;line-height:1;cursor:pointer}' +
     '@media (max-width:600px){:host{--y:var(--obm,var(--ob,20px));--x:var(--osm,var(--os,20px))}a span{display:none}a{padding:0 14px}.ml{right:auto;left:var(--x)}.mr{left:auto;right:var(--x)}}' +
@@ -47,15 +48,15 @@ register({
         const root = shadow(host, CSS);
         // El lado (y desde la 0.59.0, otro lado en el celular).
         const mp = d.mobile_position;
-        const side = ((wa.position === 'left' ? 'left ' : '') + (mp == 'left' || mp == 'right' ? 'm' + mp[0] : '')).trim() || null;
+        const side = (wa.position === 'left' ? ' left' : '') + (mp == 'left' || mp == 'right' ? ' m' + mp[0] : '');
         // Lo que se escribe en el editor («Texto del botón») es el título; `cta` queda para los widgets de antes.
         const label = live.content.title || live.content.cta || 'Escríbenos por WhatsApp';
         const text = waProductText(wa.product, (window as { igrPage?: { type?: string; product?: { name?: string } } }).igrPage, location.origin + location.pathname) || wa.text || '';
-        const a = h('a', { href: 'https://wa.me/' + number + (text ? '?text=' + encodeURIComponent(text) : ''), target: '_blank', rel: 'noopener', class: ((side || '') + (d.launcher == 'icon' || d.launcher == 'rounded' ? ' i' : '')).trim() || null, 'aria-label': label });
+        const a = h('a', { href: 'https://wa.me/' + number + (text ? '?text=' + encodeURIComponent(text) : ''), target: '_blank', rel: 'noopener', class: (side + (d.launcher == 'icon' || d.launcher == 'rounded' ? ' i' : '')).trim(), 'aria-label': label });
         a.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="' + ICON + '"/></svg>';
         a.append(h('span', null, label));
         const call = wa.call && /^https:\/\/wa\.me\//.test(wa.call.url) ? wa.call : null;
-        const ca = call ? h('a', { href: call.url, target: '_blank', rel: 'noopener', class: side ? 'c ' + side : 'c', 'aria-label': call.label, title: call.label }, '📞') : null;
+        const ca = call ? h('a', { href: call.url, target: '_blank', rel: 'noopener', class: 'c' + side, 'aria-label': call.label, title: call.label }, '📞') : null;
         nudge(a, d.animation);
         a.addEventListener('click', () => {
             // Referencia corta en el mensaje si el sitio tiene activa la atribución de WhatsApp.
@@ -77,7 +78,7 @@ register({
             if (ca) root.append(ca);
             if (!greeting) return;
             const close = h('button', { type: 'button', 'aria-label': 'Cerrar' }, '×');
-            const p = h('p', { role: 'status', class: (side || '') + (call ? ' u' : '') }, greeting, close);
+            const p = h('p', { role: 'status', class: (side + (call ? ' u' : '')).trim() }, greeting, close);
             p.addEventListener('click', (e) => {
                 if (e.target !== close) return a.click();
                 p.remove();

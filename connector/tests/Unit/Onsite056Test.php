@@ -57,8 +57,8 @@ final class Onsite056Test extends TestCase {
 		$legacy = array_diff_key( Settings::DEFAULTS, array_flip( array( 'points_checkout', 'affiliate_codes', 'product_qa' ) ) );
 		$this->assertSame( array( true, true, true ), array_values( array_intersect_key( TrackerConfig::onsite( $legacy, $hub ), array_flip( array( 'pc', 'aff', 'qa' ) ) ) ) );
 
-		// Las claves de antes no cambian (la 0.1.20 suma `ps` al final).
-		$this->assertSame( array( 'bis', 'pd', 'points', 'rw', 'wallet', 'top', 'rp', 'rc', 'pc', 'aff', 'qa', 'ps' ), array_keys( $on ) );
+		// Las claves de antes no cambian (la 0.1.20 suma `ps` al final y la 0.1.27, `pw`).
+		$this->assertSame( array( 'bis', 'pd', 'points', 'rw', 'wallet', 'top', 'rp', 'rc', 'pc', 'aff', 'qa', 'pw', 'ps' ), array_keys( $on ) );
 	}
 
 	public function test_preguntas_limpias_en_texto_plano(): void {

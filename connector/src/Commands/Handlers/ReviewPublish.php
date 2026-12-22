@@ -12,6 +12,7 @@ namespace ImaginaGrowth\Connector\Commands\Handlers;
 use ImaginaGrowth\Connector\Commands\Args;
 use ImaginaGrowth\Connector\Commands\Command;
 use ImaginaGrowth\Connector\Commands\CommandError;
+use ImaginaGrowth\Connector\Events\Recorder;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Json;
 
@@ -55,7 +56,7 @@ final class ReviewPublish implements Command {
 		$existing = self::find( $review_id );
 		if ( null !== $existing ) {
 			if ( '1' !== (string) $existing->comment_approved ) {
-				wp_set_comment_status( (int) $existing->comment_ID, 'approve' );
+				Recorder::suppress( static fn(): bool|\WP_Error => wp_set_comment_status( (int) $existing->comment_ID, 'approve' ) );
 				self::refresh( $product_id );
 			}
 			return array( 'comment_id' => (string) $existing->comment_ID );

@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace App\Ingest\Pipeline;
 
 use App\Domain\Capture\Forms\StoreFormAnswers;
+use App\Domain\Commerce\Actions\CorrectContactFromOrder;
+use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Projectors\CartProjector;
 use App\Domain\Commerce\Projectors\CatalogProjector;
 use App\Domain\Commerce\Projectors\OrderProjector;
 use App\Domain\Commerce\Support\EarlyCapture;
+use App\Domain\Commerce\Support\ErasedOrders;
 use App\Domain\Consent\Actions\ProjectConsents;
 use App\Domain\Contacts\Jobs\RecalculateContactStats;
 use App\Domain\Identity\IdentityInput;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Identity\SiteToken;
+use App\Domain\Reviews\Actions\ProjectStoreReview;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Projectors\SiteHealthProjector;
 use App\Domain\Workspaces\Models\Workspace;
@@ -56,6 +60,8 @@ final class IngestProcessor
         private readonly IngestStream $stream,
         private readonly ProjectConsents $consents,
         private readonly StoreFormAnswers $forms,
+        private readonly CorrectContactFromOrder $corrections,
+        private readonly ProjectStoreReview $reviews,
     ) {}
 
     /**
@@ -204,8 +210,8 @@ final class IngestProcessor
             $out->ackIds[] = $entry->streamId;
             $out->processed++;
             $touchedSites[$site->id] = $entry->receivedMs;
-            if ($result['recalculate'] !== null) {
-                $recalculate[$workspace->id][$result['recalculate']] = true;
+            foreach ($result['recalculate'] as $person) {
+                $recalculate[$workspace->id][$person] = true;
             }
             if ($result['domain_event'] !== null) {
                 $domainEvents[] = $result['domain_event'];
@@ -217,7 +223,7 @@ final class IngestProcessor
 
     /**
      * @param  array<string, mixed>  $envelope
-     * @return array{row: array<string, mixed>, identity_rows: list<array<string, mixed>>, recalculate: string|null, domain_event: EventIngested|null}
+     * @return array{row: array<string, mixed>, identity_rows: list<array<string, mixed>>, recalculate: list<string>, domain_event: EventIngested|null}
      */
     private function handle(Workspace $workspace, Site $site, IngestEntry $entry, array $envelope): array
     {
@@ -234,7 +240,9 @@ final class IngestProcessor
         $identityRows = [];
         $merged = false;
         $foreign = [];
+        $previousContact = null;
         if (! str_starts_with($event, 'catalog.') && ! str_starts_with($event, 'site.')) {
+            $this->corrections->handle($workspace, $site, $envelope);
             $input = IdentityInput::fromEnvelope($envelope);
             if (($envelope['source']['type'] ?? '') === 'browser') {
                 // eventos.md §8: el navegador no puede atribuirse un cliente sin un token firmado por el sitio.
@@ -245,7 +253,7 @@ final class IngestProcessor
                     $input->customerRef = is_string($ref) && preg_match('/^[a-z]+:[A-Za-z0-9_-]{1,64}$/', $ref) ? $ref : null;
                 }
             }
-            if ($input->hasStrongIdentifier() || $input->anonymousId !== null) {
+            if (($input->hasStrongIdentifier() || $input->anonymousId !== null) && ! ErasedOrders::matches($workspace, $site, $envelope, $input)) {
                 $resolved = $this->identity->resolve($workspace, $site, $input, $occurredAt);
                 $contactId = $resolved['contact_id'];
                 $foreign = $resolved['foreign'];
@@ -262,8 +270,14 @@ final class IngestProcessor
         }
 
         // 9. Proyección en MariaDB.
+        $newOrder = false;
         if (str_starts_with($event, 'order.')) {
+            $previousContact = $event === 'order.updated' ? Order::query()->where('site_id', $site->id)
+                ->where('external_id', (string) ($envelope['properties']['order_id'] ?? ''))->value('contact_id') : null;
             $order = $this->orders->project($workspace, $site, $envelope, $contactId);
+            // Sin foto ni identidad (un pedido borrado), la persona es la del pedido: sus cifras también se rehacen (0.78.0).
+            $contactId ??= $order?->contact_id;
+            $newOrder = $order !== null && $order->wasRecentlyCreated;
             if ($order !== null && ! $isImport) {
                 $this->carts->onOrder($site, $order, $envelope);
             }
@@ -275,11 +289,14 @@ final class IngestProcessor
             $this->siteHealth->project($site, $envelope);
         } elseif ($event === 'form.submitted' && $contactId !== null) {
             $this->forms->store($workspace, $site, $envelope, $contactId);
+        } elseif ($event === 'review.submitted' && $isImport) {
+            // Las de la importación no publican EventIngested y su texto no queda en los eventos: se guardan aquí (0.78.0).
+            $this->reviews->handle($site, $envelope, $contactId);
         }
 
         // Consentimientos con evidencia (checkout y formularios). La importación histórica no
-        // crea consentimiento: el origen se declara al importar (cumplimiento.md §3.1).
-        if ($contactId !== null && ! $isImport && (str_starts_with($event, 'order.') || $event === 'form.submitted')) {
+        // crea consentimiento: el origen se declara al importar (cumplimiento.md §3.1). Editar un pedido tampoco (0.78.0).
+        if ($contactId !== null && ! $isImport && ($event !== 'order.updated' || $newOrder) && (str_starts_with($event, 'order.') || $event === 'form.submitted')) {
             $this->consents->project(
                 $workspace,
                 $contactId,
@@ -319,7 +336,11 @@ final class IngestProcessor
         return [
             'row' => $row,
             'identity_rows' => $identityRows,
-            'recalculate' => $contactId !== null && ($merged || str_starts_with($event, 'order.')) ? $contactId : null,
+            // Un pedido que al editarlo pasó a otra persona deja de contar en la de antes.
+            'recalculate' => array_values(array_unique(array_filter([
+                $contactId !== null && ($merged || str_starts_with($event, 'order.')) ? $contactId : null,
+                is_string($previousContact) ? $previousContact : null,
+            ]))),
             'domain_event' => $domainEvent,
         ];
     }

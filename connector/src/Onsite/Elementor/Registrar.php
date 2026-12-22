@@ -15,7 +15,7 @@ namespace ImaginaGrowth\Connector\Onsite\Elementor;
  */
 final class Registrar {
 
-	public const WIDGETS = array( FormWidget::class, QuizWidget::class, RecoWidget::class, ReviewsWidget::class, LoyaltyWidget::class, ProgramWidget::class );
+	public const WIDGETS = array( FormWidget::class, QuizWidget::class, RecoWidget::class, ReviewsWidget::class, LoyaltyWidget::class, ProgramWidget::class, WatchWidget::class, PointsWidget::class );
 
 	/**
 	 * Registra el hook.

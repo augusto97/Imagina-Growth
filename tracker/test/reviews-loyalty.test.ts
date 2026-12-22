@@ -159,6 +159,21 @@ describe('Mis recompensas', () => {
         expect(items).toContain('500 Puntos Pintor');
     });
 
+    it('con un mínimo para canjear mayor que lo que cuesta, dice cuánto falta para ese mínimo (0.78.0)', async () => {
+        fakeTracker(true);
+        W['igrUser'] = { ref: 'wc:77', token: 'eyJyZWYiOiJ3Yzo3NyJ9.' + 'a'.repeat(64) };
+        hubFetch({ '/me': () => [200, { ...me, points: { ...me.points, balance: 300 }, rewards: [{ id: 'rw_1', name: '$5.000 de descuento', points: 200, needed: 500, affordable: false, kind: 'coupon_fixed' }] }] });
+        const x = await ctx();
+        await import('../widgets/loyalty');
+        const s = slot('loyalty');
+        renderer('loyalty')(s, null, x, {});
+        await tick();
+        const root = s.shadowRoot as ShadowRoot;
+        expect((root.querySelector('.rw li button') as HTMLButtonElement).disabled).toBe(true);
+        expect(root.textContent).toContain('Te faltan 200.');
+        expect(root.textContent).toContain('200 Puntos Pintor');
+    });
+
     it('puntos, nivel, saldo, canje con cupón y enlace para compartir', async () => {
         fakeTracker(true);
         W['igrUser'] = { ref: 'wc:77', token: 'eyJyZWYiOiJ3Yzo3NyJ9.' + 'a'.repeat(64) };

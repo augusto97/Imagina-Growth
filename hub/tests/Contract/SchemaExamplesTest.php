@@ -254,3 +254,23 @@ it('v17: form.submitted trae todas las respuestas con su pregunta, y el hub anun
         ->and($check(['answers' => array_fill(0, 41, $answer)]))->not->toBeNull()
         ->and($check(['answers' => [['answer' => str_repeat('a', 2001)] + $answer]]))->not->toBeNull();
 });
+
+it('v19: la foto de un pedido editado, el texto de una reseña y el motivo «el pedido se cerró»', function () {
+    $registry = app(SchemaRegistry::class);
+    $check = fn (string $event, array $props) => $registry->validateProperties($event, json_decode((string) json_encode($props)));
+    $order = $this->orderSnapshot(['order_id' => '1234']);
+
+    expect($check('order.updated', ['order_id' => '1234', 'reason' => 'edited', 'order' => $order]))->toBeNull()
+        ->and($check('order.updated', ['order_id' => '1234', 'reason' => 'review', 'order' => $order]))->toBeNull()
+        ->and($check('order.updated', ['order_id' => '1234', 'reason' => 'edited']))->not->toBeNull('sin foto no dice nada')
+        ->and($check('order.updated', ['order_id' => '1234', 'reason' => 'otro', 'order' => $order]))->not->toBeNull();
+    // Borrar un pedido va con el evento de siempre: lo entiende un hub anterior.
+    expect($check('order.status_changed', ['order_id' => '1234', 'from' => 'processing', 'to' => 'trash']))->toBeNull();
+
+    $review = ['product_id' => '88', 'rating' => 5, 'review_id' => '901', 'status' => 'spam'];
+    expect($check('review.submitted', $review))->toBeNull('un plugin de antes, sin el texto')
+        ->and($check('review.submitted', $review + ['body' => 'Muy buena', 'author_name' => 'Ana Ruiz']))->toBeNull()
+        ->and($check('review.submitted', $review + ['author_email' => 'ana@ejemplo.com']))->not->toBeNull()
+        ->and($check('review.updated', $review + ['body' => 'Muy buena', 'author_name' => 'Ana Ruiz']))->toBeNull()
+        ->and($check('review.updated', ['product_id' => '88', 'rating' => 5, 'review_id' => '901']))->not->toBeNull('sin el estado no dice nada');
+});

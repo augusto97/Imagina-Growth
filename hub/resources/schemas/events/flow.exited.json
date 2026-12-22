@@ -38,7 +38,8 @@
         "unsubscribed",
         "manual",
         "failed",
-        "flow_paused"
+        "flow_paused",
+        "order_closed"
       ]
     },
     "goal_event": {

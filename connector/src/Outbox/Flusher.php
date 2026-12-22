@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Outbox;
 
+use ImaginaGrowth\Connector\Collectors\OrderChanges;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Http;
@@ -172,6 +173,7 @@ final class Flusher {
 			}
 		}
 		$sent = array();
+		$kept = array();
 		$dead = 0;
 		foreach ( $rows as $row ) {
 			if ( isset( $rejected[ $row['event_id'] ] ) ) {
@@ -186,9 +188,11 @@ final class Flusher {
 				);
 			} else {
 				$sent[] = $row['id'];
+				$kept[] = $row;
 			}
 		}
 		Outbox::mark_sent( $sent );
+		OrderChanges::delivered( $kept );
 		return array(
 			'sent'    => count( $sent ),
 			'dead'    => $dead,

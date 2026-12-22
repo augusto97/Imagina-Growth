@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/review.updated.json",
+  "title": "review.updated",
+  "description": "Esquema de `properties` del evento review.updated (docs/eventos.md §4): la tienda cambió, retiró o volvió a mostrar una reseña (schema 19). No es una reseña nueva: solo la pone al día.",
+  "type": "object",
+  "required": [
+    "product_id",
+    "rating",
+    "review_id",
+    "status"
+  ],
+  "properties": {
+    "product_id": {
+      "$ref": "_defs.json#/$defs/external_id"
+    },
+    "rating": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "verified_owner": {
+      "type": "boolean"
+    },
+    "review_id": {
+      "$ref": "_defs.json#/$defs/external_id"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "approved",
+        "pending",
+        "spam",
+        "trash"
+      ]
+    },
+    "created_at": {
+      "$ref": "_defs.json#/$defs/datetime_or_null"
+    },
+    "body": {
+      "description": "El texto de la reseña, tal como se ve en la tienda. No se guarda en ClickHouse.",
+      "type": "string",
+      "maxLength": 5000
+    },
+    "author_name": {
+      "description": "El nombre con el que firmó la reseña, público en la tienda. No se guarda en ClickHouse.",
+      "type": "string",
+      "maxLength": 120
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "product_id": "88",
+      "rating": 5,
+      "verified_owner": true,
+      "review_id": "901",
+      "status": "spam",
+      "created_at": "2026-10-01T10:00:00-05:00",
+      "body": "Cubre muy bien y no huele fuerte.",
+      "author_name": "Ana R."
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "product_id": "88",
+      "rating": 5,
+      "review_id": "901"
+    }
+  ]
+}

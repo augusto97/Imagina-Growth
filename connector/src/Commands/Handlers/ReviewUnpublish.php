@@ -12,6 +12,7 @@ namespace ImaginaGrowth\Connector\Commands\Handlers;
 use ImaginaGrowth\Connector\Commands\Args;
 use ImaginaGrowth\Connector\Commands\Command;
 use ImaginaGrowth\Connector\Commands\CommandError;
+use ImaginaGrowth\Connector\Events\Recorder;
 
 /**
  * Deja la reseña pendiente (la moderación del hub la rechazó después de publicada).
@@ -29,7 +30,8 @@ final class ReviewUnpublish implements Command {
 		if ( ! $comment instanceof \WP_Comment || 'review' !== $comment->comment_type ) {
 			throw new CommandError( 'not_found', 'No existe esa reseña', 404 );
 		}
-		if ( '0' !== (string) $comment->comment_approved && ! wp_set_comment_status( (int) $comment->comment_ID, 'hold' ) ) {
+		// Lo pidió el hub: no se le avisa de vuelta.
+		if ( '0' !== (string) $comment->comment_approved && ! Recorder::suppress( static fn(): bool|\WP_Error => wp_set_comment_status( (int) $comment->comment_ID, 'hold' ) ) ) {
 			throw new CommandError( 'save_failed', 'WordPress no pudo cambiar el estado de la reseña', 500 );
 		}
 		ReviewPublish::refresh( (int) $comment->comment_post_ID );

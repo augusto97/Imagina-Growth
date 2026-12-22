@@ -25,6 +25,7 @@ final class Scheduler {
 	public const RECONCILE_STEP = 'igr_catalog_reconcile_step';
 	public const BACKFILL       = 'igr_backfill_step';
 	public const PENDING        = 'igr_pending_payments';
+	public const WALLET_RELEASE = 'igr_wallet_release';
 
 	/**
 	 * Tareas recurrentes y su intervalo en segundos.
@@ -115,14 +116,28 @@ final class Scheduler {
 	}
 
 	/**
+	 * Quita una tarea única que aún no corre.
+	 *
+	 * @param string       $hook Acción.
+	 * @param array<mixed> $args Argumentos con los que se programó.
+	 */
+	public static function cancel( string $hook, array $args ): void {
+		if ( self::has_action_scheduler() ) {
+			as_unschedule_action( $hook, $args, self::GROUP );
+			return;
+		}
+		wp_clear_scheduled_hook( $hook, $args );
+	}
+
+	/**
 	 * Cancela todas las tareas del plugin.
 	 */
 	public static function unschedule_all(): void {
 		if ( self::has_action_scheduler() ) {
 			as_unschedule_all_actions( '', array(), self::GROUP );
 		}
-		foreach ( array_merge( array_keys( self::RECURRING ), array( self::FLUSH_NOW, self::BACKFILL, self::RECONCILE_STEP ) ) as $hook ) {
-			wp_clear_scheduled_hook( $hook );
+		foreach ( array_merge( array_keys( self::RECURRING ), array( self::FLUSH_NOW, self::BACKFILL, self::RECONCILE_STEP, self::WALLET_RELEASE ) ) as $hook ) {
+			wp_unschedule_hook( $hook ); // Con cualquier argumento (0.1.27).
 		}
 	}
 

@@ -30,6 +30,10 @@ final class PiiSanitizer
             $clean['fields'] = array_intersect_key($clean['fields'], array_flip(['city', 'service', 'budget']));
         }
 
+        if (in_array($event, ['review.submitted', 'review.updated'], true)) {
+            unset($clean['body'], $clean['author_name']); // v19: el texto y quién la firmó, solo en `reviews`
+        }
+
         return $clean;
     }
 

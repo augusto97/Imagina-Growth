@@ -411,7 +411,7 @@ final class EnvelopeContractTest extends TestCase {
 
 	public function test_el_contrato_v17_trae_todas_las_respuestas_de_un_formulario(): void {
 		// La v17 (hub 0.75.0, plugin 0.1.25) suma `answers` a `form.submitted`: cada respuesta con su pregunta.
-		$factory = new EventFactory( self::SITE, 'wordpress', '0.1.25' ); // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- Valor del contrato.
+		$factory = new EventFactory( self::SITE, 'wordpress', '0.1.25', 17 ); // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- Valor del contrato.
 		$props   = array(
 			'form_id'     => '3',
 			'form_plugin' => 'fluentforms',
@@ -425,7 +425,6 @@ final class EnvelopeContractTest extends TestCase {
 			),
 		);
 		$event   = $factory->make( 'form.submitted', $props );
-		$this->assertSame( 17, EventFactory::SCHEMA_VERSION );
 		$this->assertSame( 17, $event['schema_version'] );
 		$this->assertSame( array(), Schema::errors( $event ) );
 
@@ -439,5 +438,51 @@ final class EnvelopeContractTest extends TestCase {
 		// El plugin de antes (v16, sin `answers`) sigue valiendo.
 		unset( $props['answers'] );
 		$this->assertSame( array(), Schema::errors( ( new EventFactory( self::SITE, 'wordpress', '0.1.24', 16 ) )->make( 'form.submitted', $props ) ) ); // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- Valor del contrato.
+	}
+
+	public function test_el_contrato_v19_avisa_un_pedido_editado_y_una_resena_retirada_con_su_texto(): void {
+		// La v19 (hub 0.78.0, plugin 0.1.27) suma `order.updated`, `review.updated` y el texto y la firma en `review.submitted`.
+		$factory = new EventFactory( self::SITE, 'woocommerce', '0.1.27' );
+		$this->assertSame( 19, EventFactory::SCHEMA_VERSION );
+		$review = $factory->make(
+			'review.updated',
+			array(
+				'product_id'  => '88',
+				'rating'      => 5,
+				'review_id'   => '901',
+				'status'      => 'spam',
+				'body'        => 'Cubre muy bien.',
+				'author_name' => 'Ana Ruiz',
+			)
+		);
+		$this->assertSame( 19, $review['schema_version'] );
+		$this->assertSame( array(), Schema::errors( $review ) );
+		$bad                              = $review;
+		$bad['properties']['author_mail'] = 'ana@ejemplo.com';
+		$this->assertNotSame( array(), Schema::errors( $bad ), 'el correo de quien la escribió no viaja aquí' );
+
+		// Borrar un pedido usa el evento de siempre, sin la foto: lo entiende un hub anterior.
+		$deleted = $factory->make(
+			'order.status_changed',
+			array(
+				'order_id' => '1234',
+				'from'     => 'processing',
+				'to'       => 'trash',
+			)
+		);
+		$this->assertSame( array(), Schema::errors( $deleted ) );
+		$this->assertNotSame(
+			array(),
+			Schema::errors(
+				$factory->make(
+					'order.updated',
+					array(
+						'order_id' => '1234',
+						'reason'   => 'edited',
+					)
+				)
+			),
+			'un pedido editado sin su foto no dice nada'
+		);
 	}
 }

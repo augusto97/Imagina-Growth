@@ -111,6 +111,9 @@ final class Outbox {
 		if ( 'import' === ( is_array( $envelope['source'] ?? null ) ? ( $envelope['source']['type'] ?? '' ) : '' ) ) {
 			return self::LANE_NORMAL;
 		}
+		if ( 'order.updated' === $event && 'review' === ( ( (array) ( $envelope['properties'] ?? array() ) )['reason'] ?? '' ) ) {
+			return self::LANE_NORMAL; // Los de la revisión de la noche son muchos y no corren prisa (0.1.27).
+		}
 		foreach ( self::BROWSER_PREFIXES as $prefix ) {
 			if ( str_starts_with( $event, $prefix ) ) {
 				return self::LANE_BROWSER;

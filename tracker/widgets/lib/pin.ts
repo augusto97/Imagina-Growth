@@ -44,3 +44,22 @@ export function pin(bar: HTMLElement): () => void {
         }
     };
 }
+
+/**
+ * Una barra de abajo no tapa los botones flotantes (0.78.0): el chat, WhatsApp y los demás suben lo que mide la más alta que
+ * se ve (`--igb` en `<html>`: sus estilos la heredan, sin importar qué paquete cargó primero). Se mira la página cada vez
+ * porque la barra de la tienda y la de captación van en paquetes distintos.
+ */
+export function lift(): void {
+    let px = 0;
+    document.querySelectorAll('igr-w').forEach((w) => {
+        const b = w.shadowRoot?.querySelector<HTMLElement>('.bottom,.sb.on');
+        if (b) px = Math.max(px, b.offsetHeight);
+    });
+    document.documentElement.style.setProperty('--igb', px + 'px');
+}
+
+/** Sube los botones mientras la barra está: `ResizeObserver` avisa al pintarla, al cambiar de alto y al quitarla. */
+export function low(bar: HTMLElement): void {
+    if (typeof ResizeObserver === 'function') new ResizeObserver(lift).observe(bar);
+}

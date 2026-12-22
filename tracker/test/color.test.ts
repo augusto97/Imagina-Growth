@@ -113,6 +113,7 @@ describe('banner de estilo «marca» (E7)', () => {
         hubFetch({ '/banner': (u) => [200, { banner: { text: 'Envío gratis', style: u.searchParams.get('placement') === 'top' ? 'brand' : 'info' } }] });
         const x = await ctx([]);
         await import('../widgets/commerce');
+        await import('../widgets/notice');
         const a = document.createElement('div');
         a.setAttribute('data-igr-slot', 'banner');
         const b = a.cloneNode() as HTMLElement;

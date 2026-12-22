@@ -12,6 +12,8 @@ namespace ImaginaGrowth\Connector\Tests\WpNoWc;
 use ImaginaGrowth\Connector\Admin\AdminPage;
 use ImaginaGrowth\Connector\Backfill\Runner;
 use ImaginaGrowth\Connector\Catalog\CatalogSync;
+use ImaginaGrowth\Connector\Collectors\OrderChanges;
+use ImaginaGrowth\Connector\Collectors\OrderCollector;
 use ImaginaGrowth\Connector\Collectors\SubscriptionCollector;
 use ImaginaGrowth\Connector\Commands\CommandError;
 use ImaginaGrowth\Connector\Commands\Handlers\OrderCancel;
@@ -19,7 +21,11 @@ use ImaginaGrowth\Connector\Commands\Handlers\OrderPrepayOffer;
 use ImaginaGrowth\Connector\Commands\Handlers\OrderPrepayRevert;
 use ImaginaGrowth\Connector\Commands\Handlers\OrderUpdateAddress;
 use ImaginaGrowth\Connector\Connection\Connection;
+use ImaginaGrowth\Connector\Events\EventFactory;
+use ImaginaGrowth\Connector\Events\Recorder;
 use ImaginaGrowth\Connector\Installer;
+use ImaginaGrowth\Connector\Outbox\Flusher;
+use ImaginaGrowth\Connector\Scheduler;
 use ImaginaGrowth\Connector\Tests\Support\WpTestCase;
 
 /**
@@ -210,5 +216,13 @@ final class WithoutWooCommerceTest extends WpTestCase {
 		$this->assertFalse( SubscriptionCollector::active() );
 		SubscriptionCollector::register();
 		$this->assertFalse( has_action( 'woocommerce_subscription_renewal_payment_failed', array( SubscriptionCollector::class, 'on_renewal_failed' ) ) );
+	}
+
+	public function test_sin_tienda_no_se_revisan_pedidos_y_el_envio_sigue_0_1_26(): void {
+		$this->assertTrue( OrderChanges::ready(), 'la tabla se crea igual: la tienda puede llegar después' );
+		$this->assertFalse( has_action( Scheduler::PENDING, array( OrderChanges::class, 'run' ) ) );
+		$this->assertFalse( has_action( 'wp_trash_post', array( OrderCollector::class, 'on_post_deleted' ) ) );
+		Recorder::record( EventFactory::current()->make( 'site.heartbeat', array( 'ok' => true ) ) );
+		$this->assertSame( 1, Flusher::run( 5 )['sent'] );
 	}
 }

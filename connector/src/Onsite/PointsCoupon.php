@@ -94,8 +94,9 @@ final class PointsCoupon {
 
 	/**
 	 * El motivo que dio WooCommerce al no aplicar el cupón (el monto mínimo, por ejemplo), en texto plano.
+	 * También lo usa el saldo (`Wallet`).
 	 */
-	private static function error_notice(): string {
+	public static function error_notice(): string {
 		if ( ! function_exists( 'wc_get_notices' ) ) {
 			return '';
 		}

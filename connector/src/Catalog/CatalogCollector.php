@@ -194,7 +194,8 @@ final class CatalogCollector {
 				array(
 					'type'        => $type,
 					'occurred_at' => 'import' === $type ? $product->get_date_modified() : null,
-					'key'         => $fresh_id ? null : 'product:' . $id . ':' . $props['hash'],
+					// Con la fecha (0.1.27): si vuelve a como estaba, el aviso no es el mismo de antes y la cola no lo descarta.
+					'key'         => $fresh_id ? null : 'product:' . $id . ':' . $props['hash'] . ( 'server' === $type ? ':' . (int) $product->get_date_modified()?->getTimestamp() : '' ),
 				)
 			)
 		);

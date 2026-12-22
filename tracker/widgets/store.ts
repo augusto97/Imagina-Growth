@@ -7,7 +7,7 @@
  */
 import { addButton, woo } from './lib/cart';
 import { h, linkUrl, loc, money, overlayHost, register, safeUrl, shadow, uid } from './lib/dom';
-import { pin } from './lib/pin';
+import { lift, low, pin } from './lib/pin';
 import { added, buyButton, clock, cookie, fill, freeShip, popular, remaining, ship, toForm } from './lib/store';
 import type { Ctx, Design, Live, Product } from './lib/types';
 
@@ -116,7 +116,7 @@ function bar(live: Live, x: Ctx): boolean {
     const close = h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar' }, '×');
     const box = h('div', { class: 'br ' + (top ? 'top' : 'bottom'), role: 'region', 'aria-label': 'Aviso', style: vars(live.design) }, p, c.mode === 'free_shipping' && h('span', { class: 'pb', 'aria-hidden': 'true' }, fillBar), go, close);
     root.append(box);
-    const undo = top ? pin(box) : null;
+    const undo = top ? pin(box) : low(box);
     let gone = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     const end = (): void => {
@@ -166,6 +166,7 @@ function sticky(live: Live, x: Ctx): false {
         for (const e of es) {
             const up = !e.isIntersecting && e.boundingClientRect.bottom <= 0;
             box.classList.toggle('on', up);
+            lift();
             if (up) shown();
         }
     }).observe(btn);

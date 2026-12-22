@@ -78,7 +78,7 @@ const CSS =
     'button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0}a{color:inherit}' +
     ':focus-visible{outline:2px solid #2563eb;outline-offset:2px}textarea:focus-visible{outline:0}[hidden]{display:none!important}' +
     '.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}' +
-    '.o{--bg:#fff;--in:#f0f0f3;--tx:#18181b;--mt:#5d5f6b;--bd:#e5e5ea;--ib:#8a8c97;--er:#b91c1c;--y:var(--ob);--x:var(--os);color:var(--tx);font-family:var(--ff,inherit)}' +
+    '.o{--bg:#fff;--in:#f0f0f3;--tx:#18181b;--mt:#5d5f6b;--bd:#e5e5ea;--ib:#8a8c97;--er:#b91c1c;--y:calc(var(--ob) + var(--igb,0px));--x:var(--os);color:var(--tx);font-family:var(--ff,inherit)}' +
     '.dk{' +
     DK +
     '}@media (prefers-color-scheme:dark){.au{' +
@@ -137,7 +137,7 @@ const CSS =
     // Vista previa sobre la burbuja (apertura cuando duda y mensajes con el chat cerrado).
     '.t{position:fixed;bottom:calc(var(--y) + var(--bs,60px) + 12px);right:var(--x);z-index:2147482999;display:flex;align-items:flex-start;gap:2px;width:300px;max-width:calc(100vw - 24px);padding:12px 6px 12px 12px;border-radius:16px;background:var(--bg);color:var(--tx);box-shadow:0 12px 36px rgba(0,0,0,.2)}' +
     '.tb{flex:1;display:flex;gap:10px;min-width:0;text-align:left}.tb b{display:block;font-size:12.5px;font-weight:500;color:var(--mt)}.tt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px}.t .ib{width:28px;height:28px}' +
-    '@media (max-width:600px){.o{--y:var(--obm,var(--ob));--x:var(--osm,var(--os))}.ml .b,.ml .t{right:auto;left:var(--x)}.mr .b,.mr .t{left:auto;right:var(--x)}.p{inset:0;width:auto;max-width:none;height:100%;height:100dvh;max-height:none;border-radius:0}.on .b{display:none}textarea{font-size:16px}.hd{padding-top:max(12px,env(safe-area-inset-top))}.p>:last-child{margin-bottom:max(8px,env(safe-area-inset-bottom))}}' +
+    '@media (max-width:600px){.o{--y:calc(var(--obm,var(--ob)) + var(--igb,0px));--x:var(--osm,var(--os))}.ml .b,.ml .t{right:auto;left:var(--x)}.mr .b,.mr .t{left:auto;right:var(--x)}.p{inset:0;width:auto;max-width:none;height:100%;height:100dvh;max-height:none;border-radius:0}.on .b{display:none}textarea{font-size:16px}.hd{padding-top:max(12px,env(safe-area-inset-top))}.p>:last-child{margin-bottom:max(8px,env(safe-area-inset-bottom))}}' +
     '@media (prefers-reduced-motion:no-preference){.b{animation:igb .4s cubic-bezier(.2,.9,.3,1.3)}.p{animation:igp .24s cubic-bezier(.2,.9,.3,1.1)}.t{animation:igp .3s ease-out}.ty i{animation:igd 1.2s infinite}.ty i:nth-child(3){animation-delay:.15s}.ty i:nth-child(4){animation-delay:.3s}' +
     '@keyframes igb{from{opacity:0;transform:scale(.4)}}@keyframes igp{from{opacity:0;transform:translateY(14px) scale(.97)}}@keyframes igd{30%{opacity:1;transform:translateY(-4px)}}}' +
     NUDGE_CSS;
