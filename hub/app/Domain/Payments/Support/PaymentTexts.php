@@ -24,6 +24,9 @@ final class PaymentTexts
         'credit_card' => 'tarjeta de crédito',
         'debit_card' => 'tarjeta débito',
         'prepaid_card' => 'tarjeta prepago',
+        'visa' => 'tarjeta Visa',
+        'master' => 'tarjeta Mastercard',
+        'amex' => 'tarjeta American Express',
         'account_money' => 'dinero en Mercado Pago',
         'digital_wallet' => 'billetera digital',
         'efecty' => 'Efecty',
@@ -42,6 +45,16 @@ final class PaymentTexts
             PaymentAccount::WOMPI => 'Wompi',
             default => $provider,
         };
+    }
+
+    /** Qué falta para cobrar en línea: conectar una pasarela que sirva en esa moneda o, si no hay ninguna, decirlo (0.81.0). */
+    public static function connectFirst(string $currency): string
+    {
+        $names = array_map(self::provider(...), Gateways::forCurrency($currency));
+
+        return $names === []
+            ? __('Todavía no hay una pasarela que cobre en :currency: los enlaces de pago no están disponibles para tu negocio.', ['currency' => strtoupper($currency)])
+            : __('Conecta :providers en Conexiones → Cobros para mandar enlaces de pago.', ['providers' => implode(' '.__('o').' ', $names)]);
     }
 
     public static function method(string $code): string

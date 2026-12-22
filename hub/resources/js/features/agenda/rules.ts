@@ -141,6 +141,11 @@ export function onPublicPage(s: Service): boolean {
     return s.active && audienceOf(s) === 'anyone' && s.on_page !== false && s.issue !== 'payment_off';
 }
 
+/** ¿La página de reservas abre? Sin un servicio que ofrecer responde «no existe» (`BookingPageController`, 0.81.0). */
+export function pageOpens(services: Service[]): boolean {
+    return services.some(onPublicPage) || usesPersonalLinks(services);
+}
+
 /** Hay algo que solo abre un enlace personal: la página ofrece «Pide tu enlace» (como `BookingRules::usesLinks`). */
 export function usesPersonalLinks(services: Service[]): boolean {
     return services.some((s) => s.active && (s.access === 'restricted' || (s.payment_mode === 'before' && s.on_page !== false && !isEmpty(rule(s.free_rule)))));

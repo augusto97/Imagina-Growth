@@ -38,6 +38,13 @@ export function currentLead(services: Pick<ContactServices, 'leads'> | undefined
     return leads.find((l) => l.stage_kind === 'open') ?? leads[0] ?? null;
 }
 
+/** Ciudad y departamento sin decir lo mismo dos veces: «Medellín, Antioquia», pero «Bogotá» y no «Bogotá, Bogotá D.C.» (0.81.0). */
+export function placeLine(city: string | null, region: string): string {
+    const plain = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    if (!city) return region;
+    return region === '' || plain(region).startsWith(plain(city)) || plain(city).startsWith(plain(region)) ? city : `${city}, ${region}`;
+}
+
 const ACTIVE = ['booked', 'confirmed', 'rescheduled'];
 
 /** La próxima cita activa (las citas llegan con las próximas primero, en orden). */

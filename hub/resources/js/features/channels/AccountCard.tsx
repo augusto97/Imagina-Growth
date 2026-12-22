@@ -12,6 +12,7 @@ import { isApiError } from '@/lib/api';
 import { formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type ChannelAccount, isConnected, UNOFFICIAL_PROVIDERS, useRotateSmsWebhook, useSyncChannel, useUpdateChannel } from './api';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { AccountProblem } from './AccountProblem';
 import { CapabilityNotes } from './CapabilityNotes';
 import { CONTACTS_ABILITY, contactNamesNotice } from './iwContactNames';
@@ -213,10 +214,15 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
             {account.status === 'paused' || account.status === 'reconnecting' ? <p className="igr:rounded-md igr:bg-warning/10 igr:p-2 igr:text-xs igr:text-warning">{t(`channels.statusHelp.${account.status}`)}</p> : null}
             <AccountProblem account={account} checking={sync.isPending} onCheck={check} onToken={changeToken ? () => setToken(true) : undefined} onReconnect={onReconnect} />
             {lastError && <p className="igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">{lastError}</p>}
-            {lastError && changeToken ? (
-                <Button size="sm" variant="outline" className="igr:self-start" onClick={() => setToken(true)}>
-                    {t('channels.actions.changeToken')}
-                </Button>
+            {lastError ? (
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                    {changeToken ? (
+                        <Button size="sm" variant="outline" onClick={() => setToken(true)}>
+                            {t('channels.actions.changeToken')}
+                        </Button>
+                    ) : null}
+                    <GuideHelpButton always />
+                </div>
             ) : null}
             {hook && !hook.manual ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">

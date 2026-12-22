@@ -11,11 +11,13 @@ use App\Domain\Payments\Exceptions\PaymentGatewayException;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\Gateways;
+use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Payments\Support\PaymentUrls;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Money\Decimal;
+use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonInterface;
 use Illuminate\Validation\ValidationException;
 
@@ -106,7 +108,7 @@ final class CreatePaymentLink
     {
         $account = $publicId !== null && $publicId !== '' ? PaymentAccount::findByPublicId($publicId) : PaymentAccount::preferred();
         if ($account === null || ! $account->isActive()) {
-            throw ValidationException::withMessages(['account' => __('Conecta Mercado Pago o Wompi en Conexiones → Cobros para mandar enlaces de pago.')]);
+            throw ValidationException::withMessages(['account' => PaymentTexts::connectFirst((string) (app(CurrentWorkspace::class)->get()->currency ?: 'COP'))]);
         }
 
         return $account;

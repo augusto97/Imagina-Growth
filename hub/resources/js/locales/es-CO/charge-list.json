@@ -1,0 +1,89 @@
+{
+    "chargeList": {
+        "title": "Cobros",
+        "description": "Todos los enlaces de pago: los que faltan, los que ya pagaron y los que hay que revisar.",
+        "forbiddenTitle": "Tu rol no ve los cobros",
+        "forbidden": "Pídele a quien administra la cuenta que te deje usar la bandeja.",
+        "search": "Buscar por persona, por lo que cobraste o por valor",
+        "period": "Periodo",
+        "periods": {
+            "30": "Últimos 30 días",
+            "90": "Últimos 90 días",
+            "365": "Último año",
+            "0": "Todo"
+        },
+        "stateLabel": "Estado del cobro",
+        "states": {
+            "pending": "Pendientes",
+            "review": "Por revisar",
+            "paid": "Pagados",
+            "expired": "Vencidos",
+            "refunded": "Devueltos",
+            "cancelled": "Anulados",
+            "all": "Todos"
+        },
+        "totals": {
+            "pending": "Falta por cobrar:",
+            "review": "En estos cobros:",
+            "paid": "Ya pagaron:",
+            "expired": "Se vencieron sin pago:",
+            "refunded": "Se devolvieron:",
+            "cancelled": "Se anularon:"
+        },
+        "empty": {
+            "pending": "No tienes cobros pendientes",
+            "review": "No hay nada por revisar",
+            "paid": "No hay pagos en este periodo",
+            "expired": "No se venció ningún cobro en este periodo",
+            "refunded": "No se devolvió ningún pago en este periodo",
+            "cancelled": "No se anuló ningún cobro en este periodo",
+            "all": "No hay cobros en este periodo"
+        },
+        "noResults": "Ningún cobro coincide con lo que buscas",
+        "never": {
+            "title": "Todavía no has cobrado por enlace",
+            "description": "Abre un chat y toca «Cobrar»: la persona recibe el enlace, paga y aquí ves si ya entró.",
+            "connect": "Conectar una pasarela"
+        },
+        "noContact": "Sin nombre",
+        "processing": "Pago en proceso",
+        "review": {
+            "short": "Llegó un pago por menos: {{paid}} de {{amount}}. Faltan {{missing}}. No cuenta como pagado: cobra lo que falta o devuelve lo que llegó en {{provider}}.",
+            "duplicate": "Lo pagaron dos veces. Devuelve uno de los dos pagos en {{provider}}."
+        },
+        "sentBy": {
+            "user": "Lo mandó {{name}} el {{when}}",
+            "team": "Lo mandó el equipo el {{when}}",
+            "ai": "Lo mandó el agente con IA el {{when}}",
+            "api": "Lo creó otro sistema el {{when}}",
+            "booking": "Reservó en tu página el {{when}}",
+            "chat_booking": "Reservó por el chat el {{when}}"
+        },
+        "booking": "Cita del {{when}}",
+        "paid": "Pagó el {{when}}",
+        "paidWith": "Pagó el {{when}} con {{method}}",
+        "until": "Vence el {{when}}",
+        "expiredOn": "Venció el {{when}}",
+        "received": "Llegaron {{amount}}",
+        "reminded": "Se le recordó el {{when}}",
+        "remind": "Recordar",
+        "remindDone": "Le recordamos el pago a {{name}}",
+        "remindBlocked": {
+            "already_today": "Ya se le recordó hoy: mañana puedes volver a hacerlo.",
+            "in_process": "Está pagando: espera a que el banco lo confirme.",
+            "paid_part": "Ya pagó una parte: escríbele para acordar lo que falta.",
+            "no_chat": "No tiene un chat abierto contigo: copia el enlace y mándalo por otro medio."
+        },
+        "reviewed": "Ya lo revisé",
+        "reviewedDone": "Listo: salió de «Por revisar»",
+        "openChat": "Ir al chat",
+        "openBooking": "Ver la cita",
+        "openLead": "Ver el lead",
+        "cancelTitle": "¿Anular este cobro?",
+        "cancelBody": "{{name}} ya no podrá pagar «{{concept}}» con este enlace.",
+        "cancelBooking": "{{name}} ya no podrá pagar «{{concept}}» con este enlace y la hora que tenía apartada queda libre.",
+        "export": "Descargar",
+        "exporting": "Preparando el archivo…",
+        "more": "Ver más"
+    }
+}

@@ -248,6 +248,23 @@ describe('la pantalla de la agenda', () => {
         expect(screen.getByRole('tab', { name: 'Calendario' })).toHaveAttribute('aria-selected', 'true');
     });
 
+    it('sin servicios, la página de reservas no enseña un enlace que no abre y lleva a crear el primero (0.81.0)', async () => {
+        const user = userEvent.setup();
+        mockApi();
+        const get = vi.mocked(api.get).getMockImplementation() as (url: string) => Promise<unknown>;
+        vi.mocked(api.get).mockImplementation((url: string) => 
+            url.endsWith('/bookings') ? Promise.resolve({ ...overview, services: [] }) : url.endsWith('/notices/setup') ? Promise.reject(new Error('sin avisos')) : get(url),
+        );
+        render(wrap(<AgendaPage />, '/?pestana=pagina'));
+        expect(await screen.findByText(/aparece aquí con su enlace cuando crees el primer servicio/)).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Ver página de reservas' })).toBeNull();
+        expect(screen.queryByDisplayValue(overview.page_url)).toBeNull();
+        expect(document.querySelector('iframe')).toBeNull();
+        const buttons = screen.getAllByRole('button', { name: 'Crear un servicio' });
+        await user.click(buttons[buttons.length - 1] as HTMLElement);
+        expect(screen.getByRole('tab', { name: 'Servicios' })).toHaveAttribute('aria-selected', 'true');
+    });
+
     it('en «Servicios» cada servicio muestra duración, precio, lugar y preguntas, y abre su editor', async () => {
         const user = userEvent.setup();
         mockApi();

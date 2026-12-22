@@ -16,7 +16,7 @@ export function ChatAdCard({ ad }: { ad: ChatAd }) {
     const [broken, setBroken] = useState(false);
     const href = safeHref(ad.url);
     return (
-        <div className="igr:flex igr:items-center igr:gap-2.5 igr:border-b igr:bg-muted/30 igr:px-3 igr:py-2 igr:md:px-4" role="group" aria-label={t('inbox.ad.label')}>
+        <div className="igr:flex igr:items-center igr:gap-2.5 igr:border-b igr:bg-muted/30 igr:px-3 igr:py-1 igr:md:px-4 igr:md:py-2" role="group" aria-label={t('inbox.ad.label')}>
             {ad.image && !broken ? (
                 <img src={ad.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="igr:size-10 igr:shrink-0 igr:rounded-md igr:bg-card igr:object-cover" />
             ) : (
@@ -27,7 +27,7 @@ export function ChatAdCard({ ad }: { ad: ChatAd }) {
             <div className="igr:min-w-0 igr:flex-1 igr:text-xs">
                 <p className="igr:text-muted-foreground">{t(ad.video ? 'inbox.ad.fromVideo' : 'inbox.ad.from', { date: formatDate(ad.at, workspace.locale, workspace.timezone) })}</p>
                 {ad.title ? <p className="igr:truncate igr:text-sm igr:font-medium">{ad.title}</p> : null}
-                {ad.body ? <p className="igr:truncate igr:text-muted-foreground" title={ad.body}>{ad.body}</p> : null}
+                {ad.body ? <p className="igr:truncate igr:text-muted-foreground igr:max-md:hidden" title={ad.body}>{ad.body}</p> : null}
             </div>
             {href ? (
                 <a

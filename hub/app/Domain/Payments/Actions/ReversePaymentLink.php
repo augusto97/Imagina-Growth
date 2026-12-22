@@ -75,7 +75,7 @@ final class ReversePaymentLink
             }
 
             return DB::transaction(function () use ($link, $workspace, &$reopened): bool {
-                $link->forceFill(['status' => 'refunded'])->save();
+                $link->forceFill(['status' => 'refunded', 'review_reason' => null])->save();
                 $lead = $link->counts_in === 'lead' && $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
                 if ($lead !== null) {
                     $reopened = $this->undoLead($workspace, $lead, $link);

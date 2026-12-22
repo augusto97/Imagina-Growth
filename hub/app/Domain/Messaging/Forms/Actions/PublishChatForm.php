@@ -8,6 +8,7 @@ use App\Domain\Messaging\Forms\Exceptions\ChatFormFailed;
 use App\Domain\Messaging\Forms\Models\WaForm;
 use App\Domain\Messaging\Forms\Support\FlowJson;
 use App\Domain\Messaging\Forms\Support\MetaFlows;
+use App\Domain\Messaging\Forms\Support\TemplateForms;
 use App\Domain\Messaging\Models\ChannelAccount;
 use Illuminate\Support\Facades\Cache;
 
@@ -57,7 +58,8 @@ final class PublishChatForm
                 ]);
                 foreach ($published as $old) {
                     $old->forceFill(['status' => WaForm::RETIRED])->save();
-                    if ($old->meta_flow_id !== null) {
+                    // El que abre una plantilla sigue en Meta: retirado, esa plantilla ya no saldría (0.81.0).
+                    if ($old->meta_flow_id !== null && ! TemplateForms::uses($old->meta_flow_id)) {
                         $this->meta->retire($account, $old->meta_flow_id);
                     }
                 }

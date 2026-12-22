@@ -32,7 +32,7 @@ final class BoardView
         $boards = ContactBoard::visibleTo(ContactBoard::query(), $userId)->orderBy('created_at')->limit(ContactBoard::MAX_PER_WORKSPACE)->get();
         $counts = [];
         if ($boards->isNotEmpty()) {
-            $rows = $this->visibleCards(ContactBoardCard::query()->whereIn('board_id', $boards->modelKeys()))
+            $rows = self::visibleCards(ContactBoardCard::query()->whereIn('board_id', $boards->modelKeys()))
                 ->groupBy('board_id', 'column_key')->selectRaw('board_id, column_key, COUNT(*) AS n')->get();
             foreach ($rows as $r) {
                 $counts[(string) $r->getAttribute('board_id')][(string) $r->getAttribute('column_key')] = (int) $r->getAttribute('n');
@@ -45,7 +45,7 @@ final class BoardView
     /** @return array<string, mixed> */
     public function show(ContactBoard $board, string $userId): array
     {
-        $cards = $this->visibleCards(ContactBoardCard::query()->where('board_id', $board->id))
+        $cards = self::visibleCards(ContactBoardCard::query()->where('board_id', $board->id))
             ->orderBy('position')->orderBy('id')->limit(ContactBoardCard::MAX_PER_BOARD)->get();
         $contactIds = array_values(array_unique(array_map(fn (ContactBoardCard $c) => $c->contact_id, $cards->all())));
         $contacts = $contactIds === [] ? collect() : Contact::query()->whereIn('id', $contactIds)->get(['id', 'first_name', 'last_name', 'phone'])->keyBy('id');
@@ -130,7 +130,7 @@ final class BoardView
      * @param  Builder<ContactBoardCard>  $query
      * @return Builder<ContactBoardCard>
      */
-    private function visibleCards(Builder $query): Builder
+    public static function visibleCards(Builder $query): Builder
     {
         $contacts = Contact::query()->select('contacts.id')->whereNull('contacts.merged_into_id');
         ContactAccess::scope($contacts);

@@ -82,6 +82,8 @@ export interface ConversationSummary {
         type?: string;
         /** `ai` (0.23.2) cuando el último mensaje lo escribió la IA: la lista dice «IA:» en vez de «Tú:». */
         by?: 'ai' | null;
+        /** Si no fue la IA, quién lo escribió (0.81.0): `me` es quien mira la lista; `auto`, una campaña o una automatización. */
+        author?: { kind: 'me' | 'user' | 'auto' | 'phone'; name: string | null } | null;
         at: string | null;
     } | null;
     /** Una respuesta de la IA que espera la aprobación de una persona (0.22.0, `aiReview.ts`). */
@@ -608,6 +610,8 @@ export interface ChatEvent {
         score?: number | null;
         /** 0.51.0 (`payment_link`): lo pagado, por qué concepto, con qué pasarela y con qué medio. */
         amount?: string | null;
+        /** 0.81.0 (`payment_link` con `short`): lo que se cobraba, cuando llegó menos. */
+        expected?: string | null;
         currency?: string | null;
         concept?: string | null;
         provider?: string | null;
@@ -1020,6 +1024,8 @@ export interface InboxMetrics {
     agents: {
         id: string;
         name: string;
+        /** Ya no está en el equipo (0.81.0): sale en el periodo en que atendió. */
+        gone?: boolean;
         conversations: number;
         messages: number;
         resolved: number;

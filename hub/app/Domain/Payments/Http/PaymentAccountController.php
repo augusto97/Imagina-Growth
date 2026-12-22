@@ -130,10 +130,12 @@ final class PaymentAccountController
     {
         $accounts = PaymentAccount::query()->orderByDesc('is_default')->orderBy('created_at')->get();
         $since = now()->subDays(self::STATS_DAYS);
-        $paid = PaymentLink::query()->where('status', 'paid')->where('paid_at', '>=', $since)
+        $workspace = $this->current->get();
+        $currency = strtoupper((string) ($workspace->currency ?: 'COP'));
+        // Solo lo cobrado en la moneda del negocio (0.81.0): si la cambió, los cobros de antes no se suman como si fueran la misma.
+        $paid = PaymentLink::query()->where('status', 'paid')->where('paid_at', '>=', $since)->where('currency', $currency)
             ->selectRaw('COUNT(*) AS n, COALESCE(SUM(paid_amount), 0) AS total')->toBase()->first();
         $pending = PaymentLink::query()->where('status', 'pending')->count();
-        $workspace = $this->current->get();
 
         return [
             'accounts' => $accounts->map(fn (PaymentAccount $a) => [
@@ -146,7 +148,9 @@ final class PaymentAccountController
                 // 0.67.0: si los avisos de Mercado Pago se revisan con la clave secreta (nunca la clave misma).
                 'signed_notices' => $a->provider === PaymentAccount::WOMPI || $a->credential('webhook_secret') !== null,
             ])->values()->all(),
-            'currency' => strtoupper((string) ($workspace->currency ?: 'COP')),
+            'currency' => $currency,
+            // Las pasarelas que sirven en la moneda del negocio (0.81.0); vacía si no hay ninguna.
+            'providers' => Gateways::forCurrency($currency),
             // 0.67.0 (auditoría D7): lo cobrado solo para quien ve los tableros; un agente o un rol sin cifras ve las cuentas.
             'stats' => Gate::allows('ws.viewDashboards') ? [
                 'days' => self::STATS_DAYS,

@@ -8,6 +8,10 @@ use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Messaging\Channels\DriverRegistry;
+use App\Domain\Messaging\Contracts\MessageDispatcher;
+use App\Domain\Messaging\Data\OutboundMessage;
+use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Forms\Listeners\ApplyChatFormReply;
 use App\Domain\Messaging\Forms\Models\ChatFormSend;
 use App\Domain\Messaging\Forms\Models\WaForm;
@@ -15,6 +19,7 @@ use App\Domain\Messaging\Forms\Support\FlowJson;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Quotes\Models\Quote;
@@ -22,6 +27,9 @@ use App\Domain\Services\Leads\Jobs\ExtractLeadBrief;
 use App\Domain\Services\Leads\Jobs\QualifyLeadWithAi;
 use App\Domain\Services\Leads\Jobs\RescoreLeadHistory;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Templates\Contracts\TemplateRenderer;
+use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Rendering\LiquidTemplateRenderer;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -439,4 +447,70 @@ it('para agendar solo ofrece lo que esa persona puede, con el precio si se paga 
 
     app(CurrentWorkspace::class)->run($this->ws, fn () => $this->contact->forceFill(['tags' => ['Plan de Soporte']])->save());
     expect($names())->toContain('Soporte de tu plan');
+});
+
+it('una plantilla abre un formulario: cada persona lleva su token y su respuesta cotiza aunque no tuviera chat (0.81.0)', function () {
+    quoteFakeLeads();
+    $calc = quoteCalculator($this->ws);
+    $base = "/api/w/{$this->ws->publicId()}";
+    $catalog = $this->actingAs($this->owner)->getJson("{$base}/whatsapp-forms")->assertOk()->json('data');
+    expect($catalog['available'])->toBeTrue()
+        ->and($catalog['kinds'][0]['sources'])->toBe([['id' => $this->service->publicId(), 'name' => 'Valoración inicial']])
+        ->and($catalog['kinds'][1]['sources'])->toBe([['id' => $calc->publicId(), 'name' => 'Pintura de interiores']]);
+
+    $body = ['account' => $this->wa->publicId(), 'name' => 'cotiza_aqui', 'language' => 'es', 'category' => 'UTILITY', 'body' => ['text' => 'Hola, sigue tu cotización.'],
+        'buttons' => [['type' => 'FLOW', 'text' => 'Cotizar', 'form' => ['kind' => 'quote', 'source' => $calc->publicId()]]]];
+    // Agendar no va en una plantilla (los horarios quedarían viejos) y sin elegir el formulario no se envía nada a Meta.
+    $this->actingAs($this->owner)->postJson("{$base}/wa-templates", array_replace_recursive($body, ['buttons' => [['form' => ['kind' => 'booking', 'source' => $this->service->publicId()]]]]))->assertJsonValidationErrors('buttons.0.form.kind');
+    $this->actingAs($this->owner)->postJson("{$base}/wa-templates", ['buttons' => [['type' => 'FLOW', 'text' => 'Cotizar']]] + $body)->assertJsonValidationErrors('buttons');
+    expect($this->flows)->toBe([])->and($this->other)->toBe([]);
+
+    $this->actingAs($this->owner)->postJson("{$base}/wa-templates", $body)->assertCreated()
+        ->assertJsonPath('data.form', ['kind' => 'quote', 'source' => $calc->publicId()])
+        ->assertJsonPath('data.components.1.buttons.0', ['type' => 'FLOW', 'text' => 'Cotizar', 'flow_id' => '999', 'flow_action' => 'navigate', 'navigate_screen' => FlowJson::SCREEN]);
+    expect($this->flows)->toHaveCount(1);
+
+    // Sale con el envío de esta persona como flow_token.
+    app()->bind(TemplateRenderer::class, LiquidTemplateRenderer::class);
+    ($this->in)(fn () => $this->chat->delete());
+    $result = ($this->in)(function () {
+        $wa = WaTemplate::query()->sole();
+        $wa->forceFill(['status' => 'APPROVED'])->save();
+        $template = Template::query()->create(['workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'name' => 'Cotiza', 'category' => 'utility', 'status' => 'ready', 'wa_template_id' => $wa->id, 'variables' => []]);
+
+        return app(MessageDispatcher::class)->dispatch(new OutboundMessage($this->ws->id, $this->contact->id, Channel::WhatsApp, MessageKind::Utility, 'campaign', templateId: $template->id));
+    });
+    expect([$result->status, $result->reason])->toBe(['queued', null]);
+    $send = ($this->in)(fn () => ChatFormSend::query()->sole());
+    $out = cfmLastOut($this);
+    expect($out['type'])->toBe('template')
+        ->and($out['template']['components'])->toBe([['type' => 'button', 'sub_type' => 'flow', 'index' => 0, 'parameters' => [['type' => 'action', 'action' => ['flow_token' => $send->publicId()]]]]])
+        ->and($send->conversation_id)->toBeNull()->and($send->message_id)->toBe($result->messageId)->and($send->actor)->toBe('auto');
+
+    // Si el cotizador cambia, el formulario de la plantilla no se retira en Meta: uno retirado ya no se puede enviar.
+    ($this->in)(fn () => $calc->forceFill(['name' => 'Pintura de fachadas'])->save());
+    $chat = cfmChat($this, $this->wa);
+    $this->actingAs($this->owner)->postJson("{$base}/inbox/conversations/{$chat->publicId()}/forms", ['kind' => 'quote', 'source_id' => $calc->publicId()])->assertOk();
+    expect($this->flows)->toHaveCount(2)->and(collect($this->other)->contains(fn ($r) => str_contains($r, '/deprecate')))->toBeFalse();
+    ($this->in)(fn () => $chat->delete());
+
+    cfmReply($this, $send->publicId(), ['f0' => '40', 'f1' => 'esmalte']);
+    expect(($this->in)(fn () => Quote::query()->sole())->contact_id)->toBe($this->contact->id)
+        ->and(cfmLastOut($this)['text']['body'])->toContain('Tu cotización de');
+    $inbound = ($this->in)(fn () => Message::query()->where('direction', 'in')->sole());
+    expect($inbound->conversation_id)->not->toBeNull()
+        ->and(($this->in)(fn () => ConversationEvent::query()->where('kind', 'chat_form')->where('actor', 'contact')->sole())->conversation_id)->toBe($inbound->conversation_id)
+        ->and($send->refresh()->status)->toBe(ChatFormSend::ANSWERED);
+});
+
+it('otro negocio no puede usar ni ver los formularios de este en una plantilla (0.81.0)', function () {
+    $calc = quoteCalculator($this->ws);
+    $other = $this->userWith2fa();
+    $ws2 = $this->workspaceFor($other);
+    $account = app(CurrentWorkspace::class)->run($ws2, fn () => ChannelAccount::query()->create(['workspace_id' => $ws2->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'Otro',
+        'status' => 'active', 'is_default' => true, 'external_id' => '3333', 'config' => ['waba_id' => '4444', 'phone_number_id' => '3333', 'access_token' => 'EAAB-otro']]));
+    expect($this->actingAs($other)->getJson("/api/w/{$ws2->publicId()}/whatsapp-forms")->assertOk()->json('data.kinds.1.sources'))->toBe([]);
+    $this->actingAs($other)->postJson("/api/w/{$ws2->publicId()}/wa-templates", ['account' => $account->publicId(), 'name' => 'cotiza', 'language' => 'es', 'category' => 'UTILITY', 'body' => ['text' => 'Hola'],
+        'buttons' => [['type' => 'FLOW', 'text' => 'Cotizar', 'form' => ['kind' => 'quote', 'source' => $calc->publicId()]]]])->assertJsonValidationErrors('buttons');
+    expect($this->flows)->toBe([]);
 });

@@ -9,8 +9,10 @@ use App\Domain\Messaging\Forms\Actions\SendChatForm;
 use App\Domain\Messaging\Forms\Exceptions\ChatFormFailed;
 use App\Domain\Messaging\Forms\Support\ChatForms;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
@@ -20,6 +22,14 @@ use Illuminate\Validation\Rule;
 final class ChatFormController
 {
     public function __construct(private readonly InboxAccess $access) {}
+
+    /** GET whatsapp-forms — los formularios del negocio, para una automatización o el botón de una plantilla (0.81.0). */
+    public function catalog(ChatForms $forms, CurrentWorkspace $current): JsonResponse
+    {
+        Gate::authorize('ws.viewDashboards');
+
+        return response()->json(['data' => $forms->catalog($current->get())]);
+    }
 
     /** GET inbox/conversations/{id}/forms */
     public function options(Request $request, string $conversation, ChatForms $forms): JsonResponse

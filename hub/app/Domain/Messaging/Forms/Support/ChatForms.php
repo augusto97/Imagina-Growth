@@ -12,12 +12,14 @@ use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Forms\Exceptions\ChatFormFailed;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use Illuminate\Support\Str;
 
 /**
@@ -29,7 +31,7 @@ use Illuminate\Support\Str;
  * - Agendar (`booking`) con el módulo de citas del plan y servicios que esa persona pueda agendar por el chat (`BookingRules`); cotizar (`quote`) con el cotizador y uno
  *   activo que quepa en una pantalla; calificar (`qualify`) con servicios en el plan y un juego de preguntas activo.
  *
- * La IA nunca manda un formulario sola: lo manda una persona desde la bandeja.
+ * La IA nunca manda un formulario sola: lo manda una persona desde la bandeja o una automatización del negocio (0.81.0).
  */
 final class ChatForms
 {
@@ -84,11 +86,55 @@ final class ChatForms
 
                 continue;
             }
-            $sources = $this->sources($workspace, $conversation, $kind);
+            $sources = $this->sources($workspace, $kind, Contact::query()->find($conversation->contact_id));
             $kinds[] = ['kind' => $kind, 'reason' => $sources === [] ? 'empty' : null, 'sources' => $sources];
         }
 
         return ['blocked' => $this->blocked($conversation, $account), 'kinds' => $kinds];
+    }
+
+    /**
+     * Los formularios del negocio sin un chat a la vista (0.81.0): para el paso «Enviar un formulario» de una automatización y
+     * el botón de una plantilla. Agendar trae todos los servicios activos: lo que cada persona puede se decide al enviar.
+     *
+     * @return array{available: bool, kinds: list<array{kind: string, reason: string|null, sources: list<array{id: string, name: string}>}>}
+     */
+    public function catalog(Workspace $workspace): array
+    {
+        $kinds = [];
+        foreach (self::KINDS as $kind) {
+            $sources = $this->allowed($workspace, $kind) ? ($kind !== 'booking' ? $this->sources($workspace, $kind, null)
+                : array_values(BookingService::query()->where('active', true)->orderBy('name')->limit(self::SOURCES_MAX)->get()
+                    ->map(fn (BookingService $s) => ['id' => $s->publicId(), 'name' => (string) $s->name])->all())) : null;
+            $kinds[] = ['kind' => $kind, 'reason' => $sources === null ? 'plan' : ($sources === [] ? 'empty' : null), 'sources' => $sources ?? []];
+        }
+
+        return ['available' => ChannelAccount::query()->where('channel', Channel::WhatsApp->value)->get()->contains(fn (ChannelAccount $a) => $this->accountReady($a)), 'kinds' => $kinds];
+    }
+
+    /**
+     * El formulario de cotizar o de calificar de una fuente activa: su JSON y lo que se guarda con cada envío.
+     *
+     * @return array{json: array<string, mixed>, data: array{title: string, fields: array<string, mixed>}, source_id: string, name: string}
+     *
+     * @throws ChatFormFailed
+     */
+    public static function built(Workspace $workspace, string $kind, string $sourceId): array
+    {
+        if ($kind === 'quote') {
+            $id = PrefixedId::decode(QuoteCalculator::ID_PREFIX, $sourceId);
+            $source = $id !== null ? QuoteCalculator::query()->where('workspace_id', $workspace->id)->where('status', 'active')->find($id) : null;
+            $built = $source !== null ? FlowJson::quote($source) ?? throw new ChatFormFailed(__('Ese cotizador tiene demasiadas preguntas para un formulario de WhatsApp.'), 'too_long') : null;
+        } else {
+            $id = PrefixedId::decode(LeadQualificationSet::ID_PREFIX, $sourceId);
+            $source = $id !== null ? LeadQualificationSet::query()->where('workspace_id', $workspace->id)->where('active', true)->find($id) : null;
+            $built = $source !== null ? FlowJson::qualify($source) ?? throw new ChatFormFailed(__('Esas preguntas no caben en un formulario de WhatsApp.'), 'too_long') : null;
+        }
+        if ($source === null || $built === null) {
+            throw new ChatFormFailed(__('Eso ya no está disponible. Elige otro.'), 'source');
+        }
+
+        return ['json' => $built['json'], 'data' => ['title' => (string) $source->name, 'fields' => $built['fields']], 'source_id' => $source->id, 'name' => (string) $source->name];
     }
 
     /**
@@ -106,12 +152,12 @@ final class ChatForms
     }
 
     /** @return list<array{id: string, name: string}> */
-    private function sources(Workspace $workspace, Conversation $conversation, string $kind): array
+    private function sources(Workspace $workspace, string $kind, ?Contact $contact): array
     {
         return array_values(match ($kind) {
             // Solo lo que esa persona puede agendar por el chat (0.79.0).
             'booking' => array_slice(array_map(fn (array $r) => ['id' => $r['service']->publicId(), 'name' => self::bookingName($r['service'], $r['decision'])],
-                array_filter($this->rules->offered($workspace, Contact::query()->find($conversation->contact_id), 'chat', 'chat'), fn (array $r) => $r['decision']->allowed)), 0, self::SOURCES_MAX),
+                array_filter($this->rules->offered($workspace, $contact, 'chat', 'chat'), fn (array $r) => $r['decision']->allowed)), 0, self::SOURCES_MAX),
             'quote' => QuoteCalculator::query()->where('status', 'active')->orderBy('name')->limit(self::SOURCES_MAX)->get()
                 ->filter(fn (QuoteCalculator $c) => FlowJson::quote($c) !== null)
                 ->map(fn (QuoteCalculator $c) => ['id' => $c->publicId(), 'name' => (string) $c->name])->values()->all(),

@@ -106,7 +106,7 @@ final class MetaComments
         $code = $response->json('error.code');
         $message = $response->json('error.message');
         if (in_array((string) $code, ['10', '200', '190'], true) || $response->status() === 403) {
-            return __('Meta no dio permiso para esto. Vuelve a conectar la cuenta en Conexiones y acepta los permisos de comentarios.');
+            return __('Meta no dio permiso para esto. Vuelve a conectar la cuenta en Conexiones y deja encendidos los permisos de comentarios: pages_manage_engagement (Facebook) o instagram_manage_comments (Instagram).');
         }
         if ((string) $code === '100') {
             return __('El comentario ya no está en Facebook o Instagram.');

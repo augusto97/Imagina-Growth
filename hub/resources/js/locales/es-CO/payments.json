@@ -60,7 +60,8 @@
             "paidWith": "Pagó {{amount}} con {{method}} el {{when}}",
             "cancel": "Anular",
             "cancelled": "Enlace anulado",
-            "until": "Vence el {{when}}"
+            "until": "Vence el {{when}}",
+            "all": "Ver todos los cobros"
         },
         "sheet": {
             "accounts": "Tus cuentas",
@@ -79,7 +80,12 @@
             "changeKeys": "Cambiar llaves",
             "changeKeysTitle": "Cambiar las llaves de {{provider}}",
             "saveError": "No se pudo guardar. Inténtalo otra vez.",
-            "askOwner": "Pídele al dueño o a un administrador que conecte Mercado Pago o Wompi.",
+            "askOwner": "Pídele al dueño o a un administrador que conecte {{providers}}.",
+            "or": "o",
+            "all": "Ver todos los cobros",
+            "noneTitle": "Todavía no se puede cobrar en {{currency}}",
+            "none": "Mercado Pago y Wompi no cobran en {{currency}}, la moneda de tu negocio. Mientras tanto, cobra como lo haces hoy y márcalo como pagado en el pedido o en el lead.",
+            "noneKept": "Mercado Pago y Wompi no cobran en {{currency}}, la moneda de tu negocio. Lo que ya cobraste sigue en «Cobros».",
             "currency": "Los cobros salen en {{currency}}, la moneda de tu negocio. La cuenta tiene que cobrar en esa moneda.",
             "stats": "Últimos {{days}} días: {{count}} pagos por {{total}}.",
             "statsNone": "Últimos {{days}} días: sin pagos todavía.",
@@ -87,9 +93,9 @@
             "pending_other": "{{count}} enlaces pendientes.",
             "mercadopago": {
                 "steps": [
-                    "Entra a Mercado Pago Developers (mercadopago.com.co/developers o mercadopago.com.mx/developers) con tu cuenta y abre «Tus integraciones».",
+                    "Abre «Tus integraciones» en Mercado Pago con el botón de abajo y entra con tu cuenta.",
                     "Abre tu aplicación. Si no tienes, «Crear aplicación»: pagos en línea con Checkout Pro.",
-                    "En el menú de la izquierda: «Producción» → «Credenciales de producción».",
+                    "En el menú de la izquierda abre «Credenciales» y elige el entorno «Producción». Si dice «Activar ambiente de producción», llena el sector y el sitio web y actívalo.",
                     "Copia el «Access Token» (empieza por APP_USR-) y pégalo aquí. No hay que configurar nada más."
                 ],
                 "token": "Access Token",
@@ -100,8 +106,8 @@
             },
             "wompi": {
                 "steps": [
-                    "Entra a comercios.wompi.co con tu cuenta.",
-                    "Ve a «Mi cuenta» → «Secretos para integración técnica».",
+                    "Abre «Mi cuenta» en Wompi con el botón de abajo y entra con tu cuenta.",
+                    "Baja hasta «Secretos para integración técnica».",
                     "Copia la llave pública, la llave privada y el secreto de eventos, y pégalos aquí.",
                     "Al conectar te damos una URL de eventos. Si tu tienda no usa Wompi, pégala en «Mi cuenta» → «URL de Eventos» de Producción: así ves cada pago al instante."
                 ],

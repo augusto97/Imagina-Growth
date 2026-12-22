@@ -19,8 +19,6 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
-use App\Domain\Quotes\Models\QuoteCalculator;
-use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
@@ -28,7 +26,8 @@ use InvalidArgumentException;
 
 /**
  * Manda un formulario de WhatsApp en un chat (0.52.0, modulos.md M11): agendar una cita de un servicio, cotizar con un
- * cotizador o responder las preguntas para calificar. Lo pide una persona desde la bandeja; la IA nunca lo manda.
+ * cotizador o responder las preguntas para calificar. Lo pide una persona desde la bandeja o el paso de una automatización
+ * (0.81.0); la IA nunca lo manda.
  *
  * 1. `ChatForms` dice si se puede (número oficial con formularios, ventana de 24 h abierta, plan y fuente activa).
  * 2. Arma el JSON (`FlowJson`) y lo publica en Meta una sola vez por huella (`PublishChatForm`).
@@ -63,6 +62,36 @@ final class SendChatForm
      */
     public function handle(Conversation $conversation, string $kind, string $sourceId, string $actor, ?string $clientId = null): array
     {
+        ['record' => $record, 'interactive' => $interactive, 'name' => $name] = $this->prepare($conversation, $kind, $sourceId, $actor);
+
+        $result = $this->send->handle($conversation, [
+            'type' => 'form',
+            'text' => WhatsAppInteractive::asText($interactive),
+            'interactive' => $interactive,
+            'client_id' => $clientId !== null && $clientId !== '' ? $clientId : 'form-'.$record->id,
+        ], $actor);
+        self::settle($record, $conversation, $name, $actor, $result['status'], PrefixedId::decode(Message::ID_PREFIX, $result['message_id']));
+        if ($result['status'] === DispatchResult::DENIED) {
+            throw new ChatFormFailed(__('El formulario no salió: :reason', ['reason' => (string) $result['reason']]), 'send');
+        }
+
+        return [
+            'status' => $result['status'], 'send_id' => $record->publicId(), 'message_id' => $result['message_id'],
+            'until' => $result['until'], 'reason' => $result['reason'],
+        ];
+    }
+
+    /**
+     * Comprueba que se puede, publica el formulario y deja el mensaje listo con su envío registrado. Quien llama lo manda y
+     * cierra el envío con `settle`: la bandeja (`handle`) o el paso de una automatización (`ChatReplyHandler`, 0.81.0).
+     *
+     * @param  string  $actor  la persona del equipo, `ai` o `flow`
+     * @return array{record: ChatFormSend, interactive: array<string, mixed>, name: string}
+     *
+     * @throws ChatFormFailed
+     */
+    public function prepare(Conversation $conversation, string $kind, string $sourceId, string $actor): array
+    {
         if (! in_array($kind, ChatForms::KINDS, true)) {
             throw new InvalidArgumentException(__('Tipo de formulario desconocido.'));
         }
@@ -79,13 +108,15 @@ final class SendChatForm
             throw new ChatFormFailed(__('La persona no ha escrito en las últimas 24 horas: el formulario solo sale dentro de esa ventana.'), 'window');
         }
 
-        $built = $this->build($workspace, $conversation, $kind, $sourceId);
+        $built = $kind === 'booking' ? $this->booking($workspace, $conversation, $sourceId) : ChatForms::built($workspace, $kind, $sourceId) + ['screen_data' => []];
         $form = $this->publish->handle($account, $kind, $kind === 'booking' ? null : $built['source_id'], $built['json']);
 
         $record = ChatFormSend::query()->create([
             'workspace_id' => $conversation->workspace_id, 'conversation_id' => $conversation->id, 'contact_id' => $conversation->contact_id,
             'wa_form_id' => $form->id, 'kind' => $kind, 'source_id' => $built['source_id'], 'data' => $built['data'],
-            'status' => ChatFormSend::SENT, 'actor' => $actor === 'ai' ? 'ai' : 'team', 'created_by' => $actor === 'ai' ? null : $actor,
+            'status' => ChatFormSend::SENT, 'actor' => match ($actor) {
+                'ai' => 'ai', 'flow' => 'auto', default => 'team',
+            }, 'created_by' => in_array($actor, ['ai', 'flow'], true) ? null : $actor,
         ]);
         $interactive = WhatsAppInteractive::flow(
             __(self::BODIES[$kind], ['service' => $built['name']]),
@@ -96,28 +127,19 @@ final class SendChatForm
             $built['screen_data'],
         );
 
-        $result = $this->send->handle($conversation, [
-            'type' => 'form',
-            'text' => WhatsAppInteractive::asText($interactive),
-            'interactive' => $interactive,
-            'client_id' => $clientId !== null && $clientId !== '' ? $clientId : 'form-'.$record->id,
-        ], $actor);
-        $sent = in_array($result['status'], [DispatchResult::QUEUED, DispatchResult::DUPLICATE], true);
-        $record->forceFill([
-            'message_id' => PrefixedId::decode(Message::ID_PREFIX, $result['message_id']),
-            'status' => $sent ? ChatFormSend::SENT : ChatFormSend::FAILED,
-        ])->save();
-        if ($result['status'] === DispatchResult::DENIED) {
-            throw new ChatFormFailed(__('El formulario no salió: :reason', ['reason' => (string) $result['reason']]), 'send');
-        }
-        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'chat_form', $actor, [
-            'kind' => $kind, 'status' => $sent ? 'sent' : 'deferred', 'name' => $built['name'], 'send' => $record->publicId(),
-        ]);
+        return ['record' => $record, 'interactive' => $interactive, 'name' => $built['name']];
+    }
 
-        return [
-            'status' => $result['status'], 'send_id' => $record->publicId(), 'message_id' => $result['message_id'],
-            'until' => $result['until'], 'reason' => $result['reason'],
-        ];
+    /** Anota en qué quedó el envío y, si no se negó, lo deja en la historia del chat. */
+    public static function settle(ChatFormSend $record, Conversation $conversation, string $name, string $actor, string $status, ?string $messageId): void
+    {
+        $sent = in_array($status, [DispatchResult::QUEUED, DispatchResult::DUPLICATE], true);
+        $record->forceFill(['message_id' => $messageId, 'status' => $sent ? ChatFormSend::SENT : ChatFormSend::FAILED])->save();
+        if ($status !== DispatchResult::DENIED) {
+            ConversationEvent::record($conversation->workspace_id, $conversation->id, 'chat_form', $actor, [
+                'kind' => $record->kind, 'status' => $sent ? 'sent' : 'deferred', 'name' => $name, 'send' => $record->publicId(),
+            ]);
+        }
     }
 
     /**
@@ -125,61 +147,28 @@ final class SendChatForm
      *
      * @throws ChatFormFailed
      */
-    private function build(Workspace $workspace, Conversation $conversation, string $kind, string $sourceId): array
+    private function booking(Workspace $workspace, Conversation $conversation, string $sourceId): array
     {
-        $gone = new ChatFormFailed(__('Eso ya no está disponible. Elige otro.'), 'source');
-        if ($kind === 'booking') {
-            $id = PrefixedId::decode(BookingService::ID_PREFIX, $sourceId);
-            $service = $id !== null ? BookingService::query()->where('workspace_id', $workspace->id)->find($id) : null;
-            $decision = $service !== null ? $this->rules->decide($workspace, $service, Contact::query()->find($conversation->contact_id), 'chat', 'chat') : null;
-            if ($service === null || $decision === null || ! $decision->allowed) {
-                throw $gone;
-            }
-            // Lo que se paga antes empieza cuando ya se acabó el tiempo para pagar (0.79.0).
-            $after = $decision->payment === 'before' ? CarbonImmutable::now()->addMinutes($decision->holdMinutes) : null;
-            $starts = $this->slots->find($workspace, $service, null, 'any', null, null, ChatForms::SLOT_MAX, ChatForms::SLOTS_PER_DAY, after: $after);
-            if ($starts === []) {
-                throw new ChatFormFailed(__('No hay horarios libres para :service en los próximos días.', ['service' => (string) $service->name]), 'slots');
-            }
-            $slots = array_map(fn (CarbonImmutable $s) => ['id' => (string) $s->getTimestamp(), 'title' => ChatSlots::title($workspace, $s)], $starts);
-
-            return [
-                'json' => FlowJson::booking(),
-                'data' => ['service_id' => $service->id, 'service' => (string) $service->name, 'slots' => array_column($slots, 'id')],
-                'screen_data' => FlowJson::bookingData(ChatForms::bookingName($service, $decision), $slots),
-                'source_id' => $service->id,
-                'name' => (string) $service->name,
-            ];
+        $id = PrefixedId::decode(BookingService::ID_PREFIX, $sourceId);
+        $service = $id !== null ? BookingService::query()->where('workspace_id', $workspace->id)->find($id) : null;
+        $decision = $service !== null ? $this->rules->decide($workspace, $service, Contact::query()->find($conversation->contact_id), 'chat', 'chat') : null;
+        if ($service === null || $decision === null || ! $decision->allowed) {
+            throw new ChatFormFailed(__('Eso ya no está disponible. Elige otro.'), 'source');
         }
-        if ($kind === 'quote') {
-            $id = PrefixedId::decode(QuoteCalculator::ID_PREFIX, $sourceId);
-            $calculator = $id !== null ? QuoteCalculator::query()->where('workspace_id', $workspace->id)->where('status', 'active')->find($id) : null;
-            if ($calculator === null) {
-                throw $gone;
-            }
-            $built = FlowJson::quote($calculator) ?? throw new ChatFormFailed(__('Ese cotizador tiene demasiadas preguntas para un formulario de WhatsApp.'), 'too_long');
-
-            return [
-                'json' => $built['json'],
-                'data' => ['title' => (string) $calculator->name, 'fields' => $built['fields']],
-                'screen_data' => [],
-                'source_id' => $calculator->id,
-                'name' => (string) $calculator->name,
-            ];
+        // Lo que se paga antes empieza cuando ya se acabó el tiempo para pagar (0.79.0).
+        $after = $decision->payment === 'before' ? CarbonImmutable::now()->addMinutes($decision->holdMinutes) : null;
+        $starts = $this->slots->find($workspace, $service, null, 'any', null, null, ChatForms::SLOT_MAX, ChatForms::SLOTS_PER_DAY, after: $after);
+        if ($starts === []) {
+            throw new ChatFormFailed(__('No hay horarios libres para :service en los próximos días.', ['service' => (string) $service->name]), 'slots');
         }
-        $id = PrefixedId::decode(LeadQualificationSet::ID_PREFIX, $sourceId);
-        $set = $id !== null ? LeadQualificationSet::query()->where('workspace_id', $workspace->id)->where('active', true)->find($id) : null;
-        if ($set === null) {
-            throw $gone;
-        }
-        $built = FlowJson::qualify($set) ?? throw new ChatFormFailed(__('Esas preguntas no caben en un formulario de WhatsApp.'), 'too_long');
+        $slots = array_map(fn (CarbonImmutable $s) => ['id' => (string) $s->getTimestamp(), 'title' => ChatSlots::title($workspace, $s)], $starts);
 
         return [
-            'json' => $built['json'],
-            'data' => ['title' => (string) $set->name, 'fields' => $built['fields']],
-            'screen_data' => [],
-            'source_id' => $set->id,
-            'name' => (string) $set->name,
+            'json' => FlowJson::booking(),
+            'data' => ['service_id' => $service->id, 'service' => (string) $service->name, 'slots' => array_column($slots, 'id')],
+            'screen_data' => FlowJson::bookingData(ChatForms::bookingName($service, $decision), $slots),
+            'source_id' => $service->id,
+            'name' => (string) $service->name,
         ];
     }
 }

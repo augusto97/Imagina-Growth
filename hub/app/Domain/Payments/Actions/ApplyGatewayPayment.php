@@ -9,13 +9,9 @@ use App\Domain\Payments\Exceptions\PaymentGatewayException;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\Gateways;
-use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Money\Decimal;
-use App\Support\Tenancy\RedisKey;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\MathException;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Lleva un pago consultado en la pasarela a su enlace (0.51.0): el enlace es de esa cuenta (por el id público en
@@ -23,8 +19,8 @@ use Illuminate\Support\Facades\Log;
  * Corre con el espacio de trabajo de la cuenta activo.
  *
  * 0.67.0 (auditoría C7): el monto aprobado tiene que cubrir el del enlace (con 1 unidad de margen por el redondeo de la
- * pasarela). Un pago menor no marca el enlace pagado ni gana el lead: queda en la auditoría
- * (`payments.amount_mismatch`, una vez por pago) para que el equipo lo revise.
+ * pasarela). Un pago menor no marca el enlace pagado ni gana el lead: `ReportShortPayment` le avisa al equipo cuánto llegó
+ * y cuánto falta, y el enlace queda «por revisar» en «Cobros» (0.81.0).
  *
  * 0.69.9: un pago aprobado que no alcanza se suma con los demás pagos aprobados del mismo enlace
  * (`PaymentGateway::approvedPayments`: Mercado Pago con dos medios de pago) antes de decidir. Un pago devuelto
@@ -45,8 +41,8 @@ final class ApplyGatewayPayment
         private readonly SettlePaymentLink $settle,
         private readonly ReversePaymentLink $reverse,
         private readonly Gateways $gateways,
-        private readonly RecordAuditLog $audit,
         private readonly ReportDuplicatePayment $duplicate,
+        private readonly ReportShortPayment $shortage,
     ) {}
 
     /**
@@ -61,9 +57,15 @@ final class ApplyGatewayPayment
             return null;
         }
         if ($payment->reversed()) {
-            if ($link->status === 'paid' && self::short($link, $this->approvedTotal($account, $link, null, $payment->id))) {
+            if ($link->status !== 'paid' && $link->review_reason === null) {
+                return $link;
+            }
+            $left = $this->approvedTotal($account, $link, null, $payment->id);
+            if ($link->status === 'paid' && self::short($link, $left)) {
                 $this->reverse->handle($link, $payment);
                 $link->refresh();
+            } else {
+                $this->afterRefund($link, $left);
             }
 
             return $link;
@@ -88,7 +90,7 @@ final class ApplyGatewayPayment
             // Dos medios de pago: cada parte es un pago aprobado con el mismo enlace; cuenta la suma.
             $total = $this->approvedTotal($account, $link, $payment);
             if (self::short($link, $total)) {
-                $this->mismatch($account, $link, $payment, $total);
+                $this->shortage->handle($link, $payment, $total);
 
                 return $link;
             }
@@ -147,15 +149,14 @@ final class ApplyGatewayPayment
         return Decimal::of((string) $sum);
     }
 
-    private function mismatch(PaymentAccount $account, PaymentLink $link, GatewayPayment $payment, string $total): void
+    /** Devolvieron en la pasarela lo que estaba por revisar (0.81.0): el pago por menos o el repetido. */
+    private function afterRefund(PaymentLink $link, string $left): void
     {
-        if ($link->status === 'paid' || ! Cache::add(RedisKey::for($link->workspace_id, 'paylink:short:'.$link->id.':'.sha1($payment->id)), 1, now()->addDays(7))) {
-            return;
+        if ($link->review_reason === 'short') {
+            $link->forceFill((float) $left > 0 ? ['received_amount' => $left] : ['received_amount' => null, 'review_reason' => null])->save();
+        } elseif ($link->review_reason === 'duplicate' && ! self::exceeds($link, $left)) {
+            $link->forceFill(['review_reason' => null])->save();
         }
-        $this->audit->handle('payments.amount_mismatch', $link, [
-            'provider' => $account->provider, 'amount' => Decimal::of((string) $link->amount), 'paid' => $total, 'currency' => $link->currency,
-        ], $link->workspace_id);
-        Log::warning('igr.payments.amount_mismatch', ['workspace' => $link->workspace_id, 'link' => $link->id, 'provider' => $account->provider]);
     }
 
     public static function linkOf(PaymentAccount $account, GatewayPayment $payment): ?PaymentLink

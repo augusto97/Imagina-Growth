@@ -13,11 +13,12 @@ import { toast } from '@/stores/toast';
 import { useBookings } from './api';
 import { CalendarTab } from './CalendarTab';
 import { PageTab } from './PageTab';
+import { pageOpens } from './rules';
 import { ServicesTab } from './ServicesTab';
 import { StaffTab } from './StaffTab';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
-import { returnReason } from '@/features/connections/returnReason';
-import { adminConsentNotice, calendarReturn } from './meetings';
+import { ConnectFailure, type Failure } from '@/features/connections/ConnectFailure';
+import { adminConsentNotice, calendarFailure, calendarReturn } from './meetings';
 
 const TABS = ['calendario', 'servicios', 'personas', 'pagina'] as const;
 type Tab = (typeof TABS)[number];
@@ -33,6 +34,8 @@ export function AgendaPage() {
     const [params, setParams] = useSearchParams();
     // El enlace para el administrador de la empresa se queda aunque el aviso se vaya (0.69.7): sale de la vuelta al abrir.
     const [adminConsent, setAdminConsent] = useState(() => adminConsentNotice(calendarReturn(params), params.get('detalle')));
+    // Por qué no se conectó el calendario se queda en pantalla con lo que hay que hacer (0.81.0): antes solo era un aviso que se iba.
+    const [failure, setFailure] = useState<Failure | null>(() => calendarFailure(params));
     const raw = params.get('pestana');
     const tab: Tab = (TABS as readonly string[]).includes(raw ?? '') ? (raw as Tab) : 'calendario';
     const setTab = (next: string) => {
@@ -50,8 +53,7 @@ export function AgendaPage() {
         if (back === null) return;
         const name = t(`agenda.staff.provider.${back.provider}`);
         if (back.status === 'ok') toast.success(t('agenda.staff.calendarConnected', { name }));
-        else if (back.status === 'cancelled') toast.error(t('agenda.staff.calendarCancelled', { name }));
-        else toast.error(t('agenda.staff.calendarError', { name }), returnReason(t, params.get('motivo'), params.get('detalle'), back.provider));
+        if (back.status === 'cancelled') toast.error(t('agenda.staff.calendarCancelled', { name }));
         const p = new URLSearchParams(params);
         ['google', 'microsoft', 'motivo', 'detalle'].forEach((k) => p.delete(k));
         setParams(p, { replace: true });
@@ -63,7 +65,7 @@ export function AgendaPage() {
                 title={t('agenda.title')}
                 className="igr:mb-3"
                 actions={
-                    bookings.data ? (
+                    bookings.data && pageOpens(bookings.data.services) ? (
                         <Button variant="outline" size="sm" asChild>
                             <a href={bookings.data.page_url} target="_blank" rel="noreferrer">
                                 <ExternalLink />
@@ -85,6 +87,8 @@ export function AgendaPage() {
                     <p>{t('agenda.staff.adminConsent.body')}</p>
                     <CopyField label={t('agenda.staff.adminConsent.link')} value={bookings.data.microsoft_admin_consent_url} mono className="igr:mt-2" />
                 </Callout>
+            ) : failure !== null ? (
+                <ConnectFailure failure={failure} name={t(`agenda.staff.provider.${failure.provider}`)} onDismiss={() => setFailure(null)} className="igr:mb-4" />
             ) : null}
         </>
     );
@@ -155,7 +159,7 @@ export function AgendaPage() {
                     <StaffTab data={data} />
                 </TabsContent>
                 <TabsContent value="pagina" className="igr:pt-4">
-                    <PageTab data={data} />
+                    <PageTab data={data} onServices={() => setTab('servicios')} />
                 </TabsContent>
             </Tabs>
         </>

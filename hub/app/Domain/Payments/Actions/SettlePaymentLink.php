@@ -89,6 +89,8 @@ final class SettlePaymentLink
                     'paid_amount' => Decimal::of($total ?? $payment->amount),
                     'provider_payment_id' => mb_substr($payment->id, 0, 64),
                     'payment_method' => $payment->method !== null ? mb_substr($payment->method, 0, 40) : null,
+                    // Llegó lo que faltaba (0.81.0): ya no hay nada que revisar.
+                    'received_amount' => null, 'review_reason' => null,
                 ]);
                 $lead = $this->leadFor($link);
                 $link->lead_id = $lead !== null ? $lead->id : $link->lead_id;

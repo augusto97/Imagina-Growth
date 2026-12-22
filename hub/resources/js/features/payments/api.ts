@@ -59,6 +59,8 @@ export interface PaymentAccount {
 export interface PaymentsData {
     accounts: PaymentAccount[];
     currency: string;
+    /** Las pasarelas que cobran en la moneda del negocio (0.81.0); vacía si no hay ninguna. */
+    providers: PaymentProvider[];
     /** null sin `viewDashboards` (0.67.0). */
     stats: { days: number; paid: number; paid_total: string; pending: number } | null;
 }
@@ -94,7 +96,7 @@ function useSetPayments(ws: string) {
     const qc = useQueryClient();
     return (data: PaymentsData) => {
         qc.setQueryData(paymentsKey(ws), data);
-        // «Cobrar» aparece en el chat según `connections.payments` del negocio.
+        // «Cobrar» aparece en el chat según `connections.payments` del negocio, y «Cobros» en el menú según `connections.charges`.
         void qc.invalidateQueries({ queryKey: ['me'] });
     };
 }

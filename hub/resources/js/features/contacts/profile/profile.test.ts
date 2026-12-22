@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ContactServices } from '../api';
 import { timelineGroupsFor } from '../labels';
 import { buildAttributes } from './DataTab';
-import { currentLead, nextAppointment, purchaseOutlook, whatsappDigits } from './insights';
+import { currentLead, nextAppointment, placeLine, purchaseOutlook, whatsappDigits } from './insights';
 import { profileTabs } from './ProfilePage';
 import { groupByDay } from './Timeline';
 
@@ -26,6 +26,14 @@ describe('el perfil en palabras', () => {
         const ap = (id: string, status: string, at: string) => ({ id, status, starts_at: at }) as ContactServices['appointments'][number];
         const services = { appointments: [ap('x', 'cancelled', '2026-11-27T10:00:00Z'), ap('y', 'confirmed', '2026-11-28T10:00:00Z'), ap('z', 'completed', '2026-11-20T10:00:00Z')] };
         expect(nextAppointment(services, now)?.id).toBe('y');
+    });
+
+    it('ciudad y departamento sin decir dos veces lo mismo (0.81.0)', () => {
+        expect(placeLine('Medellín', 'Antioquia')).toBe('Medellín, Antioquia');
+        expect(placeLine('Bogotá', 'Bogotá D.C.')).toBe('Bogotá');
+        expect(placeLine('bogota d.c.', 'Bogotá D.C.')).toBe('bogota d.c.');
+        expect(placeLine(null, 'Antioquia')).toBe('Antioquia');
+        expect(placeLine('Pereira', '')).toBe('Pereira');
     });
 
     it('el enlace de WhatsApp solo con el teléfono completo', () => {

@@ -1,0 +1,292 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Payments\Queries;
+
+use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\BookingHold;
+use App\Domain\Contacts\Http\ContactAccess;
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Queries\ContactSearch;
+use App\Domain\Inbox\Queries\InboxQuery;
+use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Payments\Actions\RemindPaymentLink;
+use App\Domain\Payments\Actions\ReportShortPayment;
+use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Payments\Support\PaymentLinks;
+use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Workspaces\Models\User;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
+use App\Support\Money\Decimal;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * «Cobros» (0.81.0, modulos.md M11): todos los enlaces de pago del negocio, los del chat, los de un lead, los de las citas,
+ * los del agente con IA y los de otro sistema. Quien no ve todos los contactos ve solo los suyos: los que creó, los de un
+ * chat que puede abrir y los de sus leads. Los totales van **por moneda**: nunca se suman pesos con dólares.
+ *
+ * El periodo es para mirar hacia atrás (los pagados, por la fecha del pago); lo que está por hacer, pendiente o por revisar,
+ * sale siempre completo.
+ *
+ * @phpstan-type Filters array{state: string, days: int, q: string}
+ */
+final class ChargeList
+{
+    public const STATES = ['pending', 'review', 'paid', 'expired', 'refunded', 'cancelled', 'all'];
+
+    /** 0 = todo. */
+    public const PERIODS = [30, 90, 365, 0];
+
+    public const PER_PAGE = 30;
+
+    private const TODO = ['pending', 'review'];
+
+    public function __construct(private readonly InboxQuery $inbox) {}
+
+    /**
+     * @param  Filters  $filters
+     * @return array{data: list<array<string, mixed>>, next_page: int|null, totals: array<string, array{count: int, amounts: list<array{currency: string, amount: string}>}>}
+     */
+    public function page(Workspace $workspace, array $filters, int $page, string $userId, bool $seesAll): array
+    {
+        $rows = $this->filtered($workspace, $filters, $userId, $seesAll)
+            ->offset(($page - 1) * self::PER_PAGE)->limit(self::PER_PAGE + 1)->get()->all();
+        $more = count($rows) > self::PER_PAGE;
+
+        return [
+            'data' => $this->present($workspace, array_values(array_slice($rows, 0, self::PER_PAGE)), $userId, $seesAll),
+            'next_page' => $more ? $page + 1 : null,
+            'totals' => $this->totals($workspace, $filters, $userId, $seesAll),
+        ];
+    }
+
+    /**
+     * @param  Filters  $filters
+     * @return Builder<PaymentLink>
+     */
+    public function filtered(Workspace $workspace, array $filters, string $userId, bool $seesAll): Builder
+    {
+        $query = $this->visible($userId, $seesAll);
+        self::search($query, $workspace, $filters['q']);
+        $state = $filters['state'];
+        if ($state === 'review') {
+            $query->whereNotNull('review_reason');
+        } elseif ($state !== 'all') {
+            $query->where('status', $state);
+        }
+        if ($filters['days'] > 0 && ! in_array($state, self::TODO, true)) {
+            $query->where($state === 'paid' ? 'paid_at' : 'created_at', '>=', now()->subDays($filters['days']));
+        }
+
+        // El ID va por fecha de creación.
+        return $state === 'paid' ? $query->orderByDesc('paid_at')->orderByDesc('id') : $query->orderByDesc('id');
+    }
+
+    /** El enlace, si quien pregunta lo puede ver. */
+    public function find(string $publicId, string $userId, bool $seesAll): ?PaymentLink
+    {
+        $id = PrefixedId::decode(PaymentLink::ID_PREFIX, $publicId);
+
+        return $id !== null ? $this->visible($userId, $seesAll)->find($id) : null;
+    }
+
+    /** El chat por donde se le puede recordar: el del cobro si quien pregunta lo ve; si no, el último que sí ve. */
+    public function chatFor(PaymentLink $link, string $userId, bool $seesAll): ?Conversation
+    {
+        $id = $this->chats([$link], $userId, $seesAll)[$link->id] ?? null;
+
+        return $id !== null ? Conversation::query()->find($id) : null;
+    }
+
+    /**
+     * Las filas de la pantalla.
+     *
+     * @param  list<PaymentLink>  $links
+     * @return list<array<string, mixed>>
+     */
+    public function present(Workspace $workspace, array $links, string $userId, bool $seesAll): array
+    {
+        if ($links === []) {
+            return [];
+        }
+        $timezone = (string) ($workspace->timezone ?: 'America/Bogota');
+        $ids = fn (string $column): array => array_values(array_unique(array_filter(array_map(fn (PaymentLink $l) => $l->getAttribute($column), $links))));
+        $people = Contact::query()->whereIn('id', $ids('contact_id'))->get()->keyBy('id');
+        $open = Contact::query()->whereIn('id', $ids('contact_id'));
+        ContactAccess::scope($open);
+        $openIds = array_flip($open->pluck('id')->all());
+        $users = User::query()->whereIn('id', $ids('created_by'))->pluck('name', 'id')->all();
+        $chats = $this->chats($links, $userId, $seesAll);
+        $bookings = $ids('booking_id');
+        // La cita que nació de una hora pagada lleva el mismo ID de la hora apartada.
+        $dates = $bookings === [] ? [] : BookingHold::query()->whereIn('id', $bookings)->pluck('starts_at', 'id')->all();
+        $booked = $bookings === [] ? [] : Appointment::query()->whereIn('id', $bookings)->pluck('starts_at', 'id')->all();
+        $leads = Lead::query()->whereIn('id', $ids('lead_id'))->when(! $seesAll, fn (Builder $q) => $q->where('owner_id', $userId))->pluck('id')->flip()->all();
+
+        return array_map(function (PaymentLink $l) use ($people, $openIds, $users, $chats, $dates, $booked, $leads, $timezone, $userId, $seesAll): array {
+            $contact = $people->get($l->contact_id);
+            $chat = $chats[$l->id] ?? null;
+            $starts = $booked[$l->booking_id ?? ''] ?? $dates[$l->booking_id ?? ''] ?? null;
+
+            return PaymentLinks::present($l) + [
+                'review' => $l->review_reason,
+                'received_amount' => $l->received_amount !== null ? (string) $l->received_amount : null,
+                'missing_amount' => $l->received_amount !== null && $l->status !== 'paid' ? ReportShortPayment::missing($l) : null,
+                'processing' => $l->status === 'pending' && $l->processing_at !== null,
+                'payment_id' => $l->provider_payment_id,
+                'contact' => $contact instanceof Contact ? [
+                    'id' => $contact->publicId(), 'name' => $contact->displayName() !== '' ? $contact->displayName() : null,
+                    'phone' => ContactAccess::phone($contact->phone !== null ? (string) $contact->phone : null), 'can_open' => isset($openIds[$contact->id]),
+                ] : null,
+                'sent_by' => self::sentBy($l, $users),
+                'origin' => $l->booking_id !== null ? 'booking' : $l->created_via,
+                'booking' => $l->booking_id !== null && $starts !== null ? [
+                    'appointment_id' => isset($booked[$l->booking_id]) ? PrefixedId::encode(Appointment::ID_PREFIX, $l->booking_id) : null,
+                    'starts_at' => $starts->toIso8601String(), 'date' => $starts->copy()->setTimezone($timezone)->format('Y-m-d'),
+                ] : null,
+                'lead_id' => $l->lead_id !== null && isset($leads[$l->lead_id]) ? PrefixedId::encode(Lead::ID_PREFIX, $l->lead_id) : null,
+                'conversation_id' => $chat !== null ? PrefixedId::encode(Conversation::ID_PREFIX, $chat) : null,
+                'reminded_at' => $l->reminded_at?->toIso8601String(),
+                // Por qué no se puede recordar ahora; null si se puede intentar (lo último lo decide SendPolicy al mandarlo).
+                'remind_blocked' => RemindPaymentLink::blocked($l, $timezone) ?? ($chat === null ? RemindPaymentLink::NO_CHAT : null),
+                'can_cancel' => $l->status === 'pending' && ($seesAll || $l->created_by === $userId),
+            ];
+        }, $links);
+    }
+
+    /**
+     * Quién lo mandó: una persona del equipo, el agente con IA, otro sistema o la agenda (la persona reservó sola).
+     *
+     * @param  array<string, string>  $users
+     * @return array{kind: string, name: string|null}
+     */
+    public static function sentBy(PaymentLink $link, array $users): array
+    {
+        return match (true) {
+            $link->created_by !== null => ['kind' => 'user', 'name' => $users[$link->created_by] ?? null],
+            $link->created_via === 'ai' => ['kind' => 'ai', 'name' => null],
+            $link->created_via === 'api' => ['kind' => 'api', 'name' => null],
+            $link->created_via === 'booking' => ['kind' => $link->conversation_id !== null ? 'chat_booking' : 'booking', 'name' => null],
+            default => ['kind' => 'team', 'name' => null],
+        };
+    }
+
+    /**
+     * Cuántos hay en cada estado y cuánto suman, por moneda, con la búsqueda y el periodo de la pantalla.
+     *
+     * @param  Filters  $filters
+     * @return array<string, array{count: int, amounts: list<array{currency: string, amount: string}>}>
+     */
+    private function totals(Workspace $workspace, array $filters, string $userId, bool $seesAll): array
+    {
+        $out = array_fill_keys(self::STATES, ['count' => 0, 'amounts' => []]);
+        // Lo que falta por cobrar de un enlace al que ya le llegó una parte es el resto.
+        $value = fn (string $state): string => match ($state) {
+            'pending' => 'amount - COALESCE(received_amount, 0)',
+            // Por menos: lo que falta. Pagado dos veces: lo que entró de más no se sabe aquí; se muestra el valor del cobro.
+            'review' => "CASE WHEN review_reason = 'short' THEN amount - COALESCE(received_amount, 0) ELSE amount END",
+            'paid', 'refunded' => 'COALESCE(paid_amount, amount)',
+            default => 'amount',
+        };
+        foreach (self::STATES as $state) {
+            if ($state === 'all') {
+                $out['all']['count'] = $this->filtered($workspace, ['state' => 'all'] + $filters, $userId, $seesAll)->count();
+
+                continue;
+            }
+            $rows = $this->filtered($workspace, ['state' => $state] + $filters, $userId, $seesAll)->reorder()
+                ->groupBy('currency')->orderBy('currency')->selectRaw('currency, COUNT(*) AS n, SUM('.$value($state).') AS total')->toBase()->get();
+            foreach ($rows as $row) {
+                $out[$state]['count'] += (int) $row->n;
+                $out[$state]['amounts'][] = ['currency' => (string) $row->currency, 'amount' => Decimal::of((string) $row->total)];
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return Builder<PaymentLink> */
+    private function visible(string $userId, bool $seesAll): Builder
+    {
+        $query = PaymentLink::query();
+        if ($seesAll) {
+            return $query;
+        }
+
+        return $query->where(fn (Builder $w) => $w->where('created_by', $userId)
+            ->orWhereIn('conversation_id', $this->inbox->visible(Conversation::query(), $userId, false)->select('id'))
+            ->orWhereIn('lead_id', Lead::query()->where('owner_id', $userId)->select('id')));
+    }
+
+    /**
+     * Por persona (nombre, correo o teléfono), por lo que se cobra o por el valor («150.000», «150000»).
+     *
+     * @param  Builder<PaymentLink>  $query
+     */
+    private static function search(Builder $query, Workspace $workspace, string $q): void
+    {
+        $q = trim($q);
+        if ($q === '') {
+            return;
+        }
+        $contacts = Contact::query()->select('id');
+        ContactSearch::apply($contacts, $workspace, $q);
+        $amount = self::amount($q);
+        $query->where(fn (Builder $w) => $w->whereIn('contact_id', $contacts)
+            ->orWhere('concept', 'like', '%'.addcslashes($q, '%_\\').'%')
+            ->when($amount !== null, fn (Builder $x) => $x->orWhere('amount', $amount)->orWhere('received_amount', $amount)->orWhere('paid_amount', $amount)));
+    }
+
+    /** El valor como lo escribe la gente, con las reglas de `parseMoney` (lib/money.ts); null si no es un monto. */
+    public static function amount(string $raw): ?string
+    {
+        $text = preg_replace('/[\s$]/u', '', $raw) ?? '';
+        if (preg_match('/^\d[\d.,]*$/', $text) !== 1) {
+            return null;
+        }
+        $dot = strrpos($text, '.');
+        $comma = strrpos($text, ',');
+        if ($dot !== false && $comma !== false) {
+            $text = $dot > $comma ? str_replace(',', '', $text) : str_replace(',', '.', str_replace('.', '', $text));
+        } elseif (preg_match('/^[1-9]\d{0,2}([.,]\d{3})+$/', $text) === 1) {
+            $text = str_replace(['.', ','], '', $text);
+        } else {
+            $text = str_replace(',', '.', $text);
+        }
+
+        return preg_match('/^\d{1,12}(\.\d+)?$/', $text) === 1 ? Decimal::of($text) : null;
+    }
+
+    /**
+     * El chat de cada enlace que puede abrir quien pregunta (ID interno).
+     *
+     * @param  list<PaymentLink>  $links
+     * @return array<string, string>
+     */
+    private function chats(array $links, string $userId, bool $seesAll): array
+    {
+        $contacts = array_values(array_unique(array_filter(array_map(fn (PaymentLink $l) => $l->contact_id, $links))));
+        if ($contacts === []) {
+            return [];
+        }
+        $rows = $this->inbox->visible(Conversation::query()->whereIn('contact_id', $contacts), $userId, $seesAll)
+            ->orderByRaw('last_message_at IS NULL')->orderByDesc('last_message_at')->orderByDesc('id')->get(['id', 'contact_id']);
+        $latest = [];
+        $visible = [];
+        foreach ($rows as $c) {
+            $latest[(string) $c->contact_id] ??= $c->id;
+            $visible[$c->id] = true;
+        }
+        $out = [];
+        foreach ($links as $l) {
+            $id = $l->conversation_id !== null && isset($visible[$l->conversation_id]) ? $l->conversation_id : ($latest[$l->contact_id ?? ''] ?? null);
+            if ($id !== null) {
+                $out[$l->id] = $id;
+            }
+        }
+
+        return $out;
+    }
+}

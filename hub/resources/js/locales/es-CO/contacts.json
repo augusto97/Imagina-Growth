@@ -4,7 +4,7 @@
         "noResults": "Nadie coincide con lo que buscas",
         "noResultsHelp": "Prueba con el correo completo, el teléfono o el comienzo del nombre, o quita algún filtro.",
         "columns": {
-            "rfm": "Segmento RFM",
+            "rfm": "Grupo según sus compras (RFM)",
             "hdyhau": "Cómo nos conoció",
             "tags": "Etiquetas",
             "person": "Persona",
@@ -30,8 +30,8 @@
         "filters": {
             "stage": "Etapa",
             "anyStage": "Cualquier etapa",
-            "rfm": "Segmento RFM",
-            "anyRfm": "Cualquier segmento",
+            "rfm": "Grupo según sus compras (RFM)",
+            "anyRfm": "Cualquier grupo",
             "consent": "Consentimiento",
             "anyConsent": "Cualquier consentimiento",
             "acceptedPromos": {
@@ -152,7 +152,7 @@
             "notFoundHelp": "Puede que se haya fusionado con otro perfil o que lo hayan borrado. Búscalo en la lista de contactos.",
             "piiHidden": "Tu rol ve el correo y el teléfono enmascarados.",
             "rfmScores": "Recencia {{r}} · Frecuencia {{f}} · Monto {{m}} (de 1 a 5)",
-            "noRfm": "Sin segmento RFM",
+            "noRfm": "Sin grupo según sus compras",
             "clvHistoric": "Valor histórico (CLV)",
             "clvHistoricHelp": "Todo lo que ha comprado, sin reembolsos.",
             "clvPredicted": "Valor esperado a 12 meses",
@@ -314,8 +314,8 @@
             "survey_answered": "Respondió una encuesta",
             "consent_granted": "Dio su consentimiento",
             "consent_revoked": "Revocó su consentimiento",
-            "segment_entered": "Entró a un segmento",
-            "segment_exited": "Salió de un segmento",
+            "segment_entered": "Entró a un grupo de clientes",
+            "segment_exited": "Salió de un grupo de clientes",
             "points_earned": "Ganó puntos",
             "points_redeemed": "Canjeó puntos",
             "points_expired": "Se le vencieron puntos",
@@ -1187,7 +1187,7 @@
                 "bool": "Sí o no",
                 "enum": "Lista de opciones"
             },
-            "keyNote": "Se guarda como «{{key}}» (lo usan los segmentos y los flujos). El tipo no cambia después de creado.",
+            "keyNote": "Se guarda como «{{key}}» (lo usan los grupos de clientes y las automatizaciones). El tipo no cambia después de creado.",
             "options": "Opciones",
             "optionsPlaceholder": "S\nM\nL\nXL",
             "optionsHelp": "Una por línea, hasta {{max}}. La IA solo puede elegir una de estas.",

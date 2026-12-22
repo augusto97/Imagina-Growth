@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adminConsentNotice, calendarChoices, calendarReturn, meetingChoices, meetingFor, meetingWarnings, safeMeetingUrl, staffBlocker } from './meetings';
+import { adminConsentNotice, calendarChoices, calendarFailure, calendarReturn, meetingChoices, meetingFor, meetingWarnings, safeMeetingUrl, staffBlocker } from './meetings';
 import type { Staff } from './types';
 
 const person = (over: Partial<Staff> = {}): Staff => ({
@@ -62,6 +62,13 @@ describe('reuniones de la agenda (espejo de MeetingLinks::blocker)', () => {
         expect(safeMeetingUrl('javascript:alert(1)')).toBeNull();
         expect(safeMeetingUrl('http://meet.google.com/x')).toBeNull();
         expect(safeMeetingUrl(null)).toBeNull();
+    });
+
+    it('guarda por qué no se conectó el calendario, y sin código de Google nombra las casillas (0.81.0)', () => {
+        expect(calendarFailure(new URLSearchParams('microsoft=error&motivo=provider&detalle=admin_consent_required'))).toEqual({ provider: 'microsoft', motivo: 'provider', detalle: 'admin_consent_required' });
+        expect(calendarFailure(new URLSearchParams('google=error&motivo=scopes'))).toEqual({ provider: 'google', motivo: 'scopes', detalle: 'calendar_scopes' });
+        expect(calendarFailure(new URLSearchParams('google=cancelado'))).toBeNull();
+        expect(calendarFailure(new URLSearchParams())).toBeNull();
     });
 
     it('lee la vuelta del consentimiento de Google o Microsoft', () => {

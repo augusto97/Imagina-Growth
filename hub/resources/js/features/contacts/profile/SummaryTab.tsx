@@ -76,7 +76,8 @@ export function SummaryTab({
                 <Stat label={t('contacts.profile.stats.avgDays')}>
                     {avgDays !== null && Number.isFinite(avgDays) ? t('contacts.profile.stats.days', { count: Math.round(avgDays) }) : '—'}
                 </Stat>
-                <Stat label={t('contacts.profile.stats.firstOrder')}>{formatDate(s.first_order_at, locale, workspace.timezone)}</Stat>
+                {/* Con una sola compra, la primera es la última, que ya dicen los destacados (0.81.0). */}
+                {s.orders_count === 1 ? null : <Stat label={t('contacts.profile.stats.firstOrder')}>{formatDate(s.first_order_at, locale, workspace.timezone)}</Stat>}
                 <Stat label={t('contacts.profile.stats.refunds')}>{formatNumber(s.refunds_count, locale)}</Stat>
                 <Stat label={t('contacts.profile.stats.coupons')}>{couponRatio !== null && Number.isFinite(couponRatio) ? formatPercent(couponRatio, locale) : '—'}</Stat>
                 {charges}

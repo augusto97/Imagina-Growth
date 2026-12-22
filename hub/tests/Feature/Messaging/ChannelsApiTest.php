@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Messaging\Enums\Channel;
@@ -312,6 +313,38 @@ it('supresión manual, quejas que no se quitan e importación del RNE que frena 
         expect($decision->reason)->toBe('excluded_registry');
     });
     expect(DB::table('excluded_registry_imports')->where('workspace_id', $this->ws->id)->value('rows'))->toBe(2);
+});
+
+it('una baja que pidió la persona solo se quita si después volvió a aceptar (0.81.0)', function () {
+    $in = fn (callable $fn) => app(CurrentWorkspace::class)->run($this->ws, $fn);
+    $add = fn (string $channel, string $bidx, string $reason) => $in(function () use ($channel, $bidx, $reason) {
+        Suppression::add($this->ws->id, $channel, $bidx, $reason);
+
+        return Suppression::query()->where('channel', $channel)->where('value_bidx', $bidx)->sole();
+    });
+    $now = CarbonImmutable::now();
+    $this->travelTo($now->subDays(10));
+    $baja = $add('email', BlindIndex::email($this->ws->id, 'ana@ejemplo.com'), 'unsubscribe');
+    $rebote = $add('sms', (string) $this->contact->fresh()->phone_bidx, 'bounce');
+    $borro = $add('email', BlindIndex::email($this->ws->id, 'ya-no-esta@ejemplo.com'), 'erased');
+    $this->travelTo($now);
+
+    // Un permiso anterior a la baja, o de otro canal, no cuenta.
+    $consent = fn (string $channel, $at) => $in(fn () => ContactConsent::query()->updateOrCreate(['contact_id' => $this->contact->id, 'channel' => $channel, 'purpose' => 'marketing'],
+        ['workspace_id' => $this->ws->id, 'status' => 'granted', 'source' => 'widget', 'granted_at' => $at]));
+    $consent('email', now()->subDays(20));
+    $consent('whatsapp', now());
+    $locks = fn () => collect($this->actingAs($this->owner)->getJson("{$this->api}/suppressions")->assertOk()->json('data'))->pluck('locked', 'id')->all();
+    expect($locks())->toBe([$borro->id => 'person', $rebote->id => null, $baja->id => 'person']);
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/suppressions/{$baja->id}")->assertUnprocessable()->assertJsonPath('message', 'Lo pidió la persona: solo se puede quitar si vuelve a aceptar tus mensajes en ese canal.');
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/suppressions/{$borro->id}")->assertUnprocessable();
+
+    // Uno de después, sí.
+    $consent('email', now());
+    expect($locks()[$baja->id])->toBeNull();
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/suppressions/{$baja->id}")->assertOk();
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/suppressions/{$rebote->id}")->assertOk();
+    expect($in(fn () => Suppression::query()->pluck('reason')->all()))->toBe(['erased']);
 });
 
 it('la pestaña Mensajes del perfil lista los envíos con su flujo y respeta el acceso', function () {

@@ -72,7 +72,7 @@ final class WompiGateway implements PaymentGateway
         $events = trim((string) ($credentials['events_secret'] ?? ''));
         $mode = self::modeOf($public);
         if ($mode === null || ! preg_match('/^pub_(prod|test)_[A-Za-z0-9]{8,120}$/', $public)) {
-            throw new PaymentGatewayException((string) __('La llave pública de Wompi empieza por pub_prod_ (o pub_test_ para pruebas).'), 'invalid_keys');
+            throw new PaymentGatewayException((string) __('La llave pública de Wompi empieza por pub_prod_ (o pub_test_ para pruebas). Está en Mi cuenta → Secretos para integración técnica.'), 'invalid_keys');
         }
         if (! preg_match('/^prv_'.($mode === 'production' ? 'prod' : 'test').'_[A-Za-z0-9]{8,120}$/', $private)) {
             throw new PaymentGatewayException((string) __('La llave privada de Wompi empieza por prv_prod_ y debe ser del mismo ambiente que la pública.'), 'invalid_keys');
@@ -85,7 +85,7 @@ final class WompiGateway implements PaymentGateway
         // soporte desde el 31 de octubre de 2026).
         $info = $this->call(fn () => $this->http(null)->withHeaders(['x-merchant-public-key' => $public])->get($base.'/merchants/info'), allowMissing: true);
         if ($info === null) {
-            throw new PaymentGatewayException((string) __('Wompi no reconoce esa llave pública.'), 'invalid_keys');
+            throw new PaymentGatewayException((string) __('Wompi no reconoce esa llave pública. Cópiala completa en Mi cuenta → Secretos para integración técnica.'), 'invalid_keys');
         }
         $merchant = is_array($info['data'] ?? null) ? $info['data'] : [];
         // La llave privada se prueba con la búsqueda de transacciones, que la pide: 200 (lista vacía) con una buena y 401
@@ -408,7 +408,7 @@ final class WompiGateway implements PaymentGateway
             return null;
         }
         if (in_array($response->status(), [401, 403], true)) {
-            throw new PaymentGatewayException((string) __('Wompi no aceptó las llaves: revisa que sean las de producción y del mismo comercio.'), 'invalid_keys');
+            throw new PaymentGatewayException((string) __('Wompi no aceptó las llaves: cópialas otra vez en Mi cuenta → Secretos para integración técnica, las tres de producción y del mismo comercio.'), 'invalid_keys');
         }
         if ($response->failed()) {
             $msg = self::errorText($response);

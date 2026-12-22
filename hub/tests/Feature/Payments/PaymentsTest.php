@@ -7,6 +7,8 @@ use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Notices\Models\Notice;
+use App\Domain\Payments\Jobs\TellShortPayment;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Actions\DeleteContactData;
@@ -16,12 +18,15 @@ use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\AuditLog;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
+use App\Ingest\Events\EventIngested;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
@@ -722,6 +727,82 @@ it('un pago aprobado por menos que el enlace no lo marca pagado ni gana el lead;
     pyMpWebhook($this, $account, '9301')->assertOk();
     expect($link->fresh()?->status)->toBe('paid');
 });
+
+it('un pago por menos le avisa a quien creó el enlace y queda en el chat; al completarse o devolverse deja de estar por revisar (0.81.0)', function () {
+    $account = pyAccount($this);
+    $seller = $this->addMember($this->ws, WorkspaceRole::Marketing, true);
+    $link = pyLink($this, (string) pyCharge($this, user: $seller)->assertCreated()->json('link.id'));
+    // Lo lleva otra persona: el aviso les llega a las dos.
+    ($this->in)(fn () => $this->chat->forceFill(['assignee_id' => $this->owner->id])->save());
+    pyMpPayment($this, '9310', $link, ['transaction_amount' => 100000]);
+    pyMpWebhook($this, $account, '9310')->assertOk();
+    pyMpWebhook($this, $account, '9310')->assertOk();
+
+    $notices = ($this->in)(fn () => Notice::query()->where('kind', 'payment.short')->get());
+    expect($notices->pluck('user_id')->sort()->values()->all())->toBe(collect([$seller->id, $this->owner->id])->sort()->values()->all())
+        ->and($notices[0]->title)->toContain('pagó menos')->toContain('100.000')->toContain('150.000')
+        ->and($notices[0]->body)->toContain('Faltan')->toContain('50.000')->toContain('Diseño del logo')
+        ->and($notices[0]->url)->toContain('/bandeja/'.$this->chat->publicId());
+    $events = ($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $this->chat->id)->where('kind', 'payment_link')->get());
+    expect($events)->toHaveCount(1)->and($events[0]->data)->toMatchArray(['status' => 'short', 'amount' => '100000.00', 'expected' => '150000.00', 'currency' => 'COP']);
+    expect($link->fresh())->status->toBe('pending')->review_reason->toBe('short')->received_amount->toBe('100000.00');
+
+    // Se vence sin completarse: sigue por revisar y no se le dice que no pagó.
+    $sent = [];
+    Event::listen(function (EventIngested $e) use (&$sent) {
+        $sent[] = $e->event;
+    });
+    $this->travel(3)->days();
+    $this->mpSearch = [$this->mpPayments['9310']];
+    $this->artisan('igr:payments:check')->assertSuccessful();
+    expect($link->fresh())->status->toBe('expired')->review_reason->toBe('short')
+        ->and($sent)->not->toContain('payment_link.expired');
+
+    // El negocio lo devuelve en la pasarela: ya no hay nada que revisar.
+    pyMpPayment($this, '9310', $link, ['transaction_amount' => 100000, 'status' => 'refunded']);
+    $this->mpSearch = [$this->mpPayments['9310']];
+    pyMpWebhook($this, $account, '9310')->assertOk();
+    expect($link->fresh())->status->toBe('expired')->review_reason->toBeNull()->received_amount->toBeNull();
+
+    // Otro cobro al que después le llega lo que faltaba: queda pagado con la suma y sin nada por revisar.
+    pyInbound($this, 'wamid.PY2', 'Sigo interesado');
+    $other = pyLink($this, (string) pyCharge($this, ['concept' => 'Tarjetas'])->assertCreated()->json('link.id'));
+    pyMpPayment($this, '9311', $other, ['transaction_amount' => 100000]);
+    $this->mpSearch = [$this->mpPayments['9311']];
+    pyMpWebhook($this, $account, '9311')->assertOk();
+    expect($other->fresh()?->review_reason)->toBe('short');
+    pyMpPayment($this, '9312', $other, ['transaction_amount' => 50000]);
+    $this->mpSearch = [$this->mpPayments['9311'], $this->mpPayments['9312']];
+    pyMpWebhook($this, $account, '9312')->assertOk();
+    expect($other->fresh())->status->toBe('paid')->paid_amount->toBe('150000.00')->review_reason->toBeNull()->received_amount->toBeNull();
+});
+
+it('con dos medios de pago no avisa «pagó menos»: espera a la otra parte (0.81.0)', function () {
+    $account = pyAccount($this);
+    $link = pyLink($this, (string) pyCharge($this)->assertCreated()->json('link.id'));
+    Queue::fake([TellShortPayment::class]);
+    pyMpPayment($this, '9320', $link, ['transaction_amount' => 100000]);
+    $this->mpSearch = [$this->mpPayments['9320']];
+    pyMpWebhook($this, $account, '9320')->assertOk();
+    pyMpPayment($this, '9321', $link, ['transaction_amount' => 50000]);
+    $this->mpSearch = [$this->mpPayments['9320'], $this->mpPayments['9321']];
+    pyMpWebhook($this, $account, '9321')->assertOk();
+
+    $jobs = Queue::pushed(TellShortPayment::class);
+    expect($jobs)->toHaveCount(1)->and($jobs[0]->delay)->not->toBeNull();
+    ($this->in)(fn () => app()->call([$jobs[0], 'handle']));
+    expect($link->fresh()?->status)->toBe('paid')
+        ->and(($this->in)(fn () => Notice::query()->where('kind', 'payment.short')->count()))->toBe(0)
+        ->and(($this->in)(fn () => ConversationEvent::query()->where('conversation_id', $this->chat->id)->where('kind', 'payment_link')->get()->pluck('data.status')->all()))->not->toContain('short');
+});
+
+it('solo ofrece las pasarelas que cobran en la moneda del negocio y dice cuándo no hay ninguna (0.81.0)', function (string $currency, array $providers) {
+    $this->ws->forceFill(['currency' => $currency])->save();
+    $this->actingAs($this->owner)->getJson("{$this->api}/payments/accounts")->assertOk()->assertJsonPath('data.providers', $providers);
+    $error = (string) pyCharge($this)->assertStatus(422)->json('errors.account.0');
+    expect($error)->toContain($providers === [] ? 'Todavía no hay una pasarela que cobre en '.$currency : 'Conecta Mercado Pago')
+        ->and(str_contains($error, 'Wompi'))->toBe(in_array('wompi', $providers, true));
+})->with([['COP', ['mercadopago', 'wompi']], ['MXN', ['mercadopago']], ['USD', []], ['VES', []]]);
 
 /*
  * Revisión de las pasarelas con su documentación (0.69.9).

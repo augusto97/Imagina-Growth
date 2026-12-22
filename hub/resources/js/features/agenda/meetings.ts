@@ -108,6 +108,17 @@ export function calendarReturn(params: URLSearchParams): { provider: CalendarPro
 }
 
 /**
+ * Por qué no se conectó el calendario, para el aviso que se queda en la agenda (0.81.0). Sin ningún permiso marcado Google
+ * vuelve sin código: en la agenda siempre son los dos del calendario.
+ */
+export function calendarFailure(params: URLSearchParams): { provider: CalendarProvider; motivo: string | null; detalle: string | null } | null {
+    const back = calendarReturn(params);
+    if (back?.status !== 'error') return null;
+    const motivo = params.get('motivo');
+    return { provider: back.provider, motivo, detalle: params.get('detalle') ?? (back.provider === 'google' && motivo === 'scopes' ? 'calendar_scopes' : null) };
+}
+
+/**
  * ¿Mostrar el enlace para que el administrador de la empresa apruebe la app de Microsoft? (0.69.7). `required` si
  * Microsoft dijo que hace falta; `maybe` si la persona canceló (pudo ser la pantalla «Se necesita la aprobación del
  * administrador»). Solo con Microsoft; la pantalla lo muestra si tiene el enlace (`microsoft_admin_consent_url`).

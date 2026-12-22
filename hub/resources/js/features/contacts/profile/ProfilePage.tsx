@@ -26,7 +26,7 @@ import { useContactAbilities } from '../abilities';
 import { useContactProfile, useContactServices } from '../api';
 import { useBusiness } from '../business';
 import { HighlightsCard } from '../HighlightsCard';
-import { LEAD_CARD_KEYS } from '../highlights';
+import { LEAD_CARD_KEYS, ORIGIN_CARD_KEYS } from '../highlights';
 import { errorMessage } from '../errors';
 import { timelineGroupsFor } from '../labels';
 import { AddToGroupDialog } from '../list/AddToGroupDialog';
@@ -273,7 +273,7 @@ export function ProfilePage() {
                         ))}
                     </TabsList>
                     <TabsContent value="resumen" className="igr:space-y-4">
-                        {!desktop ? <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? LEAD_CARD_KEYS : undefined} /> : null}
+                        {!desktop ? <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? [...LEAD_CARD_KEYS, ...ORIGIN_CARD_KEYS] : ORIGIN_CARD_KEYS} /> : null}
                         {!desktop ? leadCard : null}
                         {!desktop ? formAnswers : null}
                         <SummaryTab
@@ -330,7 +330,7 @@ export function ProfilePage() {
                 {desktop ? (
                     <aside className="igr:space-y-4" aria-label={t('contacts.profile.aside')}>
                         {/* Destacados (0.19.0): los mismos seis datos y el resumen de 3 líneas que en el chat; sin tienda, los de servicios. */}
-                        <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? LEAD_CARD_KEYS : undefined} />
+                        <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? [...LEAD_CARD_KEYS, ...ORIGIN_CARD_KEYS] : ORIGIN_CARD_KEYS} />
                         {leadCard}
                         {formAnswers}
                         <NotesPanel contactId={p.id} />

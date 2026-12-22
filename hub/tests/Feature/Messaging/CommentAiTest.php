@@ -406,6 +406,24 @@ it('si Meta falla al escribir por privado, deja las propuestas para el equipo', 
         ->and($comment->private_replied_at)->toBeNull();
 });
 
+it('un comentario que la IA dejó a medias pasa al equipo con el motivo, sin volver a responderlo (0.81.0)', function () {
+    caiSettings($this, ['public' => 'auto', 'private' => 'off']);
+    Queue::fake([NotifyWaitingComments::class]);
+    $stuck = caiRow($this, ['ai_status' => AnswerComment::WORKING, 'ai_at' => now()->subMinutes(12)]);
+    $recent = caiRow($this, ['ai_status' => AnswerComment::WORKING, 'ai_at' => now()->subMinutes(3)]);
+    $done = caiRow($this, ['ai_status' => AnswerComment::WORKING, 'ai_at' => now()->subHour(), 'status' => SocialComment::DONE, 'replied_at' => now()->subMinutes(30)]);
+
+    $this->artisan('igr:messages:stuck')->assertSuccessful();
+
+    expect($stuck->refresh()->only(['ai_status', 'ai_reason']))->toBe(['ai_status' => 'team', 'ai_reason' => 'unfinished'])
+        ->and($recent->refresh()->ai_status)->toBe(AnswerComment::WORKING)
+        ->and($done->refresh()->ai_status)->toBe('skipped');
+    Queue::assertPushed(NotifyWaitingComments::class, 1);
+    $rows = $this->actingAs($this->owner)->getJson("{$this->api}/inbox/comments?status=review")->assertOk()->json('data');
+    expect($rows)->toHaveCount(1)->and($rows[0]['ai'])->toMatchArray(['status' => 'team', 'reason' => 'unfinished', 'public_draft' => null]);
+    expect(caiRun($this, $stuck))->toBeNull()->and($this->ai->requests)->toBe([]);
+});
+
 it('avisa al equipo de una queja o de lo que queda para revisar, en un solo aviso, y el menú los cuenta (0.78.0)', function () {
     caiSettings($this, ['public' => 'review', 'private' => 'off']);
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent);

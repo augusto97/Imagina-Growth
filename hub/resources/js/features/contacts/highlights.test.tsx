@@ -9,8 +9,10 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import es from '@/locales/es-CO/contacts.json';
 import { HighlightsCard } from './HighlightsCard';
-import { type ContactHighlightsData, type ContactRecapData, type HighlightFormat, LEAD_CARD_KEYS, emptyKey, hasHighlights, highlightView } from './highlights';
+import { type ContactHighlightsData, type ContactRecapData, type HighlightFormat, LEAD_CARD_KEYS, ORIGIN_CARD_KEYS, emptyKey, hasHighlights, highlightView } from './highlights';
+import type { ContactProfile } from './api';
 import { isSystemEvent } from './labels';
+import { SummaryTab } from './profile/SummaryTab';
 
 /* Destacados del perfil y del chat (0.19.0, competencia-experiencia.md §3 #27): seis datos y un resumen de 3 líneas. */
 
@@ -171,5 +173,33 @@ describe('la tarjeta de destacados', () => {
         expect(await screen.findByText('En qué va')).toBeTruthy();
         expect(screen.getByText('Valor del negocio')).toBeTruthy();
         expect(screen.getByText('Interés')).toBeTruthy();
+    });
+
+    it('en el perfil, por dónde llegó va solo en «De dónde llegó», y con una compra no se repite como «Primera compra» (0.81.0)', async () => {
+        const highlights: ContactHighlightsData = {
+            kind: 'store',
+            items: [
+                { key: 'last_order', value: { days: 12, date: '2026-11-24' } },
+                { key: 'origin', value: { channel: 'whatsapp', campaign: null } },
+            ],
+        };
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.endsWith('/highlights') ? highlights : { lines: [], source: 'fallback', generated_at: null, kind: 'store' }));
+        const stats = { orders_count: 1, aov_ws: '90000', avg_days_between_orders: null, first_order_at: '2026-11-24T12:00:00Z', refunds_count: 0, coupon_orders_ratio: null };
+        const profile = { id: 'ct_1', currency: 'COP', stats, monthly: [], first_source: { channel: 'whatsapp', at: '2026-11-20T12:00:00Z' }, first_order_source: null, hdyhau: null, first_seen_at: null, last_seen_at: null, merged_count: 0 } as unknown as ContactProfile;
+
+        const one = wrap(
+            <>
+                <HighlightsCard source={{ kind: 'contact', id: 'ct_1' }} omit={ORIGIN_CARD_KEYS} />
+                <SummaryTab profile={profile} />
+            </>,
+        );
+        expect(await screen.findByText('Hace 12 días')).toBeTruthy();
+        expect(screen.queryByText('Cómo llegó')).toBeNull();
+        expect(screen.getByText(/20.*nov/i)).toBeTruthy();
+        expect(screen.queryByText('Primera compra')).toBeNull();
+        one.unmount();
+
+        wrap(<SummaryTab profile={{ ...profile, stats: { ...stats, orders_count: 3 } } as unknown as ContactProfile} />);
+        expect(screen.getByText('Primera compra')).toBeTruthy();
     });
 });

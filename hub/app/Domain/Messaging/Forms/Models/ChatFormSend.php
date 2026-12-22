@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property string $id
  * @property string $workspace_id
- * @property string $conversation_id
+ * @property string|null $conversation_id null si salió en una plantilla (0.81.0)
  * @property string $contact_id
  * @property string $wa_form_id
  * @property string $kind booking | quote | qualify
@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed>|null $data
  * @property string $status sent | answered | failed
  * @property array<string, mixed>|null $result
- * @property string $actor team | ai
+ * @property string $actor team | ai | auto (una automatización o una campaña, 0.81.0)
  * @property string|null $created_by
  * @property CarbonInterface|null $answered_at
  * @property CarbonInterface|null $created_at

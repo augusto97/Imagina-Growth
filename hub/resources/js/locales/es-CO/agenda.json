@@ -408,7 +408,6 @@
             "calendarConnected": "{{name}} quedó conectado. Las citas se copian a su calendario y lo ocupado allí no se ofrece.",
             "calendarDisconnected": "{{name}} desconectado.",
             "calendarCancelled": "No se conectó {{name}}.",
-            "calendarError": "{{name}} no aceptó la conexión. Inténtalo de nuevo.",
             "adminConsent": {
                 "required": "Tu empresa pide que un administrador apruebe la app de Microsoft",
                 "maybe": "¿Microsoft te pidió la aprobación de un administrador?",
@@ -475,6 +474,9 @@
             }
         },
         "page": {
+            "noServices": "Todavía no tienes una página para compartir: aparece aquí con su enlace cuando crees el primer servicio.",
+            "noneOnPage": "Ningún servicio se puede agendar en la página, así que el enlace no abre. Activa uno o márcalo para que salga en la página.",
+            "seeServices": "Ver los servicios",
             "groups": {
                 "link": "Enlace",
                 "brand": "Marca",

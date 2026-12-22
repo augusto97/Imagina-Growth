@@ -12,6 +12,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
 import { useDirectPayment, useInboxProducts, useInboxTemplates, useProductOptions } from './api';
+import { LoadFailed } from './LoadFailed';
 import { ShippingStep } from './ShippingStep';
 import { cartPayload, changeLine, directItems, lineKey, productQty, type SellCart } from './sellCart';
 import { MAX_PHOTOS, productsBody, togglePick } from './sellPhotos';
@@ -61,7 +62,9 @@ export function TemplateDialog({
                 </DialogHeader>
                 {/* Un número sin plantillas de Meta (no oficial): la plantilla sale como texto, sin botones. */}
                 {account ? <TemplateAsTextNote caps={account} name={account.name} /> : null}
-                {list.length === 0 ? (
+                {templates.isError && list.length === 0 ? (
+                    <LoadFailed text={t('inbox.template.failed')} onRetry={() => void templates.refetch()} />
+                ) : list.length === 0 ? (
                     <p className="igr:text-sm igr:text-muted-foreground">{templates.isPending ? t('inbox.template.loading') : t('inbox.template.empty')}</p>
                 ) : (
                     <div className="igr:space-y-3">
@@ -174,6 +177,13 @@ export function ProductDialog({
                         onChange={(e) => setSearch(e.target.value)}
                     />
                 </div>
+                {/* 0.81.0: si no cargó, se dice y se puede reintentar; antes la lista se quedaba vacía. */}
+                {products.isError ? <LoadFailed text={t('inbox.product.failed')} onRetry={() => void products.refetch()} className="igr:shrink-0" /> : null}
+                {products.isPending || products.isPlaceholderData ? (
+                    <p role="status" className="igr:shrink-0 igr:text-support igr:text-muted-foreground">
+                        {t('inbox.product.searching')}
+                    </p>
+                ) : null}
                 <ul className="igr:-mx-1 igr:min-h-24 igr:flex-1 igr:space-y-1.5 igr:overflow-y-auto igr:px-1 igr:sm:max-h-80" aria-label={t('inbox.product.results')}>
                     {(products.data?.data ?? []).map((p) => (
                         <li key={p.id} className={cn('igr:rounded-xl igr:bg-muted/50 igr:p-2', !p.in_stock && 'igr:opacity-80')}>

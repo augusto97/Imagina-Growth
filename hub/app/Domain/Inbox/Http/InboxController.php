@@ -26,6 +26,7 @@ use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxCursor;
+use App\Domain\Inbox\Support\MetricsCsv;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -50,6 +51,8 @@ use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Phone\Phone;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\WorkspaceLocale;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -57,7 +60,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * API de la bandeja (M11) dentro de /api/w/{workspace}. Ver y responder pide
@@ -68,6 +73,9 @@ final class InboxController
 {
     /** Chats que se le devuelven a la IA de una vez (0.77.0). */
     private const MAX_GIVE_BACK = 50;
+
+    /** Lo más largo que puede ser un periodo elegido en Métricas (0.81.0). */
+    private const MAX_METRIC_DAYS = 400;
 
     public function __construct(private readonly CurrentWorkspace $current, private readonly InboxQuery $query) {}
 
@@ -325,18 +333,27 @@ final class InboxController
         };
     }
 
-    /** POST inbox/conversations/{id}/assign {user_id|null} */
+    /** POST inbox/conversations/{id}/assign {user_id|null, seen?}: `seen` al asignárselo uno mismo, como en `take` (0.81.0). */
     public function assign(Request $request, string $conversation, AssignConversation $assign): JsonResponse
     {
+        Gate::authorize('ws.useInbox');
+        $data = $request->validate(['user_id' => ['nullable', 'string', 'max:40'], 'seen' => ['sometimes', 'nullable', 'string', 'max:40']]);
+        $check = array_key_exists('seen', $data);
+        if ($check && $this->query->takenFromQueue($conversation, $this->userId($request), $this->seesAll())) {
+            return self::taken();
+        }
         $c = $this->find($request, $conversation);
-        $data = $request->validate(['user_id' => ['nullable', 'string', 'max:40']]);
         $userId = $data['user_id'] !== null ? PrefixedId::decode(User::ID_PREFIX, (string) $data['user_id']) : null;
         // Un agente solo puede soltar la suya; reasignar a otros es de quien ve todo.
         if (! $this->seesAll() && $userId !== null && $userId !== $this->userId($request)) {
             abort(403);
         }
         try {
-            $assign->assign($c, $userId, $this->userId($request));
+            $userId !== null && $userId === $this->userId($request)
+                ? $assign->claim($c, $userId, $check, PrefixedId::decode(User::ID_PREFIX, $data['seen'] ?? null))
+                : $assign->assign($c, $userId, $this->userId($request));
+        } catch (ChatTaken $e) {
+            return self::taken($e->getMessage());
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -344,7 +361,10 @@ final class InboxController
         return response()->json($this->query->detail($c->refresh()));
     }
 
-    /** PATCH inbox/conversations/{id} {status?, labels?, ai_mode?} */
+    /**
+     * PATCH inbox/conversations/{id} {status?, labels?, labels_add?, labels_remove?, ai_mode?}. `labels` reemplaza todas;
+     * `labels_add` y `labels_remove` (0.81.0) cambian solo esas, sin perder las que puso otra persona.
+     */
     public function update(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
         $c = $this->find($request, $conversation);
@@ -352,6 +372,10 @@ final class InboxController
             'status' => ['sometimes', Rule::in(UpdateConversation::STATUSES)],
             'labels' => ['sometimes', 'array', 'max:10'],
             'labels.*' => ['string', 'max:32'],
+            'labels_add' => ['sometimes', 'array', 'max:10'],
+            'labels_add.*' => ['string', 'max:32'],
+            'labels_remove' => ['sometimes', 'array', 'max:20'],
+            'labels_remove.*' => ['string', 'max:64'],
             'ai_mode' => ['sometimes', Rule::in(UpdateConversation::AI_MODES)],
         ]);
         $actor = $this->userId($request);
@@ -361,6 +385,9 @@ final class InboxController
             }
             if (array_key_exists('labels', $data)) {
                 $update->labels($c, array_values((array) $data['labels']), $actor);
+            }
+            if (isset($data['labels_add']) || isset($data['labels_remove'])) {
+                $update->changeLabels($c, array_values($data['labels_add'] ?? []), array_values($data['labels_remove'] ?? []), $actor);
             }
             if (isset($data['ai_mode'])) {
                 $update->aiMode($c, $data['ai_mode'], $actor);
@@ -413,17 +440,35 @@ final class InboxController
         return response()->json($this->query->detail($c->refresh()));
     }
 
-    /** POST inbox/conversations/{id}/take: «Tomar el chat» (queda asignado a quien lo toma y la IA se pausa, 0.8.0) */
+    /**
+     * POST inbox/conversations/{id}/take {seen?}: «Tomar el chat» (queda asignado a quien lo toma y la IA se pausa, 0.8.0).
+     * `seen` (0.81.0) es a quién veía asignado (`usr_…` o null): si otra persona lo tomó un momento antes, 409 con su nombre.
+     */
     public function take(Request $request, string $conversation, UpdateConversation $update): JsonResponse
     {
+        Gate::authorize('ws.useInbox');
+        $data = $request->validate(['seen' => ['sometimes', 'nullable', 'string', 'max:40']]);
+        $check = array_key_exists('seen', $data);
+        $userId = $this->userId($request);
+        // Un chat de la cola de su equipo deja de verse cuando alguien lo toma: se le dice en vez de «no existe».
+        if ($check && $this->query->takenFromQueue($conversation, $userId, $this->seesAll())) {
+            return self::taken();
+        }
         $c = $this->find($request, $conversation);
         try {
-            $update->take($c, $this->userId($request));
+            $update->take($c, $userId, $check, PrefixedId::decode(User::ID_PREFIX, $data['seen'] ?? null));
+        } catch (ChatTaken $e) {
+            return self::taken($e->getMessage());
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
         return response()->json($this->query->detail($c->refresh()));
+    }
+
+    private static function taken(string $name = ''): JsonResponse
+    {
+        return response()->json(['message' => $name !== '' ? __(':name acaba de tomar este chat.', ['name' => $name]) : __('Otra persona de tu equipo acaba de tomar este chat.')], 409);
     }
 
     /**
@@ -649,13 +694,48 @@ final class InboxController
         return response()->json(['ok' => true]);
     }
 
-    /** GET inbox/metrics?days= */
+    /** GET inbox/metrics?days= o ?from=Y-m-d&to=Y-m-d (0.81.0: fechas propias, con el día final incluido) */
     public function metrics(Request $request, InboxMetrics $metrics): JsonResponse
     {
         Gate::authorize('ws.useInbox');
-        $days = (int) ($request->validate(['days' => ['nullable', Rule::in(['7', '30', '90', 7, 30, 90])]])['days'] ?? 30) ?: 30;
+        [$days, $from, $to] = $this->metricsPeriod($request);
 
-        return response()->json($metrics->handle($this->current->get(), $days));
+        return response()->json($metrics->handle($this->current->get(), $days, $from, $to));
+    }
+
+    /** GET inbox/metrics/export (0.81.0): un CSV con las mismas cifras de la pantalla y una fila por persona. */
+    public function exportMetrics(Request $request, InboxMetrics $metrics): StreamedResponse
+    {
+        Gate::authorize('ws.useInbox');
+        [$days, $from, $to] = $this->metricsPeriod($request);
+        $workspace = $this->current->get();
+        $data = $metrics->handle($workspace, $days, $from, $to);
+
+        return response()->streamDownload(fn () => WorkspaceLocale::run($workspace, function () use ($workspace, $data, $days, $from, $to): void {
+            $tz = (string) ($workspace->timezone ?: 'America/Bogota');
+            MetricsCsv::write($workspace, $data, ($from ?? CarbonImmutable::now($tz)->subDays($days))->toDateString(), $to !== null ? $to->subDay()->toDateString() : CarbonImmutable::now($tz)->toDateString());
+        }), 'atencion-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** @return array{0: int, 1: CarbonImmutable|null, 2: CarbonImmutable|null} los días, o las fechas elegidas en la hora del negocio */
+    private function metricsPeriod(Request $request): array
+    {
+        $data = $request->validate([
+            'days' => ['nullable', Rule::in(['7', '30', '90', 7, 30, 90])],
+            'from' => ['nullable', 'date_format:Y-m-d', 'required_with:to'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'required_with:from', 'after_or_equal:from'],
+        ]);
+        $days = (int) ($data['days'] ?? 30) ?: 30;
+        if (! isset($data['from'], $data['to'])) {
+            return [$days, null, null];
+        }
+        $tz = (string) ($this->current->get()->timezone ?: 'America/Bogota');
+        [$from, $to] = [CarbonImmutable::parse((string) $data['from'], $tz)->startOfDay(), CarbonImmutable::parse((string) $data['to'], $tz)->startOfDay()->addDay()];
+        if ($from->diffInDays($to) > self::MAX_METRIC_DAYS) {
+            throw ValidationException::withMessages(['from' => __('El periodo puede ser de hasta :days días.', ['days' => self::MAX_METRIC_DAYS])]);
+        }
+
+        return [$days, $from, $to];
     }
 
     private function find(Request $request, string $publicId): Conversation

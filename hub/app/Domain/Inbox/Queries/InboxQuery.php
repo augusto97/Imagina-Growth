@@ -207,19 +207,21 @@ final class InboxQuery
         }
 
         $contacts = Contact::query()->whereIn('id', $rows->pluck('contact_id'))->get()->keyBy('id');
-        $users = $this->userNames(array_values(array_map('strval', $rows->pluck('assignee_id')->filter()->unique()->all())));
         $last = $this->lastMessages(array_values(array_map('strval', $rows->modelKeys())));
-        $byAi = $this->writtenByAi($last);
+        // Quién escribió el último mensaje (0.81.0): el nombre va en la misma consulta que el de los dueños de los chats.
+        $authors = $this->writtenBy($last);
+        $users = $this->userNames(array_values(array_unique([...array_map('strval', $rows->pluck('assignee_id')->filter()->all()),
+            ...array_filter(array_values($authors), PrefixedId::isUlid(...))])));
         $scores = ConversationScore::query()->whereIn('conversation_id', $rows->modelKeys())->where('latest', true)->pluck('score', 'conversation_id')->all();
         $whatsapp = $this->whatsappConversations($workspace->id, $rows);
         $reviews = $this->reviews($rows->all());
         // «Agendando» o «Pidiendo datos» (0.79.0): solo se consulta si algún chat de la página tiene una acción en curso.
         $busy = $rows->where('ai_hold', 'task')->modelKeys();
         $tasks = $busy !== [] ? ChatTask::query()->whereIn('active_conversation_id', $busy)->pluck('kind', 'conversation_id')->all() : [];
-        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $byAi, $scores, $whatsapp, $reviews, $tasks): array {
+        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $authors, $scores, $whatsapp, $reviews, $tasks, $userId): array {
             $message = $last[$c->id] ?? null;
 
-            return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp) + ['preview' => $message !== null ? self::preview($message, isset($byAi[$message->id])) : null,
+            return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp) + ['preview' => $message !== null ? self::preview($message, $authors[$message->id] ?? null, $users, $userId) : null,
                 'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null,
                 'task_kind' => $tasks[$c->id] ?? null];
         })->values()->all();
@@ -806,6 +808,8 @@ final class InboxQuery
                     BusinessAppMessages::ACTOR => ['kind' => 'phone', 'name' => self::phoneApp($this->accountChannel($c->channel_account_id))],
                     'contact' => ['kind' => 'contact', 'name' => null],
                     'api' => ['kind' => 'user', 'name' => (string) __('Otro sistema (API)')],
+                    // El formulario que manda una automatización (0.81.0): «Una automatización mandó el formulario…».
+                    'flow' => ['kind' => 'user', 'name' => (string) __('Una automatización')],
                     default => ['kind' => 'user', 'name' => $names[$e->actor] ?? null],
                 },
                 'data' => array_filter([
@@ -843,10 +847,10 @@ final class InboxQuery
                     // 0.36.0: `call_permission {state, kind?, via?, expires_at?}` (pedido, dado, negado o quitado).
                     'state' => $e->kind === 'call_permission' && is_string($data['state'] ?? null) ? $data['state'] : null,
                     'permission' => $e->kind === 'call_permission' && is_string($data['kind'] ?? null) ? $data['kind'] : null,
-                    // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy.
+                    // El permiso de llamar (cómo llegó) o, en `assigned` (0.39.0), por qué le llegó: rule | team | sticky | turns | least_busy | late (nadie respondió a tiempo, 0.81.0).
                     'via' => match (true) {
                         $e->kind === 'call_permission' && is_string($data['via'] ?? null) => $data['via'],
-                        $e->kind === 'assigned' && in_array($data['via'] ?? null, ['rule', 'team', 'sticky', 'turns', 'least_busy'], true) => (string) $data['via'],
+                        $e->kind === 'assigned' && in_array($data['via'] ?? null, ['rule', 'team', 'sticky', 'turns', 'least_busy', 'late'], true) => (string) $data['via'],
                         default => null,
                     },
                     'until' => $e->kind === 'call_permission' && is_string($data['expires_at'] ?? null) ? $data['expires_at'] : null,
@@ -1107,26 +1111,50 @@ final class InboxQuery
         ];
     }
 
-    /** @return array{direction: string, text: string|null, type: string, at: string|null} */
-    private static function preview(Message $m, bool $byAi = false): array
+    /**
+     * @param  array<string, string>  $users
+     * @return array{direction: string, text: string|null, type: string, by: string|null, author: array{kind: string, name: string|null}|null, at: string|null}
+     */
+    private static function preview(Message $m, ?string $author, array $users, string $userId): array
     {
         $payload = (array) $m->payload;
         $text = is_string($payload['text'] ?? null) ? (string) $payload['text'] : (is_array($payload['wa'] ?? null) ? '['.($payload['wa']['name'] ?? 'plantilla').']' : null);
 
         // `type` (0.9.0): la lista dice «Foto», «Audio» o «Documento» cuando el mensaje es un archivo sin texto.
         // `by` (0.23.2): `ai` cuando el último mensaje lo escribió la IA, para que la lista diga «IA:» y no «Tú:».
+        // `author` (0.81.0): si no fue la IA, quién lo escribió. «Tú» es solo de quien mira la lista.
         return ['direction' => $m->direction, 'text' => $text !== null ? mb_substr($text, 0, 90) : null, 'type' => (string) ($payload['type'] ?? 'text'),
-            'by' => $m->direction === 'out' && $byAi ? 'ai' : null, 'at' => $m->created_at?->toIso8601String()];
+            'by' => $m->direction === 'out' && $author === 'ai' ? 'ai' : null, 'author' => $m->direction === 'out' && $author !== 'ai' ? self::previewAuthor($m, $author, $users, $userId) : null,
+            'at' => $m->created_at?->toIso8601String()];
     }
 
     /**
-     * Los últimos mensajes salientes que escribió la IA, en una sola consulta (el evento `message` del chat dice quién
-     * lo mandó, como en el detalle).
+     * Quién escribió el último saliente de un chat, si no fue la IA (0.81.0): `me`, `user` (otra persona del equipo u otro
+     * sistema), `phone` (la app del celular) o `auto` (una campaña, una automatización o una respuesta automática: lo que
+     * escribe una persona siempre deja su evento).
+     *
+     * @param  array<string, string>  $users
+     * @return array{kind: string, name: string|null}
+     */
+    private static function previewAuthor(Message $m, ?string $author, array $users, string $userId): array
+    {
+        return match (true) {
+            $author === $userId => ['kind' => 'me', 'name' => null],
+            $author !== null && PrefixedId::isUlid($author) => ['kind' => 'user', 'name' => $users[$author] ?? (string) __('Equipo')],
+            $author === 'api' => ['kind' => 'user', 'name' => (string) __('Otro sistema (API)')],
+            $author === BusinessAppMessages::ACTOR, $author === null && in_array($m->source_type, BusinessAppMessages::SOURCES, true) => ['kind' => 'phone', 'name' => null],
+            default => ['kind' => 'auto', 'name' => null],
+        };
+    }
+
+    /**
+     * Quién escribió el último saliente de cada chat, en una sola consulta (el evento `message` del chat dice quién lo
+     * mandó, como en el detalle).
      *
      * @param  array<string, Message>  $last
-     * @return array<string, true> por id del mensaje
+     * @return array<string, string> por id del mensaje: el actor del evento
      */
-    private function writtenByAi(array $last): array
+    private function writtenBy(array $last): array
     {
         $out = array_filter($last, fn (Message $m) => $m->direction === 'out');
         if ($out === []) {
@@ -1137,12 +1165,12 @@ final class InboxQuery
             $ids[$m->publicId()] = (string) $m->id;
         }
         $found = [];
-        $events = ConversationEvent::query()->whereIn('conversation_id', array_keys($out))->where('kind', 'message')->where('actor', 'ai')
-            ->whereIn('message_id', array_keys($ids))->get(['message_id']);
+        $events = ConversationEvent::query()->whereIn('conversation_id', array_keys($out))->where('kind', 'message')
+            ->whereIn('message_id', array_keys($ids))->get(['actor', 'message_id']);
         foreach ($events as $e) {
             $id = $ids[(string) $e->getAttribute('message_id')] ?? null;
             if ($id !== null) {
-                $found[$id] = true;
+                $found[$id] = (string) $e->actor;
             }
         }
 
@@ -1163,6 +1191,15 @@ final class InboxQuery
 
         return $q->where(fn (Builder $w) => $w->where('assignee_id', $userId)
             ->when($teams !== [], fn (Builder $x) => $x->orWhere(fn (Builder $y) => $y->whereNull('assignee_id')->whereIn('team_id', $teams))));
+    }
+
+    /** Quien no ve todos los chats lo tenía en la cola de uno de sus equipos y ya lo tomó otra persona (0.81.0). */
+    public function takenFromQueue(string $publicId, string $userId, bool $seesAll): bool
+    {
+        $id = $seesAll ? null : PrefixedId::decode(Conversation::ID_PREFIX, $publicId);
+
+        return $id !== null && Conversation::query()->whereKey($id)->whereIn('team_id', InboxTeam::idsOf($userId))
+            ->whereNotNull('assignee_id')->where('assignee_id', '!=', $userId)->exists();
     }
 
     /**

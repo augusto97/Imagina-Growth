@@ -14,6 +14,7 @@ use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPreview;
+use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxAlerts;
 use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Inbox\Tasks\EndChatTask;
@@ -30,6 +31,7 @@ use App\Domain\Workspaces\Support\TeamMembership;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -96,12 +98,55 @@ final class UpdateConversation
     /** @param list<string> $labels */
     public function labels(Conversation $c, array $labels, string $actor): Conversation
     {
+        $clean = self::cleanLabels($labels);
+        $before = array_values((array) $c->labels);
+        $c->forceFill(['labels' => $clean])->save();
+
+        return $this->labelsChanged($c, $before, $clean, $actor);
+    }
+
+    /**
+     * Poner y quitar etiquetas sobre las que el chat tiene ahora (0.81.0): si otra persona, o la IA, cambió las suyas
+     * mientras tanto, no se pierden.
+     *
+     * @param  list<string>  $add
+     * @param  list<string>  $remove
+     */
+    public function changeLabels(Conversation $c, array $add, array $remove, string $actor): Conversation
+    {
+        [$before, $after] = DB::transaction(function () use ($c, $add, $remove): array {
+            $before = array_values((array) Conversation::query()->whereKey($c->id)->lockForUpdate()->firstOrFail()->labels);
+            $after = self::cleanLabels([...array_values(array_diff($before, $remove)), ...$add]);
+            $c->forceFill(['labels' => $after]);
+            $c->newQuery()->whereKey($c->id)->update(['labels' => json_encode($after, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+            $c->syncOriginalAttribute('labels');
+
+            return [$before, $after];
+        });
+
+        return $before === $after ? $c : $this->labelsChanged($c, $before, $after, $actor);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $labels
+     * @return list<string>
+     */
+    private static function cleanLabels(array $labels): array
+    {
         $clean = array_values(array_unique(array_filter(array_map(fn ($l) => mb_substr(trim((string) $l), 0, 32), $labels), fn ($l) => $l !== '')));
         if (count($clean) > 10) {
             throw new InvalidArgumentException(__('Máximo 10 etiquetas por conversación.'));
         }
-        $before = array_values((array) $c->labels);
-        $c->forceFill(['labels' => $clean])->save();
+
+        return $clean;
+    }
+
+    /**
+     * @param  list<string>  $before
+     * @param  list<string>  $clean
+     */
+    private function labelsChanged(Conversation $c, array $before, array $clean, string $actor): Conversation
+    {
         ConversationEvent::record($c->workspace_id, $c->id, 'label', $actor, ['added' => array_values(array_diff($clean, $before)), 'removed' => array_values(array_diff($before, $clean))]);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'label', $c->assignee_id));
         SegmentSignals::chatChanged($c->workspace_id, $c->contact_id);
@@ -249,12 +294,15 @@ final class UpdateConversation
         }
     }
 
-    /** «Tomar el chat»: queda asignado a quien lo toma y la IA se pausa mientras esa persona atiende. */
-    public function take(Conversation $c, string $userId): Conversation
+    /**
+     * «Tomar el chat»: queda asignado a quien lo toma y la IA se pausa mientras esa persona atiende. `$check` y `$seen`,
+     * como en `AssignConversation::claim`.
+     *
+     * @throws ChatTaken
+     */
+    public function take(Conversation $c, string $userId, bool $check = false, ?string $seen = null): Conversation
     {
-        if ($c->assignee_id !== $userId) {
-            $this->assign->assign($c, $userId, $userId);
-        }
+        $this->assign->claim($c, $userId, $check, $seen);
 
         return $this->pauseForTeam($c, $userId, true);
     }

@@ -75,9 +75,12 @@ export const VOICE_CALL_DEFAULT_DAYS = 7;
 
 /** Los tipos de botón que se ofrecen: «Llamar por WhatsApp» solo en un número con las llamadas activas (o si ya lo tenía). */
 export function buttonTypes(calls: boolean, current?: WaButtonType): WaButtonType[] {
-    const base: WaButtonType[] = ['URL', 'QUICK_REPLY', 'PHONE_NUMBER', 'COPY_CODE'];
+    const base: WaButtonType[] = ['URL', 'QUICK_REPLY', 'PHONE_NUMBER', 'COPY_CODE', 'FLOW'];
     return calls || current === 'VOICE_CALL' ? [...base, 'VOICE_CALL'] : base;
 }
+
+/** Lo que puede abrir un botón de plantilla: agendar no, porque los horarios quedarían fijos desde el envío (0.81.0). */
+export const TEMPLATE_FORM_KINDS = ['quote', 'qualify'] as const;
 
 /** Un botón nuevo; el de llamar nace con su texto y los 7 días de Meta. */
 export function newButton(type: WaButtonType = 'QUICK_REPLY'): WaTemplateForm['buttons'][number] {
@@ -116,6 +119,7 @@ export function formFromTemplate(t: WaTemplate, linksBase: string): WaTemplateFo
                 phone: b.phone_number ?? '',
                 example: typeof b.example === 'string' ? b.example : '',
                 ...(type === 'VOICE_CALL' && typeof b.ttl_minutes === 'number' ? { ttl_days: Math.round(b.ttl_minutes / 1440) } : {}),
+                ...(type === 'FLOW' ? { form: t.form ?? null } : {}),
             };
         }),
         call_permission: by('CALL_PERMISSION_REQUEST') !== undefined,
@@ -143,11 +147,13 @@ export function formErrors(form: WaTemplateForm, creating: boolean): Record<stri
     if (form.footer.text.length > 60) errors['footer.text'] = 'channels.wa.errors.footerLong';
     if (form.buttons.filter((b) => b.type === 'URL').length > 2) errors['buttons'] = 'channels.wa.errors.tooManyUrls';
     if (form.buttons.filter((b) => b.type === 'VOICE_CALL').length > 1) errors['buttons'] = 'channels.wa.errors.oneVoiceCall';
+    if (form.buttons.filter((b) => b.type === 'FLOW').length > 1) errors['buttons'] = 'channels.wa.errors.oneForm';
     if (form.call_permission && form.buttons.length > 0) errors['buttons'] = 'channels.wa.errors.permissionNoButtons';
     if (form.call_permission && form.category === 'AUTHENTICATION') errors['call_permission'] = 'channels.wa.errors.permissionCategory';
     form.buttons.forEach((b, i) => {
         if (b.type !== 'COPY_CODE' && b.text.trim() === '') errors[`buttons.${i}.text`] = 'channels.wa.errors.buttonText';
         else if (b.type === 'VOICE_CALL' && b.text.trim().length > VOICE_CALL_TEXT_MAX) errors[`buttons.${i}.text`] = 'channels.wa.errors.voiceCallLong';
+        if (b.type === 'FLOW' && !b.form) errors[`buttons.${i}.form`] = 'channels.wa.errors.formRequired';
         if (b.type === 'URL' && !b.tracked && !/^https?:\/\//.test(b.url)) errors[`buttons.${i}.url`] = 'channels.wa.errors.buttonUrl';
     });
     return errors;

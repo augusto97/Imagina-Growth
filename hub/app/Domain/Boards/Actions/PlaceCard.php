@@ -6,6 +6,7 @@ namespace App\Domain\Boards\Actions;
 
 use App\Domain\Boards\Models\ContactBoard;
 use App\Domain\Boards\Models\ContactBoardCard;
+use App\Domain\Boards\Queries\BoardView;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Messaging\Models\Conversation;
@@ -15,7 +16,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Poner a una persona en una columna de un tablero (0.43.0): la agrega si no estaba y la mueve si ya estaba (una vez por
  * tablero). `index` es su lugar en la columna de destino (0 = arriba; null = arriba también: lo último que se movió se ve
- * primero). Las posiciones van con huecos de `STEP`; si no queda hueco entre dos tarjetas, la columna se renumera.
+ * primero). Se cuenta sobre las tarjetas que ve quien la mueve (0.81.0): quien solo ve algunas la suelta entre esas, y queda
+ * junto a ellas en el orden de todas. Las posiciones van con huecos de `STEP`; si no queda hueco entre dos tarjetas, la columna se renumera.
  * Desde el chat queda en la historia del chat (`board {board, column}` o `{board, removed}`).
  */
 final class PlaceCard
@@ -68,6 +70,7 @@ final class PlaceCard
     {
         $list = $this->positions($boardId, $column, $except);
         $n = count($list);
+        $index = $index !== null && $n > 0 ? $this->realIndex($boardId, $column, $index, $except) : $index;
         if ($n === 0) {
             return 0;
         }
@@ -88,6 +91,23 @@ final class PlaceCard
         }
 
         return intdiv($list[$index - 1] + $list[$index], 2);
+    }
+
+    /**
+     * El lugar entre todas las tarjetas de la columna, a partir del lugar entre las que ve quien la mueve: antes de la que
+     * queda debajo o, al final, después de la última que ve.
+     */
+    private function realIndex(string $boardId, string $column, int $index, ?string $except): int
+    {
+        $cards = fn () => ContactBoardCard::query()->where('board_id', $boardId)->where('column_key', $column)
+            ->when($except !== null, fn ($q) => $q->whereKeyNot($except))->orderBy('position')->orderBy('id');
+        $seen = array_values(BoardView::visibleCards($cards())->pluck('id')->all());
+        if ($seen === []) {
+            return $index;
+        }
+        $at = array_search($seen[min($index, count($seen) - 1)], array_values($cards()->pluck('id')->all()), true);
+
+        return $at === false ? $index : $at + ($index >= count($seen) ? 1 : 0);
     }
 
     /** @return list<int> */

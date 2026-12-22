@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { copyText } from '@/components/ui/copy-field';
 import { isApiError } from '@/lib/api';
 import type { AccountStatus, ChannelAccount } from './api';
 
@@ -39,10 +40,11 @@ export function CopyButton({ value }: { value: string }) {
             aria-label={t('channels.email.copy')}
             title={copied ? t('channels.email.copied') : t('channels.email.copy')}
             onClick={() => {
-                // En http (sin contexto seguro) no hay portapapeles: el valor sigue visible para copiarlo a mano.
-                navigator.clipboard.writeText(value).catch(() => undefined);
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1500);
+                void copyText(value).then((ok) => {
+                    if (!ok) return;
+                    setCopied(true);
+                    window.setTimeout(() => setCopied(false), 1500);
+                });
             }}
         >
             {copied ? <Check /> : <Copy />}

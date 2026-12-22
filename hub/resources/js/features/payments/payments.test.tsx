@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { cardFromParam, GROUPS } from '@/features/connections/hub';
+import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
+import { GuideHelpContext, useGuideHelp } from '@/features/guides/help';
+import { GUIDE_LINKS } from '@/features/guides/model';
 import { inboxKeys } from '@/features/inbox/api';
 import { eventLine } from '@/features/inbox/lib';
 import type { ChatEvent } from '@/features/inbox/types';
@@ -77,7 +80,7 @@ const account = (over: Partial<PaymentAccount> = {}): PaymentAccount => ({
     ...over,
 });
 
-const data = (over: Partial<PaymentsData> = {}): PaymentsData => ({ accounts: [], currency: 'COP', stats: { days: 30, paid: 0, paid_total: '0.00', pending: 0 }, ...over });
+const data = (over: Partial<PaymentsData> = {}): PaymentsData => ({ accounts: [], currency: 'COP', providers: ['mercadopago', 'wompi'], stats: { days: 30, paid: 0, paid_total: '0.00', pending: 0 }, ...over });
 
 let calls: { url: string; method: string; body: unknown }[] = [];
 let reply: (method: string, url: string, body: unknown) => [number, unknown] = () => [200, { data: data() }];
@@ -185,6 +188,10 @@ describe('la historia del chat', () => {
     });
 
     it('dice cuando la pasarela devolvió el pago (0.69.9)', () => {
+        const short = eventLine(event({ status: 'short', kind: 'payment', amount: '100000.00', expected: '150000.00', currency: 'COP', concept: 'Consulta', provider: 'Wompi' }));
+        expect(short?.key).toBe('inbox.timeline.charge.short');
+        expect(short?.values.amount).toContain('100.000');
+        expect(short?.values.expected).toContain('150.000');
         const line = eventLine(event({ status: 'refunded', kind: 'payment', amount: '150000.00', currency: 'COP', concept: 'Consulta', provider: 'Wompi' }));
         expect(line?.key).toBe('inbox.timeline.charge.refunded');
         expect(line?.values).toMatchObject({ concept: 'Consulta', provider: 'Wompi' });
@@ -278,11 +285,47 @@ describe('la hoja «Cobros» de Conexiones', () => {
         const user = userEvent.setup();
         reply = (method) => [method === 'POST' ? 201 : 200, { data: data(method === 'POST' ? { accounts: [account()] } : {}) }];
         show(<PaymentsSheet />);
-        expect(await screen.findByText(/«Producción» → «Credenciales de producción»/)).toBeTruthy();
+        // 0.81.0: los nombres del panel de hoy y el botón para abrirlo.
+        expect(await screen.findByText(/abre «Credenciales» y elige el entorno «Producción»/)).toBeTruthy();
+        expect(screen.getByRole('link', { name: /Tus integraciones/ }).getAttribute('href')).toBe(GUIDE_LINKS.mercadopagoApps);
         await user.type(screen.getByLabelText('Access Token'), '  APP_USR-123  ');
         await user.click(screen.getByRole('button', { name: 'Conectar Mercado Pago' }));
         await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ provider: 'mercadopago', access_token: 'APP_USR-123' }));
         expect(await screen.findByTestId('payments-account-mercadopago')).toBeTruthy();
+    });
+
+    it('las llaves que la pasarela no acepta abren la guía en esa pasarela (0.81.0)', async () => {
+        const user = userEvent.setup();
+        reply = (method) => (method === 'POST' ? [422, { message: 'x', errors: { access_token: ['Mercado Pago no aceptó el Access Token.'] } }] : [200, { data: data({}) }]);
+        const Guided = () => {
+            const guide = useGuideHelp('guides.connections.payments');
+            return (
+                <GuideHelpContext.Provider value={guide.help}>
+                    <PaymentsSheet />
+                    <ConnectionGuide card="payments" focus={guide.focus} />
+                </GuideHelpContext.Provider>
+            );
+        };
+        show(<Guided />);
+        await user.type(await screen.findByLabelText('Access Token'), 'APP_USR-123');
+        expect(screen.queryByRole('button', { name: 'Ver cómo se arregla' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Conectar Mercado Pago' }));
+        expect(await screen.findByText('Mercado Pago no aceptó el Access Token.')).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Ver cómo se arregla' }));
+        expect(document.querySelector('[data-focused]')?.textContent).toContain('Mercado Pago no acepta el Access Token');
+    });
+
+    it('solo ofrece las pasarelas que cobran en la moneda del negocio y, si no hay ninguna, lo dice en lugar del formulario (0.81.0)', async () => {
+        reply = () => [200, { data: data({ currency: 'MXN', providers: ['mercadopago'] }) }];
+        show(<PaymentsSheet />);
+        expect(await screen.findByLabelText('Access Token')).toBeTruthy();
+        expect(screen.queryByRole('radio', { name: 'Wompi' })).toBeNull();
+        cleanup();
+        reply = () => [200, { data: data({ currency: 'USD', providers: [] }) }];
+        show(<PaymentsSheet />);
+        expect(await screen.findByText('Todavía no se puede cobrar en USD')).toBeTruthy();
+        expect(screen.queryByLabelText('Access Token')).toBeNull();
+        expect(screen.queryByRole('button', { name: /Conectar/ })).toBeNull();
     });
 
     it('Mercado Pago: «Cambiar llaves» deja pegar la clave secreta de webhooks y la cuenta dice si los avisos van firmados (0.67.0)', async () => {

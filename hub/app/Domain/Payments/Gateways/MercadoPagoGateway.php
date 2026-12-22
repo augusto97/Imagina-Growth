@@ -64,7 +64,7 @@ final class MercadoPagoGateway implements PaymentGateway
     {
         $token = trim((string) ($credentials['access_token'] ?? ''));
         if (! preg_match('/^(APP_USR|TEST)-[A-Za-z0-9-]{20,200}$/', $token)) {
-            throw new PaymentGatewayException(__('Ese no parece un Access Token de Mercado Pago: empieza por APP_USR-.'), 'invalid_keys');
+            throw new PaymentGatewayException(__('Ese no parece un Access Token de Mercado Pago: empieza por APP_USR-. Cópialo en Tus integraciones → tu aplicación → Credenciales → Producción.'), 'invalid_keys');
         }
         $me = $this->call(fn () => $this->http($token)->get(self::BASE.'/users/me'));
         $site = (string) ($me['site_id'] ?? '');
@@ -271,7 +271,7 @@ final class MercadoPagoGateway implements PaymentGateway
             return null;
         }
         if (in_array($response->status(), [401, 403], true)) {
-            throw new PaymentGatewayException(__('Mercado Pago no aceptó el Access Token: revisa que sea el de producción y que la aplicación siga activa.'), 'invalid_keys');
+            throw new PaymentGatewayException(__('Mercado Pago no aceptó el Access Token: copia otra vez el de producción (Tus integraciones → tu aplicación → Credenciales → Producción) y revisa que la aplicación siga activa.'), 'invalid_keys');
         }
         if ($response->failed()) {
             $msg = $response->json('message');

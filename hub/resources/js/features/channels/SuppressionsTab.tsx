@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -30,6 +31,7 @@ export function SuppressionsTab() {
     const list = useSuppressions(workspace.id, params);
     const m = useSuppressionMutations(workspace.id);
     const [adding, setAdding] = useState(false);
+    const [removing, setRemoving] = useState<Suppression | null>(null);
     const [value, setValue] = useState({ channel: 'email' as ChannelKind, value: '' });
     const [registry, setRegistry] = useState<{ country: 'CO' | 'MX'; file: File | null }>({ country: (workspace.country === 'MX' ? 'MX' : 'CO'), file: null });
 
@@ -128,17 +130,12 @@ export function SuppressionsTab() {
                                         <TD>{t(`channels.tabs.${s.channel}`)}</TD>
                                         <TD>
                                             <Badge variant={s.reason === 'complaint' || s.reason === 'bounce' ? 'destructive' : 'secondary'}>{t(`channels.suppressions.reasons.${s.reason}`)}</Badge>
+                                            {s.locked ? <span className="igr:mt-1 igr:block igr:max-w-56 igr:text-xs igr:text-muted-foreground">{t(`channels.suppressions.locked.${s.locked}`)}</span> : null}
                                         </TD>
                                         <TD className="igr:whitespace-nowrap igr:text-muted-foreground">{formatDate(s.created_at, workspace.locale, workspace.timezone)}</TD>
                                         <TD className="igr:text-right">
-                                            {canAdmin && (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    disabled={s.reason === 'complaint'}
-                                                    title={s.reason === 'complaint' ? t('channels.suppressions.complaintLocked') : undefined}
-                                                    onClick={() => m.remove.mutate(s.id, { onSuccess: () => toast.success(t('channels.suppressions.removed')) })}
-                                                >
+                                            {canAdmin && !s.locked && (
+                                                <Button variant="ghost" size="sm" onClick={() => setRemoving(s)}>
                                                     {t('channels.suppressions.remove')}
                                                 </Button>
                                             )}
@@ -207,6 +204,26 @@ export function SuppressionsTab() {
                     </CardContent>
                 </Card>
             )}
+            {removing ? (
+                <ConfirmDialog
+                    open
+                    onOpenChange={(o) => (o ? undefined : setRemoving(null))}
+                    title={t('channels.suppressions.confirm.title', { who: removing.contact?.name ?? t('channels.suppressions.confirm.someone') })}
+                    description={t(`channels.suppressions.confirm.${removing.reason}`, { channel: t(`channels.tabs.${removing.channel}`) })}
+                    confirmLabel={t('channels.suppressions.remove')}
+                    tone="danger"
+                    loading={m.remove.isPending}
+                    onConfirm={() =>
+                        m.remove.mutate(removing.id, {
+                            onSuccess: () => {
+                                toast.success(t('channels.suppressions.removed'));
+                                setRemoving(null);
+                            },
+                            onError: (err) => toast.error(t('channels.suppressions.removeFailed'), isApiError(err) ? err.message : undefined),
+                        })
+                    }
+                />
+            ) : null}
             <Dialog open={adding} onOpenChange={setAdding}>
                 <DialogContent className="igr:max-w-md">
                     <DialogHeader>

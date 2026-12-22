@@ -14,6 +14,7 @@ import type {
     ConversationDetail,
     ConversationList,
     ConversationNote,
+    ConversationStatus,
     ConversationSummary,
     InboxAccount,
     InboxChannel,
@@ -113,14 +114,29 @@ export function applyQuickReply(text: string, reply: QuickReply): string {
     return text.replace(/(^|\s)\/[a-z0-9_-]*$/, (_m, space: string) => `${space}${reply.body}`);
 }
 
-/** Etiquetas desde un texto separado por comas: sin vacías, sin repetidas, máximo 10. */
-export function parseLabels(text: string): string[] {
-    const out: string[] = [];
-    for (const raw of text.split(',')) {
-        const label = raw.trim().slice(0, 32);
-        if (label !== '' && !out.includes(label)) out.push(label);
-    }
-    return out.slice(0, 10);
+/** Etiquetas por chat, como mucho (el tope del hub). */
+export const MAX_LABELS = 10;
+
+/** Para comparar etiquetas: sin tildes, sin mayúsculas y con un solo espacio («Mayorista » y «mayorista» son la misma). */
+const labelKey = (label: string) =>
+    label
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+
+/**
+ * Lo que ofrece el menú de etiquetas (0.81.0): las del chat primero y luego las que ya usa el equipo, filtradas por lo
+ * escrito; `create` es la que se puede crear, si no hay una igual.
+ */
+export function labelChoices(current: readonly string[], known: readonly string[], text: string): { options: string[]; create: string | null } {
+    const all = [...new Set([...current, ...known])];
+    const typed = text.replace(/\s+/g, ' ').trim();
+    const q = labelKey(typed);
+    if (q === '') return { options: all, create: null };
+    const options = all.filter((l) => labelKey(l).includes(q)).sort((a, b) => Number(labelKey(b) === q) - Number(labelKey(a) === q));
+    return { options, create: options.some((l) => labelKey(l) === q) ? null : typed };
 }
 
 export function newClientId(): string {
@@ -235,10 +251,12 @@ export function chatWhen(iso: string, locale: string, timeZone: string | undefin
  * Qué hace la IA en este chat, para la barra de arriba del chat (0.8.0):
  * - `handoff`: la IA lo pasó a una persona; `team`: tu equipo lo atiende y la IA está en pausa.
  * - `auto`: la IA responde; `assist`: te sugiere respuestas; `off`: no lo atiende; `agent_off`: el agente está apagado.
+ * - `closed` (0.81.0): el chat está cerrado, nadie lo atiende hasta que el cliente vuelva a escribir.
  */
-export type AiChatState = 'handoff' | 'team' | 'auto' | 'assist' | 'off' | 'agent_off';
+export type AiChatState = 'handoff' | 'team' | 'auto' | 'assist' | 'off' | 'agent_off' | 'closed';
 
-export function aiChatState(c: Pick<ConversationSummary, 'ai_mode' | 'ai_hold'>, agentOn: boolean): AiChatState {
+export function aiChatState(c: Pick<ConversationSummary, 'ai_mode' | 'ai_hold'> & { status?: ConversationStatus }, agentOn: boolean): AiChatState {
+    if (c.status === 'closed') return 'closed';
     if (c.ai_hold === 'handoff') return 'handoff';
     if (c.ai_hold === 'team') return 'team';
     if (!agentOn) return 'agent_off';
@@ -316,8 +334,12 @@ export function orderActionLine(e: Pick<ChatEvent, 'actor' | 'data'>, who: strin
 
 /** «El cliente pagó $150.000 por Diseño del logo con Mercado Pago (PSE)»; el anticipo se dice así. */
 export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; values: Record<string, string> } | null {
-    if ((e.data.status !== 'paid' && e.data.status !== 'refunded') || !e.data.amount) return null;
+    if (!['paid', 'refunded', 'short'].includes(e.data.status ?? '') || !e.data.amount) return null;
     const amount = formatMoney(e.data.amount, e.data.currency ?? 'COP');
+    // Pagó una parte (0.81.0): no cuenta como pagado hasta que llegue lo que falta.
+    if (e.data.status === 'short') {
+        return { key: 'inbox.timeline.charge.short', values: { amount, expected: formatMoney(e.data.expected ?? '0', e.data.currency ?? 'COP'), concept: e.data.concept ?? '', provider: e.data.provider ?? '' } };
+    }
     // Devuelto, anulado o con contracargo (0.69.9): la venta se cae.
     if (e.data.status === 'refunded') {
         return { key: 'inbox.timeline.charge.refunded', values: { amount, concept: e.data.concept ?? '', provider: e.data.provider ?? '' } };
@@ -363,7 +385,7 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             if (e.actor.kind === 'user' && e.actor.name === e.data.user) return { key: 'inbox.timeline.took', values: { name: e.data.user } };
             // Reparto (0.39.0): por qué le llegó.
             if (e.data.via === 'team' && e.data.team) return { key: 'inbox.timeline.assignedTeam', values: { name: e.data.user, team: e.data.team } };
-            if (e.data.via === 'rule' || e.data.via === 'sticky' || e.data.via === 'turns' || e.data.via === 'least_busy') {
+            if (e.data.via === 'rule' || e.data.via === 'sticky' || e.data.via === 'turns' || e.data.via === 'least_busy' || e.data.via === 'late') {
                 return { key: `inbox.timeline.assignedVia.${e.data.via}`, values: { name: e.data.user } };
             }
             return { key: 'inbox.timeline.assigned', values: { name: e.data.user } };
@@ -388,6 +410,8 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             if (e.data.to === 'closed' && e.data.reason === 'blocked') return null;
             if (e.data.to === 'closed') return { key: 'inbox.timeline.closed', values: { name: who } };
             if (e.data.to === 'pending') return { key: 'inbox.timeline.pending', values: { name: who } };
+            // 0.81.0: el recordatorio de alguien del equipo lo devolvió a «Abiertas».
+            if (e.data.to === 'open' && e.data.reason === 'reminder') return { key: 'inbox.timeline.reopenedReminder', values: {} };
             return null;
         // Ordenar el chat (0.24.0): solo llegan las de la IA.
         case 'label':
@@ -852,6 +876,16 @@ export function splitName(name: string | null | undefined): { first: string; las
 /** Lo que la lista nombra cuando el último mensaje no trae texto (0.71.1: también lo compartido en Instagram y Messenger). */
 const PREVIEW_KINDS = ['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'share', 'story_reply', 'story_mention', 'ephemeral', 'order', 'other'] as const;
 export type PreviewKind = 'text' | (typeof PREVIEW_KINDS)[number] | 'none';
+
+/** Quién escribió el último mensaje de la fila (0.81.0): «IA», «Tú», el nombre de la persona, «Automático» o «Celular». */
+export function previewAuthor(preview: ConversationSummary['preview']): { key: string } | { name: string } | null {
+    if (preview?.direction !== 'out') return null;
+    if (preview.by === 'ai') return { key: 'inbox.list.byAi' };
+    const author = preview.author;
+    if (!author) return null;
+    if (author.kind === 'user') return author.name ? { name: author.name.split(' ')[0] ?? author.name } : { key: 'inbox.list.byTeam' };
+    return { key: author.kind === 'me' ? 'inbox.list.you' : author.kind === 'phone' ? 'inbox.list.byPhone' : 'inbox.list.byAuto' };
+}
 
 /** El texto de la última línea en la lista: el mensaje o, si es un archivo, una ubicación o un contacto sin texto, qué es. */
 export function previewKind(preview: { text: string | null; type?: string } | null | undefined): PreviewKind {

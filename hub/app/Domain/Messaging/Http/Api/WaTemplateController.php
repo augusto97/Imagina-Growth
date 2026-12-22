@@ -6,13 +6,19 @@ namespace App\Domain\Messaging\Http\Api;
 
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Channels\Drivers\MetaCloudDriver;
+use App\Domain\Messaging\Forms\Exceptions\ChatFormFailed;
+use App\Domain\Messaging\Forms\Support\TemplateForms;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\HeaderSampleFailed;
 use App\Domain\Messaging\Support\WaTemplateBuilder;
+use App\Domain\Quotes\Models\QuoteCalculator;
+use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Queries\TemplateUsage;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -77,12 +83,13 @@ final class WaTemplateController
         if (WaTemplate::query()->where('channel_account_id', $account->id)->where('name', $data['name'])->where('language', $data['language'])->exists()) {
             throw ValidationException::withMessages(['name' => __('Ya hay una plantilla con ese nombre e idioma en este número.')]);
         }
+        [$data, $form] = $this->withForm($account, $data);
         $components = WaTemplateBuilder::components($data);
         $this->guardCategory($data, $components);
         CallingAccount::guardTemplate($account, $components);
         $template = new WaTemplate([
             'channel_account_id' => $account->id, 'name' => $data['name'], 'language' => $data['language'],
-            'category' => $data['category'], 'status' => 'PENDING', 'components' => $components,
+            'category' => $data['category'], 'status' => 'PENDING', 'components' => $components, 'form' => $form,
         ]);
         try {
             [$metaId, $status] = $meta->submitTemplate($account, $template);
@@ -104,6 +111,7 @@ final class WaTemplateController
         $model = WaTemplate::findByPublicId($template) ?? abort(404);
         $account = ChannelAccount::query()->findOrFail($model->channel_account_id);
         $data = $this->validated($request, false) + ['category' => $model->category];
+        [$data, $form] = $this->withForm($account, $data);
         $components = WaTemplateBuilder::components($data);
         $this->guardCategory($data, $components);
         CallingAccount::guardTemplate($account, $components);
@@ -114,7 +122,7 @@ final class WaTemplateController
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['body.text' => __('Meta no aceptó el cambio: :msg', ['msg' => $e->getMessage()])]);
         }
-        $model->forceFill(['components' => $components, 'status' => 'PENDING', 'rejected_reason' => null, 'synced_at' => now()])->save();
+        $model->forceFill(['components' => $components, 'form' => $form, 'status' => 'PENDING', 'rejected_reason' => null, 'synced_at' => now()])->save();
         $this->audit->handle('wa_template.edited', $model, ['name' => $model->name], $model->workspace_id);
 
         return response()->json(['data' => self::present($model)]);
@@ -147,6 +155,21 @@ final class WaTemplateController
         return response()->json(['ok' => true, 'meta' => $account !== null]);
     }
 
+    /**
+     * El formulario del botón «Abrir un formulario» (0.81.0), publicado en ese número.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>|null}
+     */
+    private function withForm(ChannelAccount $account, array $data): array
+    {
+        try {
+            return app(TemplateForms::class)->prepare(Workspace::query()->findOrFail($account->workspace_id), $account, $data);
+        } catch (ChatFormFailed $e) {
+            throw ValidationException::withMessages(['buttons' => $e->getMessage()]);
+        }
+    }
+
     /** El número conectado con el que se puede tocar esa plantilla en Meta: el suyo u otro de la misma cuenta. */
     private function reaches(WaTemplate $template): ?ChannelAccount
     {
@@ -176,7 +199,10 @@ final class WaTemplateController
             'footer' => ['nullable', 'array'],
             'footer.text' => ['nullable', 'string', 'max:60'],
             'buttons' => ['nullable', 'array', 'max:10'],
-            'buttons.*.type' => ['required', Rule::in(['URL', 'QUICK_REPLY', 'PHONE_NUMBER', 'COPY_CODE', 'VOICE_CALL'])],
+            'buttons.*.type' => ['required', Rule::in(['URL', 'QUICK_REPLY', 'PHONE_NUMBER', 'COPY_CODE', 'VOICE_CALL', 'FLOW'])],
+            'buttons.*.form' => ['nullable', 'array'],
+            'buttons.*.form.kind' => ['nullable', Rule::in(TemplateForms::KINDS)],
+            'buttons.*.form.source' => ['nullable', 'string', 'max:40'],
             'buttons.*.text' => ['nullable', 'string', 'max:25'],
             'buttons.*.url' => ['nullable', 'url', 'max:2000'],
             'buttons.*.tracked' => ['nullable', 'boolean'],
@@ -212,6 +238,7 @@ final class WaTemplateController
             'status' => $t->status,
             'quality' => $t->quality,
             'components' => $t->components,
+            'form' => is_array($t->form) ? ['kind' => $t->form['kind'], 'source' => PrefixedId::encode($t->form['kind'] === 'quote' ? QuoteCalculator::ID_PREFIX : LeadQualificationSet::ID_PREFIX, (string) $t->form['source_id'])] : null,
             'rejected_reason' => $t->rejected_reason,
             'synced_at' => $t->synced_at?->toIso8601String(),
         ];

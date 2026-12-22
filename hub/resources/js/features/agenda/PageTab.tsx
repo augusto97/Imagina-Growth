@@ -16,7 +16,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useAgendaMutations } from './api';
 import { NoticeSetupCard } from './NoticeSetupCard';
-import { onPublicPage, usesPersonalLinks } from './rules';
+import { onPublicPage, pageOpens, usesPersonalLinks } from './rules';
 import { pageSettingsPayload, emailMode, withEmailMode, type EmailMode } from './pageModel';
 import type { BookingOverview, BookingSettings, PageImages } from './types';
 
@@ -30,7 +30,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
  * datos se piden, qué pasa después y los avisos); a la derecha la vista previa en vivo con los cambios sin guardar
  * (`POST bookings/page-preview`), en celular o computador y en el paso de reservar o en la confirmación.
  */
-export function PageTab({ data }: { data: BookingOverview }) {
+export function PageTab({ data, onServices }: { data: BookingOverview; onServices: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { saveSettings } = useAgendaMutations(workspace.id);
@@ -43,6 +43,8 @@ export function PageTab({ data }: { data: BookingOverview }) {
     const id = useId();
     // Solo lo que sale en la página pública (0.79.0).
     const firstSlug = data.services.find(onPublicPage)?.slug;
+    // Sin nada que agendar, la página no abre: en lugar del enlace y la vista previa, el camino a crear un servicio (0.81.0).
+    const opens = pageOpens(data.services);
     const askUrl = usesPersonalLinks(data.services) ? `${data.page_url}/mi-enlace` : null;
     const shortcode = firstSlug ? `[igr_booking service="${firstSlug}"]` : '[igr_booking]';
     const redirectInvalid = (form.redirect_url ?? '').trim() !== '' && !/^https:\/\/\S+\.\S+/.test((form.redirect_url ?? '').trim());
@@ -90,50 +92,63 @@ export function PageTab({ data }: { data: BookingOverview }) {
                 <div className="igr:rounded-xl igr:border igr:bg-card">
                     <Group title={t('agenda.page.groups.link')}>
                         <Switch checked={form.enabled} disabled={disabled} onCheckedChange={(v) => set('enabled', v)} label={t('agenda.page.enabled')} description={t('agenda.page.enabledHelp')} />
-                        <div className="igr:flex igr:items-center igr:gap-1.5">
-                            <Input readOnly value={data.page_url} aria-label={t('agenda.page.link')} onFocus={(e) => e.target.select()} className="igr:min-w-0 igr:flex-1 igr:font-mono igr:text-[12px]" />
-                            <CopyButton value={data.page_url} variant="outline" size="icon" className="igr:shrink-0" />
-                            <Button variant="outline" size="icon" className="igr:shrink-0" asChild>
-                                <a href={data.page_url} target="_blank" rel="noreferrer" aria-label={t('agenda.openPage')}>
-                                    <ExternalLink />
-                                </a>
-                            </Button>
-                        </div>
-                        {askUrl !== null ? (
-                            <div className="igr:space-y-1.5">
-                                <p className="igr:text-[13px] igr:font-medium">{t('agenda.rules.ask.title')}</p>
+                        {opens ? (
+                            <>
                                 <div className="igr:flex igr:items-center igr:gap-1.5">
-                                    <Input readOnly value={askUrl} aria-label={t('agenda.rules.ask.title')} onFocus={(e) => e.target.select()} className="igr:min-w-0 igr:flex-1 igr:font-mono igr:text-[12px]" />
-                                    <CopyButton value={askUrl} variant="outline" size="icon" className="igr:shrink-0" />
-                                </div>
-                                <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.rules.ask.help')}</p>
-                            </div>
-                        ) : null}
-                        <details className="igr:group igr:text-[13px]">
-                            <summary className="igr:flex igr:cursor-pointer igr:items-center igr:gap-1.5 igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:underline">
-                                <QrCode className="igr:size-3.5" aria-hidden />
-                                {t('agenda.page.moreShare')}
-                            </summary>
-                            <div className="igr:mt-3 igr:grid igr:gap-4 igr:sm:grid-cols-[auto_minmax(0,1fr)]">
-                                <div className="igr:flex igr:items-center igr:gap-3">
-                                    <img src={data.page_qr} alt={t('agenda.page.qr')} className="igr:size-24 igr:rounded-md igr:border igr:bg-white igr:p-1" />
-                                    <Button variant="link" size="sm" className="igr:px-0" asChild>
-                                        <a href={data.page_qr} download="reservas-qr.svg">
-                                            {t('agenda.page.downloadQr')}
+                                    <Input readOnly value={data.page_url} aria-label={t('agenda.page.link')} onFocus={(e) => e.target.select()} className="igr:min-w-0 igr:flex-1 igr:font-mono igr:text-[12px]" />
+                                    <CopyButton value={data.page_url} variant="outline" size="icon" className="igr:shrink-0" />
+                                    <Button variant="outline" size="icon" className="igr:shrink-0" asChild>
+                                        <a href={data.page_url} target="_blank" rel="noreferrer" aria-label={t('agenda.openPage')}>
+                                            <ExternalLink />
                                         </a>
                                     </Button>
                                 </div>
-                                <div className="igr:min-w-0 igr:space-y-1">
-                                    <p className="igr:font-medium">{t('agenda.page.onSite')}</p>
-                                    <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.page.onSiteHelp')}</p>
-                                    <div className="igr:flex igr:items-center igr:gap-1.5">
-                                        <code className="igr:min-w-0 igr:flex-1 igr:truncate igr:rounded igr:bg-muted igr:px-2 igr:py-1.5 igr:text-[12px]">{shortcode}</code>
-                                        <CopyButton value={shortcode} variant="ghost" size="icon" className="igr:size-8 igr:shrink-0" />
+                                {askUrl !== null ? (
+                                    <div className="igr:space-y-1.5">
+                                        <p className="igr:text-[13px] igr:font-medium">{t('agenda.rules.ask.title')}</p>
+                                        <div className="igr:flex igr:items-center igr:gap-1.5">
+                                            <Input readOnly value={askUrl} aria-label={t('agenda.rules.ask.title')} onFocus={(e) => e.target.select()} className="igr:min-w-0 igr:flex-1 igr:font-mono igr:text-[12px]" />
+                                            <CopyButton value={askUrl} variant="outline" size="icon" className="igr:shrink-0" />
+                                        </div>
+                                        <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.rules.ask.help')}</p>
                                     </div>
-                                    <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.page.domainHelp')}</p>
-                                </div>
+                                ) : null}
+                                <details className="igr:group igr:text-[13px]">
+                                    <summary className="igr:flex igr:cursor-pointer igr:items-center igr:gap-1.5 igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:underline">
+                                        <QrCode className="igr:size-3.5" aria-hidden />
+                                        {t('agenda.page.moreShare')}
+                                    </summary>
+                                    <div className="igr:mt-3 igr:grid igr:gap-4 igr:sm:grid-cols-[auto_minmax(0,1fr)]">
+                                        <div className="igr:flex igr:items-center igr:gap-3">
+                                            <img src={data.page_qr} alt={t('agenda.page.qr')} className="igr:size-24 igr:rounded-md igr:border igr:bg-white igr:p-1" />
+                                            <Button variant="link" size="sm" className="igr:px-0" asChild>
+                                                <a href={data.page_qr} download="reservas-qr.svg">
+                                                    {t('agenda.page.downloadQr')}
+                                                </a>
+                                            </Button>
+                                        </div>
+                                        <div className="igr:min-w-0 igr:space-y-1">
+                                            <p className="igr:font-medium">{t('agenda.page.onSite')}</p>
+                                            <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.page.onSiteHelp')}</p>
+                                            <div className="igr:flex igr:items-center igr:gap-1.5">
+                                                <code className="igr:min-w-0 igr:flex-1 igr:truncate igr:rounded igr:bg-muted igr:px-2 igr:py-1.5 igr:text-[12px]">{shortcode}</code>
+                                                <CopyButton value={shortcode} variant="ghost" size="icon" className="igr:size-8 igr:shrink-0" />
+                                            </div>
+                                            <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.page.domainHelp')}</p>
+                                        </div>
+                                    </div>
+                                </details>
+                            </>
+                        ) : (
+                            <div className="igr:space-y-2 igr:rounded-lg igr:bg-muted/50 igr:p-3 igr:text-[13px]">
+                                <p>{t(data.services.length === 0 ? 'agenda.page.noServices' : 'agenda.page.noneOnPage')}</p>
+                                {data.can_manage ? (
+                                    <Button size="sm" variant="outline" onClick={onServices}>
+                                        {t(data.services.length === 0 ? 'agenda.setup.cta' : 'agenda.page.seeServices')}
+                                    </Button>
+                                ) : null}
                             </div>
-                        </details>
+                        )}
                     </Group>
 
                     <Group title={t('agenda.page.groups.brand')}>
@@ -370,7 +385,7 @@ export function PageTab({ data }: { data: BookingOverview }) {
                 </div>
                 <NoticeSetupCard onRequireEmail={requireEmail} onChooseTemplate={chooseTemplate} saving={saveSettings.isPending} />
             </div>
-            <LivePreview data={data} payload={payload} canPreview={data.can_manage} />
+            {opens ? <LivePreview data={data} payload={payload} canPreview={data.can_manage} /> : null}
         </div>
     );
 }

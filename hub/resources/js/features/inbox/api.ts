@@ -44,6 +44,7 @@ import type {
     ShippingAddress,
     ShippingQuote,
 } from './types';
+import { type MetricsPeriod, metricsQuery } from './metricsPeriod';
 
 /*
  * Bandeja (M11). La lista y el chat abiertos se consultan cada 5 s; con Reverb conectado, cada 30 s (los cambios llegan
@@ -89,7 +90,7 @@ export const inboxKeys = {
     templates: (ws: string, conversationId?: string) => ['ws', ws, 'inbox', 'templates', ...(conversationId ? [conversationId] : [])] as const,
     agents: (ws: string) => ['ws', ws, 'inbox', 'agents'] as const,
     settings: (ws: string) => ['ws', ws, 'inbox', 'settings'] as const,
-    metrics: (ws: string, days: number) => ['ws', ws, 'inbox', 'metrics', days] as const,
+    metrics: (ws: string, period: MetricsPeriod) => ['ws', ws, 'inbox', 'metrics', period] as const,
     products: (ws: string, q: string) => ['ws', ws, 'inbox', 'products', q] as const,
     productOptions: (ws: string, conversation: string, product: string) => ['ws', ws, 'inbox', 'product-options', conversation, product] as const,
     directPayment: (ws: string, conversation: string, items: string) => ['ws', ws, 'inbox', 'direct-payment', conversation, items] as const,
@@ -100,6 +101,11 @@ export const inboxKeys = {
     questionSets: (ws: string) => ['ws', ws, 'inbox', 'question-sets'] as const,
     blocked: (ws: string) => ['ws', ws, 'inbox', 'blocked'] as const,
 };
+
+/** Lo que va en «Tomar el chat»: a quién se veía asignado; sin el chat en la caché, nada (el hub no lo compara). */
+function seenAssignee(c: ConversationDetail | undefined): { seen?: string | null } {
+    return c ? { seen: c.assignee?.id ?? null } : {};
+}
 
 /** Las etiquetas de los chats que la persona ve, las más usadas primero (el filtro de la lista, C8 0.27.0). */
 export function useInboxLabels(ws: string, enabled: boolean) {
@@ -444,11 +450,13 @@ export function useConversationActions(ws: string, id: string) {
             },
         }),
         assign: useMutation({
-            mutationFn: (userId: string | null) =>
-                api.post<ConversationDetail>(`${base}/assign`, {
-                    user_id: userId,
-                }),
+            /** `seen`: al asignárselo uno mismo, a quién se veía asignado (0.81.0, como en «Tomar»). */
+            mutationFn: ({ userId, seen }: { userId: string | null; seen?: string | null }) => api.post<ConversationDetail>(`${base}/assign`, { user_id: userId, ...(seen !== undefined ? { seen } : {}) }),
             onSuccess: replaced,
+            onError: () => {
+                chat();
+                lists();
+            },
         }),
         update: useMutation({
             mutationFn: (body: { status?: ConversationStatus; labels?: string[]; ai_mode?: AiMode }) => api.patch<ConversationDetail>(base, body),
@@ -458,10 +466,26 @@ export function useConversationActions(ws: string, id: string) {
             mutationFn: (reason: string) => api.post<ConversationDetail>(`${base}/handoff`, { reason }),
             onSuccess: replaced,
         }),
-        /** «Tomar el chat»: queda asignado a quien lo toma y la IA se pausa mientras atiende (0.8.0). */
+        /** Poner y quitar etiquetas (0.81.0): solo las que cambian, sin tocar las que puso otra persona. */
+        labels: useMutation({
+            mutationFn: ({ add = [], remove = [] }: { add?: string[]; remove?: string[] }) =>
+                api.patch<ConversationDetail>(base, { ...(add.length > 0 ? { labels_add: add } : {}), ...(remove.length > 0 ? { labels_remove: remove } : {}) }),
+            onSuccess: (data) => {
+                replaced(data);
+                void qc.invalidateQueries({ queryKey: inboxKeys.labels(ws) });
+            },
+        }),
+        /**
+         * «Tomar el chat»: queda asignado a quien lo toma y la IA se pausa mientras atiende (0.8.0). Dice a quién se veía
+         * asignado (0.81.0): si otra persona lo tomó un momento antes, el hub lo avisa y el chat se pone al día.
+         */
         take: useMutation({
-            mutationFn: () => api.post<ConversationDetail>(`${base}/take`),
+            mutationFn: () => api.post<ConversationDetail>(`${base}/take`, seenAssignee(qc.getQueryData<ConversationDetail>(inboxKeys.detail(ws, id)))),
             onSuccess: replaced,
+            onError: () => {
+                chat();
+                lists();
+            },
         }),
         /** Nota interna o, con `for_ai`, instrucción para la IA en este chat (0.16.0, hasta 500 caracteres). */
         note: useMutation({
@@ -737,10 +761,10 @@ export function useBlockChat(ws: string, id: string) {
     };
 }
 
-export function useInboxMetrics(ws: string, days: number) {
+export function useInboxMetrics(ws: string, period: MetricsPeriod) {
     return useQuery({
-        queryKey: inboxKeys.metrics(ws, days),
-        queryFn: ({ signal }) => api.get<InboxMetrics>(`${wsPath(ws)}/inbox/metrics?days=${days}`, signal),
+        queryKey: inboxKeys.metrics(ws, period),
+        queryFn: ({ signal }) => api.get<InboxMetrics>(`${wsPath(ws)}/inbox/metrics?${metricsQuery(period)}`, signal),
         placeholderData: keepPreviousData,
     });
 }

@@ -45,13 +45,18 @@ final class InboxMetrics
 {
     public function __construct(private readonly MoneyGenerated $money) {}
 
-    /** @return array<string, mixed> */
-    public function handle(Workspace $workspace, int $days): array
+    /**
+     * Con `$from` y `$to` (0.81.0, `to` excluido), las fechas que eligió la persona; sin ellas, los últimos `$days` días.
+     *
+     * @return array<string, mixed>
+     */
+    public function handle(Workspace $workspace, int $days, ?CarbonImmutable $from = null, ?CarbonImmutable $to = null): array
     {
-        $from = now()->subDays($days)->startOfDay();
+        $from = ($from ?? CarbonImmutable::now()->subDays($days)->startOfDay())->utc();
+        $to = ($to ?? CarbonImmutable::now()->addSecond())->utc();
         // Sin las conversaciones de familia, amigos, equipo o proveedores (lote 0.4.2): no son atención a clientes. Se
         // cuenta en SQL por tipo y autor (índice `(workspace_id, kind, created_at)`): nunca se traen los eventos enteros.
-        $base = fn (string ...$kinds) => ConversationEvent::query()->whereIn('kind', $kinds)->where('created_at', '>=', $from)
+        $base = fn (string ...$kinds) => ConversationEvent::query()->whereIn('kind', $kinds)->where('created_at', '>=', $from)->where('created_at', '<', $to)
             ->whereNotIn('conversation_id', Conversation::query()->whereIn('contact_id', ContactRelationship::nonBusinessIds())->select('id'))->toBase();
         /** @var array<string, array<string, int>> $byActor */
         $byActor = [];
@@ -66,9 +71,12 @@ final class InboxMetrics
         $resolution = self::seconds($closed);
 
         // Ventas cerradas en un chat (0.26.1, E10): las de la IA y las del equipo (por quien mandó el enlace).
-        ['total' => $total, 'ai' => $ai, 'by' => $salesBy] = $this->salesByPerson($workspace, CarbonImmutable::instance($from), CarbonImmutable::now()->addSecond());
+        ['total' => $total, 'ai' => $ai, 'by' => $salesBy] = $this->salesByPerson($workspace, $from, $to);
 
-        $agents = AssignConversation::agents($workspace->id);
+        $team = AssignConversation::agents($workspace->id);
+        // Quien ya no está en el equipo sale en el periodo en que sí atendió (0.81.0): escribió, respondió, cerró o vendió.
+        $agents = array_values(array_unique([...$team, ...array_filter(array_map('strval', [...array_keys($byActor['message'] ?? []),
+            ...$closed->pluck('actor')->all(), ...$firsts->pluck('actor')->all(), ...array_keys($salesBy)]), PrefixedId::isUlid(...))]));
         $names = User::query()->whereIn('id', $agents)->pluck('name', 'id')->all();
         // Chats de cada persona: los que se le asignaron o en los que escribió, cada uno una vez (pares distintos, no eventos).
         $chats = [];
@@ -83,7 +91,7 @@ final class InboxMetrics
             }
         }
         // Atención medible (0.47.0): horas conectadas, calificaciones de los clientes y chats que pasaron el tiempo máximo.
-        $connected = ConnectedTime::byUser($workspace->id, $agents, $from, now());
+        $connected = ConnectedTime::byUser($workspace->id, $agents, $from, $to->min(CarbonImmutable::now()));
         $ratings = $base('visitor_rating')->get([DB::raw("JSON_VALUE(data, '$.score') AS v"), DB::raw("JSON_VALUE(data, '$.user') AS who"), DB::raw("JSON_VALUE(data, '$.ai') AS ai")]);
         $late = $base('response_late')->get([DB::raw("JSON_VALUE(data, '$.user') AS who")]);
         $rows = [];
@@ -91,7 +99,8 @@ final class InboxMetrics
             $who = PrefixedId::encode(User::ID_PREFIX, $userId);
             $rows[] = [
                 'id' => $who,
-                'name' => (string) ($names[$userId] ?? ''),
+                'name' => (string) ($names[$userId] ?? __('Alguien que ya no está')),
+                'gone' => ! in_array($userId, $team, true),
                 'conversations' => count($chats[$userId] ?? []),
                 'messages' => $byActor['message'][$userId] ?? 0,
                 'resolved' => $closed->where('actor', $userId)->count(),
@@ -105,7 +114,7 @@ final class InboxMetrics
         }
         usort($rows, fn ($a, $b) => [$b['orders'], $b['messages']] <=> [$a['orders'], $a['messages']]);
 
-        $aiTurns = Schema::hasTable('ai_agent_turns') ? DB::table('ai_agent_turns')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from)
+        $aiTurns = Schema::hasTable('ai_agent_turns') ? DB::table('ai_agent_turns')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from)->where('created_at', '<', $to)
             ->selectRaw("COUNT(*) AS total, SUM(status = 'handoff') AS handoffs, SUM(status = 'replied') AS replied")->first() : null;
         $aiTotal = (int) ($aiTurns->total ?? 0);
         $service = ServiceLevel::of($workspace)['response'];
@@ -131,7 +140,7 @@ final class InboxMetrics
             // Tiempo máximo de respuesta (0.47.0, `ServiceLevel`): cuántas esperas lo pasaron en la ventana.
             'service' => ['enabled' => $service['enabled'], 'minutes' => $service['minutes'], 'late' => $late->count()],
             // Llamadas de WhatsApp (0.35.0): recibidas, contestadas, perdidas y tiempos por persona y día; null si no se ofrecen.
-            'calls' => CallStats::offered($workspace, CarbonImmutable::instance($from), CarbonImmutable::now()->addSecond()),
+            'calls' => CallStats::offered($workspace, $from, $to),
         ];
     }
 

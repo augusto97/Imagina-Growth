@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $status
  * @property string|null $quality
  * @property list<array<string, mixed>> $components
+ * @property array<string, mixed>|null $form el formulario que abre su botón (`TemplateForms`, 0.81.0)
  * @property string|null $meta_template_id
  * @property string|null $rejected_reason
  * @property CarbonInterface|null $synced_at
@@ -35,11 +36,11 @@ class WaTemplate extends Model
 
     public const CATEGORIES = ['MARKETING', 'UTILITY', 'AUTHENTICATION'];
 
-    protected $fillable = ['workspace_id', 'channel_account_id', 'name', 'language', 'category', 'status', 'quality', 'components', 'meta_template_id', 'rejected_reason', 'synced_at'];
+    protected $fillable = ['workspace_id', 'channel_account_id', 'name', 'language', 'category', 'status', 'quality', 'components', 'form', 'meta_template_id', 'rejected_reason', 'synced_at'];
 
     protected function casts(): array
     {
-        return ['components' => 'array', 'synced_at' => 'datetime'];
+        return ['components' => 'array', 'form' => 'array', 'synced_at' => 'datetime'];
     }
 
     public function isApproved(): bool

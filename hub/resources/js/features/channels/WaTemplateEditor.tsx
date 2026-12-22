@@ -1,4 +1,4 @@
-import { Link2, MessageCircle, Phone, PhoneCall, Plus, Reply, TriangleAlert, X } from 'lucide-react';
+import { ClipboardList, Link2, MessageCircle, Phone, PhoneCall, Plus, Reply, TriangleAlert, X } from 'lucide-react';
 import { type SyntheticEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -12,10 +12,11 @@ import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { type WaTemplate, type WaTemplateForm, useSaveWaTemplate } from './api';
-import { VOICE_CALL_DAYS, VOICE_CALL_DEFAULT_DAYS, VOICE_CALL_TEXT_MAX, buttonTypes, emptyForm, fill, formErrors, formFromTemplate, marketingWords, newButton, slugName, variables } from './templates';
+import { ChatFormPicker } from './ChatFormPicker';
+import { TEMPLATE_FORM_KINDS, VOICE_CALL_DAYS, VOICE_CALL_DEFAULT_DAYS, VOICE_CALL_TEXT_MAX, buttonTypes, emptyForm, fill, formErrors, formFromTemplate, marketingWords, newButton, slugName, variables } from './templates';
 
 const LANGUAGES = ['es', 'es_CO', 'es_MX', 'es_AR', 'en_US', 'pt_BR'];
-const BUTTON_ICONS = { URL: Link2, QUICK_REPLY: Reply, PHONE_NUMBER: Phone, COPY_CODE: X, VOICE_CALL: PhoneCall } as const;
+const BUTTON_ICONS = { URL: Link2, QUICK_REPLY: Reply, PHONE_NUMBER: Phone, COPY_CODE: X, VOICE_CALL: PhoneCall, FLOW: ClipboardList } as const;
 
 /** Cambia el tipo de un botón; el de llamar nace con su texto y los días de Meta. */
 function changeType(button: WaTemplateForm['buttons'][number], type: WaTemplateForm['buttons'][number]['type'], voiceText: string): WaTemplateForm['buttons'][number] {
@@ -245,8 +246,14 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                                                 <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.voiceCallHelp')}</p>
                                             </>
                                         )}
+                                        {b.type === 'FLOW' && (
+                                            <>
+                                                <ChatFormPicker id={`tpl-form-${i}`} kinds={TEMPLATE_FORM_KINDS} value={b.form ?? null} onChange={(ref) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, form: ref } : x)) })} />
+                                                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.formHelp')}</p>
+                                            </>
+                                        )}
                                         {b.type === 'COPY_CODE' && <Input aria-label={t('channels.wa_editor.code')} placeholder="CUPON10" maxLength={20} value={b.example} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, example: e.target.value } : x)) })} />}
-                                        <FieldError message={err(`buttons.${i}.text`) ?? err(`buttons.${i}.url`)} />
+                                        <FieldError message={err(`buttons.${i}.text`) ?? err(`buttons.${i}.url`) ?? err(`buttons.${i}.form`) ?? err(`buttons.${i}.form.source`)} />
                                     </div>
                                     <Button type="button" variant="ghost" size="icon" aria-label={t('channels.wa_editor.remove')} onClick={() => set({ buttons: form.buttons.filter((_, j) => j !== i) })}>
                                         <X />

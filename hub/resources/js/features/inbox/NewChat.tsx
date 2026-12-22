@@ -14,6 +14,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { useStartChat } from './api';
+import { LoadFailed } from './LoadFailed';
 import { CONTACT_PARAM, looksLikePhone, startableAccounts, startChatBody } from './newChat';
 import type { InboxAccount } from './types';
 
@@ -128,7 +129,15 @@ function NewChatDialog({ accounts, onClose }: { accounts: InboxAccount[] | undef
                             <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.newChat.templateHint')}</p>
                         </>
                     ) : (
-                        <ContactResults hits={hits.data} loading={hits.isFetching} searched={q.trim().length >= 2} disabled={start.isPending} onPick={(id) => go({ contactId: id })} />
+                        <ContactResults
+                            hits={hits.data}
+                            loading={hits.isFetching}
+                            failed={hits.isError}
+                            onRetry={() => void hits.refetch()}
+                            searched={q.trim().length >= 2}
+                            disabled={start.isPending}
+                            onPick={(id) => go({ contactId: id })}
+                        />
                     )}
                 </form>
             </DialogContent>
@@ -136,9 +145,26 @@ function NewChatDialog({ accounts, onClose }: { accounts: InboxAccount[] | undef
     );
 }
 
-function ContactResults({ hits, loading, searched, disabled, onPick }: { hits: ContactHit[] | undefined; loading: boolean; searched: boolean; disabled: boolean; onPick: (id: string) => void }) {
+function ContactResults({
+    hits,
+    loading,
+    failed,
+    onRetry,
+    searched,
+    disabled,
+    onPick,
+}: {
+    hits: ContactHit[] | undefined;
+    loading: boolean;
+    failed: boolean;
+    onRetry: () => void;
+    searched: boolean;
+    disabled: boolean;
+    onPick: (id: string) => void;
+}) {
     const { t } = useTranslation();
     if (!searched) return <p className="igr:text-support igr:text-muted-foreground">{t('inbox.newChat.typeToSearch')}</p>;
+    if (failed && !loading && hits === undefined) return <LoadFailed text={t('inbox.newChat.failed')} onRetry={onRetry} />;
     if (hits === undefined || (loading && hits.length === 0)) return <p className="igr:text-support igr:text-muted-foreground">{t('inbox.newChat.searching')}</p>;
     if (hits.length === 0) return <p className="igr:text-support igr:text-muted-foreground">{t('inbox.newChat.noResults')}</p>;
     return (

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Support;
 
+use App\Domain\Messaging\Forms\Support\FlowJson;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -98,6 +99,8 @@ final class WaTemplateBuilder
                     : ['type' => 'URL', 'text' => $text, 'url' => (string) ($button['url'] ?? '')],
                 'QUICK_REPLY' => ['type' => 'QUICK_REPLY', 'text' => $text],
                 'PHONE_NUMBER' => ['type' => 'PHONE_NUMBER', 'text' => $text, 'phone_number' => (string) ($button['phone'] ?? '')],
+                // «Abrir un formulario» (0.81.0): `TemplateForms` ya lo publicó y puso su `flow_id`.
+                'FLOW' => ['type' => 'FLOW', 'text' => $text, 'flow_id' => (string) ($button['flow_id'] ?? ''), 'flow_action' => 'navigate', 'navigate_screen' => FlowJson::SCREEN],
                 'COPY_CODE' => ['type' => 'COPY_CODE', 'example' => (string) ($button['example'] ?? 'CUPON10')],
                 default => throw ValidationException::withMessages(['buttons' => __('Tipo de botón no válido.')]),
             };

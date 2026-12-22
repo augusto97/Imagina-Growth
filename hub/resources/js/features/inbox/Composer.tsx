@@ -17,6 +17,7 @@ import { useComposerReview } from './AiReview';
 import { isReviewSuggestion } from './aiReview';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
+import { LoadFailed } from './LoadFailed';
 import { QuoteBar, useComposerQuote } from './Bubble';
 import { startSendPerf, useComposerPremium } from './ChatPremium';
 import { ChatActionDialogs, ChatActionsMenu, type OpenAction, useSlashMenu } from './ChatActionsMenu';
@@ -429,7 +430,9 @@ export function Composer({
                             {list.length > 2 ? t('inbox.template.seeAll', { count: list.length }) : t('inbox.template.choose')}
                         </Button>
                     ) : null}
-                    {!templates.isPending && list.length === 0 ? (
+                    {templates.isError && list.length === 0 ? (
+                        <LoadFailed text={t('inbox.template.failed')} onRetry={() => void templates.refetch()} className="igr:shrink-0 igr:text-xs" />
+                    ) : !templates.isPending && list.length === 0 ? (
                         canCreateTemplates(workspace) ? (
                             <Button asChild size="sm" variant="outline" className="igr:h-7 igr:shrink-0 igr:px-2.5 igr:text-xs" title={t('inbox.template.empty')}>
                                 <Link to={`/w/${workspace.id}/canales/plantillas-whatsapp`}>{t('inbox.template.create')}</Link>

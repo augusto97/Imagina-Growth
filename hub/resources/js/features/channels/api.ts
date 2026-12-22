@@ -159,7 +159,19 @@ export interface DnsResponse {
 }
 
 /** Tipos de botón de una plantilla de WhatsApp; `VOICE_CALL` es «Llamar por WhatsApp» (0.36.0; Meta lo guarda como `voice_call`). */
-export type WaButtonType = 'URL' | 'QUICK_REPLY' | 'PHONE_NUMBER' | 'COPY_CODE' | 'VOICE_CALL';
+export type WaButtonType = 'URL' | 'QUICK_REPLY' | 'PHONE_NUMBER' | 'COPY_CODE' | 'VOICE_CALL' | 'FLOW';
+
+/** Un formulario de WhatsApp del negocio: agendar un servicio, un cotizador o un juego de preguntas (0.81.0). */
+export type ChatFormKind = 'booking' | 'quote' | 'qualify';
+export interface ChatFormRef {
+    kind: ChatFormKind;
+    source: string;
+}
+export interface WhatsAppForms {
+    /** Hay un número oficial conectado que los manda. */
+    available: boolean;
+    kinds: { kind: ChatFormKind; reason: 'plan' | 'empty' | null; sources: { id: string; name: string }[] }[];
+}
 
 export interface WaTemplateComponent {
     /** `call_permission_request`: la plantilla pide permiso para llamar (0.36.0). Meta puede devolver los tipos en minúsculas. */
@@ -179,6 +191,8 @@ export interface WaTemplate {
     status: string;
     quality: string | null;
     components: WaTemplateComponent[];
+    /** El formulario que abre su botón (0.81.0). */
+    form?: ChatFormRef | null;
     rejected_reason: string | null;
     synced_at: string | null;
     /** En cuántas automatizaciones y campañas se usa (0.78.0, solo en la lista). */
@@ -193,8 +207,8 @@ export interface WaTemplateForm {
     header: { format: 'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT'; text: string; example: string };
     body: { text: string; examples: string[] };
     footer: { text: string };
-    /** `ttl_days`: los días que sirve el botón «Llamar por WhatsApp» (1 a 30; sin él, Meta usa 7). */
-    buttons: { type: WaButtonType; text: string; url: string; tracked: boolean; phone: string; example: string; ttl_days?: number }[];
+    /** `form`: lo que abre «Abrir un formulario» (`FLOW`, 0.81.0). `ttl_days`: los días que sirve el botón «Llamar por WhatsApp» (1 a 30; sin él, Meta usa 7). */
+    buttons: { type: WaButtonType; text: string; url: string; tracked: boolean; phone: string; example: string; ttl_days?: number; form?: ChatFormRef | null }[];
     /** «Pedir permiso para llamar» (`call_permission_request`): sin otros botones, de marketing o de utilidad. */
     call_permission?: boolean;
     acknowledge_category_warning?: boolean;
@@ -205,6 +219,8 @@ export interface Suppression {
     channel: ChannelKind;
     reason: 'bounce' | 'complaint' | 'unsubscribe' | 'rne' | 'repep' | 'manual' | 'wa_block' | 'erased';
     created_at: string | null;
+    /** Por qué no se puede quitar (0.81.0): una queja de spam, o lo pidió la persona y no ha vuelto a aceptar. */
+    locked?: 'complaint' | 'person' | null;
     contact: { id: string; name: string; value: string } | null;
 }
 
@@ -404,6 +420,14 @@ export function useWaTemplates(ws: string, account: string | null) {
         queryKey: templatesKey(ws, account ?? 'all'),
         queryFn: ({ signal }) => api.get<{ data: WaTemplate[] }>(`${wsPath(ws)}/wa-templates${account ? `?account=${account}` : ''}`, signal),
         enabled: account !== null,
+    });
+}
+
+/** Los formularios de WhatsApp que se pueden elegir en una automatización o en el botón de una plantilla (0.81.0). */
+export function useWhatsAppForms(ws: string) {
+    return useQuery({
+        queryKey: ['ws', ws, 'whatsapp-forms'],
+        queryFn: async ({ signal }) => (await api.get<{ data: WhatsAppForms }>(`${wsPath(ws)}/whatsapp-forms`, signal)).data,
     });
 }
 

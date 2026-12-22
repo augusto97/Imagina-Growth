@@ -60,6 +60,8 @@ final class ReportDuplicatePayment
         if ($workspace === null || ! Cache::add(RedisKey::for($link->workspace_id, 'paylink:dup:'.$link->id.':'.sha1($paymentId)), 1, now()->addDays(30))) {
             return;
         }
+        // Queda «por revisar» en «Cobros» hasta que se devuelva uno (0.81.0).
+        $link->forceFill(['review_reason' => 'duplicate'])->save();
         $this->audit->handle('payments.duplicate', $link, [
             'link' => $link->publicId(), 'provider' => $link->provider, 'payment' => $paymentId, 'amount' => $amount, 'currency' => $link->currency,
         ], $link->workspace_id);

@@ -36,6 +36,7 @@ use App\Domain\Messaging\Support\WaMessageId;
 use App\Domain\Messaging\Support\WaRates;
 use App\Domain\Messaging\Support\WhatsAppRestriction;
 use App\Domain\Messaging\Support\WhatsAppUserId;
+use App\Support\Pii\Pii;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -421,7 +422,7 @@ final class MetaCloudDriver implements BlocksPeople, ChannelDriver, ShowsSeen, S
                 (string) ($status['id'] ?? ''),
                 (string) ($status['status'] ?? ''),
                 CarbonImmutable::createFromTimestamp((int) ($status['timestamp'] ?? time())),
-                is_array($error) ? (string) ($error['title'] ?? $error['message'] ?? '') : null,
+                is_array($error) ? self::reason($error['title'] ?? $error['message'] ?? null, $error['error_data']['details'] ?? null) : null,
                 is_array($error) && isset($error['code']) ? (string) $error['code'] : null,
                 pricing: self::pricing($status['pricing'] ?? null),
             )];
@@ -1188,9 +1189,20 @@ final class MetaCloudDriver implements BlocksPeople, ChannelDriver, ShowsSeen, S
 
     private function errorMessage(Response $response): string
     {
-        $details = $response->json('error.error_data.details');
         $message = $response->json('error.message');
 
-        return trim((is_string($message) ? $message : __('Meta respondió :status', ['status' => $response->status()])).(is_string($details) ? ' — '.$details : ''));
+        return self::reason(is_string($message) ? $message : __('Meta respondió :status', ['status' => $response->status()]), $response->json('error.error_data.details'));
+    }
+
+    /**
+     * El motivo de Meta con su detalle (`error_data.details`), que es lo que dice qué corregir (0.81.0). Sin teléfonos,
+     * correos ni tokens, porque a veces repite el número de la persona, y con el largo de `messages.failed_reason`.
+     */
+    private static function reason(mixed $title, mixed $details): string
+    {
+        $title = is_string($title) ? trim($title) : '';
+        $details = is_string($details) ? trim($details) : '';
+
+        return mb_substr(Pii::scrub($details === '' || $details === $title ? $title : ($title === '' ? $details : $title.' — '.$details)), 0, 500);
     }
 }

@@ -143,7 +143,7 @@ final class ChannelFault
         $meta = in_array($account->provider, ['meta_cloud', 'meta_messenger', 'meta_instagram'], true);
         if ($account->provider === 'ses') {
             return $fault === self::DOMAIN
-                ? (string) __('El dominio de tu correo no está verificado. Revisa sus registros DNS en Conexiones.')
+                ? (string) __('El dominio de tu correo no está verificado. Copia los registros DNS que ves en Conexiones → Correo y pégalos donde compraste el dominio.')
                 : (string) __('El correo de la plataforma no está saliendo. No tienes que hacer nada: avisa a quien la administra.');
         }
 
@@ -152,20 +152,29 @@ final class ChannelFault
                 $account->usesPastedToken() => __('Meta ya no acepta el token de esta conexión: venció o lo borraron. Toca «Cambiar token» y pega uno nuevo.'),
                 $meta => __('El permiso que le diste a Meta ya no sirve. Vuelve a conectar tu cuenta: toma un minuto.'),
                 $account->provider === 'smtp' => __('Tu servidor de correo no acepta el usuario o la contraseña. Vuelve a conectar el correo con los datos correctos.'),
-                default => __(':provider ya no acepta la clave de esta conexión. Crea una nueva allá y vuelve a conectarlo.', ['provider' => $name]),
+                default => __(':provider ya no acepta la clave de esta conexión. Crea una nueva en tu cuenta de :provider, vuelve a conectar y pégala.', ['provider' => $name]),
             },
-            self::PERMISSION => __(':provider dice que esta conexión no tiene permiso para enviar. Revisa los permisos y vuelve a conectarla.', ['provider' => $name]),
+            // 0.81.0: el permiso con el nombre que tiene en cada empresa.
+            self::PERMISSION => match ($account->provider) {
+                'meta_cloud' => __('A la conexión le falta un permiso de WhatsApp: whatsapp_business_messaging (enviar mensajes) o whatsapp_business_management (administrar la cuenta). Vuelve a conectar y acepta todos los permisos.'),
+                'meta_messenger' => __('A la conexión le falta el permiso de los mensajes de tu página: pages_messaging. Vuelve a conectar y deja la página marcada con todos los permisos.'),
+                'meta_instagram' => __('A la conexión le falta el permiso de los mensajes de Instagram: instagram_manage_messages. Vuelve a conectar y deja la cuenta marcada con todos los permisos.'),
+                'resend' => __('La clave de Resend no tiene permiso para enviar desde tu dominio. Crea una con «Full access» y vuelve a conectar.'),
+                'sendgrid' => __('A la clave de SendGrid le falta «Mail Send» en «Full Access». Edítala en SendGrid → Settings → API Keys y toca «Comprobar conexión».'),
+                'infobip' => __('A la clave de Infobip le falta el permiso sms:message:send. Agrégalo en Infobip → Developer Tools → API keys y vuelve a conectar.'),
+                default => __(':provider dice que esta conexión no tiene permiso para enviar. En tu cuenta de :provider, dale a la clave el permiso de enviar y vuelve a conectarla.', ['provider' => $name]),
+            },
             self::BILLING => $meta
-                ? __('Meta no puede cobrarte los mensajes. Revisa el método de pago de tu cuenta de WhatsApp en Meta Business Suite → Facturación.')
-                : __('Tu cuenta de :provider se quedó sin saldo o su plan no alcanza. Recárgala allá.', ['provider' => $name]),
+                ? __('Meta no puede cobrarte los mensajes. Agrega o cambia el método de pago de tu cuenta en el Administrador de WhatsApp de Meta (business.facebook.com/wa/manage) y toca «Comprobar conexión».')
+                : __('Tu cuenta de :provider se quedó sin saldo o su plan no alcanza. Entra a :provider, recarga o sube de plan y toca «Comprobar conexión».', ['provider' => $name]),
             self::BLOCKED => $meta
                 ? __('Meta restringió tu cuenta por sus políticas. Mira el motivo y pide que la revisen en business.facebook.com/business-support-home.')
-                : __(':provider suspendió los envíos de tu cuenta. Entra allá para ver el motivo.', ['provider' => $name]),
+                : __(':provider suspendió los envíos de tu cuenta. Entra a :provider para ver el motivo y pedir que la activen; después toca «Comprobar conexión».', ['provider' => $name]),
             self::LIMITED => __('Meta frenó los envíos de este número porque varias personas lo bloquearon o lo marcaron como spam. Escribe solo a quien te dio permiso y espera a que Meta lo libere.'),
             self::NUMBER => $meta
                 ? __('Meta dice que este número no está activo. Vuelve a conectarlo.')
                 : __(':provider dice que el remitente no es de tu cuenta. Revísalo y vuelve a conectarlo.', ['provider' => $name]),
-            self::DOMAIN => __('El dominio de tu correo no está verificado en :provider. Verifícalo allá.', ['provider' => $name]),
+            self::DOMAIN => __('El dominio de tu correo no está verificado en :provider. En la sección de dominios de :provider copia los registros DNS, pégalos donde compraste el dominio y toca «Comprobar conexión».', ['provider' => $name]),
             self::PHONE => __('Tu WhatsApp se desconectó de :provider: no salen mensajes ni llega lo que te escriben. Vincúlalo otra vez con tu celular.', ['provider' => $name]),
             self::OFF => __('Este número está apagado en :provider. Actívalo allá y toca «Comprobar conexión».', ['provider' => $name]),
             self::BANNED => __('WhatsApp bloqueó este número. Abre WhatsApp en tu celular y pide la revisión; mientras tanto, conecta otro número.'),

@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\DB;
  *
  * - `create`: a lo sumo `MAX_PER_PERSON` pendientes por persona y chat; la nota (opcional) va cifrada.
  * - `fire` (lo llama `igr:inbox:later` cada minuto): una sola vez (`pending` → `done` con un `UPDATE` condicionado),
- *   el chat sube en la bandeja (`last_message_at`, la columna por la que se ordena la lista), queda la línea `reminder`
+ *   el chat sube en la bandeja (`last_message_at`, la columna por la que se ordena la lista) y, si estaba cerrado o en
+ *   espera, vuelve a «Abiertas» (0.81.0); queda la línea `reminder`
  *   en la historia y el aviso `conversation.reminder` llega por el centro de avisos.
  * - `cancelOnReply` (desde `OnInboundMessage`): si el cliente escribe primero, se cancelan los que lo pedían.
  */
@@ -31,6 +32,8 @@ final class ChatReminders
     public const MAX_PER_PERSON = 3;
 
     public const NOTE_MAX = 200;
+
+    public function __construct(private readonly UpdateConversation $update) {}
 
     public function create(Conversation $conversation, string $userId, CarbonImmutable $at, bool $cancelOnReply, ?string $note): InboxReminder
     {
@@ -80,6 +83,10 @@ final class ChatReminders
         }
         // Sube en la bandeja: la lista se ordena por `last_message_at` (la misma columna que mueve un mensaje nuevo).
         $conversation->forceFill(['last_message_at' => $now])->save();
+        // La lista muestra los abiertos: uno cerrado o en espera vuelve a «Abiertas» para que se encuentre (0.81.0).
+        if ($conversation->status !== 'open' && ! $conversation->isBlocked()) {
+            $this->update->status($conversation, 'open', 'system', ['reason' => 'reminder']);
+        }
         ConversationEvent::record($workspace->id, $conversation->id, 'reminder', $reminder->user_id, ['at' => $reminder->remind_at->toIso8601String()]);
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'reminder', $conversation->assignee_id));
         DeliverTeamNotice::for($workspace, new TeamNotice(

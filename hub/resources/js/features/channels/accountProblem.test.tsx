@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { GuideHelpContext } from '@/features/guides/help';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -66,6 +67,33 @@ describe('Un canal con problemas', () => {
         show({ ...base, problem }, ['viewWorkspace']);
         expect(screen.queryByRole('button', { name: 'Volver a conectar' })).toBeNull();
         expect(screen.getByText('Pídele a quien administra el espacio de trabajo que lo revise.')).toBeTruthy();
+    });
+
+    it('«Ver cómo se arregla» abre el problema del proveedor si la guía lo tiene, y si no el común (0.81.0)', async () => {
+        const seen = vi.fn();
+        const inGuide = (account: object, problems: string[]) => {
+            const workspace = space(ALL);
+            const me = { user: { id: 'usr_1', name: 'Dueña', email: 'd@a.co', locale: 'es-CO' }, workspaces: [workspace], require_two_factor: false } as never;
+            render(
+                <QueryClientProvider client={new QueryClient()}>
+                    <TooltipProvider>
+                        <WorkspaceContext.Provider value={{ workspace, me }}>
+                            <GuideHelpContext.Provider value={{ problems, show: seen }}>
+                                <AccountCard account={account as ChannelAccount} onTest={vi.fn()} onDns={vi.fn()} onReconnect={vi.fn()} />
+                            </GuideHelpContext.Provider>
+                        </WorkspaceContext.Provider>
+                    </TooltipProvider>
+                </QueryClientProvider>,
+            );
+        };
+        const problem = { code: 'auth', since: null, message: 'Brevo ya no acepta la clave.', action: 'reconnect' };
+        inGuide({ ...base, channel: 'email', provider: 'brevo', problem }, ['auth', 'brevo_auth']);
+        await userEvent.click(screen.getByRole('button', { name: 'Ver cómo se arregla' }));
+        expect(seen).toHaveBeenLastCalledWith('brevo_auth');
+        cleanup();
+        inGuide({ ...base, channel: 'email', provider: 'resend', problem }, ['auth', 'brevo_auth']);
+        await userEvent.click(screen.getByRole('button', { name: 'Ver cómo se arregla' }));
+        expect(seen).toHaveBeenLastCalledWith('auth');
     });
 
     it('la restricción de Meta se muestra y se puede volver a comprobar', () => {

@@ -16,7 +16,8 @@ import {
     initials,
     keepDraft,
     matchQuickReplies,
-    parseLabels,
+    labelChoices,
+    previewAuthor,
     quickReplyQuery,
     sellsOnline,
     timeline,
@@ -67,8 +68,24 @@ describe('bandeja', () => {
         expect(applyQuickReply('Claro. /env', envio)).toBe('Claro. Enviamos a todo el país en 2 a 4 días.');
     });
 
-    it('etiquetas sin vacías ni repetidas', () => {
-        expect(parseLabels(' vip, mayorista,,vip ')).toEqual(['vip', 'mayorista']);
+    it('etiquetas (0.81.0): las del chat primero, las del equipo después, y crear solo si no hay una igual', () => {
+        expect(labelChoices(['vip'], ['mayorista', 'vip', 'garantía'], '')).toEqual({ options: ['vip', 'mayorista', 'garantía'], create: null });
+        // Sin tildes ni mayúsculas: «Garantia» es la que ya existe.
+        expect(labelChoices(['vip'], ['mayorista', 'garantía'], ' Garantia ')).toEqual({ options: ['garantía'], create: null });
+        expect(labelChoices([], ['mayorista de Cali', 'mayorista'], 'mayorista').options[0]).toBe('mayorista');
+        expect(labelChoices([], ['mayorista'], ' cliente   nuevo ')).toEqual({ options: [], create: 'cliente nuevo' });
+    });
+
+    it('quién escribió el último mensaje (0.81.0): «Tú» solo si fui yo', () => {
+        const out = { direction: 'out' as const, text: 'Hola', at: null };
+        expect(previewAuthor({ ...out, author: { kind: 'me', name: 'Ana Ríos' } })).toEqual({ key: 'inbox.list.you' });
+        expect(previewAuthor({ ...out, author: { kind: 'user', name: 'Sofía Mejía' } })).toEqual({ name: 'Sofía' });
+        expect(previewAuthor({ ...out, author: { kind: 'auto', name: null } })).toEqual({ key: 'inbox.list.byAuto' });
+        expect(previewAuthor({ ...out, author: { kind: 'phone', name: null } })).toEqual({ key: 'inbox.list.byPhone' });
+        expect(previewAuthor({ ...out, by: 'ai', author: null })).toEqual({ key: 'inbox.list.byAi' });
+        // Sin saber quién fue, no se dice que fuiste tú.
+        expect(previewAuthor(out)).toBeNull();
+        expect(previewAuthor({ ...out, direction: 'in' })).toBeNull();
     });
 });
 
@@ -154,6 +171,8 @@ describe('la IA en el chat (0.8.0)', () => {
         expect(aiChatState({ ai_mode: 'auto', ai_hold: null }, true)).toBe('auto');
         expect(aiChatState({ ai_mode: 'assist', ai_hold: 'person' }, true)).toBe('assist');
         expect(aiChatState({ ai_mode: 'off', ai_hold: 'person' }, true)).toBe('off');
+        // 0.81.0: cerrado, no lo atiende nadie, tampoco la IA.
+        expect(aiChatState({ ai_mode: 'auto', ai_hold: null, status: 'closed' }, true)).toBe('closed');
     });
 
     it('los motivos del traspaso: los conocidos con su clave, los demás «otro»', () => {

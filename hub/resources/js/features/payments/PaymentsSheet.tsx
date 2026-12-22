@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
 import { type SyntheticEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -12,13 +13,13 @@ import { ErrorState, FieldError } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Allows, SheetSection } from '@/features/connections/Sheets';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
+import { GuideLinks } from '@/features/guides/GuideParts';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type PaymentAccount, type PaymentProvider, type PaymentsData, useConnectPayments, useDefaultPayments, useDisconnectPayments, usePayments } from './api';
-
-const PROVIDERS: PaymentProvider[] = ['mercadopago', 'wompi'];
 
 /**
  * La hoja «Cobros» de Conexiones (0.51.0): conectar Mercado Pago (solo el Access Token) o Wompi (tres llaves y pegar la
@@ -29,6 +30,7 @@ export function PaymentsSheet() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
+    const canSeeCharges = useCan('useInbox');
     const query = usePayments(workspace.id);
     const [adding, setAdding] = useState<PaymentProvider | null>(null);
 
@@ -36,16 +38,24 @@ export function PaymentsSheet() {
     if (!query.data) return <Skeleton className="igr:h-40 igr:w-full" />;
     const data = query.data;
     const connected = new Set(data.accounts.map((a) => a.provider));
-    const missing = PROVIDERS.filter((p) => !connected.has(p));
+    // Solo las que cobran en la moneda del negocio (0.81.0).
+    const missing = data.providers.filter((p) => !connected.has(p));
+    const none = data.providers.length === 0;
     const provider = adding ?? missing[0] ?? null;
     // 0.67.0: volver a conectar una pasarela ya conectada cambia sus llaves (p. ej. para pegar la clave secreta de webhooks).
     const changing = provider !== null && connected.has(provider);
 
     return (
         <>
-            <SheetSection title={t('connections.hub.sheet.allows')}>
-                <Allows card="payments" />
-            </SheetSection>
+            {none ? (
+                <Callout tone="warning" title={t('payments.sheet.noneTitle', { currency: data.currency })}>
+                    {t(data.accounts.length > 0 ? 'payments.sheet.noneKept' : 'payments.sheet.none', { currency: data.currency })}
+                </Callout>
+            ) : (
+                <SheetSection title={t('connections.hub.sheet.allows')}>
+                    <Allows card="payments" />
+                </SheetSection>
+            )}
             {data.accounts.length > 0 ? (
                 <SheetSection title={t('payments.sheet.accounts')}>
                     <ul className="igr:space-y-2">
@@ -54,6 +64,11 @@ export function PaymentsSheet() {
                         ))}
                     </ul>
                     {data.stats !== null ? <PaymentStats stats={data.stats} currency={data.currency} locale={workspace.locale} /> : null}
+                    {canSeeCharges ? (
+                        <Link className="igr:text-support igr:font-medium igr:text-primary igr:hover:underline" to={`/w/${workspace.id}/cobros`}>
+                            {t('payments.sheet.all')}
+                        </Link>
+                    ) : null}
                 </SheetSection>
             ) : null}
             {canManage && provider !== null ? (
@@ -77,7 +92,7 @@ export function PaymentsSheet() {
                     <ConnectForm key={provider} provider={provider} currency={data.currency} onDone={() => setAdding(null)} />
                 </SheetSection>
             ) : null}
-            {!canManage && data.accounts.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('payments.sheet.askOwner')}</p> : null}
+            {!canManage && !none && data.accounts.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('payments.sheet.askOwner', { providers: data.providers.map((p) => t(`payments.providers.${p}`)).join(` ${t('payments.sheet.or')} `) })}</p> : null}
         </>
     );
 }
@@ -97,7 +112,12 @@ function AccountRow({ account, many, canManage, onChangeKeys }: { account: Payme
                 {account.status === 'error' ? <Badge variant="destructive">{t('payments.sheet.error')}</Badge> : null}
                 {many && account.is_default ? <Badge variant="secondary">{t('payments.sheet.default')}</Badge> : null}
             </div>
-            {account.status === 'error' && account.last_error ? <p className="igr:text-caption igr:text-destructive">{account.last_error}</p> : null}
+            {account.status === 'error' ? (
+                <>
+                    {account.last_error ? <p className="igr:text-caption igr:text-destructive">{account.last_error}</p> : null}
+                    <GuideHelpButton problem={account.provider} always />
+                </>
+            ) : null}
             {account.mode === 'test' ? <p className="igr:text-caption igr:text-muted-foreground">{t('payments.sheet.testHint')}</p> : null}
             {account.provider === 'mercadopago' ? (
                 <p className="igr:text-caption igr:text-muted-foreground" data-testid="payments-mp-signed">
@@ -186,6 +206,7 @@ function ConnectForm({ provider, currency, onDone }: { provider: PaymentProvider
                     <li key={s}>{s}</li>
                 ))}
             </ol>
+            <GuideLinks links={[provider === 'mercadopago' ? 'mercadopagoApps' : 'wompiAccount']} />
             {provider === 'mercadopago' ? (
                 <div className="igr:space-y-1">
                     <Label htmlFor="pay-mp-token">{t('payments.sheet.mercadopago.token')}</Label>
@@ -218,6 +239,7 @@ function ConnectForm({ provider, currency, onDone }: { provider: PaymentProvider
             )}
             <p className="igr:text-caption igr:text-muted-foreground">{t('payments.sheet.currency', { currency })}</p>
             {general ? <FieldError message={general} /> : null}
+            {connect.isError ? <GuideHelpButton problem={provider} always /> : null}
             <Button type="submit" loading={connect.isPending}>
                 <Plus aria-hidden />
                 {t('payments.sheet.connect', { provider: t(`payments.providers.${provider}`) })}

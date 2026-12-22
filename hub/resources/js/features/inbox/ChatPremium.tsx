@@ -113,7 +113,7 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
         suggest: canSuggest ? () => void sendToComposer(c.id, 'suggest') : undefined,
         assignMe: me && c.assignee?.id !== me ? () => undoable.assign(me) : undefined,
         take: state === 'auto' || (state === 'handoff' && c.assignee?.id !== me) ? () => actions.take.mutate(undefined, { onError: fail }) : undefined,
-        giveBack: agentOn && state !== 'auto' && state !== 'agent_off' ? () => undoable.setAiMode('auto') : undefined,
+        giveBack: agentOn && state !== 'auto' && state !== 'agent_off' && state !== 'closed' ? () => undoable.setAiMode('auto') : undefined,
         pending: c.status !== 'pending' ? () => undoable.setStatus('pending') : undefined,
         close: c.status !== 'closed' ? () => undoable.setStatus('closed') : undefined,
     };

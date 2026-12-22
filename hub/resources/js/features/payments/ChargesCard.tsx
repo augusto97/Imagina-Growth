@@ -56,6 +56,11 @@ export function ChargesCard({ source, charges, hasChat = true, className }: { so
                     ))}
                 </ul>
             ) : null}
+            {links.length > 0 ? (
+                <Link className="igr:mt-2 igr:inline-block igr:text-xs igr:font-medium igr:text-primary igr:hover:underline" to={`/w/${workspace.id}/cobros?estado=all`}>
+                    {t('payments.card.all')}
+                </Link>
+            ) : null}
             {charges.ready ? <LazyChargeDialog open={open} onOpenChange={setOpen} source={source} provider={charges.provider} currency={charges.currency} hasChat={hasChat} /> : null}
         </section>
     );

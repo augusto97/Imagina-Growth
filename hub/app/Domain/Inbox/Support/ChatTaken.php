@@ -6,5 +6,8 @@ namespace App\Domain\Inbox\Support;
 
 use RuntimeException;
 
-/** La persona ya tiene un chat que atiende otra persona del equipo y quien lo pide no lo puede ver (0.27.0). */
+/**
+ * Otra persona del equipo ya atiende el chat: al abrir uno que quien lo pide no puede ver (0.27.0, sin decir quién) o al
+ * tomar uno que alguien tomó un momento antes (0.81.0, el mensaje es su nombre).
+ */
 final class ChatTaken extends RuntimeException {}

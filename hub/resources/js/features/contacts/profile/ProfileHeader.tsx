@@ -19,7 +19,7 @@ import { errorMessage } from '../errors';
 import { CONSENT_CHANNELS, addTag, rfmTone } from '../labels';
 import { TEMPERATURE_TONE } from '../list/ContactRows';
 import { RelationshipBadge } from '../RelationshipMenu';
-import { currentLead } from './insights';
+import { currentLead, placeLine } from './insights';
 
 /**
  * Encabezado del perfil 360 (rediseño v2, Clientes): quién es, cómo escribirle, qué es para el negocio, por qué canales
@@ -43,7 +43,7 @@ export function ProfileHeader({
     const name = profile.name !== '' ? profile.name : t('contacts.noName');
     // El departamento por su nombre, no por su código (CO-DC → Bogotá D.C.), y sin repetir la ciudad.
     const region = regionName(t, profile.region_code);
-    const place = [profile.city, region !== profile.city ? region : null].filter(Boolean).join(', ');
+    const place = placeLine(profile.city, region);
     const lead = currentLead(services);
 
     return (

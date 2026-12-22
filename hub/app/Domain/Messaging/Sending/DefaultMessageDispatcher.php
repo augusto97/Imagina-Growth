@@ -16,6 +16,7 @@ use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Forms\Support\TemplateForms;
 use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -172,7 +173,8 @@ final class DefaultMessageDispatcher implements MessageDispatcher
                     'wa' => $rendered->waTemplateName !== null ? [
                         'name' => $rendered->waTemplateName,
                         'language' => $rendered->waLanguage ?? 'es',
-                        'components' => $links->waComponents($rendered->waComponents),
+                        'components' => $contact === null || $message->isTest ? $links->waComponents($rendered->waComponents)
+                            : TemplateForms::attach($links->waComponents($rendered->waComponents), $account, $rendered->waTemplateName, $rendered->waLanguage ?? 'es', $contact->id, $id),
                     ] : null,
                     'headers' => $marketing && $message->channel === Channel::Email && $contact !== null ? [
                         'List-Unsubscribe' => '<'.ContactLinkToken::unsubscribeUrl($workspace->id, $contact->id, 'email', $publicId).'>',

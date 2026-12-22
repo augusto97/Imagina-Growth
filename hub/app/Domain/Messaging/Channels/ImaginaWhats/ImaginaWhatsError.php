@@ -37,9 +37,9 @@ final class ImaginaWhatsError extends RuntimeException
         return match ($this->errorCode) {
             'connection' => __('No hubo respuesta de Imagina Whats: :msg', ['msg' => $this->getMessage()]),
             'unauthenticated' => __('La clave de API de Imagina Whats no es válida, venció o fue revocada. Crea una nueva en Imagina Whats → Claves de API.'),
-            'missing_ability' => __('A la clave de API le falta el permiso :ability en Imagina Whats.', ['ability' => $detail('ability')]),
-            'feature_not_in_plan' => __('El plan de Imagina Whats no incluye :feature.', ['feature' => $detail('feature')]),
-            'insufficient_credits' => __('La cuenta de Imagina Whats no tiene créditos.'),
+            'missing_ability' => __('A la clave de API le falta el permiso :ability. Agrégalo en Imagina Whats → Claves de API y vuelve a intentar.', ['ability' => $detail('ability')]),
+            'feature_not_in_plan' => __('El plan de Imagina Whats no incluye :feature. Cámbialo en Imagina Whats y vuelve a intentar.', ['feature' => $detail('feature')]),
+            'insufficient_credits' => __('La cuenta de Imagina Whats no tiene créditos. Recárgala allá y vuelve a intentar.'),
             'not_on_whatsapp' => __('Ese número no tiene WhatsApp.'),
             'contact_unsubscribed', 'recipient_opted_out', 'recipient_unsubscribed' => __('La persona se dio de baja en Imagina Whats.'),
             'recipient_blocked' => __('La persona bloqueó el número.'),

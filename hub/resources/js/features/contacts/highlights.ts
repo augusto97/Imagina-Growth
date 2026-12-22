@@ -20,6 +20,9 @@ export type HighlightKey =
 /** Lo que «Su proceso» (`ContactLeadCard`) ya muestra en el perfil (0.59.0): no se repite en «Destacados». */
 export const LEAD_CARD_KEYS: readonly HighlightKey[] = ['lead_stage', 'lead_value', 'temperature'];
 
+/** En el perfil, por dónde llegó lo dice «De dónde llegó», con su campaña y su fecha (0.81.0): no va otra vez en «Destacados». */
+export const ORIGIN_CARD_KEYS: readonly HighlightKey[] = ['origin'];
+
 export interface HighlightItem {
     key: HighlightKey;
     value: Record<string, unknown> | null;

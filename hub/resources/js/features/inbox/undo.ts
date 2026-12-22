@@ -66,7 +66,7 @@ export function useUndoableActions(c: Chat, me: string | null | undefined) {
         },
         assign: (userId: string | null, name?: string | null) => {
             const before = c.assignee?.id ?? null;
-            actions.assign.mutate(userId, {
+            actions.assign.mutate({ userId, ...(userId !== null && userId === me ? { seen: before } : {}) }, {
                 onSuccess: (data) => offer(c.id, undoBody('assignee', before, data.assignee?.id ?? null), { name: name ?? data.assignee?.name ?? '' }),
                 onError: fail,
             });
@@ -107,7 +107,7 @@ export function useListActions(me: string | null | undefined) {
         assignMe: (c: Chat) => {
             if (!me || c.assignee?.id === me) return;
             const before = c.assignee?.id ?? null;
-            api.post<ConversationDetail>(`${base(c.id)}/assign`, { user_id: me }).then((data) => {
+            api.post<ConversationDetail>(`${base(c.id)}/assign`, { user_id: me, seen: before }).then((data) => {
                 done(c.id, data);
                 offer(c.id, undoBody('assignee', before, data.assignee?.id ?? null));
             }, fail);

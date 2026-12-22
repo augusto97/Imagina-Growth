@@ -101,6 +101,19 @@ it('si la persona detuvo el marketing desde WhatsApp (131050), se revoca ese con
     expect(hubEvents($this, 'message.failed'))->toHaveCount(1)->and(hubEvents($this, 'message.unsubscribed'))->toHaveCount(0);
 });
 
+it('un fallo de Meta guarda el motivo con su detalle, sin el teléfono de la persona (0.81.0)', function () {
+    $message = outbound($this, 'meta_cloud', 'wamid.FAIL1');
+    metaPost($this, metaChange('messages', ['metadata' => ['phone_number_id' => '1111'], 'statuses' => [['id' => 'wamid.FAIL1', 'status' => 'failed', 'timestamp' => (string) now()->getTimestamp(),
+        'errors' => [['code' => 131026, 'title' => 'Message undeliverable', 'message' => 'Message undeliverable',
+            'error_data' => ['details' => 'Message Undeliverable to +573001234567. The recipient has not accepted our new Terms of Service. '.str_repeat('x', 600)]]]]]]))->assertOk();
+    $reason = Message::withoutWorkspaceScope()->find($message->id)->failed_reason;
+    expect($reason)->toStartWith('Message undeliverable — Message Undeliverable to ')->toContain('has not accepted our new Terms of Service')
+        ->not->toContain('3001234567')->and(mb_strlen($reason))->toBe(500);
+    // Es lo que se lee al abrir el fallo en los mensajes del contacto.
+    $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/contacts/{$this->contact->publicId()}/messages")->assertOk()
+        ->assertJsonPath('data.0.failed_reason', $reason);
+});
+
 it('«BAJA» por WhatsApp revoca el marketing al instante, abre la ventana de 24 h y responde; el evento no guarda el texto', function () {
     $last = outbound($this, 'meta_cloud', 'wamid.OUT2');
     metaPost($this, inboundText('+573001234567', '  Baja, por favor!! '))->assertOk();

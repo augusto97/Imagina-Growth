@@ -8,6 +8,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\InboxTeam;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatPreview;
+use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxRouting;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Data\TeamNotice;
@@ -62,6 +63,25 @@ final class AssignConversation
         }
 
         return $conversation;
+    }
+
+    /**
+     * Quedarse con el chat («Tomar el chat» o «Asignarme»). Con `$check` (0.81.0), `$seen` es a quién veía asignado en su
+     * pantalla: si ahora lo tiene otra persona, no se lo quita sin saberlo.
+     *
+     * @throws ChatTaken con el nombre de quien lo tiene
+     */
+    public function claim(Conversation $conversation, string $userId, bool $check = false, ?string $seen = null): Conversation
+    {
+        return DB::transaction(function () use ($conversation, $userId, $check, $seen): Conversation {
+            $now = Conversation::query()->whereKey($conversation->id)->lockForUpdate()->value('assignee_id');
+            if ($check && $now !== null && $now !== $userId && $now !== $seen) {
+                throw new ChatTaken((string) User::query()->whereKey($now)->value('name'));
+            }
+            $conversation->forceFill(['assignee_id' => $now])->syncOriginalAttribute('assignee_id');
+
+            return $this->assign($conversation, $userId, $userId);
+        });
     }
 
     /**

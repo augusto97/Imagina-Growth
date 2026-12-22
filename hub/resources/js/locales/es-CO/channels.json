@@ -297,7 +297,9 @@
                 "voiceCallLong": "El botón de llamar admite hasta 20 letras.",
                 "oneVoiceCall": "Solo un botón de «Llamar por WhatsApp» por plantilla.",
                 "permissionNoButtons": "Una plantilla que pide permiso para llamar no lleva otros botones: Meta pone el suyo.",
-                "permissionCategory": "El permiso para llamar va en una plantilla de marketing o de utilidad."
+                "permissionCategory": "El permiso para llamar va en una plantilla de marketing o de utilidad.",
+                "formRequired": "Elige el formulario que abre el botón.",
+                "oneForm": "Solo un formulario por plantilla."
             },
             "manualWarning": "El número quedó conectado, con un aviso"
         },
@@ -505,6 +507,20 @@
             "deleteInUse_one": "La usa {{count}} automatización, que dejará de enviarla.",
             "deleteInUse_other": "La usan {{count}} automatizaciones, que dejarán de enviarla."
         },
+        "forms": {
+            "label": "Formulario",
+            "choose": "Elige un formulario",
+            "gone": "El que elegiste ya no está activo",
+            "kinds": {
+                "booking": "Agendar una cita",
+                "quote": "Cotizar",
+                "qualify": "Responder preguntas"
+            },
+            "empty": "Primero crea un cotizador o un juego de preguntas para calificar.",
+            "emptyAll": "Primero crea un servicio en la agenda, un cotizador o un juego de preguntas para calificar.",
+            "official": "Los formularios solo salen por un número oficial de WhatsApp conectado.",
+            "loadError": "No pudimos cargar los formularios. Recarga la página."
+        },
         "wa_editor": {
             "titleNew": "Nueva plantilla de WhatsApp",
             "titleEdit": "Editar {{name}}",
@@ -541,8 +557,10 @@
                 "QUICK_REPLY": "Respuesta rápida",
                 "PHONE_NUMBER": "Llamar",
                 "COPY_CODE": "Copiar cupón",
-                "VOICE_CALL": "Llamar por WhatsApp"
+                "VOICE_CALL": "Llamar por WhatsApp",
+                "FLOW": "Abrir un formulario"
             },
+            "formHelp": "La persona lo llena dentro de WhatsApp: recibe su precio al instante o sus respuestas quedan en la solicitud. Para agendar usa el enlace personal de la agenda, que siempre muestra los horarios al día.",
             "buttonText": "Texto del botón",
             "buttonUrl": "URL",
             "tracked": "Enlace con seguimiento (la URL la pone cada mensaje)",
@@ -593,7 +611,22 @@
             "protected": "Valor protegido (sin contacto)",
             "remove": "Quitar",
             "removed": "Supresión quitada",
-            "complaintLocked": "Las quejas de spam no se pueden quitar.",
+            "removeFailed": "No se pudo quitar",
+            "locked": {
+                "complaint": "No se puede quitar: marcó tu correo como spam.",
+                "person": "Lo pidió la persona. Solo se puede quitar si vuelve a aceptar tus mensajes."
+            },
+            "confirm": {
+                "title": "¿Volver a escribirle a {{who}}?",
+                "someone": "esta persona",
+                "bounce": "Su dirección rebotó: el mensaje no llegó. Quítala solo si ya la corregiste o sabes que funciona. Escribir a direcciones que rebotan hace que tus mensajes caigan en spam.",
+                "wa_block": "Bloqueó tu número en WhatsApp. Si sigue bloqueado, tus mensajes no le llegan y WhatsApp puede limitar tu número. Quítalo solo si te dijo que te desbloqueó.",
+                "manual": "Alguien de tu equipo pidió no escribirle por {{channel}}. Si la quitas, vuelve a recibir tus mensajes por ese canal: promociones, solo si dio su permiso.",
+                "rne": "Su número está en el Registro de Números Excluidos de Colombia: pidió no recibir publicidad. Quítalo solo si confirmaste que ya no está en el registro; escribirle promociones puede terminar en una sanción.",
+                "repep": "Su número está en el registro de PROFECO para no recibir publicidad (REPEP, México). Quítalo solo si confirmaste que ya no está en el registro; escribirle promociones puede terminar en una multa.",
+                "unsubscribe": "Se dio de baja, pero después volvió a aceptar tus mensajes por {{channel}}. Si la quitas, vuelve a recibir tus promociones.",
+                "erased": "Pidió borrar sus datos, pero después volvió a aceptar tus mensajes por {{channel}}. Si la quitas, vuelve a recibir tus promociones."
+            },
             "add": "Agregar",
             "addTitle": "Suprimir un correo o teléfono",
             "value": "Correo o teléfono",

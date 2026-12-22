@@ -23,11 +23,12 @@ final class PaymentLinkEvents
 
     /**
      * Sin persona no hay a quién escribirle; el de una cita ya lo avisa la agenda al soltar la hora; y si la persona tiene
-     * otro enlace por lo mismo, pendiente o pagado, recordarle el viejo la confunde.
+     * otro enlace por lo mismo, pendiente o pagado, recordarle el viejo la confunde. Tampoco a quien ya pagó una parte
+     * (0.81.0): lo resuelve el equipo.
      */
     public static function expired(Workspace $workspace, PaymentLink $link): void
     {
-        if ($link->contact_id === null || $link->booking_id !== null || PaymentLink::query()->where('contact_id', $link->contact_id)->whereKeyNot($link->id)
+        if ($link->contact_id === null || $link->booking_id !== null || $link->received_amount !== null || PaymentLink::query()->where('contact_id', $link->contact_id)->whereKeyNot($link->id)
             ->where('concept', $link->concept)->whereIn('status', ['pending', 'paid'])->where('created_at', '>=', $link->created_at)->exists()) {
             return;
         }

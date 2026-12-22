@@ -89,6 +89,9 @@ export function OrderActionsRow({ conversationId, order }: { conversationId: str
 
     const buttons = orderActionButtons(order);
     if (buttons.length === 0) return null;
+    // El porqué de cada botón apagado, a la vista (0.81.0): en el celular el título del botón no se puede ver.
+    const reasons = [...new Set(buttons.flatMap((b) => (b.blocked === null ? [] : [b.blocked])))];
+    const reasonId = (reason: string) => `order-blocked-${order.id}-${reason}`;
     return (
         <>
             <div className="igr:flex igr:flex-wrap igr:gap-1">
@@ -101,6 +104,7 @@ export function OrderActionsRow({ conversationId, order }: { conversationId: str
                             variant="outline"
                             className="igr:h-7 igr:px-2"
                             disabled={b.blocked !== null}
+                            aria-describedby={b.blocked !== null ? reasonId(b.blocked) : undefined}
                             title={b.blocked !== null ? t(`inbox.orderActions.blocked.${b.blocked}`) : undefined}
                             onClick={() => setOpen(b.kind)}
                         >
@@ -110,6 +114,21 @@ export function OrderActionsRow({ conversationId, order }: { conversationId: str
                     );
                 })}
             </div>
+            {reasons.map((reason) => (
+                <p key={reason} id={reasonId(reason)} className="igr:text-caption igr:text-muted-foreground">
+                    {/* Con otros botones que sí se pueden, se dice de cuál se habla. */}
+                    {buttons.some((b) => b.blocked === null) || reasons.length > 1 ? (
+                        <span className="igr:font-medium">
+                            {buttons
+                                .filter((b) => b.blocked === reason)
+                                .map((b) => t(`inbox.orderActions.${b.kind}`))
+                                .join(', ')}
+                            {': '}
+                        </span>
+                    ) : null}
+                    {t(`inbox.orderActions.blocked.${reason}`)}
+                </p>
+            ))}
             {open === 'address' ? <AddressDialog conversationId={conversationId} orderId={order.id} number={number} onClose={() => setOpen(null)} /> : null}
             {open === 'cancel' || open === 'prepay' ? <AskDialog conversationId={conversationId} orderId={order.id} number={number} kind={open} onClose={() => setOpen(null)} /> : null}
         </>

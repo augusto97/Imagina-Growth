@@ -1,6 +1,7 @@
 import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { useCan } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import type { ChannelAccount, ChannelFix } from './api';
@@ -10,7 +11,8 @@ const RelinkDialog = lazy(() => import('./dialogs/RelinkDialog'));
 
 /**
  * Por qué este canal no está enviando, o qué le prohibió Meta (0.77.0), con el botón que lo arregla. Sin problemas no pinta
- * nada. El hub decide el motivo y el arreglo (`ChannelFault`); aquí solo se elige qué abre cada botón.
+ * nada. El hub decide el motivo y el arreglo (`ChannelFault`); aquí solo se elige qué abre cada botón. «Ver cómo se
+ * arregla» (0.81.0) abre la guía de la tarjeta en ese problema: primero el del proveedor (`brevo_auth`) y después el común.
  */
 export function AccountProblem({
     account,
@@ -63,14 +65,12 @@ export function AccountProblem({
         <>
             {problem ? <Notice tone="danger">{problem.message}</Notice> : null}
             {restriction ? <Notice tone={restriction.start || restriction.reply ? 'danger' : 'warning'}>{restriction.message}</Notice> : null}
-            {fix || checkButton ? (
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                    {fix}
-                    {checkButton}
-                </div>
-            ) : (
-                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.problemAskAdmin')}</p>
-            )}
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                {fix}
+                {checkButton}
+                {problem ? <GuideHelpButton problem={[`${account.provider}_${problem.code}`, problem.code]} /> : null}
+            </div>
+            {fix || checkButton ? null : <p className="igr:text-xs igr:text-muted-foreground">{t('channels.problemAskAdmin')}</p>}
             {linking ? (
                 <Suspense fallback={null}>
                     <RelinkDialog account={account} onClose={() => setLinking(false)} />

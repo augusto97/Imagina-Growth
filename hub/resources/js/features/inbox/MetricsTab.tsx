@@ -1,18 +1,23 @@
-import { Bot, Clock, Hand, MessagesSquare, Smile, Timer, Wallet } from 'lucide-react';
+import { Bot, Clock, Download, Hand, MessagesSquare, Smile, Timer, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { HelpTip } from '@/components/ui/help-tip';
-import { Select } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
+import { todayIn } from '@/features/analytics/params';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { toast } from '@/stores/toast';
 import { useInboxMetrics } from './api';
 import { CallsMetrics } from './calls/CallsMetrics';
 import { formatDuration, sellsOnline } from './lib';
+import { lastDays, MAX_METRIC_DAYS, METRIC_DAYS, metricsExportUrl, type MetricsPeriod, rangeProblem } from './metricsPeriod';
 import { PerfPanel } from './PerfPanel';
 import { connectedWords, ratingAverage } from './serviceLevel';
 
@@ -23,8 +28,28 @@ import { connectedWords, ratingAverage } from './serviceLevel';
 export function MetricsTab() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const [days, setDays] = useState(30);
-    const m = useInboxMetrics(workspace.id, days);
+    const [period, setPeriod] = useState<MetricsPeriod>({ days: 30 });
+    // Fechas propias (0.81.0): lo escrito; se piden cuando las dos sirven, y mientras tanto se sigue viendo lo anterior.
+    const [dates, setDates] = useState<{ from: string; to: string } | null>(null);
+    const today = todayIn(workspace.timezone);
+    const problem = dates ? rangeProblem(dates.from, dates.to) : null;
+    const setDate = (patch: Partial<{ from: string; to: string }>) => {
+        if (!dates) return;
+        const next = { ...dates, ...patch };
+        setDates(next);
+        if (rangeProblem(next.from, next.to) === null) setPeriod(next);
+    };
+    const pick = (value: string) => {
+        if (value !== 'custom') {
+            setDates(null);
+            setPeriod({ days: Number(value) });
+            return;
+        }
+        const start = 'days' in period ? lastDays(today, period.days) : period;
+        setDates(start);
+        setPeriod(start);
+    };
+    const m = useInboxMetrics(workspace.id, period);
     const money = (v: string) => formatMoney(v, workspace.currency, workspace.locale);
     const store = sellsOnline(workspace);
     const n = (v: number) => formatNumber(v, workspace.locale);
@@ -36,13 +61,38 @@ export function MetricsTab() {
                     <h2 className="igr:text-section igr:font-semibold igr:tracking-tight">{t('inbox.metrics.title')}</h2>
                     <p className="igr:text-support igr:text-muted-foreground">{t('inbox.metrics.subtitle')}</p>
                 </div>
-                <Select aria-label={t('inbox.metrics.period')} className="igr:w-auto" value={String(days)} onChange={(e) => setDays(Number(e.target.value))}>
-                    {[7, 30, 90].map((d) => (
-                        <option key={d} value={d}>
-                            {t('inbox.metrics.days', { count: d })}
-                        </option>
-                    ))}
-                </Select>
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:max-sm:w-full">
+                    <Select aria-label={t('inbox.metrics.period')} className="igr:w-auto igr:max-sm:flex-1" value={'days' in period && !dates ? String(period.days) : 'custom'} onChange={(e) => pick(e.target.value)}>
+                        {METRIC_DAYS.map((d) => (
+                            <option key={d} value={d}>
+                                {t('inbox.metrics.days', { count: d })}
+                            </option>
+                        ))}
+                        <option value="custom">{t('inbox.metrics.custom')}</option>
+                    </Select>
+                    {dates ? (
+                        <div className="igr:flex igr:items-center igr:gap-1 igr:max-sm:order-last igr:max-sm:w-full">
+                            <Input type="date" aria-label={t('inbox.metrics.from')} className="igr:w-auto igr:max-sm:flex-1" value={dates.from} max={today} onChange={(e) => setDate({ from: e.target.value })} />
+                            <span className="igr:text-muted-foreground" aria-hidden>
+                                –
+                            </span>
+                            <Input type="date" aria-label={t('inbox.metrics.to')} className="igr:w-auto igr:max-sm:flex-1" value={dates.to} max={today} onChange={(e) => setDate({ to: e.target.value })} />
+                        </div>
+                    ) : null}
+                    {m.data ? (
+                        <Button asChild variant="outline">
+                            <a href={metricsExportUrl(workspace.id, period)} download onClick={() => toast.success(t('inbox.metrics.exporting'))}>
+                                <Download aria-hidden />
+                                {t('inbox.metrics.export')}
+                            </a>
+                        </Button>
+                    ) : null}
+                </div>
+                {problem !== null && problem !== 'missing' ? (
+                    <p role="alert" className="igr:w-full igr:text-support igr:text-destructive">
+                        {t(`inbox.metrics.rangeProblem.${problem}`, { days: MAX_METRIC_DAYS })}
+                    </p>
+                ) : null}
             </div>
             {m.isError ? (
                 <ErrorState error={m.error} onRetry={() => void m.refetch()} />
@@ -199,7 +249,14 @@ export function MetricsTab() {
                                     <TBody>
                                         {m.data.agents.map((a) => (
                                             <TR key={a.id}>
-                                                <TD className="igr:font-medium">{a.name}</TD>
+                                                <TD className="igr:font-medium">
+                                                    {a.name}
+                                                    {a.gone ? (
+                                                        <Badge className="igr:ml-1.5" title={t('inbox.metrics.goneHelp')}>
+                                                            {t('inbox.metrics.gone')}
+                                                        </Badge>
+                                                    ) : null}
+                                                </TD>
                                                 <TD className="igr:text-right igr:tabular-nums">{n(a.conversations)}</TD>
                                                 <TD className="igr:text-right igr:tabular-nums">{n(a.messages)}</TD>
                                                 <TD className="igr:text-right igr:tabular-nums">{formatDuration(a.first_response.median)}</TD>

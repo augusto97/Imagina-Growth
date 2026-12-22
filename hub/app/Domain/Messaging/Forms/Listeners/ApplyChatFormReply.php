@@ -91,7 +91,8 @@ final class ApplyChatFormReply implements ShouldQueue
             if ($send === null || $send->workspace_id !== $workspace->id || $send->contact_id !== $event->contactId) {
                 return;
             }
-            $conversation = Conversation::query()->find($send->conversation_id);
+            // El que salió en una plantilla no tenía chat (0.81.0): es el de la respuesta.
+            $conversation = Conversation::query()->find($send->conversation_id ?? $message->conversation_id);
             $answers = (array) ($form['answers'] ?? []);
             try {
                 $outcome = match ($send->kind) {

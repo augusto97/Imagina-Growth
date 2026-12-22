@@ -186,6 +186,31 @@ it('un asesor solo ve y mueve a las personas de sus chats', function () {
     $this->actingAs($this->other)->getJson("{$this->api}/boards/{$board['id']}")->assertOk()->assertJsonPath('total', 0);
 });
 
+it('quien solo ve algunas tarjetas la suelta donde la vio, aunque haya otras en medio (0.81.0)', function () {
+    $board = boardOf($this);
+    $key = $board['columns'][0]['key'];
+    $cards = "{$this->api}/boards/{$board['id']}/cards";
+    $new = ($this->in)(fn () => array_map(fn (string $n) => Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => $n, 'country' => 'CO', 'first_source' => ['by' => $this->agent->publicId()]]), ['Rosa', 'Iván']));
+    // En la columna: Luis, Eva, Ana y Rosa; el asesor solo ve a Ana, Rosa e Iván.
+    $order = [$this->luis, $this->eva, $this->ana, $new[0]];
+    foreach ($order as $i => $contact) {
+        $this->actingAs($this->owner)->postJson($cards, ['contact_id' => $contact->publicId(), 'column' => $key, 'index' => $i])->assertCreated();
+    }
+    $names = fn ($who) => array_column(array_column($this->actingAs($who)->getJson("{$this->api}/boards/{$board['id']}")->json('columns.0.cards'), 'contact'), 'name');
+    expect($names($this->agent))->toBe(['Ana Gómez', 'Rosa']);
+
+    // La suelta entre Ana y Rosa (lugar 1 de lo que ve), no entre Luis y Eva.
+    $ivan = $this->actingAs($this->agent)->postJson($cards, ['contact_id' => $new[1]->publicId(), 'column' => $key, 'index' => 1])->assertCreated()->json('id');
+    expect($names($this->agent))->toBe(['Ana Gómez', 'Iván', 'Rosa'])
+        ->and($names($this->owner))->toBe(['Luis', 'Eva', 'Ana Gómez', 'Iván', 'Rosa']);
+    // Al final y arriba, también entre las que ve.
+    $this->actingAs($this->agent)->putJson("{$cards}/{$ivan}", ['column' => $key, 'index' => 2])->assertOk();
+    expect($names($this->agent))->toBe(['Ana Gómez', 'Rosa', 'Iván']);
+    $this->actingAs($this->agent)->putJson("{$cards}/{$ivan}", ['column' => $key, 'index' => 0])->assertOk();
+    expect($names($this->agent))->toBe(['Iván', 'Ana Gómez', 'Rosa'])
+        ->and($names($this->owner))->toBe(['Luis', 'Eva', 'Iván', 'Ana Gómez', 'Rosa']);
+});
+
 it('desde el chat se ve en qué columna está la persona y se cambia con el desplegable', function () {
     $board = boardOf($this);
     [$a, $b] = array_column($board['columns'], 'key');

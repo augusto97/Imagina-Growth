@@ -26,7 +26,7 @@ import { ChannelIcon } from './ChannelIcon';
 import { GiveBackBar } from './GiveBackBar';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
-import { INBOX_CHANNELS, initials, previewKind, waitingMinutes } from './lib';
+import { INBOX_CHANNELS, initials, previewAuthor, previewKind, waitingMinutes } from './lib';
 import type { ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
 
 /**
@@ -518,6 +518,19 @@ export function ConversationListPane({
             {eligible.length > 1 || picking ? <GiveBackBar eligible={eligible} picks={picking ? picks : null} onPicks={setPicks} /> : null}
             <div ref={listRef} className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
                 {showingStale(list) ? <StaleNotice className="igr:sticky igr:top-0 igr:z-10 igr:bg-card" /> : null}
+                {/* 0.81.0: «Todas» son las vistas, no los estados: se dice que las cerradas no están y cómo verlas. */}
+                {rows.length > 0 && !searching && !unreadOn && (filters.status === 'open' || filters.status === 'all') ? (
+                    <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:border-b igr:bg-muted/30 igr:px-3 igr:py-1 igr:text-caption igr:text-muted-foreground">
+                        {t(filters.status === 'open' ? 'inbox.list.onlyOpen' : 'inbox.list.withClosed')}
+                        <button
+                            type="button"
+                            onClick={() => set({ status: filters.status === 'open' ? 'all' : 'open', widened: undefined })}
+                            className="igr:rounded-sm igr:py-0.5 igr:font-medium igr:text-primary igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                        >
+                            {t(filters.status === 'open' ? 'inbox.list.seeClosed' : 'inbox.list.seeOpen')}
+                        </button>
+                    </p>
+                ) : null}
                 {blockedByError(list) ? (
                     <div className="igr:p-3">
                         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
@@ -657,6 +670,7 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
     // Un tipo propio que cuenta como cliente pero apaga algo (la IA, el marketing) también se ve en la lista.
     const marked = personal || (c.contact?.relationship !== 'customer' && hasLimits(c.contact?.relationship, types));
     const waiting = personal ? null : waitingMinutes(c);
+    const author = previewAuthor(c.preview);
     const handoff = c.ai_hold === 'handoff';
     const badge = showStatus && (c.status === 'closed' || c.status === 'pending') ? c.status : null;
     // La nota baja (1–2) del chat ya calificado (0.18.0).
@@ -721,7 +735,7 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
                 </span>
                 <span className="igr:flex igr:items-center igr:gap-1.5">
                     <span className={cn('igr:min-w-0 igr:flex-1 igr:truncate igr:text-xs', unread ? 'igr:text-foreground' : 'igr:text-muted-foreground')}>
-                        {c.preview?.direction === 'out' ? `${c.preview.by === 'ai' ? t('inbox.list.byAi') : t('inbox.list.you')}: ` : ''}
+                        {author ? `${'name' in author ? author.name : t(author.key)}: ` : ''}
                         <PreviewText preview={c.preview} />
                     </span>
                     {unread ? (

@@ -10,6 +10,7 @@
         "cancel": "Cancelar",
         "unknownContact": "Contacto sin nombre",
         "newChat": {
+            "failed": "No pudimos buscar.",
             "open": "Nuevo chat",
             "title": "Nuevo chat",
             "help": "Busca a la persona o escribe su número de WhatsApp con el indicativo del país. El chat se abre vacío: tú decides qué enviar.",
@@ -96,13 +97,20 @@
             "empty": "No hay conversaciones con estos filtros.",
             "you": "Tú",
             "byAi": "IA",
+            "byAuto": "Automático",
+            "byPhone": "Celular",
+            "byTeam": "Equipo",
             "unread_one": "{{count}} sin leer",
             "unread_other": "{{count}} sin leer",
             "channel": "Canal",
             "anyChannel": "Todos los canales",
             "clearFilters": "Quitar filtros",
-            "emptyStatus": "No hay conversaciones «{{status}}». Las demás siguen en «Todas».",
+            "emptyStatus": "No hay conversaciones {{status}}. Las demás siguen guardadas.",
             "showAll": "Ver todas",
+            "onlyOpen": "Solo ves las abiertas.",
+            "seeClosed": "Ver también las cerradas",
+            "withClosed": "También ves las cerradas.",
+            "seeOpen": "Ver solo las abiertas",
             "firstTitle": "Aquí llegan los mensajes de tus clientes",
             "firstDescription": "Conecta tu WhatsApp con un clic y pon el botón de WhatsApp en tu web: cada mensaje llega aquí con el cliente identificado, para responder en equipo o con el agente con IA.",
             "connectWhatsapp": "Conectar WhatsApp",
@@ -431,6 +439,7 @@
             }
         },
         "template": {
+            "failed": "No pudimos cargar tus plantillas.",
             "title": "Enviar plantilla",
             "description": "Las plantillas aprobadas por Meta se pueden enviar aunque la ventana de 24 h esté cerrada.",
             "empty": "Todavía no tienes plantillas de WhatsApp aprobadas.",
@@ -448,6 +457,8 @@
             "emptyShort": "Sin plantillas aprobadas"
         },
         "product": {
+            "searching": "Buscando productos…",
+            "failed": "No pudimos cargar tus productos.",
             "title": "Vender desde el chat",
             "description": "Envía la ficha con precio y stock en vivo, o arma un carrito listo para pagar.",
             "search": "Buscar producto o SKU",
@@ -603,6 +614,17 @@
             "hide": "Ocultar el perfil"
         },
         "metrics": {
+            "custom": "Fechas propias",
+            "from": "Desde",
+            "to": "Hasta",
+            "rangeProblem": {
+                "order": "La fecha final va después de la inicial.",
+                "long": "Elige hasta {{days}} días."
+            },
+            "export": "Descargar",
+            "exporting": "Descargando las métricas…",
+            "gone": "Fuera del equipo",
+            "goneHelp": "Atendió en este periodo y ya no está en tu equipo",
             "period": "Periodo",
             "days_one": "Último día",
             "days_other": "Últimos {{count}} días",
@@ -705,7 +727,7 @@
             "pushUnavailable": "Las notificaciones push todavía no están configuradas en esta instalación.",
             "pushEnable": "Activar notificaciones",
             "pushOn": "Notificaciones activadas",
-            "pushDenied": "El navegador no permitió las notificaciones.",
+            "pushDenied": "El navegador no permitió las notificaciones. Actívalas en el candado de la barra de direcciones › Notificaciones y vuelve a intentar.",
             "assignmentHelp": "Arma equipos como Ventas o Soporte y decide a quién le llega cada chat: por canal, número, anuncio, horario o lo que pide el cliente.",
             "rulesHelp": "Por ejemplo: las quejas, siempre a la misma persona.",
             "quickRepliesIdeas": "Ideas para empezar: /horario con tu horario de atención, /precios con tus precios más consultados, /ubicacion con tu dirección y cómo llegar.",
@@ -832,6 +854,10 @@
             "more": "Más opciones de la IA en este chat",
             "summary": "Resumen de la IA para tu equipo",
             "seeSummary": "Ver resumen",
+            "inChat": "La IA en este chat",
+            "closed": "Chat cerrado",
+            "closedHelp": "si el cliente vuelve a escribir, se abre solo",
+            "reopen": "Abrir",
             "mode": {
                 "auto": "Que responda sola",
                 "assist": "Solo sugerir respuestas",
@@ -914,6 +940,7 @@
             "action_failed_not_json": "«{{name}}» falló: la respuesta no se pudo leer",
             "action_failed_too_large": "«{{name}}» falló: la respuesta era demasiado grande",
             "action_failed_connection": "«{{name}}» falló: no se pudo conectar con tu sistema",
+            "action_failed_no_result": "No supimos si «{{name}}» quedó hecho: revísalo en tu sistema antes de repetirlo",
             "action_failed_other": "«{{name}}» falló",
             "action_awaiting": "La IA le pidió al cliente confirmar «{{name}}»",
             "action_confirmed": "El cliente confirmó «{{name}}»",
@@ -970,7 +997,8 @@
                 "rule": "Asignado a {{name}} por una regla",
                 "sticky": "Asignado a {{name}}, que ya lo había atendido",
                 "turns": "Asignado a {{name}} por turnos",
-                "least_busy": "Asignado a {{name}}, que tenía menos chats"
+                "least_busy": "Asignado a {{name}}, que tenía menos chats",
+                "late": "Pasó a {{name}} porque el cliente llevaba mucho tiempo esperando"
             },
             "teamLeft": "El chat salió del equipo",
             "teamPassed": "{{name}} pasó el chat a {{team}}",
@@ -980,6 +1008,7 @@
             "leadStageAi": "La IA pasó el lead a «{{stage}}»: {{reason}}",
             "leadStageAiNoReason": "La IA pasó el lead a «{{stage}}»",
             "closedIdle": "Se cerró por inactividad: el cliente no respondió",
+            "reopenedReminder": "Volvió a «Abiertas» por un recordatorio",
             "visitorRatingFor": "Calificó la atención de {{name}}: {{face}} {{score}} de 5",
             "responseLate": "Pasó el tiempo máximo de respuesta ({{minutes}} min)",
             "responseLateFor": "Pasó el tiempo máximo de respuesta ({{minutes}} min) mientras lo tenía {{name}}",
@@ -1026,7 +1055,8 @@
                 "paidWith": "El cliente pagó {{amount}} por {{concept}} con {{provider}} ({{method}})",
                 "deposit": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}}",
                 "depositWith": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}} ({{method}})",
-                "refunded": "Se devolvió el pago de {{amount}} por {{concept}} en {{provider}}: ya no cuenta como venta"
+                "refunded": "Se devolvió el pago de {{amount}} por {{concept}} en {{provider}}: ya no cuenta como venta",
+                "short": "Llegó un pago por menos: {{amount}} de {{expected}}, por {{concept}} con {{provider}}. No cuenta como pagado."
             },
             "chatForm": {
                 "sent": {
@@ -1349,6 +1379,8 @@
             "done_fix": "Ortografía corregida"
         },
         "recap": {
+            "show": "Ver",
+            "hide": "Ocultar",
             "title": "En resumen",
             "resumed_one": "retoma después de {{count}} hora",
             "resumed_other": "retoma después de {{count}} horas",
@@ -1994,6 +2026,14 @@
             "send": "Mandar formulario",
             "sent": "Formulario enviado",
             "deferred": "El formulario sale cuando el horario lo permita"
+        },
+        "labels": {
+            "field": "Buscar o crear una etiqueta",
+            "placeholder": "Buscar o crear…",
+            "create": "Crear «{{label}}»",
+            "loading": "Cargando las etiquetas…",
+            "empty": "Escribe la primera etiqueta y toca «Crear».",
+            "full": "Ya tiene {{count}} etiquetas: quita una para poner otra."
         },
         "availableHelp": "Con «Disponible» encendido te pueden llegar chats nuevos en cualquier pantalla de la app. Apágalo cuando no estés atendiendo."
     }

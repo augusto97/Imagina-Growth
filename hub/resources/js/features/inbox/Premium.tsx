@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Kbd } from '@/components/ui/kbd';
 import { isMacPlatform } from '@/components/layout/Sidebar';
+import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
@@ -88,6 +89,10 @@ export function ChatRecapCard({ conversationId }: { conversationId: string }) {
     const { workspace } = useWorkspace();
     const [closed, setClosed] = useState(() => closedRecaps.has(conversationId));
     const recap = useChatRecap(workspace.id, conversationId, !closed);
+    // Celular (0.81.0): plegado en una línea, para dejarles la pantalla a los mensajes.
+    const phone = useMedia(PHONE_QUERY);
+    const [open, setOpen] = useState(false);
+    const shown = !phone || open;
     const data = recap.data;
     if (closed || !data?.eligible || !data.recap) return null;
     const close = () => {
@@ -95,23 +100,37 @@ export function ChatRecapCard({ conversationId }: { conversationId: string }) {
         setClosed(true);
     };
     return (
-        <div className="igr:border-b igr:px-3 igr:py-2 igr:md:px-4">
-            <div className="igr:relative igr:rounded-xl igr:border igr:border-primary/15 igr:bg-brand-soft/40 igr:px-3 igr:py-2 igr:pr-9 igr:text-xs" role="note" aria-label={t('inbox.recap.title')}>
-                <p className="igr:mb-1 igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:font-medium igr:text-primary">
+        <div className="igr:border-b igr:px-3 igr:py-1 igr:md:px-4 igr:md:py-2">
+            <div className="igr:relative igr:rounded-xl igr:border igr:border-primary/15 igr:bg-brand-soft/40 igr:px-3 igr:py-1.5 igr:pr-9 igr:text-xs igr:md:py-2" role="note" aria-label={t('inbox.recap.title')}>
+                <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:font-medium igr:text-primary">
                     <Sparkles className="igr:size-3.5" aria-hidden />
                     {t('inbox.recap.title')}
                     <span className="igr:font-normal igr:text-muted-foreground">
                         · {data.reason === 'resumed' ? t('inbox.recap.resumed', { count: data.quiet_hours ?? 0 }) : t('inbox.recap.long', { count: data.messages })}
                     </span>
+                    {phone ? (
+                        <button
+                            type="button"
+                            onClick={() => setOpen((v) => !v)}
+                            aria-expanded={open}
+                            className="igr:rounded-sm igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                        >
+                            {t(open ? 'inbox.recap.hide' : 'inbox.recap.show')}
+                        </button>
+                    ) : null}
                 </p>
-                <p className="igr:leading-snug igr:text-foreground">
-                    <span className="igr:font-medium">{t('inbox.recap.wants')}: </span>
-                    {data.recap.wants}
-                </p>
-                <p className="igr:mt-0.5 igr:leading-snug igr:text-foreground">
-                    <span className="igr:font-medium">{t('inbox.recap.status')}: </span>
-                    {data.recap.status}
-                </p>
+                {shown ? (
+                    <>
+                        <p className="igr:mt-1 igr:leading-snug igr:text-foreground">
+                            <span className="igr:font-medium">{t('inbox.recap.wants')}: </span>
+                            {data.recap.wants}
+                        </p>
+                        <p className="igr:mt-0.5 igr:leading-snug igr:text-foreground">
+                            <span className="igr:font-medium">{t('inbox.recap.status')}: </span>
+                            {data.recap.status}
+                        </p>
+                    </>
+                ) : null}
                 <button
                     type="button"
                     onClick={close}
