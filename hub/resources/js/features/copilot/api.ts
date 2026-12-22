@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { BrandTone, CampaignEdits, CopilotIdea, Draft, DraftKind, DraftSummary } from './types';
+import type { BrandTone, CampaignEdits, ContentDraft, CopilotIdea, Draft, DraftKind, DraftSummary } from './types';
 
 export const copilotKeys = {
     status: (ws: string) => ['ws', ws, 'copilot', 'status'] as const,
@@ -31,17 +31,23 @@ export function useCopilotIdeas(ws: string, enabled = true) {
     });
 }
 
+/** El historial, de a 30 (0.81.0): `meta.next` es desde dónde seguir. */
 export function useDrafts(ws: string, kind?: DraftKind) {
-    return useQuery({
+    return useInfiniteQuery({
         queryKey: copilotKeys.drafts(ws, kind),
-        queryFn: async ({ signal }) => (await api.get<{ data: DraftSummary[] }>(`${base(ws)}/drafts${kind ? `?kind=${kind}` : ''}`, signal)).data,
+        initialPageParam: null as string | null,
+        queryFn: ({ pageParam, signal }) => {
+            const query = new URLSearchParams({ ...(kind ? { kind } : {}), ...(pageParam ? { before: pageParam } : {}) }).toString();
+            return api.get<{ data: DraftSummary[]; meta?: { next: string | null } }>(`${base(ws)}/drafts${query ? `?${query}` : ''}`, signal);
+        },
+        getNextPageParam: (last) => last.meta?.next ?? null,
     });
 }
 
 export function useDraft(ws: string, id: string | null) {
     return useQuery({
         queryKey: copilotKeys.draft(ws, id ?? ''),
-        queryFn: ({ signal }) => api.get<Draft>(`${base(ws)}/drafts/${encodeURIComponent(id ?? '')}`, signal),
+        queryFn: ({ signal }) => api.get<Draft | ContentDraft>(`${base(ws)}/drafts/${encodeURIComponent(id ?? '')}`, signal),
         enabled: id !== null,
     });
 }

@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { GuideHelpLink } from '@/features/guides/GuideHelpLink';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
@@ -210,6 +211,7 @@ function DestinationCard({
                                 </span>
                             </span>
                         </p>
+                        {state === 'error' ? <GuideHelpLink card={d.platform} className="igr:mt-1" /> : null}
                     </div>
                     {canManage ? (
                         <div className="igr:flex igr:shrink-0 igr:gap-1.5">

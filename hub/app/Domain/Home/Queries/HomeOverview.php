@@ -280,7 +280,8 @@ final class HomeOverview
             $counts = app(TodayList::class)->counts($workspace, null);
             $n = (int) ($counts['reply'] ?? 0) + (int) ($counts['first_contact'] ?? 0) + (int) ($counts['task'] ?? 0) + (int) ($counts['next_step'] ?? 0);
             if ($n > 0) {
-                $items[] = $this->item('contact_leads', 'leads', 82, 'hoy', ['count' => $n], ['count' => $n]);
+                // En una tienda, `/hoy` a secas lleva a «Hoy en tu tienda» (0.81.0): estos son los del embudo.
+                $items[] = $this->item('contact_leads', 'leads', 82, $ctx->businessType() === 'store' ? 'hoy?ver=embudo' : 'hoy', ['count' => $n], ['count' => $n]);
             }
         }
         // Recomendaciones (hallazgos) abiertas, de la más grave y con más impacto.

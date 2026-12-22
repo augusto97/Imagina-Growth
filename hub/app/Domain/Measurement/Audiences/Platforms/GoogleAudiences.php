@@ -75,7 +75,7 @@ final class GoogleAudiences implements AudiencePlatform, DeletesAudiences, Refre
             $response = $this->ads($destination, 'userLists:mutate', [
                 'operations' => [['create' => [
                     'name' => $name,
-                    'description' => __('Segmento sincronizado por Imagina Growth'),
+                    'description' => __('Grupo de clientes sincronizado por Imagina Growth'),
                     // 540 días es el máximo de Customer Match (más es RangeError.TOO_HIGH); por eso los miembros se vuelven
                     // a subir cada tanto (SyncAudience, `igr-audiences.refresh_days`), 0.69.8.
                     'membershipLifeSpan' => self::LIFESPAN_DAYS,

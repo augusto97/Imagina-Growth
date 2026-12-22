@@ -240,7 +240,7 @@
             "lastErrors": "Últimos errores"
         },
         "spend": {
-            "help": "Gasto importado cada día de tus cuentas publicitarias, por campaña.",
+            "help": "Gasto importado cada día de tus cuentas de Meta, Google y TikTok, por campaña. El de LinkedIn todavía no se trae.",
             "emptyTitle": "Aún no hay gasto importado",
             "emptyHelp": "Agrega la cuenta publicitaria y un token de informes en la plataforma para traer el gasto de cada día y calcular cuánto te devolvió cada anuncio.",
             "clicks_one": "{{n}} clic",
@@ -250,7 +250,9 @@
             "platform": "Plataforma",
             "impressions": "Impresiones",
             "clicksHeader": "Clics",
-            "spend": "Gasto"
+            "spend": "Gasto",
+            "more_one": "Ver más (queda {{count}} campaña)",
+            "more_other": "Ver más (quedan {{count}} campañas)"
         },
         "modesTitle": "Formas de medir",
         "modesHelp": "Cómo se junta lo que te contamos con el píxel de tu web. Se elige en cada plataforma.",

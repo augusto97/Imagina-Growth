@@ -20,7 +20,7 @@ import { useStartAgent, useTryLive } from '../api';
 import { initialWhen, stepOf, waMeLink } from '../flow';
 import { StepFrame } from '../StepFrame';
 import type { AgentWhen, Onboarding, TryChatMessage } from '../types';
-import { AgentUnavailable } from './AgentStep';
+import { AgentUnavailable, NoAi } from './AgentStep';
 import { HoursAndTeam } from './HoursAndTeam';
 
 /*
@@ -418,7 +418,7 @@ export function TryStep({
                 ) : !canManage ? (
                     <AgentUnavailable kind="ask" base={base} scope="try" />
                 ) : !ai ? (
-                    <Callout tone="info">{t('onboarding.wizard.try.noAi')}</Callout>
+                    <NoAi reason={step.ai_reason} base={base} scope="try" />
                 ) : (
                     <div className="igr:space-y-7">
                         <Practice practice={step.practice ?? []} />

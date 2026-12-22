@@ -21,6 +21,8 @@ final class ListDeliveryIssuesTool extends Tool
 {
     protected string $name = 'list_delivery_issues';
 
+    private const PER_PAGE = 50;
+
     private const PROBLEMS = ['failed', 'bounced', 'denied', 'deferred'];
 
     public function handle(Request $request): Response
@@ -37,7 +39,10 @@ final class ListDeliveryIssuesTool extends Tool
         $groups = (clone $out)->whereIn('status', self::PROBLEMS)->toBase()
             ->selectRaw('status, channel, source_type, COALESCE(policy_reason, error_code) AS reason, COUNT(*) AS n, MAX(created_at) AS last_at, MAX(id) AS last_id')
             ->groupBy('status', 'channel', 'source_type', 'reason')
-            ->orderByDesc('n')->limit(50)->get();
+            ->orderByDesc('n')->orderByDesc('last_id')->get();
+        $total = $groups->count();
+        $page = McpContext::page($request);
+        $groups = $groups->forPage($page, self::PER_PAGE);
         $details = Message::query()->whereIn('id', $groups->pluck('last_id')->all())->pluck('failed_reason', 'id');
 
         $issues = $groups->map(fn (\stdClass $g): array => [
@@ -50,11 +55,14 @@ final class ListDeliveryIssuesTool extends Tool
             'last_detail' => is_string($detail = $details[$g->last_id] ?? null) && $detail !== '' ? mb_substr((string) PiiScrubber::scrub($detail), 0, 300) : null,
         ])->values()->all();
 
-        return Response::json(['days' => $days, 'since' => $since->toIso8601String(), 'totals_by_status' => $totals, 'issues' => $issues]);
+        return Response::json(['days' => $days, 'since' => $since->toIso8601String(), 'totals_by_status' => $totals, 'issues' => $issues] + McpContext::paging($groups, $total, $page, self::PER_PAGE));
     }
 
     public function schema(JsonSchema $schema): array
     {
-        return ['days' => $schema->integer()->description('Cuántos días hacia atrás (1 a 30; 7 por defecto).')];
+        return [
+            'days' => $schema->integer()->description('Cuántos días hacia atrás (1 a 30; 7 por defecto).'),
+            'page' => $schema->integer()->description('Página de motivos, desde 1 (de a 50). Si la respuesta trae next_page, hay más.'),
+        ];
     }
 }

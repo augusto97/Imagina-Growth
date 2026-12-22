@@ -44,6 +44,8 @@ export interface AgentStepDetails {
     available: boolean;
     /** La IA responde en este espacio de trabajo (clave, encendido y tope del mes). */
     ai?: boolean;
+    /** Por qué no hay IA (`AiAvailability`, 0.81.0); null si responde. */
+    ai_reason?: string | null;
     templates?: AgentTemplateOption[];
     /** Temas de la ficha con texto y preguntas frecuentes guardadas. */
     profile_filled?: number;
@@ -56,6 +58,7 @@ export interface AgentStepDetails {
 export interface TryStepDetails {
     available: boolean;
     ai?: boolean;
+    ai_reason?: string | null;
     agent?: { enabled: boolean; mode: 'off' | 'assist' | 'auto'; when: AgentWhen; follow_up?: boolean };
     /** Preguntas de ejemplo para practicar, según el tipo de negocio. */
     practice?: string[];
@@ -128,6 +131,20 @@ export interface AgentLearn {
     faqs?: LearnedFaq[];
     questions?: LearnedQuestion[];
     sources?: { pages: number; chats: number };
+}
+
+/** `GET/PUT onboarding/agent/draft` (0.81.0): lo que la persona escribió y todavía no guarda. */
+export interface AgentStepDraft {
+    template: string | null;
+    /** Por tema: lo escrito y lo que había guardado al escribirlo (null: todavía no se sabía). */
+    profile: Record<string, AgentDraftTopic>;
+    faq_off: string[];
+    answers: { question: string; answer: string }[];
+}
+
+export interface AgentDraftTopic {
+    text: string;
+    base: string | null;
 }
 
 export interface AgentApplyInput {

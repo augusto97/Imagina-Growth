@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SECTIONS, itemVisible, locate, type NavContext } from '@/components/layout/nav';
-import { STORE_LISTS, storeList } from './store';
+import { STORE_LISTS, firstWithPeople, storeList } from './store';
 
 /* «Hoy» de la tienda (0.27.0, K4). */
 
@@ -10,6 +10,16 @@ describe('storeList', () => {
         expect(storeList('vip_risk')).toBe('vip_risk');
         expect(storeList(null)).toBe('next_purchase');
         expect(storeList('sg_otro')).toBe('next_purchase');
+    });
+});
+
+describe('firstWithPeople', () => {
+    it('abre la primera lista que tenga a alguien y espera a saberlo (0.81.0)', () => {
+        expect(firstWithPeople({ next_purchase: 3, vip_risk: undefined })).toBe('next_purchase');
+        expect(firstWithPeople({ next_purchase: 0, vip_risk: 17 })).toBe('vip_risk');
+        expect(firstWithPeople({ next_purchase: 0, vip_risk: 0 })).toBe('next_purchase');
+        expect(firstWithPeople({ next_purchase: undefined, vip_risk: 17 })).toBeNull();
+        expect(firstWithPeople({ next_purchase: 0, vip_risk: undefined })).toBeNull();
     });
 });
 

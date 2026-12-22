@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Strategies\StrategyRegistry;
@@ -102,6 +103,50 @@ it('activa con un problema queda en atención: canal caído o plantilla rechazad
     // Activar otra vez no duplica nada: ya está prendida.
     $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk()->assertJsonPath('activated', false);
     expect($this->inWs(fn () => Flow::query()->where('template_key', 'abandoned_cart')->count()))->toBe(1);
+});
+
+it('los avisos de stock y de precio no dicen «Trabajando» si les falta la plantilla de WhatsApp (0.81.0)', function () {
+    $this->strategyWorld(channels: ['email']);
+    // Sin WhatsApp conectado salen por correo con la de la biblioteca: no falta nada.
+    expect(strategyStatus($this, 'back_in_stock'))->toBe('active');
+
+    $this->channel('whatsapp');
+    $watch = $this->strategyIn(strategyCatalog($this), 'back_in_stock');
+    expect($watch['status'])->toBe('attention')
+        ->and($watch['problems'][0])->toMatchArray(['code' => 'wa_template', 'action' => 'Elegir la plantilla', 'to' => 'en-el-sitio/avisos#ajustes'])
+        ->and($watch['problems'][0]['message'])->toContain('falta elegir una plantilla aprobada');
+    $this->actingAs($this->owner)->getJson($this->strategies('/pending-steps?screen=watches'))->assertOk()
+        ->assertJsonPath('data.0.code', 'wa_template')->assertJsonPath('data.0.to', 'en-el-sitio/avisos#ajustes');
+
+    // Con la misma plantilla aprobada en los dos avisos, trabaja; si Meta la rechaza, lo dice.
+    $this->waTemplate('mi_aviso');
+    $template = 'tpl_'.DB::table('templates')->where('workspace_id', $this->ws->id)->where('library_key', 'mi_aviso')->value('id');
+    $choose = fn (string $kind) => $this->actingAs($this->owner)
+        ->patchJson("/api/w/{$this->ws->publicId()}/onsite-commerce/watches/settings", ['templates' => [$kind => ['whatsapp' => $template]]])->assertOk();
+    $choose('back_in_stock');
+    expect(strategyStatus($this, 'back_in_stock'))->toBe('attention'); // falta la de bajó de precio
+    $choose('price_drop');
+    expect(strategyStatus($this, 'back_in_stock'))->toBe('active');
+    DB::table('wa_templates')->where('workspace_id', $this->ws->id)->update(['status' => 'REJECTED']);
+    expect($this->strategyIn(strategyCatalog($this), 'back_in_stock')['problems'][0]['code'])->toBe('template_rejected');
+
+    // Sin WhatsApp entre los canales elegidos, no hay nada que pedir.
+    $this->actingAs($this->owner)->patchJson("/api/w/{$this->ws->publicId()}/onsite-commerce/watches/settings", ['channels' => ['email']])->assertOk();
+    expect(strategyStatus($this, 'back_in_stock'))->toBe('active');
+});
+
+it('los recordatorios de citas avisan si al WhatsApp oficial le falta su plantilla (0.81.0)', function () {
+    $this->strategyWorld(channels: ['email', 'whatsapp']);
+    DB::table('booking_services')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'name' => 'Valoración', 'slug' => 'valoracion',
+        'duration_min' => 30, 'active' => true, 'created_at' => now(), 'updated_at' => now()]);
+    $this->inWs(fn () => BookingSettings::save($this->ws, ['enabled' => true, 'reminder_hours' => [24]]));
+    $reminders = $this->strategyIn(strategyCatalog($this), 'appointment_reminders');
+    expect($reminders['status'])->toBe('attention')->and($reminders['problems'][0])->toMatchArray(['code' => 'wa_template', 'to' => 'agenda?pestana=pagina']);
+
+    $this->waTemplate('mi_recordatorio', category: 'utility');
+    $template = 'tpl_'.DB::table('templates')->where('workspace_id', $this->ws->id)->where('library_key', 'mi_recordatorio')->value('id');
+    $this->inWs(fn () => BookingSettings::save($this->ws->refresh(), ['whatsapp_templates' => ['reminder' => $template]]));
+    expect(strategyStatus($this, 'appointment_reminders'))->toBe('active');
 });
 
 it('un flujo de la biblioteca creado a mano también cuenta: la estrategia lo reconoce y no crea otro', function () {

@@ -7,6 +7,7 @@ namespace App\Domain\Strategies\Blocks;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Onsite\Support\WidgetsCache;
 use App\Domain\Recommendations\Models\CommerceSettings;
+use App\Domain\Recommendations\Models\ProductWatch;
 use App\Domain\Strategies\Support\Previews;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -35,7 +36,13 @@ final class ProductWatchesBlock implements StrategyBlock
             return BlockState::off('en-el-sitio/avisos');
         }
 
-        return BlockState::on('en-el-sitio/avisos', array_values(array_filter([self::channelProblem($ctx, $settings['channels'])])));
+        $problem = self::channelProblem($ctx, $settings['channels']);
+        if ($problem === null && in_array('whatsapp', $settings['channels'], true) && ! $ctx->waMarketingBlocked()) {
+            // Sin su plantilla, a quien dejó su WhatsApp no le llega nada: no está «Trabajando» (0.81.0).
+            $problem = $ctx->waTemplateProblem(array_map(fn (string $kind): ?string => $settings['templates'][$kind]['whatsapp'] ?? null, ProductWatch::KINDS));
+        }
+
+        return BlockState::on('en-el-sitio/avisos'.($problem === 'wa_template' ? '#ajustes' : ''), array_values(array_filter([$problem])));
     }
 
     public function activate(StrategyContext $ctx, array $options, ?string $userId): array
@@ -65,10 +72,11 @@ final class ProductWatchesBlock implements StrategyBlock
      */
     public static function channelProblem(StrategyContext $ctx, array $channels): ?string
     {
-        $others = array_values(array_diff($channels, ['push']));
+        // Estos avisos son de marketing: con solo un WhatsApp no oficial, por ahí no salen (cumplimiento.md §5.2, 0.81.0).
+        $others = array_values(array_diff($channels, $ctx->waMarketingBlocked() ? ['push', 'whatsapp'] : ['push']));
         $problem = $ctx->channelProblem($others);
         if (! in_array('push', $channels, true)) {
-            return $problem;
+            return $others === [] ? 'no_channel' : $problem;
         }
         $pushOn = $ctx->remember('push_on', fn (): bool => ShopperPush::settings($ctx->workspace)['enabled']);
         if ($pushOn) {

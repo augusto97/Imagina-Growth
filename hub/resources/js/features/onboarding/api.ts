@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { wsPath } from '@/api/queries';
 import type { StrategyKey } from '@/features/strategies/types';
-import { api } from '@/lib/api';
+import { api, apiRequest } from '@/lib/api';
 import type {
     ActivateRecommendedResponse,
     ActivationResult,
@@ -10,6 +10,7 @@ import type {
     AgentApplyResponse,
     AgentLearn,
     AgentStartResponse,
+    AgentStepDraft,
     AgentWhen,
     Onboarding,
     OnboardingStep,
@@ -23,6 +24,7 @@ import type {
 export const onboardingKeys = {
     state: (ws: string) => ['ws', ws, 'onboarding'] as const,
     learn: (ws: string) => ['ws', ws, 'onboarding', 'agent-learn'] as const,
+    draft: (ws: string) => ['ws', ws, 'onboarding', 'agent-draft'] as const,
     live: (ws: string) => ['ws', ws, 'onboarding', 'agent-live'] as const,
 };
 
@@ -83,6 +85,21 @@ export function useStartLearning(ws: string) {
     });
 }
 
+/** Lo que la persona escribió en este paso y no guardó (0.81.0). Lo de esta pestaña manda: por eso no se vuelve a pedir. */
+export function useAgentDraft(ws: string, enabled = true) {
+    return useQuery({
+        queryKey: onboardingKeys.draft(ws),
+        queryFn: ({ signal }) => api.get<{ draft?: AgentStepDraft | null }>(`${base(ws)}/agent/draft`, signal).then((r) => r.draft ?? null),
+        staleTime: Infinity,
+        enabled,
+    });
+}
+
+/** Reemplaza el borrador. Con `keepalive` llega aunque se cierre la pestaña (el navegador no deja si pesa más de 64 KB). */
+export function saveAgentDraft(ws: string, draft: AgentStepDraft): Promise<void> {
+    return apiRequest(`${base(ws)}/agent/draft`, { method: 'PUT', body: draft, keepalive: new Blob([JSON.stringify(draft)]).size < 60_000 });
+}
+
 /** Guarda lo aprobado: la plantilla, la ficha, las preguntas frecuentes y lo que queda por responder. */
 export function useApplyAgentSetup(ws: string) {
     const qc = useQueryClient();
@@ -90,6 +107,8 @@ export function useApplyAgentSetup(ws: string) {
         mutationFn: (input: AgentApplyInput) => api.post<AgentApplyResponse>(`${base(ws)}/agent/apply`, input),
         onSuccess: (res) => {
             qc.setQueryData(onboardingKeys.state(ws), res.onboarding);
+            // Ya quedó guardado: el servidor soltó el borrador.
+            qc.setQueryData(onboardingKeys.draft(ws), null);
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'agent'] });
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'home'] });
         },

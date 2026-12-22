@@ -55,7 +55,7 @@ export function YourStrategies({
                 </div>
                 <div
                     aria-hidden
-                    className="igr:grid igr:grid-cols-[minmax(0,1fr)_12rem_4.5rem_8.5rem] igr:gap-4 igr:border-y igr:bg-muted/50 igr:px-5 igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:max-md:hidden"
+                    className="igr:grid igr:grid-cols-[minmax(0,1fr)_9rem_4rem_8.5rem] igr:gap-4 igr:border-y igr:bg-muted/50 igr:px-5 igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:max-md:hidden"
                 >
                     <span>{t('strategies.yours.colStrategy')}</span>
                     <span>{t('strategies.yours.colMonth')}</span>
@@ -70,7 +70,7 @@ export function YourStrategies({
                         return (
                             <li
                                 key={s.key}
-                                className="igr:group/row igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-4 igr:gap-y-2 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-accent/40 igr:sm:px-5 igr:md:grid-cols-[minmax(0,1fr)_12rem_4.5rem_8.5rem]"
+                                className="igr:group/row igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-4 igr:gap-y-2 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-accent/40 igr:sm:px-5 igr:md:grid-cols-[minmax(0,1fr)_9rem_4rem_8.5rem]"
                             >
                                 <Link
                                     to={open(s.key)}
@@ -79,7 +79,7 @@ export function YourStrategies({
                                     <IconTile icon={style.icon} tone={style.tone} size="sm" />
                                     <span className="igr:min-w-0 igr:flex-1">
                                         <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-2">
-                                            <span className="igr:truncate igr:text-support igr:font-medium igr:text-foreground igr:group-hover/row:text-primary">{s.name}</span>
+                                            <span className="igr:line-clamp-2 igr:text-support igr:font-medium igr:text-foreground igr:group-hover/row:text-primary">{s.name}</span>
                                             {s.status !== 'active' ? (
                                                 <Badge variant={statusBadge(s.status)} className="igr:shrink-0">
                                                     {t(`strategies.status.${s.status}`)}

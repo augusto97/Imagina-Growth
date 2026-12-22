@@ -5,6 +5,8 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { CopyButton } from '@/components/ui/copy-field';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { HScroll } from '@/components/ui/hscroll';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,7 +17,8 @@ import { Callout } from '@/components/ui/callout';
 import { HeroCard } from '@/components/ui/hero-card';
 import { IconTile } from '@/components/ui/icon-tile';
 import { CopilotDialog, CreateWithAiButton, copilotError, useExamples } from './CopilotDialog';
-import type { DraftKind } from './types';
+import { contentBlocks } from './content';
+import type { ContentDraft, DraftKind } from './types';
 
 const STATUS_VARIANT = { draft: 'secondary', applied: 'success', discarded: 'outline' } as const;
 
@@ -25,6 +28,7 @@ export function CopilotPage() {
     const { workspace } = useWorkspace();
     const [kind, setKind] = useState<DraftKind | undefined>(undefined);
     const drafts = useDrafts(workspace.id, kind);
+    const rows = drafts.data?.pages.flatMap((p) => p.data) ?? [];
     const [openId, setOpenId] = useState<string | null>(null);
     const open = useDraft(workspace.id, openId);
     const status = useCopilotStatus(workspace.id);
@@ -93,42 +97,75 @@ export function CopilotPage() {
                             </div>
                         ) : drafts.isError ? (
                             <ErrorState error={drafts.error} onRetry={() => void drafts.refetch()} />
-                        ) : drafts.data.length === 0 ? (
+                        ) : rows.length === 0 ? (
                             <EmptyState icon={Sparkles} title={t('copilot.page.empty')} description={t('copilot.page.emptyHelp')} />
                         ) : (
-                            <ul className="igr:divide-y">
-                                {drafts.data.map((d) => (
-                                    <li key={d.id} className="igr:flex igr:items-start igr:justify-between igr:gap-3 igr:py-2">
-                                        <div className="igr:min-w-0">
-                                            <p className="igr:truncate igr:text-[13px] igr:font-medium">{d.kind === 'content' ? t(`copilot.contentType.${d.name ?? 'subjects'}`) : d.name}</p>
-                                            <p className="igr:truncate igr:text-xs igr:text-muted-foreground">«{d.prompt}»</p>
-                                            <p className="igr:text-[11px] igr:text-muted-foreground">
-                                                {t(`copilot.kind.${d.kind}`)} · {formatRelative(d.created_at, workspace.locale)}
-                                            </p>
-                                        </div>
-                                        <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-2">
-                                            <Badge variant={STATUS_VARIANT[d.status]}>{t(`copilot.status.${d.status}`)}</Badge>
-                                            {d.kind !== 'content' && d.status === 'applied' && d.applied[0] ? (
-                                                <Button asChild size="sm" variant="ghost">
-                                                    <Link to={d.kind === 'flow' ? `/w/${workspace.id}/flujos/${d.applied[0].id}` : `/w/${workspace.id}/campanas/${d.applied[0].id}/editar`}>{t('copilot.page.openApplied')}</Link>
-                                                </Button>
-                                            ) : d.kind !== 'content' ? (
-                                                <Button size="sm" variant="ghost" onClick={() => setOpenId(d.id)}>
-                                                    {t('copilot.page.review')}
-                                                </Button>
-                                            ) : null}
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
+                            <>
+                                <ul className="igr:divide-y">
+                                    {rows.map((d) => (
+                                        <li key={d.id} className="igr:flex igr:items-start igr:justify-between igr:gap-3 igr:py-2">
+                                            <div className="igr:min-w-0">
+                                                <p className="igr:truncate igr:text-[13px] igr:font-medium">{d.kind === 'content' ? t(`copilot.contentType.${d.name ?? 'subjects'}`) : d.name}</p>
+                                                <p className="igr:truncate igr:text-xs igr:text-muted-foreground">«{d.prompt}»</p>
+                                                <p className="igr:text-[11px] igr:text-muted-foreground">
+                                                    {t(`copilot.kind.${d.kind}`)} · {formatRelative(d.created_at, workspace.locale)}
+                                                </p>
+                                            </div>
+                                            <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-2">
+                                                <Badge variant={STATUS_VARIANT[d.status]}>{t(`copilot.status.${d.status}`)}</Badge>
+                                                {d.kind !== 'content' && d.status === 'applied' && d.applied[0] ? (
+                                                    <Button asChild size="sm" variant="ghost">
+                                                        <Link to={d.kind === 'flow' ? `/w/${workspace.id}/flujos/${d.applied[0].id}` : `/w/${workspace.id}/campanas/${d.applied[0].id}/editar`}>{t('copilot.page.openApplied')}</Link>
+                                                    </Button>
+                                                ) : (
+                                                    <Button size="sm" variant="ghost" onClick={() => setOpenId(d.id)}>
+                                                        {t(d.kind === 'content' ? 'copilot.page.openContent' : 'copilot.page.review')}
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                                {drafts.hasNextPage ? (
+                                    <Button size="sm" variant="outline" className="igr:mt-3 igr:w-full" loading={drafts.isFetchingNextPage} onClick={() => void drafts.fetchNextPage()}>
+                                        {t('copilot.page.more')}
+                                    </Button>
+                                ) : null}
+                            </>
                         )}
                     </CardContent>
                 </Card>
                 <ToneCard />
             </div>
-            {openId !== null && open.data ? <CopilotDialog kind={open.data.kind} initial={open.data} onClose={() => setOpenId(null)} /> : null}
+            {openId !== null && open.data?.kind === 'content' ? <ContentDialog draft={open.data} onClose={() => setOpenId(null)} /> : null}
+            {openId !== null && open.data && open.data.kind !== 'content' ? <CopilotDialog kind={open.data.kind} initial={open.data} onClose={() => setOpenId(null)} /> : null}
             {asking !== null ? <CopilotDialog kind={asking.kind} initialPrompt={asking.prompt} onClose={() => setAsking(null)} /> : null}
         </>
+    );
+}
+
+/** Lo que escribió la IA desde un editor (0.81.0): se lee entero y se copia. */
+function ContentDialog({ draft, onClose }: { draft: ContentDraft; onClose: () => void }) {
+    const { t } = useTranslation();
+    const blocks = contentBlocks(draft.proposal.output);
+    return (
+        <Dialog open onOpenChange={(o) => !o && onClose()}>
+            <DialogContent className="igr:max-h-[85vh] igr:overflow-y-auto">
+                <DialogHeader>
+                    <DialogTitle>{t(`copilot.contentType.${draft.name ?? 'subjects'}`)}</DialogTitle>
+                    <DialogDescription>«{draft.prompt}»</DialogDescription>
+                </DialogHeader>
+                {blocks.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('copilot.page.contentEmpty')}</p> : null}
+                <ul className="igr:space-y-2">
+                    {blocks.map((block, i) => (
+                        <li key={i} className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3">
+                            <p className="igr:min-w-0 igr:flex-1 igr:break-words igr:whitespace-pre-line igr:text-[13px]">{block}</p>
+                            <CopyButton value={block} variant="ghost" />
+                        </li>
+                    ))}
+                </ul>
+            </DialogContent>
+        </Dialog>
     );
 }
 

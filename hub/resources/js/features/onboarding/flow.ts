@@ -1,6 +1,6 @@
 import type { BusinessType, Vertical } from '@/features/strategies/types';
 import { stepOrder } from './api';
-import type { AgentApplyInput, AgentWhen, LearnedFaq, LearnedQuestion, Onboarding, OnboardingStep, OnboardingStepKey } from './types';
+import type { AgentApplyInput, AgentDraftTopic, AgentWhen, LearnedFaq, LearnedQuestion, Onboarding, OnboardingStep, OnboardingStepKey } from './types';
 
 /* Lógica pura del asistente y la bienvenida (docs/diseno/rediseno-v2.md §4 y §11.2), con pruebas en flow.test.ts. */
 
@@ -142,6 +142,16 @@ export function agentApplyPayload(draft: AgentDraft): AgentApplyInput {
         ...(faqs.length > 0 ? { faqs } : {}),
         ...(questions.length > 0 ? { questions } : {}),
     };
+}
+
+/**
+ * Un tema del borrador al volver (0.81.0): se recupera lo escrito, salvo que el dato guardado haya cambiado desde
+ * entonces (otra persona lo guardó): ahí manda lo guardado y lo escrito se ofrece aparte (`mine`).
+ */
+export function recoverTopic(entry: AgentDraftTopic | undefined, saved: string): { text: string | null; mine: string | null } {
+    if (entry === undefined || entry.text.trim() === saved.trim()) return { text: null, mine: null };
+    if (saved.trim() !== (entry.base ?? '').trim()) return { text: null, mine: entry.text.trim() === '' ? null : entry.text };
+    return { text: entry.text, mine: null };
 }
 
 /** Cuándo responde: lo que ya tenía si estaba prendido; si no, siempre (lo que más ventas salva). */

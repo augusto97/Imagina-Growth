@@ -1,4 +1,5 @@
 import { CalendarClock, Crown } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { Callout } from '@/components/ui/callout';
@@ -9,19 +10,28 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
 import { OneByOneList } from '@/features/segments/OneByOneList';
 import { useOneByOne } from '@/features/segments/oneByOne';
-import { STORE_LISTS, storeList } from './store';
+import { STORE_LISTS, firstWithPeople, storeList, type StoreList } from './store';
 
 /**
  * «Hoy» de la tienda (0.27.0, K4, `hoy/tienda`): a quién le tocaba volver a comprar (la predicción de la próxima compra
  * ya pasó) y los clientes VIP que se están yendo (RFM o riesgo de abandono), con la misma lista y el mismo envío de a
- * uno que «Escribirles uno por uno». `?lista=` elige la lista.
+ * uno que «Escribirles uno por uno». `?lista=` elige la lista; sin ella se abre la primera que tenga a alguien (0.81.0).
  */
 export function TodayStorePage() {
     const { t } = useTranslation();
     const [params, setParams] = useSearchParams();
     const seesAll = useCan('viewAllContacts');
     const usesInbox = useCan('useInbox');
-    const list = storeList(params.get('lista'));
+    const { workspace } = useWorkspace();
+    const nextPurchase = useOneByOne(workspace.id, 'next_purchase', 1, seesAll && usesInbox);
+    const vipRisk = useOneByOne(workspace.id, 'vip_risk', 1, seesAll && usesInbox);
+    // Se decide una vez: si la lista se vacía mientras escribes, no te cambia a la otra.
+    const [start, setStart] = useState<StoreList | null>(null);
+    const found = start ?? firstWithPeople({ next_purchase: nextPurchase.data?.total, vip_risk: vipRisk.data?.total });
+    if (start === null && found !== null) {
+        setStart(found);
+    }
+    const list = params.has('lista') ? storeList(params.get('lista')) : (found ?? STORE_LISTS[0]);
     const choose = (next: string) => {
         const p = new URLSearchParams(params);
         p.set('lista', next);

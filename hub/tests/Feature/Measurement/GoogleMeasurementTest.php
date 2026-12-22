@@ -140,7 +140,8 @@ it('Data Manager: si Google no responde al renovar el acceso se reintenta; un ac
     expect($target->send($destination, $payload)->status)->toBe(DeliveryResult::RETRY)
         ->and($target->send($destination, $payload)->status)->toBe(DeliveryResult::RETRY);
     $revoked = $target->send($destination, $payload);
-    expect($revoked->status)->toBe(DeliveryResult::FAILED)->and($revoked->message)->toContain('invalid_grant')->and($revoked->message)->toContain('Vuelve a autorizar');
+    expect($revoked->status)->toBe(DeliveryResult::FAILED)->and($revoked->message)->toContain('invalid_grant')
+        ->and($revoked->message)->toContain('Conecta Google en Conexiones')->and($revoked->message)->toContain('Anuncios y conversiones → Plataformas');
     Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'datamanager.googleapis.com'));
 });
 

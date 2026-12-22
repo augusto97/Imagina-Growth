@@ -89,7 +89,7 @@ final class AudienceController
             ? $create->presetSegment((string) $data['preset'], $user instanceof User ? $user : null)
             : Segment::findByPublicId((string) $data['segment_id']);
         if ($segment === null) {
-            throw ValidationException::withMessages(['segment_id' => __('Ese segmento no existe.')]);
+            throw ValidationException::withMessages(['segment_id' => __('Ese grupo de clientes no existe.')]);
         }
         $purpose = $data['purpose'] ?? (! empty($data['preset']) ? self::PRESETS[$data['preset']]['purpose'] : 'target');
         $sync = $create->handle($destination, $segment, $purpose, $data['name'] ?? null, $user?->getAuthIdentifier() !== null ? (string) $user->getAuthIdentifier() : null);

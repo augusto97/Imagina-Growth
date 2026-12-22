@@ -50,8 +50,8 @@ export function MonthView({ month, today, bounds, moments, campaigns, onMonth, h
     const weeks = useMemo(() => monthGrid(month), [month]);
     const days = useMemo(() => weekdayNames(workspace.locale), [workspace.locale]);
     const title = new Intl.DateTimeFormat(workspace.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`));
-    const list = agenda(events);
     const festive = useMemo(() => holidaysByDay(holidays, month), [holidays, month]);
+    const list = agenda(events, festive);
     // Las fechas de este mes (las que empiezan o siguen en él), para la columna de la derecha.
     const inMonth = moments.filter((m) => m.date.slice(0, 7) <= month && m.ends.slice(0, 7) >= month);
 
@@ -144,21 +144,31 @@ export function MonthView({ month, today, bounds, moments, campaigns, onMonth, h
             <div className="igr:space-y-3 igr:md:hidden" data-testid="month-agenda">
                 {list.length === 0 ? null : (
                     <ol className="igr:space-y-3">
-                        {list.map(({ date, events: ev }) => (
-                            <li key={date}>
-                                <Card className={cn('igr:p-3', date === today && 'igr:border-primary/40')}>
-                                    <h3 className="igr:text-support igr:font-semibold igr:first-letter:uppercase">
-                                        {momentDate(date, workspace.locale, true)}
-                                    </h3>
-                                    <DayItems date={date} events={ev} wide />
-                                </Card>
-                            </li>
-                        ))}
+                        {list.map(({ date, events: ev }) => {
+                            const holiday = festive.get(date);
+                            const noSend = holidays !== undefined && (holiday !== undefined || isSunday(date));
+                            return (
+                                <li key={date}>
+                                    <Card className={cn('igr:p-3', date === today && 'igr:border-primary/40')}>
+                                        <h3 className="igr:text-support igr:font-semibold igr:first-letter:uppercase">
+                                            {momentDate(date, workspace.locale, true)}
+                                        </h3>
+                                        {noSend ? (
+                                            <p className="igr:mt-1 igr:flex igr:items-start igr:gap-1.5 igr:text-support igr:text-muted-foreground">
+                                                <Ban className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
+                                                {holiday !== undefined ? t('campaigns.moments.month.holidayTitle', { name: holiday }) : t('campaigns.moments.month.sundayNoSend')}
+                                            </p>
+                                        ) : null}
+                                        <DayItems date={date} events={ev} wide />
+                                    </Card>
+                                </li>
+                            );
+                        })}
                     </ol>
                 )}
             </div>
 
-            {list.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('campaigns.moments.month.empty')}</p> : null}
+            {events.size === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('campaigns.moments.month.empty')}</p> : null}
         </section>
     );
 }
@@ -342,6 +352,7 @@ function DayItems({ date, events, wide = false }: { date: string; events: DayEve
 
     const shown = wide ? items : items.slice(0, PER_CELL);
     const hidden = items.length - shown.length;
+    if (items.length === 0) return null;
     return (
         <ul className={cn('igr:space-y-0.5', wide ? 'igr:mt-2 igr:text-support' : 'igr:mt-1')}>
             {shown.map((i) => (

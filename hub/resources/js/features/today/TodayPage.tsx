@@ -1,7 +1,7 @@
 import { AlarmClock, CalendarCheck, CalendarClock, CalendarX, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Flame, ListTodo, MessageCircle, MessageCircleReply, Phone, Plug, Send, Snail, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -43,8 +43,21 @@ const KIND: Record<TodayKind, { icon: typeof Flame; tone: IconTone }> = {
  * grupo muestra los primeros (el resto con «Ver más»), así la lista se recorre rápido en el celular. Desde la 0.27.0 (K3)
  * cada ítem dice lo último que escribió el cliente y lleva «Abrir chat» y «Llamar»; la agenda suma las citas de hoy sin
  * confirmar y quien no asistió ayer.
+ *
+ * En una tienda, `/hoy` lleva a «Hoy en tu tienda» (0.81.0); la lista de su embudo sigue en `?ver=embudo`, a donde
+ * apuntan el embudo, el Inicio y el aviso de la mañana. Quien no ve toda la base se queda aquí: esa página no le sirve.
  */
 export function TodayPage() {
+    const { workspace } = useWorkspace();
+    const [params] = useSearchParams();
+    const storeToday = workspace.abilities.includes('viewAllContacts') && workspace.abilities.includes('useInbox');
+    if (workspace.business_type === 'store' && storeToday && params.get('ver') !== 'embudo') {
+        return <Navigate to={`/w/${workspace.id}/hoy/tienda`} replace />;
+    }
+    return <FunnelToday />;
+}
+
+function FunnelToday() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const seeAll = useCan('viewAllContacts');
@@ -96,7 +109,7 @@ export function TodayPage() {
             ) : total === 0 ? (
                 <EmptyState
                     illustration="celebration"
-                    title={t('today.emptyTitle')}
+                    title={t(workspace.business_type === 'store' ? 'today.emptyTitleStore' : 'today.emptyTitle')}
                     description={t('today.emptyHelp', { days: today.data.stale_days })}
                     action={
                         <Button variant="outline" asChild>

@@ -202,7 +202,7 @@ export interface FirstWeek {
 
 /** Lo que frena ventas ahora (WhatsApp caído, plantillas rechazadas, tope de IA). */
 export interface HomeAlert {
-    key: 'whatsapp_down' | 'templates_rejected' | 'ai_off' | 'ai_plan' | 'ai_budget' | 'ai_own_error' | 'ai_own_budget';
+    key: 'whatsapp_down' | 'templates_rejected' | 'ai_off' | 'ai_plan' | 'ai_budget' | 'ai_own_key' | 'ai_own_models' | 'ai_own_error' | 'ai_own_budget';
     to: string;
     count?: number;
 }

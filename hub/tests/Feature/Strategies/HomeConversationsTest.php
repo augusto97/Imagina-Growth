@@ -341,6 +341,11 @@ it('sin IA el agente prendido no sale como «atiende al instante»: el motivo co
     expect($res['conversations']['agent']['ai_unavailable'])->toBe('disabled')
         ->and(collect($res['alerts'])->firstWhere('key', 'ai_off'))->toBe(['key' => 'ai_off', 'to' => 'plataforma?pestana=ajustes&seccion=ai']);
 
+    // Encendida, pero sin la clave de la plataforma (0.81.0): el negocio pone la suya en Ajustes → IA.
+    config(['igr-ai.enabled' => true, 'igr-ai.api_key' => null]);
+    expect(collect(homeGet($this)['alerts'])->firstWhere('key', 'ai_own_key'))->toBe(['key' => 'ai_own_key', 'to' => 'ia']);
+    config(['igr-ai.enabled' => false]);
+
     // «Probar el agente» dice lo mismo.
     $show = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/agent/settings")->assertOk();
     expect($show->json('ai_available'))->toBeFalse()->and($show->json('ai_unavailable'))->toBe('disabled');

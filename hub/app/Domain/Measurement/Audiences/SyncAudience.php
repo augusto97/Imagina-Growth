@@ -65,7 +65,7 @@ final class SyncAudience
         $sync->forceFill(['last_attempt_at' => $now])->save();
         $destination = AdDestination::query()->find($sync->destination_id);
         if ($destination === null || ! $destination->isActive()) {
-            return $this->fail($sync, __('El destino de anuncios ya no existe o está en pausa. Actívalo en Medición → Destinos.'));
+            return $this->fail($sync, __('El destino de anuncios ya no existe o está en pausa. Actívalo en Anuncios y conversiones → Plataformas.'));
         }
         $platform = $this->platforms->for($destination->platform);
         if (($missing = $platform->missing($destination)) !== null) {

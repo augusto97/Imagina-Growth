@@ -38,7 +38,7 @@ final class GoogleAccessToken
         $secret = $destination->credential('oauth_client_secret');
         $refresh = $destination->credential('oauth_refresh_token');
         if ($clientId === null || $secret === null || $refresh === null) {
-            throw new RuntimeException(__('Falta autorizar la cuenta de Google en el destino.'));
+            throw new RuntimeException(__('Falta autorizar la cuenta de Google de este destino. Conecta Google en Conexiones o pega un token nuevo en Anuncios y conversiones → Plataformas.'));
         }
         $response = Http::asForm()->timeout(10)->post((string) config('igr-measurement.google.oauth_token_url'), [
             'client_id' => $clientId,
@@ -54,7 +54,7 @@ final class GoogleAccessToken
             }
             $error = ConnectionError::code($response->json('error'));
 
-            throw new ConnectionError(__('Google no renovó el acceso (:error). Vuelve a autorizar la cuenta en el destino.', ['error' => $error ?? $response->status()]), 'expired', true, $error);
+            throw new ConnectionError(__('Google no renovó el acceso (:error). Conecta Google en Conexiones o pega un token nuevo en Anuncios y conversiones → Plataformas.', ['error' => $error ?? $response->status()]), 'expired', true, $error);
         }
         Cache::put($key, $token, max(60, (int) $response->json('expires_in', 3600) - 120));
 

@@ -1,6 +1,7 @@
 import { Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
@@ -12,10 +13,14 @@ import { formatMoney, formatNumber } from '@/lib/format';
 import { useSpend } from './api';
 import { PlatformMark, PlatformName } from './bits';
 
+/** Cuántas campañas se ven de entrada y cuántas suma «Ver más» (0.81.0: antes se cortaba en 50 sin decirlo). */
+const PAGE = 25;
+
 export function SpendTab() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [days, setDays] = useState(30);
+    const [shown, setShown] = useState(PAGE);
     const spend = useSpend(workspace.id, days);
 
     if (spend.isPending) {
@@ -25,6 +30,7 @@ export function SpendTab() {
         return <ErrorState error={spend.error} onRetry={() => void spend.refetch()} />;
     }
     const data = spend.data;
+    const left = data.by_campaign.length - shown;
 
     return (
         <div className="igr:space-y-3">
@@ -73,8 +79,8 @@ export function SpendTab() {
                                 </TR>
                             </THead>
                             <TBody>
-                                {data.by_campaign.map((row) => (
-                                    <TR key={`${row.platform}-${row.campaign_id ?? ''}`}>
+                                {data.by_campaign.slice(0, shown).map((row) => (
+                                    <TR key={`${row.platform}-${row.campaign_id ?? ''}-${row.currency}`}>
                                         <TD className="igr:text-[13px]">{row.campaign_name ?? row.campaign_id}</TD>
                                         <TD className="igr:text-xs"><PlatformName platform={row.platform} /></TD>
                                         <TD className="igr:text-right igr:tabular-nums">{formatNumber(row.impressions ?? 0, workspace.locale)}</TD>
@@ -84,6 +90,13 @@ export function SpendTab() {
                                 ))}
                             </TBody>
                         </Table>
+                        {left > 0 ? (
+                            <div className="igr:border-t igr:p-2 igr:text-center">
+                                <Button variant="ghost" size="sm" onClick={() => setShown(shown + PAGE)}>
+                                    {t('measurement.spend.more', { count: left })}
+                                </Button>
+                            </div>
+                        ) : null}
                     </Card>
                 </>
             )}

@@ -82,6 +82,13 @@ export interface FlowDraft extends DraftSummary {
     model: string | null;
 }
 
+/** Un texto que escribió la IA desde un editor (asuntos, un WhatsApp, un correo…): se lee y se copia (0.81.0). */
+export interface ContentDraft extends DraftSummary {
+    kind: 'content';
+    proposal: { type: string; input?: unknown; output?: unknown };
+    model: string | null;
+}
+
 export type Draft = CampaignDraft | FlowDraft;
 
 export interface BrandTone {

@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { GuideHelpLink } from '@/features/guides/GuideHelpLink';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatNumber, formatPercent, formatRelative } from '@/lib/format';
@@ -214,6 +215,7 @@ function AudienceTable({ data }: { data: AudiencesResponse }) {
                                 <TD className="igr:min-w-64 igr:max-w-96">
                                     <StatusBadge audience={a} />
                                     {a.last_error ? <p className={`igr:mt-1 igr:text-xs ${a.status === 'error' ? 'igr:text-destructive' : 'igr:text-muted-foreground'}`}>{a.last_error}</p> : null}
+                                    {a.status === 'error' && a.platform ? <GuideHelpLink card={a.platform} problem="audiences" className="igr:mt-1" /> : null}
                                 </TD>
                                 <TD className="igr:text-right igr:whitespace-nowrap igr:tabular-nums">
                                     {formatNumber(a.members_count, workspace.locale)}

@@ -8,3 +8,20 @@ export type StoreList = (typeof STORE_LISTS)[number];
 export function storeList(value: string | null): StoreList {
     return (STORE_LISTS as readonly string[]).includes(value ?? '') ? (value as StoreList) : 'next_purchase';
 }
+
+/**
+ * La lista que se abre sin `?lista=` (0.81.0): la primera que tenga a alguien, para no abrir una vacía cuando la otra tiene
+ * gente. Null mientras no se sepa.
+ */
+export function firstWithPeople(totals: Record<StoreList, number | undefined>): StoreList | null {
+    for (const key of STORE_LISTS) {
+        const total = totals[key];
+        if (total === undefined) {
+            return null;
+        }
+        if (total > 0) {
+            return key;
+        }
+    }
+    return STORE_LISTS[0];
+}

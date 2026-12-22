@@ -11,6 +11,8 @@ use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Support\Collection;
+use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 
 /**
@@ -40,6 +42,25 @@ final class McpContext
     public static function deny(string $scope): ?Response
     {
         return self::can($scope) ? null : Response::error(__('Este token no tiene el alcance «:scope». Créalo de nuevo en API e integraciones con ese alcance.', ['scope' => $scope]));
+    }
+
+    /**
+     * Una página de una lista (0.81.0): las filas de `page` (desde 1), cuántas hay en total y la página que sigue, o null
+     * si ya no hay más.
+     *
+     * @template T
+     *
+     * @param  Collection<int, T>  $rows  las de la página, ya cortadas
+     * @return array{total: int, page: int, next_page: int|null}
+     */
+    public static function paging(Collection $rows, int $total, int $page, int $limit): array
+    {
+        return ['total' => $total, 'page' => $page, 'next_page' => $rows->isNotEmpty() && $page * $limit < $total ? $page + 1 : null];
+    }
+
+    public static function page(Request $request): int
+    {
+        return max(1, min(1000, (int) ($request->get('page') ?? 1)));
     }
 
     /**

@@ -27,19 +27,24 @@ final class ListSegmentsTool extends Tool
         }
         $limit = max(1, min(200, (int) ($request->get('limit') ?? 100)));
         $search = is_string($request->get('search')) ? trim((string) $request->get('search')) : '';
-        $query = Segment::query()->orderByDesc('member_count')->limit($limit);
+        $page = McpContext::page($request);
+        $query = Segment::query();
         if ($search !== '') {
             $query->where('name', 'like', '%'.addcslashes($search, '%_\\').'%');
         }
 
-        return Response::json(['segments' => $query->get()->map(fn (Segment $s) => Presenters::segment($s))->values()->all()]);
+        $total = (clone $query)->count();
+        $rows = $query->orderByDesc('member_count')->orderBy('id')->forPage($page, $limit)->get();
+
+        return Response::json(['segments' => $rows->map(fn (Segment $s) => Presenters::segment($s))->values()->all()] + McpContext::paging($rows, $total, $page, $limit));
     }
 
     public function schema(JsonSchema $schema): array
     {
         return [
             'search' => $schema->string()->description('Parte del nombre del segmento.'),
-            'limit' => $schema->integer()->description('Máximo de segmentos (1 a 200).'),
+            'limit' => $schema->integer()->description('Segmentos por página (1 a 200; 100 por defecto).'),
+            'page' => $schema->integer()->description('Página, desde 1. Si la respuesta trae next_page, hay más.'),
         ];
     }
 }

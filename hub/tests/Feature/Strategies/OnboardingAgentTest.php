@@ -203,3 +203,31 @@ it('«Elige cómo atiende» deja el agente atendiendo, con permiso y en el plan'
     $otherWs = $this->workspaceFor($other, 'Otro');
     expect($this->actingAs($other)->getJson("/api/w/{$otherWs->publicId()}/onboarding/agent/learn")->json('learn'))->toBe(['status' => 'idle']);
 });
+
+it('guarda el borrador de lo que se escribe del negocio, por persona, y lo suelta al guardar', function () {
+    $draft = ['template' => 'seller', 'profile' => ['about' => ['text' => 'Vendemos pinturas.', 'base' => ''], 'hours' => ['text' => '', 'base' => 'De 8 a 5']],
+        'faq_off' => ['¿Hacen envíos?'], 'answers' => [['question' => '¿Reciben Nequi?', 'answer' => 'Sí.'], ['question' => '¿Abren domingos?', 'answer' => '']]];
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/draft", $draft)->assertNoContent();
+    $saved = $this->actingAs($this->owner)->getJson("{$this->api}/agent/draft")->assertOk()->json('draft');
+    expect($saved['template'])->toBe('seller')
+        ->and($saved['profile']['about'])->toBe(['text' => 'Vendemos pinturas.', 'base' => null])
+        ->and($saved['profile']['hours'])->toBe(['text' => '', 'base' => 'De 8 a 5'])
+        ->and($saved['faq_off'])->toBe(['¿Hacen envíos?'])
+        ->and($saved['answers'])->toBe([['question' => '¿Reciben Nequi?', 'answer' => 'Sí.']])
+        // El borrador no es lo que sabe el agente.
+        ->and($this->inWs(fn () => AgentSettings::current($this->ws->id)->profileTexts()['about'] ?? ''))->toBe('');
+
+    // Otra persona del equipo no lo ve ni lo pierde.
+    $admin = $this->addMember($this->ws, WorkspaceRole::Admin, true);
+    expect($this->actingAs($admin)->getJson("{$this->api}/agent/draft")->assertOk()->json('draft'))->toBeNull();
+    $this->actingAs($admin)->postJson("{$this->api}/agent/apply", ['profile' => ['offer' => 'Pinturas para interiores.']])->assertOk();
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/agent/draft")->json('draft.profile.about.text'))->toBe('Vendemos pinturas.');
+
+    $this->actingAs($this->owner)->postJson("{$this->api}/agent/apply", ['profile' => ['about' => 'Vendemos pinturas.']])->assertOk();
+    expect($this->actingAs($this->owner)->getJson("{$this->api}/agent/draft")->json('draft'))->toBeNull();
+
+    // Un tema que no existe, o quien no administra la bandeja: no.
+    $this->actingAs($this->owner)->putJson("{$this->api}/agent/draft", ['profile' => ['otro_tema' => ['text' => 'x']]])->assertUnprocessable();
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $this->actingAs($viewer)->putJson("{$this->api}/agent/draft", [])->assertForbidden();
+});

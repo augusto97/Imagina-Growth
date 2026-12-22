@@ -181,10 +181,21 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
     const currency = detail?.currency ?? workspace.currency;
     const on = isOn(strategy.status);
     const fields = inlineInputs(strategy);
+    const fix = strategy.problems.find((p) => p.to && p.action);
     const alerts = (
         <>
             {strategy.status === 'attention' && strategy.problems.length > 0 ? (
-                <Callout tone="warning" title={t('strategies.detail.attention')}>
+                <Callout
+                    tone="warning"
+                    title={t('strategies.detail.attention')}
+                    action={
+                        fix?.to ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link to={`${base}/${fix.to}`}>{fix.action}</Link>
+                            </Button>
+                        ) : undefined
+                    }
+                >
                     {strategy.problems.map((p) => p.message).join(' ')}
                 </Callout>
             ) : null}

@@ -9,21 +9,24 @@ import { ChoiceCard } from '@/components/ui/choice-card';
 import { Checkbox, Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { aiUnavailableNotice, isOwnKeyReason } from '@/features/agent/aiUnavailable';
 import { useKnowledge } from '@/features/agent/knowledgeApi';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
-import { useAgentLearn, useApplyAgentSetup, useStartLearning } from '../api';
-import { agentApplyPayload, profileTopics, speaksServices, stepOf, type AgentDraft } from '../flow';
+import { useAgentDraft, useAgentLearn, useApplyAgentSetup, useStartLearning } from '../api';
+import { agentApplyPayload, profileTopics, recoverTopic, speaksServices, stepOf, type AgentDraft } from '../flow';
 import { StepFrame } from '../StepFrame';
-import type { AgentLearn, Onboarding } from '../types';
+import type { AgentDraftTopic, AgentLearn, AgentStepDraft, Onboarding } from '../types';
+import { useDraftAutosave } from '../useDraftAutosave';
 
 /*
  * «Tu agente aprende» (0.15.0, docs/diseno/enfoque-v3.md §5): cómo atiende (la plantilla recomendada para la vertical,
  * ya elegida), un botón que lee la web y los chats (`POST onboarding/agent/learn`, en la cola `ai`) y la propuesta para
  * aprobar: la ficha por temas, las preguntas frecuentes (se desmarca lo que no sirve) y lo que todavía no sabe, que
- * queda como pregunta para después si no se responde aquí. Nada se guarda hasta «Guardar y seguir»
- * (`POST onboarding/agent/apply`). Sin IA, los temas se llenan a mano; sin el agente en el plan o sin permiso, el paso
+ * queda como pregunta para después si no se responde aquí. El agente no aprende nada hasta «Guardar y seguir»
+ * (`POST onboarding/agent/apply`); mientras tanto, lo escrito queda en un borrador de esa persona que se guarda solo y
+ * se recupera al volver (0.81.0, `useDraftAutosave`). Sin IA, los temas se llenan a mano; sin el agente en el plan o sin permiso, el paso
  * lo explica y deja seguir.
  */
 
@@ -102,6 +105,27 @@ function LearnCard({ learn, hasSite, onStart, starting }: { learn: AgentLearn | 
     );
 }
 
+/** Sin IA se sigue igual; si basta la clave propia del negocio, se ofrece ponerla o se dice a quién pedírsela (0.81.0). */
+export function NoAi({ reason, base, scope }: { reason?: string | null; base: string; scope: 'agent' | 'try' }) {
+    const { t } = useTranslation();
+    const { workspace, me } = useWorkspace();
+    const notice = isOwnKeyReason(reason) ? aiUnavailableNotice(reason, me.user.is_platform_admin, workspace.abilities.includes('manageWorkspace')) : null;
+    return (
+        <Callout
+            tone="info"
+            action={
+                notice?.action ? (
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={`${base}/${notice.action.to}`}>{t(notice.action.label)}</Link>
+                    </Button>
+                ) : undefined
+            }
+        >
+            {t(`onboarding.wizard.${scope}.noAi`)} {notice ? t(`onboarding.wizard.ownKey.${notice.action ? 'connect' : 'ask'}`) : null}
+        </Callout>
+    );
+}
+
 /** Sin el agente en el plan o sin permiso: lo explica y deja seguir. */
 export function AgentUnavailable({ kind, base, scope }: { kind: 'plan' | 'ask'; base: string; scope: 'agent' | 'try' }) {
     const { t } = useTranslation();
@@ -124,6 +148,25 @@ export function AgentUnavailable({ kind, base, scope }: { kind: 'plan' | 'ask'; 
     );
 }
 
+/** Alguien guardó este dato después de que la persona lo escribiera: manda lo guardado y lo suyo queda a un clic (0.81.0). */
+function OtherDraft({ mine, onUse }: { mine: string | null; onUse: (text: string) => void }) {
+    const { t } = useTranslation();
+    if (mine === null) return null;
+    return (
+        <Callout
+            tone="info"
+            className="igr:mt-2"
+            action={
+                <Button size="sm" variant="outline" onClick={() => onUse(mine)}>
+                    {t('onboarding.wizard.agent.draft.useMine')}
+                </Button>
+            }
+        >
+            {t('onboarding.wizard.agent.draft.changed', { text: mine })}
+        </Callout>
+    );
+}
+
 export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboarding; base: string; onBack: () => void; onNext: () => void; busy: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -141,24 +184,44 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
     const startLearning = useStartLearning(workspace.id);
     const apply = useApplyAgentSetup(workspace.id);
     const templates = useMemo(() => step?.templates ?? [], [step?.templates]);
-    const [template, setTemplate] = useState<string | null>(null);
-    // Solo lo que la persona escribió; lo demás sale de lo guardado y de la propuesta (lo guardado no se pisa).
-    const [edits, setEdits] = useState<Record<string, string>>({});
-    const [faqOff, setFaqOff] = useState<Record<string, boolean>>({});
-    const [answers, setAnswers] = useState<Record<string, string>>({});
+    // Lo que cambió aquí; debajo, lo que había en el borrador (se recupera al volver).
+    const stored = useAgentDraft(workspace.id, active);
+    const [localTemplate, setTemplate] = useState<string | null>(null);
+    const [localEdits, setEdits] = useState<Record<string, AgentDraftTopic>>({});
+    const [localFaqOff, setFaqOff] = useState<Record<string, boolean>>({});
+    const [localAnswers, setAnswers] = useState<Record<string, string>>({});
+    const template = localTemplate ?? stored.data?.template ?? null;
+    const faqOff: Record<string, boolean> = { ...Object.fromEntries((stored.data?.faq_off ?? []).map((q) => [q, true])), ...localFaqOff };
+    const answers: Record<string, string> = { ...Object.fromEntries((stored.data?.answers ?? []).map((a) => [a.question, a.answer])), ...localAnswers };
+    const draft: AgentStepDraft = {
+        template,
+        profile: { ...stored.data?.profile, ...localEdits },
+        faq_off: Object.keys(faqOff).filter((q) => faqOff[q] === true),
+        answers: Object.entries(answers).map(([question, answer]) => ({ question, answer })),
+    };
+    const autosave = useDraftAutosave(workspace.id, draft, active && !stored.isLoading);
+    const { touch } = autosave;
+    const edit = (key: string, text: string) => {
+        setEdits((p) => ({ ...p, [key]: { text, base: knowledge.data ? (saved[key] ?? '') : null } }));
+        touch();
+    };
     const proposal = learn.data?.status === 'ready' ? learn.data : null;
-    const value = (key: string) => edits[key] ?? ((saved[key] ?? '').trim() !== '' ? (saved[key] ?? '') : (proposal?.profile?.[key] ?? ''));
+    // Solo lo que la persona escribió; lo demás sale de lo guardado y de la propuesta (lo guardado no se pisa).
+    const recovered = (key: string) => recoverTopic(localEdits[key] === undefined ? stored.data?.profile[key] : undefined, saved[key] ?? '');
+    const value = (key: string) =>
+        localEdits[key]?.text ?? recovered(key).text ?? ((saved[key] ?? '').trim() !== '' ? (saved[key] ?? '') : (proposal?.profile?.[key] ?? ''));
 
     const chosenTemplate = template ?? templates.find((x) => x.recommended)?.key ?? templates[0]?.key ?? null;
-    const topics = profileTopics(services, [...Object.keys(proposal?.profile ?? {}), ...Object.keys(saved).filter((k) => (saved[k] ?? '').trim() !== '')]);
+    const topics = profileTopics(services, [...Object.keys(proposal?.profile ?? {}), ...Object.keys(draft.profile), ...Object.keys(saved).filter((k) => (saved[k] ?? '').trim() !== '')]);
     const faqs = proposal?.faqs ?? [];
     const questions = (proposal?.questions ?? []).filter((q) => q.key === null);
 
     const save = async () => {
         const profile = Object.fromEntries(topics.map((key) => [key, value(key)]));
-        const draft: AgentDraft = { template: chosenTemplate, profile, saved, faqs, faqOff, questions, answers, topicQuestions: proposal?.questions ?? [] };
+        const approved: AgentDraft = { template: chosenTemplate, profile, saved, faqs, faqOff, questions, answers, topicQuestions: proposal?.questions ?? [] };
+        await autosave.settle();
         try {
-            const res = await apply.mutateAsync(agentApplyPayload(draft));
+            const res = await apply.mutateAsync(agentApplyPayload(approved));
             const { result } = res;
             if (result.profile > 0 || result.faqs > 0) {
                 toast.success(
@@ -171,6 +234,7 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
             }
             onNext();
         } catch (e) {
+            touch();
             toast.error(isApiError(e) && e.message !== '' ? e.message : t('errors.generic'));
         }
     };
@@ -202,7 +266,10 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
                                         name="agent-template"
                                         value={x.key}
                                         checked={chosenTemplate === x.key}
-                                        onChange={setTemplate}
+                                        onChange={(key) => {
+                                            setTemplate(key);
+                                            touch();
+                                        }}
                                         title={x.name}
                                         description={x.description}
                                         size="sm"
@@ -216,7 +283,7 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
                     {ai ? (
                         <LearnCard learn={learn.data} hasSite={step.has_site === true} onStart={() => startLearning.mutate()} starting={startLearning.isPending} />
                     ) : (
-                        <Callout tone="info">{t('onboarding.wizard.agent.noAi')}</Callout>
+                        <NoAi reason={step.ai_reason} base={base} scope="agent" />
                     )}
 
                     <section aria-labelledby="agent-profile-title">
@@ -224,6 +291,9 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
                             {t('onboarding.wizard.agent.profile.title')}
                         </h2>
                         <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('onboarding.wizard.agent.profile.hint')}</p>
+                        <p role="status" className={autosave.status === 'error' ? 'igr:mt-1 igr:text-support igr:text-destructive' : 'igr:mt-1 igr:text-caption igr:text-muted-foreground'}>
+                            {autosave.status === 'idle' ? null : t(`onboarding.wizard.agent.draft.${autosave.status}`)}
+                        </p>
                         <div className="igr:mt-4 igr:grid igr:gap-4 igr:md:grid-cols-2">
                             {topics.map((key) => (
                                 <div key={key} className={key === 'about' || key === 'offer' ? 'igr:md:col-span-2' : undefined}>
@@ -243,8 +313,9 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
                                         maxLength={1200}
                                         value={value(key)}
                                         placeholder={t(`onboarding.wizard.agent.placeholders.${key}`)}
-                                        onChange={(e) => setEdits((p) => ({ ...p, [key]: e.target.value }))}
+                                        onChange={(e) => edit(key, e.target.value)}
                                     />
+                                    <OtherDraft mine={recovered(key).mine} onUse={(text) => edit(key, text)} />
                                 </div>
                             ))}
                         </div>
@@ -261,7 +332,10 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
                                     <li key={faq.question}>
                                         <label className="igr:flex igr:cursor-pointer igr:items-start igr:gap-3 igr:px-4 igr:py-3">
                                             <Checkbox className="igr:mt-0.5" checked={faqOff[faq.question] !== true}
-                                                onChange={(e) => setFaqOff((o) => ({ ...o, [faq.question]: !e.target.checked }))} />
+                                                onChange={(e) => {
+                                                    setFaqOff((o) => ({ ...o, [faq.question]: !e.target.checked }));
+                                                    touch();
+                                                }} />
                                             <span className="igr:min-w-0 igr:flex-1">
                                                 <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                                                     <span className="igr:text-support igr:font-medium igr:text-foreground">{faq.question}</span>
@@ -301,7 +375,10 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
                                             maxLength={2000}
                                             value={answers[q.text] ?? ''}
                                             placeholder={t('onboarding.wizard.agent.questions.answer')}
-                                            onChange={(e) => setAnswers((a) => ({ ...a, [q.text]: e.target.value }))}
+                                            onChange={(e) => {
+                                                setAnswers((a) => ({ ...a, [q.text]: e.target.value }));
+                                                touch();
+                                            }}
                                         />
                                     </li>
                                 ))}

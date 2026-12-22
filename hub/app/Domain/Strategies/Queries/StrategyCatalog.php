@@ -370,7 +370,9 @@ final class StrategyCatalog
             'name' => $text['name'],
             'promise' => $text['promise'],
             'status' => $eval['status'],
-            'problems' => array_map(fn (string $p) => ['code' => $p, 'message' => __('strategies.problems.'.$p)], $eval['state']->problems),
+            'problems' => array_map(fn (string $p) => [
+                'code' => $p, 'message' => __('strategies.problems.'.$p), 'action' => __('strategies.pending.fix.'.$p), 'to' => PendingSteps::fixFor($p, $eval['state']),
+            ], $eval['state']->problems),
             'modules' => $definition->modules,
             // Las herramientas que usa (0.15.0: pestaña «Herramientas» del catálogo, docs/diseno/enfoque-v3.md §2.1).
             'tools' => NavTools::forStrategy($definition),

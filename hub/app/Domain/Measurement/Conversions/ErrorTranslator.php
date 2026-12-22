@@ -48,12 +48,12 @@ final class ErrorTranslator
         [$code, $sub, $codeLabel, $error] = self::metaError($response);
 
         $message = match (true) {
-            $code === 190 => __('El token de acceso de Meta no es válido o venció. Genera uno nuevo en el Administrador de eventos y actualiza el destino.'),
-            in_array($code, [10, 200, 294], true) => __('El token no tiene permiso sobre ese conjunto de datos o píxel. Revisa que el usuario del sistema esté asignado al conjunto de datos.'),
+            $code === 190 => __('El acceso a Meta venció o lo quitaron. Vuelve a conectar Meta en Conexiones. Si pegaste el token a mano, genera otro en el Administrador de eventos y cámbialo en Anuncios y conversiones → Plataformas.'),
+            in_array($code, [10, 200, 294], true) => __('Meta no dio permiso sobre ese píxel (conjunto de datos). Quien administra el portafolio se lo asigna, en la configuración del negocio, a la persona que conectó (o al usuario del sistema, si pegaste el token). Después vuelve a conectar Meta en Conexiones.'),
             $code === 368 => __('Meta bloqueó esta acción por un tiempo por sus políticas. Se reintentará solo; si sigue pasando, revisa la calidad de la cuenta en Meta.'),
             in_array($code, self::META_RATE_LIMIT_CODES, true) => __('Meta limitó temporalmente las peticiones. Se reintentará solo.'),
             $code === 100 && $sub === 2804003 => __('Meta rechazó el evento por ser demasiado viejo.'),
-            $code === 100 && in_array($sub, [33, 2804019], true) => __('El ID del conjunto de datos (píxel) no existe o no es accesible.'),
+            $code === 100 && in_array($sub, [33, 2804019], true) => __('El píxel (conjunto de datos) no existe o esta conexión no lo puede usar. Elige el correcto en Conexiones → Meta.'),
             $code === 100 => __('Meta rechazó un dato del evento (parámetro inválido). Detalle: :msg', ['msg' => self::short((string) ($error['message'] ?? ''))]),
             default => self::byStatus($response, 'Meta'),
         };
@@ -78,7 +78,7 @@ final class ErrorTranslator
                 : (string) __('La cuenta publicitaria no ha aceptado los términos de las audiencias personalizadas de Meta. Una persona administradora los acepta en el Administrador de anuncios → Públicos y después vuelves a sincronizar.'),
             $has(self::META_BUSINESS_TOOLS_TERMS) => (string) __('El negocio no ha aceptado los términos de las herramientas para negocios de Meta. Una persona administradora los acepta al crear un público en el Administrador de anuncios → Públicos y después vuelves a sincronizar.'),
             $has(self::META_AUDIENCE_TOO_SMALL) => (string) __('Meta no deja sacar personas de esta audiencia porque quedaría muy pequeña. Las altas siguen; para que nadie que pidió salir siga en ella, pausa los anuncios que la usan o borra la audiencia.'),
-            in_array($code, [10, 200, 294], true) => (string) __('El token no tiene permiso sobre la cuenta publicitaria o la audiencia. Revisa que el usuario del sistema sea administrador de la cuenta publicitaria en la Configuración del negocio de Meta.'),
+            in_array($code, [10, 200, 294], true) => (string) __('Meta no dio permiso sobre la cuenta publicitaria o la audiencia. Quien administra el portafolio la asigna, en la configuración del negocio, a la persona que conectó (o al usuario del sistema, si pegaste el token), con permiso para administrar campañas. Después vuelve a conectar Meta en Conexiones y sincroniza.'),
             $code === 100 && $sub === 33 => (string) __('La audiencia ya no existe en Meta o este token ya no tiene acceso a ella.'),
             default => null,
         };
@@ -148,14 +148,14 @@ final class ErrorTranslator
         }
         $message = match (true) {
             $info === 'SERVICE_DISABLED' => __('La API :api no está activada en el proyecto de Google Cloud de la plataforma. Quien administra la plataforma la activa en Google Cloud → APIs y servicios → Biblioteca. Se reintenta solo.', ['api' => $api]),
-            $info === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' => __('Google no dio uno de los permisos que hacen falta (:api). Vuelve a conectar Google en Conexiones y deja marcadas todas las casillas.', ['api' => $api]),
+            $info === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' => __('Falta el permiso de :api. Vuelve a conectar Google en Conexiones y marca todas las casillas.', ['api' => $api]),
             $specific === 'DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED' => __('La cuenta de Google Ads no aceptó los términos de los datos de clientes de las conversiones mejoradas. Acéptalos en Google Ads → Objetivos → Configuración → «Conversiones mejoradas».'),
             $specific === 'TERMS_AND_CONDITIONS_NOT_SIGNED' => __('La cuenta de Google Ads no aceptó los términos de Customer Match o de las conversiones mejoradas. Acéptalos en Google Ads (Herramientas → «Administrador de públicos», u Objetivos → Configuración).'),
             $specific === 'CONVERSION_ACTION_TOO_RECENTLY_CREATED' => __('La acción de conversión es muy nueva y Google todavía no la acepta. Se reintenta solo.'),
             $specific === 'INVALID_CONVERSION_ACTION_TYPE' => __('Esa acción de conversión no es del tipo que Google acepta aquí. En Medición elige una acción de «Sitio web» (o de «Importación de clics» para el lead calificado y el ganado).'),
             $specific === 'NO_IDENTIFIERS_PROVIDED' => __('El evento no tenía con qué reconocer a la persona en Google (correo, teléfono o clic del anuncio).'),
-            $response->status() === 401 || $status === 'UNAUTHENTICATED' => __('Google rechazó las credenciales (:api). Vuelve a autorizar la cuenta en el destino.', ['api' => $api]),
-            $response->status() === 403 || $status === 'PERMISSION_DENIED' => __('La cuenta autorizada no tiene acceso a esa cuenta de Google Ads o a esa acción de conversión (:api). Si la cuenta está bajo una cuenta de administrador (MCC), elígela desde ahí.', ['api' => $api]),
+            $response->status() === 401 || $status === 'UNAUTHENTICATED' => __('El acceso a Google venció o lo quitaron (:api). Vuelve a conectar Google en Conexiones. Si pegaste el token a mano, cámbialo en Anuncios y conversiones → Plataformas.', ['api' => $api]),
+            $response->status() === 403 || $status === 'PERMISSION_DENIED' => __('La cuenta de Google que conectaste no tiene acceso a esa cuenta de Google Ads o a esa acción de conversión (:api). Quien la administra te da acceso «Estándar» en Google Ads → Administrador → Acceso y seguridad. Si depende de una cuenta de administrador (MCC), vuelve a elegirla en Conexiones → Google.', ['api' => $api]),
             $response->status() === 404 => __('La cuenta o la acción de conversión no existe (:api).', ['api' => $api]),
             $response->status() === 400 || $status === 'INVALID_ARGUMENT' => __('Google rechazó un dato del evento (:api). Detalle: :msg', ['api' => $api, 'msg' => self::short($detail)]),
             default => self::byStatus($response, 'Google'),
@@ -280,9 +280,9 @@ final class ErrorTranslator
         $detail = self::short((string) ($response->json('message') ?? ''));
         $message = match (true) {
             in_array($code, self::TIKTOK_TOKEN_CODES, true) => __('TikTok no aceptó el token de acceso (venció o se revocó). Vuelve a conectar TikTok en Conexiones o, si pegaste el token a mano, genera uno nuevo.'),
-            in_array($code, [40001, 40125], true) => __('TikTok no dio permiso para esto: quien conectó TikTok necesita ser administrador u operador del anunciante, y la app, el permiso que corresponde. Detalle: :msg', ['msg' => $detail]),
+            in_array($code, [40001, 40125], true) => __('TikTok no dio permiso para esto: quien conectó necesita el rol «Admin» u «Operator» en esa cuenta de anuncios. Quien la administra se lo da en TikTok y después vuelves a conectar en Conexiones. Detalle: :msg', ['msg' => $detail]),
             $code === 40118 => __('TikTok tiene esta función solo para cuentas o apps aprobadas. Detalle: :msg', ['msg' => $detail]),
-            in_array($code, [40300, 40301, 40119], true) => __('TikTok no reconoce ese anunciante para esta conexión. Revisa el ID del anunciante en el destino.'),
+            in_array($code, [40300, 40301, 40119], true) => __('TikTok no reconoce ese anunciante para esta conexión. Vuelve a conectar TikTok en Conexiones y marca esa cuenta de anuncios, o elige otra.'),
             $code === 40002 && str_contains(mb_strtolower($detail), 'not editable') => __('TikTok todavía procesa la audiencia (puede tardar hasta 48 horas) o reconoció menos de 1.000 personas. Se reintentará en la próxima sincronización.'),
             in_array($code, [40000, 40002, 40006], true) => __('TikTok rechazó un dato. Detalle: :msg', ['msg' => $detail]),
             in_array($code, self::TIKTOK_RETRY_CODES, true) || $response->status() === 429 => __('TikTok limitó temporalmente las peticiones o tuvo un error de su lado. Se reintentará solo.'),

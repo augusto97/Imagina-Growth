@@ -248,3 +248,19 @@ it('cupón por persona: la propuesta dice si no hay tienda o si el mensaje no mu
     $this->actingAs($this->owner)->postJson(copilotApi($this, '/drafts/'.$res->json('id').'/apply'))->assertOk();
     expect($this->inWs(fn () => Campaign::query()->pluck('coupon')->all()))->each->toBeNull();
 });
+
+it('el historial va por páginas y el contenido se puede abrir (0.81.0)', function () {
+    $this->inWs(function () {
+        foreach (range(1, 32) as $i) {
+            AiDraft::query()->create(['workspace_id' => $this->ws->id, 'kind' => 'content', 'prompt' => "Pedido {$i}", 'proposal' => ['type' => 'variants', 'input' => [], 'output' => ['variants' => ["Texto {$i}"]]]]);
+        }
+        // Lo que propone el servidor MCP se aprueba en Integraciones: no sale en este historial.
+        AiDraft::query()->create(['workspace_id' => $this->ws->id, 'kind' => 'segment', 'prompt' => 'Un grupo', 'proposal' => ['name' => 'Grupo']]);
+    });
+    $api = "/api/w/{$this->ws->publicId()}/copilot/drafts";
+    $first = $this->actingAs($this->owner)->getJson($api)->assertOk();
+    expect($first->json('data'))->toHaveCount(30)->and($first->json('data.0.prompt'))->toBe('Pedido 32');
+    $second = $this->actingAs($this->owner)->getJson($api.'?kind=content&before='.$first->json('meta.next'))->assertOk();
+    expect(array_column($second->json('data'), 'prompt'))->toBe(['Pedido 2', 'Pedido 1'])->and($second->json('meta.next'))->toBeNull();
+    $this->actingAs($this->owner)->getJson("{$api}/{$second->json('data.0.id')}")->assertOk()->assertJsonPath('proposal.output.variants.0', 'Texto 2');
+});

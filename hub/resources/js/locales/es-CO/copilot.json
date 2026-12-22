@@ -100,7 +100,7 @@
         "review": {
             "name": "Nombre",
             "segment": "A quién",
-            "newSegment": "Segmento nuevo",
+            "newSegment": "Grupo de clientes nuevo",
             "members_one": "{{n}} contacto",
             "members_other": "{{n}} contactos",
             "existingTemplate": "Usa una plantilla que ya tienes.",
@@ -165,6 +165,9 @@
             "empty": "Todavía no hay propuestas",
             "emptyHelp": "Usa «Crear con IA» aquí, en Campañas o en Automatizaciones, o toca una de las ideas de arriba.",
             "review": "Revisar",
+            "openContent": "Ver el texto",
+            "contentEmpty": "Este pedido no guardó ningún texto.",
+            "more": "Ver más",
             "openApplied": "Abrir",
             "newFlow": "Automatización con IA",
             "newCampaign": "Campaña con IA",
@@ -195,7 +198,9 @@
         "contentType": {
             "subjects": "Asuntos de correo",
             "whatsapp": "Texto de WhatsApp",
-            "variants": "Variantes A/B"
+            "variants": "Variantes A/B",
+            "email": "Correo completo",
+            "landing": "Textos de una página"
         },
         "tone": {
             "title": "Tono de marca",

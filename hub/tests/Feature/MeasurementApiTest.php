@@ -143,6 +143,19 @@ it('muestra entregas, calidad de la señal y gasto', function () {
         ->assertJsonPath('by_platform.0.spend', '1000.00')->assertJsonPath('by_campaign.0.campaign_name', 'Nov');
 });
 
+it('el gasto trae todas las campañas y una renombrada en una sola fila, con su nombre más reciente (0.81.0)', function () {
+    $row = fn (string $id, string $name, int $ago, string $spend) => ['workspace_id' => $this->ws->id, 'platform' => 'meta', 'date' => now()->subDays($ago)->toDateString(), 'campaign_id' => $id, 'campaign_name' => $name,
+        'adset_id' => '', 'ad_id' => '', 'spend' => $spend, 'currency' => 'COP', 'impressions' => 10, 'clicks' => 2, 'created_at' => now(), 'updated_at' => now()];
+    app(CurrentWorkspace::class)->run($this->ws, fn () => AdSpendDaily::query()->insert([
+        $row('c1', 'Zapatos noviembre', 5, '1000.00'), $row('c1', 'Black Friday', 2, '500.00'),
+        ...array_map(fn (int $i) => $row("x{$i}", "Campaña {$i}", 3, '10.00'), range(1, 60)),
+    ]));
+
+    $rows = $this->actingAs($this->owner)->getJson("{$this->base}/spend")->assertOk()->json('by_campaign');
+    expect($rows)->toHaveCount(61)
+        ->and($rows[0])->toMatchArray(['campaign_id' => 'c1', 'campaign_name' => 'Black Friday', 'spend' => '1500.00', 'clicks' => 4]);
+});
+
 it('0.44.1: «Gasto en anuncios» y «Chats y ventas» cuentan los mismos 30 días (hasta hoy en la zona del negocio)', function () {
     $this->ws->forceFill(['timezone' => 'America/Bogota', 'currency' => 'COP'])->save();
     // 23:30 en Bogotá = 04:30 UTC del día siguiente: un «ayer en UTC» o un «hoy en UTC» darían otros días.

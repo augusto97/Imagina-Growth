@@ -38,7 +38,11 @@ final class NpsSurveyBlock implements StrategyBlock
             return BlockState::off('resenas?tab=nps');
         }
 
-        return BlockState::on('resenas?tab=nps', array_values(array_filter([$ctx->channelProblem(NpsSurvey::trigger($survey)['channels'])])));
+        $trigger = NpsSurvey::trigger($survey);
+
+        return BlockState::on('resenas?tab=nps', array_values(array_filter([
+            $ctx->channelProblem($trigger['channels']) ?? (in_array('whatsapp', $trigger['channels'], true) ? $ctx->waTemplateProblem([$trigger['whatsapp_template_id']]) : null),
+        ])));
     }
 
     public function activate(StrategyContext $ctx, array $options, ?string $userId): array

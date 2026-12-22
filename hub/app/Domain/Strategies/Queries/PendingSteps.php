@@ -67,6 +67,12 @@ final class PendingSteps
 
     public function __construct(private readonly StrategyCatalog $catalog) {}
 
+    /** Dónde se arregla: la plantilla que falta se elige en la pantalla de su bloque (0.81.0); lo demás, en `FIXES`. */
+    public static function fixFor(string $problem, BlockState $state): ?string
+    {
+        return $problem === 'wa_template' ? $state->to : (self::FIXES[$problem] ?? null);
+    }
+
     /** @return list<string> todas las pantallas que pueden mostrar un paso pendiente */
     public static function screens(): array
     {
@@ -136,7 +142,7 @@ final class PendingSteps
         if ($problem !== null) {
             return [
                 'kind' => 'problem', 'code' => $problem, 'title' => __('strategies.problems.'.$problem),
-                'action' => __('strategies.pending.fix.'.$problem), 'to' => self::FIXES[$problem] ?? null, 'tone' => 'warning',
+                'action' => __('strategies.pending.fix.'.$problem), 'to' => self::fixFor($problem, $eval['state']), 'tone' => 'warning',
             ];
         }
         $missing = array_values(array_filter($eval['requirements'], fn (Requirement $r) => ! $r->met && $r->key !== 'module' && ! in_array($r->key, $skip, true)));

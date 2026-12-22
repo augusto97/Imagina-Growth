@@ -8,6 +8,7 @@ use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Strategies\Support\Previews;
 use App\Domain\Strategies\Support\Requirements;
 use App\Domain\Strategies\Support\StrategyContext;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 
 /**
@@ -34,7 +35,11 @@ final class BookingRemindersBlock implements StrategyBlock
     {
         $settings = BookingSettings::for($ctx->workspace);
         if ($settings['enabled'] && (array) $settings['reminder_hours'] !== [] && Requirements::bookingServices($ctx) > 0) {
-            return BlockState::on('agenda?pestana=pagina');
+            // Un WhatsApp no oficial los manda como texto; con el oficial hace falta la plantilla de recordatorio (0.81.0).
+            $template = $settings['whatsapp_templates']['reminder'] ?? null;
+            $problem = WhatsAppApproval::textOnly($ctx->id()) ? null : $ctx->waTemplateProblem([is_string($template) ? $template : null]);
+
+            return BlockState::on('agenda?pestana=pagina', array_values(array_filter([$problem])));
         }
 
         return BlockState::off('agenda?pestana=pagina');

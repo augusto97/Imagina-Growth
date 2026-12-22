@@ -50,6 +50,10 @@
             "skip": "Saltar"
         },
         "wizard": {
+            "ownKey": {
+                "connect": "Se enciende con la clave de IA de tu negocio: conéctala cuando quieras.",
+                "ask": "Se enciende con la clave de IA de tu negocio: pídele al dueño o a un administrador que la conecte."
+            },
             "stepOf": "Paso {{current}} de {{total}}",
             "back": "Atrás",
             "later": "Después",
@@ -268,6 +272,12 @@
                     "title": "Lo que sabe de tu negocio",
                     "hint": "Escríbelo como se lo dirías a un cliente. Lo que dejes vacío te lo pregunta después.",
                     "proposed": "Propuesta"
+                },
+                "draft": {
+                    "saved": "Borrador guardado. Tu agente lo usa cuando pulses «Guardar y seguir».",
+                    "error": "No pudimos guardar tu borrador. Pulsa «Guardar y seguir» antes de salir de esta pantalla.",
+                    "changed": "Este dato se guardó después de que lo escribieras aquí. Lo tuyo era: «{{text}}»",
+                    "useMine": "Usar lo mío"
                 },
                 "faqs": {
                     "title": "Preguntas frecuentes que encontró",

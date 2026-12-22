@@ -17,6 +17,7 @@ use App\Domain\Mcp\Tools\ListSegmentsTool;
 use App\Domain\Mcp\Tools\RunMetricQueryTool;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Segments\Models\Segment;
+use App\Domain\Templates\Models\Template;
 use App\Support\Tenancy\CurrentWorkspace;
 
 require_once dirname(__DIR__).'/Api/ApiHelpers.php';
@@ -85,6 +86,52 @@ it('draft_campaign y draft_segment solo crean borradores que se aprueban en el p
     $this->actingAs($this->owner)->postJson($api.'/'.$draft->publicId().'/approve')->assertOk()->assertJsonPath('data.status', 'applied');
     expect($segments())->toBe(1);
     $this->actingAs($this->owner)->postJson($api.'/'.$draft->publicId().'/approve')->assertUnprocessable();
+});
+
+it('draft_campaign deja el mensaje escrito para revisarlo (0.81.0)', function () {
+    ($this->as)(['campaigns:write']);
+    $message = fn () => ($this->in)(fn () => Template::query()->find(Campaign::query()->orderByDesc('id')->first()->template_id));
+
+    // Sin texto, como siempre, y lo dice.
+    GrowthServer::tool(DraftCampaignTool::class, ['name' => 'Sin mensaje', 'channel' => 'email'])->assertOk()->assertSee('"message":"missing"');
+    expect($message())->toBeNull();
+
+    GrowthServer::tool(DraftCampaignTool::class, ['name' => 'Novedades', 'channel' => 'email', 'subject' => 'Llegó lo nuevo',
+        'text' => "Hola {{ contacto.nombre }}, ya está aquí.\n\nTres colores <b>nuevos</b>.\n\nTe esperamos."])->assertOk()->assertSee(['"message":"written"', '"message_problems":[]']);
+    $email = $message();
+    expect($email->subject)->toBe('Llegó lo nuevo')->and($email->name)->toBe('Novedades')->and($email->status)->toBe('ready')
+        ->and($email->preheader)->toBe('Hola , ya está aquí.')
+        ->and($email->body_html)->toContain('Hola {{ contacto.nombre }}, ya está aquí.')->toContain('Tres colores &lt;b&gt;nuevos&lt;/b&gt;.<br><br>Te esperamos.')
+        ->toContain('enlaces.baja')->not->toContain('Escribe aquí')->not->toContain("\u{2029}")
+        ->and($email->body_mjml)->toContain('<br><br>Te esperamos.');
+
+    // Un solo párrafo no deja el texto de ejemplo del diseño.
+    GrowthServer::tool(DraftCampaignTool::class, ['name' => 'Corto', 'channel' => 'email', 'text' => 'Abrimos el domingo.'])->assertOk();
+    expect($message()->subject)->toBe('Corto')->and($message()->body_html)->toContain('Abrimos el domingo.')->not->toContain('Escribe aquí');
+
+    // WhatsApp: el texto y el pie con la baja, en borrador para enviarlo a Meta desde la campaña.
+    GrowthServer::tool(DraftCampaignTool::class, ['name' => 'Recompra', 'channel' => 'whatsapp', 'text' => 'Hola {{ contacto.nombre }}, ya abrimos.'])->assertOk()->assertSee('aprobar a Meta');
+    expect($message()->body_text)->toBe('Hola {{ contacto.nombre }}, ya abrimos.')->and($message()->status)->toBe('draft')->and($message()->wa_compose['footer'])->toContain('BAJA');
+
+    // Un SMS sin cómo darse de baja queda en borrador y dice por qué.
+    GrowthServer::tool(DraftCampaignTool::class, ['name' => 'Aviso', 'channel' => 'sms', 'text' => 'Hoy abrimos hasta las 8.'])->assertOk()->assertSee('darse de baja');
+    expect($message()->status)->toBe('draft');
+    GrowthServer::tool(DraftCampaignTool::class, ['name' => 'Largo', 'channel' => 'whatsapp', 'text' => str_repeat('a', 1025)])->assertHasErrors();
+    expect(($this->in)(fn () => Campaign::query()->pluck('status')->unique()->all()))->toBe([Campaign::DRAFT]);
+});
+
+it('las listas dicen cuántas hay y cómo seguir (0.81.0)', function () {
+    ($this->as)(['segments:read', 'analytics:read']);
+    ($this->in)(function () {
+        foreach (range(1, 5) as $i) {
+            Segment::query()->create(['workspace_id' => $this->ws->id, 'name' => "Grupo {$i}", 'kind' => 'dynamic', 'definition' => ['op' => 'and', 'conditions' => []], 'member_count' => $i]);
+            Insight::query()->create(['workspace_id' => $this->ws->id, 'detector_key' => 'x'.$i, 'severity' => 'warning', 'title' => "Hallazgo {$i}", 'facts' => [], 'status' => 'new', 'estimated_impact_ws' => (string) ($i * 100)]);
+        }
+    });
+    GrowthServer::tool(ListSegmentsTool::class, ['limit' => 2, 'search' => 'Grupo'])->assertOk()->assertSee(['Grupo 5', 'Grupo 4', '"total":5', '"next_page":2'])->assertDontSee('Grupo 3');
+    GrowthServer::tool(ListSegmentsTool::class, ['limit' => 2, 'search' => 'Grupo', 'page' => 3])->assertOk()->assertSee(['Grupo 1', '"next_page":null'])->assertDontSee('Grupo 2');
+    GrowthServer::tool(ListInsightsTool::class, ['limit' => 3])->assertOk()->assertSee(['Hallazgo 5', 'Hallazgo 3', '"next_page":2'])->assertDontSee('Hallazgo 2');
+    GrowthServer::tool(ListInsightsTool::class, ['limit' => 3, 'page' => 2])->assertOk()->assertSee(['Hallazgo 2', 'Hallazgo 1', '"next_page":null']);
 });
 
 it('el endpoint HTTP exige un token con alcance mcp y el plan con MCP', function () {

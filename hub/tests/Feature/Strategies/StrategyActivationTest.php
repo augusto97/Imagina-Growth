@@ -314,7 +314,8 @@ it('servicios: calificación en el chat, agenda con recordatorios y cotizador', 
     DB::table('booking_services')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'name' => 'Asesoría', 'slug' => 'asesoria',
         'duration_min' => 30, 'buffer_min' => 0, 'location' => 'online', 'min_notice_hours' => 2, 'max_days_ahead' => 30, 'active' => true, 'created_at' => now(), 'updated_at' => now()]);
     BookingSettings::save($this->ws->refresh(), ['reminder_hours' => [48]]);
-    expect($this->actingAs($this->owner)->getJson($this->strategies('/appointment_reminders'))->json('status'))->toBe('active');
+    // Prendida, pero con el número oficial le falta la plantilla del recordatorio: lo avisa (0.81.0).
+    expect($this->actingAs($this->owner)->getJson($this->strategies('/appointment_reminders'))->json('status'))->toBe('attention');
     strategyPause($this, 'appointment_reminders');
     expect(BookingSettings::for($this->ws->refresh())['reminder_hours'])->toBe([]);
     strategyActivate($this, 'appointment_reminders');

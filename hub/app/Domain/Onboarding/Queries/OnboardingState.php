@@ -6,6 +6,7 @@ namespace App\Domain\Onboarding\Queries;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Knowledge\Models\KnowledgeSource;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\AgentSetupStatus;
@@ -154,6 +155,7 @@ final class OnboardingState
             ]],
             'agent' => ['key' => 'agent', 'done' => $profileFilled > 0 || $faqs > 0, 'available' => $agentInPlan] + ($details ? [
                 'ai' => $agentInPlan && $this->ai->available($ctx->id()),
+                'ai_reason' => $agentInPlan ? app(AiAvailability::class)->reason($ctx->id()) : null,
                 'templates' => AgentTemplates::options($vertical, $type),
                 'profile_filled' => $profileFilled,
                 'faqs' => $faqs,
@@ -162,6 +164,7 @@ final class OnboardingState
             ] : []),
             'try' => ['key' => 'try', 'done' => $agentInPlan && $settings->enabled && $settings->default_mode !== 'off', 'available' => $agentInPlan] + ($details ? [
                 'ai' => $agentInPlan && $this->ai->available($ctx->id()),
+                'ai_reason' => $agentInPlan ? app(AiAvailability::class)->reason($ctx->id()) : null,
                 'agent' => ['enabled' => (bool) $settings->enabled, 'mode' => $settings->default_mode, 'when' => $settings->attentionRules()['when'],
                     'follow_up' => $settings->followUpRules()['enabled']],
                 'practice' => array_values((array) __('onboarding.agent_practice.'.($type === 'services' ? 'services' : 'store'))),

@@ -273,6 +273,21 @@ describe('MonthView', () => {
         // El 8 (festivo) y los 4 domingos de diciembre; el 1 de enero queda fuera del mes.
         expect(within(grid).getAllByText('Sin envíos de marketing')).toHaveLength(5);
         expect(within(grid).queryByText('Año Nuevo')).toBeNull();
+        // En el celular, el festivo sale en la agenda aunque ese día no haya nada más (0.81.0).
+        const list = screen.getByTestId('month-agenda');
+        expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+        expect(within(list).getByText('Inmaculada Concepción: festivo, sin envíos de marketing')).toBeTruthy();
+    });
+
+    it('en el celular, lo que cae en domingo avisa que ese día no sale marketing (0.81.0)', () => {
+        const sunday = campaign({ send_at: '2026-12-20T15:00:00Z' });
+        const view = (holidays?: { date: string; name: string }[]) =>
+            wrap(<MonthView month="2026-12" today="2026-12-11" bounds={bounds} moments={[]} campaigns={[sunday]} holidays={holidays} onMonth={() => undefined} />, ['viewWorkspace']);
+        const { rerender } = render(view([]));
+        expect(within(screen.getByTestId('month-agenda')).getByText('Domingo: sin envíos de marketing')).toBeTruthy();
+        // En un país sin calendario de festivos cargado no se afirma nada.
+        rerender(view());
+        expect(within(screen.getByTestId('month-agenda')).queryByText('Domingo: sin envíos de marketing')).toBeNull();
     });
 
     it('se mueve de mes dentro de los límites y vuelve al actual', async () => {

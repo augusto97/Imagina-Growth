@@ -33,7 +33,7 @@ final class CreateAudienceSync
     public function handle(AdDestination $destination, Segment $segment, string $purpose, ?string $name, ?string $userId): AudienceSync
     {
         if (AudienceSync::query()->where('segment_id', $segment->id)->where('destination_id', $destination->id)->exists()) {
-            throw ValidationException::withMessages(['segment_id' => __('Ese segmento ya se sincroniza con este destino.')]);
+            throw ValidationException::withMessages(['segment_id' => __('Ese grupo de clientes ya se sincroniza con este destino.')]);
         }
         $sync = AudienceSync::query()->create([
             'workspace_id' => $this->current->id(),

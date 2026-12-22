@@ -202,14 +202,15 @@ function server(data: Home) {
     return calls;
 }
 
-function wrap(node: ReactNode, platformAdmin = false) {
+function wrap(node: ReactNode, platformAdmin = false, extra: string[] = []) {
+    const ws = { ...workspace, abilities: [...workspace.abilities, ...extra] } as typeof workspace;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const who = platformAdmin ? { ...me, user: { ...me.user, is_platform_admin: true } } : me;
     return (
         <QueryClientProvider client={client}>
             <TooltipProvider>
                 <MemoryRouter initialEntries={['/w/ws_1']}>
-                    <WorkspaceContext.Provider value={{ workspace, me: who }}>
+                    <WorkspaceContext.Provider value={{ workspace: ws, me: who }}>
                         {node}
                         <Toaster />
                     </WorkspaceContext.Provider>
@@ -392,6 +393,22 @@ describe('el Inicio (enfoque v3 §4)', () => {
         const admin = await screen.findByRole('alert');
         expect(admin).toHaveTextContent('La IA de la plataforma está apagada o le falta su clave.');
         expect(within(admin).getByRole('link', { name: 'Ir a Plataforma → Ajustes → IA' })).toHaveAttribute('href', '/w/ws_1/plataforma?pestana=ajustes&seccion=ai');
+    });
+
+    it('si falta la clave de IA, Inicio ofrece conectar la del negocio a quien lo administra (0.81.0)', async () => {
+        server(home({ conversations: conversations({ agent: { enabled: true, mode: 'auto', on: true, when: 'always', ai_unavailable: 'own_key' } }), alerts: [{ key: 'ai_own_key', to: 'ia' }] }));
+        render(wrap(<HomePage />, false, ['manageWorkspace']));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Falta conectar una clave de IA');
+        expect(alert).not.toHaveTextContent('pídeselo');
+        expect(within(alert).getByRole('link', { name: 'Conectar mi clave de IA' })).toHaveAttribute('href', '/w/ws_1/ia');
+        cleanup();
+
+        // A quien no administra el negocio le dice a quién pedírselo, sin un botón que no puede usar.
+        render(wrap(<HomePage />));
+        const asked = await screen.findByRole('alert');
+        expect(asked).toHaveTextContent('Lo hace el dueño o un administrador de tu negocio');
+        expect(within(asked).queryByRole('link')).toBeNull();
     });
 
     it('cada cifra abre sus chats en una hoja lateral', async () => {

@@ -155,9 +155,10 @@ export function clampMonth(raw: string | null, today: string, bounds: { min: str
     return raw;
 }
 
-/** La agenda del mes en orden: cada día con algo, para el celular y el lector de pantalla. */
-export function agenda(events: Map<string, DayEvents>): { date: string; events: DayEvents }[] {
-    return [...events.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, ev]) => ({ date, events: ev }));
+/** La agenda del mes en orden: cada día con algo y los festivos (0.81.0), para el celular y el lector de pantalla. */
+export function agenda(events: Map<string, DayEvents>, holidays: ReadonlyMap<string, string> = new Map()): { date: string; events: DayEvents }[] {
+    const days = [...new Set([...events.keys(), ...holidays.keys()])].sort((a, b) => a.localeCompare(b));
+    return days.map((date) => ({ date, events: events.get(date) ?? { moments: [], sendDays: [], campaigns: [] } }));
 }
 
 /** Los nombres cortos de los días, de lunes a domingo («lun», «mar»…), en el idioma del negocio. */

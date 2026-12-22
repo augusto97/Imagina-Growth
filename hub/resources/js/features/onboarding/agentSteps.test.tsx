@@ -10,7 +10,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { LIVE_POLL_MS, livePollMs } from './api';
 import { AgentStep } from './steps/AgentStep';
 import { TryStep } from './steps/TryStep';
-import type { AgentLearn, Onboarding, OnboardingStep } from './types';
+import type { AgentLearn, AgentStepDraft, Onboarding, OnboardingStep } from './types';
 
 /* «Tu agente aprende» y «Pruébalo y elige cómo atiende» (0.15.0, docs/diseno/enfoque-v3.md §5). */
 
@@ -101,7 +101,7 @@ function json(body: unknown, status = 200) {
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-function server(state: Onboarding, learn: AgentLearn) {
+function server(state: Onboarding, learn: AgentLearn, saved: { draft: AgentStepDraft | null } = { draft: null }) {
     const calls: { url: string; method: string; body?: unknown }[] = [];
     let current = learn;
     vi.stubGlobal(
@@ -114,6 +114,11 @@ function server(state: Onboarding, learn: AgentLearn) {
             if (url.includes('/onboarding/agent/learn')) {
                 if (method === 'POST') current = { status: 'running', started_at: '2026-12-06T14:00:00Z' };
                 return Promise.resolve(json({ learn: current }, method === 'POST' ? 202 : 200));
+            }
+            if (url.includes('/onboarding/agent/draft')) {
+                if (method === 'GET') return Promise.resolve(json({ draft: saved.draft }));
+                saved.draft = JSON.parse(init?.body as string) as AgentStepDraft;
+                return Promise.resolve(new Response(null, { status: 204 }));
             }
             if (url.includes('/onboarding/agent/apply')) {
                 return Promise.resolve(json({ result: { template: 'seller', profile: 2, faqs: 1, questions: 1, skipped_faqs: 0 }, onboarding: state }));
@@ -232,6 +237,48 @@ describe('Tu agente aprende', () => {
         expect(screen.getByText(/La IA no está encendida en tu cuenta todavía/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Aprender de mi negocio/ })).toBeNull();
         expect(screen.getByLabelText(/Medios de pago/)).toBeTruthy();
+    });
+});
+
+describe('«Tu avance se guarda solo» (0.81.0)', () => {
+    const step = (state: Onboarding) => <AgentStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} busy={false} />;
+
+    it('guarda el borrador al dejar de escribir y lo recupera al volver', async () => {
+        const state = onboarding({ ai: false });
+        const saved: { draft: AgentStepDraft | null } = { draft: null };
+        server(state, { status: 'idle' }, saved);
+        const first = render(wrap(step(state)));
+        await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>(/Horario de atención/).value).toBe('Lunes a sábado de 9 a 7'));
+        await userEvent.type(screen.getByLabelText(/Qué hace tu negocio/), 'Tostamos café.');
+        expect(await screen.findByText(/Borrador guardado/, undefined, { timeout: 3_000 })).toBeTruthy();
+        expect(saved.draft?.profile).toEqual({ about: { text: 'Tostamos café.', base: '' } });
+
+        first.unmount();
+        render(wrap(step(state)));
+        await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>(/Qué hace tu negocio/).value).toBe('Tostamos café.'));
+    });
+
+    it('al volver atrás guarda lo último sin esperar', async () => {
+        const state = onboarding({ ai: false });
+        const saved: { draft: AgentStepDraft | null } = { draft: null };
+        server(state, { status: 'idle' }, saved);
+        const view = render(wrap(step(state)));
+        await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>(/Horario de atención/).value).toBe('Lunes a sábado de 9 a 7'));
+        await userEvent.type(screen.getByLabelText(/Medios de pago/), 'Nequi');
+        view.unmount();
+        await waitFor(() => expect(saved.draft?.profile.payment_methods?.text).toBe('Nequi'));
+    });
+
+    it('si alguien ya guardó otro dato, no lo pisa: ofrece lo tuyo', async () => {
+        const state = onboarding({ ai: false });
+        const calls = server(state, { status: 'idle' }, { draft: { template: null, profile: { hours: { text: 'Todos los días de 8 a 8', base: '' } }, faq_off: [], answers: [] } });
+        render(wrap(step(state)));
+        await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>(/Horario de atención/).value).toBe('Lunes a sábado de 9 a 7'));
+        expect(await screen.findByText(/Lo tuyo era: «Todos los días de 8 a 8»/)).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: 'Usar lo mío' }));
+        expect(screen.getByLabelText<HTMLTextAreaElement>(/Horario de atención/).value).toBe('Todos los días de 8 a 8');
+        await userEvent.click(screen.getByRole('button', { name: /Guardar y seguir/ }));
+        await waitFor(() => expect(calls.find((c) => c.url.includes('/agent/apply'))?.body).toEqual({ template: 'seller', profile: { hours: 'Todos los días de 8 a 8' } }));
     });
 });
 

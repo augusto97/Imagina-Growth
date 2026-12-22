@@ -7,6 +7,7 @@ import { keys } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { ChoiceCard } from '@/components/ui/choice-card';
+import { copyText } from '@/components/ui/copy-field';
 import { Illustration } from '@/components/ui/illustrations';
 import { qrDownloadUrl, useLandingMutations, useLandingPages } from '@/features/capture/api';
 import type { LandingPage } from '@/features/capture/types';
@@ -59,7 +60,7 @@ function PageReady({ page }: { page: LandingPage }) {
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                        void navigator.clipboard.writeText(page.url).then(() => setCopied(true));
+                        void copyText(page.url).then((ok) => ok && setCopied(true));
                     }}
                 >
                     {copied ? <Check aria-hidden /> : <Copy aria-hidden />}

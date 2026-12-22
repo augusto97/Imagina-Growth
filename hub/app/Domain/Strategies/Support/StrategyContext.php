@@ -8,12 +8,14 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Flows\Library\LibraryAdapter;
+use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Strategies\Models\WorkspaceStrategy;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
 use Closure;
@@ -194,6 +196,30 @@ final class StrategyContext
         }
 
         return $channels !== [] && ! $this->hasChannel(...$channels) ? 'no_channel' : null;
+    }
+
+    /**
+     * El problema de un bloque prendido que escribe por WhatsApp con las plantillas elegidas en su pantalla (0.81.0):
+     * `wa_template` si falta elegir una o Meta todavía no la aprueba, `template_rejected` si la rechazó o la pausó. Null si
+     * todas se pueden enviar, o si no hay WhatsApp conectado (eso ya lo dice `channelProblem`).
+     *
+     * @param  list<string|null>  $templateIds
+     */
+    public function waTemplateProblem(array $templateIds): ?string
+    {
+        if (! $this->hasChannel('whatsapp')) {
+            return null;
+        }
+        $problem = null;
+        foreach (array_unique($templateIds) as $id) {
+            $code = $id === null || TemplateRef::resolve($this->id(), 'whatsapp', $id, null) === null ? WhatsAppApproval::MISSING : (WhatsAppApproval::issue($this->id(), $id)['code'] ?? null);
+            if (in_array($code, [WhatsAppApproval::REJECTED, WhatsAppApproval::PAUSED, WhatsAppApproval::DISABLED], true)) {
+                return 'template_rejected';
+            }
+            $problem = $code !== null ? 'wa_template' : $problem;
+        }
+
+        return $problem;
     }
 
     /** El número de la cuenta de WhatsApp activa, solo dígitos (para el botón de WhatsApp del sitio). */

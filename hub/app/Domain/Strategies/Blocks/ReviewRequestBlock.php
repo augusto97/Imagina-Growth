@@ -37,7 +37,9 @@ final class ReviewRequestBlock implements StrategyBlock
             return BlockState::off('resenas?tab=ajustes');
         }
 
-        return BlockState::on('resenas?tab=ajustes', array_values(array_filter([$ctx->channelProblem($request['channels'])])));
+        return BlockState::on('resenas?tab=ajustes', array_values(array_filter([
+            $ctx->channelProblem($request['channels']) ?? (in_array('whatsapp', $request['channels'], true) ? $ctx->waTemplateProblem([$request['whatsapp_template_id']]) : null),
+        ])));
     }
 
     public function activate(StrategyContext $ctx, array $options, ?string $userId): array

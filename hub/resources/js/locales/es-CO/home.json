@@ -348,6 +348,16 @@
                 "body": "Tu equipo responde todo hasta que subas el tope o empiece el mes siguiente.",
                 "cta": "Ver tu plan"
             },
+            "ai_own_key": {
+                "title": "Tu agente con IA no puede responder",
+                "body": "Falta conectar una clave de IA: puedes usar la de tu negocio. Mientras tanto, tu equipo responde todo.",
+                "cta": "Conectar mi clave de IA"
+            },
+            "ai_own_models": {
+                "title": "Tu agente con IA no puede responder",
+                "body": "Falta elegir qué modelo de tu clave usa. Mientras tanto, tu equipo responde todo.",
+                "cta": "Elegir el modelo"
+            },
             "ai_own_budget": {
                 "title": "Tu agente con IA llegó al tope de tu clave",
                 "body": "Tu equipo responde todo hasta que subas el tope o empiece el mes siguiente.",

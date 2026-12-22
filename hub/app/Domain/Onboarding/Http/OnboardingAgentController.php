@@ -11,6 +11,7 @@ use App\Domain\Onboarding\Actions\StartAgent;
 use App\Domain\Onboarding\Jobs\LearnAgentSetupJob;
 use App\Domain\Onboarding\Queries\OnboardingState;
 use App\Domain\Onboarding\Queries\TryChat;
+use App\Domain\Onboarding\Support\AgentDraft;
 use App\Domain\Onboarding\Support\AgentSetupStatus;
 use App\Domain\Onboarding\Support\AgentTemplates;
 use App\Domain\Workspaces\Models\User;
@@ -27,7 +28,8 @@ use Illuminate\Validation\Rule;
  *
  * - `GET onboarding/agent/learn`: cómo va «Tu agente aprende» y la propuesta (AgentSetupStatus).
  * - `POST onboarding/agent/learn`: lee la web y los chats en la cola `ai` (LearnAgentSetupJob).
- * - `POST onboarding/agent/apply`: guarda lo aprobado (ApplyAgentSetup).
+ * - `GET|PUT onboarding/agent/draft`: lo que la persona escribió y todavía no guarda (AgentDraft, 0.81.0).
+ * - `POST onboarding/agent/apply`: guarda lo aprobado (ApplyAgentSetup) y suelta su borrador.
  * - `POST onboarding/agent/start {when, follow_up?}`: lo deja atendiendo (StartAgent) y, si se pide, retomando a quien
  *   deja de responder (0.73.0).
  * - `GET onboarding/agent/live?since=`: el chat de prueba desde el celular, en vivo (TryChat, 0.20.0). Sin `since`
@@ -58,6 +60,36 @@ final class OnboardingAgentController
         return response()->json(['learn' => AgentSetupStatus::get($ws->id)], 202);
     }
 
+    /** GET onboarding/agent/draft: el borrador de esta persona, o null. */
+    public function draft(Request $request): JsonResponse
+    {
+        $this->authorizeAgent();
+
+        return response()->json(['draft' => AgentDraft::get($this->current->get()->id, (string) $this->user($request)?->getKey())]);
+    }
+
+    /** PUT onboarding/agent/draft: reemplaza el borrador completo; vacío, lo borra. */
+    public function saveDraft(Request $request): JsonResponse
+    {
+        $this->authorizeAgent();
+        $data = $request->validate([
+            'template' => ['sometimes', 'nullable', Rule::in(AgentTemplates::keys())],
+            'profile' => ['sometimes', 'array:'.implode(',', AgentSettings::PROFILE_KEYS)],
+            'profile.*.text' => ['sometimes', 'nullable', 'string', 'max:30000'],
+            'profile.*.base' => ['sometimes', 'nullable', 'string', 'max:30000'],
+            'faq_off' => ['sometimes', 'array', 'max:30'],
+            'faq_off.*' => ['string', 'max:300'],
+            'answers' => ['sometimes', 'array', 'max:30'],
+            'answers.*.question' => ['required', 'string', 'max:300'],
+            'answers.*.answer' => ['sometimes', 'nullable', 'string', 'max:2000'],
+        ]);
+        if (($user = $this->user($request)) !== null) {
+            AgentDraft::put($this->current->get()->id, $user->id, $data);
+        }
+
+        return response()->json(null, 204);
+    }
+
     public function apply(Request $request, ApplyAgentSetup $apply): JsonResponse
     {
         $this->authorizeAgent();
@@ -74,6 +106,9 @@ final class OnboardingAgentController
         ]);
         $user = $this->user($request);
         $result = $apply->handle($this->current->get(), $data, $user?->id);
+        if ($user !== null) {
+            AgentDraft::forget($this->current->get()->id, $user->id);
+        }
 
         return response()->json(['result' => $result, 'onboarding' => $this->state->handle($this->current->get(), $user)]);
     }

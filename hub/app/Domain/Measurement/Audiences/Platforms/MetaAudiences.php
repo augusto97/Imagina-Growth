@@ -53,7 +53,7 @@ final class MetaAudiences implements AudiencePlatform, DeletesAudiences
             $response = Http::timeout(20)->withToken((string) $this->token($destination))->asForm()->post($this->url($account.'/customaudiences'), [
                 'name' => mb_substr($sync->name, 0, 200),
                 'subtype' => 'CUSTOM',
-                'description' => __('Segmento sincronizado por Imagina Growth'),
+                'description' => __('Grupo de clientes sincronizado por Imagina Growth'),
                 'customer_file_source' => 'USER_PROVIDED_ONLY',
             ]);
         } catch (ConnectionException $e) {

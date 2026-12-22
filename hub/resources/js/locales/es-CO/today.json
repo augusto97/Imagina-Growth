@@ -12,6 +12,7 @@
         "summary_one": "{{formatted}} pendiente para hoy",
         "summary_other": "{{formatted}} pendientes para hoy",
         "emptyTitle": "Todo al día",
+        "emptyTitleStore": "Nada pendiente en tu embudo",
         "emptyHelp": "Aquí aparecen los clientes que esperan respuesta, los leads calientes sin contactar, tus tareas y llamadas de hoy y los leads que llevan {{days}} días quietos en una etapa.",
         "noName": "Sin nombre",
         "unassigned": "Sin asignar",

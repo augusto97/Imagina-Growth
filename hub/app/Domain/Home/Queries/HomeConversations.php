@@ -354,7 +354,7 @@ final class HomeConversations
 
     /**
      * Lo que frena ventas ahora, de lo más grave a lo menos: el WhatsApp caído, plantillas de WhatsApp rechazadas o
-     * pausadas por Meta que se siguen usando y el tope de IA del mes alcanzado con el agente prendido.
+     * pausadas por Meta que se siguen usando y el agente prendido sin IA que lo atienda (apagada, sin clave, sin cupo…).
      *
      * @return list<array{key: string, to: string, count?: int}>
      */
@@ -376,6 +376,8 @@ final class HomeConversations
                 'disabled' => ['key' => 'ai_off', 'to' => 'plataforma?pestana=ajustes&seccion=ai'],
                 'plan' => ['key' => 'ai_plan', 'to' => 'facturacion'],
                 'budget' => ['key' => 'ai_budget', 'to' => 'facturacion'],
+                'own_key' => ['key' => 'ai_own_key', 'to' => 'ia'],
+                'own_models' => ['key' => 'ai_own_models', 'to' => 'ia'],
                 'own_error' => ['key' => 'ai_own_error', 'to' => 'ia'],
                 'own_budget' => ['key' => 'ai_own_budget', 'to' => 'ia'],
                 default => null,
