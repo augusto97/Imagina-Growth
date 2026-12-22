@@ -57,13 +57,14 @@ final class AiRouter
     }
 
     /**
-     * Por qué no hay con qué atender esa función (cuando `route` da null): `disabled` (la IA apagada, o la plataforma
-     * paga pero le falta su clave), `own_key` (la plataforma no paga y el negocio no conectó su clave) u `own_models`
-     * (conectó una clave, pero falta elegir qué modelo usa esta función).
+     * Por qué no hay con qué atender esa función (cuando `route` da null): `disabled` (la IA apagada, o solo la
+     * plataforma paga y le falta su clave), `own_key` (el negocio puede usar su clave y no la conectó) u `own_models`
+     * (conectó una clave, pero falta elegir qué modelo usa esta función). Desde la 0.81.0, si a la plataforma le falta su
+     * clave pero deja usar claves propias, también es `own_key`: el negocio lo resuelve solo, sin esperar a nadie.
      */
     public function missing(string $workspaceId, string $feature = self::PRIMARY): string
     {
-        if (! AiAccess::enabled() || AiAccess::platformMissingKey() || ! AiAccess::ownKeysAllowed()) {
+        if (! AiAccess::ownKeysAllowed()) {
             return 'disabled';
         }
 

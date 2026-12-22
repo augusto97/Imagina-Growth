@@ -16,8 +16,11 @@ import { defaultCondition } from '@/features/segments/ast';
 import { BuilderContext } from '@/features/segments/builder/context';
 import { AddConditionMenu, GroupEditor } from '@/features/segments/builder/GroupEditor';
 import type { Group } from '@/features/segments/types';
+import type { ChatFormKind } from '@/features/channels/api';
+import { ChatFormPicker } from '@/features/channels/ChatFormPicker';
 import { CHAT_REPLY_MAX, metaOf } from '../catalog';
 import { AiReactivateConfig } from './nodes/AiReactivateConfig';
+import { FilterRows } from './FilterRows';
 import { SendingNumber } from '@/features/templates/wa/SendingNumber';
 import { SendPushConfig } from './nodes/SendPushConfig';
 import { StepMessage } from './StepMessage';
@@ -68,55 +71,6 @@ export function DurationInput({ id, value, onChange, disabled }: { id: string; v
                     </option>
                 ))}
             </Select>
-        </div>
-    );
-}
-
-/** Un filtro opcional sobre las propiedades de un evento. */
-export function FilterRows({ value, onChange, disabled }: { value: Filter[]; onChange: (f: Filter[]) => void; disabled: boolean }) {
-    const { t } = useTranslation();
-    const set = (i: number, patch: Partial<Filter>) => onChange(value.map((f, j) => (j === i ? { ...f, ...patch } : f)));
-    return (
-        <div className="igr:space-y-2">
-            {value.map((f, i) => (
-                // En el panel angosto: la propiedad ocupa la primera línea; operador, valor y quitar, la segunda.
-                <div key={i} className="igr:grid igr:grid-cols-[auto_1fr_auto] igr:items-center igr:gap-1.5 igr:rounded-md igr:border igr:p-1.5">
-                    <Input
-                        className="igr:col-span-3"
-                        aria-label={t('flows.config.filterProp')}
-                        placeholder="order.payment_method.id"
-                        value={f.prop}
-                        disabled={disabled}
-                        onChange={(e) => set(i, { prop: e.target.value.trim() })}
-                    />
-                    <Select aria-label={t('flows.settings.operator')} value={f.operator} disabled={disabled} onChange={(e) => set(i, { operator: e.target.value })}>
-                        {['eq', 'neq', 'gte', 'lte', 'in', 'contains', 'starts_with', 'exists'].map((op) => (
-                            <option key={op} value={op}>
-                                {t(`flows.operators.${op}`)}
-                            </option>
-                        ))}
-                    </Select>
-                    {f.operator === 'in' ? (
-                        <ListInput aria-label={t('flows.config.filterValue')} value={list(Array.isArray(f.value) ? f.value : f.value ? [f.value] : [])} disabled={disabled} onValueChange={(value) => set(i, { value })} />
-                    ) : (
-                        <Input
-                            aria-label={t('flows.config.filterValue')}
-                            value={Array.isArray(f.value) ? f.value.join(', ') : str(f.value)}
-                            disabled={disabled || f.operator === 'exists'}
-                            onChange={(e) => set(i, { value: e.target.value })}
-                        />
-                    )}
-                    <Button variant="ghost" size="icon" className="igr:size-7" disabled={disabled} aria-label={t('flows.config.remove')} onClick={() => onChange(value.filter((_, j) => j !== i))}>
-                        <X />
-                    </Button>
-                </div>
-            ))}
-            {!disabled && value.length < 5 ? (
-                <Button variant="outline" size="sm" onClick={() => onChange([...value, { prop: '', operator: 'eq', value: '' }])}>
-                    <Plus />
-                    {t('flows.config.addFilter')}
-                </Button>
-            ) : null}
         </div>
     );
 }
@@ -197,7 +151,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                             <DurationInput id={id('timeout')} value={c.timeout} disabled={readOnly} onChange={(timeout) => set({ timeout })} />
                         </Field>
                         <Field label={t('flows.config.filter')}>
-                            <FilterRows value={(Array.isArray(c.filters) ? c.filters : []) as Filter[]} disabled={readOnly} onChange={(filters) => set({ filters })} />
+                            <FilterRows event={str(c.event)} options={options} value={(Array.isArray(c.filters) ? c.filters : []) as Filter[]} disabled={readOnly} onChange={(filters) => set({ filters })} />
                         </Field>
                     </>
                 );
@@ -565,6 +519,19 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                 body = (
                     <Field label={t('flows.config.chatReplyText')} htmlFor={id('text')} help={t('flows.config.chatReplyHelp', { variable: '{{ contacto.nombre }}' })}>
                         <Textarea id={id('text')} className="igr:min-h-24" maxLength={CHAT_REPLY_MAX} value={str(c.text)} disabled={readOnly} onChange={(e) => set({ text: e.target.value })} />
+                    </Field>
+                );
+                break;
+            case 'chat_form':
+                body = (
+                    <Field label={t('channels.forms.label')} htmlFor={id('form')} help={t('flows.config.chatFormHelp')}>
+                        <ChatFormPicker
+                            id={id('form')}
+                            kinds={['booking', 'quote', 'qualify']}
+                            value={str(c.source_id) ? { kind: str(c.form) as ChatFormKind, source: str(c.source_id) } : null}
+                            disabled={readOnly}
+                            onChange={(ref) => set({ form: ref?.kind ?? null, source_id: ref?.source ?? null })}
+                        />
                     </Field>
                 );
                 break;

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Callout } from '@/components/ui/callout';
 import { CopyField } from '@/components/ui/copy-field';
+import { copyText } from '@/components/ui/copy-field';
 import { DeviceFrame, type PreviewDevice } from '@/components/ui/device-frame';
 import { EmptyState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
@@ -33,10 +34,7 @@ export function ExplainerTab({ data }: { data: LoyaltyOverview }) {
     const color = workspace.brand_kit?.color ?? '#4F46E5';
     const ink = readableOn(color);
     const copy = () => {
-        void navigator.clipboard.writeText(explainerText(e)).then(
-            () => toast.success(t('loyalty.explainer.copied')),
-            () => toast.error(t('errors.generic')),
-        );
+        void copyText(explainerText(e)).then((ok) => ok && toast.success(t('loyalty.explainer.copied')));
     };
     const sections = e.sections.filter((s) => s.items.length > 0);
 

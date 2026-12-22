@@ -61,6 +61,11 @@ it('busca por el comienzo del nombre, por el teléfono escrito como sea y por el
     $board = collect($this->actingAs($this->owner)->getJson($this->base.'/board?q=carlos')->assertOk()->json('columns'))->keyBy('key');
     expect($board['new']['count'])->toBe(0)->and($board['contacted']['count'])->toBe(1)
         ->and($board['contacted']['leads'][0]['id'])->toBe($carlos->publicId());
+
+    // El tablero muestra los ganados de 30 días (0.81.0), pero buscar a alguien encuentra también lo que se cerró antes.
+    leadSearchPerson($this, 'Marta', 'Díaz', '+573205551122', ['stage' => 'won', 'won_at' => now()->subYear()]);
+    $found = $this->actingAs($this->owner)->getJson($this->base.'/board?q=marta')->assertOk();
+    expect(collect($found->json('columns'))->firstWhere('key', 'won')['count'])->toBe(1)->and($found->json('closed'))->toBe('all');
 });
 
 it('nunca busca en claro: la consulta solo lleva las llaves del índice ciego', function () {

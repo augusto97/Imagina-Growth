@@ -13,6 +13,7 @@ use App\Domain\Intelligence\Ai\Features\AskData\AskYourData;
 use App\Domain\Intelligence\Ai\Features\AskData\MetricQueryTool;
 use App\Domain\Intelligence\Ai\Features\AskData\SegmentFromQuery;
 use App\Domain\Intelligence\Ai\Features\Models\AskDataQuery;
+use App\Domain\Intelligence\Ai\Support\AiAccess;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
@@ -76,6 +77,9 @@ final class AiAssistant
                 // 0.70.0: el motivo de `AiAvailability` (la plataforma no incluye IA, falta elegir el modelo, el plan, el cupo).
                 $reason = app(AiAvailability::class)->reason($workspace->id) ?? 'disabled';
                 $admin = (bool) ($user->getAttributes()['is_platform_admin'] ?? false);
+                if ($admin && AiAccess::platformMissingKey()) {
+                    $reason = 'disabled'; // a quien administra la plataforma se le lleva a poner la clave que falta (0.81.0)
+                }
                 $message = match ($reason) {
                     'budget' => __('Este mes ya se usó todo el cupo de IA de tu plan. Vuelve el mes que viene o mejora tu plan; mientras tanto, mira estas cifras en Resultados.'),
                     'plan' => __('Tu plan no incluye IA. Mejóralo en Facturación para usarla.'),

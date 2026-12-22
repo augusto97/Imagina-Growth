@@ -61,7 +61,7 @@ final class RecentActions
     {
         return match ($r->status) {
             'succeeded' => trim('correcto'.(($v = self::values($r, self::VALUES)) !== '' ? ', '.$v : '')),
-            'failed' => 'el sistema no respondió',
+            'failed' => $r->error === 'no_result' ? 'no se sabe si quedó hecho, lo revisa una persona' : 'el sistema no respondió',
             'awaiting_confirmation' => 'esperando que el cliente confirme',
             'confirmed' => 'confirmada, en proceso',
             'declined' => 'el cliente dijo que no',

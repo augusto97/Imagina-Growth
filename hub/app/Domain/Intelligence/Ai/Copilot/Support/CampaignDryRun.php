@@ -102,8 +102,9 @@ final class CampaignDryRun
             'deferred_reasons' => array_map(fn ($r) => ['reason' => $r['label'] ?? $r['reason'], 'count' => (int) $r['count']], (array) ($c['deferred'] ?? [])),
             'channel_available' => (bool) ($c['channel_available'] ?? false),
             'first_send_at' => $c['first_send_at'] ?? null,
-            'cost_usd' => (float) ($cost['total_usd'] ?? 0),
-            'cost_local' => $cost['total_local'] ?? null,
+            // Si lo cobra el proveedor de correo según su plan no hay cifra (0.81.0): null, no cero.
+            'cost_usd' => ($cost['unpriced'] ?? false) ? null : (float) ($cost['total_usd'] ?? 0),
+            'cost_local' => ($cost['unpriced'] ?? false) ? null : ($cost['total_local'] ?? null),
             'currency' => $cost['currency'] ?? null,
             'estimated' => (bool) ($c['estimated'] ?? false),
         ];

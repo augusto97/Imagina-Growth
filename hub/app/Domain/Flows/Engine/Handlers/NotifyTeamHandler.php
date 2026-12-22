@@ -13,8 +13,8 @@ use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
-use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Support\TeamMembership;
+use App\Domain\Workspaces\Support\WorkspaceOwners;
 use Throwable;
 
 /**
@@ -90,8 +90,7 @@ final class NotifyTeamHandler implements NodeHandler
         }
         $list = TeamMembership::withoutFormer($state->workspace->id, array_values(array_filter(array_map(fn ($v) => trim((string) $v), (array) ($c['recipients'] ?? [])))));
         if ($channel === Channel::Email && ($c['to_owners'] ?? true) === true) {
-            $owners = $state->workspace->users()->wherePivot('role', WorkspaceRole::Owner->value)->pluck('email')->all();
-            $list = [...$list, ...array_map('strval', $owners)];
+            $list = [...$list, ...WorkspaceOwners::emails($state->workspace)];
         }
 
         return array_values(array_unique(array_slice($list, 0, 10)));

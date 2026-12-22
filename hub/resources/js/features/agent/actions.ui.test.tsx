@@ -228,6 +228,10 @@ describe('«Acciones» en «Cómo atiende»', () => {
         const result = await within(sheet).findByRole('region', { name: 'Resultado de la prueba' });
         expect(within(result).getByText('Falló')).toBeTruthy();
         expect(within(result).getByText('Tu sistema no respondió a tiempo.')).toBeTruthy();
+        // 0.81.0: la guía sale abierta y el botón marca qué revisar en el otro sistema.
+        expect(sheet.querySelector('details')?.open).toBe(true);
+        await user.click(within(result).getByRole('button', { name: 'Ver cómo se arregla' }));
+        expect(sheet.querySelector('[data-focused]')).toBeTruthy();
         expect(within(sheet).getByRole<HTMLButtonElement>('button', { name: 'Activar' }).disabled).toBe(true);
         expect(within(sheet).getByText(/La última prueba falló/)).toBeTruthy();
     });

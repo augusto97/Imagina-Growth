@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/misc';
+import { ContactPicker, type ContactHit } from '@/features/contacts/ContactPicker';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { useTestFlow } from '../api';
@@ -17,7 +18,7 @@ export function TestDialog({ flowId, open, onOpenChange, nodes }: { flowId: stri
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const test = useTestFlow(workspace.id, flowId);
-    const [contact, setContact] = useState('');
+    const [contact, setContact] = useState<ContactHit | null>(null);
     const [phone, setPhone] = useState('');
     const error = test.isError ? (isApiError(test.error, 'validation') ? (Object.values(test.error.fieldErrors)[0] ?? test.error.message) : isApiError(test.error) ? test.error.message : t('flows.builder.saveFailed')) : undefined;
     const typeOf = (id: string) => nodes.find((n) => n.id === id)?.type ?? id;
@@ -41,12 +42,12 @@ export function TestDialog({ flowId, open, onOpenChange, nodes }: { flowId: stri
                     className="igr:space-y-3"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        test.mutate({ contact_id: contact.trim() === '' ? null : contact.trim(), phone: phone.trim() === '' ? null : phone.trim() });
+                        test.mutate({ contact_id: contact?.id ?? null, phone: phone.trim() === '' ? null : phone.trim() });
                     }}
                 >
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                         <Field label={t('flows.test.contact')} htmlFor="test-contact" help={t('flows.test.contactHelp')}>
-                            <Input id="test-contact" placeholder="ct_…" value={contact} onChange={(e) => setContact(e.target.value)} />
+                            <ContactPicker id="test-contact" value={contact} onChange={setContact} canAdd={false} />
                         </Field>
                         <Field label={t('flows.test.phone')} htmlFor="test-phone">
                             <Input id="test-phone" inputMode="tel" placeholder="+573001234567" value={phone} onChange={(e) => setPhone(e.target.value)} />

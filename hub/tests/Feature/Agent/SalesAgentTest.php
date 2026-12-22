@@ -267,10 +267,29 @@ it('no responde a una baja, las palabras que el negocio eligió pasan con una pe
     ($this->in)(fn () => Conversation::query()->whereKey($this->conversation->id)->update(['ai_mode' => 'auto', 'ai_hold' => null, 'handoff_reason' => null]));
     ($this->in)(function () {
         foreach (range(1, SalesAgent::MAX_TURNS_PER_HOUR) as $i) {
-            AgentTurn::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $this->conversation->id, 'mode' => 'auto', 'status' => 'replied']);
+            AgentTurn::query()->create(['workspace_id' => $this->ws->id, 'conversation_id' => $this->conversation->id, 'mode' => 'auto', 'status' => 'replied', 'reply_message_id' => (string) Str::ulid()]);
         }
     });
     // Los entrantes anteriores (la «BAJA» de hace un rato) no cuentan: solo el mensaje que se atiende.
+    ($this->in)(fn () => Message::query()->where('conversation_id', $this->conversation->id)->update(['created_at' => now()->subMinutes(5)]));
+    // Se despide una sola vez (0.81.0): si el equipo le devuelve el chat dentro de la hora, pasa sin repetirlo.
+    $sent = count($this->dispatcher->dispatched);
+    expect(agentRun($this, '¿Tienen brochas?')->handoff_reason)->toBe('rate_limit')
+        ->and($this->dispatcher->dispatched)->toHaveCount($sent + 1)
+        ->and(end($this->dispatcher->dispatched)->context['text'])->toContain('persona de nuestro equipo');
+    ($this->in)(fn () => Conversation::query()->whereKey($this->conversation->id)->update(['ai_mode' => 'auto', 'ai_hold' => null, 'handoff_reason' => null]));
+    ($this->in)(fn () => Message::query()->where('conversation_id', $this->conversation->id)->update(['created_at' => now()->subMinutes(5)]));
+    expect(agentRun($this, '¿Y rodillos?')->handoff_reason)->toBe('rate_limit')->and($this->dispatcher->dispatched)->toHaveCount($sent + 1);
+});
+
+it('al límite por hora solo cuentan las respuestas que salieron, con un tope aparte para los intentos (0.81.0)', function () {
+    $turns = fn (int $n) => ($this->in)(fn () => collect(range(1, $n))->each(fn () => AgentTurn::query()->create(
+        ['workspace_id' => $this->ws->id, 'conversation_id' => $this->conversation->id, 'mode' => 'auto', 'status' => 'superseded', 'handoff_reason' => 'superseded'])));
+    $turns(SalesAgent::MAX_TURNS_PER_HOUR + 5);
+    FakeAiGateway::install()->reply('¡Hola! Cuéntame qué necesitas.');
+    expect(agentRun($this, 'Hola')->handoff_reason)->toBeNull();
+
+    $turns(60);
     ($this->in)(fn () => Message::query()->where('conversation_id', $this->conversation->id)->update(['created_at' => now()->subMinutes(5)]));
     expect(agentRun($this, '¿Tienen brochas?')->handoff_reason)->toBe('rate_limit');
 });

@@ -1,5 +1,6 @@
 import {
     Bell,
+    ClipboardList,
     Clock,
     Flag,
     GitBranch,
@@ -85,6 +86,8 @@ export const NODE_META: Record<string, NodeMeta> = {
     lead_followup: { icon: Sparkles, category: 'action', branches: [null, 'failed'], defaults: () => ({ channels: ['whatsapp', 'email'], step: 1 }) },
     ai_reactivate: { icon: Sunrise, category: 'action', branches: [null, 'failed'], defaults: AI_REACTIVATE_DEFAULTS },
     chat_reply: { icon: Reply, category: 'action', branches: [null, 'failed'], defaults: () => ({ text: '' }) },
+    // «Enviar un formulario» (0.81.0): agendar, cotizar o calificar dentro de WhatsApp.
+    chat_form: { icon: ClipboardList, category: 'action', branches: [null, 'failed'], defaults: () => ({ form: null, source_id: null }) },
 };
 
 export const PALETTE: { category: Category; types: string[] }[] = [
@@ -92,7 +95,7 @@ export const PALETTE: { category: Category; types: string[] }[] = [
     { category: 'logic', types: ['condition', 'ab_split', 'channel_split'] },
     {
         category: 'action',
-        types: ['send_whatsapp', 'send_email', 'send_sms', 'send_push', 'chat_reply', 'lead_followup', 'ai_reactivate', 'coupon', 'tag', 'update_attribute', 'notify_team', 'webhook', 'give_points', 'give_wallet', 'assign_agent', 'lead_stage', 'crm_task'],
+        types: ['send_whatsapp', 'send_email', 'send_sms', 'send_push', 'chat_reply', 'chat_form', 'lead_followup', 'ai_reactivate', 'coupon', 'tag', 'update_attribute', 'notify_team', 'webhook', 'give_points', 'give_wallet', 'assign_agent', 'lead_stage', 'crm_task'],
     },
     { category: 'control', types: ['exit'] },
 ];
@@ -228,6 +231,8 @@ export function summarize(t: TFunction, node: GraphNode, options: FlowOptions | 
             return aiReactivateSummary(t, c);
         case 'chat_reply':
             return s(c.text) || t('flows.summary.noReply');
+        case 'chat_form':
+            return s(c.source_id) ? t(`channels.forms.kinds.${s(c.form)}`, { defaultValue: '' }) : t('channels.forms.choose');
         case 'exit':
             return t('flows.summary.exit');
         default:

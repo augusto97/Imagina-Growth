@@ -122,23 +122,25 @@ function UsageCard() {
                         ) : null}
                         <div>
                             <p className="igr:text-xl igr:font-semibold igr:tabular-nums">{usd(usage.data.spent_usd)}</p>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('intelligence.usage.ofBudget', { budget: usd(usage.data.budget_usd) })}</p>
-                            <div
-                                className="igr:mt-2 igr:h-2 igr:w-full igr:rounded-full igr:bg-muted"
-                                role="meter"
-                                aria-valuemin={0}
-                                aria-valuemax={usage.data.budget_usd}
-                                aria-valuenow={usage.data.spent_usd}
-                                aria-label={t('intelligence.usage.title')}
-                            >
+                            <p className="igr:text-xs igr:text-muted-foreground">{usage.data.configured ? t('intelligence.usage.ofBudget', { budget: usd(usage.data.budget_usd) }) : t('intelligence.usage.thisMonth')}</p>
+                            {usage.data.configured ? (
                                 <div
-                                    className="igr:h-2 igr:rounded-full"
-                                    style={{
-                                        width: `${Math.max(budgetShare(usage.data.spent_usd, usage.data.budget_usd) * 100, usage.data.spent_usd > 0 ? 2 : 0)}%`,
-                                        background: theme.series[0],
-                                    }}
-                                />
-                            </div>
+                                    className="igr:mt-2 igr:h-2 igr:w-full igr:rounded-full igr:bg-muted"
+                                    role="meter"
+                                    aria-valuemin={0}
+                                    aria-valuemax={usage.data.budget_usd}
+                                    aria-valuenow={usage.data.spent_usd}
+                                    aria-label={t('intelligence.usage.title')}
+                                >
+                                    <div
+                                        className="igr:h-2 igr:rounded-full"
+                                        style={{
+                                            width: `${Math.max(budgetShare(usage.data.spent_usd, usage.data.budget_usd) * 100, usage.data.spent_usd > 0 ? 2 : 0)}%`,
+                                            background: theme.series[0],
+                                        }}
+                                    />
+                                </div>
+                            ) : null}
                         </div>
                         {usage.data.features.length > 0 ? (
                             <ul className="igr:space-y-1 igr:text-xs">

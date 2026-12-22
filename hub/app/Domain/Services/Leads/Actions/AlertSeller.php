@@ -18,10 +18,10 @@ use App\Domain\Services\Leads\Models\LeadSeller;
 use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Services\Leads\Support\LeadFacts;
 use App\Domain\Templates\Library\TemplateLibrary;
-use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\TeamMembership;
+use App\Domain\Workspaces\Support\WorkspaceOwners;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
@@ -141,7 +141,7 @@ final class AlertSeller
         $owner = TeamMembership::has($workspace->id, $lead->owner_id) ? User::query()->find($lead->owner_id) : null;
         $recipients = $owner !== null && is_string($owner->email)
             ? [$owner->email]
-            : $workspace->users()->wherePivot('role', WorkspaceRole::Owner->value)->pluck('email')->map(fn ($e) => (string) $e)->all();
+            : WorkspaceOwners::emails($workspace);
         $sent = false;
         foreach (array_slice(array_values(array_unique($recipients)), 0, 5) as $i => $to) {
             $sent = $this->send($workspace, $lead, Channel::Email, $templateId, $context, $to, $key.':mail:'.$i) || $sent;

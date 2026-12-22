@@ -30,7 +30,7 @@ export function TasksCard({ leadId, tasks }: { leadId: string; tasks: LeadTask[]
                 <h3 id={`tasks-${leadId}`} className="igr:text-[13px] igr:font-medium">
                     {t('leads.tasks.title')}
                 </h3>
-                <Link to={`/w/${workspace.id}/hoy`} className="igr:text-xs igr:text-primary igr:hover:underline">
+                <Link to={`/w/${workspace.id}/hoy?ver=embudo`} className="igr:text-xs igr:text-primary igr:hover:underline">
                     {t('leads.tasks.today')}
                 </Link>
             </div>

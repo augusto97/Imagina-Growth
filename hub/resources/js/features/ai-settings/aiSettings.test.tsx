@@ -254,7 +254,11 @@ describe('lógica de Ajustes → IA', () => {
     });
 
     it('los avisos de IA no disponible llevan a Ajustes → IA con la clave propia', () => {
-        expect(aiUnavailableNotice('own_key', false)).toEqual({ body: 'agent.aiUnavailable.own_key', action: { to: 'ia', label: 'agent.aiUnavailable.goAiSettings' } });
+        expect(aiUnavailableNotice('own_key', false)).toEqual({ body: 'agent.aiUnavailable.own_key', action: { to: 'ia', label: 'agent.aiUnavailable.connectKey' } });
+        // Quien no administra el negocio no puede ponerla: se le dice a quién pedírsela (0.81.0).
+        expect(aiUnavailableNotice('own_key', false, false)).toEqual({ body: 'agent.aiUnavailable.own_key', action: null, ask: 'agent.aiUnavailable.askOwner' });
+        expect(askOffNotice({ available: false, reason: 'own_key' }, false, false)).toMatchObject({ action: null, ask: 'agent.aiUnavailable.askOwner' });
+        expect(i18n.exists('agent.aiUnavailable.askOwner')).toBe(true);
         expect(aiUnavailableNotice('own_models', true).action?.to).toBe('ia');
         expect(askOffNotice({ available: false, reason: 'own_key' }, false)?.action?.to).toBe('ia');
         expect(aiUnavailableNotice('own_error', false).action?.to).toBe('ia');
@@ -374,6 +378,11 @@ describe('pantalla Ajustes → IA', () => {
         expect(await screen.findByText('Tu cuenta de OpenRouter no tiene saldo.')).toBeTruthy();
         expect(screen.getByText('402 · Insufficient credits')).toBeTruthy();
         expect(screen.getByText('Con problemas')).toBeTruthy();
+        // 0.81.0: el error abre la guía en ese problema, con el enlace para recargar.
+        fireEvent.click(screen.getByRole('button', { name: 'Ver cómo se arregla' }));
+        const focused = document.querySelector('[data-focused]');
+        expect(focused?.textContent).toContain('no hay saldo');
+        expect([...(focused?.querySelectorAll('a') ?? [])].map((a) => a.href)).toContain('https://openrouter.ai/settings/credits');
     });
 
     it('muestra lo que va del mes con la clave por modelo y pide el precio que falta (0.71.0)', async () => {

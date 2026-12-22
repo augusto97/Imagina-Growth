@@ -222,11 +222,11 @@ function MyTemplates({ onGoGallery }: { onGoGallery: () => void }) {
             <div className="igr:flex igr:flex-col igr:gap-2 igr:@5xl:flex-row igr:@5xl:items-center igr:@5xl:justify-between">
                 <ChannelChips value={channel} onChange={setChannel} counts={list.data ? counts : undefined} />
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
-                    <div className="igr:relative igr:min-w-0 igr:flex-1 igr:sm:w-64 igr:sm:flex-none">
+                    <div className="igr:relative igr:w-full igr:sm:w-64">
                         <Search className="igr:pointer-events-none igr:absolute igr:top-2.5 igr:left-2.5 igr:size-3.5 igr:text-muted-foreground" aria-hidden />
                         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('templates.filters.search')} aria-label={t('templates.filters.search')} className="igr:pl-8" />
                     </div>
-                    <Select value={status} onChange={(e) => setStatus(e.target.value as TemplateStatus | '')} aria-label={t('templates.filters.status')} className="igr:w-auto">
+                    <Select value={status} onChange={(e) => setStatus(e.target.value as TemplateStatus | '')} aria-label={t('templates.filters.status')} className="igr:max-sm:flex-1 igr:sm:w-auto">
                         <option value="">{t('templates.filters.active')}</option>
                         <option value="draft">{t('templates.statuses.draft')}</option>
                         <option value="ready">{t('templates.statuses.ready')}</option>

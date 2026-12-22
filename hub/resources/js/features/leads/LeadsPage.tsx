@@ -20,11 +20,11 @@ import { ChatLeadReviewNotice } from './ChatLeadReview';
 import { KpisTab } from './KpisTab';
 import { LeadDrawer } from './LeadDrawer';
 import { LeadList, ListFilters } from './LeadList';
-import { activeLeadFilters, leadSearchTerm } from './logic';
+import { activeLeadFilters, CLOSED_PERIODS, leadSearchTerm } from './logic';
 import { QualificationTab } from './QualificationTab';
 import { SettingsTab } from './SettingsTab';
 import { TeamTab } from './TeamTab';
-import type { LeadFilters, Temperature } from './types';
+import type { ClosedPeriod, LeadFilters, Temperature } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 
 const NewLeadDialog = lazy(() => import('./NewLeadDialog'));
@@ -68,10 +68,13 @@ export function LeadsPage() {
         service: params.get('service') ?? '',
         q: params.get('q') ?? '',
     };
+    const rawClosed = params.get('closed') ?? '';
+    const closed = (CLOSED_PERIODS as readonly string[]).includes(rawClosed) ? (rawClosed as ClosedPeriod) : '';
     const listFilters: LeadFilters = {
         ...filters,
         stage: params.get('stage') ?? '',
         status: (params.get('status') ?? '') as LeadFilters['status'],
+        closed: closed === 'all' ? '' : closed,
         sort: (params.get('sort') ?? 'recent') as LeadFilters['sort'],
         page: Number(params.get('page') ?? 1),
     };
@@ -86,7 +89,7 @@ export function LeadsPage() {
                         {/* Una acción principal y las demás en «Más» (0.59.0). Tableros (0.43.0): las columnas que arma cada asesor. */}
                         <MoreMenu label={t('leads.more')}>
                             <DropdownMenuItem asChild>
-                                <Link to={`/w/${workspace.id}/hoy`}>
+                                <Link to={`/w/${workspace.id}/hoy?ver=embudo`}>
                                     <ListTodo aria-hidden />
                                     {t('leads.today')}
                                 </Link>
@@ -141,11 +144,15 @@ export function LeadsPage() {
                 ) : null}
                 <TabsContent value="tablero" className="igr:mt-3">
                     <Board
-                        filters={filters}
+                        filters={{ ...filters, closed }}
+                        onClosed={(period) => set('closed', period)}
                         onNew={() => setNewLead(true)}
                         onOpen={(id) => set('lead', id)}
-                        onSeeAll={(stage) => {
+                        onSeeAll={(stage, period) => {
                             const p = new URLSearchParams(params);
+                            // La lista muestra los mismos que contaba la columna.
+                            if (period) p.set('closed', period);
+                            else p.delete('closed');
                             p.set('tab', 'lista');
                             p.set('stage', stage);
                             p.delete('page');

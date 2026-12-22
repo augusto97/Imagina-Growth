@@ -2,6 +2,7 @@ import { Copy, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { copyText } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -43,7 +44,7 @@ export function PortalLinkDialog({ affiliate, onClose }: { affiliate: Affiliate;
                             <Input readOnly value={result.url} aria-label={t('referrals.portal.link')} onFocus={(e) => e.currentTarget.select()} />
                             <Button
                                 variant="outline"
-                                onClick={() => void navigator.clipboard.writeText(result.url).then(() => toast.success(t('referrals.portal.copied')))}
+                                onClick={() => void copyText(result.url).then((ok) => ok && toast.success(t('referrals.portal.copied')))}
                             >
                                 <Copy />
                                 {t('referrals.portal.copy')}

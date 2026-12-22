@@ -110,6 +110,20 @@ it('aprobar exige rol de marketing, cuenta del canal y contenido; queda en la au
     $this->actingAs($this->owner)->patchJson($this->api("/$id"), ['name' => 'Otro nombre'])->assertOk()->assertJsonPath('status', 'draft');
 });
 
+it('el costo del correo es del proveedor real: con Amazon SES se estima y con otro se dice quién lo cobra, sin una cifra (0.81.0)', function () {
+    $segment = $this->segmentOf('Todos', [$this->contact('Ana'), $this->contact('Luis')]);
+    $campaign = $this->readyCampaign([$segment], ['channel' => 'email', 'template_id' => $this->template('email')]);
+    $cost = fn () => $this->actingAs($this->owner)->postJson($this->api("/{$campaign->publicId()}/review"))->assertOk()->json('cost');
+    expect($cost())->toMatchArray(['unpriced' => false, 'note' => 'Estimado con la tarifa de Amazon SES.'])->and($cost()['total_usd'])->toBeGreaterThan(0);
+
+    foreach (['brevo' => 'Lo cobra Brevo según el plan que tienes con ellos.', 'smtp' => 'Sale por tu propio servidor de correo: el costo depende del plan que tengas allí.'] as $provider => $note) {
+        DB::table('channel_accounts')->where('channel', 'email')->update(['provider' => $provider]);
+        expect($cost())->toMatchArray(['unpriced' => true, 'total_usd' => 0, 'note' => $note]);
+        // En la ficha de la campaña no sale «US$ 0».
+        $this->actingAs($this->owner)->getJson($this->api("/{$campaign->publicId()}"))->assertOk()->assertJsonPath('cost_estimate_usd', null);
+    }
+});
+
 it('A/B: valida variantes del canal, guarda la configuración y la presenta con IDs públicos', function () {
     $segment = $this->segmentOf('VIP', [$this->contact('Ana')]);
     $campaign = $this->readyCampaign([$segment]);

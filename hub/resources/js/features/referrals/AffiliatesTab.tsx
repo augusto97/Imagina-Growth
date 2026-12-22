@@ -20,6 +20,7 @@ import { formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { AffiliateDialog } from './AffiliateDialog';
 import { useAffiliateActions, useAffiliates } from './api';
+import { ArchivedAffiliates } from './ArchivedAffiliates';
 import { PortalLinkDialog } from './PortalLinkDialog';
 import { commissionTotals, shares } from './preview';
 import type { Affiliate } from './types';
@@ -85,6 +86,9 @@ export function AffiliatesTab() {
         return (
             <>
                 <StartAffiliates canManage={canManage} onAdd={() => setEditing('new')} />
+                <div className="igr:mt-4">
+                    <ArchivedAffiliates />
+                </div>
                 {dialogs}
             </>
         );
@@ -182,6 +186,7 @@ export function AffiliatesTab() {
                     </TBody>
                 </Table>
             </Card>
+            <ArchivedAffiliates />
             {dialogs}
         </div>
     );

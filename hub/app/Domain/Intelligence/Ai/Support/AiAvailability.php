@@ -13,7 +13,8 @@ use App\Support\Cache\RequestMemo;
  *
  * - `disabled`: la IA de la plataforma está apagada o sin la clave (se arregla en Plataforma → Ajustes → IA; al cliente
  *   se le dice que lo pida al administrador de la plataforma, nunca «falta la clave de Anthropic»).
- * - `own_key` (0.70.0): la plataforma no incluye IA y el negocio no conectó su clave (se arregla en Ajustes → IA).
+ * - `own_key` (0.70.0): la plataforma no incluye IA (o le falta su clave, 0.81.0) y el negocio no conectó la suya (se
+ *   arregla en Ajustes → IA).
  * - `own_models` (0.70.0): conectó una clave, pero falta elegir qué modelo usa esa función (Ajustes → IA).
  * - `own_error` (0.77.0): la clave del negocio dejó de servir (sin saldo, revocada, sin permiso o sin el modelo que usa el
  *   agente; Ajustes → IA). No impide intentarlo: es como se sabe que volvió (`blocked`).

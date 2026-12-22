@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Graph;
 
+use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Flows\Engine\Handlers\ChatReplyHandler;
 use App\Domain\Flows\Engine\Handlers\SendPushHandler;
 use App\Domain\Flows\Support\FlowDates;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Messaging\Push\PushPayload;
+use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Segments\Definition\DefinitionValidator;
 use App\Domain\Segments\Definition\InvalidDefinition;
+use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Templates\Liquid\LiquidSandbox;
 use App\Domain\Templates\Models\Template;
@@ -207,6 +210,7 @@ final class GraphValidator
             NodeTypes::LEAD_FOLLOWUP => $this->followUpConfig($id, $c, $workspaceId),
             NodeTypes::AI_REACTIVATE => $this->reactivateConfig($id, $c, $workspaceId),
             NodeTypes::CHAT_REPLY => $this->chatReplyConfig($id, $c),
+            NodeTypes::CHAT_FORM => $this->chatFormConfig($id, $c, $workspaceId),
             NodeTypes::SEND_PUSH => $this->pushConfig($id, $c),
             default => null,
         };
@@ -228,6 +232,27 @@ final class GraphValidator
         $unknown = QuickReplyContent::unknown($text);
         if ($unknown !== []) {
             $this->add($id, __('La respuesta usa datos que no existen aquí: :vars.', ['vars' => implode(', ', $unknown)]));
+        }
+    }
+
+    /**
+     * «Enviar un formulario» (0.81.0): el tipo y un servicio, cotizador o juego de preguntas activo de este negocio.
+     *
+     * @param  array<string, mixed>  $c
+     */
+    private function chatFormConfig(string $id, array $c, string $workspaceId): void
+    {
+        [$model, $active] = match ($c['form'] ?? null) {
+            'booking' => [BookingService::class, ['active' => true]],
+            'quote' => [QuoteCalculator::class, ['status' => 'active']],
+            'qualify' => [LeadQualificationSet::class, ['active' => true]],
+            default => [null, []],
+        };
+        $source = $model !== null && is_string($c['source_id'] ?? null) ? PrefixedId::decode($model::ID_PREFIX, $c['source_id']) : null;
+        if ($model === null || $source === null) {
+            $this->add($id, __('Elige el formulario.'));
+        } elseif (! $model::query()->withoutGlobalScopes()->where('workspace_id', $workspaceId)->where($active)->whereKey($source)->exists()) {
+            $this->add($id, __('Ese formulario ya no está disponible. Elige otro.'));
         }
     }
 

@@ -1,8 +1,10 @@
 import {
     ArrowRight,
+    ArchiveRestore,
     BellRing,
     CirclePause,
     CirclePlay,
+    Copy,
     FileEdit,
     FlaskConical,
     Library,
@@ -45,7 +47,7 @@ import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
-import { useCreateFlow, useFlowLibrary, useFlowOptions, useFlows, useFlowStatus, useUpdateFlow } from './api';
+import { useArchivedFlows, useCreateFlow, useDuplicateFlow, useFlowLibrary, useFlowOptions, useFlows, useFlowStatus, useUpdateFlow } from './api';
 import { useActivateFlow } from './EntryDialog';
 import { businessKind, servesAudience } from './business';
 import { triggerText } from './catalog';
@@ -173,7 +175,12 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
     }
     const list = flows.data.data;
     if (list.length === 0) {
-        return <EmptyFlows onLibrary={onLibrary} services={kind === 'services'} />;
+        return (
+            <div className="igr:space-y-4">
+                <EmptyFlows onLibrary={onLibrary} services={kind === 'services'} />
+                <ArchivedFlows count={flows.data.archived_count} />
+            </div>
+        );
     }
     const meta = flows.data.meta;
     const locale = workspace.locale;
@@ -295,7 +302,7 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                             </Button>
                         </div>
                     )}
-                    {flows.data.archived_count > 0 ? <p className="igr:border-t igr:px-4 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('flows.list.archived', { count: flows.data.archived_count })}</p> : null}
+                    <ArchivedFlows count={flows.data.archived_count} className="igr:border-t igr:px-4 igr:py-2" />
                 </Card>
             </section>
             <SectionStrategies section="automations" sectionName={t('flows.title')} nextTo={null} max={3} title={t('flows.suggested.title')} className="igr:mt-8" />
@@ -466,7 +473,111 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
     );
 }
 
-/** «Más» de cada fila: abrir, pausar o volver a activar sin entrar, y la estrategia que la usa. */
+/** «Duplicar» (0.81.0): crea la copia apagada y la abre para cambiarla. */
+export function useDuplicate(): { run: (id: string) => void; pending: boolean } {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const navigate = useNavigate();
+    const duplicate = useDuplicateFlow(workspace.id);
+    return {
+        pending: duplicate.isPending,
+        run: (id) =>
+            duplicate.mutate(id, {
+                onSuccess: (copy) => {
+                    toast.success(t('flows.duplicated'));
+                    void navigate(`/w/${workspace.id}/flujos/${copy.id}`);
+                },
+                onError: (err) => toast.error(isApiError(err) ? err.message : t('flows.builder.saveFailed')),
+            }),
+    };
+}
+
+/** Cuántas hay archivadas y la lista para recuperarlas o duplicarlas (0.81.0). */
+function ArchivedFlows({ count, className }: { count: number; className?: string }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    if (count === 0) return null;
+    return (
+        <p className={cn('igr:text-caption igr:text-muted-foreground', className)}>
+            {t('flows.list.archived', { count })}
+            {' · '}
+            <button type="button" className="igr:font-medium igr:text-primary igr:hover:underline" onClick={() => setOpen(true)}>
+                {t('flows.archived.see')}
+            </button>
+            {open ? <ArchivedDialog onClose={() => setOpen(false)} /> : null}
+        </p>
+    );
+}
+
+function ArchivedDialog({ onClose }: { onClose: () => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canManage = useCan('manageMarketing');
+    const archived = useArchivedFlows(workspace.id, true);
+    return (
+        <Dialog open onOpenChange={(o) => (o ? undefined : onClose())}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{t('flows.archived.title')}</DialogTitle>
+                    <DialogDescription>{t('flows.archived.help')}</DialogDescription>
+                </DialogHeader>
+                {archived.isError ? <ErrorState error={archived.error} onRetry={() => void archived.refetch()} /> : null}
+                {archived.isPending ? <Skeleton className="igr:h-24 igr:rounded-lg" /> : null}
+                {archived.data ? (
+                    archived.data.data.length === 0 ? (
+                        <p className="igr:text-support igr:text-muted-foreground">{t('flows.archived.none')}</p>
+                    ) : (
+                        <ul className="igr:max-h-[60vh] igr:divide-y igr:overflow-y-auto">
+                            {archived.data.data.map((f) => (
+                                <ArchivedRow key={f.id} flow={f} canManage={canManage} />
+                            ))}
+                        </ul>
+                    )
+                ) : null}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function ArchivedRow({ flow: f, canManage }: { flow: FlowSummary; canManage: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const options = useFlowOptions(workspace.id);
+    const status = useFlowStatus(workspace.id, f.id);
+    const duplicate = useDuplicate();
+    const restore = () =>
+        status.mutate(
+            { action: 'unarchive' },
+            {
+                onSuccess: () => toast.success(t('flows.archived.restored', { name: f.name })),
+                onError: (err) => toast.error(isApiError(err) ? err.message : t('flows.builder.saveFailed')),
+            },
+        );
+    return (
+        <li className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:py-3">
+            <div className="igr:min-w-0 igr:flex-1 igr:basis-48">
+                <Link to={`/w/${workspace.id}/flujos/${f.id}`} className="igr:font-medium igr:text-foreground igr:hover:underline">
+                    {f.name}
+                </Link>
+                <p className="igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{f.description ?? triggerText(t, f.trigger, options.data)}</p>
+            </div>
+            {canManage ? (
+                <div className="igr:flex igr:gap-2">
+                    <Button size="sm" variant="ghost" loading={duplicate.pending} onClick={() => duplicate.run(f.id)}>
+                        <Copy />
+                        {t('flows.duplicate')}
+                    </Button>
+                    <Button size="sm" variant="outline" loading={status.isPending} onClick={restore}>
+                        <ArchiveRestore />
+                        {t('flows.archived.restore')}
+                    </Button>
+                </div>
+            ) : null}
+        </li>
+    );
+}
+
+/** «Más» de cada fila: abrir, duplicar, pausar o volver a activar sin entrar, y la estrategia que la usa. */
 function RowMenu({ flow: f, to }: { flow: FlowSummary; to: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -475,6 +586,7 @@ function RowMenu({ flow: f, to }: { flow: FlowSummary; to: string }) {
     const failed = (err: unknown) => toast.error(isApiError(err) ? err.message : t('flows.builder.saveFailed'));
     const pause = () => status.mutate({ action: 'pause' }, { onSuccess: () => toast.success(t('flows.builder.paused')), onError: failed });
     const activation = useActivateFlow(f.id, { onDone: () => toast.success(t('flows.builder.activated')), onError: failed });
+    const duplicate = useDuplicate();
     return (
         <>
             <MoreMenu label={t('flows.list.more', { name: f.name })} size="sm" className="igr:border-transparent igr:bg-transparent igr:shadow-none igr:hover:border-border">
@@ -494,6 +606,12 @@ function RowMenu({ flow: f, to }: { flow: FlowSummary; to: string }) {
                     <DropdownMenuItem disabled={activation.pending} onSelect={activation.start}>
                         <Play />
                         {t('flows.builder.activate')}
+                    </DropdownMenuItem>
+                ) : null}
+                {canManage ? (
+                    <DropdownMenuItem disabled={duplicate.pending} onSelect={() => duplicate.run(f.id)}>
+                        <Copy />
+                        {t('flows.duplicate')}
                     </DropdownMenuItem>
                 ) : null}
                 {f.strategy ? (

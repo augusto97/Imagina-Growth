@@ -29,10 +29,10 @@ final class SaveSegment
     public function handle(?Segment $segment, array $data, User $user): Segment
     {
         if ($segment !== null && $segment->is_system && isset($data['definition'])) {
-            throw ValidationException::withMessages(['definition' => __('Los segmentos del sistema no se pueden editar. Duplícalo para cambiarlo.')]);
+            throw ValidationException::withMessages(['definition' => __('Los grupos del sistema no se pueden editar. Duplícalo para cambiarlo.')]);
         }
         if ($segment !== null && $segment->kind === Segment::KIND_STATIC && isset($data['definition'])) {
-            throw ValidationException::withMessages(['definition' => __('Un segmento estático no tiene condiciones.')]);
+            throw ValidationException::withMessages(['definition' => __('Una lista fija de personas no tiene condiciones.')]);
         }
 
         $definition = null;

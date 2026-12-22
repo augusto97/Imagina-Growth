@@ -60,7 +60,7 @@ final class DefinitionValidator
             $this->errors['conditions'] = __('Agrega al menos una condición.');
         }
         if ($this->leaves > self::MAX_CONDITIONS) {
-            $this->errors[''] = __('Un segmento puede tener como máximo :max condiciones.', ['max' => self::MAX_CONDITIONS]);
+            $this->errors[''] = __('Un grupo puede tener como máximo :max condiciones.', ['max' => self::MAX_CONDITIONS]);
         }
         if ($this->errors !== []) {
             throw new InvalidDefinition($this->errors);
@@ -193,7 +193,7 @@ final class DefinitionValidator
         }
         if ((bool) $def->is_sensitive) {
             // cumplimiento.md §2: un atributo sensible no se usa en segmentos de marketing.
-            $this->fail($this->join($path, 'field'), __('El atributo «:key» está marcado como sensible y no se puede usar en segmentos.', ['key' => $key]));
+            $this->fail($this->join($path, 'field'), __('El atributo «:key» está marcado como sensible y no se puede usar en grupos de clientes.', ['key' => $key]));
 
             return ['type' => 'attribute'];
         }
@@ -624,12 +624,12 @@ final class DefinitionValidator
             $this->fail($this->join($path, 'operator'), __('Operador inválido.'));
         }
         if ($id === null || ! Segment::query()->whereKey($id)->exists()) {
-            $this->fail($this->join($path, 'segment_id'), __('El segmento no existe.'));
+            $this->fail($this->join($path, 'segment_id'), __('El grupo no existe.'));
 
             return ['type' => 'segment'];
         }
         if ($self !== null && $this->references($id, $self, 0)) {
-            $this->fail($this->join($path, 'segment_id'), __('Un segmento no puede depender de sí mismo.'));
+            $this->fail($this->join($path, 'segment_id'), __('Un grupo no puede depender de sí mismo.'));
         }
 
         return ['type' => 'segment', 'segment_id' => (string) $publicId, 'operator' => $operator];

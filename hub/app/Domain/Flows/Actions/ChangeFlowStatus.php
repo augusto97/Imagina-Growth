@@ -81,6 +81,24 @@ final class ChangeFlowStatus
         return $flow;
     }
 
+    /**
+     * Recuperar una archivada (0.81.0): vuelve pausada, o como borrador si nunca se publicó. Nunca encendida: tampoco sigue
+     * esperando a que Meta apruebe sus textos para activarse sola.
+     *
+     * @throws InvalidFlow
+     */
+    public function unarchive(Flow $flow): Flow
+    {
+        if ($flow->status !== Flow::ARCHIVED) {
+            throw new InvalidFlow(['status' => __('Esta automatización no está archivada.')]);
+        }
+        $flow->forceFill(['status' => $flow->current_version_id !== null ? Flow::PAUSED : Flow::DRAFT, 'waiting_since' => null, 'waiting_reason' => null])->save();
+        $this->index->forget($flow->workspace_id);
+        $this->audit->handle('flow.unarchived', $flow, [], $flow->workspace_id);
+
+        return $flow;
+    }
+
     /** Termina los recorridos vivos del flujo; con `$overdueSince`, solo los que debían seguir antes de esa fecha. */
     private function finishRuns(Flow $flow, string $reason, ?CarbonInterface $overdueSince = null): void
     {

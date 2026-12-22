@@ -56,8 +56,9 @@ final class AskYourData
                     'plan' => __('Tu plan no incluye la IA, así que esta pregunta no se respondió. Tus cifras están en Resultados → Tableros.'),
                     'own_budget' => __('Se llegó al tope de este mes de tu clave de IA, así que esta pregunta no se respondió. Súbelo en Ajustes → IA. Tus cifras están en Resultados → Tableros.'),
                     'budget' => __('Este mes ya se usó todo el cupo de IA de tu plan, así que esta pregunta no se respondió. Tus cifras están en Resultados → Tableros.'),
+                    'own_key', 'own_models' => __('Falta conectar tu clave de IA en Ajustes → IA, así que esta pregunta no se respondió. Tus cifras están en Resultados → Tableros.'),
                     default => __('La IA está apagada, así que esta pregunta no se respondió. Tus cifras están en Resultados → Tableros.'),
-                }, $tool, null, ['fallback_reason' => $reason === 'disabled' ? 'disabled' : 'budget']);
+                }, $tool, null, ['fallback_reason' => in_array($reason, ['plan', 'budget', 'own_budget'], true) ? 'budget' : 'disabled']);
             }
 
             $request = new AiRequest($workspace->id, 'ask_data', self::system(), [[

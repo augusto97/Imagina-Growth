@@ -8,6 +8,7 @@ use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Actions\ChangeFlowStatus;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
+use App\Domain\Flows\Actions\DuplicateFlow;
 use App\Domain\Flows\Actions\EnrollContacts;
 use App\Domain\Flows\Actions\PublishFlow;
 use App\Domain\Flows\Actions\RotateFlowWebhookToken;
@@ -28,6 +29,7 @@ use App\Domain\Flows\Queries\FlowListResults;
 use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
+use App\Domain\Flows\Support\OrderFilterOptions;
 use App\Domain\Flows\Support\SecondPurchaseDays;
 use App\Domain\Flows\Support\TemplatePreview;
 use App\Domain\Flows\Support\TemplateRef;
@@ -111,6 +113,26 @@ final class FlowController
     private static function graphOf(?FlowVersion $version): ?array
     {
         return $version !== null && is_array($version->graph) ? $version->graph : null;
+    }
+
+    /** GET flows/archived (0.81.0): las archivadas, la última primero, para recuperarlas o duplicarlas. */
+    public function archived(): JsonResponse
+    {
+        Gate::authorize('ws.viewDashboards');
+        $flows = Flow::query()->where('status', Flow::ARCHIVED)->orderByDesc('updated_at')->orderByDesc('id')->limit(200)->get();
+
+        return response()->json(['data' => $flows->map(fn (Flow $f) => FlowPresenter::summary($f))->values()]);
+    }
+
+    /** POST flows/{flow}/duplicate (0.81.0): una copia en borrador, apagada. */
+    public function duplicate(Request $request, string $flow, DuplicateFlow $duplicate, SaveFlow $save): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        /** @var User $user */
+        $user = $request->user();
+        $copy = $duplicate->handle($this->find($flow), $user->id);
+
+        return response()->json(FlowPresenter::detail($copy, $save->issues($copy), true), 201);
     }
 
     /** POST flows */
@@ -239,11 +261,16 @@ final class FlowController
         ]);
     }
 
-    /** POST flows/{flow}/{activate|pause|archive} {waiting: finish, only_new} */
+    /** POST flows/{flow}/{activate|pause|archive|unarchive} {waiting: finish, only_new} */
     public function status(Request $request, string $flow, ChangeFlowStatus $status, SaveFlow $save): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($flow);
+        if ($request->route('action') === 'unarchive') {
+            $this->run(fn () => $status->unarchive($model));
+
+            return response()->json(FlowPresenter::detail($model->refresh(), $save->issues($model), true));
+        }
         $target = match ($request->route('action')) {
             'activate' => Flow::ACTIVE,
             'pause' => Flow::PAUSED,
@@ -486,6 +513,9 @@ final class FlowController
             // Para «Asignar a una persona», «Crear tarea» y «Mover etapa del lead».
             'team' => $this->current->get()->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name])->values(),
             'lead_stages' => self::leadStages(),
+            // Para los filtros en palabras (0.81.0): los embudos, las formas de pago y los estados de pedido de sus tiendas.
+            'lead_pipelines' => LeadPipeline::query()->orderByDesc('is_default')->orderBy('created_at')->get()->map(fn (LeadPipeline $p) => ['id' => $p->publicId(), 'name' => $p->name])->values(),
+            ...OrderFilterOptions::cached($workspaceId),
             // El WhatsApp por el que salen los pasos de WhatsApp y lo que puede (ChannelCapabilities): el constructor avisa
             // si un paso usa algo que ese número no manda (marketing, botones, plantillas, imagen del encabezado).
             'whatsapp' => self::whatsapp(),

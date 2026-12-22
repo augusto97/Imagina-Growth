@@ -32,6 +32,8 @@ describe('referidos: lógica de las pantallas (0.61.0)', () => {
     });
 
     it('reemplaza las variables del mensaje y exige el enlace o el código', () => {
+        // `{negocio}` desde la 0.81.0 (sirve también para una clínica); `{tienda}` sigue sirviendo en los mensajes guardados.
+        expect(shareMessage('Un regalo de {negocio}', { gift: '10%', store: 'Pinturas', link: '', code: 'A' })).toBe('Un regalo de Pinturas');
         expect(shareMessage('Te regalo {regalo} en {tienda}: {enlace} ({codigo})', { gift: '10%', store: 'Pinturas', link: 'https://t.co/?ref=A', code: 'A' })).toBe('Te regalo 10% en Pinturas: https://t.co/?ref=A (A)');
         expect(shareHasLink('Hola {enlace}')).toBe(true);
         expect(shareHasLink('Usa {codigo}')).toBe(true);

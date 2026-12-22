@@ -30,15 +30,18 @@ final class CreatorPortalData
     public function for(Workspace $workspace, Affiliate $affiliate): array
     {
         $money = fn (?string $v) => MoneyLabel::format($v ?? '0', $workspace->currency, $workspace->locale);
-        $conversions = AffiliateConversion::query()->where('affiliate_id', $affiliate->id)->orderByDesc('created_at')->limit(1000)->get();
-        $live = $conversions->where('status', '!=', 'void');
-        $sum = fn (string $status) => Decimal::add('0', ...$conversions->where('status', $status)->pluck('commission_ws')->map(fn ($v) => (string) $v)->all());
-        $orders = Order::query()->whereIn('id', $conversions->pluck('order_id')->all())->get(['id', 'number', 'external_id', 'created_at', 'utm_last'])->keyBy('id');
+        // Los totales suman todas sus ventas (0.81.0); antes solo las últimas 1.000. En la lista van las 50 más recientes.
+        $live = fn () => AffiliateConversion::query()->where('affiliate_conversions.affiliate_id', $affiliate->id)->where('affiliate_conversions.status', '!=', 'void');
+        $totals = $live()->selectRaw("COUNT(*) AS orders, SUM(amount_ws) AS revenue, SUM(CASE WHEN status = 'pending' THEN commission_ws ELSE 0 END) AS pending,
+            SUM(CASE WHEN status = 'approved' THEN commission_ws ELSE 0 END) AS approved, SUM(CASE WHEN status = 'paid' THEN commission_ws ELSE 0 END) AS paid")->toBase()->first();
+        $total = fn (string $key) => $money(Decimal::of((string) ($totals->{$key} ?? '0')));
+        $conversions = AffiliateConversion::query()->where('affiliate_id', $affiliate->id)->orderByDesc('created_at')->limit(50)->get();
+        $orders = Order::query()->whereIn('id', $conversions->pluck('order_id')->all())->get(['id', 'number', 'external_id', 'created_at'])->keyBy('id');
 
         $statusLabels = ['pending' => __('Por aprobar'), 'approved' => __('Aprobada'), 'paid' => __('Pagada'), 'void' => __('Anulada')];
         $tz = $workspace->timezone ?: 'America/Bogota';
         $rows = [];
-        foreach ($conversions->take(50) as $c) {
+        foreach ($conversions as $c) {
             $order = $orders->get($c->order_id);
             $rows[] = [
                 'date' => CarbonImmutable::instance($order->created_at ?? $c->created_at ?? now())->setTimezone($tz)->format('d/m/Y'),
@@ -51,17 +54,12 @@ final class CreatorPortalData
             ];
         }
 
-        $campaigns = [];
-        foreach ($live as $c) {
-            $order = $orders->get($c->order_id);
-            $utm = $order?->getAttribute('utm_last');
-            $label = is_array($utm) && is_string($utm['campaign'] ?? null) && $utm['campaign'] !== '' ? $utm['campaign'] : ($c->via === 'coupon' ? __('Con tu cupón') : __('Con tu enlace'));
-            $campaigns[$label] ??= ['label' => $label, 'orders' => 0, 'revenue' => '0.00', 'commission' => '0.00'];
-            $campaigns[$label]['orders']++;
-            $campaigns[$label]['revenue'] = Decimal::add($campaigns[$label]['revenue'], (string) $c->amount_ws);
-            $campaigns[$label]['commission'] = Decimal::add($campaigns[$label]['commission'], (string) $c->commission_ws);
-        }
-        usort($campaigns, fn ($a, $b) => (float) $b['revenue'] <=> (float) $a['revenue']);
+        // Por campaña del enlace; una venta sin campaña cuenta por cómo llegó (cupón o enlace).
+        $campaign = "NULLIF(NULLIF(JSON_VALUE(o.utm_last, '$.campaign'), ''), 'null')";
+        $campaigns = $live()->leftJoin('orders as o', fn ($join) => $join->on('o.id', '=', 'affiliate_conversions.order_id')->on('o.workspace_id', '=', 'affiliate_conversions.workspace_id'))
+            ->selectRaw("{$campaign} AS campaign, CASE WHEN {$campaign} IS NULL THEN affiliate_conversions.via ELSE '' END AS how, COUNT(*) AS orders,
+                SUM(affiliate_conversions.amount_ws) AS revenue, SUM(affiliate_conversions.commission_ws) AS commission")
+            ->groupBy('campaign', 'how')->orderByDesc('revenue')->limit(10)->toBase()->get();
 
         $sites = Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->get();
         $settings = $this->programs->settings();
@@ -72,18 +70,21 @@ final class CreatorPortalData
             'commissionLabel' => self::commissionLabel($affiliate, $workspace),
             'returnDays' => $settings?->returnDays() ?? (int) ProgramSettings::defaultRules()['return_days'],
             'kpis' => [
-                'orders' => $live->count(),
-                'revenue' => $money(Decimal::add('0', ...$live->pluck('amount_ws')->map(fn ($v) => (string) $v)->all())),
-                'pending' => $money($sum('pending')),
-                'approved' => $money($sum('approved')),
-                'paid' => $money($sum('paid')),
+                'orders' => (int) ($totals->orders ?? 0),
+                'revenue' => $total('revenue'),
+                'pending' => $total('pending'),
+                'approved' => $total('approved'),
+                'paid' => $total('paid'),
             ],
             'links' => $sites->map(fn (Site $s) => ReferralCodes::link($s, $affiliate->link_code))->values()->all(),
             'coupons' => array_values(array_map('strtoupper', $affiliate->coupon_codes ?? [])),
             // Códigos únicos por clic (0.56.0): el descuento y cuántos se entregaron y usaron, nunca la lista de códigos.
             'uniqueCodes' => self::uniqueCodes($workspace, $affiliate),
             'material' => array_values(array_filter($affiliate->material ?? [], fn ($m) => is_array($m) && is_string($m['url'] ?? null) && preg_match('#^https?://#i', $m['url']) === 1)),
-            'campaigns' => array_map(fn ($r) => ['label' => $r['label'], 'orders' => $r['orders'], 'revenue' => $money($r['revenue']), 'commission' => $money($r['commission'])], array_slice($campaigns, 0, 10)),
+            'campaigns' => $campaigns->map(fn (object $r) => [
+                'label' => $r->campaign ?? ($r->how === 'coupon' ? __('Con tu cupón') : __('Con tu enlace')),
+                'orders' => (int) $r->orders, 'revenue' => $money(Decimal::of((string) $r->revenue)), 'commission' => $money(Decimal::of((string) $r->commission)),
+            ])->all(),
             'conversions' => $rows,
         ];
     }
@@ -115,7 +116,7 @@ final class CreatorPortalData
             $pct = rtrim(rtrim(Decimal::of($value), '0'), '.').'%';
             $text = ($rule['basis'] ?? 'net') === 'total'
                 ? __(':pct del total de cada pedido completado', ['pct' => $pct])
-                : __(':pct del valor de los productos de cada pedido completado', ['pct' => $pct]);
+                : __(':pct del valor (sin envío ni impuestos) de cada pedido completado', ['pct' => $pct]);
         }
 
         return $forCreator ? __('Tu comisión: :text', ['text' => $text]) : __('Comisión: :text', ['text' => $text]);

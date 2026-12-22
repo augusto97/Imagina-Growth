@@ -7,13 +7,13 @@ namespace App\Domain\Segments\Definition;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
-/** La definición del segmento no es válida. Lleva los errores por ruta del AST. */
+/** Las condiciones del grupo no son válidas. Lleva los errores por ruta del AST. */
 final class InvalidDefinition extends RuntimeException
 {
     /** @param array<string, string> $errors ruta => mensaje */
     public function __construct(public readonly array $errors)
     {
-        parent::__construct((string) (reset($errors) ?: __('La definición del segmento no es válida.')));
+        parent::__construct((string) (reset($errors) ?: __('Las condiciones del grupo no son válidas.')));
     }
 
     public function toValidationException(string $field = 'definition'): ValidationException

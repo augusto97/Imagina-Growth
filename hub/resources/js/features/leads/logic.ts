@@ -219,3 +219,6 @@ export function scoreExample(points: Record<string, number>, thresholds: { warm:
     const temperature: Temperature = total >= thresholds.hot ? 'hot' : total >= thresholds.warm ? 'warm' : 'cold';
     return { lines, total, temperature };
 }
+
+/** Los periodos de los ganados y perdidos (0.81.0), los del hub (`LeadController::CLOSED_PERIODS`). */
+export const CLOSED_PERIODS = ['30', '90', '365', 'all'] as const;

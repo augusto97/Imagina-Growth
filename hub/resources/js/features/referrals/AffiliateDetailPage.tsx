@@ -1,4 +1,4 @@
-import { ArrowLeft, FileImage, HandCoins, KeyRound, Link2, Pencil, Receipt, ShoppingBag, Ticket, UserX, Wallet } from 'lucide-react';
+import { ArrowLeft, FileImage, HandCoins, KeyRound, Link2, Pencil, Plus, Receipt, ShoppingBag, Ticket, UserX, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
@@ -19,7 +19,9 @@ import { AffiliateDialog } from './AffiliateDialog';
 import { CodeChip } from './AffiliatesTab';
 import { useAffiliate } from './api';
 import { ConversionsTable } from './ConversionsTable';
+import { RestoreAffiliate } from './ArchivedAffiliates';
 import { PortalLinkDialog } from './PortalLinkDialog';
+import { StoreCouponDialog } from './StoreCouponDialog';
 import type { AffiliateDetail } from './types';
 
 /** Detalle de un afiliado: sus cifras, enlaces, cupones, material y pedidos. */
@@ -32,6 +34,7 @@ export function AffiliateDetailPage() {
     const detail = useAffiliate(workspace.id, affiliateId);
     const [editing, setEditing] = useState(false);
     const [portal, setPortal] = useState(false);
+    const [coupon, setCoupon] = useState(false);
     const listUrl = `/w/${workspace.id}/referidos?tab=afiliados`;
 
     const crumbs = useAutoCrumbs();
@@ -103,7 +106,9 @@ export function AffiliateDetailPage() {
                 }
                 description={a.commission_label}
                 actions={
-                    canManage ? (
+                    canManage && a.status === 'archived' ? (
+                        <RestoreAffiliate affiliate={a} />
+                    ) : canManage ? (
                         <div className="igr:flex igr:gap-2">
                             <Button variant="outline" onClick={() => setEditing(true)}>
                                 <Pencil />
@@ -158,6 +163,12 @@ export function AffiliateDetailPage() {
                                             </CodeChip>
                                         ))}
                                     </div>
+                                    {canManage && a.status !== 'archived' && a.links.length > 0 ? (
+                                        <Button variant="outline" size="sm" className="igr:mt-2" aria-haspopup="dialog" onClick={() => setCoupon(true)}>
+                                            <Plus />
+                                            {t('referrals.storeCoupon.open')}
+                                        </Button>
+                                    ) : null}
                                 </div>
                                 <UniqueCodesLine affiliate={a} />
                                 <p className="igr:text-xs igr:text-muted-foreground">
@@ -190,6 +201,7 @@ export function AffiliateDetailPage() {
                 </div>
             </div>
             {editing ? <AffiliateDialog affiliate={a} onClose={() => setEditing(false)} /> : null}
+            {coupon ? <StoreCouponDialog affiliate={a} onClose={() => setCoupon(false)} /> : null}
             {portal ? <PortalLinkDialog affiliate={a} onClose={() => setPortal(false)} /> : null}
         </>
     );

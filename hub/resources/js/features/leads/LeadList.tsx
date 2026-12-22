@@ -13,8 +13,8 @@ import { cn } from '@/lib/cn';
 import { formatMoney, formatRelative } from '@/lib/format';
 import { useLeadList } from './api';
 import { BulkBar } from './BulkBar';
-import { filtersQuery, temperatureTone } from './logic';
-import type { LeadFilters, LeadRow } from './types';
+import { CLOSED_PERIODS, filtersQuery, temperatureTone } from './logic';
+import type { ClosedPeriod, LeadFilters, LeadRow } from './types';
 
 /** Lista de leads con estado, orden y páginas. Desde la 0.78.0 se eligen varios para cambiarlos de etapa o de vendedor. */
 export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; onOpen: (id: string) => void; onChange: (key: string, value: string | null) => void }) {
@@ -196,6 +196,20 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
     );
 }
 
+/** De qué periodo son los ganados y perdidos (0.81.0). */
+export function ClosedPeriodSelect({ value, onChange, className }: { value: ClosedPeriod; onChange: (v: ClosedPeriod) => void; className?: string }) {
+    const { t } = useTranslation();
+    return (
+        <Select className={className} aria-label={t('leads.closed.label')} value={value} onChange={(e) => onChange(e.target.value as ClosedPeriod)}>
+            {CLOSED_PERIODS.map((p) => (
+                <option key={p} value={p}>
+                    {t(`leads.closed.periods.${p}`)}
+                </option>
+            ))}
+        </Select>
+    );
+}
+
 /**
  * Etapa, estado y orden de la lista (0.59.0): en el escritorio van en la misma fila que la búsqueda, no en una segunda
  * fila; en el celular (`stacked`), dentro de la hoja «Filtros», uno debajo del otro. Usa la misma consulta que la lista
@@ -232,6 +246,9 @@ export function ListFilters({ filters, onChange, stacked = false }: { filters: L
                     ))}
                 </Select>
             ))}
+            {filters.closed ? (
+                field(t('leads.closed.label'), 'igr:w-44', (className) => <ClosedPeriodSelect className={className} value={filters.closed || 'all'} onChange={(v) => onChange('closed', v === 'all' ? null : v)} />)
+            ) : null}
             {field(t('leads.list.sort'), 'igr:w-44', (className) => (
                 <Select className={className} value={filters.sort ?? 'recent'} onChange={(e) => onChange('sort', e.target.value === 'recent' ? null : e.target.value)}>
                     {(['recent', 'score', 'value', 'activity'] as const).map((s) => (

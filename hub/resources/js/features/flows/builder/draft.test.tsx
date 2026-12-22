@@ -10,7 +10,8 @@ import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import type { FlowDetail, FlowEntry, FlowOptions, GraphNode } from '../types';
 import { FlowBuilderPage } from './FlowBuilderPage';
-import { FilterRows, NodePanel } from './NodePanel';
+import { FilterRows } from './FilterRows';
+import { NodePanel } from './NodePanel';
 import { type FlowSettings, SettingsPanel } from './SettingsPanel';
 
 /*

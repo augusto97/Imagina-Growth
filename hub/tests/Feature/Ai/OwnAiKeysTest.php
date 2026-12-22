@@ -151,6 +151,14 @@ it('quién paga: solo la plataforma, solo el negocio o la IA apagada', function 
     AiRouter::forget($this->ws->id);
     expect($router->route($this->ws->id))->toBeNull()->and($router->missing($this->ws->id))->toBe('own_key');
 
+    // La plataforma paga pero le falta su clave (0.81.0): el negocio puede poner la suya, salvo «solo la plataforma».
+    config(['igr-ai.billing' => AiAccess::MIXED, 'igr-ai.api_key' => null]);
+    expect($router->missing($this->ws->id))->toBe('own_key')
+        ->and(AiFailureMessage::for('disabled', null, null, 'sales_agent', false, $this->ws->id)['fix'])->toBe('own_ai')
+        ->and(AiFailureMessage::for('disabled', null, null, 'sales_agent', true, $this->ws->id)['fix'])->toBe('platform_ai');
+    config(['igr-ai.billing' => AiAccess::PLATFORM]);
+    expect($router->missing($this->ws->id))->toBe('disabled');
+
     // Apagada: nada, aunque el negocio tenga su clave.
     ownAiKey($this, 'anthropic', OWN_CLAUDE);
     config(['igr-ai.enabled' => false]);

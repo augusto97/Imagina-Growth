@@ -1,3 +1,5 @@
+import { isOwnKeyReason } from '@/features/agent/aiUnavailable';
+
 /* Lógica pura de las pantallas de IA (probada con Vitest). */
 
 export interface MarkdownBlock {
@@ -64,7 +66,8 @@ export type AiOffReason = 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_mode
 export function askOffNotice(
     usage: { available: boolean; reason?: AiOffReason | null } | undefined,
     platformAdmin: boolean,
-): { reason: AiOffReason; body: string; action: { to: string; label: string } | null } | null {
+    canManage = true,
+): { reason: AiOffReason; body: string; action: { to: string; label: string } | null; ask?: string } | null {
     if (usage === undefined || usage.available) {
         return null;
     }
@@ -74,8 +77,11 @@ export function askOffNotice(
             ? { reason, body: 'intelligence.ask.off.bodyAdmin', action: { to: 'plataforma?pestana=ajustes&seccion=ai', label: 'intelligence.ask.off.turnOn' } }
             : { reason, body: 'intelligence.ask.off.body', action: null };
     }
-    if (reason === 'own_key' || reason === 'own_models' || reason === 'own_error' || reason === 'own_budget') {
-        return { reason, body: `intelligence.ask.off.body_${reason}`, action: { to: 'ia', label: 'intelligence.ask.off.aiSettings' } };
+    if (isOwnKeyReason(reason)) {
+        // La clave la pone quien administra el negocio; a los demás, a quién pedírselo (0.81.0).
+        const body = `intelligence.ask.off.body_${reason}`;
+        if (!canManage) return { reason, body, action: null, ask: 'agent.aiUnavailable.askOwner' };
+        return { reason, body, action: { to: 'ia', label: reason === 'own_key' ? 'agent.aiUnavailable.connectKey' : 'intelligence.ask.off.aiSettings' } };
     }
     return { reason, body: `intelligence.ask.off.body_${reason}`, action: { to: 'facturacion', label: 'intelligence.ask.off.plan' } };
 }

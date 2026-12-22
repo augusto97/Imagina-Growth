@@ -126,6 +126,17 @@
                 "lost": "Perdidos"
             }
         },
+        "closed": {
+            "label": "Ganados y perdidos de",
+            "before_one": "Hay {{count}} de antes",
+            "before_other": "Hay {{count}} de antes",
+            "periods": {
+                "30": "Últimos 30 días",
+                "90": "Últimos 90 días",
+                "365": "Último año",
+                "all": "Todo el tiempo"
+            }
+        },
         "move": {
             "done": "Lead movido a «{{stage}}»",
             "wonTitle": "Marcar como ganado",

@@ -20,6 +20,7 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Queries\WorkspaceFeatures;
+use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -34,6 +35,10 @@ use Illuminate\Validation\Rule;
  */
 final class CopilotController
 {
+    private const KINDS = ['campaign', 'flow', 'content'];
+
+    private const PER_PAGE = 30;
+
     public function __construct(private readonly CurrentWorkspace $current) {}
 
     /** GET copilot/status */
@@ -87,15 +92,21 @@ final class CopilotController
         return $this->guard(fn () => response()->json($copilot->describe($this->current->get(), $text)));
     }
 
-    /** GET copilot/drafts?kind= */
+    /** GET copilot/drafts?kind=&before=: de a 30, los más nuevos primero; `meta.next` va en `before` para seguir (0.81.0). */
     public function index(Request $request): JsonResponse
     {
         Gate::authorize('ws.useAi');
         $kind = $request->query('kind');
-        $drafts = AiDraft::query()->when(is_string($kind) && in_array($kind, ['campaign', 'flow', 'content'], true), fn ($q) => $q->where('kind', $kind))
-            ->orderByDesc('created_at')->limit(50)->get();
+        $before = is_string($request->query('before')) ? PrefixedId::decode(AiDraft::ID_PREFIX, (string) $request->query('before')) : null;
+        // Los de segmentos son del servidor MCP: se aprueban en Integraciones.
+        $drafts = AiDraft::query()->whereIn('kind', is_string($kind) && in_array($kind, self::KINDS, true) ? [$kind] : self::KINDS)
+            ->when($before !== null, fn ($q) => $q->where('id', '<', $before))->orderByDesc('id')->limit(self::PER_PAGE + 1)->get();
+        $page = $drafts->take(self::PER_PAGE);
 
-        return response()->json(['data' => $drafts->map(fn (AiDraft $d) => DraftPresenter::make($d, false))->values()]);
+        return response()->json([
+            'data' => $page->map(fn (AiDraft $d) => DraftPresenter::make($d, false))->values(),
+            'meta' => ['next' => $drafts->count() > self::PER_PAGE ? $page->last()?->publicId() : null],
+        ]);
     }
 
     /** GET copilot/drafts/{draft} */

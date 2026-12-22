@@ -180,6 +180,10 @@ final class ReferralAttributor
 
     private function toAffiliate(Order $order, Affiliate $affiliate, string $via): void
     {
+        // Su propia compra no le da comisión si el negocio lo apagó (0.81.0): el pedido queda sin afiliado.
+        if (! $affiliate->paysOwnOrders() && $order->contact_id !== null && $affiliate->isPerson(Contact::query()->find($order->contact_id))) {
+            return;
+        }
         $calc = Commission::for($affiliate, $order);
         try {
             AffiliateConversion::query()->firstOrCreate(

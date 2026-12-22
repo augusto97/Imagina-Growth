@@ -153,7 +153,7 @@ final class CampaignCopilot
         }
         [$proposal, $problems] = $this->check($workspace, self::toRaw($draft->proposal), $draft->prompt, true, false);
         if ($problems !== []) {
-            throw new CopilotFailed(__('La propuesta ya no es válida (¿se borró el segmento o la plantilla?). Edítala o pide otra.'), $problems);
+            throw new CopilotFailed(__('La propuesta ya no es válida (¿se borró el grupo de clientes o la plantilla?). Edítala o pide otra.'), $problems);
         }
 
         return DB::transaction(function () use ($workspace, $draft, $proposal, $user): array {
@@ -345,7 +345,7 @@ final class CampaignCopilot
         if ($segment['mode'] === 'existing') {
             $model = is_string($seg['segment_id'] ?? null) ? Segment::findByPublicId($seg['segment_id']) : null;
             if ($model === null) {
-                $problems['segment'] = __('El segmento «:id» no existe: usa uno de list_segments o propone uno nuevo.', ['id' => (string) ($seg['segment_id'] ?? '')]);
+                $problems['segment'] = __('El grupo de clientes «:id» no existe: usa uno de list_segments o propone uno nuevo.', ['id' => (string) ($seg['segment_id'] ?? '')]);
             } else {
                 $segment['segment_id'] = $model->publicId();
                 $segment['name'] = $model->name;
@@ -356,7 +356,7 @@ final class CampaignCopilot
                 $segment['definition'] = $this->definitions->validate(is_array($decoded) ? $decoded : []);
                 $segment['name'] = mb_substr(trim((string) ($seg['name'] ?? '')) ?: $name, 0, 120);
             } catch (InvalidDefinition $e) {
-                $problems['segment'] = __('El segmento nuevo no es válido: :errors', ['errors' => implode('; ', array_map(fn ($k, $v) => "{$k}: {$v}", array_keys($e->errors), $e->errors))]);
+                $problems['segment'] = __('El grupo de clientes nuevo no es válido: :errors', ['errors' => implode('; ', array_map(fn ($k, $v) => "{$k}: {$v}", array_keys($e->errors), $e->errors))]);
             }
         }
 

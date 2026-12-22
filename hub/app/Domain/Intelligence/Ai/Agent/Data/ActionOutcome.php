@@ -44,6 +44,8 @@ final class ActionOutcome
             'not_json' => __('La respuesta no es JSON ni un texto corto.'),
             'too_large' => __('La respuesta es demasiado grande.'),
             'connection' => __('No se pudo conectar con el sistema.'),
+            // La pone la limpieza (0.81.0), no la llamada: el cliente confirmó y nunca se supo qué contestó el sistema.
+            'no_result' => __('No se supo si quedó hecho: revísalo en tu sistema antes de repetirlo.'),
             default => __('No se pudo completar la llamada.'),
         };
     }

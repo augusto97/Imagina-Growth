@@ -13,13 +13,15 @@
             "disabled": "La IA no está disponible en este momento y tu equipo responde todos los chats. Pídele al administrador de la plataforma que la active.",
             "plan": "Tu plan no incluye la IA. Mientras tanto, tu equipo responde todos los chats.",
             "budget": "Este mes ya se usó todo el cupo de IA de tu plan. Tu equipo responde todos los chats hasta el mes que viene o hasta que mejores tu plan.",
-            "own_key": "La plataforma no incluye IA: conecta tu propia clave de IA para que el agente responda. Mientras tanto, tu equipo responde todos los chats.",
+            "own_key": "Falta conectar una clave de IA: con la de tu negocio, el agente responde y ese consumo lo pagas a tu proveedor. Mientras tanto, tu equipo responde todos los chats.",
             "own_models": "Falta elegir qué modelo de tu clave usa el agente. Mientras tanto, tu equipo responde todos los chats.",
             "own_error": "Tu clave de IA dejó de funcionar (sin saldo, vencida o sin permiso) y el agente no puede responder. Mientras tanto, tu equipo responde los chats.",
             "own_budget": "Tu clave de IA llegó al tope que le pusiste para este mes. Tu equipo responde todos los chats hasta que lo subas o empiece el mes siguiente.",
             "goSettings": "Ir a Plataforma → Ajustes → IA",
             "goPlan": "Ver tu plan",
-            "goAiSettings": "Ir a Ajustes → IA"
+            "goAiSettings": "Ir a Ajustes → IA",
+            "connectKey": "Conectar mi clave de IA",
+            "askOwner": "Lo hace el dueño o un administrador de tu negocio: pídeselo."
         },
         "notices": {
             "noAi": "La IA no está disponible en este momento: el agente no responderá hasta que lo esté y tu equipo responde todos los chats.",
@@ -2249,6 +2251,7 @@
                 "not_json": "La respuesta no es un JSON que se pueda leer.",
                 "too_large": "La respuesta es demasiado grande.",
                 "connection": "No se pudo conectar con tu sistema.",
+                "no_result": "No supimos si quedó hecho. Revísalo en tu sistema antes de repetirlo.",
                 "other": "No se pudo completar la llamada."
             },
             "runStatus": {

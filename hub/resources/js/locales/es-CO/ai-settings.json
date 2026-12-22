@@ -35,7 +35,8 @@
                 "title": "Se acabó el cupo de IA de este mes",
                 "body": "Vuelve el mes que viene, mejora tu plan o usa tu propia clave: lo que gastes con ella no cuenta para el cupo."
             },
-            "goPlan": "Ver tu plan"
+            "goPlan": "Ver tu plan",
+            "goPlatform": "Poner la clave de la plataforma"
         },
         "tiers": {
             "main": {

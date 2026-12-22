@@ -113,7 +113,7 @@ function AiNotice({ data }: { data: TrainingResponse }) {
     const { t } = useTranslation();
     const { workspace, me } = useWorkspace();
     if (data.ai_available) return null;
-    const notice = aiUnavailableNotice(data.ai_unavailable, me.user.is_platform_admin);
+    const notice = aiUnavailableNotice(data.ai_unavailable, me.user.is_platform_admin, workspace.abilities.includes('manageWorkspace'));
     return (
         <Callout
             tone="info"

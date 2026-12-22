@@ -41,7 +41,7 @@ export type HttpMethod = (typeof HTTP_METHODS)[number];
 export const AUTH_TYPES = ['none', 'bearer', 'header', 'basic'] as const;
 export type AuthType = (typeof AUTH_TYPES)[number];
 /** Los motivos de una llamada que falló (`ActionCaller` del hub); cada uno tiene su texto en `agent.actions.errors`. */
-export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection'] as const;
+export const ACTION_ERRORS = ['timeout', 'unsafe_url', 'http_4xx', 'http_5xx', 'not_json', 'too_large', 'connection', 'no_result'] as const;
 export const RUN_STATUSES = ['succeeded', 'failed', 'awaiting_confirmation', 'confirmed', 'declined', 'expired', 'simulated', 'rejected'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 /** Las variables del chat que puede usar el dueño (el hub manda las vigentes en `variables`). */

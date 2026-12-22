@@ -173,7 +173,7 @@ final class RunInsightAction
     {
         $segment = Segment::query()->where('system_key', (string) ($payload['system_key'] ?? ''))->first();
         if ($segment === null) {
-            throw ValidationException::withMessages(['action' => __('No encontramos el segmento de esta acción.')]);
+            throw ValidationException::withMessages(['action' => __('No encontramos el grupo de clientes de esta acción.')]);
         }
         $channel = in_array($payload['channel'] ?? null, Campaign::CHANNELS, true) ? (string) $payload['channel'] : 'email';
         $campaign = Campaign::query()->create([

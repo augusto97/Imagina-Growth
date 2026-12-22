@@ -14,6 +14,7 @@ use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Calls\Support\CallingRequirements;
+use App\Domain\Messaging\Email\ApiEmailProviders;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -234,8 +235,8 @@ final class ReviewCampaign
     }
 
     /**
-     * Costo estimado: WhatsApp por país del contacto × tarifa de marketing; correo
-     * a la tarifa de SES; SMS a la del proveedor de la cuenta por defecto por segmento (Twilio si no
+     * Costo estimado: WhatsApp por país del contacto × tarifa de marketing; correo a la tarifa de Amazon SES solo si sale por
+     * SES (0.81.0: con otro proveedor se dice que lo cobra él según su plan, sin inventar una cifra); SMS a la del proveedor de la cuenta por defecto por segmento (Twilio si no
      * tiene tabla propia; config `igr-messaging.costs`, `SmsRates`).
      * En la moneda del espacio de trabajo con la tasa del día (ExchangeRates); `fx` (revisión 2026-12) es la tasa y la
      * fuente que hay que citar junto a `total_local`, o null.
@@ -247,7 +248,7 @@ final class ReviewCampaign
         $byCountry = [];
         $totalUsd = 0.0;
         $missingRates = false;
-        $smsProvider = null;
+        $smsProvider = $emailProvider = null;
         $recipients = (int) round($reachable * $sendRatio);
         if ($campaign->channel === 'whatsapp') {
             $rows = $this->audience->query($workspace, $campaign->audience ?? [])
@@ -263,11 +264,12 @@ final class ReviewCampaign
                 $byCountry[] = ['country' => (string) $row->country, 'recipients' => $count, 'rate_usd' => $rate, 'total_usd' => round($usd, 4)];
             }
         } elseif ($campaign->channel === 'email') {
-            $totalUsd = $recipients * (float) config('igr-messaging.costs.email_usd', self::EMAIL_RATE_USD);
+            $emailProvider = self::provider($workspace, Channel::Email);
+            $totalUsd = $emailProvider === 'ses' ? $recipients * (float) config('igr-messaging.costs.email_usd', self::EMAIL_RATE_USD) : 0.0;
         } elseif ($campaign->channel === 'sms') {
             // Un segmento por mensaje a la tarifa del proveedor de la cuenta de SMS por defecto (Twilio, Infobip o
             // BulkGate; 0.58.0, `SmsRates`) para el país del espacio de trabajo.
-            $smsProvider = self::smsProvider($workspace);
+            $smsProvider = self::provider($workspace, Channel::Sms);
             $totalUsd = $recipients * SmsRates::usd($smsProvider, (string) ($workspace->country ?: 'CO'));
         }
         $currency = $workspace->currency ?: 'USD';
@@ -286,9 +288,16 @@ final class ReviewCampaign
             'rates_effective_from' => $latest?->toDateString(),
             'rates_stale' => $campaign->channel === 'whatsapp' && WaRateCard::isStale($now),
             'missing_rates' => $missingRates,
+            // Cobrado por el proveedor del negocio según su plan: no hay una cifra que mostrar, ni siquiera un cero.
+            'unpriced' => $campaign->channel === 'email' && $emailProvider !== 'ses',
             'note' => match ($campaign->channel) {
                 'whatsapp' => __('Meta cobra cada mensaje entregado directamente a tu cuenta de WhatsApp Business.'),
-                'email' => __('Estimado con la tarifa de Amazon SES.'),
+                'email' => match (true) {
+                    $emailProvider === 'ses' => __('Estimado con la tarifa de Amazon SES.'),
+                    $emailProvider === 'smtp' => __('Sale por tu propio servidor de correo: el costo depende del plan que tengas allí.'),
+                    ApiEmailProviders::is($emailProvider) => __('Lo cobra :provider según el plan que tienes con ellos.', ['provider' => ApiEmailProviders::name((string) $emailProvider)]),
+                    default => __('Conecta tu correo en Canales para saber quién lo cobra.'),
+                },
                 default => SmsRates::hasTable($smsProvider)
                     ? __('Estimado con la tarifa de lista de tu proveedor de SMS por mensaje de un segmento; puede cobrar distinto según la red y tus descuentos.')
                     : __('Estimado con la tarifa de Twilio por mensaje de un segmento; tu proveedor puede cobrar distinto.'),
@@ -296,10 +305,10 @@ final class ReviewCampaign
         ];
     }
 
-    /** El proveedor de la cuenta de SMS que usaría la campaña (la activa por defecto del canal), o null. */
-    private static function smsProvider(Workspace $workspace): ?string
+    /** El proveedor de la cuenta que usaría la campaña (la activa por defecto del canal), o null. */
+    private static function provider(Workspace $workspace, Channel $channel): ?string
     {
-        $provider = ChannelAccount::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->where('channel', Channel::Sms->value)
+        $provider = ChannelAccount::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->where('channel', $channel->value)
             ->where('status', 'active')->orderByDesc('is_default')->orderBy('created_at')->value('provider');
 
         return is_string($provider) ? $provider : null;

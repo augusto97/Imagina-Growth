@@ -84,6 +84,14 @@ export function useAffiliates(ws: string) {
     return useQuery({ queryKey: referralKeys.affiliates(ws), queryFn: async ({ signal }) => (await api.get<{ data: Affiliate[] }>(`${base(ws)}/affiliates`, signal)).data });
 }
 
+/** Los archivados (0.81.0), para verlos y restaurarlos. */
+export function useArchivedAffiliates(ws: string) {
+    return useQuery({
+        queryKey: [...referralKeys.affiliates(ws), 'archived'],
+        queryFn: async ({ signal }) => (await api.get<{ data: Affiliate[] }>(`${base(ws)}/affiliates?archived=1`, signal)).data,
+    });
+}
+
 export function useAffiliate(ws: string, id: string | undefined) {
     return useQuery({
         queryKey: referralKeys.affiliate(ws, id ?? ''),
@@ -100,12 +108,13 @@ export function useAffiliateActions(ws: string) {
         create: useMutation({ mutationFn: (input: AffiliateInput) => api.post<Affiliate>(`${base(ws)}/affiliates`, input), onSuccess: refresh }),
         update: useMutation({ mutationFn: ({ id, input }: { id: string; input: Partial<AffiliateInput> }) => api.patch<Affiliate>(one(id), input), onSuccess: refresh }),
         archive: useMutation({ mutationFn: (id: string) => api.delete<{ ok: boolean }>(one(id)), onSuccess: refresh }),
+        restore: useMutation({ mutationFn: (id: string) => api.post<Affiliate & { dropped_coupons: string[] }>(`${one(id)}/restore`), onSuccess: refresh }),
         portalLink: useMutation({
             mutationFn: ({ id, email }: { id: string; email: boolean }) => api.post<{ url: string; sent: boolean; reason: string | null }>(`${one(id)}/portal-link`, { email }),
             onSuccess: refresh,
         }),
         storeCoupon: useMutation({
-            mutationFn: ({ id, code, kind, amount }: { id: string; code: string; kind: string; amount: number | null }) => api.post<Affiliate>(`${one(id)}/store-coupon`, { code, kind, amount }),
+            mutationFn: ({ id, ...coupon }: { id: string; code: string; kind: string; amount: number | null; usage_limit: number }) => api.post<Affiliate>(`${one(id)}/store-coupon`, coupon),
             onSuccess: refresh,
         }),
     };

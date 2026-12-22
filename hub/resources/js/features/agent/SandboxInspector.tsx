@@ -129,7 +129,7 @@ function Fact({ icon: Icon, muted = false, children }: { icon: LucideIcon; muted
 export function SandboxFailure({ failure }: { failure: AiFailure }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const fixTo = failure.fix === 'platform_ai' ? `/w/${workspace.id}/plataforma?pestana=ajustes&seccion=ai` : failure.fix === 'plan' ? `/w/${workspace.id}/facturacion` : null;
+    const fixTo = failure.fix === 'platform_ai' ? `/w/${workspace.id}/plataforma?pestana=ajustes&seccion=ai` : failure.fix === 'plan' ? `/w/${workspace.id}/facturacion` : failure.fix === 'own_ai' ? `/w/${workspace.id}/ia` : null;
 
     return (
         <Callout tone="danger" title={t('agent.sandbox.failedTitle')}>
@@ -137,7 +137,7 @@ export function SandboxFailure({ failure }: { failure: AiFailure }) {
             {failure.detail ? <p className="igr:mt-1 igr:font-mono igr:text-caption igr:break-words igr:text-muted-foreground">{t('agent.sandbox.failedDetail', { detail: failure.detail })}</p> : null}
             {fixTo ? (
                 <Button asChild size="sm" variant="outline" className="igr:mt-2">
-                    <Link to={fixTo}>{t(failure.fix === 'plan' ? 'agent.sandbox.fixPlan' : 'agent.sandbox.fixAi')}</Link>
+                    <Link to={fixTo}>{t(failure.fix === 'plan' ? 'agent.sandbox.fixPlan' : failure.fix === 'own_ai' ? 'agent.aiUnavailable.goAiSettings' : 'agent.sandbox.fixAi')}</Link>
                 </Button>
             ) : null}
         </Callout>

@@ -778,7 +778,7 @@ function Notices({ data, on }: { data: AgentSettingsResponse; on: boolean }) {
     const { workspace, me } = useWorkspace();
     const store = useSellsOnline();
     // El motivo en palabras y su acción (0.26.1): al administrador de la plataforma, sus ajustes de IA; a los demás, a quién pedírselo.
-    const noAi = aiUnavailableNotice(data.ai_unavailable, me.user.is_platform_admin);
+    const noAi = aiUnavailableNotice(data.ai_unavailable, me.user.is_platform_admin, workspace.abilities.includes('manageWorkspace'));
     return (
         <>
             {!data.ai_available ? (
@@ -793,7 +793,7 @@ function Notices({ data, on }: { data: AgentSettingsResponse; on: boolean }) {
                         ) : undefined
                     }
                 >
-                    {t(noAi.body)}
+                    {t(noAi.body)} {noAi.ask ? t(noAi.ask) : null}
                 </Callout>
             ) : null}
             {store && !data.store_connected ? (

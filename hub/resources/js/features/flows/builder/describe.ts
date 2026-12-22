@@ -130,6 +130,8 @@ export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext
             return base(summarize(t, node, ctx.options), str(c.title) === '');
         case 'lead_stage':
             return base(summarize(t, node, ctx.options), str(c.stage) === '');
+        case 'chat_form':
+            return base(summarize(t, node, ctx.options), str(c.source_id) === '');
         case 'assign_agent':
             return base(summarize(t, node, ctx.options), c.mode === 'user' && !c.user_id);
         default:

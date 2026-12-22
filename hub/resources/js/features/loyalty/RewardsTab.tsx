@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { Archive, Gift, Pencil, Plus } from 'lucide-react';
+import { Archive, ArchiveRestore, Gift, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -141,7 +141,7 @@ export function RewardsTab({ data }: { data: LoyaltyOverview }) {
                     })}
                 </ul>
             )}
-            {archived.length > 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('loyalty.rewards.archivedCount', { count: archived.length })}</p> : null}
+            {archived.length > 0 ? <ArchivedRewards rewards={archived} data={data} canEdit={canEdit} /> : null}
             {editing !== null ? (
                 <RewardDialog
                     reward={editing === 'new' || !('id' in editing) ? null : editing}
@@ -169,6 +169,53 @@ export function RewardsTab({ data }: { data: LoyaltyOverview }) {
                     })
                 }
             />
+        </div>
+    );
+}
+
+/** Las recompensas archivadas (0.81.0): cuáles son y volver a ponerlas en el catálogo. */
+function ArchivedRewards({ rewards, data, canEdit }: { rewards: Reward[]; data: LoyaltyOverview; canEdit: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const { updateReward } = useLoyaltyMutations(workspace.id);
+    const [open, setOpen] = useState(false);
+    return (
+        <div className="igr:space-y-2">
+            <Button variant="ghost" size="sm" className="igr:-ml-2 igr:text-muted-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
+                <Archive />
+                {t('loyalty.rewards.archivedCount', { count: rewards.length })}
+            </Button>
+            {open ? (
+                <ul className="igr:divide-y igr:rounded-xl igr:border igr:bg-card">
+                    {rewards.map((r) => (
+                        <li key={r.id} className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:px-4 igr:py-2.5">
+                            <div className="igr:min-w-0">
+                                <p className="igr:truncate igr:text-[13px] igr:font-medium">{r.name}</p>
+                                <p className="igr:text-caption igr:text-muted-foreground">
+                                    {rewardValue(t, r, data.currency, workspace.locale)} · {formatNumber(r.points_cost, workspace.locale)} {unitOf(data.program, r.points_cost)}
+                                </p>
+                            </div>
+                            {canEdit ? (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    aria-label={t('loyalty.rewards.restoreNamed', { name: r.name })}
+                                    loading={updateReward.isPending && updateReward.variables.id === r.id}
+                                    onClick={() =>
+                                        updateReward.mutate(
+                                            { id: r.id, data: { status: 'active' } },
+                                            { onSuccess: () => toast.success(t('loyalty.rewards.restored', { name: r.name })), onError: (e) => toast.error(errorMessage(e, t)) },
+                                        )
+                                    }
+                                >
+                                    <ArchiveRestore />
+                                    {t('loyalty.rewards.restore')}
+                                </Button>
+                            ) : null}
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
         </div>
     );
 }

@@ -84,14 +84,24 @@
             "paused": "Pausada",
             "archived": "Archivada"
         },
+        "duplicate": "Duplicar",
+        "duplicated": "Copia creada, apagada: cámbiala y publícala cuando quieras",
+        "archived": {
+            "see": "Verlas",
+            "title": "Automatizaciones archivadas",
+            "help": "Al recuperarla vuelve a tu lista pausada: no envía nada hasta que la actives.",
+            "none": "No hay automatizaciones archivadas.",
+            "restore": "Recuperar",
+            "restored": "Recuperaste «{{name}}». Está pausada: actívala cuando quieras"
+        },
         "list": {
             "trigger": "Cuándo empieza",
             "entered": "Entraron (30 días)",
             "live": "En curso",
             "converted": "Convirtieron",
             "updated": "Actualizado",
-            "archived": "{{count}} archivado",
-            "archived_other": "{{count}} archivados",
+            "archived": "{{count}} archivada",
+            "archived_other": "{{count}} archivadas",
             "columns": {
                 "automation": "Automatización",
                 "month": "Este mes",
@@ -495,7 +505,8 @@
             "crm_task": "Crear tarea",
             "lead_followup": "Seguimiento con IA",
             "ai_reactivate": "Reactivar con IA",
-            "chat_reply": "Responder en el chat"
+            "chat_reply": "Responder en el chat",
+            "chat_form": "Enviar un formulario"
         },
         "branches": {
             "next": "Siguiente",
@@ -630,6 +641,162 @@
             "exists": "existe",
             "not_exists": "no existe"
         },
+        "eventProps": {
+            "order_totals_total": "Total del pedido",
+            "order_payment_method_id": "Forma de pago",
+            "order_billing_city": "Ciudad del cliente",
+            "order_coupons": "Cupón que usó",
+            "order_status": "Estado del pedido",
+            "subtotal": "Total del carrito",
+            "items_count": "Cantidad de productos",
+            "checkout_started": "Llegó a la página de pago",
+            "price": "Precio",
+            "cart_total": "Total del carrito",
+            "code": "Código del cupón",
+            "name": "Nombre",
+            "in_stock": "Está disponible",
+            "query": "Lo que buscó",
+            "results_count": "Resultados que encontró",
+            "kind": "Tipo",
+            "label": "Texto del botón",
+            "amount": "Valor",
+            "is_partial": "Es un reembolso parcial",
+            "to": "Pasó a",
+            "from": "Venía de",
+            "billing_city": "Ciudad",
+            "form_name": "Nombre del formulario",
+            "fields_service": "Servicio que pidió",
+            "fields_city": "Ciudad",
+            "fields_event_date": "Fecha del evento",
+            "origin": "De dónde llegó",
+            "service": "Servicio",
+            "temperature": "Interés",
+            "score": "Puntaje",
+            "value": "Valor",
+            "pipeline_id": "Embudo",
+            "reason": "Motivo",
+            "service_name": "Servicio",
+            "location": "Dónde es la cita",
+            "channel": "Canal",
+            "paid": "Ya está pagada",
+            "by": "Quién lo hizo",
+            "button_payload": "Código del botón que tocó",
+            "type": "Qué envió",
+            "purpose": "Para qué",
+            "source": "De dónde vino",
+            "category": "Cómo calificó",
+            "answer": "Respuesta",
+            "direction": "Subió o bajó",
+            "to_name": "Nivel al que llegó",
+            "points": "Puntos",
+            "balance_after": "Puntos que le quedan",
+            "rating": "Estrellas",
+            "has_media": "Trae foto o video",
+            "calculator_name": "Cotizador",
+            "estimate_max": "Valor más alto estimado",
+            "status": "Estado",
+            "carrier": "Transportadora",
+            "segment_name": "Grupo de clientes",
+            "total": "Valor"
+        },
+        "eventValues": {
+            "channel": {
+                "whatsapp": "WhatsApp",
+                "email": "Correo",
+                "sms": "SMS",
+                "messenger": "Messenger",
+                "instagram": "Instagram",
+                "push": "Avisos del navegador",
+                "ads": "Anuncios"
+            },
+            "origin": {
+                "form": "Formulario",
+                "whatsapp": "WhatsApp",
+                "messenger": "Messenger",
+                "instagram": "Instagram",
+                "web_chat": "Chat de la web",
+                "quote": "Cotizador",
+                "booking": "Agenda",
+                "manual": "Creado a mano",
+                "api": "Integración",
+                "landing": "Página de captura",
+                "meta_lead_ads": "Formulario de Facebook o Instagram",
+                "google_lead_form": "Formulario de Google Ads",
+                "linkedin_lead_form": "Formulario de LinkedIn"
+            },
+            "temperature": {
+                "hot": "Caliente",
+                "warm": "Tibio",
+                "cold": "Frío"
+            },
+            "location": {
+                "onsite": "En el local",
+                "online": "Por videollamada",
+                "phone": "Por teléfono",
+                "whatsapp": "Por WhatsApp"
+            },
+            "appointment_channel": {
+                "page": "Página de citas",
+                "inbox": "Desde el chat",
+                "agent": "El agente con IA",
+                "manual": "La agendó el equipo",
+                "api": "Una integración"
+            },
+            "appointment_by": {
+                "contact": "La persona",
+                "staff": "Tu equipo",
+                "system": "Automático"
+            },
+            "category": {
+                "promoter": "Promotor (9 o 10)",
+                "passive": "Neutro (7 u 8)",
+                "detractor": "Detractor (0 a 6)",
+                "satisfied": "Satisfecho",
+                "neutral": "Ni bien ni mal",
+                "unsatisfied": "Insatisfecho"
+            },
+            "direction": {
+                "up": "Subió",
+                "down": "Bajó"
+            },
+            "purpose": {
+                "marketing": "Promociones",
+                "transactional": "Avisos de sus compras"
+            },
+            "watch": {
+                "back_in_stock": "Vuelve a estar disponible",
+                "price_drop": "Baja de precio"
+            },
+            "payment_kind": {
+                "payment": "Pago",
+                "deposit": "Anticipo"
+            },
+            "cta": {
+                "whatsapp": "WhatsApp",
+                "phone": "Llamar",
+                "email": "Correo",
+                "download": "Descarga",
+                "custom": "Otro botón"
+            },
+            "social_type": {
+                "text": "Un texto",
+                "button": "Tocó un botón",
+                "image": "Una imagen",
+                "audio": "Una nota de voz",
+                "video": "Un video",
+                "document": "Un archivo",
+                "share": "Compartió una publicación",
+                "story_reply": "Respondió a una historia",
+                "story_mention": "Te mencionó en su historia",
+                "other": "Otra cosa"
+            },
+            "shipment": {
+                "shipped": "Enviado",
+                "out_for_delivery": "En reparto",
+                "delivered": "Entregado",
+                "exception": "Con un problema"
+            }
+        },
         "events": {
             "cart_abandoned": "Carrito abandonado",
             "checkout_started": "Empezó el pago",
@@ -730,6 +897,11 @@
             "filter": "Solo si… (opcional)",
             "filterProp": "Dato",
             "filterValue": "Valor",
+            "filterYes": "Sí",
+            "filterNo": "No",
+            "filterPick": "Elige un dato…",
+            "filterOther": "Otro dato (avanzado)",
+            "filterTechnical": "Nombre técnico del dato",
             "addFilter": "Agregar filtro",
             "conditionMode": "Qué pregunta",
             "segmentMode": "Algo del cliente (datos o compras)",
@@ -780,6 +952,7 @@
             "stageHelp": "Mueve el lead abierto del contacto como si lo hiciera una persona en el tablero. Ganado envía la conversión offline.",
             "lostReason": "Motivo de pérdida",
             "taskTitle": "Tarea",
+            "chatFormHelp": "Sale por tu número oficial de WhatsApp y la persona lo llena sin salir del chat.",
             "chatReplyText": "Respuesta",
             "chatReplyHelp": "Sale en el chat donde la persona acaba de escribir (Instagram, Messenger, WhatsApp o la web), solo si escribió en las últimas 24 horas. Puedes usar {{variable}} para el nombre.",
             "taskTitlePlaceholder": "Llamar para confirmar la visita",
@@ -866,9 +1039,9 @@
         "test": {
             "title": "Probar la automatización",
             "description": "Recorre el borrador sin esperas con los datos de un contacto real. Los mensajes llegan a tu correo y al teléfono que escribas; no cuenta en los resultados ni crea cupones reales.",
-            "contact": "ID del contacto (opcional)",
-            "contactHelp": "Sin ID, usa el contacto más reciente.",
-            "phone": "Tu teléfono para WhatsApp y SMS (+57…)",
+            "contact": "Con los datos de (opcional)",
+            "contactHelp": "Búscala por nombre, WhatsApp o correo. Si no eliges a nadie, usa el contacto más reciente.",
+            "phone": "Tu WhatsApp para la prueba",
             "run": "Correr la prueba",
             "result": "Resultado",
             "outcomes": {
@@ -1104,7 +1277,8 @@
             "crm_task": "Le deja una tarea o una llamada al vendedor en «Hoy».",
             "lead_followup": "La IA escribe un seguimiento con lo que pidió la persona, sin inventar datos, y lo envía por el primer canal que pueda.",
             "ai_reactivate": "La IA escribe un mensaje personal para retomar con quien dejó de comprar, con lo último que habló y lo que compró.",
-            "chat_reply": "Contesta en el chat donde la persona escribió: agradecer una mención en una historia o responder una pregunta sugerida. Si no escribió en las últimas 24 horas, sigue por «Falló»."
+            "chat_reply": "Contesta en el chat donde la persona escribió: agradecer una mención en una historia o responder una pregunta sugerida. Si no escribió en las últimas 24 horas, sigue por «Falló».",
+            "chat_form": "Manda un formulario de WhatsApp para agendar, cotizar o responder tus preguntas, en el chat donde la persona escribió. Si no escribió en las últimas 24 horas, sigue por «Falló»: ahí puedes usar una plantilla con el botón «Abrir un formulario»."
         },
         "suggested": {
             "title": "Automatizaciones que te ayudan"

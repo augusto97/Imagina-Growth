@@ -12,10 +12,9 @@ use App\Domain\Services\Leads\Actions\AssignLead;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadSettings;
-use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
-use Illuminate\Support\Facades\DB;
+use App\Domain\Workspaces\Support\WorkspaceOwners;
 use InvalidArgumentException;
 
 /**
@@ -96,11 +95,9 @@ final class ApplyQualificationRoute
         return is_string($url) && $url !== '' ? $url : null;
     }
 
-    /** El primer dueño del espacio de trabajo. */
+    /** El primer dueño del espacio de trabajo (`WorkspaceOwners`). */
     private static function businessOwner(Workspace $workspace): ?string
     {
-        $id = DB::table('workspace_user')->where('workspace_id', $workspace->id)->where('role', WorkspaceRole::Owner->value)->orderBy('created_at')->value('user_id');
-
-        return is_string($id) ? $id : null;
+        return WorkspaceOwners::users($workspace)->first()?->id;
     }
 }

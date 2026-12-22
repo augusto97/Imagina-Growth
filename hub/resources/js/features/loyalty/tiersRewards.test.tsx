@@ -127,3 +127,16 @@ describe('producto de la recompensa', () => {
         expect(calls.find((c) => c.method === 'PATCH')?.body?.config?.product_id).toBe('95');
     });
 });
+
+describe('las recompensas archivadas (0.81.0)', () => {
+    it('se ven al abrirlas y se restauran con un clic', async () => {
+        const user = userEvent.setup();
+        const reward = (id: string, name: string, status: Reward['status']): Reward => ({ id, name, kind: 'coupon_fixed', points_cost: 500, value: '10000.00', config: { min_order: null, expires_in_days: null, product_id: null }, status, redeemed: 0 });
+        show(<RewardsTab data={overview({ rewards: [reward('rw_1', 'Cupón de 10.000', 'active'), reward('rw_2', 'Cupón de Navidad', 'archived')] })} />);
+        expect(screen.queryByText('Cupón de Navidad')).toBeNull();
+        await user.click(screen.getByRole('button', { name: '1 recompensa archivada' }));
+        await user.click(screen.getByRole('button', { name: 'Restaurar «Cupón de Navidad»' }));
+        await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/loyalty/rewards/rw_2'))).toBe(true));
+        expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ status: 'active' });
+    });
+});

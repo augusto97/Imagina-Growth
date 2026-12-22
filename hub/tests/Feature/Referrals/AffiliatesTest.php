@@ -11,7 +11,10 @@ use App\Domain\Referrals\Support\CreatorToken;
 use App\Domain\Referrals\Support\ReferralCodes;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\Feature\Referrals\ReferralFixtures;
 
 /*
@@ -220,4 +223,83 @@ it('envía el enlace mágico del panel del creador: muestra sus ventas, los enla
     // Tokens alterados o de un afiliado archivado: no.
     expect(app(CreatorPortalController::class)->show($token.'x', app(CreatorPortalData::class))->getStatusCode())->toBe(404)
         ->and(CreatorToken::parse('basura'))->toBeNull();
+});
+
+it('ve y restaura un afiliado archivado; un cupón que ya es de otro se queda con ese (0.81.0)', function () {
+    $laura = $this->referralAffiliate(['coupon_codes' => ['LAURA15', 'LAURA-NAVIDAD']]);
+    $api = $this->referralApi('/affiliates');
+    $this->actingAs($this->owner)->postJson("{$api}/{$laura->publicId()}/restore")->assertStatus(409);
+    $this->actingAs($this->owner)->deleteJson("{$api}/{$laura->publicId()}")->assertOk();
+    $this->actingAs($this->owner)->getJson($api)->assertOk()->assertJsonCount(0, 'data')->assertJsonPath('archived', 1);
+    $this->actingAs($this->owner)->getJson($api.'?archived=1')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'Laura Influencer')->assertJsonPath('data.0.status', 'archived');
+    $this->referralAffiliate(['name' => 'Sofía', 'link_code' => 'SOFIA', 'coupon_codes' => ['laura-navidad']]);
+
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $this->actingAs($viewer)->postJson("{$api}/{$laura->publicId()}/restore")->assertForbidden();
+    $this->actingAs($this->owner)->postJson("{$api}/{$laura->publicId()}/restore")->assertOk()
+        ->assertJsonPath('status', 'active')->assertJsonPath('coupon_codes', ['LAURA15'])->assertJsonPath('dropped_coupons', ['LAURA-NAVIDAD']);
+    expect(DB::table('audit_logs')->where('action', 'affiliates.restored')->exists())->toBeTrue();
+    // Vuelve a atribuir ventas.
+    $this->referralOrder('order.paid', ['order_id' => '4501', 'customer_ref' => 'wc:451', 'coupons' => ['laura15'], 'billing' => $this->referralBilling('Juan', 'juan@ejemplo.com', '300 555 0808')]);
+    expect(referralConversion($this, '4501')?->affiliate_id)->toBe($laura->id);
+});
+
+it('la comisión por su propia compra viene encendida y se puede apagar por afiliado (0.81.0)', function () {
+    $created = $this->actingAs($this->owner)->postJson($this->referralApi('/affiliates'), ['name' => 'Laura', 'kind' => 'influencer', 'email' => 'Laura@Creadora.co', 'coupon_codes' => ['LAURA15'], 'commission' => ['type' => 'percent', 'value' => 10]])
+        ->assertCreated()->assertJsonPath('commission.own_orders', true)->json();
+    $own = fn (string $id) => $this->referralOrder('order.paid', ['order_id' => $id, 'customer_ref' => 'wc:460', 'coupons' => ['laura15'], 'billing' => $this->referralBilling('Laura', 'laura@creadora.co', '300 555 4600')]);
+    $own('4601');
+    expect(referralConversion($this, '4601')?->commission_ws)->toBe('27000.00');
+
+    $url = $this->referralApi('/affiliates/'.$created['id']);
+    $this->actingAs($this->owner)->patchJson($url, ['commission' => ['type' => 'percent', 'value' => 10, 'basis' => 'net', 'own_orders' => false]])->assertOk()->assertJsonPath('commission.own_orders', false);
+    // Cambiar solo el porcentaje no la vuelve a encender.
+    $this->actingAs($this->owner)->patchJson($url, ['commission' => ['type' => 'percent', 'value' => 12]])->assertOk()->assertJsonPath('commission.own_orders', false);
+    $own('4602');
+    $this->referralOrder('order.paid', ['order_id' => '4603', 'customer_ref' => 'wc:463', 'coupons' => ['laura15'], 'billing' => $this->referralBilling('Juan', 'juan@ejemplo.com', '300 555 0808')]);
+    expect(referralConversion($this, '4602'))->toBeNull()
+        ->and($this->inWs(fn () => Order::query()->where('external_id', '4602')->value('attributed_affiliate_id')))->toBeNull()
+        ->and(referralConversion($this, '4603')?->commission_ws)->toBe('32400.00')
+        // Lo que ya había ganado no cambia de dueño.
+        ->and(referralConversion($this, '4601')?->status)->toBe('pending');
+});
+
+it('el cupón de un creador se crea con el máximo de compras que elige el negocio (0.81.0)', function () {
+    $laura = $this->referralAffiliate(['coupon_codes' => []]);
+    Http::fake(fn (Request $r) => Http::response(['ok' => true, 'result' => ['coupon_id' => '55', 'code' => $r->data()['args']['code'] ?? '']]));
+    $url = $this->referralApi('/affiliates/'.$laura->publicId().'/store-coupon');
+    $this->actingAs($this->owner)->postJson($url, ['code' => 'laura20', 'kind' => 'percent', 'amount' => 20, 'usage_limit' => 1001])->assertUnprocessable()->assertJsonValidationErrors('usage_limit');
+    $this->actingAs($this->owner)->postJson($url, ['code' => 'laura20', 'kind' => 'percent', 'amount' => 20, 'usage_limit' => 150])->assertOk()->assertJsonPath('coupon_codes', ['LAURA20']);
+    Http::assertSent(fn (Request $r) => ($r->data()['command'] ?? null) === 'coupon.create' && $r->data()['args']['code'] === 'LAURA20' && $r->data()['args']['usage_limit'] === 150);
+    // Sin decirlo, el de siempre.
+    $this->actingAs($this->owner)->postJson($url, ['code' => 'LAURA5', 'kind' => 'percent', 'amount' => 5])->assertOk();
+    Http::assertSent(fn (Request $r) => ($r->data()['args']['code'] ?? null) === 'LAURA5' && $r->data()['args']['usage_limit'] === 1000);
+});
+
+it('los totales del panel del creador suman todas sus ventas, no solo las recientes (0.81.0)', function () {
+    $laura = $this->referralAffiliate();
+    $now = now();
+    $orders = $conversions = [];
+    foreach (range(1, 1005) as $i) {
+        $orderId = (string) Str::ulid();
+        $orders[] = ['id' => $orderId, 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => 'T'.$i, 'number' => 'T'.$i, 'status' => 'completed', 'currency' => 'COP',
+            'utm_last' => $i <= 3 ? json_encode(['campaign' => 'navidad']) : ($i === 4 ? json_encode(['campaign' => null]) : null), 'created_at' => $now, 'updated_at' => $now];
+        $conversions[] = ['id' => (string) Str::ulid(), 'workspace_id' => $this->ws->id, 'affiliate_id' => $laura->id, 'order_id' => $orderId, 'via' => $i <= 10 ? 'link' : 'coupon', 'amount_ws' => '1000.00', 'commission_ws' => '100.00',
+            'status' => match (true) {
+                $i === 1005 => 'void', $i <= 5 => 'paid', $i <= 10 => 'approved', default => 'pending'
+            }, 'created_at' => $now->copy()->subMinutes($i), 'updated_at' => $now];
+    }
+    foreach (array_chunk($orders, 300) as $chunk) {
+        DB::table('orders')->insert($chunk);
+    }
+    foreach (array_chunk($conversions, 300) as $chunk) {
+        DB::table('affiliate_conversions')->insert($chunk);
+    }
+    $data = $this->inWs(fn () => app(CreatorPortalData::class)->for($this->ws, $laura));
+    $digits = fn (string $v) => (int) preg_replace('/\D/', '', $v);
+    expect($data['kpis']['orders'])->toBe(1004)
+        ->and($digits($data['kpis']['revenue']))->toBe(1004000)
+        ->and($digits($data['kpis']['paid']))->toBe(500)->and($digits($data['kpis']['approved']))->toBe(500)->and($digits($data['kpis']['pending']))->toBe(99400)
+        ->and($data['conversions'])->toHaveCount(50)
+        ->and(array_map(fn ($c) => [$c['label'], $c['orders']], $data['campaigns']))->toBe([['Con tu cupón', 994], ['Con tu enlace', 7], ['navidad', 3]]);
 });

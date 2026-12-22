@@ -35,7 +35,7 @@ final class CampaignPresenter
             // Un empate no es una ganadora (0.78.0): `winner`, `tie` o `no_data`; null en las de antes.
             'ab_outcome' => $c->stats['ab']['outcome'] ?? null,
             'recipients_estimate' => $c->compliance_check['will_send'] ?? null,
-            'cost_estimate_usd' => $c->cost_estimate['total_usd'] ?? null,
+            'cost_estimate_usd' => ($c->cost_estimate['unpriced'] ?? false) ? null : ($c->cost_estimate['total_usd'] ?? null),
             'summary' => $c->stats['summary'] ?? null,
             'meta_wait' => $c->meta_wait,
             'created_at' => $c->created_at?->toIso8601String(),

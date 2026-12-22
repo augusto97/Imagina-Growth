@@ -80,6 +80,8 @@ final class MeController
                 ],
                 'tier' => $tier !== null && ($tier['name'] !== null || $tier['next_name'] !== null) ? [
                     'name' => $tier['name'], 'next_name' => $tier['next_name'], 'progress_pct' => $tier['progress_pct'], 'benefits' => $tier['benefits'],
+                    // Cuánto falta para el siguiente, o para el primero de quien no tiene nivel (0.81.0).
+                    'missing' => $program !== null ? ProgramExplainer::missing($tier, $program, $workspace) : null,
                 ] : null,
                 'wallet' => ['balance' => Decimal::of($balances['wallet']), 'currency' => $workspace->currency],
                 'rewards' => $active ? $this->rewards($program, $site, $workspace, $balances['points']) : [],

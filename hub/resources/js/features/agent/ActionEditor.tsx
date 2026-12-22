@@ -9,6 +9,9 @@ import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
+import { GuideHelpContext, useGuideHelp } from '@/features/guides/help';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -781,6 +784,8 @@ function TestStep({
     const [samples, setSamples] = useState<Record<string, string>>({});
     const [useTestUrl, setUseTestUrl] = useState(draft.test_url.trim() !== '');
     const [result, setResult] = useState<ActionTestResponse | null>(null);
+    // 0.81.0: qué revisar en el otro sistema según cómo falló la prueba.
+    const guide = useGuideHelp('guides.connections.actions');
     const write = draft.kind === 'write';
     // Los campos que valen para la prueba son los guardados (la prueba es de la versión guardada).
     const fields = saved?.fields ?? [];
@@ -803,77 +808,80 @@ function TestStep({
     }
 
     return (
-        <div className="igr:space-y-4">
-            <p className="igr:text-support igr:text-muted-foreground">{t('agent.actions.test.help')}</p>
-            {write ? (
-                <>
-                    <Callout tone="warning" title={t('agent.actions.test.realTitle')}>
-                        {t('agent.actions.test.realBody')}
+        <GuideHelpContext.Provider value={guide.help}>
+            <div className="igr:space-y-4">
+                <p className="igr:text-support igr:text-muted-foreground">{t('agent.actions.test.help')}</p>
+                {write ? (
+                    <>
+                        <Callout tone="warning" title={t('agent.actions.test.realTitle')}>
+                            {t('agent.actions.test.realBody')}
+                        </Callout>
+                        <Field id="act-test-url" label={t('agent.actions.fields.testUrl')} help={t('agent.actions.help.testUrl')} problem={problemAt('request.test_url')}>
+                            {(a) => <Input {...a} className="igr:font-mono" inputMode="url" value={draft.test_url} placeholder={t('agent.actions.placeholders.testUrl')} onChange={(e) => set({ test_url: e.target.value })} />}
+                        </Field>
+                        <label className="igr:inline-flex igr:items-center igr:gap-2 igr:text-support">
+                            <Checkbox checked={useTestUrl} disabled={draft.test_url.trim() === ''} onChange={(e) => setUseTestUrl(e.target.checked)} />
+                            {t('agent.actions.test.useTestUrl')}
+                        </label>
+                    </>
+                ) : null}
+                {saved === null || dirty ? (
+                    <Callout tone="info" title={t('agent.actions.test.saveFirstTitle')}>
+                        {t('agent.actions.test.saveFirstBody')}
                     </Callout>
-                    <Field id="act-test-url" label={t('agent.actions.fields.testUrl')} help={t('agent.actions.help.testUrl')} problem={problemAt('request.test_url')}>
-                        {(a) => <Input {...a} className="igr:font-mono" inputMode="url" value={draft.test_url} placeholder={t('agent.actions.placeholders.testUrl')} onChange={(e) => set({ test_url: e.target.value })} />}
-                    </Field>
-                    <label className="igr:inline-flex igr:items-center igr:gap-2 igr:text-support">
-                        <Checkbox checked={useTestUrl} disabled={draft.test_url.trim() === ''} onChange={(e) => setUseTestUrl(e.target.checked)} />
-                        {t('agent.actions.test.useTestUrl')}
-                    </label>
-                </>
-            ) : null}
-            {saved === null || dirty ? (
-                <Callout tone="info" title={t('agent.actions.test.saveFirstTitle')}>
-                    {t('agent.actions.test.saveFirstBody')}
-                </Callout>
-            ) : null}
-            {fields.length > 0 ? (
-                <fieldset className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                    <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.actions.test.samples')}</legend>
-                    {fields.map((f) => {
-                        const id = `act-sample-${f.key}`;
-                        const value = samples[f.key] ?? '';
-                        const change = (v: string) => setSamples((s) => ({ ...s, [f.key]: v }));
-                        return (
-                            <Field key={f.key} id={id} label={`${f.label}${f.required ? ' *' : ''}`}>
-                                {(a) =>
-                                    f.type === 'boolean' ? (
-                                        <Select {...a} value={value} onChange={(e) => change(e.target.value)}>
-                                            <option value="">—</option>
-                                            <option value="true">{t('agent.actions.test.yes')}</option>
-                                            <option value="false">{t('agent.actions.test.no')}</option>
-                                        </Select>
-                                    ) : f.type === 'enum' ? (
-                                        <Select {...a} value={value} onChange={(e) => change(e.target.value)}>
-                                            <option value="">—</option>
-                                            {(f.options ?? []).map((o) => (
-                                                <option key={o} value={o}>
-                                                    {o}
-                                                </option>
-                                            ))}
-                                        </Select>
-                                    ) : (
-                                        <Input {...a} type={f.type === 'date' ? 'date' : f.type === 'string' ? 'text' : 'number'} value={value} onChange={(e) => change(e.target.value)} />
-                                    )
-                                }
-                            </Field>
-                        );
-                    })}
-                </fieldset>
-            ) : saved !== null ? (
-                <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.test.noFields')}</p>
-            ) : null}
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                <Button
-                    type="button"
-                    loading={test.isPending}
-                    disabled={!(saved === null || dirty) && missing.length > 0}
-                    onClick={() => (saved === null || dirty ? onSaveFirst(run) : run(saved))}
-                >
-                    <FlaskConical aria-hidden />
-                    {saved === null || dirty ? t('agent.actions.test.saveAndRun') : t('agent.actions.test.run')}
-                </Button>
-                {missing.length > 0 && saved !== null && !dirty ? <span className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.test.missing', { list: missing.join(', ') })}</span> : null}
+                ) : null}
+                {fields.length > 0 ? (
+                    <fieldset className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
+                        <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.actions.test.samples')}</legend>
+                        {fields.map((f) => {
+                            const id = `act-sample-${f.key}`;
+                            const value = samples[f.key] ?? '';
+                            const change = (v: string) => setSamples((s) => ({ ...s, [f.key]: v }));
+                            return (
+                                <Field key={f.key} id={id} label={`${f.label}${f.required ? ' *' : ''}`}>
+                                    {(a) =>
+                                        f.type === 'boolean' ? (
+                                            <Select {...a} value={value} onChange={(e) => change(e.target.value)}>
+                                                <option value="">—</option>
+                                                <option value="true">{t('agent.actions.test.yes')}</option>
+                                                <option value="false">{t('agent.actions.test.no')}</option>
+                                            </Select>
+                                        ) : f.type === 'enum' ? (
+                                            <Select {...a} value={value} onChange={(e) => change(e.target.value)}>
+                                                <option value="">—</option>
+                                                {(f.options ?? []).map((o) => (
+                                                    <option key={o} value={o}>
+                                                        {o}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        ) : (
+                                            <Input {...a} type={f.type === 'date' ? 'date' : f.type === 'string' ? 'text' : 'number'} value={value} onChange={(e) => change(e.target.value)} />
+                                        )
+                                    }
+                                </Field>
+                            );
+                        })}
+                    </fieldset>
+                ) : saved !== null ? (
+                    <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.test.noFields')}</p>
+                ) : null}
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                    <Button
+                        type="button"
+                        loading={test.isPending}
+                        disabled={!(saved === null || dirty) && missing.length > 0}
+                        onClick={() => (saved === null || dirty ? onSaveFirst(run) : run(saved))}
+                    >
+                        <FlaskConical aria-hidden />
+                        {saved === null || dirty ? t('agent.actions.test.saveAndRun') : t('agent.actions.test.run')}
+                    </Button>
+                    {missing.length > 0 && saved !== null && !dirty ? <span className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.test.missing', { list: missing.join(', ') })}</span> : null}
+                </div>
+                {result ? <TestResult result={result} /> : null}
+                <ConnectionGuide card="actions" failing={result !== null && !result.ok} focus={guide.focus} />
             </div>
-            {result ? <TestResult result={result} /> : null}
-        </div>
+        </GuideHelpContext.Provider>
     );
 }
 
@@ -898,6 +906,7 @@ function TestResult({ result }: { result: ActionTestResponse }) {
                     {result.error_text ? <span className="igr:block igr:text-xs igr:text-muted-foreground">{result.error_text}</span> : null}
                 </p>
             ) : null}
+            {result.ok ? null : <GuideHelpButton problem={errorKey(result.error)} always />}
             {values.length > 0 ? (
                 <div>
                     <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.actions.test.values')}</p>

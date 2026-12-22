@@ -55,7 +55,7 @@ export function referrerRewardParts(r: ReferrerRewardDraft): { kind: 'points'; p
 
 /** El texto para compartir con las variables reemplazadas (las mismas que el hub). */
 export function shareMessage(template: string, vars: { gift: string; store: string; link: string; code: string }): string {
-    return template.replaceAll('{regalo}', vars.gift).replaceAll('{tienda}', vars.store).replaceAll('{enlace}', vars.link).replaceAll('{codigo}', vars.code);
+    return template.replaceAll('{regalo}', vars.gift).replaceAll('{negocio}', vars.store).replaceAll('{tienda}', vars.store).replaceAll('{enlace}', vars.link).replaceAll('{codigo}', vars.code);
 }
 
 /** ¿El texto lleva el enlace o el código? Sin ninguno, el amigo no tendría cómo usar el regalo (el hub lo rechaza). */

@@ -98,7 +98,7 @@ final class SegmentController
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($segment);
         if ($model->is_system) {
-            return response()->json(['message' => __('Los segmentos del sistema no se pueden borrar.')], 422);
+            return response()->json(['message' => __('Los grupos del sistema no se pueden borrar.')], 422);
         }
         // En uso no se borra (0.78.0): `usage` dice dónde, para quitarlo de ahí primero.
         $usage = SegmentUsage::of($model);
@@ -120,7 +120,7 @@ final class SegmentController
         Gate::authorize('ws.viewAllContacts');
         $definition = $request->input('definition');
         if (! is_array($definition)) {
-            throw ValidationException::withMessages(['definition' => __('Falta la definición del segmento.')]);
+            throw ValidationException::withMessages(['definition' => __('Faltan las condiciones del grupo.')]);
         }
         try {
             $ast = $validator->validate($definition);
@@ -161,7 +161,7 @@ final class SegmentController
         $workspaceId = $this->current->id();
         $audit->handle('segment.exported', $model, ['name' => $model->name, 'members' => $model->member_count], $workspaceId);
 
-        $filename = 'segmento-'.(Str::slug($model->name) ?: 'contactos').'-'.now()->format('Ymd').'.csv';
+        $filename = 'grupo-'.(Str::slug($model->name) ?: 'contactos').'-'.now()->format('Ymd').'.csv';
 
         return response()->streamDownload(function () use ($model, $workspaceId): void {
             $out = fopen('php://output', 'wb');

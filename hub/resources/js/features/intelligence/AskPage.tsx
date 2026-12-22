@@ -26,7 +26,7 @@ export function AskBox({ goToAnswers = false }: { goToAnswers?: boolean }) {
     const { workspace, me } = useWorkspace();
     const ask = useAsk(workspace.id);
     // Sin IA (apagada, fuera del plan o sin cupo) se dice antes de escribir, con la salida (0.59.0).
-    const off = askOffNotice(useAiUsage(workspace.id).data, me.user.is_platform_admin);
+    const off = askOffNotice(useAiUsage(workspace.id).data, me.user.is_platform_admin, workspace.abilities.includes('manageWorkspace'));
     const navigate = useNavigate();
     const [question, setQuestion] = useState('');
     const examples = examplesFor(resultsAudience(workspace));
@@ -69,7 +69,7 @@ export function AskBox({ goToAnswers = false }: { goToAnswers?: boolean }) {
                     </>
                 }
             >
-                {t(off.body)}
+                {t(off.body)} {off.ask ? t(off.ask) : null}
             </Callout>
         );
     }

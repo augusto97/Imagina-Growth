@@ -37,6 +37,9 @@ use Illuminate\Validation\ValidationException;
  */
 final class LeadController
 {
+    /** Los periodos en los que se ven los ganados y perdidos (0.81.0), en días; `all` son todos. */
+    public const CLOSED_PERIODS = ['30', '90', '365', 'all'];
+
     public function __construct(private readonly CurrentWorkspace $current) {}
 
     public function index(Request $request): JsonResponse
@@ -60,12 +63,18 @@ final class LeadController
         ]);
     }
 
-    /** Tablero: una columna por etapa con su conteo, su valor y los 50 leads más recientes. */
+    /**
+     * Tablero: una columna por etapa con su conteo, su valor y los 50 leads más recientes. Los ganados y perdidos son los de
+     * los últimos 30 días (0.81.0; `closed`): antes sumaban toda la historia. Al buscar a alguien se ven todos.
+     */
     public function board(Request $request): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $pipeline = $this->pipeline($request);
-        $base = $this->filtered($request, $pipeline);
+        $closed = $request->validate(['closed' => ['nullable', Rule::in(self::CLOSED_PERIODS)]])['closed'] ?? (trim((string) $request->query('q', '')) !== '' ? 'all' : '30');
+        $request->merge(['closed' => 'all']);
+        $every = $this->filtered($request, $pipeline);
+        $base = self::closedIn(clone $every, $closed);
         $totals = (clone $base)->selectRaw('stage, COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->groupBy('stage')->get()->keyBy('stage');
         $ws = $this->current->get();
         $byStage = [];
@@ -100,7 +109,9 @@ final class LeadController
             $offset += $n;
         }
 
-        return response()->json(['pipeline' => self::pipelinePayload($pipeline), 'currency' => $ws->currency, 'columns' => $columns,
+        return response()->json(['pipeline' => self::pipelinePayload($pipeline), 'currency' => $ws->currency, 'columns' => $columns, 'closed' => $closed,
+            // Los cerrados que quedan por fuera del periodo: sin ellos, un tablero vacío parecía un embudo sin estrenar.
+            'closed_before' => $closed === 'all' ? 0 : (clone $every)->count() - (int) $totals->sum('n'),
             'qualified_stage' => StageRules::qualifiedStage($pipeline), 'limits' => StageRules::limits()]);
     }
 
@@ -269,6 +280,22 @@ final class LeadController
     }
 
     /**
+     * Los ganados y perdidos de un periodo; los abiertos siguen saliendo todos.
+     *
+     * @param  Builder<Lead>  $query
+     * @return Builder<Lead>
+     */
+    private static function closedIn(Builder $query, string $period): Builder
+    {
+        if ($period === 'all') {
+            return $query;
+        }
+        $since = now()->subDays((int) $period);
+
+        return $query->where(fn (Builder $q) => $q->where(fn (Builder $o) => $o->whereNull('won_at')->whereNull('lost_at'))->orWhere('won_at', '>=', $since)->orWhere('lost_at', '>=', $since));
+    }
+
+    /**
      * Los leads que ve quien pide con los filtros de la lista (también los de `LeadBulkController`).
      *
      * @return Builder<Lead>
@@ -283,6 +310,7 @@ final class LeadController
             'service' => ['nullable', 'string', 'max:160'],
             'origin' => ['nullable', Rule::in(Lead::ORIGINS)],
             'status' => ['nullable', Rule::in(['open', 'won', 'lost', 'all'])],
+            'closed' => ['nullable', Rule::in(self::CLOSED_PERIODS)],
             'contact' => ['nullable', 'string', 'max:40'],
             'q' => ['nullable', 'string', 'max:120'],
         ]);
@@ -320,6 +348,7 @@ final class LeadController
         if (isset($f['service']) && trim($f['service']) !== '') {
             $query->where('service', 'like', '%'.addcslashes(trim($f['service']), '%_\\').'%');
         }
+        self::closedIn($query, (string) ($f['closed'] ?? 'all'));
         match ($f['status'] ?? 'all') {
             'open' => $query->whereNull('won_at')->whereNull('lost_at'),
             'won' => $query->whereNotNull('won_at'),

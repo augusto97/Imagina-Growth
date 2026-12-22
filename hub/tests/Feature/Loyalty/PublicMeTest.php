@@ -5,6 +5,7 @@ use App\Domain\Identity\SiteToken;
 use App\Domain\Loyalty\Contracts\MeSection;
 use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
 use App\Domain\Loyalty\Models\LedgerEntry;
+use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Sites\Models\Site;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Client\Request;
@@ -44,6 +45,20 @@ function loyaltyPost($test, string $path, array $body): TestResponse
 {
     return $test->call('POST', "/p/{$test->site->public_key}/{$path}", [], [], [], ['CONTENT_TYPE' => 'text/plain;charset=UTF-8', 'HTTP_ORIGIN' => 'https://tienda.co'], json_encode($body));
 }
+
+it('dice cuánto falta para el siguiente nivel y, a quien no tiene ninguno, para el primero (0.81.0)', function () {
+    $tier = fn () => $this->getJson("/p/{$this->site->public_key}/me?token={$this->token}", ['Origin' => 'https://tienda.co'])->assertOk()->json('tier');
+    expect($tier()['missing'])->toBe('Te faltan $218.000 en compras para llegar a Plata.');   // 282.000 de 500.000
+
+    // Todos los niveles piden más de lo que ha comprado: todavía no tiene nivel.
+    loyaltyIn($this->ws, function () {
+        LoyaltyTier::query()->orderBy('rank')->firstOrFail()->forceFill(['threshold_type' => 'orders_12m', 'threshold' => 3])->save();
+        $this->contact->forceFill(['tier_id' => null])->save();
+    });
+    expect($tier())->toMatchArray(['name' => null, 'next_name' => 'Bronce', 'missing' => 'Te faltan 2 pedidos para llegar a Bronce.', 'progress_pct' => 33]);
+    loyaltyIn($this->ws, fn () => LoyaltyTier::query()->orderBy('rank')->firstOrFail()->forceFill(['threshold_type' => 'points_12m', 'threshold' => 1971])->save());
+    expect($tier()['missing'])->toBe('Te faltan 1.271 Puntos Pintor para llegar a Bronce.');
+});
 
 it('responde Mis recompensas solo con un token válido', function () {
     $res = $this->getJson("/p/{$this->site->public_key}/me?token={$this->token}", ['Origin' => 'https://tienda.co'])->assertOk();

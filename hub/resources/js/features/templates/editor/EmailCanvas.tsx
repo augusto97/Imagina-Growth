@@ -7,6 +7,7 @@ import { CodeXml, Layers, LayoutGrid, Maximize2, Minimize2, Monitor, MousePointe
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { copyText } from '@/components/ui/copy-field';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -658,8 +659,7 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                                 size={phone ? 'icon' : 'sm'}
                                 onPick={(expr) => {
                                     if (!insertVariable(expr)) {
-                                        void navigator.clipboard.writeText(expr).catch(() => undefined);
-                                        toast.success(t('templates.variables.copied'));
+                                        void copyText(expr).then((ok) => ok && toast.success(t('templates.variables.copied')));
                                     }
                                 }}
                             />

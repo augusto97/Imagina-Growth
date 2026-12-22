@@ -15,7 +15,7 @@ use App\Support\Money\Decimal;
  */
 final class ProgramSettings
 {
-    public const DEFAULT_SHARE_TEXT = '¡Hola! Te regalo {regalo} en tu primera compra en {tienda}. Entra aquí: {enlace}';
+    public const DEFAULT_SHARE_TEXT = '¡Hola! Te regalo {regalo} en tu primera compra en {negocio}. Entra aquí: {enlace}';
 
     /** @var array<string, mixed> */
     public readonly array $friend;
@@ -159,7 +159,7 @@ final class ProgramSettings
         $default = __(self::DEFAULT_SHARE_TEXT);
         $text = trim((string) ($this->program->share_text ?? '')) !== '' ? (string) $this->program->share_text : (is_string($default) ? $default : self::DEFAULT_SHARE_TEXT);
 
-        return strtr($text, ['{regalo}' => $this->discountLabel((string) $this->friend['kind'], (string) $this->friend['amount']), '{tienda}' => $storeName, '{enlace}' => $link, '{codigo}' => $code]);
+        return strtr($text, ['{regalo}' => $this->discountLabel((string) $this->friend['kind'], (string) $this->friend['amount']), '{negocio}' => $storeName, '{tienda}' => $storeName, '{enlace}' => $link, '{codigo}' => $code]);
     }
 
     private function discountLabel(string $kind, string $amount): string

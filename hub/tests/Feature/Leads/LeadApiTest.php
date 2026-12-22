@@ -40,6 +40,28 @@ it('muestra el tablero por etapas con conteo y valor, y la lista con filtros', f
         ->and($list('status=won'))->toHaveCount(1);
 });
 
+it('los ganados y perdidos del tablero son los de los últimos 30 días, con el periodo a elegir (0.81.0)', function () {
+    leadsRow($this, ['created_at' => now()->subYear()]);
+    leadsRow($this, ['stage' => 'won', 'won_at' => now()->subDays(5), 'value_ws' => '2000000', 'service' => 'Asesoría']);
+    leadsRow($this, ['stage' => 'won', 'won_at' => now()->subDays(60), 'value_ws' => '7000000', 'service' => 'Asesoría']);
+    leadsRow($this, ['stage' => 'lost', 'lost_at' => now()->subDays(200)]);
+    $board = function (string $q = '') {
+        $res = $this->actingAs($this->owner)->getJson($this->base.'/board'.$q)->assertOk();
+        $cols = collect($res->json('columns'))->keyBy('key');
+
+        return ['closed' => $res->json('closed'), 'before' => $res->json('closed_before'), 'new' => $cols['new']['count'], 'won' => $cols['won']['count'], 'value' => $cols['won']['value'], 'lost' => $cols['lost']['count']];
+    };
+    // Un lead abierto sigue saliendo aunque sea viejo.
+    expect($board())->toBe(['closed' => '30', 'before' => 2, 'new' => 1, 'won' => 1, 'value' => '2000000.00', 'lost' => 0])
+        ->and($board('?closed=90'))->toMatchArray(['closed' => '90', 'before' => 1, 'won' => 2, 'value' => '9000000.00', 'lost' => 0])
+        ->and($board('?closed=all'))->toMatchArray(['before' => 0, 'won' => 2, 'lost' => 1]);
+    $this->actingAs($this->owner)->getJson($this->base.'/board?closed=7')->assertUnprocessable();
+
+    // La lista los trae todos, salvo que se le pida el periodo (al llegar desde una columna).
+    expect($this->actingAs($this->owner)->getJson($this->base.'?stage=won')->json('meta.total'))->toBe(2)
+        ->and($this->actingAs($this->owner)->getJson($this->base.'?stage=won&closed=30')->json('meta.total'))->toBe(1);
+});
+
 it('el agente solo ve y mueve sus leads, y no los reasigna; el lector no entra', function () {
     $mine = leadsRow($this, ['owner_id' => $this->agent->id]);
     $other = leadsRow($this);

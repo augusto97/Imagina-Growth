@@ -254,6 +254,43 @@ it('una confirmación vencida no llama: el comando la vence y el toque lo explic
     expect(outboundCount($this))->toBe($sent)->and($this->erp)->toBe([]);
 });
 
+it('una confirmada que se quedó sin resultado pasa al equipo y no se repite', function () {
+    writeAction($this);
+    $run = askForWarranty($this);
+    FakeAiGateway::install();
+    // El servidor se cortó entre la confirmación y la respuesta del sistema.
+    ($this->in)(fn () => $run->forceFill(['status' => 'confirmed', 'confirmed_at' => now()])->save());
+    $this->travel(3)->minutes();
+    $this->artisan('igr:agent:actions-expire')->assertSuccessful();
+    expect(($this->in)(fn () => $run->fresh()->status))->toBe('confirmed');
+
+    $this->travel(3)->minutes();
+    $this->artisan('igr:agent:actions-expire')->assertSuccessful();
+    $chat = ($this->in)(fn () => Conversation::query()->find($run->conversation_id));
+    expect(($this->in)(fn () => $run->fresh()->only(['status', 'error'])))->toBe(['status' => 'failed', 'error' => 'no_result'])
+        ->and($this->erp)->toBe([])
+        ->and(actionLastOut($this)['text']['body'])->toBe('No pude comprobar si quedó hecho; una persona del equipo lo revisa y te escribe.')
+        ->and($chat->ai_hold)->toBe('handoff')->and($chat->handoff_reason)->toBe('action_failed')
+        ->and($chat->handoff_summary)->toContain('Crear una garantía')->toContain('antes de repetirlo')
+        ->and(($this->in)(fn () => ConversationEvent::query()->where('kind', 'action')->orderByDesc('id')->first())->data['error'])->toBe('no_result');
+
+    // Otra pasada no repite nada, y un segundo toque del cliente tampoco llama.
+    $sent = outboundCount($this);
+    $this->artisan('igr:agent:actions-expire')->assertSuccessful();
+    actionTaps($this, ActionConfirmationIds::yes($run->id), 'Sí, confirmar');
+    expect($this->erp)->toBe([])->and(outboundCount($this))->toBe($sent);
+});
+
+it('una confirmada de hace días solo se cierra: no se le escribe al cliente', function () {
+    writeAction($this);
+    $run = askForWarranty($this);
+    ($this->in)(fn () => $run->forceFill(['status' => 'confirmed', 'confirmed_at' => now()->subDays(3)])->save());
+    $sent = outboundCount($this);
+    $this->artisan('igr:agent:actions-expire')->assertSuccessful();
+    expect(($this->in)(fn () => $run->fresh()->error))->toBe('no_result')->and(outboundCount($this))->toBe($sent)
+        ->and(($this->in)(fn () => Conversation::query()->find($run->conversation_id)->ai_hold))->not->toBe('handoff');
+});
+
 it('vencida sin que corra el comando: el toque tampoco llama', function () {
     writeAction($this);
     $run = askForWarranty($this);

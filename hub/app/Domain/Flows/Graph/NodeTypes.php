@@ -58,6 +58,9 @@ final class NodeTypes
     /** «Responder en el chat» (0.53.0): servicio en el chat donde la persona escribió. */
     public const CHAT_REPLY = 'chat_reply';
 
+    /** «Enviar un formulario» (0.81.0): agendar, cotizar o calificar en el chat de WhatsApp abierto de la persona. */
+    public const CHAT_FORM = 'chat_form';
+
     /** «Aviso del navegador» (0.57.0): push web a la suscripción de la persona; sin una, sigue sin frenar el flujo. */
     public const SEND_PUSH = 'send_push';
 
@@ -90,6 +93,7 @@ final class NodeTypes
         // «Reactivar con IA» (auditoría §5.1 función 7): mensaje según la última conversación y las compras.
         self::AI_REACTIVATE => ['category' => 'action', 'branches' => [null, 'failed']],
         self::CHAT_REPLY => ['category' => 'action', 'branches' => [null, 'failed']],
+        self::CHAT_FORM => ['category' => 'action', 'branches' => [null, 'failed']],
         self::SEND_PUSH => ['category' => 'action', 'branches' => [null, 'failed']],
     ];
 

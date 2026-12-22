@@ -15,6 +15,11 @@ import { ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
+import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
+import { GuideLinks } from '@/features/guides/GuideParts';
+import { GuideHelpContext, useGuideHelp } from '@/features/guides/help';
+import type { GuideFocus, GuideLinkKey } from '@/features/guides/model';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -73,25 +78,29 @@ export function AiSettingsPage() {
 function AiSettingsBody({ data }: { data: AiSettingsData }) {
     const state = accessState(data.access);
     const hasKeys = connectedProviders(data.providers).length > 0;
+    // 0.81.0: la guía de la clave propia, en la tarjeta de las claves; los errores de cada proveedor la abren en su problema.
+    const guide = useGuideHelp('guides.connections.aiKey');
     return (
-        <div className="igr:grid igr:gap-6">
-            <StatusNotice data={data} />
-            {data.access.platform_pays ? <PlanCard data={data} /> : null}
-            {state === 'mixed' || state === 'own_only' ? <KeysCard data={data} /> : null}
-            {/* Si lo guardado cambia (guardar, quitar una clave), la tarjeta vuelve a empezar con lo del servidor. */}
-            {(state === 'mixed' || state === 'own_only') && hasKeys ? <ModelsCard key={JSON.stringify(draftFrom(data))} data={data} /> : null}
-            {/* 0.71.0: lo que va del mes con la clave, los precios propios y la calculadora. */}
-            {(state === 'mixed' || state === 'own_only') && (hasKeys || data.own_spent_usd > 0) ? <OwnUsageCard data={data} /> : null}
-            {state === 'mixed' || state === 'own_only' ? <OwnPricesCard data={data} /> : null}
-            {state === 'mixed' || state === 'own_only' ? <CalculatorCard /> : null}
-            <McpCard data={data} />
-        </div>
+        <GuideHelpContext.Provider value={guide.help}>
+            <div className="igr:grid igr:gap-6">
+                <StatusNotice data={data} />
+                {data.access.platform_pays ? <PlanCard data={data} /> : null}
+                {state === 'mixed' || state === 'own_only' ? <KeysCard data={data} focus={guide.focus} /> : null}
+                {/* Si lo guardado cambia (guardar, quitar una clave), la tarjeta vuelve a empezar con lo del servidor. */}
+                {(state === 'mixed' || state === 'own_only') && hasKeys ? <ModelsCard key={JSON.stringify(draftFrom(data))} data={data} /> : null}
+                {/* 0.71.0: lo que va del mes con la clave, los precios propios y la calculadora. */}
+                {(state === 'mixed' || state === 'own_only') && (hasKeys || data.own_spent_usd > 0) ? <OwnUsageCard data={data} /> : null}
+                {state === 'mixed' || state === 'own_only' ? <OwnPricesCard data={data} /> : null}
+                {state === 'mixed' || state === 'own_only' ? <CalculatorCard /> : null}
+                <McpCard data={data} />
+            </div>
+        </GuideHelpContext.Provider>
     );
 }
 
 function StatusNotice({ data }: { data: AiSettingsData }) {
     const { t } = useTranslation();
-    const { workspace } = useWorkspace();
+    const { workspace, me } = useWorkspace();
     const notice = statusNotice(data);
     if (!notice) return null;
     return (
@@ -102,6 +111,10 @@ function StatusNotice({ data }: { data: AiSettingsData }) {
                 notice.key === 'plan' || notice.key === 'budget' ? (
                     <Button asChild size="sm" variant="outline">
                         <Link to={`/w/${workspace.id}/facturacion`}>{t('aiSettings.status.goPlan')}</Link>
+                    </Button>
+                ) : (notice.key === 'ownKey' || notice.key === 'off') && me.user.is_platform_admin ? (
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={`/w/${workspace.id}/plataforma?pestana=ajustes&seccion=ai`}>{t('aiSettings.status.goPlatform')}</Link>
                     </Button>
                 ) : null
             }
@@ -175,7 +188,7 @@ function PlanCard({ data }: { data: AiSettingsData }) {
 
 /* ------------------------------------------------------------------ las claves ------------------------------------------------------------------ */
 
-function KeysCard({ data }: { data: AiSettingsData }) {
+function KeysCard({ data, focus }: { data: AiSettingsData; focus: GuideFocus | null }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [connecting, setConnecting] = useState<AiProviderState | null>(null);
@@ -190,6 +203,7 @@ function KeysCard({ data }: { data: AiSettingsData }) {
                 <CardDescription>{t(data.access.platform_pays ? 'aiSettings.keys.descriptionMixed' : 'aiSettings.keys.descriptionOwn')}</CardDescription>
             </CardHeader>
             <CardContent className="igr:grid igr:gap-3">
+                <ConnectionGuide card="aiKey" defaultOpen={connectedProviders(data.providers).length === 0} failing={data.providers.some((p) => p.error !== null)} focus={focus} />
                 <ul className="igr:divide-y igr:rounded-lg igr:border">
                     {data.providers.map((p) => (
                         <ProviderRow key={p.key} provider={p} canManage={data.can_manage} onConnect={() => setConnecting(p)} />
@@ -270,6 +284,9 @@ function ProviderRow({ provider, canManage, onConnect }: { provider: AiProviderS
             {provider.error ? (
                 <Callout tone="danger" title={provider.error.message}>
                     {provider.error.detail ? <span className="igr:break-words igr:font-mono igr:text-xs">{provider.error.detail}</span> : null}
+                    <div className="igr:mt-2 igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                        <GuideHelpButton problem={provider.error.code} always />
+                    </div>
                 </Callout>
             ) : null}
             <ConfirmDialog
@@ -293,6 +310,14 @@ function ProviderRow({ provider, canManage, onConnect }: { provider: AiProviderS
         </li>
     );
 }
+
+/** Dónde se crea la clave de cada proveedor y dónde se recarga el saldo (0.81.0). */
+const KEY_LINKS: Record<AiProviderState['key'], readonly GuideLinkKey[]> = {
+    anthropic: ['anthropicKeys', 'anthropicBilling'],
+    openai: ['openaiKeys', 'openaiBilling'],
+    gemini: ['geminiKeys'],
+    openrouter: ['openrouterKeys', 'openrouterCredits'],
+};
 
 function ConnectKeyDialog({ provider, onClose }: { provider: AiProviderState; onClose: () => void }) {
     const { t } = useTranslation();
@@ -329,6 +354,7 @@ function ConnectKeyDialog({ provider, onClose }: { provider: AiProviderState; on
                     <DialogTitle>{t('aiSettings.connect.title', { provider: provider.label })}</DialogTitle>
                     <DialogDescription>{t(`aiSettings.providers.${provider.key}.where`)}</DialogDescription>
                 </DialogHeader>
+                <GuideLinks links={KEY_LINKS[provider.key]} />
                 <form
                     className="igr:space-y-2"
                     onSubmit={(e) => {

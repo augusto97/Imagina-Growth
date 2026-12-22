@@ -116,7 +116,8 @@ export interface Affiliate {
     payout_info: string | null;
     coupon_codes: string[];
     link_code: string;
-    commission: { type: 'percent' | 'fixed'; value: string; basis?: 'net' | 'total' };
+    /** `own_orders`: gana por lo que compra para sí (0.81.0); sin decirlo, sí. */
+    commission: { type: 'percent' | 'fixed'; value: string; basis?: 'net' | 'total'; own_orders?: boolean };
     commission_label: string;
     material: { label: string; url: string }[];
     portal_sent_at: string | null;
@@ -157,7 +158,7 @@ export interface AffiliateInput {
     email?: string | null;
     coupon_codes: string[];
     link_code?: string | null;
-    commission: { type: 'percent' | 'fixed'; value: number; basis: 'net' | 'total' };
+    commission: { type: 'percent' | 'fixed'; value: number; basis: 'net' | 'total'; own_orders: boolean };
     material: { label: string; url: string }[];
     payout_info?: string | null;
     status?: 'active' | 'paused';

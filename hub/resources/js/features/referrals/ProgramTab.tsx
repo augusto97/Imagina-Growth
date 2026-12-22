@@ -106,7 +106,7 @@ function Group({ title, help, children }: { title: string; help?: string; childr
 
 const FRIEND_ICON: Record<DiscountKind, typeof Gift> = { percent: Percent, fixed_cart: Ticket, free_shipping: Truck };
 const REWARD_ICON: Record<ReferrerRewardType, typeof Gift> = { wallet: Wallet, points: Coins, coupon: Ticket };
-const VARIABLES = ['{regalo}', '{tienda}', '{enlace}', '{codigo}'] as const;
+const VARIABLES = ['{regalo}', '{negocio}', '{enlace}', '{codigo}'] as const;
 
 /** Configuración del programa de referidos: regalo del amigo, recompensa, reglas antifraude y texto para compartir, con lo que ve el amigo al lado. */
 export function ProgramTab({ onShowHeld }: { onShowHeld?: (tab: 'referidos' | 'comisiones') => void }) {

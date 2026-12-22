@@ -95,7 +95,7 @@ final class ApproveCampaign
     {
         $errors = [];
         if (! AudienceQuery::isDefined($campaign->audience ?? [])) {
-            $errors['audience'] = __('Elige al menos un segmento o «todos los contactos».');
+            $errors['audience'] = __('Elige al menos un grupo de clientes o «todos los contactos».');
         } elseif (($missing = AudienceQuery::missing($campaign->audience ?? [])) !== null) {
             $errors['audience'] = $missing;
         }

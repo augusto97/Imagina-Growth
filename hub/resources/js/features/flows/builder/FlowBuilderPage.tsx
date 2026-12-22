@@ -15,7 +15,7 @@ import {
     useNodesState,
     useReactFlow,
 } from '@xyflow/react';
-import { Archive, ArrowLeft, BarChart3, Ellipsis, FlaskConical, Keyboard, Library, Maximize2, Minimize2, Pause, Play, Route, Save, SearchX, Send, Settings2, Wand2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, BarChart3, Copy, Ellipsis, FlaskConical, Keyboard, Library, Maximize2, Minimize2, Pause, Play, Route, Save, SearchX, Send, Settings2, Wand2, X } from 'lucide-react';
 import { type CSSProperties, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -38,7 +38,7 @@ import { useCreateTemplate } from '@/features/templates/api';
 import { fetchFlow, fetchFlowEntry, flowKeys, useFlow, useFlowAnalytics, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useRotateFlowWebhook, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
 import { EntryDialog, useActivateFlow } from '../EntryDialog';
-import { StatusBadge } from '../FlowsPage';
+import { StatusBadge, useDuplicate } from '../FlowsPage';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
 import type { FlowDetail, FlowEntry, FlowOptions, GraphNode } from '../types';
 import { CanvasToolbar, MOD } from './CanvasToolbar';
@@ -455,18 +455,19 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         }
     };
 
-    const changeStatus = (action: 'pause' | 'archive') => {
+    const changeStatus = (action: 'pause' | 'archive' | 'unarchive') => {
         status.mutate(
             { action },
             {
                 onSuccess: () => {
-                    toast.success(t(action === 'pause' ? 'flows.builder.paused' : 'flows.builder.archived'));
+                    toast.success(action === 'unarchive' ? t('flows.archived.restored', { name: flow.name }) : t(action === 'pause' ? 'flows.builder.paused' : 'flows.builder.archived'));
                     setDialog(null);
                 },
                 onError: (e) => handleError(e, t('flows.builder.saveFailed')),
             },
         );
     };
+    const duplicate = useDuplicate();
     const activation = useActivateFlow(flow.id, {
         onDone: () => toast.success(t('flows.builder.activated')),
         onError: (e) => handleError(e, t('flows.builder.saveFailed')),
@@ -973,9 +974,23 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                     <span className="igr:text-[11px] igr:text-muted-foreground">{t('flows.builder.restore')}</span>
                                 </DropdownMenuItem>
                             ))}
-                            {canManage && flow.status !== 'archived' ? (
+                            {canManage ? (
                                 <>
                                     <DropdownMenuSeparator />
+                                    <DropdownMenuItem disabled={duplicate.pending} onSelect={() => duplicate.run(flow.id)}>
+                                        <Copy />
+                                        {t('flows.duplicate')}
+                                    </DropdownMenuItem>
+                                </>
+                            ) : null}
+                            {canManage && flow.status === 'archived' ? (
+                                <DropdownMenuItem disabled={status.isPending} onSelect={() => changeStatus('unarchive')}>
+                                    <ArchiveRestore />
+                                    {t('flows.archived.restore')}
+                                </DropdownMenuItem>
+                            ) : null}
+                            {canManage && flow.status !== 'archived' ? (
+                                <>
                                     <DropdownMenuItem onSelect={() => setDialog('archive')} className="igr:text-destructive igr:[&_svg]:text-destructive">
                                         <Archive />
                                         {t('flows.builder.archive')}

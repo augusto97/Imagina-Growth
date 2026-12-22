@@ -759,12 +759,16 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                     <CardDescription>{cost.note}</CardDescription>
                                 </CardHeader>
                                 <CardContent className="igr:space-y-3">
-                                    <p className="igr:text-figure igr:font-semibold igr:tabular-nums">
-                                        {cost.total_local !== null && cost.currency !== 'USD' ? formatMoney(cost.total_local, cost.currency, workspace.locale) : formatMoney(cost.total_usd, 'USD', workspace.locale)}
-                                        {cost.total_local !== null && cost.currency !== 'USD' ? (
-                                            <span className="igr:ml-2 igr:text-support igr:font-normal igr:text-muted-foreground">≈ {formatMoney(cost.total_usd, 'USD', workspace.locale)}</span>
-                                        ) : null}
-                                    </p>
+                                    {cost.unpriced ? (
+                                        <p className="igr:text-support igr:font-medium">{t('campaigns.review.unpriced')}</p>
+                                    ) : (
+                                        <p className="igr:text-figure igr:font-semibold igr:tabular-nums">
+                                            {cost.total_local !== null && cost.currency !== 'USD' ? formatMoney(cost.total_local, cost.currency, workspace.locale) : formatMoney(cost.total_usd, 'USD', workspace.locale)}
+                                            {cost.total_local !== null && cost.currency !== 'USD' ? (
+                                                <span className="igr:ml-2 igr:text-support igr:font-normal igr:text-muted-foreground">≈ {formatMoney(cost.total_usd, 'USD', workspace.locale)}</span>
+                                            ) : null}
+                                        </p>
+                                    )}
                                     {cost.by_country.length > 0 ? (
                                         <Table>
                                             <THead>
@@ -789,7 +793,7 @@ function ReviewStep({ campaign, options, canManage, onEdit }: { campaign: Campai
                                             </TBody>
                                         </Table>
                                     ) : null}
-                                    {cost.total_local !== null && cost.currency !== 'USD' ? <FxNote meta={cost.fx} locale={workspace.locale} className="igr:text-caption igr:text-muted-foreground" /> : null}
+                                    {!cost.unpriced && cost.total_local !== null && cost.currency !== 'USD' ? <FxNote meta={cost.fx} locale={workspace.locale} className="igr:text-caption igr:text-muted-foreground" /> : null}
                                     {cost.channel === 'whatsapp' ? (
                                         <p className={cn('igr:text-caption', cost.rates_stale ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
                                             {cost.rates_stale

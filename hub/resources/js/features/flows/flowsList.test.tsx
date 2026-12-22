@@ -134,7 +134,7 @@ function suggestion(key: StrategyKey, slot: SectionSlot, name: string): SectionS
 }
 
 /** El hub de mentira: la lista de automatizaciones, las sugeridas de la sección; lo demás se queda cargando. */
-function mockHub(flows: FlowSummary[], totals: Record<string, unknown> = {}) {
+function mockHub(flows: FlowSummary[], totals: Record<string, unknown> = {}, archived: FlowSummary[] = []) {
     const suggested = [
         suggestion('payment_pending', 'recover', 'Cobra los pagos pendientes'),
         suggestion('second_purchase', 'buy_again', 'La segunda compra'),
@@ -144,7 +144,7 @@ function mockHub(flows: FlowSummary[], totals: Record<string, unknown> = {}) {
         if (path === '/api/w/ws_1/flows') {
             return Promise.resolve({
                 data: flows,
-                archived_count: 0,
+                archived_count: archived.length,
                 meta: {
                     month: { from: '2026-11-01', to: '2026-11-30' },
                     currency: 'COP',
@@ -161,6 +161,7 @@ function mockHub(flows: FlowSummary[], totals: Record<string, unknown> = {}) {
                 },
             });
         }
+        if (path === '/api/w/ws_1/flows/archived') return Promise.resolve({ data: archived });
         if (path === '/api/w/ws_1/sections/automations/strategies') {
             return Promise.resolve({
                 section: 'automations',
@@ -337,5 +338,43 @@ describe('una automatización activa que se quedó sin canal (0.78.0)', () => {
         const badge = await screen.findByText('Le falta WhatsApp');
         expect(badge.closest('li')?.textContent).toContain('Carrito abandonado');
         expect(screen.getAllByText('Le falta WhatsApp')).toHaveLength(1);
+    });
+});
+
+describe('duplicar y recuperar (0.81.0)', () => {
+    it('«Duplicar» desde «Más» crea la copia', async () => {
+        const user = userEvent.setup();
+        mockHub([flow()]);
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'flw_9' });
+        render(wrap(<FlowsPage />));
+        await user.click(await screen.findByRole('button', { name: 'Más acciones de «Carrito abandonado»' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Duplicar' }));
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1/duplicate');
+        await waitFor(() => expect(useToasts.getState().toasts[0]?.title).toContain('Copia creada, apagada'));
+    });
+
+    it('las archivadas se ven y se recuperan, también si no queda ninguna en la lista', async () => {
+        const user = userEvent.setup();
+        mockHub([], {}, [flow({ id: 'flw_5', name: 'Cumpleaños', status: 'archived' })]);
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'flw_5' });
+        render(wrap(<FlowsPage />));
+        await user.click(await screen.findByRole('button', { name: 'Verlas' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Automatizaciones archivadas' });
+        expect(await within(dialog).findByText('Cumpleaños')).toBeInTheDocument();
+        await user.click(within(dialog).getByRole('button', { name: 'Recuperar' }));
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_5/unarchive');
+    });
+
+    it('quien solo ve no puede duplicar ni recuperar', async () => {
+        const user = userEvent.setup();
+        mockHub([flow()], {}, [flow({ id: 'flw_5', name: 'Cumpleaños', status: 'archived' })]);
+        render(wrap(<FlowsPage />, ['viewWorkspace', 'viewDashboards']));
+        await user.click(await screen.findByRole('button', { name: 'Más acciones de «Carrito abandonado»' }));
+        expect(screen.queryByRole('menuitem', { name: 'Duplicar' })).toBeNull();
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByRole('button', { name: 'Verlas' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Automatizaciones archivadas' });
+        await within(dialog).findByText('Cumpleaños');
+        expect(within(dialog).queryByRole('button', { name: 'Recuperar' })).toBeNull();
     });
 });

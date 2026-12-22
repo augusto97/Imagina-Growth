@@ -547,5 +547,5 @@ export interface AiFailure {
     message: string;
     detail: string | null;
     /** Dónde se arregla: los ajustes de la IA de la plataforma o el plan. */
-    fix: 'platform_ai' | 'plan' | null;
+    fix: 'platform_ai' | 'plan' | 'own_ai' | null;
 }

@@ -230,6 +230,7 @@
             "recipients": "Destinatarios",
             "rate": "Tarifa",
             "subtotal": "Subtotal",
+            "unpriced": "Sin costo por mensaje para mostrar aquí",
             "ratesFrom": "Tarifas de Meta vigentes desde el {{date}}.",
             "ratesStale": "Tarifas de Meta del {{date}}: pueden estar desactualizadas (se revisan cada trimestre).",
             "checkedAt": "Revisado {{when}}",
@@ -244,7 +245,7 @@
             "blocked": {
                 "title": "No pudimos revisar la campaña",
                 "audience": "Falta elegir a quién le llega",
-                "audienceHelp": "Elige uno o varios segmentos, o «Todos los contactos», y vuelve a revisar.",
+                "audienceHelp": "Elige uno o varios grupos de clientes, o «Todos los contactos», y vuelve a revisar.",
                 "content": "Falta elegir el mensaje",
                 "contentHelp": "Elige con qué empiezas (en blanco, una plantilla o un diseño) y vuelve a revisar.",
                 "message": "Falta el mensaje de una variante",
@@ -478,6 +479,7 @@
                 "empty": "Este mes no hay fechas comerciales ni campañas.",
                 "thisMonth": "Fechas de este mes",
                 "holidaysTitle": "Festivos del mes (sin envíos de marketing)",
+                "sundayNoSend": "Domingo: sin envíos de marketing",
                 "holidayTitle": "{{name}}: festivo, sin envíos de marketing",
                 "legendNoSend": "Sin envíos de marketing"
             },
@@ -647,7 +649,7 @@
             "inProgressScheduled_other": "{{n}} programadas",
             "inProgressDrafts_one": "{{n}} borrador",
             "inProgressDrafts_other": "{{n}} borradores",
-            "searchLabel": "Buscar por nombre, mensaje o segmento"
+            "searchLabel": "Buscar por nombre, mensaje o grupo"
         },
         "start": {
             "description": "Ponle un nombre y elige por dónde la envías. Después eliges a quién, el mensaje y cuándo.",
@@ -668,7 +670,7 @@
             "asideLabel": "Lo que sigue y por dónde empezar",
             "nextTitle": "Lo que sigue",
             "next": {
-                "audience": "Uno o varios segmentos, o todos tus contactos.",
+                "audience": "Uno o varios grupos de clientes, o todos tus contactos.",
                 "content": "Una plantilla aprobada o un mensaje nuevo, con su vista previa.",
                 "schedule": "Ya, a una hora o según la zona de cada contacto.",
                 "review": "A cuántos llega, cuánto cuesta y quién queda fuera por ley."

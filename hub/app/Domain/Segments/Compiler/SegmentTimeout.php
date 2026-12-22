@@ -11,7 +11,7 @@ final class SegmentTimeout extends RuntimeException
 {
     public function __construct(?\Throwable $previous = null)
     {
-        parent::__construct(__('El segmento tardó demasiado en calcularse (más de 10 segundos). Simplifica las condiciones de comportamiento o acorta las ventanas de tiempo.'), 0, $previous);
+        parent::__construct(__('El grupo tardó demasiado en calcularse (más de 10 segundos). Simplifica las condiciones de comportamiento o acorta las ventanas de tiempo.'), 0, $previous);
     }
 
     public static function looksLike(\Throwable $e): bool

@@ -110,6 +110,9 @@ final class WhatsAppComponents
                 $out[] = ['type' => 'button', 'sub_type' => 'url', 'index' => $index, 'parameters' => [['type' => 'text', 'text' => self::value($mapping, 'buttons', (string) $index, $render)]]];
             } elseif ($button['type'] === 'copy_code') {
                 $out[] = ['type' => 'button', 'sub_type' => 'copy_code', 'index' => $index, 'parameters' => [['type' => 'coupon_code', 'coupon_code' => self::value($mapping, 'buttons', (string) $index, $render)]]];
+            } elseif ($button['type'] === 'flow') {
+                // Un formulario (0.81.0): `unused` es el valor de Meta; `TemplateForms::attach` pone el de cada persona al enviar.
+                $out[] = ['type' => 'button', 'sub_type' => 'flow', 'index' => $index, 'parameters' => [['type' => 'action', 'action' => ['flow_token' => 'unused']]]];
             } elseif ($button['type'] === 'quick_reply') {
                 // El payload vuelve en el webhook (message.replied.button_payload).
                 $payload = is_string($mapping['buttons'][(string) $index] ?? null) ? trim($render($mapping['buttons'][(string) $index], __('botón'))) : '';

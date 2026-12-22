@@ -10,13 +10,17 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowRunStep;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Messaging\Data\DispatchResult;
+use App\Domain\Messaging\Forms\Models\ChatFormSend;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Ingest\HubEvents;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Http;
 use Tests\Feature\Flows\Support\FlowFixtures;
+
+require_once __DIR__.'/../Quotes/QuoteFixtures.php';
 
 /*
  * 0.53.0 «Responder en el chat» (`chat_reply`, modulos.md M09): una automatización contesta en el chat donde la persona
@@ -127,4 +131,50 @@ it('valida el texto: obligatorio, hasta 1.000 caracteres y solo datos de la pers
         ->and($errors(['text' => str_repeat('a', 1001)])['r1'])->toContain('Escribe la respuesta (máximo 1000 caracteres).')
         ->and(implode(' ', $errors(['text' => 'Tu pedido {{ pedido.numero }}'])['r1']))->toContain('pedido')
         ->and($errors(['text' => 'Hola {{ contacto.nombre }}, gracias'])['r1'] ?? [])->toBe([]);
+});
+
+it('«Enviar un formulario» manda el de cotizar en el chat de WhatsApp abierto, y sin chat sigue por «falló» (0.81.0)', function () {
+    $fake = FakeMessageDispatcher::install();
+    Http::fake(['*/flows' => Http::response(['id' => '999', 'success' => true])]);
+    $calc = quoteCalculator($this->ws);
+    [$wa, $chat] = ($this->inWs)(function () {
+        $wa = ChannelAccount::query()->where('channel', 'whatsapp')->first() ?? new ChannelAccount(['workspace_id' => $this->ws->id, 'channel' => 'whatsapp']);
+        $wa->forceFill(['provider' => 'meta_cloud', 'display_name' => 'WhatsApp', 'status' => 'active', 'is_default' => true, 'external_id' => '1111',
+            'config' => ['waba_id' => '2222', 'phone_number_id' => '1111', 'access_token' => 'EAAB-prueba']])->save();
+        $chat = Conversation::query()->create(['workspace_id' => $this->ws->id, 'channel_account_id' => $wa->id, 'contact_id' => $this->contact->id,
+            'status' => 'open', 'last_inbound_at' => now(), 'last_message_at' => now(), 'window_expires_at' => now()->addHours(23)]);
+
+        return [$wa, $chat];
+    });
+    ($this->inWs)(function () use ($calc) {
+        $flow = app(SaveFlow::class)->handle(null, ['name' => 'Cotiza', 'trigger' => ['type' => 'event', 'event' => 'whatsapp.inbound'], 'reentry_policy' => ['mode' => 'always'],
+            'graph' => ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 'f1', 'type' => 'chat_form', 'config' => ['form' => 'quote', 'source_id' => $calc->publicId()]]],
+                'edges' => [['from' => 'trigger', 'to' => 'f1']]]])['flow'];
+        app(PublishFlow::class)->handle($flow);
+        app(ChangeFlowStatus::class)->handle($flow->refresh(), Flow::ACTIVE);
+    });
+
+    $inbound = fn () => app(HubEvents::class)->emit($this->ws, 'whatsapp.inbound', ['message_id' => 'msg_01JFAKEFAKEFAKEFAKEFAKEFAK', 'channel_account_id' => $wa->publicId(), 'type' => 'text'], $this->contact->id);
+    $inbound();
+    $send = ($this->inWs)(fn () => ChatFormSend::query()->sole());
+    expect($fake->dispatched)->toHaveCount(1)
+        ->and($fake->dispatched[0]->kind->value)->toBe('service')->and($fake->dispatched[0]->channelAccountId)->toBe($wa->id)
+        ->and($fake->dispatched[0]->context['interactive']['action']['parameters'])->toMatchArray(['flow_id' => '999', 'flow_token' => $send->publicId()])
+        ->and($send->status)->toBe('sent')->and($send->actor)->toBe('auto')->and($send->conversation_id)->toBe($chat->id);
+    // En la historia del chat se lee quién lo mandó: «Una automatización mandó el formulario…».
+    $line = collect($this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/inbox/conversations/{$chat->publicId()}")->assertOk()->json('events'))->firstWhere('kind', 'chat_form');
+    expect($line['actor']['name'])->toBe('Una automatización');
+
+    ($this->inWs)(fn () => $chat->forceFill(['window_expires_at' => now()->subMinute()])->save());
+    $inbound();
+    $step = ($this->inWs)(fn () => FlowRunStep::query()->where('node_id', 'f1')->orderByDesc('id')->first());
+    expect($fake->dispatched)->toHaveCount(1)->and($step->outcome)->toBe('failed')->and($step->details['reason'])->toBe('no_open_chat');
+
+    $errors = fn (array $config, string $ws) => ($this->inWs)(fn () => app(GraphValidator::class)->validate(Graph::fromArray(['nodes' => [
+        ['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 'f1', 'type' => 'chat_form', 'config' => $config],
+    ], 'edges' => [['from' => 'trigger', 'to' => 'f1']]]), $ws));
+    $other = $this->workspaceFor($this->userWith2fa());
+    expect($errors([], $this->ws->id)['f1'])->toBe(['Elige el formulario.'])
+        ->and($errors(['form' => 'quote', 'source_id' => $calc->publicId()], $other->id)['f1'])->toBe(['Ese formulario ya no está disponible. Elige otro.'])
+        ->and($errors(['form' => 'quote', 'source_id' => $calc->publicId()], $this->ws->id)['f1'] ?? [])->toBe([]);
 });

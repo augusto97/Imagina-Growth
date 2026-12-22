@@ -241,7 +241,7 @@ final class AiController
         if ($data['as'] === 'segment') {
             Gate::authorize('ws.manageMarketing');
             $definition = $segments->definition($model->query);
-            abort_if($definition === null, 422, __('Esta respuesta no se puede guardar como segmento.'));
+            abort_if($definition === null, 422, __('Esta respuesta no se puede guardar como grupo de clientes.'));
             /** @var User $user */
             $user = $request->user();
             $name = trim((string) ($data['name'] ?? '')) !== '' ? (string) $data['name'] : mb_substr((string) $model->question, 0, 120);

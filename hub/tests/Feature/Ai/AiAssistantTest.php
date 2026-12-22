@@ -230,8 +230,13 @@ it('con la IA apagada dice cómo encenderla según quién pregunta, sin llamar a
     $ai->enabled = false;
     config(['igr-ai.api_key' => null]);
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/assistant", ['question' => 'Hola'])->assertCreated();
-    expect($res->json('status'))->toBe('failed')->and($res->json('fallback_reason'))->toBe('disabled')->and($res->json('answer'))->toContain('quien la administra')
+    // Sin la clave de la plataforma, el negocio puede poner la suya: se le dice eso, no que espere a otro (0.81.0).
+    expect($res->json('status'))->toBe('failed')->and($res->json('fallback_reason'))->toBe('own_key')->and($res->json('answer'))->toContain('conecta tu propia clave')
         ->and($res->json('retryable'))->toBeFalse();
+    config(['igr-ai.enabled' => false]);
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/assistant", ['question' => 'Hola'])->assertCreated();
+    expect($res->json('fallback_reason'))->toBe('disabled')->and($res->json('answer'))->toContain('quien la administra');
+    config(['igr-ai.enabled' => true]);
 
     $admin = $this->userWith2fa(['is_platform_admin' => true]);
     $this->ws->users()->attach($admin->id, ['role' => WorkspaceRole::Owner->value]);

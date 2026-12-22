@@ -54,6 +54,7 @@ final class NodeHandlers
         NodeTypes::LEAD_FOLLOWUP => LeadFollowUpHandler::class,
         NodeTypes::AI_REACTIVATE => AiReactivateHandler::class,
         NodeTypes::CHAT_REPLY => ChatReplyHandler::class,
+        NodeTypes::CHAT_FORM => ChatReplyHandler::class,
         NodeTypes::SEND_PUSH => SendPushHandler::class,
     ];
 

@@ -166,6 +166,8 @@ export interface CostEstimate {
     rates_effective_from: string | null;
     rates_stale: boolean;
     missing_rates: boolean;
+    /** Lo cobra el proveedor de correo del negocio según su plan (0.81.0): no se muestra una cifra. */
+    unpriced?: boolean;
     note: string;
 }
 

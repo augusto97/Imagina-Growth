@@ -30,6 +30,9 @@ final class CampaignMessages
 {
     public const VARIANTS = ['A', 'B', 'C', 'D'];
 
+    /** Marca de un salto entre párrafos mientras el texto pasa por el diseño y su limpiador. */
+    private const BREAK = "\u{2029}";
+
     /** Estados de Meta con los que un diseño ya instalado se copia enlazado (aprobado o en revisión). */
     private const LIVE_WA = ['APPROVED', 'PENDING', 'IN_APPEAL'];
 
@@ -109,6 +112,36 @@ final class CampaignMessages
         }
 
         return self::create($campaign, $variant, $attributes, $userId);
+    }
+
+    /**
+     * El mensaje escrito por fuera (0.81.0, `draft_campaign` del servidor MCP), para revisarlo en la campaña: un correo con
+     * el diseño sencillo y sus párrafos, o el texto de un WhatsApp (falta enviarlo a Meta) o un SMS. Listo solo si pasa las
+     * revisiones de siempre; si no, en borrador.
+     */
+    public static function written(Workspace $workspace, Campaign $campaign, string $text, ?string $subject = null): Template
+    {
+        $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
+        if ($campaign->channel !== 'email') {
+            $message = self::blank($campaign, 'A', null);
+            $message->body_text = $text;
+        } else {
+            $title = trim((string) $subject) !== '' ? trim((string) $subject) : $campaign->name;
+            $parts = array_values(array_filter(array_map('trim', preg_split('/\n\s*\n/u', $text) ?: []), fn (string $p): bool => $p !== ''));
+            // El diseño lleva un texto por bloque: los demás párrafos van en el segundo, con la marca que después es un salto.
+            $attributes = self::designAttributes($workspace, 'gal_news', [
+                'subject' => $title, 'preheader' => mb_strimwidth(trim((string) preg_replace('/\{[{%].*?[}%]\}/s', '', $parts[0] ?? $title)), 0, 100, '…'), 'headline' => $title, 'intro' => $parts[0] ?? $title,
+                'body' => self::BREAK.implode(self::BREAK.self::BREAK, array_slice($parts, 1)), 'cta' => __('Conocer más'),
+            ]);
+            foreach (['body_mjml', 'body_html'] as $key) {
+                $attributes[$key] = str_replace([self::BREAK.self::BREAK, self::BREAK], ['<br><br>', ''], (string) $attributes[$key]);
+            }
+            $message = self::create($campaign, 'A', $attributes, null);
+        }
+        $ready = $campaign->channel !== 'whatsapp' && ! TemplateChecks::hasErrors(TemplateChecks::run($message, $workspace));
+        $message->forceFill(['status' => $ready ? 'ready' : 'draft'])->save();
+
+        return $message;
     }
 
     /** Una copia de una plantilla (de Plantillas o de otra variante de la misma campaña) como mensaje propio. */

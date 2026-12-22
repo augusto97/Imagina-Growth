@@ -65,7 +65,7 @@ final class SegmentLibrary
             $out[] = [
                 'key' => 'rfm_'.$key,
                 'name' => $name,
-                'description' => 'Segmento RFM. Acción sugerida: '.$action,
+                'description' => 'Grupo según sus compras (RFM). Acción sugerida: '.$action,
                 'folder' => 'RFM',
                 'definition' => self::and([['type' => 'prediction', 'field' => 'rfm_segment', 'operator' => 'eq', 'value' => $key]]),
             ];

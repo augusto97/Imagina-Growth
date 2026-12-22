@@ -108,7 +108,7 @@ final class FlowRules
                     $segment = Segment::query()->where('system_key', $t['system_key'])->first();
                 }
                 if ($segment === null || ! $segment->isDynamic()) {
-                    $errors['trigger.segment_id'] = __('Elige un segmento dinámico.');
+                    $errors['trigger.segment_id'] = __('Elige un grupo de clientes que se actualice solo.');
                 }
                 $on = ($t['on'] ?? 'entered') === 'exited' ? 'exited' : 'entered';
 

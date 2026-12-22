@@ -30,6 +30,7 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
     const [commissionType, setCommissionType] = useState<'percent' | 'fixed'>(affiliate?.commission.type ?? 'percent');
     const [commissionValue, setCommissionValue] = useState(affiliate ? String(Number(affiliate.commission.value)) : '10');
     const [basis, setBasis] = useState<'net' | 'total'>(affiliate?.commission.basis ?? 'net');
+    const [ownOrders, setOwnOrders] = useState(affiliate?.commission.own_orders ?? true);
     const [material, setMaterial] = useState(affiliate?.material ?? []);
     const [payout, setPayout] = useState(affiliate?.payout_info ?? '');
     const [status, setStatus] = useState<'active' | 'paused'>(affiliate?.status === 'paused' ? 'paused' : 'active');
@@ -48,7 +49,7 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
             name: name.trim(),
             kind,
             coupon_codes: coupons.split(/[\s,;]+/).map((c) => c.trim()).filter((c) => c !== ''),
-            commission: { type: commissionType, value: Number(commissionValue), basis },
+            commission: { type: commissionType, value: Number(commissionValue), basis, own_orders: ownOrders },
             material: material.filter((m) => m.label.trim() !== '' || m.url.trim() !== ''),
             status,
         };
@@ -146,6 +147,9 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
                     ) : (
                         <div />
                     )}
+                    <div className="igr:sm:col-span-2">
+                        <Switch checked={ownOrders} onCheckedChange={setOwnOrders} label={t('referrals.affiliates.ownOrders')} description={t('referrals.affiliates.ownOrdersHelp')} />
+                    </div>
                     <fieldset className="igr:space-y-3 igr:rounded-lg igr:border igr:p-3 igr:sm:col-span-2" data-testid="unique-codes">
                         <Switch
                             checked={unique.enabled}

@@ -41,7 +41,7 @@ it('a las 7:00 le manda al vendedor su lista de hoy por WhatsApp, una sola vez y
     $m = $this->fake->dispatched[0];
     expect($m->channel->value)->toBe('whatsapp')->and($m->kind->value)->toBe('utility')->and($m->to)->toBe('+573009998877')->and($m->contactId)->toBeNull()
         ->and($m->context['aviso']['resumen'])->toContain('1 lead caliente sin contactar')
-        ->and($m->context['aviso']['url'])->toEndWith('/hoy')
+        ->and($m->context['aviso']['url'])->toEndWith('/hoy?ver=embudo') // en una tienda, `/hoy` a secas es «Hoy en tu tienda» (0.81.0)
         ->and(json_encode($m->context))->not->toContain('Ana')->not->toContain('Pintura');
 
     // El domingo no sale.

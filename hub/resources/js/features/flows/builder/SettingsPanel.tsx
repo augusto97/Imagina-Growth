@@ -7,7 +7,8 @@ import { FieldError } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import type { Filter, FlowOptions, Goal, ReentryPolicy, Trigger } from '../types';
-import { EventSelect, Field, FilterRows } from './NodePanel';
+import { FilterRows } from './FilterRows';
+import { EventSelect, Field } from './NodePanel';
 
 export interface FlowSettings {
     name: string;
@@ -94,7 +95,7 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
                             <FieldError message={err('trigger.event')} />
                         </Field>
                         <Field label={t('flows.config.filter')}>
-                            <FilterRows value={trigger.filters} disabled={readOnly} onChange={(filters: Filter[]) => setTrigger({ filters })} />
+                            <FilterRows event={trigger.event} options={options} value={trigger.filters} disabled={readOnly} onChange={(filters: Filter[]) => setTrigger({ filters })} />
                             <FieldError message={err('trigger.filters')} />
                         </Field>
                     </>

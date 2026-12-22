@@ -12,9 +12,9 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Services\Leads\Models\LeadSeller;
 use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Templates\Library\TemplateLibrary;
-use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\WorkspaceOwners;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
@@ -51,7 +51,7 @@ final class MorningDigest
             // Solo quien sigue en el equipo (0.75.0): una ficha de vendedor no alcanza.
             $sellers = LeadSeller::query()->where('active', true)->whereIn('user_id', $workspace->users()->pluck('users.id')->all())->get()->keyBy('user_id');
             $userIds = $sellers->isNotEmpty() ? $sellers->keys()->all()
-                : $workspace->users()->wherePivot('role', WorkspaceRole::Owner->value)->pluck('users.id')->all();
+                : WorkspaceOwners::users($workspace)->map(fn (User $u) => (string) $u->id)->all();
             $sent = 0;
             foreach (User::query()->whereIn('id', $userIds)->get() as $user) {
                 if (! Cache::add(RedisKey::for($workspace->id, 'leads:digest:'.$local->toDateString().':'.$user->id), 1, now()->addHours(30))) {
@@ -92,7 +92,7 @@ final class MorningDigest
     {
         $context = ['aviso' => [
             'titulo' => __('Tu lista de hoy'), 'resumen' => $text, 'detalle' => $text, 'texto' => $text,
-            'url' => rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/hoy',
+            'url' => rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/hoy?ver=embudo',
         ]];
         if (is_string($phone) && $phone !== '') {
             $template = TemplateRef::resolve($workspace->id, 'whatsapp', null, TemplateRef::TEAM_ALERT);

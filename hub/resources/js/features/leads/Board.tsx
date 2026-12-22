@@ -16,11 +16,12 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { leadKeys, useBoard, useCreateStageFlow, useMoveLead } from './api';
 import { LeadCard } from './LeadCard';
+import { ClosedPeriodSelect } from './LeadList';
 import { BOARD_PAGE, boardSummary, closingZones, firstBusyStage, moveCard, moveNeeds } from './logic';
 import { MoveDialog } from './MoveDialog';
 import { StageRulesDialog } from './StageRulesDialog';
 import { columnActions, hasGuide, stageOneByOnePath } from './stageRules';
-import type { BoardColumn, BoardResponse, LeadFilters, LeadRow, Stage } from './types';
+import type { BoardColumn, BoardResponse, ClosedPeriod, LeadFilters, LeadRow, Stage } from './types';
 
 /**
  * Tablero por etapas del embudo del negocio (las etapas vienen del API: la clínica tiene el de salud). En el escritorio,
@@ -34,11 +35,15 @@ export function Board({
     filters,
     onOpen,
     onSeeAll,
+    onClosed,
     onNew,
 }: {
     filters: LeadFilters;
     onOpen: (id: string) => void;
-    onSeeAll: (stage: string) => void;
+    /** El periodo va solo en una columna de cerrados (0.81.0). */
+    onSeeAll: (stage: string, closed: ClosedPeriod | null) => void;
+    /** Cambiar el periodo de los ganados y perdidos; sin esto no se ofrece. */
+    onClosed?: (period: ClosedPeriod) => void;
     /** «Nuevo lead» desde el tablero vacío (K14). */
     onNew?: () => void;
 }) {
@@ -73,6 +78,7 @@ export function Board({
     }
     const data = board.data;
     const total = data.columns.reduce((s, c) => s + c.count, 0);
+    const period = data.closed ?? 'all';
     const key = leadKeys.board(workspace.id, filters);
     const stages: Stage[] = data.columns.map(({ key: k, label, kind }) => ({ key: k, label, kind }));
 
@@ -114,7 +120,7 @@ export function Board({
         }
         if (col.count > col.leads.length) {
             return (
-                <Button variant="ghost" size="sm" className="igr:mt-2 igr:w-full" onClick={() => onSeeAll(col.key)}>
+                <Button variant="ghost" size="sm" className="igr:mt-2 igr:w-full" onClick={() => onSeeAll(col.key, col.kind !== 'open' && period !== 'all' ? period : null)}>
                     {t('leads.board.seeAll', { count: col.count })}
                     <ArrowRight />
                 </Button>
@@ -183,6 +189,7 @@ export function Board({
             </div>
             <p className="igr:mt-0.5 igr:flex igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                 {formatMoney(col.value, data.currency, workspace.locale)}
+                {col.kind !== 'open' ? <span>{t(`leads.closed.periods.${period}`)}</span> : null}
                 {(col.stale ?? 0) > 0 ? (
                     <span className="igr:inline-flex igr:items-center igr:gap-0.5 igr:font-medium igr:text-warning" title={t('leads.stageMenu.staleHelp', { days: col.rules?.stale_days ?? 0 })}>
                         <Hourglass aria-hidden className="igr:size-3" />
@@ -220,7 +227,7 @@ export function Board({
     const empty =
         total === 0 && searched ? (
             <EmptyState illustration="search" size="compact" title={t('leads.search.emptyTitle', { q: filters.q })} description={t('leads.search.emptyHelp')} className="igr:mb-4" />
-        ) : total === 0 ? (
+        ) : total === 0 && (data.closed_before ?? 0) === 0 ? (
             <EmptyState
                 illustration="customers"
                 size="compact"
@@ -239,7 +246,18 @@ export function Board({
             />
         ) : null;
 
-    const summary = total > 0 ? <BoardSummary columns={data.columns} currency={data.currency} /> : null;
+    const summary = (
+        <>
+            {total > 0 ? <BoardSummary columns={data.columns} currency={data.currency} period={period} /> : null}
+            {onClosed && data.closed && (total > 0 || (data.closed_before ?? 0) > 0) ? (
+                <label className="igr:mb-3 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support igr:text-muted-foreground">
+                    {t('leads.closed.label')}
+                    <ClosedPeriodSelect className="igr:h-8 igr:w-44" value={period} onChange={onClosed} />
+                    {(data.closed_before ?? 0) > 0 ? <span className="igr:text-caption igr:tabular-nums">{t('leads.closed.before', { count: data.closed_before ?? 0 })}</span> : null}
+                </label>
+            ) : null}
+        </>
+    );
 
     if (phone) {
         const activeKey = picked !== null && data.columns.some((c) => c.key === picked) ? picked : firstBusyStage(data.columns);
@@ -366,11 +384,12 @@ export function Board({
 }
 
 /** Las cifras del embudo en una franja (0.61.0): en proceso, quietos, ganados y perdidos, con su dinero. */
-function BoardSummary({ columns, currency }: { columns: BoardColumn[]; currency: string }) {
+function BoardSummary({ columns, currency, period }: { columns: BoardColumn[]; currency: string; period: ClosedPeriod }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const s = boardSummary(columns);
     const money = (v: number) => formatMoney(v, currency, workspace.locale);
+    const of = t(`leads.closed.periods.${period}`).toLocaleLowerCase(workspace.locale);
     const cell = (label: string, value: string, hint: string | null, tone?: string) => (
         <div className="igr:bg-card igr:px-4 igr:py-3">
             <dt className="igr:text-caption igr:text-muted-foreground">{label}</dt>
@@ -384,8 +403,8 @@ function BoardSummary({ columns, currency }: { columns: BoardColumn[]; currency:
         <dl className="igr:mb-4 igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-xl igr:border igr:bg-border igr:lg:grid-cols-4" aria-label={t('leads.board.summary.label')}>
             {cell(t('leads.board.summary.open'), formatNumber(s.open, workspace.locale), money(s.openValue))}
             {cell(t('leads.board.summary.stale'), formatNumber(s.stale, workspace.locale), t('leads.board.summary.staleHint'), s.stale > 0 ? 'igr:text-warning' : undefined)}
-            {cell(t('leads.board.summary.won'), formatNumber(s.won, workspace.locale), money(s.wonValue), s.won > 0 ? 'igr:text-success' : undefined)}
-            {cell(t('leads.board.summary.lost'), formatNumber(s.lost, workspace.locale), null)}
+            {cell(t('leads.board.summary.won'), formatNumber(s.won, workspace.locale), `${money(s.wonValue)} · ${of}`, s.won > 0 ? 'igr:text-success' : undefined)}
+            {cell(t('leads.board.summary.lost'), formatNumber(s.lost, workspace.locale), of)}
         </dl>
     );
 }

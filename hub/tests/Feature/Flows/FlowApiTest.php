@@ -107,6 +107,65 @@ it('la API crea, edita, publica, activa, pausa y archiva; los errores llegan por
     $this->actingAs($viewer)->postJson($this->api(), ['name' => 'x'])->assertForbidden();
 });
 
+it('duplicar crea una copia apagada con lo que se está editando, sin la estrategia ni la URL de la original (0.81.0)', function () {
+    $owner = $this->owner;
+    $graph = ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 'wa', 'type' => 'send_whatsapp', 'config' => ['template_key' => 'wa_birthday']]], 'edges' => [['from' => 'trigger', 'to' => 'wa']]];
+    $id = $this->actingAs($owner)->postJson($this->api(), ['name' => 'Avisos del formulario'])->json('id');
+    $this->actingAs($owner)->patchJson($this->api("/{$id}"), ['graph' => $graph, 'trigger' => ['type' => 'webhook'], 'goal' => ['event' => 'order.paid'], 'holdout_pct' => 10])->assertOk();
+    $this->actingAs($owner)->postJson($this->api("/{$id}/publish"))->assertOk();
+    $original = $this->actingAs($owner)->postJson($this->api("/{$id}/activate"))->assertOk();
+    app(CurrentWorkspace::class)->run($this->ws, fn () => Flow::query()->whereKey(substr($id, 3))->update(['template_key' => 'birthday']));
+    // Un cambio del disparador que sigue en el borrador también va en la copia.
+    $this->actingAs($owner)->patchJson($this->api("/{$id}"), ['trigger' => ['type' => 'webhook'], 'reentry_policy' => ['mode' => 'every_days', 'days' => 15]])->assertOk();
+
+    $copy = $this->actingAs($owner)->postJson($this->api("/{$id}/duplicate"))->assertCreated();
+    expect($copy->json('name'))->toBe('Avisos del formulario (copia)')->and($copy->json('status'))->toBe('draft')
+        ->and($copy->json('has_published'))->toBeFalse()->and($copy->json('activated_at'))->toBeNull()->and($copy->json('template_key'))->toBeNull()
+        ->and($copy->json('goal.event'))->toBe('order.paid')->and($copy->json('holdout_pct'))->toBe(10)->and($copy->json('reentry_policy.days'))->toBe(15)
+        ->and($copy->json('graph.nodes.1.type'))->toBe('send_whatsapp')
+        ->and($copy->json('webhook.url'))->not->toBe($original->json('webhook.url'));
+    // La original sigue igual y activa.
+    $this->actingAs($owner)->getJson($this->api("/{$id}"))->assertOk()->assertJsonPath('status', 'active')->assertJsonPath('name', 'Avisos del formulario');
+    $this->actingAs($this->addMember($this->ws, WorkspaceRole::Viewer))->postJson($this->api("/{$id}/duplicate"))->assertForbidden();
+});
+
+it('una archivada se ve aparte y se recupera pausada, nunca encendida (0.81.0)', function () {
+    $owner = $this->owner;
+    $graph = ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 'wa', 'type' => 'send_whatsapp', 'config' => ['template_key' => 'wa_birthday']]], 'edges' => [['from' => 'trigger', 'to' => 'wa']]];
+    $id = $this->actingAs($owner)->postJson($this->api(), ['name' => 'Cumpleaños'])->json('id');
+    $this->actingAs($owner)->patchJson($this->api("/{$id}"), ['graph' => $graph, 'trigger' => ['type' => 'event', 'event' => 'order.paid']])->assertOk();
+    $this->actingAs($owner)->postJson($this->api("/{$id}/unarchive"))->assertUnprocessable();
+    $this->actingAs($owner)->postJson($this->api("/{$id}/publish"))->assertOk();
+    $this->actingAs($owner)->postJson($this->api("/{$id}/activate"))->assertOk();
+    $this->actingAs($owner)->postJson($this->api("/{$id}/archive"))->assertOk();
+    app(CurrentWorkspace::class)->run($this->ws, fn () => Flow::query()->whereKey(substr($id, 3))->update(['waiting_since' => now()]));
+
+    $this->actingAs($owner)->getJson($this->api())->assertOk()->assertJsonPath('data', [])->assertJsonPath('archived_count', 1);
+    $this->actingAs($owner)->getJson($this->api('/archived'))->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
+    // Vuelve pausada y ya no espera a Meta para activarse sola.
+    $this->actingAs($owner)->postJson($this->api("/{$id}/unarchive"))->assertOk()->assertJsonPath('status', 'paused')->assertJsonPath('waiting', null);
+    $this->actingAs($owner)->getJson($this->api('/archived'))->assertOk()->assertJsonCount(0, 'data');
+    expect(DB::table('audit_logs')->where('action', 'flow.unarchived')->exists())->toBeTrue();
+
+    // Otro espacio de trabajo no ve las archivadas de este.
+    $this->actingAs($owner)->postJson($this->api("/{$id}/archive"))->assertOk();
+    $other = $this->workspaceFor($owner, 'Otra tienda');
+    $this->actingAs($owner)->getJson("/api/w/{$other->publicId()}/flows/archived")->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('las opciones traen las formas de pago y los estados de su tienda para los filtros en palabras (0.81.0)', function () {
+    [$site] = $this->connectedSite($this->ws);
+    $site->forceFill(['capabilities' => ['payment_methods' => ['cod' => 'Pago al recibir'], 'order_statuses' => ['processing' => 'En preparación']]])->save();
+    $options = $this->actingAs($this->owner)->getJson($this->api('/options'))->assertOk()->json();
+    expect(collect($options['payment_methods'])->pluck('name', 'id')->all())->toMatchArray(['cod' => 'Pago al recibir'])
+        ->and(collect($options['order_statuses'])->pluck('name', 'id')->all())->toMatchArray(['processing' => 'En preparación', 'cancelled' => 'Cancelado'])
+        ->and($options)->toHaveKey('lead_pipelines');
+    // Un espacio sin tienda no trae nada: el constructor deja escribir el valor.
+    $other = $this->workspaceFor($this->owner, 'Consultorio');
+    $none = $this->actingAs($this->owner)->getJson("/api/w/{$other->publicId()}/flows/options")->assertOk()->json();
+    expect($none['payment_methods'])->toBe([])->and($none['order_statuses'])->toBe([]);
+});
+
 it('la biblioteca muestra los 38 flujos, avisa las plantillas que faltan y activa en un clic', function () {
     $library = $this->actingAs($this->owner)->getJson($this->api('/library'))->assertOk();
     $cart = collect($library->json('data'))->firstWhere('key', 'abandoned_cart');

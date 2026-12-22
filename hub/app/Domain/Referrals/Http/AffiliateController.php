@@ -34,13 +34,16 @@ use RuntimeException;
  */
 final class AffiliateController
 {
+    /** Tope de compras de un cupón de la tienda: el de `coupon.create` en el plugin. */
+    public const MAX_COUPON_USES = 1000;
+
     public function __construct(private readonly CurrentWorkspace $current, private readonly ReferralCodes $codes) {}
 
-    /** GET affiliates */
-    public function index(): JsonResponse
+    /** GET affiliates ?archived=1: los archivados (0.81.0), para verlos y restaurarlos. */
+    public function index(Request $request): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
-        $affiliates = Affiliate::query()->where('status', '!=', 'archived')->orderBy('name')->limit(1000)->get();
+        $affiliates = Affiliate::query()->where('status', $request->boolean('archived') ? '=' : '!=', 'archived')->orderBy('name')->limit(1000)->get();
         $stats = AffiliateConversion::query()->whereIn('affiliate_id', $affiliates->pluck('id')->all())->where('status', '!=', 'void')
             ->groupBy('affiliate_id')
             ->selectRaw("affiliate_id, COUNT(*) AS orders, SUM(amount_ws) AS revenue, SUM(commission_ws) AS commission,
@@ -52,7 +55,7 @@ final class AffiliateController
         return response()->json(['data' => $affiliates->map(fn (Affiliate $a) => $this->present($a) + [
             'stats' => self::stats($stats->get($a->id)),
             'unique_stats' => $unique[$a->id] ?? ['issued' => 0, 'used' => 0],
-        ])->values()]);
+        ])->values(), 'archived' => Affiliate::query()->where('status', 'archived')->count()]);
     }
 
     /** GET affiliates/{affiliate} */
@@ -117,6 +120,25 @@ final class AffiliateController
         return response()->json(['ok' => true]);
     }
 
+    /**
+     * POST affiliates/{affiliate}/restore (0.81.0): vuelve a atribuir ventas. Un cupón que mientras tanto pasó a otro
+     * afiliado se queda con ese, y se avisa cuál fue (`dropped_coupons`).
+     */
+    public function restore(string $affiliate, RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $model = $this->find($affiliate);
+        abort_if($model->status !== 'archived', 409, __('Este afiliado no está archivado.'));
+        $taken = Affiliate::query()->where('status', '!=', 'archived')->whereNotNull('coupon_codes')->get()->flatMap(fn (Affiliate $a) => $a->normalizedCoupons())->all();
+        $codes = collect($model->coupon_codes ?? []);
+        $isTaken = fn ($code): bool => in_array(mb_strtolower(trim((string) $code)), $taken, true);
+        $model->forceFill(['status' => 'active', 'coupon_codes' => $codes->reject($isTaken)->values()->all()])->save();
+        ReferralSwitch::forget($this->current->id());
+        $audit->handle('affiliates.restored', $model, ['name' => $model->name], $this->current->id());
+
+        return response()->json($this->present($model) + ['dropped_coupons' => $codes->filter($isTaken)->values()->all()]);
+    }
+
     /** POST affiliates/{affiliate}/portal-link {email: bool} */
     public function portalLink(Request $request, string $affiliate, SendCreatorPortalLink $send, RecordAuditLog $audit): JsonResponse
     {
@@ -129,7 +151,10 @@ final class AffiliateController
         return response()->json($result + ['portal_sent_at' => $model->portal_sent_at?->toIso8601String()]);
     }
 
-    /** POST affiliates/{affiliate}/store-coupon {code, kind, amount}: crea el cupón en la tienda (varios usos, uno por cliente). */
+    /**
+     * POST affiliates/{affiliate}/store-coupon {code, kind, amount, usage_limit?}: crea el cupón en la tienda (uno por cliente).
+     * `usage_limit` es para cuántas compras sirve (0.81.0); el plugin acepta hasta 1.000.
+     */
     public function storeCoupon(Request $request, string $affiliate, SendSiteCommand $command, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
@@ -138,7 +163,9 @@ final class AffiliateController
             'code' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{3,40}$/'],
             'kind' => ['required', Rule::in(['percent', 'fixed_cart', 'free_shipping'])],
             'amount' => ['nullable', 'numeric', 'min:0', 'max:100000000', Rule::requiredIf(fn () => $request->input('kind') !== 'free_shipping')],
+            'usage_limit' => ['sometimes', 'integer', 'min:1', 'max:'.self::MAX_COUPON_USES],
         ]);
+        $uses = (int) ($data['usage_limit'] ?? self::MAX_COUPON_USES);
         $code = strtoupper($data['code']);
         $this->assertCouponsFree([$code], $model->id);
         $site = Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
@@ -150,7 +177,7 @@ final class AffiliateController
                 'code' => $code,
                 'kind' => $data['kind'],
                 'amount' => $data['kind'] === 'free_shipping' ? '0.00' : Decimal::of((string) $data['amount']),
-                'usage_limit' => 1000,
+                'usage_limit' => $uses,
                 'individual_use' => true,
                 'free_shipping' => $data['kind'] === 'free_shipping',
                 'description' => mb_substr(__('Cupón de :name (afiliado)', ['name' => $model->name]), 0, 200),
@@ -160,7 +187,7 @@ final class AffiliateController
         }
         $model->coupon_codes = array_values(array_unique(array_merge($model->coupon_codes ?? [], [$code])));
         $model->save();
-        $audit->handle('affiliates.store_coupon', $model, ['code' => $code], $this->current->id());
+        $audit->handle('affiliates.store_coupon', $model, ['code' => $code, 'usage_limit' => $uses], $this->current->id());
 
         return response()->json($this->present($model));
     }
@@ -180,6 +207,8 @@ final class AffiliateController
             'commission.type' => ['required_with:commission', Rule::in(['percent', 'fixed'])],
             'commission.value' => ['required_with:commission', 'numeric', 'min:0', 'max:100000000'],
             'commission.basis' => ['nullable', Rule::in(['net', 'total'])],
+            // Si gana comisión por lo que compra para sí (0.81.0). Sin decirlo, sí: como siempre.
+            'commission.own_orders' => ['nullable', 'boolean'],
             'material' => ['sometimes', 'array', 'max:20'],
             'material.*.label' => ['required', 'string', 'max:120'],
             'material.*.url' => ['required', 'url:https,http', 'max:500'],
@@ -258,6 +287,7 @@ final class AffiliateController
                 'type' => $data['commission']['type'],
                 'value' => Decimal::of((string) $data['commission']['value']),
                 'basis' => $data['commission']['basis'] ?? 'net',
+                'own_orders' => (bool) ($data['commission']['own_orders'] ?? $affiliate->paysOwnOrders()),
             ];
         }
         if (array_key_exists('email', $data)) {

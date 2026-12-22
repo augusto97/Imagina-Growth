@@ -212,6 +212,10 @@ export interface FlowOptions {
     /** Para asignar, crear tareas y mover la etapa del lead. */
     team?: { id: string; name: string }[];
     lead_stages?: { key: string; label: string; kind: 'open' | 'won' | 'lost'; pipeline: string }[];
+    /** Para los filtros en palabras (0.81.0): los embudos y lo que informan las tiendas conectadas. */
+    lead_pipelines?: { id: string; name: string }[];
+    payment_methods?: { id: string; name: string }[];
+    order_statuses?: { id: string; name: string }[];
     /** Los números de WhatsApp oficiales entre los que se puede elegir en el paso (0.77.0); con uno, no se pregunta. */
     whatsapp_numbers?: WaNumber[];
     /** El WhatsApp por el que salen los pasos de WhatsApp y lo que puede (ChannelCapabilities); null sin WhatsApp. */

@@ -131,6 +131,34 @@ final class ProgramExplainer
         return $earn;
     }
 
+    /**
+     * «Te faltan $50.000 en compras para llegar a Plata.» (0.81.0), también para quien no tiene nivel todavía.
+     *
+     * @param  array<string, mixed>  $tier  el avance de `MemberStatus::tierProgress`
+     */
+    public static function missing(array $tier, LoyaltyProgram $program, Workspace $workspace): ?string
+    {
+        if (! is_string($tier['next_name'] ?? null)) {
+            return null;
+        }
+        $left = max(0.0, (float) $tier['next_threshold'] - (float) $tier['value']);
+        $locale = $workspace->locale ?: 'es-CO';
+        $n = (int) ceil($left);
+        if ($n < 1) {
+            return null; // ya llegó: el nivel cambia en la siguiente revisión
+        }
+
+        return match ($tier['next_threshold_type']) {
+            'spend_12m' => __('Te faltan :amount en compras para llegar a :tier.', ['amount' => MoneyText::format($left, $workspace->currency, $locale), 'tier' => $tier['next_name']]),
+            'points_12m' => $n === 1
+                ? __('Te falta 1 :name para llegar a :tier.', ['name' => PointsName::of($program, 1), 'tier' => $tier['next_name']])
+                : __('Te faltan :points :name para llegar a :tier.', ['points' => MoneyText::points($n, $locale), 'name' => PointsName::of($program, $n), 'tier' => $tier['next_name']]),
+            default => $n === 1
+                ? __('Te falta 1 pedido para llegar a :tier.', ['tier' => $tier['next_name']])
+                : __('Te faltan :n pedidos para llegar a :tier.', ['n' => $n, 'tier' => $tier['next_name']]),
+        };
+    }
+
     /** @return list<string> beneficios de un nivel en texto */
     public static function benefits(LoyaltyTier $tier): array
     {

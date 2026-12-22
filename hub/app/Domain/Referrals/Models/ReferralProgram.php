@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * - `friend_reward`: el cupón de primera compra del amigo `{kind, amount, expires_days, minimum_amount?}`.
  * - `referrer_reward`: lo que gana quien refiere `{type: points|wallet|coupon, points?, amount?, coupon_kind?, expires_days?}`.
  * - `rules`: `{min_order?, monthly_limit?, return_days, qualify_on: completed|paid, review_suspicious, signal_window_days}`.
- * - `share_text`: con `{regalo}`, `{tienda}`, `{enlace}` y `{codigo}`.
+ * - `share_text`: con `{regalo}`, `{negocio}` (o `{tienda}`, como antes de la 0.81.0), `{enlace}` y `{codigo}`.
  *
  * @property string $id
  * @property string $workspace_id

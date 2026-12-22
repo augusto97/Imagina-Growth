@@ -122,3 +122,26 @@ describe('Ganado y Perdido al arrastrar (K9)', () => {
         expect(within(zones).getByText('Perdido')).toBeInTheDocument();
     });
 });
+
+describe('el periodo de los ganados y perdidos (0.81.0)', () => {
+    it('la columna y el resumen dicen de cuándo son, y se puede cambiar', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockResolvedValue({ ...board(), closed: '30', closed_before: 12 });
+        const onClosed = vi.fn();
+        render(wrap(<Board filters={{}} onOpen={() => undefined} onSeeAll={() => undefined} onClosed={onClosed} />));
+        const won = await screen.findByRole('region', { name: 'Ganado' });
+        expect(within(won).getByText('Últimos 30 días')).toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'Nuevo' })).queryByText('Últimos 30 días')).toBeNull();
+        expect(screen.getByText('Hay 12 de antes')).toBeInTheDocument();
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Ganados y perdidos de' }), 'Todo el tiempo');
+        expect(onClosed).toHaveBeenCalledWith('all');
+    });
+
+    it('sin nadie en el periodo pero con cerrados de antes, no dice que el embudo está sin estrenar', async () => {
+        const none = board();
+        vi.spyOn(api, 'get').mockResolvedValue({ ...none, columns: none.columns.map((c) => ({ ...c, count: 0, leads: [] })), closed: '30', closed_before: 3 });
+        render(wrap(<Board filters={{}} onOpen={() => undefined} onSeeAll={() => undefined} onClosed={() => undefined} />));
+        expect(await screen.findByText('Hay 3 de antes')).toBeInTheDocument();
+        expect(screen.queryByText('Todavía no hay leads')).toBeNull();
+    });
+});

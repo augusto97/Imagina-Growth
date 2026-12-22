@@ -90,6 +90,7 @@ function useFlowMutation<V>(ws: string, fn: (vars: V) => Promise<FlowDetail>) {
             qc.setQueryData(flowKeys.one(ws, flow.id), flow);
             void qc.invalidateQueries({ queryKey: flowKeys.all(ws), exact: true });
             void qc.invalidateQueries({ queryKey: flowKeys.library(ws) });
+            void qc.invalidateQueries({ queryKey: [...flowKeys.all(ws), 'archived'] });
         },
     });
 }
@@ -120,7 +121,7 @@ export function usePublishFlow(ws: string, id: string) {
 }
 
 export function useFlowStatus(ws: string, id: string) {
-    return useFlowMutation(ws, ({ action, ...choice }: { action: 'activate' | 'pause' | 'archive'; waiting?: 'finish'; only_new?: boolean }) =>
+    return useFlowMutation(ws, ({ action, ...choice }: { action: 'activate' | 'pause' | 'archive' | 'unarchive'; waiting?: 'finish'; only_new?: boolean }) =>
         api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/${action}`, ...(Object.keys(choice).length > 0 ? [choice] : [])),
     );
 }
@@ -148,6 +149,20 @@ export function useCreateFromLibrary(ws: string) {
     return useFlowMutation(ws, (vars: { key: string; activate: boolean }) =>
         api.post<FlowDetail>(`${base(ws)}/library/${encodeURIComponent(vars.key)}`, { activate: vars.activate }),
     );
+}
+
+/** Las archivadas (0.81.0), al abrir la lista. */
+export function useArchivedFlows(ws: string, enabled: boolean) {
+    return useQuery({
+        queryKey: [...flowKeys.all(ws), 'archived'] as const,
+        queryFn: ({ signal }) => api.get<{ data: FlowSummary[] }>(`${base(ws)}/archived`, signal),
+        enabled,
+    });
+}
+
+/** «Duplicar» (0.81.0): una copia en borrador, apagada. */
+export function useDuplicateFlow(ws: string) {
+    return useFlowMutation(ws, (id: string) => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/duplicate`));
 }
 
 export function useDeleteFlow(ws: string) {

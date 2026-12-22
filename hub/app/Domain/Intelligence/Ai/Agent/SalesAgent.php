@@ -136,7 +136,11 @@ use Throwable;
  */
 final class SalesAgent implements ConversationAgent
 {
+    /** Respuestas por conversación y hora (0.81.0): las que salieron, o las que se sugirieron en modo sugerencia. */
     public const MAX_TURNS_PER_HOUR = 30;
+
+    /** Freno del gasto: turnos por hora aunque no hayan respondido (quien escribe sin parar los descarta uno tras otro). */
+    private const MAX_ATTEMPTS_PER_HOUR = 90;
 
     /** Chat de la web (0.21.0): tope adicional de respuestas de la IA por conversación y hora; lo demás espera a una persona. */
     public const MAX_WEB_REPLIES_PER_HOUR = 60;
@@ -719,8 +723,9 @@ final class SalesAgent implements ConversationAgent
             // Los intentos con la IA caída no cuentan (0.77.0): si no, al volver el chat ya estaría en su tope.
             $recent = AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('id', '!=', $turn->id)
                 ->where(fn ($q) => $q->whereNull('handoff_reason')->orWhere('handoff_reason', '!=', self::UNAVAILABLE))
-                ->where('created_at', '>=', now()->subHour())->count();
-            if ($recent >= self::MAX_TURNS_PER_HOUR || self::webRepliesExhausted($run->conversation)) {
+                ->where('created_at', '>=', now()->subHour())->limit(self::MAX_ATTEMPTS_PER_HOUR)->get(['status', 'reply_message_id']);
+            $replies = $recent->filter(fn (AgentTurn $t) => $t->reply_message_id !== null || $t->status === 'suggested')->count();
+            if ($replies >= self::MAX_TURNS_PER_HOUR || $recent->count() >= self::MAX_ATTEMPTS_PER_HOUR || self::webRepliesExhausted($run->conversation)) {
                 return $this->handoff($run, $turn, $mode, 'rate_limit');
             }
         }
@@ -897,9 +902,15 @@ final class SalesAgent implements ConversationAgent
         $keepAi = $mode === 'auto' && ($outage || (in_array($reason, self::OWN_FAILURES, true) && $first));
         $open = self::windowOpen($run->conversation);
         // «En un momento te respondemos» va una vez por mensaje: también si alguien le devuelve el chat y la IA sigue caída.
-        $told = $outage && AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('inbound_message_id', $turn->inbound_message_id)
-            ->where('handoff_reason', self::UNAVAILABLE)->whereNotNull('reply_message_id')->exists();
-        if ($mode === 'auto' && $open && ! $told && ! in_array($reason, ['optout', 'rate_limit', 'window_closed'], true)) {
+        // La del límite por hora también sale una vez (0.81.0): si le devuelven el chat a la IA, no se despide de nuevo.
+        $told = match (true) {
+            $outage => AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('inbound_message_id', $turn->inbound_message_id)
+                ->where('handoff_reason', self::UNAVAILABLE)->whereNotNull('reply_message_id')->exists(),
+            $reason === 'rate_limit' => AgentTurn::query()->where('conversation_id', $run->conversation->id)->where('handoff_reason', 'rate_limit')
+                ->where('created_at', '>=', now()->subHour())->whereNotNull('reply_message_id')->exists(),
+            default => false,
+        };
+        if ($mode === 'auto' && $open && ! $told && ! in_array($reason, ['optout', 'window_closed'], true)) {
             $this->send($run, $turn, $closing ?? match (true) {
                 $keepAi && $reason === 'unverified_numbers' => __('Déjame confirmar ese dato con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),
                 $keepAi && ! $outage => __('Déjame revisarlo con una persona de nuestro equipo y te escribimos. Mientras tanto, sigo aquí para lo que necesites.'),

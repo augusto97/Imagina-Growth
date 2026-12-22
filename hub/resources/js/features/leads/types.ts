@@ -196,6 +196,10 @@ export interface BoardResponse {
     pipeline: Pipeline;
     currency: string;
     columns: BoardColumn[];
+    /** El periodo de los ganados y perdidos que trae (0.81.0). */
+    closed?: ClosedPeriod;
+    /** Cuántos cerrados hay antes de ese periodo. */
+    closed_before?: number;
     /** La etapa que cuenta como lead calificado para Meta (0.46.0), o null si ninguna. */
     qualified_stage?: string | null;
     limits?: StageRulesLimits;
@@ -206,6 +210,8 @@ export interface ListResponse {
     data: LeadRow[];
     meta: { page: number; last_page: number; total: number };
 }
+
+export type ClosedPeriod = "30" | "90" | "365" | "all";
 
 export interface LeadFilters {
     pipeline?: string;
@@ -218,6 +224,8 @@ export interface LeadFilters {
     source?: string;
     service?: string;
     status?: "open" | "won" | "lost" | "all" | "";
+    /** De qué periodo son los ganados y perdidos (0.81.0), en días; vacío: 30 en el tablero y todos en la lista. */
+    closed?: ClosedPeriod | "";
     sort?: "recent" | "score" | "value" | "activity";
     page?: number;
 }

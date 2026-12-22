@@ -28,7 +28,9 @@ final class AiFailureMessage
      */
     public static function for(string $reason, ?string $code, ?string $detail, string $feature, bool $platformAdmin, ?string $workspaceId = null): array
     {
-        $own = $workspaceId !== null ? self::own($reason, $code, $detail, $feature, $workspaceId) : null;
+        // A quien administra la plataforma, si lo que falta es la clave de la plataforma, se le lleva a ponerla (0.81.0).
+        $platformFix = $platformAdmin && $reason === 'disabled' && AiAccess::platformMissingKey();
+        $own = $workspaceId !== null && ! $platformFix ? self::own($reason, $code, $detail, $feature, $workspaceId) : null;
         if ($own !== null) {
             return $own;
         }

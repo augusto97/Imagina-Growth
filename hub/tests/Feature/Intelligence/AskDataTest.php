@@ -99,9 +99,13 @@ it('sin IA disponible responde que no está y no llama a nada', function () {
     $ai = FakeAiGateway::install();
     $ai->enabled = false;
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask", ['question' => '¿Cuánto vendí?'])->assertCreated();
-    expect($res->json('status'))->toBe('failed')->and($res->json('answer'))->toContain('La IA está apagada')->and($ai->requests)->toBe([]);
+    expect($res->json('status'))->toBe('failed')->and($res->json('answer'))->toContain('Falta conectar tu clave de IA')->and($ai->requests)->toBe([]);
     // La pantalla lo sabe antes de preguntar (0.59.0): el uso del mes trae el motivo.
-    $this->actingAs($this->owner)->getJson("{$this->api}/ai/usage")->assertOk()->assertJsonPath('available', false)->assertJsonPath('reason', 'disabled');
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/usage")->assertOk()->assertJsonPath('available', false)->assertJsonPath('reason', 'own_key');
+    // Sin la clave de la plataforma, el negocio puede poner la suya (0.81.0); apagada, no.
+    config(['igr-ai.enabled' => false]);
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/usage")->assertOk()->assertJsonPath('reason', 'disabled');
+    config(['igr-ai.enabled' => true]);
     $ai->enabled = true;
     $this->actingAs($this->owner)->getJson("{$this->api}/ai/usage")->assertOk()->assertJsonPath('reason', null);
 });

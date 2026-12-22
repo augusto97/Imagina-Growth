@@ -56,7 +56,7 @@ final class ApplyChatOrganizing
             $current = array_values((array) $conversation->labels);
             $new = array_slice(array_values(array_diff($wanted, $current)), 0, max(0, 10 - count($current)));
             if ($new !== []) {
-                $this->update->labels($conversation, [...$current, ...$new], 'ai');
+                $this->update->changeLabels($conversation, $new, [], 'ai');
             }
             $done[] = ['kind' => 'label', 'labels' => $new];
         }
