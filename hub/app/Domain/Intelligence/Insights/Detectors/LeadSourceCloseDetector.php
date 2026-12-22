@@ -69,7 +69,7 @@ final class LeadSourceCloseDetector implements Detector
                 'avg_won_value' => round($value, 2), 'window_days' => 90,
             ],
             assumptions: [__('Es el máximo si los leads de la fuente de más volumen cerraran como los de la mejor; revisa la segmentación de esos anuncios o califícalos antes de llamarlos.')],
-            action: ['label' => __('Mira el cierre por fuente en Leads'), 'to' => 'leads?tab=kpis'],
+            action: ['label' => __('Mira el cierre por fuente en Leads'), 'to' => 'leads?tab=indicadores'],
             periodStart: $since->toDateString(),
             periodEnd: $now->toDateString(),
             formula: $formula,

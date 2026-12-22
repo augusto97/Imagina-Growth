@@ -19,6 +19,8 @@ import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
 import { QuoteBar, useComposerQuote } from './Bubble';
 import { startSendPerf, useComposerPremium } from './ChatPremium';
+import { ChatActionDialogs, ChatActionsMenu, type OpenAction, useSlashMenu } from './ChatActionsMenu';
+import { useChatActionRequests } from './chatBus';
 import { signalTyping } from './chatPresence';
 import { PendingFiles, useComposerFiles } from './ComposerFiles';
 import { EMOJI_GROUPS, insertAt } from './emoji';
@@ -29,8 +31,6 @@ import {
     composerMode,
     draftFor,
     keepDraft,
-    matchQuickReplies,
-    quickReplyQuery,
     sellsOnline,
     sendsOnKey,
     settleAttempt,
@@ -39,18 +39,16 @@ import { LaterDialog } from './Later';
 import { canScheduleDraft, type LaterWhen, refusalOf, templateScheduleBody, useLaterActions } from './later';
 import { useChatPrefs } from './prefs';
 import { ImproveMenu, TypingNotice } from './Premium';
-import { PendingPlace, ReplyExtras, useQuickReplyPicker } from './QuickReplies';
+import { PendingPlace, useQuickReplyPicker } from './QuickReplies';
 import { QuickReplyMenu } from './QuickReplyMenu';
-import { LazyChatFormDialog } from './LazyChatFormDialog';
 import { LazyCouponDialog, LazyProductDialog, LazyTemplateDialog } from './LazySellDialogs';
-import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
 import { pickMax, sendsPhotos } from './sellPhotos';
 import type { AiSuggestion, ConversationDetail, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
 import { useVoiceRecorder, VoiceButton, VoiceRecordingBar } from './VoiceRecorder';
 
-type Dialog = 'template' | 'product' | 'coupon' | 'charge' | 'form' | null;
+type Dialog = 'template' | 'product' | 'coupon' | null;
 
 /** El texto de un botón de la barra que en el celular se ve solo con su ícono (y lo sigue leyendo el lector de pantalla). */
 const COMPACT_LABEL = 'igr:sr-only igr:sm:not-sr-only';
@@ -79,6 +77,9 @@ const TOOL = 'igr:size-8 igr:shrink-0 igr:px-0';
  * 0.16.0: en «Nota interna», «Para la IA» deja una instrucción que la IA sigue en este chat (hasta 500 caracteres, hasta
  * que la quiten o se cierre); con la IA atendiendo, «La IA sigue» responde sin pausarla («Responder yo»); la sugerencia
  * dice en qué se basó («Según: …») y puede venir de «Sugerir respuesta» sobre un mensaje (`picked`).
+ *
+ * 0.79.0: «Acciones» (agendar, pedir datos, cobrar…) va primero en la barra y también sale con `/` al principio
+ * (`ChatActionsMenu`); con una en curso, el editor avisa que escribir la detiene.
  */
 export function Composer({
     c,
@@ -113,13 +114,15 @@ export function Composer({
     }, [c.id, text, note, forAi]);
     const [keepAi, setKeepAi] = useState(false);
     const [dialog, setDialog] = useState<Dialog>(null);
+    // La acción del chat que está abierta (0.79.0): la abren el botón, `/` y ⌘K.
+    const [action, setAction] = useState<OpenAction | null>(null);
+    useChatActionRequests(c.id, (key) => setAction({ key }));
     const [templateId, setTemplateId] = useState<string | null>(null);
     // «Enviar más tarde» (0.32.0, C7): el diálogo de la hora y, si a esa hora la ventana estará cerrada, la plantilla
     // que sale a la misma hora (`laterWhen`).
     const [laterOpen, setLaterOpen] = useState(false);
     const [laterWhen, setLaterWhen] = useState<LaterWhen | null>(null);
     const later = useLaterActions(workspace.id, c.id);
-    const [highlight, setHighlight] = useState(0);
     const [sendingFiles, setSendingFiles] = useState(false);
     const [dragging, setDragging] = useState(false);
     const textRef = useRef<HTMLTextAreaElement>(null);
@@ -156,8 +159,6 @@ export function Composer({
     // Fuera de la ventana de WhatsApp lo único que se puede enviar es una plantilla: se muestran sin abrir nada.
     const templates = useInboxTemplates(workspace.id, mode === 'template' && !note, c.id);
     const help = note || block ? null : mode === 'human' ? 'humanAgentHelp' : mode === 'none' ? `closedHelp_${c.channel}` : null;
-    const query = note ? null : quickReplyQuery(text);
-    const matches = query !== null ? matchQuickReplies(replies.data?.data ?? [], query) : [];
     const name = c.contact?.name ?? t('inbox.unknownContact');
     // Un texto sale al instante (0.10.3): el editor queda libre para el siguiente mientras el servidor confirma; un
     // archivo, una nota o un diálogo sí esperan.
@@ -172,6 +173,17 @@ export function Composer({
         },
         setUpload: files.addStored,
         focus: () => window.requestAnimationFrame(() => textRef.current?.focus()),
+    });
+    const slash = useSlashMenu(c, {
+        id: `inbox-slash-${c.id}`,
+        text,
+        note,
+        replies: replies.data?.data ?? [],
+        onAction: (next) => {
+            setText('');
+            setAction(next);
+        },
+        onReply: quick.pick,
     });
     const attach = (chosen: File[]) => {
         void files.add(chosen).then((ready) => (ready ? textRef.current?.focus() : undefined));
@@ -428,6 +440,8 @@ export function Composer({
                             <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground">{t('inbox.template.emptyShort')}</span>
                         )
                     ) : null}
+                    {/* 0.79.0: aquí las acciones salen en gris y dicen qué hacer primero. */}
+                    <ChatActionsMenu c={c} className="igr:h-7 igr:shrink-0 igr:gap-1 igr:px-2 igr:text-xs igr:@max-2xl:w-7 igr:@max-2xl:px-0" onPick={setAction} />
                 </div>
                 <LazyTemplateDialog
                     key={templateId ?? 'todas'}
@@ -439,6 +453,7 @@ export function Composer({
                     onSend={(b) => void send(b, () => setDialog(null))}
                     busy={actions.send.isPending}
                 />
+                <ChatActionDialogs c={c} action={action} onChange={setAction} />
             </div>
         );
     }
@@ -519,34 +534,12 @@ export function Composer({
                         {t('inbox.composer.dropHere')}
                     </div>
                 ) : null}
-                {matches.length > 0 ? (
-                    <ul
-                        role="listbox"
-                        aria-label={t('inbox.composer.quickReplies')}
-                        className="igr:absolute igr:bottom-full igr:left-0 igr:z-10 igr:mb-1.5 igr:max-h-[min(20rem,45vh)] igr:w-80 igr:max-w-full igr:overflow-y-auto igr:overscroll-contain igr:rounded-lg igr:border igr:bg-popover igr:shadow-lg"
-                    >
-                        {matches.map((r, i) => (
-                            <li key={r.id} ref={i === highlight ? keepInView : undefined} role="option" aria-selected={i === highlight}>
-                                <button
-                                    type="button"
-                                    className={`igr:block igr:w-full igr:px-3 igr:py-2 igr:text-left igr:text-xs ${i === highlight ? 'igr:bg-accent' : ''}`}
-                                    onMouseDown={(e) => {
-                                        e.preventDefault();
-                                        quick.pick(r);
-                                    }}
-                                >
-                                    <span className="igr:font-medium">/{r.shortcut}</span> · {r.title}
-                                    <span className="igr:mt-0.5 igr:block igr:truncate igr:text-muted-foreground">{r.body}</span>
-                                    <ReplyExtras reply={r} />
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
-                ) : null}
+                {slash.list}
                 {tabs}
                 {quote.quote && !note ? <QuoteBar quote={quote.quote} replies={c.account?.replies ?? false} onCancel={quote.clear} /> : null}
                 {!note ? <PendingFiles files={files.files} onRemove={files.remove} /> : null}
                 {quick.place && !note ? <PendingPlace place={quick.place} onRemove={quick.clearPlace} /> : null}
+                {c.task?.status === 'running' && !note ? <p className="igr:px-3 igr:pt-1.5 igr:text-xs igr:text-muted-foreground">{t('chatActions.bar.composer')}</p> : null}
                 {recording ? (
                     <VoiceRecordingBar elapsed={voice.elapsed} levels={voice.levels} preparing={voice.state === 'preparing'} onCancel={voice.cancel} onReview={voice.review} onSend={voice.send} />
                 ) : null}
@@ -563,6 +556,7 @@ export function Composer({
                         recording && 'igr:hidden',
                     )}
                     aria-describedby={instruction ? `inbox-composer-left-${c.id}` : undefined}
+                    {...slash.field}
                     placeholder={
                         instruction
                             ? t('inbox.instructions.placeholder')
@@ -578,17 +572,11 @@ export function Composer({
                     onPaste={onPaste}
                     onChange={(e) => {
                         setText(e.target.value);
-                        setHighlight(0);
                         if (!note) signalTyping(c.id);
                     }}
                     onKeyDown={(e) => {
-                        if (matches.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                        if (slash.onKey(e.key)) {
                             e.preventDefault();
-                            setHighlight((h) => (h + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length);
-                        } else if (matches.length > 0 && (e.key === 'Enter' || e.key === 'Tab')) {
-                            e.preventDefault();
-                            const pick = matches[highlight];
-                            if (pick) quick.pick(pick);
                         } else if (sendsOnKey({ ...e, isComposing: e.nativeEvent.isComposing }, enterSends)) {
                             e.preventDefault();
                             if (canSend) submit();
@@ -607,6 +595,7 @@ export function Composer({
                             toolsEnd && 'igr:pr-4 igr:[mask-image:linear-gradient(to_right,#000_calc(100%-1.25rem),transparent)]',
                         )}
                     >
+                        {note ? null : <ChatActionsMenu c={c} className="igr:h-8 igr:shrink-0 igr:gap-1 igr:px-2 igr:text-xs igr:@max-2xl:w-8 igr:@max-2xl:px-0" onPick={setAction} />}
                         <EmojiPicker disabled={!canType} onPick={addEmoji} />
                         {!note ? (
                             <>
@@ -653,13 +642,13 @@ export function Composer({
                                 ) : null}
                                 {/* Formularios de WhatsApp (0.52.0): agendar, cotizar o calificar dentro del chat (número oficial, ventana abierta). */}
                                 {c.account?.forms ? (
-                                    <Button size="sm" variant="ghost" className={TOOL} disabled={!open} onClick={() => setDialog('form')} title={t('inbox.forms.button')}>
+                                    <Button size="sm" variant="ghost" className={TOOL} disabled={!open} onClick={() => setAction({ key: 'form' })} title={t('inbox.forms.button')}>
                                         <ClipboardList aria-hidden />
                                         <span className="igr:sr-only">{t('inbox.forms.button')}</span>
                                     </Button>
                                 ) : null}
                                 {charges ? (
-                                    <Button size="sm" variant="ghost" className={TOOL} disabled={!canType} onClick={() => setDialog('charge')} title={t('payments.card.charge')}>
+                                    <Button size="sm" variant="ghost" className={TOOL} disabled={!canType} onClick={() => setAction({ key: 'charge' })} title={t('payments.card.charge')}>
                                         <CreditCard aria-hidden />
                                         <span className="igr:sr-only">{t('payments.card.charge')}</span>
                                     </Button>
@@ -765,8 +754,7 @@ export function Composer({
                     }}
                 />
             ) : null}
-            {c.account?.forms ? <LazyChatFormDialog open={dialog === 'form'} onOpenChange={(v) => setDialog(v ? 'form' : null)} conversationId={c.id} /> : null}
-            {charges ? <LazyChargeDialog open={dialog === 'charge'} onOpenChange={(v) => setDialog(v ? 'charge' : null)} source={{ kind: 'chat', id: c.id }} provider={null} currency={null} hasChat /> : null}
+            <ChatActionDialogs c={c} action={action} onChange={setAction} />
             {store ? (
                 <>
                     <LazyProductDialog conversationId={c.id} photos={sendsPhotos(c.account)} max={pickMax(c.account)} open={dialog === 'product'} onOpenChange={(v) => setDialog(v ? 'product' : null)} onSend={(b) => void send(b, () => setDialog(null))} busy={actions.send.isPending} />
@@ -797,11 +785,6 @@ function ModeTab({ active, onClick, icon: Icon, label, tone }: { active: boolean
             {label}
         </button>
     );
-}
-
-/** Con las flechas, la respuesta elegida no se sale de la lista. */
-function keepInView(el: HTMLElement | null) {
-    if (el && 'scrollIntoView' in el) el.scrollIntoView({ block: 'nearest' });
 }
 
 function EmojiPicker({ disabled, onPick }: { disabled: boolean; onPick: (emoji: string) => void }) {

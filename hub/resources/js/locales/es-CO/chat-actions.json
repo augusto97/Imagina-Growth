@@ -1,0 +1,246 @@
+{
+    "chatActions": {
+        "button": "Acciones",
+        "buttonHelp": "Agendar, pedir datos o cobrar sin salir del chat",
+        "somePerson": "esta persona",
+        "loadError": "No pudimos cargar las acciones.",
+        "slash": {
+            "label": "Acciones y respuestas rápidas",
+            "replies": "Respuestas rápidas"
+        },
+        "names": {
+            "booking": "Agendar una cita",
+            "questions": "Pedir datos",
+            "charge": "Cobrar",
+            "access_link": "Enviar su enlace para agendar",
+            "form": "Formulario de WhatsApp"
+        },
+        "help": {
+            "booking": "Le ofrece horarios y agenda por ti",
+            "questions": "Le hace tus preguntas, una por una",
+            "charge": "Le manda un enlace de pago",
+            "access_link": "Un enlace solo para esta persona",
+            "form": "Lo llena sin salir de WhatsApp"
+        },
+        "reasons": {
+            "window_closed": "Pasaron más de 24 horas desde su último mensaje. Envía una plantilla y, cuando responda, inicia la acción.",
+            "human_agent": "En Messenger e Instagram, después de 24 horas solo puede escribir una persona.",
+            "plan": "Tu plan no incluye la agenda.",
+            "no_services": "Crea un servicio en la Agenda para usar esta acción.",
+            "no_payments": "Conecta Mercado Pago o Wompi en Conexiones → Cobros.",
+            "channel_down": "Este número no está enviando mensajes ahora.",
+            "running": "Ya hay una acción en curso en este chat.",
+            "runningBy": "Ya hay una acción en curso en este chat. La inició {{name}}.",
+            "unsupported": "Este chat no permite esta acción."
+        },
+        "start": {
+            "submit": "Iniciar",
+            "after": "Al terminar",
+            "afterTeam": "Me lo devuelve a mí",
+            "afterAi": "Sigue la IA",
+            "preview": "Así le va a llegar:"
+        },
+        "booking": {
+            "description": "Le ofrecemos horarios a {{name}} por este chat y la cita queda en tu agenda.",
+            "what": "¿Qué va a agendar?",
+            "pick": "Que elija {{name}}",
+            "pickHelp": "Le mostramos lo que puede agendar.",
+            "none": "{{name}} no puede agendar ninguno de tus servicios por el chat.",
+            "when": "¿Para cuándo?",
+            "dates": {
+                "soon": "Lo más pronto",
+                "week": "Esta semana",
+                "other": "Otro día…"
+            },
+            "day": "Qué día",
+            "part": "A qué hora",
+            "parts": {
+                "any": "Cualquier hora",
+                "morning": "Mañana",
+                "afternoon": "Tarde",
+                "evening": "Noche"
+            },
+            "byMe": "Agendar yo",
+            "sendLink": "Enviar su enlace",
+            "started": "Listo: le estamos ofreciendo horarios a {{name}}."
+        },
+        "service": {
+            "minutes": "{{count}} min",
+            "before": "Paga {{amount}} antes",
+            "free": "Gratis para esta persona",
+            "freeBecause": "Gratis: tiene «{{because}}»",
+            "blocked": {
+                "inactive": "Está apagado en la Agenda",
+                "plan": "Tu plan no incluye la agenda",
+                "restricted": "Es solo para algunas personas y esta no cumple",
+                "place": "No se agenda por el chat",
+                "max_reached": "Ya usó las citas que le tocan",
+                "payment_off": "Se paga antes y no tienes los cobros conectados"
+            }
+        },
+        "questions": {
+            "description": "Le hacemos estas preguntas a {{name}}, una por una, y te dejamos las respuestas en una nota.",
+            "set": "¿Qué le vas a preguntar?",
+            "list": "Preguntas",
+            "known": "Ya lo tenemos: {{value}}",
+            "optional": "Se puede saltar",
+            "keepOne": "Deja al menos una pregunta.",
+            "empty": "Aún no tienes preguntas armadas",
+            "emptyManage": "Ármalas una vez en los ajustes de Conversaciones y úsalas en cualquier chat.",
+            "emptyAsk": "Pídele a quien administra las conversaciones que las arme en Ajustes.",
+            "create": "Armar preguntas",
+            "started": "Listo: le estamos pidiendo los datos a {{name}}."
+        },
+        "link": {
+            "title": "Enviar su enlace para agendar",
+            "description": "{{name}} agenda por su cuenta, con lo que puede agendar y sin escribir sus datos. El enlace es solo para esta persona: sirve 30 días.",
+            "send": "Enviar enlace",
+            "sent": "Listo: le enviamos su enlace por este chat.",
+            "copy": "No pudimos enviarlo. Copia el enlace y mándaselo tú.",
+            "label": "Enlace para agendar",
+            "copyButton": "Copiar enlace"
+        },
+        "bar": {
+            "booking": "Agendando con {{name}}",
+            "questions": "Pidiendo datos a {{name}}",
+            "offered_one": "le ofrecimos {{count}} horario",
+            "offered_other": "le ofrecimos {{count}} horarios",
+            "question": "pregunta {{n}} de {{total}}",
+            "stop": "Detener",
+            "stopped": "Detuvimos la acción. Sigues tú.",
+            "startedBy": "La inició {{name}} a las {{time}}",
+            "startedAt": "Se inició a las {{time}}",
+            "writing": "Si escribes en el chat, se detiene",
+            "expires": "Se cierra sola si no responde antes de las {{time}}",
+            "afterAi": "Al terminar, sigue la IA",
+            "composer": "Si escribes, la acción se detiene."
+        },
+        "hold": {
+            "held": "Hora apartada: {{when}}",
+            "waits": "espera el pago de {{amount}} hasta las {{time}}",
+            "waitsDay": "espera el pago de {{amount}} hasta el {{time}}",
+            "processing": "el pago de {{amount}} está en proceso",
+            "unplaced": "Pagó {{amount}} y le falta elegir hora",
+            "resend": "Reenviar enlace",
+            "resent": "Listo: le reenviamos el enlace de pago.",
+            "resentEmail": "Listo: le enviamos el enlace de pago a su correo.",
+            "copy": "Copiar enlace",
+            "release": "Soltar la hora",
+            "releaseTitle": "¿Soltar la hora de {{name}}?",
+            "releaseHelp": "Queda libre para otra persona y el enlace de pago deja de servir.",
+            "released": "Soltamos la hora.",
+            "offer": "Ofrecerle horarios",
+            "place": "Elegir yo",
+            "placeTitle": "Elegir la hora",
+            "placeHelp": "{{name}} ya pagó {{service}}: no se le vuelve a cobrar.",
+            "placeSubmit": "Agendar cita",
+            "placed": "Listo: la cita quedó agendada."
+        },
+        "list": {
+            "booking": "Agendando",
+            "questions": "Pidiendo datos"
+        },
+        "sets": {
+            "title": "Preguntas para pedir datos",
+            "help": "Ármalas una vez y, en el chat, «Pedir datos» se las hace a la persona una por una.",
+            "examples": "Empieza con un ejemplo y cámbialo a tu gusto:",
+            "useExample": "Usar «{{name}}»",
+            "add": "Crear preguntas",
+            "off": "Apagado",
+            "count_one": "{{count}} pregunta",
+            "count_other": "{{count}} preguntas",
+            "edit": "Editar «{{name}}»",
+            "remove": "Borrar «{{name}}»",
+            "removeTitle": "¿Borrar «{{name}}»?",
+            "removeHelp": "Ya no saldrá en los chats. Las respuestas que ya te dieron se conservan.",
+            "removeConfirm": "Borrar",
+            "removed": "Preguntas borradas.",
+            "saved": "Preguntas guardadas.",
+            "newTitle": "Crear preguntas",
+            "editTitle": "Editar preguntas",
+            "dialogHelp": "Se mandan una por una y en orden. La persona responde como en cualquier chat.",
+            "name": "Nombre",
+            "namePlaceholder": "Datos para cotizar",
+            "shortcut": "Atajo",
+            "shortcutHelp": "En el chat, escribe /{{shortcut}}",
+            "intro": "Mensaje de entrada (opcional)",
+            "outro": "Mensaje de cierre (opcional)",
+            "questions": "Preguntas",
+            "questionN": "Pregunta {{n}}",
+            "text": "Qué le preguntas",
+            "type": "Tipo de respuesta",
+            "types": {
+                "text": "Texto",
+                "number": "Número",
+                "date": "Fecha",
+                "choice": "Una opción de una lista",
+                "yes_no": "Sí o no",
+                "email": "Correo"
+            },
+            "options": "Opciones, separadas por comas",
+            "optionsPlaceholder": "Mañana, Tarde, Noche",
+            "optionsFromField": "Deja solo opciones de ese campo: {{list}}.",
+            "field": "Dónde se guarda",
+            "onlySummary": "Solo en el resumen",
+            "emailHelp": "El correo queda en el resumen: no cambia solo el de su ficha.",
+            "optional": "Se puede saltar",
+            "addQuestion": "Agregar pregunta",
+            "up": "Subir pregunta {{n}}",
+            "down": "Bajar pregunta {{n}}",
+            "removeQuestion": "Quitar pregunta {{n}}",
+            "active": "Se puede usar en los chats",
+            "cost_one": "Usa hasta {{count}} mensaje por persona. Con la API oficial, Meta cobra los mensajes de servicio después de los primeros 1.000 del mes.",
+            "cost_other": "Usa hasta {{count}} mensajes por persona. Con la API oficial, Meta cobra los mensajes de servicio después de los primeros 1.000 del mes.",
+            "safety": "Por seguridad no pedimos cédulas, NIT, tarjetas ni contraseñas por el chat.",
+            "save": "Guardar",
+            "problems": {
+                "name": "Ponle un nombre.",
+                "shortcut": "Escribe el atajo con letras, números o guiones, sin espacios.",
+                "questions": "Agrega al menos una pregunta.",
+                "text": "Escribe la pregunta.",
+                "options": "Escribe entre 2 y 10 opciones cortas, sin repetirlas.",
+                "taken": "Ese atajo ya es de una acción. Escribe otro."
+            },
+            "example": {
+                "quote": {
+                    "name": "Datos para cotizar",
+                    "shortcut": "datos-cotizar",
+                    "intro": "Para darte un precio, te hago unas preguntas cortas.",
+                    "q1": "¿Qué necesitas?",
+                    "q2": "¿Para cuándo lo necesitas?",
+                    "q3": "¿En qué ciudad estás?",
+                    "q4": "¿Tienes un presupuesto en mente?",
+                    "outro": "¡Gracias! Con esto te preparamos la cotización."
+                },
+                "visit": {
+                    "name": "Antes de la cita",
+                    "shortcut": "antes-cita",
+                    "intro": "Para aprovechar mejor tu cita, te hago unas preguntas cortas.",
+                    "q1": "¿Es tu primera vez con nosotros?",
+                    "q2": "¿Qué te gustaría resolver en la cita?",
+                    "q3": "¿Hay algo que debamos saber antes?",
+                    "outro": "¡Gracias! Ya quedó anotado para tu cita."
+                },
+                "delivery": {
+                    "name": "Datos para la entrega",
+                    "shortcut": "datos-entrega",
+                    "intro": "Para enviarte el pedido, te hago unas preguntas cortas.",
+                    "q1": "¿A qué ciudad te lo enviamos?",
+                    "q2": "¿Cuál es la dirección completa?",
+                    "q3": "¿Quién lo recibe?",
+                    "q4": "¿Alguna indicación para llegar?",
+                    "outro": "¡Gracias! Ya tenemos los datos de tu entrega."
+                },
+                "support": {
+                    "name": "Datos para soporte",
+                    "shortcut": "datos-soporte",
+                    "intro": "Para ayudarte más rápido, te hago unas preguntas cortas.",
+                    "q1": "¿Con qué producto o servicio necesitas ayuda?",
+                    "q2": "¿Qué está pasando?",
+                    "q3": "¿Desde cuándo pasa?",
+                    "outro": "¡Gracias! Ya le paso esto al equipo."
+                }
+            }
+        }
+    }
+}

@@ -23,6 +23,7 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
+use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
@@ -56,6 +57,7 @@ final class OnInboundMessage
         private readonly CurrentWorkspace $current,
         private readonly HeuristicInboundClassifier $classifier,
         private readonly AssignConversation $assign,
+        private readonly EndChatTask $endTask,
     ) {}
 
     public function handle(InboundMessageReceived $event): void
@@ -118,8 +120,14 @@ final class OnInboundMessage
                 // Un ciclo nuevo vuelve a decidir qué agente atiende (0.23.0, `AgentRouter`).
                 $conversation->forceFill(['opened_at' => $now, 'resolved_at' => null, 'first_response_seconds' => null, 'ai_routed_at' => null]);
             }
+            // Con una acción del chat en curso (0.79.0) la respuesta es para ella (`ChatTaskInbound`): sin push ni reloj de respuesta
+            // por cada mensaje, y sin bienvenida ni ausencia. La baja la termina.
+            if ($event->optedOutByKeyword) {
+                $this->endTask->inChat($conversation, 'opt_out');
+            }
             $settings = AgentSettings::current($workspace->id);
             $resumed = AgentAttention::refresh($conversation, $contact, $settings, ! $wasOpen);
+            $busy = $conversation->ai_hold === 'task';
             $conversation->save();
             if (! $wasOpen) {
                 ConversationEvent::record($workspace->id, $conversation->id, 'opened', 'system');
@@ -151,7 +159,7 @@ final class OnInboundMessage
             // Un chat que vuelve (estaba cerrado) puede repartirse otra vez si su persona no está (0.39.0, `reopen_offline`).
             $assignee = $relation['alerts'] ? $this->assign->auto($conversation, [], ! $wasOpen) : null;
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'inbound', $assignee));
-            if ($relation['alerts'] && ! $quiet) {
+            if ($relation['alerts'] && ! $quiet && ! $busy) {
                 PushInboundMessage::dispatch($workspace->id, $conversation->id)->afterCommit();
                 // Tiempo de respuesta (0.47.0, `ServiceLevel`): desde el primer mensaje sin respuesta.
                 if (! $wasAwaiting && ! $standby && ! $held) {
@@ -174,7 +182,7 @@ final class OnInboundMessage
                 }
             }
             // Bienvenida y ausencia sin IA (0.32.0, C10): si la IA no va a responder, el cliente sabe cuándo le responden.
-            if ($relation['alerts'] && ! $wasAwaiting && ! $standby && ($account === null || $account->isActive()) && ! in_array($intent, ['optout', 'personal'], true)) {
+            if ($relation['alerts'] && ! $busy && ! $wasAwaiting && ! $standby && ($account === null || $account->isActive()) && ! in_array($intent, ['optout', 'personal'], true)) {
                 $kind = AutoReply::due($workspace, $conversation, $settings, $delay);
                 if ($kind !== null) {
                     SendAutoReply::dispatch($workspace->id, $conversation->id, $message->id, $kind);

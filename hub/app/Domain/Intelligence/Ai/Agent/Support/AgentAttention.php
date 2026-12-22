@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
@@ -26,6 +27,7 @@ use Carbon\CarbonInterface;
  *   mientras nadie del equipo escribe o toma el chat, y una segunda falla lo pasa del todo.
  * - `review` (0.22.0): una respuesta de un tema delicado espera la aprobación de una persona (`ai_review_turn_id`); la IA
  *   no responde en el chat hasta que se apruebe, se descarte o venza (`ResolveAgentReview`).
+ * - `task` (0.79.0): corre una acción que inició el equipo (`ChatTask`); al terminar vuelve a lo que había (`EndChatTask`).
  *
  * **Cuándo responde** (`delay`): siempre al instante; si nadie del equipo responde en `wait_minutes` (fuera del
  * horario, al instante); o solo fuera del horario, y al cerrar lo que quedó sin responder (0.78.0). «Al instante» son unos segundos (`igr-ai.agent.debounce_seconds`):
@@ -58,6 +60,13 @@ final class AgentAttention
         $now ??= now();
         $hold = $conversation->ai_hold;
         $resumed = false;
+        if ($hold === 'task') {
+            // Una acción en curso (0.79.0) sigue aunque empiece otro ciclo; una marca que quedó sin acción viva se quita.
+            if (ChatTasks::live($conversation->id) !== null) {
+                return false;
+            }
+            [$hold, $resumed] = [null, true];
+        }
         if ($newCycle && $hold !== 'person' && $hold !== null) {
             $hold = null;
             $resumed = true;

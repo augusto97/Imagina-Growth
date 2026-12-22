@@ -7,10 +7,13 @@ import { addHistoryPage, type ChatHistory, eventTouchesList, mergeListPages, opt
 import type { StartChatBody } from './newChat';
 import type { AutoReplyBody } from './autoReply';
 import type { ConfirmPaymentBody, ConfirmPaymentResult } from './chatPayment';
+import type { AccessLink } from '@/features/agenda/types';
 import type {
     AiMode,
     AiMemory,
+    ChatActions,
     ChatHistoryPage,
+    ChatQuestionSet,
     ContactPanelData,
     ConversationDetail,
     ConversationList,
@@ -35,6 +38,7 @@ import type {
     SendResult,
     ServiceLevelData,
     ServiceSettings,
+    StartChatTask,
     SuggestionSource,
 } from './types';
 
@@ -88,6 +92,9 @@ export const inboxKeys = {
     directPayment: (ws: string, conversation: string, items: string) => ['ws', ws, 'inbox', 'direct-payment', conversation, items] as const,
     badge: (ws: string) => ['ws', ws, 'inbox', 'badge'] as const,
     labels: (ws: string) => ['ws', ws, 'inbox', 'labels'] as const,
+    // Debajo del chat: lo que cambia en él (llegó un mensaje, terminó una acción) también cambia qué se puede hacer.
+    chatActions: (ws: string, id: string) => ['ws', ws, 'inbox', 'conversation', id, 'actions'] as const,
+    questionSets: (ws: string) => ['ws', ws, 'inbox', 'question-sets'] as const,
 };
 
 /** Las etiquetas de los chats que la persona ve, las más usadas primero (el filtro de la lista, C8 0.27.0). */
@@ -690,4 +697,76 @@ export function useInboxMetrics(ws: string, days: number) {
         queryFn: ({ signal }) => api.get<InboxMetrics>(`${wsPath(ws)}/inbox/metrics?days=${days}`, signal),
         placeholderData: keepPreviousData,
     });
+}
+
+/**
+ * Lo que se puede hacer en este chat con esta persona (0.79.0): se pide al abrir el menú «Acciones», al escribir `/` o con
+ * ⌘K, no con cada chat que se abre.
+ */
+export function useChatActions(ws: string, id: string, enabled: boolean) {
+    return useQuery({
+        queryKey: inboxKeys.chatActions(ws, id),
+        queryFn: ({ signal }) => api.get<ChatActions>(`${wsPath(ws)}/inbox/conversations/${id}/actions`, signal),
+        enabled,
+        staleTime: 10_000,
+    });
+}
+
+/**
+ * Iniciar y detener una acción, y lo de su hora apartada (0.79.0). Al terminar, salga bien o mal, se vuelven a pedir el
+ * chat, la lista y las acciones: si otra persona se adelantó, el chat ya lo dice.
+ */
+export function useChatTaskActions(ws: string, id: string) {
+    const qc = useQueryClient();
+    const base = `${wsPath(ws)}/inbox/conversations/${id}/tasks`;
+    const hold = (holdId: string) => `${wsPath(ws)}/bookings/holds/${holdId}`;
+    const refresh = () =>
+        Promise.all([
+            qc.invalidateQueries({ queryKey: inboxKeys.detail(ws, id) }),
+            qc.invalidateQueries({ queryKey: inboxKeys.lists(ws) }),
+        ]);
+    const onSettled = () => void refresh();
+    return {
+        start: useMutation({ mutationFn: (body: StartChatTask) => api.post<unknown>(base, body), onSettled }),
+        // «Detener» sigue ocupado hasta que el chat llega sin la acción.
+        stop: useMutation({ mutationFn: (task: string) => api.post<unknown>(`${base}/${task}/stop`), onSettled: refresh }),
+        resend: useMutation({ mutationFn: (holdId: string) => api.post<{ sent_via: 'chat' | 'email' }>(`${hold(holdId)}/resend`), onSettled }),
+        release: useMutation({ mutationFn: (holdId: string) => api.post<unknown>(`${hold(holdId)}/release`), onSettled }),
+        /** Ponerle hora a un pago que se quedó sin ella: no se vuelve a cobrar. */
+        place: useMutation({
+            mutationFn: ({ holdId, ...body }: { holdId: string; start: string; staff_id: string | null; other_time?: boolean }) => api.post<unknown>(`${hold(holdId)}/place`, body),
+            onSettled,
+        }),
+        accessLink: useMutation({
+            mutationFn: (contact: string) => api.post<AccessLink>(`${wsPath(ws)}/bookings/access-links`, { contact, via: 'chat', conversation: id }),
+            onSettled,
+        }),
+    };
+}
+
+/** Los juegos de preguntas del equipo (0.79.0), para Ajustes; en el chat llegan con `useChatActions`. */
+export function useQuestionSets(ws: string) {
+    return useQuery({
+        queryKey: inboxKeys.questionSets(ws),
+        queryFn: ({ signal }) => api.get<{ data: ChatQuestionSet[] }>(`${wsPath(ws)}/inbox/question-sets`, signal),
+        select: (r) => r.data,
+    });
+}
+
+export function useQuestionSetActions(ws: string) {
+    const qc = useQueryClient();
+    const base = `${wsPath(ws)}/inbox/question-sets`;
+    const done = () => {
+        void qc.invalidateQueries({ queryKey: inboxKeys.questionSets(ws) });
+        // Los chats abiertos los traen con sus acciones.
+        void qc.invalidateQueries({ queryKey: inboxKeys.details(ws) });
+    };
+    return {
+        save: useMutation({
+            mutationFn: ({ id, ...body }: Omit<ChatQuestionSet, 'id'> & { id: string | null }) =>
+                id === null ? api.post<ChatQuestionSet>(base, body) : api.patch<ChatQuestionSet>(`${base}/${id}`, body),
+            onSuccess: done,
+        }),
+        remove: useMutation({ mutationFn: (id: string) => api.delete<unknown>(`${base}/${id}`), onSuccess: done }),
+    };
 }

@@ -45,10 +45,11 @@ final class ReplyGuard
 
     /**
      * Consultas a la tienda: el catálogo sincronizado, el producto en vivo, el carrito, los servicios de la agenda (precio que fija el
-     * negocio) y los horarios libres (un «quedan estos horarios» habla de la agenda, no de stock).
+     * negocio) y los horarios libres (un «quedan estos horarios» habla de la agenda, no de stock); sus citas y horas apartadas
+     * traen lo que cuesta la que está por pagar (0.79.0).
      * Las cifras igual deben salir de lo que devolvieron.
      */
-    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'reschedule_appointment', 'calculate_quote'];
+    private const LIVE_LOOKUPS = ['search_products', 'get_product', 'create_checkout_link', 'list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'calculate_quote'];
 
     private const STOCK_WORDS = '/\b(agotad[oa]s?|existencias|sin stock|en stock|hay stock|quedan|inventario)\b|\d+\s+unidades?\b/iu';
 

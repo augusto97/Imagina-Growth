@@ -92,7 +92,7 @@ final class AgentFollowUp
         $rows = Conversation::query()->where('status', 'open')->whereNull('ai_review_turn_id')
             ->whereBetween('last_outbound_at', [$now->subHours($to), $now->subHours($from)])
             ->where(fn ($q) => $q->whereNull('last_inbound_at')->orWhereColumn('last_inbound_at', '<=', 'last_outbound_at'))
-            ->where(fn ($q) => $q->whereNull('ai_hold')->orWhere('ai_hold', '<>', 'person')->orWhere('ai_mode', 'auto'))
+            ->where(fn ($q) => $q->whereNull('ai_hold')->orWhereNotIn('ai_hold', ['person', 'task'])->orWhere('ai_mode', 'auto'))
             ->whereNotIn('contact_id', ContactRelationship::idsWithout('ai'))
             ->orderBy('last_outbound_at')->limit(self::SCAN)->get();
 

@@ -339,7 +339,7 @@
         },
         "composer": {
             "label": "Mensaje",
-            "placeholder": "Escribe tu respuesta… (usa / para respuestas rápidas)",
+            "placeholder": "Escribe tu respuesta… (usa / para acciones y respuestas)",
             "placeholderClosed": "La ventana está cerrada: envía una plantilla",
             "quickReplies": "Respuestas rápidas",
             "template": "Plantilla",
@@ -775,7 +775,7 @@
         "aiBar": {
             "handoff": "La IA te pasó este chat",
             "handoffKeeps": "La IA sigue respondiendo lo que puede hasta que alguien de tu equipo escriba o tome el chat.",
-            "outage": "La IA no está respondiendo ahora. Cuando vuelva, contesta este chat si nadie del equipo lo ha hecho.",
+            "outage": "Cuando vuelva, contesta este chat si nadie del equipo lo ha hecho.",
             "team": "Tu equipo atiende este chat · la IA está en pausa",
             "auto": "La IA atiende este chat",
             "assist": "La IA te sugiere respuestas en este chat",
@@ -821,6 +821,37 @@
             }
         },
         "timeline": {
+            "task": {
+                "started": {
+                    "booking": "{{name}} empezó a agendar una cita",
+                    "questions": "{{name}} empezó a pedir datos",
+                    "bookingOf": "{{name}} empezó a agendar: {{what}}",
+                    "questionsOf": "{{name}} empezó a pedir datos: {{what}}",
+                    "team": "Tu equipo empezó una acción en este chat"
+                },
+                "ended": {
+                    "booked": "Agendó su cita",
+                    "held": "Apartó una hora y falta el pago",
+                    "answered": "Respondió las preguntas",
+                    "team_stopped": "{{name}} detuvo la acción",
+                    "team_wrote": "La acción se detuvo: {{name}} escribió en el chat",
+                    "taken": "La acción se detuvo: {{name}} tomó el chat",
+                    "asked_person": "La acción se detuvo: pidió hablar con alguien",
+                    "upset": "La acción se detuvo: parece una queja",
+                    "not_now": "La acción se detuvo: ahora no quiere seguir",
+                    "other_topic": "La acción se detuvo: preguntó por otra cosa",
+                    "not_understood": "La acción se detuvo: no entendimos dos respuestas",
+                    "chat_closed": "La acción se detuvo: se cerró el chat",
+                    "opt_out": "La acción se detuvo: pidió no recibir más mensajes",
+                    "merged": "La acción se detuvo: este chat se unió con otro",
+                    "no_answer": "La acción se cerró: no respondió a tiempo",
+                    "too_long": "La acción se detuvo: tomó demasiados mensajes",
+                    "send_failed": "La acción se detuvo: un mensaje no salió",
+                    "channel_down": "La acción se detuvo: el número no está enviando mensajes",
+                    "team": "La acción se detuvo: siguió tu equipo",
+                    "other": "La acción terminó"
+                }
+            },
             "handoffAi": "La IA pasó el chat a tu equipo: {{reason}}",
             "handoffAiKeeps": "La IA pidió ayuda a tu equipo: {{reason}}. Sigue respondiendo mientras alguien lo toma",
             "handoffAiOutage": "La IA no está respondiendo y el chat espera a tu equipo. Si vuelve antes, lo contesta ella",

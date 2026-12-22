@@ -312,6 +312,23 @@ export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; valu
     return { key, values: { amount, concept: e.data.concept ?? '', provider: e.data.provider ?? '', method: e.data.method ?? '' } };
 }
 
+const TASK_TEAM_ENDS = ['team_stopped', 'team_wrote', 'taken'];
+const TASK_ENDS = ['booked', 'held', 'answered', 'asked_person', 'upset', 'not_now', 'other_topic', 'not_understood', 'chat_closed', 'opt_out', 'merged', 'no_answer', 'too_long', 'send_failed', 'channel_down'];
+
+/** Las acciones dentro del chat (0.79.0): quién inició una (y cuál) y cómo terminó. */
+function chatTaskLine(e: ChatEvent): { key: string; values: Record<string, string> } {
+    const name = e.actor.name ?? '';
+    const { status, reason = '' } = e.data;
+    if (status === 'running') {
+        if (name === '') return { key: 'inbox.timeline.task.started.team', values: {} };
+        const kind = e.data.kind === 'questions' ? 'questions' : 'booking';
+        const what = e.data.name ?? '';
+        return { key: `inbox.timeline.task.started.${what === '' ? kind : `${kind}Of`}`, values: { name, what } };
+    }
+    if (TASK_TEAM_ENDS.includes(reason)) return { key: `inbox.timeline.task.ended.${name === '' ? 'team' : reason}`, values: { name } };
+    return { key: `inbox.timeline.task.ended.${TASK_ENDS.includes(reason) ? reason : 'other'}`, values: {} };
+}
+
 export function eventLine(e: ChatEvent): { key: string; values: Record<string, string> } | null {
     const who = e.actor.kind === 'phone' ? 'phone' : (e.actor.name ?? '');
     switch (e.kind) {
@@ -391,6 +408,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Formularios de WhatsApp (0.52.0): quién lo mandó o en qué quedó la respuesta.
         case 'chat_form':
             return chatFormLine(e);
+        // Acciones dentro del chat (0.79.0): quién la inició y cómo terminó.
+        case 'chat_task':
+            return chatTaskLine(e);
         // Seguimiento automático (0.73.0): cuál salió (y por dónde, si no fue por este chat) y quién lo detuvo.
         case 'follow_up':
             return {
@@ -572,6 +592,8 @@ export function waitingMinutes(c: Pick<ConversationSummary, 'awaiting_since' | '
     if (!c.awaiting_since || c.status === 'closed') return null;
     // La IA responde sola (y nadie la pausó): el cliente no espera a una persona. Con «te sugiere», sí espera.
     if (c.ai_mode === 'auto' && (c.ai_hold === null || c.ai_hold === undefined)) return null;
+    // Con una acción en curso (0.79.0), a lo que responde lo atiende la acción.
+    if (c.ai_hold === 'task') return null;
     return Math.max(0, Math.floor((now.getTime() - new Date(c.awaiting_since).getTime()) / 60_000));
 }
 

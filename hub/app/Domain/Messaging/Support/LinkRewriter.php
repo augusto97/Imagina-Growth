@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Support;
 
+use App\Domain\Bookings\Access\BookingAccessLinks;
 use App\Domain\Messaging\Models\TrackedLink;
 
 /**
  * Cambia cada URL http(s) del contenido por un enlace rastreado
  * `{links_url}/c/{code}` (hub/CLAUDE.md §8). No toca mailto:, tel:, anclas ni
- * los enlaces de baja y preferencias. La misma URL dentro de un mensaje usa un
+ * los enlaces de baja, de preferencias y el personal de la agenda. La misma URL dentro de un mensaje usa un
  * solo código.
  */
 final class LinkRewriter
@@ -86,7 +87,10 @@ final class LinkRewriter
     {
         $base = ContactLinkToken::base();
 
-        return str_starts_with($url, $base.'/u/') || str_starts_with($url, $base.'/preferencias/') || str_starts_with($url, $base.'/c/');
+        // El enlace personal de la agenda es una credencial (0.79.0): rastreado quedaría en claro en `tracked_links` y se abriría
+        // con un código corto.
+        return str_starts_with($url, $base.'/u/') || str_starts_with($url, $base.'/preferencias/') || str_starts_with($url, $base.'/c/')
+            || preg_match(BookingAccessLinks::URL_PATTERN, $url) === 1;
     }
 
     private function code(string $url): string

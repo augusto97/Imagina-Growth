@@ -7,9 +7,12 @@ import { useMe } from '@/api/queries';
 import { type ContextCommand, useScreenCommands } from '@/components/layout/commandContext';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
+import { useUi } from '@/stores/ui';
 import { errorMessage } from '@/features/contacts/errors';
 import { inboxKeys, useConversationActions } from './api';
-import { type ComposerCommand, sendToComposer, useComposerCommands } from './chatBus';
+import { blockKey } from './chatActions';
+import { ACTION_ICONS, useActionItems } from './ChatActionsMenu';
+import { type ComposerCommand, openChatAction, sendToComposer, useComposerCommands } from './chatBus';
 import { useChatPresenceChannel } from './chatPresence';
 import type { SwipeAction } from './gestures';
 import { focusReview } from './aiReview';
@@ -120,6 +123,17 @@ export function ChatPremiumBridge({ c, agentOn, canSuggest }: { c: ConversationD
     for (const [action, icon] of Object.entries(COMMAND_ICONS) as [InboxShortcut, LucideIcon][]) {
         const fn = run[action];
         if (fn) commands.push({ id: action, label: t(`inbox.shortcuts.actions.${action}`), icon, keys: shortcutOf(action), run: fn });
+    }
+    // Las acciones del chat (0.79.0), también en ⌘K: la que no se puede dice por qué al elegirla.
+    const { items } = useActionItems(c, useUi((s) => s.commandOpen));
+    for (const item of items) {
+        commands.push({
+            id: `action:${item.key}`,
+            label: t(`chatActions.names.${item.key}`),
+            icon: ACTION_ICONS[item.key],
+            keywords: `/${item.command} ${t('chatActions.button')}`,
+            run: () => (item.available ? void openChatAction(c.id, item.key) : toast.info(t(blockKey(item), { name: item.by ?? '' }))),
+        });
     }
     useScreenCommands({ owner: `chat:${c.id}`, title: t('inbox.shortcuts.chatCommands', { name: c.contact?.name ?? t('inbox.unknownContact') }), commands });
 

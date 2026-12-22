@@ -367,9 +367,8 @@ final class SendInboxMessage
         // Una persona del equipo escribió: si la IA respondía sola, se pausa en este chat (0.8.0). Si la IA había dejado una
         // sugerencia o pasado el chat porque no sabía, aprende de lo que respondió la persona (0.12.0).
         if (! in_array($actor, ['ai', 'system'], true)) {
-            if (! $keepAi) {
-                $this->update->pauseForTeam($conversation, $actor);
-            }
+            // «Que siga la IA» no deja correr una acción (0.79.0): la persona ya escribió, y a su mensaje responde quien siga.
+            $keepAi ? $this->update->endTaskByTeam($conversation, $actor) : $this->update->pauseForTeam($conversation, $actor);
             AgentLessons::queueFromTeamReply($conversation);
         }
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));

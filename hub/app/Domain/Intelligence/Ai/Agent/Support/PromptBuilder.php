@@ -168,6 +168,9 @@ final class PromptBuilder
         if (in_array('offer_appointment_slots', $tools, true)) {
             $extra .= "\n{$n}. Para agendar usa list_booking_services y offer_appointment_slots; para mover o cancelar, my_appointments y luego reschedule_appointment o cancel_appointment. Los horarios salen como opciones para tocar: nunca escribas horarios que no te dio una herramienta ni digas que la cita quedó hecha; se agenda, se mueve o se cancela cuando la persona toca su opción.";
             $n++;
+            // Las reglas de cada servicio (0.79.0): lo que ve ya viene filtrado para esa persona (`BookingRules`).
+            $extra .= "\n{$n}. Ofrece solo los servicios de list_booking_services: ya están filtrados para esta persona. Usa offer_when para escoger. Si payment es before, dilo antes de mostrar horarios: cuánto cuesta, que se paga antes y que el enlace le llega al elegir. Nunca digas que es gratis algo que no lo es, ni ofrezcas descuentos, ni digas que un pago entró; si pregunta por el pago de una cita, responde con lo que dice my_appointments. Si dice que tiene un plan y no ves un servicio sin costo, no prometas nada: pásala a una persona.";
+            $n++;
         }
         if (in_array('get_qualification', $tools, true)) {
             $extra .= "\n{$n}. Cuando alguien pregunte por un servicio, llama a get_qualification y haz las preguntas pendientes de forma natural, una o dos por mensaje, sin sonar a formulario ni hablar de puntajes. Guarda cada respuesta con save_qualification_answer copiando las palabras exactas del cliente. Si la herramienta dice cómo seguir (next), hazlo.";

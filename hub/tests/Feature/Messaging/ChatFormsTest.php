@@ -16,6 +16,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
+use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Quotes\Models\Quote;
 use App\Domain\Services\Leads\Jobs\ExtractLeadBrief;
 use App\Domain\Services\Leads\Jobs\QualifyLeadWithAi;
@@ -415,4 +416,27 @@ it('solo el número oficial tiene formularios y carrusel; por otro proveedor sal
     expect($carousel['action']['cards'])->toHaveCount(2)->and($carousel['action']['cards'][1]['card_index'])->toBe(1);
     expect(fn () => WhatsAppInteractive::carousel('Hola', [['image' => 'https://tienda.co/a.jpg', 'body' => 'Uno', 'button' => 'Ver', 'url' => 'https://tienda.co/a']]))
         ->toThrow(InvalidArgumentException::class);
+});
+
+it('para agendar solo ofrece lo que esa persona puede, con el precio si se paga antes (0.79.0)', function () {
+    app(CurrentWorkspace::class)->run($this->ws, fn () => PaymentAccount::query()->create(['workspace_id' => $this->ws->id, 'provider' => 'mercadopago', 'mode' => 'production',
+        'currency' => 'COP', 'country' => 'CO', 'is_default' => true, 'status' => 'active', 'config' => ['access_token' => 'token-de-prueba']]));
+    $this->ws->forceFill(['currency' => 'COP'])->save();
+    $page = bookingService($this->ws, ['name' => 'Solo en la página', 'slug' => 'pagina', 'on_chat' => false]);
+    $plan = bookingService($this->ws, ['name' => 'Soporte de tu plan', 'slug' => 'plan', 'access' => 'restricted', 'access_rule' => ['tags' => ['plan de soporte']]]);
+    $paid = bookingService($this->ws, ['name' => 'Soporte por horas', 'slug' => 'horas', 'payment_mode' => 'before', 'min_notice_hours' => 0, 'hold_minutes' => 1440]);
+    $names = fn () => array_column($this->actingAs($this->owner)->getJson($this->api)->assertOk()->json('data.kinds.0.sources'), 'name');
+
+    expect($names())->toBe(['Soporte por horas · $80.000, se paga antes', 'Valoración inicial']);
+    cfmSend($this, 'booking', $plan->publicId())->assertStatus(422)->assertJsonPath('reason', 'source');
+    cfmSend($this, 'booking', $page->publicId())->assertStatus(422)->assertJsonPath('reason', 'source');
+
+    cfmSend($this, 'booking', $paid->publicId())->assertOk();
+    $data = cfmLastOut($this)['interactive']['action']['parameters']['flow_action_payload']['data'];
+    expect($data['service'])->toBe('Soporte por horas · $80.000, se paga antes')
+        // Ninguna hora empieza antes de que se acabe el tiempo para pagar.
+        ->and((int) $data['slots'][0]['id'])->toBeGreaterThan(now()->addMinutes(1440)->getTimestamp());
+
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $this->contact->forceFill(['tags' => ['Plan de Soporte']])->save());
+    expect($names())->toContain('Soporte de tu plan');
 });

@@ -34,7 +34,7 @@ final class Requirements
             'inbox_channel' => new Requirement('inbox_channel', $ctx->hasChannel('whatsapp', 'messenger', 'instagram'), true, 'canales'),
             'ai' => new Requirement('ai', $ctx->aiAvailable(), true, 'inteligencia'),
             'ad_destination' => new Requirement('ad_destination', self::count($ctx, 'ad_destinations') > 0, true, 'medicion'),
-            'booking_service' => new Requirement('booking_service', self::bookingServices($ctx) > 0, true, 'agenda?tab=servicios'),
+            'booking_service' => new Requirement('booking_service', self::bookingServices($ctx) > 0, true, 'agenda?pestana=servicios'),
             'quote_calculator' => new Requirement('quote_calculator', self::count($ctx, 'quote_calculators', fn ($q) => $q->whereIn('status', ['active', 'paused'])) > 0, true, 'en-el-sitio/cotizador'),
             'qualification_set' => new Requirement('qualification_set', self::count($ctx, 'lead_qualification_sets') > 0, true, 'leads?tab=calificacion'),
             'agent_on' => new Requirement('agent_on', self::agentOn($ctx), true, 'bandeja/agente'),

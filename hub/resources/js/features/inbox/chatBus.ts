@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { ChatActionKey } from './types';
 
 /*
  * Órdenes al editor del chat abierto desde afuera (0.19.0): los atajos (R responder, N nota, ⌘J sugerir), ⌘K y los
@@ -93,6 +94,34 @@ export function useComposerQuoteListener(conversation: string, handler: (quote: 
         quoteListeners.set(conversation, listener);
         return () => {
             if (quoteListeners.get(conversation) === listener) quoteListeners.delete(conversation);
+        };
+    }, [conversation]);
+}
+
+/*
+ * Abrir una acción del chat desde afuera (0.79.0): ⌘K le pide al editor el mismo diálogo del menú «Acciones» y de `/`.
+ */
+const actionListeners = new Map<string, (action: ChatActionKey) => void>();
+
+/** Abre esa acción en ese chat. false si no hay editor montado. */
+export function openChatAction(conversation: string, action: ChatActionKey): boolean {
+    const listener = actionListeners.get(conversation);
+    if (!listener) return false;
+    listener(action);
+    return true;
+}
+
+/** El editor abre las acciones que le piden mientras está montado. */
+export function useChatActionRequests(conversation: string, handler: (action: ChatActionKey) => void): void {
+    const ref = useRef(handler);
+    useEffect(() => {
+        ref.current = handler;
+    });
+    useEffect(() => {
+        const listener = (action: ChatActionKey) => ref.current(action);
+        actionListeners.set(conversation, listener);
+        return () => {
+            if (actionListeners.get(conversation) === listener) actionListeners.delete(conversation);
         };
     }, [conversation]);
 }

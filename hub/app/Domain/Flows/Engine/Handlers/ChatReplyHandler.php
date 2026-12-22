@@ -28,7 +28,8 @@ use InvalidArgumentException;
  *
  * - **El chat:** el número o la página del evento que disparó el flujo (`channel_account_id` del disparador o del último
  *   evento esperado); si no lo trae, el chat más reciente de la persona. Solo con la ventana de 24 h abierta
- *   (`window_expires_at`; el chat de la web no tiene ventana): sin chat abierto sigue por «falló».
+ *   (`window_expires_at`; el chat de la web no tiene ventana): sin chat abierto, o con una acción del equipo en curso en
+ *   él (0.79.0), sigue por «falló».
  * - **El texto:** hasta `TEXT_MAX`, con `{{ contacto.nombre }}` y los datos de la tienda (`QuickReplyContent`, nunca
  *   correo ni teléfono).
  * - Pasa por `SendPolicy` y el despachador como cualquier mensaje, con la clave del paso (un reintento no duplica). No
@@ -67,6 +68,10 @@ final class ChatReplyHandler implements NodeHandler
         $conversation = $this->conversation($state);
         if ($conversation === null) {
             return Outcome::next('failed', 'failed', ['reason' => 'no_open_chat'], fallback: true);
+        }
+        // Corre una acción que inició el equipo (0.79.0): lo que escribe la persona es para ella, y no recibe dos respuestas.
+        if ($conversation->ai_hold === 'task') {
+            return Outcome::next('failed', 'failed', ['reason' => 'chat_busy'], fallback: true);
         }
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         if ($account === null || ! $account->channel instanceof Channel) {

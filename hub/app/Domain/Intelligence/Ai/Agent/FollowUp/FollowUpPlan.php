@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\FollowUp;
 
 use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Capture\Support\TeamOptIn;
 use App\Domain\Capture\Support\WhatsAppOptIn;
 use App\Domain\Commerce\Models\Order;
@@ -91,6 +92,10 @@ final class FollowUpPlan
         }
         if ($c->ai_hold === 'review' || $c->ai_review_turn_id !== null) {
             return $none('review');
+        }
+        // Corre una acción que inició el equipo (0.79.0): ella pregunta y termina sola si no responde.
+        if ($c->ai_hold === 'task') {
+            return $none('task');
         }
         // Una persona apagó la IA en este chat a propósito: tampoco hace seguimiento.
         if ($c->ai_hold === 'person' && $c->ai_mode !== 'auto') {
@@ -203,6 +208,10 @@ final class FollowUpPlan
         }
         if (Appointment::query()->where('contact_id', $contact->id)->where('created_at', '>=', $since)->where('status', '<>', 'cancelled')->exists()) {
             return 'booked';
+        }
+        // Apartó una hora y tiene el enlace para pagarla (0.79.0): el aviso de que se le vence sale aparte.
+        if (BookingHold::query()->where('contact_id', $contact->id)->where('status', 'held')->where('held_until', '>', now())->exists()) {
+            return 'held';
         }
         if (Lead::query()->where('contact_id', $contact->id)->where(fn ($q) => $q->where('won_at', '>=', $since)->orWhere('lost_at', '>=', $since))->exists()) {
             return 'lead_closed';

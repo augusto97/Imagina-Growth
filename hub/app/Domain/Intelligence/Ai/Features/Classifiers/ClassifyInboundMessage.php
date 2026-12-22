@@ -10,6 +10,7 @@ use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\LostSales\LostSales;
 use App\Domain\Inbox\Support\ChatRating;
+use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -121,6 +122,7 @@ final class ClassifyInboundMessage implements ShouldQueue
             ['detected_by' => 'ai', 'confidence' => round($confidence, 2), 'inbound_message_id' => $inbound->publicId()]);
         if ($conversation !== null) {
             self::event($workspace->id, $conversation->id, 'status', ['optout' => true, 'detected_by' => 'ai', 'revoked' => $revoked]);
+            app(EndChatTask::class)->inChat($conversation, 'opt_out'); // una acción en curso (0.79.0) no sigue escribiéndole
         }
         if ($revoked === []) {
             return;

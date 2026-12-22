@@ -8,6 +8,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ResponseClock;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
+use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
@@ -32,8 +33,20 @@ final class AiServiceMessage
      */
     public function send(Conversation $conversation, string $text, string $idempotencyKey, ?array $interactive = null): ?string
     {
+        $result = $this->deliver($conversation, $text, $idempotencyKey, $interactive);
+
+        return $result->sent() ? $result->messageId : null;
+    }
+
+    /**
+     * Lo mismo, con lo que contestó el despachador: una acción del chat dice por qué no salió (0.79.0).
+     *
+     * @param  array<string, mixed>|null  $interactive
+     */
+    public function deliver(Conversation $conversation, string $text, string $idempotencyKey, ?array $interactive = null): DispatchResult
+    {
         if ($conversation->contact_id === null || trim($text) === '') {
-            return null;
+            return DispatchResult::denied('no_address');
         }
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = $account?->channel instanceof Channel ? $account->channel : Channel::WhatsApp;
@@ -43,7 +56,7 @@ final class AiServiceMessage
             channelAccountId: $conversation->channel_account_id,
         ));
         if (! $result->sent() || $result->messageId === null) {
-            return null;
+            return $result;
         }
         Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
         ResponseClock::ai($conversation);
@@ -51,6 +64,6 @@ final class AiServiceMessage
         ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text']);
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
 
-        return $result->messageId;
+        return $result;
     }
 }

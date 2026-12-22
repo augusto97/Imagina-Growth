@@ -70,6 +70,8 @@ final class CloseIdleChats
         $candidates = Conversation::query()->where('status', 'open')->whereNull('awaiting_since')
             ->whereNotNull('last_outbound_at')->where('last_outbound_at', '<=', $now->copy()->subHours($first))
             ->whereIn('channel_account_id', $accounts->keys()->all())->whereNotNull('contact_id')
+            // Una acción en curso (0.79.0) termina sola si no le responden.
+            ->where(fn ($q) => $q->whereNull('ai_hold')->orWhere('ai_hold', '<>', 'task'))
             // Alguien del equipo dejó algo para después (0.78.0): un mensaje programado, o un «Recuérdame» que no ha llegado o
             // acaba de llegar. En SQL, para que no ocupen el cupo de la tanda.
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inbox_scheduled_messages as s')->whereColumn('s.conversation_id', 'conversations.id')

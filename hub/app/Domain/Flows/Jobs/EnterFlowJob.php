@@ -66,6 +66,10 @@ final class EnterFlowJob implements ShouldBeEncrypted, ShouldBeUnique, ShouldQue
         if ($flow === null) {
             return;
         }
+        // Una cita pagada nace confirmada (0.79.0): no entra al flujo que pide confirmarla.
+        if ($this->event === 'appointment.booked' && $flow->goalEvent() === 'appointment.confirmed' && ($this->props['paid'] ?? null) === true) {
+            return;
+        }
         $run = $enter->handle($flow, $this->contactId, 'event:'.$this->eventId, [
             'trigger' => $this->event,
             'event_id' => $this->eventId,

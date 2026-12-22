@@ -63,6 +63,7 @@ import { ChatQuality, useTestFromChat } from './ChatQuality';
 import { ChatPremiumBridge } from './ChatPremium';
 import { Composer } from './Composer';
 import { FollowUpBar } from './FollowUpBar';
+import { HoldCard } from './HoldCard';
 import { LaterBar, useRemindDialog } from './Later';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
 import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatTime, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
@@ -71,6 +72,7 @@ import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
 import { useUndoableActions } from './undo';
 import { RenameContact } from './RenameContact';
+import { TaskBar } from './TaskBar';
 import type { AiMode, AiSuggestion, ContactPanelData, ConversationDetail, ConversationStatus, InboxAiAgent } from './types';
 
 /**
@@ -152,6 +154,8 @@ export const ChatPane = memo(function ChatPane({
     const c = query.data;
     const block = accountBlock(c.account);
     const canSuggest = agentOn && composerMode(c) === 'free' && block !== 'paused' && block !== 'off';
+    // Con una acción en curso (0.79.0), la barra de la IA dice cómo va y deja detenerla, también en un chat personal.
+    const task = c.task?.status === 'running' ? c.task : null;
 
     return (
         <div className="igr:@container igr:flex igr:h-full igr:min-h-0 igr:flex-col">
@@ -160,14 +164,16 @@ export const ChatPane = memo(function ChatPane({
             {c.contact && c.contact.relationship && c.contact.relationship !== 'customer' && hasLimits(c.contact.relationship, relationshipTypes) ? (
                 <>
                     <PersonalBanner c={c} />
-                    {flagsOf(c.contact.relationship, relationshipTypes).ai ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
+                    {!task && flagsOf(c.contact.relationship, relationshipTypes).ai ? <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} /> : null}
                 </>
             ) : (
                 <>
                     <MaybePersonalBanner c={c} />
-                    <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} />
+                    {task ? null : <AiBar c={c} agentOn={agentOn} aiAgents={aiAgents} />}
                 </>
             )}
+            {task ? <TaskBar key={task.id} c={c} task={task} /> : null}
+            {c.hold ? <HoldCard key={c.hold.id} c={c} hold={c.hold} /> : null}
             <ChatRecapCard conversationId={c.id} />
             <div className="igr:relative igr:flex igr:min-h-0 igr:flex-1 igr:flex-col">
                 <ChatMessages

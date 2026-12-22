@@ -263,6 +263,35 @@ it('el agente agenda por Imagina Whats con horarios numerados y la persona respo
         ->and(collect(capIwSent())->last()['body'])->toContain('¡Listo! Tu cita quedó agendada.');
 });
 
+it('con números, «Ver otros días» es el último y un número viejo no agenda', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-21 21:30:00', 'America/Bogota'));
+    [$this->site] = $this->connectedSite($this->ws);
+    Queue::fake([SyncAppointmentCalendar::class, ExtractLeadBrief::class, QualifyLeadWithAi::class, RescoreLeadHistory::class]);
+    app()->instance(InboundClassifier::class, new HeuristicInboundClassifier);
+    ($this->in)(fn () => AgentSettings::query()->create(['workspace_id' => $this->ws->id, 'enabled' => true, 'default_mode' => 'auto', 'max_steps' => 6,
+        'policies' => [], 'handoff_rules' => AgentSettings::defaultHandoff(), 'discount_rules' => ['enabled' => false]]));
+    $service = bookingService($this->ws);
+    bookingHours($this->ws);
+    FakeAiGateway::install()
+        ->callTool('offer_appointment_slots', ['service_id' => $service->publicId(), 'date' => null, 'part_of_day' => null, 'time' => null])
+        ->reply('¡Claro! Respóndeme con el número del que prefieras.')
+        ->reply('Tenemos parqueadero para clientes.');
+    capIwSays($this, 'Hola, quiero agendar una valoración');
+    expect(collect(capIwSent())->last()['body'])->toContain("9. miércoles 25 de nov. · 11:00 am\n10. Ver otros días");
+
+    capNextSecond($this);
+    capIwSays($this, '10');
+    expect(collect(capIwSent())->last()['body'])->toStartWith('Estos son los horarios libres para Valoración inicial (60 min). Elige el que te sirva:')->toContain('1. jueves 26 de nov. · 9:00 am');
+
+    // Después de otra respuesta, el número ya no es una opción: lo lee la IA y no agenda.
+    capNextSecond($this);
+    capIwSays($this, '¿Tienen parqueadero?');
+    capNextSecond($this);
+    FakeAiGateway::install()->reply('¿Me cuentas a qué te refieres?');
+    capIwSays($this, '1');
+    expect(($this->in)(fn () => Appointment::query()->count()))->toBe(0);
+});
+
 it('el chat con atribución pregunta por novedades con opciones numeradas y el «1» registra el consentimiento como respuesta escrita', function () {
     Queue::fake([ExtractLeadBrief::class, QualifyLeadWithAi::class, RescoreLeadHistory::class]);
     $qr = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/capture/whatsapp-links", ['name' => 'Mostrador', 'message' => 'Hola, quiero recibir novedades'])

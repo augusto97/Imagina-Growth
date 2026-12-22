@@ -8,9 +8,12 @@ use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Notices\Actions\NotifyTeam;
 use App\Domain\Notices\Data\TeamNotice;
+use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -98,6 +101,7 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
             'reassigned' => [__('Cita con otra persona: :service', $vars), __('La cita de :name del :day a las :time ahora es:staff.', $vars)],
             default => [__(':name confirmó su cita', $vars), __(':service el :day a las :time:staff.', $vars)],
         };
+        $body .= self::money($appointment, $service, $what);
         $staffEmail = $staff !== null && $staff->user_id === null && is_string($staff->email) && $staff->email !== '' ? [['name' => $staff->name, 'email' => $staff->email]] : [];
 
         return new TeamNotice(
@@ -115,5 +119,23 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
             excludeUserId: $actorUserId,
             contactId: $appointment->contact_id,
         );
+    }
+
+    /** El dinero de la cita (0.79.0): que ya pagó o, si se canceló, que falta devolverle y dónde. */
+    private static function money(Appointment $a, ?BookingService $service, string $what): string
+    {
+        if (! in_array($what, ['booked', 'cancelled'], true) || ! in_array($a->payment_status, ['paid', 'refund_due', 'refunded'], true)) {
+            return '';
+        }
+        $link = $a->payment_link_id !== null ? PaymentLink::query()->find($a->payment_link_id) : null;
+        $vars = ['amount' => OrderActions::money((string) $a->price, (string) $a->currency), 'provider' => $link !== null ? PaymentTexts::provider($link->provider) : __('tu cuenta de cobros'),
+            'payment' => (string) $link?->provider_payment_id];
+
+        return ' '.match (true) {
+            $what === 'booked' => __('Pagó :amount.', $vars),
+            $a->payment_status === 'refund_due' => __('Devuélvele :amount en :provider (pago :payment) y márcalo en la cita.', $vars),
+            $a->payment_status === 'refunded' => __('Ya se le devolvieron :amount.', $vars),
+            default => __('Pagó :amount y no se le devuelve.', $vars),
+        };
     }
 }

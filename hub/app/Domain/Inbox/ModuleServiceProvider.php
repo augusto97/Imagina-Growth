@@ -15,6 +15,8 @@ use App\Domain\Inbox\Push\LogPushNotifier;
 use App\Domain\Inbox\Push\PushNotifier;
 use App\Domain\Inbox\Push\WebPushNotifier;
 use App\Domain\Inbox\Support\NullConversationAgent;
+use App\Domain\Inbox\Tasks\ChatTaskInbound;
+use App\Domain\Inbox\Tasks\ExpireChatTasksCommand;
 use App\Domain\Inbox\Understanding\Transcription\ConfiguredTranscriber;
 use App\Domain\Inbox\Understanding\Transcription\VoiceTranscriber;
 use App\Domain\Intelligence\Ai\Features\Classifiers\AiInboundClassifier;
@@ -41,14 +43,18 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         Event::listen(InboundMessageReceived::class, OnInboundMessage::class);
         Event::listen(InboundMessageReceived::class, ClassifyInboundMessage::class);
+        // Acciones del chat (0.79.0): lo que responde la persona mientras corre una.
+        Event::listen(InboundMessageReceived::class, ChatTaskInbound::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class]);
+            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class]);
         }
         // «Recuérdame» y «Enviar más tarde» (0.32.0, C7).
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:inbox:later')->everyMinute()->withoutOverlapping()->onOneServer();
             // Cierre por inactividad (0.47.0, `CloseIdleChats`).
             $schedule->command('igr:inbox:idle')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+            // Acciones del chat sin respuesta (0.79.0).
+            $schedule->command('igr:inbox:tasks')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
         });
     }
 }

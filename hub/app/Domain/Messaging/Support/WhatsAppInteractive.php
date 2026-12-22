@@ -112,9 +112,9 @@ final class WhatsAppInteractive
     }
 
     /**
-     * Lista con secciones (máximo 10 filas en total).
+     * Lista con secciones (máximo 10 filas en total). El título solo hace falta con más de una.
      *
-     * @param  list<array{title: string, rows: list<array{id: string, title: string, description?: string|null}>}>  $sections
+     * @param  list<array{title?: string, rows: list<array{id: string, title: string, description?: string|null}>}>  $sections
      * @return array<string, mixed>
      */
     public static function list(string $body, string $button, array $sections, ?string $footer = null): array
@@ -137,7 +137,9 @@ final class WhatsAppInteractive
                 $left--;
             }
             if ($rows !== []) {
-                $out[] = ['title' => self::cut($section['title'], self::SECTION_TITLE), 'rows' => $rows];
+                // Meta solo pide el título cuando hay más de una sección: si no dice nada nuevo, no va.
+                $title = self::cut($section['title'] ?? '', self::SECTION_TITLE);
+                $out[] = $title !== '' ? ['title' => $title, 'rows' => $rows] : ['rows' => $rows];
             }
         }
         if ($out === []) {
@@ -182,8 +184,10 @@ final class WhatsAppInteractive
             }
         } elseif (($interactive['type'] ?? '') === 'list') {
             foreach ((array) ($interactive['action']['sections'] ?? []) as $section) {
+                $heading = (string) ($section['title'] ?? '');
                 foreach ((array) ($section['rows'] ?? []) as $row) {
-                    $lines[] = '• '.trim($section['title'].' · '.$row['title'], ' ·');
+                    // «Ver otros días» en la sección «Otros días»: sin repetirlo (0.79.0, igual que al numerarlas).
+                    $lines[] = '• '.(mb_stripos((string) $row['title'], $heading) !== false ? $row['title'] : $heading.' · '.$row['title']);
                 }
             }
         } else {

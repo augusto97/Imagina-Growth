@@ -1,5 +1,6 @@
 import type { AdWindow } from './adWindow';
 import type { Charges } from '@/features/payments/api';
+import type { BookingHold, ServiceForContact } from '@/features/agenda/types';
 /* Bandeja de conversaciones (M11). Formas de la API de routes/api/inbox.php. */
 
 import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRef } from './routing';
@@ -18,9 +19,9 @@ export type InboxView = 'all' | 'mine' | 'unassigned' | 'ai' | 'needs_person' | 
 /**
  * Por qué la IA no sigue los ajustes del agente en un chat (0.8.0): `person` alguien eligió el modo de este chat,
  * `team` el equipo está escribiendo (vuelve en `ai_resume_at` o al cerrar), `handoff` la IA lo pasó a una persona,
- * `review` (0.22.0) una respuesta espera la aprobación de una persona.
+ * `review` (0.22.0) una respuesta espera la aprobación de una persona, `task` (0.79.0) corre una acción que inició un asesor.
  */
-export type AiHold = 'person' | 'team' | 'handoff' | 'review' | null;
+export type AiHold = 'person' | 'team' | 'handoff' | 'review' | 'task' | null;
 /** `personal`: charla de familia o amigos (no crea leads ni la atiende la IA). */
 export type Intent = 'purchase' | 'support' | 'complaint' | 'optout' | 'personal' | 'other';
 /** Canal de la conversación (Messenger e Instagram desde la Fase 5; el chat de la web, `web`, desde la 0.21.0). */
@@ -85,6 +86,115 @@ export interface ConversationSummary {
     ai_review?: AiReview | null;
     /** El agente de IA que atiende el chat (0.23.0, el principal incluido); null o sin llegar si no hay varios agentes. */
     ai_agent?: InboxAiAgent | null;
+    /** Qué acción corre en el chat (0.79.0): la etiqueta «Agendando» o «Pidiendo datos» de la lista. */
+    task_kind?: ChatTaskKind | null;
+}
+
+/** Las acciones que corren dentro del chat (0.79.0, docs/diseno/acciones-chat-citas-pago.md §4 y §11). */
+export type ChatTaskKind = 'booking' | 'questions';
+export type ChatTaskStatus = 'running' | 'done' | 'stopped' | 'expired' | 'failed';
+/** Cómo terminó una acción (`ChatTask::END_REASONS` del hub). */
+export type ChatTaskEnd =
+    | 'booked'
+    | 'held'
+    | 'answered'
+    | 'team_stopped'
+    | 'team_wrote'
+    | 'taken'
+    | 'asked_person'
+    | 'upset'
+    | 'not_now'
+    | 'other_topic'
+    | 'not_understood'
+    | 'chat_closed'
+    | 'opt_out'
+    | 'merged'
+    | 'no_answer'
+    | 'too_long'
+    | 'send_failed'
+    | 'channel_down';
+
+/** La acción de un chat, para la barra. */
+export interface ChatTask {
+    id: string;
+    kind: ChatTaskKind;
+    status: ChatTaskStatus;
+    end_reason: ChatTaskEnd | null;
+    /** El servicio o el juego de preguntas; null: el servicio lo elige el cliente. */
+    name: string | null;
+    /** `booking`: cuántos horarios se le ofrecieron. */
+    offered: number | null;
+    /** `questions`: en cuál va y cuántas son. */
+    question: number | null;
+    questions: number | null;
+    /** Quién sigue al terminar: el equipo o la IA. */
+    after: 'team' | 'ai';
+    started_by: string | null;
+    started_at: string;
+    expires_at: string | null;
+}
+
+/** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`). */
+export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'access_link' | 'form';
+/** Por qué una acción no se puede ahora (sale en gris con su texto). */
+export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported';
+
+export interface ChatAction {
+    key: ChatActionKey;
+    available: boolean;
+    reason: ChatActionBlock | null;
+    /** Con `running`: quién la inició. */
+    by?: string | null;
+}
+
+/** Un tipo de pregunta (`ChatQuestionSet::QUESTION_TYPES` del hub). */
+export type ChatQuestionType = 'text' | 'number' | 'date' | 'choice' | 'yes_no' | 'email';
+
+export interface ChatQuestion {
+    /** Se conserva al editarla. */
+    id?: string;
+    text: string;
+    type: ChatQuestionType;
+    options: string[];
+    optional: boolean;
+    /** El campo del contacto donde se guarda; null = solo en el resumen. */
+    field: string | null;
+}
+
+/** Un juego de preguntas del equipo (`GET inbox/question-sets`); `shortcut` va sin `/`. */
+export interface ChatQuestionSet {
+    id: string;
+    name: string;
+    shortcut: string;
+    intro: string | null;
+    outro: string | null;
+    questions: ChatQuestion[];
+    active: boolean;
+}
+
+/** `GET inbox/conversations/{id}/actions`: lo que se puede hacer en este chat con esta persona. */
+export interface ChatActions {
+    actions: ChatAction[];
+    /** «Sigue la IA» solo se ofrece con el agente encendido. */
+    ai: boolean;
+    /** `preview`: el primer mensaje como le va a llegar. */
+    services: (ServiceForContact & { preview: string | null })[];
+    /** El primer mensaje con «Que elija el cliente». */
+    pick_preview: string | null;
+    /** `known`: lo que ya se sabe de la persona, por el `id` de la pregunta. */
+    question_sets: (ChatQuestionSet & { known: Record<string, string>; preview: string | null })[];
+}
+
+/** `POST inbox/conversations/{id}/tasks`. Sin `service`, lo elige el cliente; `skip`: los `id` de las preguntas apagadas. */
+export interface StartChatTask {
+    kind: ChatTaskKind;
+    service?: string | null;
+    /** `soon`, `week` o un día (`2027-01-05`). */
+    date?: string | null;
+    part?: 'morning' | 'afternoon' | 'evening' | null;
+    question_set?: string;
+    skip?: string[];
+    after: 'team' | 'ai';
 }
 
 /** Un agente de IA en la bandeja (0.23.0): su clave (`main` = el principal), su nombre y su emoji. */
@@ -411,7 +521,9 @@ export interface ChatEvent {
         // Cobros (0.51.0): el cliente pagó un enlace de Mercado Pago o Wompi (`amount`, `currency`, `concept`, `provider`, `method`).
         | 'payment_link'
         // Formularios de WhatsApp (0.52.0): se mandó uno (`status` sent|deferred) o el cliente lo llenó (`answered`, con `outcome`).
-        | 'chat_form';
+        | 'chat_form'
+        // Acciones dentro del chat (0.79.0): empezó o terminó una (`kind` booking|questions, `status`, `reason` y `name`).
+        | 'chat_task';
     at: string;
     /** `contact` (0.22.0): el cliente confirmó o rechazó una acción. */
     actor: { kind: 'ai' | 'system' | 'user' | 'phone' | 'contact'; name: string | null };
@@ -535,6 +647,9 @@ export interface ConversationDetail extends ConversationSummary {
     /** Las instrucciones para la IA que rigen en este chat (0.16.0). */
     ai_instructions?: AiInstruction[];
     events?: ChatEvent[];
+    /** La acción que corre en el chat y la hora apartada que espera el pago o que ya se pagó y le falta hora (0.79.0). */
+    task?: ChatTask | null;
+    hold?: BookingHold | null;
 }
 
 /** Una página de mensajes anteriores de un chat con sus notas y eventos (`GET inbox/conversations/{id}/history`, 0.26.1). */

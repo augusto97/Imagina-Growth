@@ -28,8 +28,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $team_id el equipo del chat (0.39.0, `inbox_teams`): sin dueño, el chat queda en la cola de ese equipo
  * @property list<string>|null $labels
  * @property string $ai_mode off | assist | auto: lo que hace la IA en este chat ahora
- * @property string|null $ai_hold por qué no sigue los ajustes del agente (0.8.0): person | team | handoff | review (0.22.0); null: los sigue.
+ * @property string|null $ai_hold por qué no sigue los ajustes del agente (0.8.0): person | team | handoff | review (0.22.0) | task (0.79.0); null: los sigue.
  *                                Con `handoff` y `ai_mode = auto` (0.24.1), la IA lo pasó por una falla suya y sigue respondiendo
+ *                                Con `task`, corre una acción que inició un asesor (`Inbox\Models\ChatTask`): la IA espera a que termine
  * @property string|null $ai_review_turn_id el turno del agente que espera la revisión de una persona (0.22.0, con `ai_hold = review`)
  * @property CarbonInterface|null $ai_resume_at con `ai_hold = team`: desde cuándo la IA puede volver (null: al cerrar el chat)
  * @property int $unread_count

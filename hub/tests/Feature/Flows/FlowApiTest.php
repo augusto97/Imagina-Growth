@@ -63,7 +63,7 @@ it('todos los flujos listos de la biblioteca son válidos con las plantillas de 
     $modules = array_column(array_filter(FlowLibrary::all(), fn ($f) => $f['module'] !== null), 'module', 'key');
     expect($available)->toHaveCount(33)->and(FlowLibrary::all())->toHaveCount(37)
         ->and(array_column(FlowLibrary::all(), 'number'))->toBe(range(1, 37))
-        ->and($modules)->toBe(['review_request' => 'resenas?tab=ajustes', 'back_in_stock' => 'en-el-sitio/avisos', 'nps' => 'resenas?tab=nps', 'appointment_reminder' => 'agenda?tab=pagina']);
+        ->and($modules)->toBe(['review_request' => 'resenas?tab=ajustes', 'back_in_stock' => 'en-el-sitio/avisos', 'nps' => 'resenas?tab=nps', 'appointment_reminder' => 'agenda?pestana=pagina']);
     foreach ($available as $flow) {
         expect(flowGraphErrors($this, $flow['graph']))->toBe([], $flow['key']);
     }

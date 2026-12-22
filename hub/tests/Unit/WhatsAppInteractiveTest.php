@@ -44,3 +44,27 @@ it('los IDs de la agenda van y vuelven; uno mal formado no se acepta', function 
         ->and(ChatBookingIds::parse('bk1:b:no-es-un-id:1764000000'))->toBeNull()
         ->and(ChatBookingIds::parse('appt_confirm'))->toBeNull();
 });
+
+it('los IDs nuevos de la agenda y los de las acciones del chat no se confunden', function () {
+    $ulid = '01JDZZZZZZZZZZZZZZZZZZZZZZ';
+    $start = CarbonImmutable::parse('2027-01-07 15:00', 'America/Bogota');
+    foreach (['service' => ChatBookingIds::service($ulid), 'more' => ChatBookingIds::more($ulid, $start), 'use_payment' => ChatBookingIds::usePayment($ulid, $start)] as $action => $id) {
+        $parsed = ChatBookingIds::parse($id);
+        expect($parsed)->toMatchArray(['action' => $action, 'id' => $ulid])
+            ->and($parsed['start']?->getTimestamp())->toBe($action === 'service' ? null : $start->getTimestamp())
+            ->and(mb_strlen($id))->toBeLessThanOrEqual(WhatsAppInteractive::ROW_ID)
+            ->and(ChatBookingIds::isTask($id))->toBeFalse();
+    }
+    $task = ChatBookingIds::task($ulid, 'q1', 'yes');
+    expect(ChatBookingIds::isTask($task))->toBeTrue()->and(ChatBookingIds::is($task))->toBeFalse()->and(ChatBookingIds::parse($task))->toBeNull()
+        ->and(ChatBookingIds::parseTask($task))->toBe(['task' => $ulid, 'step' => 'q1', 'option' => 'yes'])
+        ->and(ChatBookingIds::parseTask('ct1:no-es-un-id:q1:yes'))->toBeNull()
+        // «Ver otros días» y usar un pago siempre llevan hora; elegir un servicio, nunca.
+        ->and(ChatBookingIds::parse('bk1:m:'.$ulid))->toBeNull()->and(ChatBookingIds::parse('bk1:u:'.$ulid))->toBeNull()
+        ->and(ChatBookingIds::parse('bk1:s:'.$ulid.':1764000000'))->toBeNull();
+});
+
+it('en texto, una opción que ya dice el nombre de su sección no lo repite', function () {
+    $list = WhatsAppInteractive::list('Elige:', 'Ver', [['title' => 'Otros días', 'rows' => [['id' => 'a', 'title' => 'Ver otros días']]], ['title' => 'jueves 7', 'rows' => [['id' => 'b', 'title' => '3:00 pm']]]]);
+    expect(WhatsAppInteractive::asText($list))->toContain('• Ver otros días')->toContain('• jueves 7 · 3:00 pm')->not->toContain('Otros días · Ver');
+});

@@ -7,12 +7,15 @@ namespace App\Domain\Inbox\Actions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Jobs\SendChatRating;
+use App\Domain\Inbox\Jobs\WatchResponseTime;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Inbox\Tasks\ChatTasks;
+use App\Domain\Inbox\Tasks\EndChatTask;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
@@ -37,6 +40,9 @@ use InvalidArgumentException;
  * cuando alguien del equipo escribe o toma el chat, la IA se pausa (`team`) y vuelve sola tras las horas sin mensajes
  * del equipo de los ajustes del agente; cuando la IA lo pasa a una persona (`handoff`), deja el motivo y un resumen,
  * se asigna y se avisa al equipo.
+ *
+ * Una acción en curso (0.79.0, `ChatTask`) termina aquí antes de cualquiera de esos cambios, y al cerrar el chat: por aquí
+ * pasan los mensajes del panel, los de la app del celular y las llamadas.
  */
 final class UpdateConversation
 {
@@ -44,7 +50,7 @@ final class UpdateConversation
 
     public const AI_MODES = ['off', 'assist', 'auto'];
 
-    public function __construct(private readonly AssignConversation $assign) {}
+    public function __construct(private readonly AssignConversation $assign, private readonly EndChatTask $endTask) {}
 
     /** @param array<string, string> $extra lo que va además en el evento (0.24.0: `reason`, por qué lo cerró la IA) */
     public function status(Conversation $c, string $status, string $actor, array $extra = []): Conversation
@@ -57,6 +63,7 @@ final class UpdateConversation
         }
         $data = ['from' => $c->status, 'to' => $status] + array_filter($extra, fn ($v) => $v !== '');
         if ($status === 'closed') {
+            $this->endTask->inChat($c, 'chat_closed', $actor);
             // Las instrucciones para la IA valen hasta que se cierra el chat (0.16.0); «Deshacer» las devuelve (0.20.0).
             $cleared = ChatInstructions::clearOnClose($c);
             if ($cleared !== []) {
@@ -110,6 +117,7 @@ final class UpdateConversation
         if (! in_array($mode, self::AI_MODES, true)) {
             throw new InvalidArgumentException(__('Modo de IA no válido.'));
         }
+        $this->endTask->inChat($c, 'team_stopped', $actor);
         $settings = AgentSettings::current($c->workspace_id);
         $follows = $mode === AgentAttention::settingsMode($settings, $c, Contact::query()->find($c->contact_id));
         $hold = $follows ? null : 'person';
@@ -150,12 +158,18 @@ final class UpdateConversation
     {
         $reason = mb_substr($reason, 0, 64);
         $summary = $summary !== null && trim($summary) !== '' ? mb_substr(trim($summary), 0, 600) : null;
+        // El aviso del traspaso ya dice por qué: la acción termina sin otro.
+        $ended = $this->endTask->inChat($c, 'team_stopped', $actor);
         $c->forceFill(['ai_mode' => $keepAi ? $c->ai_mode : 'off', 'ai_hold' => 'handoff', 'ai_resume_at' => null, 'handoff_reason' => $reason, 'handoff_summary' => $summary,
             'status' => 'open', 'awaiting_since' => $c->awaiting_since ?? now()])->save();
         ConversationEvent::record($c->workspace_id, $c->id, 'handoff', $actor, ['reason' => $reason] + ($agent !== null && $agent !== 'main' ? ['agent' => $agent] : [])
             + ($keepAi ? ['ai_keeps' => true] : []));
         if ($summary !== null) {
             ConversationNote::query()->create(['workspace_id' => $c->workspace_id, 'conversation_id' => $c->id, 'user_id' => $actor === 'ai' ? null : $actor, 'body' => $summary]);
+        }
+        if ($ended) {
+            // Mientras corría la acción nadie contaba el tiempo de respuesta.
+            WatchResponseTime::schedule(Workspace::query()->findOrFail($c->workspace_id), $c, AgentSettings::current($c->workspace_id));
         }
         $this->assign->auto($c, $among);
         event(new InboxUpdated($c->workspace_id, $c->publicId(), 'handoff', $c->assignee_id));
@@ -193,6 +207,7 @@ final class UpdateConversation
      */
     public function pauseForTeam(Conversation $c, string $actor, bool $force = false, ?CarbonInterface $at = null): Conversation
     {
+        $this->endTaskByTeam($c, $actor, $force ? 'taken' : 'team_wrote', $at);
         if (! $force && $c->ai_mode !== 'auto' && ! in_array($c->ai_hold, ['team', 'handoff'], true)) {
             return $c;
         }
@@ -219,6 +234,18 @@ final class UpdateConversation
         }
 
         return $c;
+    }
+
+    /**
+     * Alguien del equipo escribió, tomó el chat o contestó una llamada: la acción en curso se detiene (0.79.0). Un mensaje de
+     * la app del celular que llega tarde y es de antes de iniciarla no la detiene.
+     */
+    public function endTaskByTeam(Conversation $c, string $actor, string $reason = 'team_wrote', ?CarbonInterface $at = null): void
+    {
+        $started = $at !== null && $c->ai_hold === 'task' ? ChatTasks::live($c->id)?->created_at : null;
+        if ($started === null || $at->greaterThanOrEqualTo($started)) {
+            $this->endTask->inChat($c, $reason, $actor);
+        }
     }
 
     /** «Tomar el chat»: queda asignado a quien lo toma y la IA se pausa mientras esa persona atiende. */

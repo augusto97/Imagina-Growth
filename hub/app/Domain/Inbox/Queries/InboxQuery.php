@@ -18,6 +18,7 @@ use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Contacts\Queries\ContactSearch;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
+use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Models\ConversationNote;
 use App\Domain\Inbox\Models\InboxTeam;
@@ -29,6 +30,8 @@ use App\Domain\Inbox\Support\ChatRating;
 use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Inbox\Support\WaitingChats;
+use App\Domain\Inbox\Tasks\ChatHold;
+use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
@@ -207,11 +210,15 @@ final class InboxQuery
         $scores = ConversationScore::query()->whereIn('conversation_id', $rows->modelKeys())->where('latest', true)->pluck('score', 'conversation_id')->all();
         $whatsapp = $this->whatsappConversations($workspace->id, $rows);
         $reviews = $this->reviews($rows->all());
-        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $byAi, $scores, $whatsapp, $reviews): array {
+        // «Agendando» o «Pidiendo datos» (0.79.0): solo se consulta si algún chat de la página tiene una acción en curso.
+        $busy = $rows->where('ai_hold', 'task')->modelKeys();
+        $tasks = $busy !== [] ? ChatTask::query()->whereIn('active_conversation_id', $busy)->pluck('kind', 'conversation_id')->all() : [];
+        $data = $rows->map(function (Conversation $c) use ($contacts, $users, $last, $byAi, $scores, $whatsapp, $reviews, $tasks): array {
             $message = $last[$c->id] ?? null;
 
             return $this->summary($c, $contacts->get($c->contact_id), $users, $whatsapp) + ['preview' => $message !== null ? self::preview($message, isset($byAi[$message->id])) : null,
-                'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null];
+                'quality_score' => isset($scores[$c->id]) ? (int) $scores[$c->id] : null, 'ai_review' => $reviews[$c->id] ?? null,
+                'task_kind' => $tasks[$c->id] ?? null];
         })->values()->all();
         // Las páginas siguientes (`before`) solo traen los chats: la SPA toma los conteos, los números, los agentes y los
         // equipos de la primera (`mergeListPages`), así no se recalculan con cada «Ver más».
@@ -334,6 +341,9 @@ final class InboxQuery
             // La respuesta que espera la aprobación de una persona (0.22.0), con su texto y por qué.
             'ai_review' => $this->reviews([$c], true)[$c->id] ?? null,
             'events' => $this->events($c, $from, $to),
+            // La acción que corre en el chat y la hora apartada de la persona (0.79.0).
+            'task' => ($task = $c->ai_hold === 'task' ? ChatTasks::live($c->id) : null) !== null ? ChatTasks::present($task) : null,
+            'hold' => ChatHold::for($c, $contact),
             // La última calificación del chat (0.18.0): nota, motivo, tema y el mensaje donde se torció.
             'quality' => $this->quality($c),
         ];
@@ -697,8 +707,9 @@ final class InboxQuery
         // Pedidos desde el chat (0.48.0): `order_action {kind, status, number, reason?}`. Cobros (0.51.0): `payment_link
         // {status, amount, currency, kind, provider, concept, method?}` cuando el cliente paga el enlace.
         // Seguimiento automático (0.73.0): `follow_up {step, total, channel, via, elsewhere?}` y cuándo alguien (o la IA) lo detuvo.
+        // Acciones del chat (0.79.0): `chat_task {kind, status, reason?, name?}` al empezar (`running`) y al terminar.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', 'chat_task', FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -778,11 +789,11 @@ final class InboxQuery
                     // 0.46.0: el nombre de la etapa a la que la IA pasó al lead (`to` es la clave y `reason` el porqué).
                     'stage' => $e->kind === 'lead_stage' && is_string($data['label'] ?? null) ? $data['label'] : null,
                     // 0.48.0 y 0.51.0: qué pedido o cobro y en qué quedó.
-                    'kind' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form'], true) && is_string($data['kind'] ?? null) ? $data['kind'] : null,
-                    'status' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form'], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
+                    'kind' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task'], true) && is_string($data['kind'] ?? null) ? $data['kind'] : null,
+                    'status' => in_array($e->kind, ['order_action', 'payment_link', 'chat_form', 'chat_task'], true) && is_string($data['status'] ?? null) ? $data['status'] : null,
                     // 0.52.0: el formulario (`chat_form {kind, status, outcome?, name}`): sent | deferred | answered y en qué quedó.
                     'outcome' => $e->kind === 'chat_form' && is_string($data['outcome'] ?? null) ? $data['outcome'] : null,
-                    'name' => $e->kind === 'chat_form' && is_string($data['name'] ?? null) && $data['name'] !== '' ? $data['name'] : null,
+                    'name' => in_array($e->kind, ['chat_form', 'chat_task'], true) && is_string($data['name'] ?? null) && $data['name'] !== '' ? $data['name'] : null,
                     'amount' => $e->kind === 'payment_link' && is_string($data['amount'] ?? null) ? $data['amount'] : null,
                     'currency' => $e->kind === 'payment_link' && is_string($data['currency'] ?? null) ? $data['currency'] : null,
                     'provider' => $e->kind === 'payment_link' && is_string($data['provider'] ?? null) ? $data['provider'] : null,

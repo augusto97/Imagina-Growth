@@ -200,6 +200,23 @@ it('23: pide confirmar 48 h antes, sigue la cita si se reprograma, y la confirma
         ->toHaveCount(1);
 });
 
+it('23: una cita pagada ya quedó confirmada: no entra ni se le pide confirmar', function () {
+    $this->travelTo(svcAt('2026-11-16 09:00:00'));
+    $fake = FakeMessageDispatcher::install();
+    svcCreate($this, 'appointment_confirmation');
+    $appt = svcAppointment($this, svcAt('2026-11-20 10:00:00'), 'confirmed');
+    app(HubEvents::class)->emit($this->ws, 'appointment.booked', ['paid' => true, 'price' => '120000.00', 'currency' => 'COP'] + svcBooked($appt), $this->contact->id, $this->site);
+    expect(svcRuns($this))->toHaveCount(0);
+    $this->travelTo(svcAt('2026-11-18 10:05:00'));
+    svcTick($this);
+    expect($fake->dispatched)->toBe([]);
+
+    // Con precio y sin pagar antes sí se le pide.
+    $other = svcAppointment($this, svcAt('2026-11-25 10:00:00'));
+    app(HubEvents::class)->emit($this->ws, 'appointment.booked', ['paid' => false, 'price' => '120000.00', 'currency' => 'COP'] + svcBooked($other), $this->contact->id, $this->site);
+    expect(svcRuns($this))->toHaveCount(1);
+});
+
 it('23: si no confirma en un día y la cita sigue, avisa al equipo; una cita cancelada saca el run', function () {
     $this->travelTo(svcAt('2026-11-16 09:00:00'));
     $fake = FakeMessageDispatcher::install();

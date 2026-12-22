@@ -34,10 +34,10 @@ final class BookingRemindersBlock implements StrategyBlock
     {
         $settings = BookingSettings::for($ctx->workspace);
         if ($settings['enabled'] && (array) $settings['reminder_hours'] !== [] && Requirements::bookingServices($ctx) > 0) {
-            return BlockState::on('agenda?tab=pagina');
+            return BlockState::on('agenda?pestana=pagina');
         }
 
-        return BlockState::off('agenda?tab=pagina');
+        return BlockState::off('agenda?pestana=pagina');
     }
 
     public function activate(StrategyContext $ctx, array $options, ?string $userId): array

@@ -33,6 +33,9 @@ it('borra los tokens de las rutas públicas y la consulta del registro', functio
     'invitación de la API' => ['/api/invitations/inv-token/accept', '/api/invitations/***'],
     'cita' => ['/p/pk_live_abc/cita/tok.abc/calendario.ics', '/p/pk_live_abc/cita/***'],
     'acción de la cita' => ['/p/pk_live_abc/cita/tok.abc/cancelar', '/p/pk_live_abc/cita/***'],
+    // 0.79.0: el enlace personal de la agenda es una credencial.
+    'enlace personal de la agenda' => ['/p/pk_live_abc/reservar/mi/AbCd1234AbCd1234AbCd1234AbCd1234AbCd1234/valoracion?dia=2026-12-01', '/p/pk_live_abc/reservar/mi/***?***'],
+    'página de reservas' => ['/p/pk_live_abc/reservar/mi-valoracion', '/p/pk_live_abc/reservar/mi-valoracion'],
     'confirmar el correo' => ['/p/pk_live_abc/confirmar/abc.0123456789abcdef0123456789abcdef', '/p/pk_live_abc/confirmar/***'],
     'resultado de la cotización' => ['/p/pk_live_abc/cotizar/qc_01ABC/r/qt_01XYZ/firma123', '/p/pk_live_abc/cotizar/qc_01ABC/r/***'],
     'archivo de la bandeja' => ['/m/tokenfirmado/foto-de-ana.jpg', '/m/***'],

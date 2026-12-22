@@ -6,6 +6,8 @@ namespace App\Domain\Messaging\Forms\Actions;
 
 use App\Domain\Bookings\Chat\ChatSlots;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Rules\BookingRules;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -51,6 +53,7 @@ final class SendChatForm
         private readonly ChatSlots $slots,
         private readonly PublishChatForm $publish,
         private readonly SendInboxMessage $send,
+        private readonly BookingRules $rules,
     ) {}
 
     /**
@@ -76,7 +79,7 @@ final class SendChatForm
             throw new ChatFormFailed(__('La persona no ha escrito en las últimas 24 horas: el formulario solo sale dentro de esa ventana.'), 'window');
         }
 
-        $built = $this->build($workspace, $kind, $sourceId);
+        $built = $this->build($workspace, $conversation, $kind, $sourceId);
         $form = $this->publish->handle($account, $kind, $kind === 'booking' ? null : $built['source_id'], $built['json']);
 
         $record = ChatFormSend::query()->create([
@@ -122,16 +125,19 @@ final class SendChatForm
      *
      * @throws ChatFormFailed
      */
-    private function build(Workspace $workspace, string $kind, string $sourceId): array
+    private function build(Workspace $workspace, Conversation $conversation, string $kind, string $sourceId): array
     {
         $gone = new ChatFormFailed(__('Eso ya no está disponible. Elige otro.'), 'source');
         if ($kind === 'booking') {
             $id = PrefixedId::decode(BookingService::ID_PREFIX, $sourceId);
-            $service = $id !== null ? BookingService::query()->where('workspace_id', $workspace->id)->where('active', true)->find($id) : null;
-            if ($service === null) {
+            $service = $id !== null ? BookingService::query()->where('workspace_id', $workspace->id)->find($id) : null;
+            $decision = $service !== null ? $this->rules->decide($workspace, $service, Contact::query()->find($conversation->contact_id), 'chat', 'chat') : null;
+            if ($service === null || $decision === null || ! $decision->allowed) {
                 throw $gone;
             }
-            $starts = $this->slots->find($workspace, $service, null, 'any', null, null, ChatForms::SLOT_MAX, ChatForms::SLOTS_PER_DAY);
+            // Lo que se paga antes empieza cuando ya se acabó el tiempo para pagar (0.79.0).
+            $after = $decision->payment === 'before' ? CarbonImmutable::now()->addMinutes($decision->holdMinutes) : null;
+            $starts = $this->slots->find($workspace, $service, null, 'any', null, null, ChatForms::SLOT_MAX, ChatForms::SLOTS_PER_DAY, after: $after);
             if ($starts === []) {
                 throw new ChatFormFailed(__('No hay horarios libres para :service en los próximos días.', ['service' => (string) $service->name]), 'slots');
             }
@@ -140,7 +146,7 @@ final class SendChatForm
             return [
                 'json' => FlowJson::booking(),
                 'data' => ['service_id' => $service->id, 'service' => (string) $service->name, 'slots' => array_column($slots, 'id')],
-                'screen_data' => FlowJson::bookingData((string) $service->name, $slots),
+                'screen_data' => FlowJson::bookingData(ChatForms::bookingName($service, $decision), $slots),
                 'source_id' => $service->id,
                 'name' => (string) $service->name,
             ];

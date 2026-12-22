@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { AutoReplyCard } from './AutoReply';
+import { QuestionSetsCard } from './QuestionSets';
 import { QuickRepliesCard } from './QuickReplies';
 import { RoutingCard, TeamsCard } from './Routing';
 import { OrdersCard } from './OrderActions';
@@ -13,7 +14,8 @@ import { usePush } from './usePush';
 
 /**
  * Ajustes de la bandeja: el reparto con reglas y equipos (0.39.0), bienvenida y ausencia sin IA, la atención medible
- * (0.47.0), los pedidos desde el chat (0.48.0), respuestas rápidas y notificaciones push.
+ * (0.47.0), los pedidos desde el chat (0.48.0), respuestas rápidas, las preguntas para pedir datos (0.79.0) y
+ * notificaciones push.
  */
 export function SettingsTab() {
     const { workspace } = useWorkspace();
@@ -25,6 +27,7 @@ export function SettingsTab() {
             <ServiceLevelCard />
             {sellsOnline(workspace) ? <OrdersCard /> : null}
             <QuickRepliesCard />
+            <QuestionSetsCard />
             <PushCard />
         </div>
     );

@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Forms\Support;
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Bookings\Chat\ChatSlots;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Rules\BookingDecision;
+use App\Domain\Bookings\Rules\BookingRules;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -14,6 +18,7 @@ use App\Domain\Messaging\Support\ConversationWindow;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Workspaces\Models\Workspace;
+use Illuminate\Support\Str;
 
 /**
  * **La** regla de los formularios de WhatsApp en un chat (0.52.0, modulos.md M11): qué se puede mandar y por qué no.
@@ -21,7 +26,7 @@ use App\Domain\Workspaces\Models\Workspace;
  * - Solo por un número oficial (`ChannelCapabilities::$forms`, Meta Cloud) activo, con su cuenta de WhatsApp Business y
  *   su token: el formulario se publica en esa cuenta.
  * - Solo con la ventana de 24 h abierta: es un mensaje de servicio, como los botones.
- * - Agendar (`booking`) con el módulo de citas del plan y servicios activos; cotizar (`quote`) con el cotizador y uno
+ * - Agendar (`booking`) con el módulo de citas del plan y servicios que esa persona pueda agendar por el chat (`BookingRules`); cotizar (`quote`) con el cotizador y uno
  *   activo que quepa en una pantalla; calificar (`qualify`) con servicios en el plan y un juego de preguntas activo.
  *
  * La IA nunca manda un formulario sola: lo manda una persona desde la bandeja.
@@ -39,7 +44,7 @@ final class ChatForms
 
     private const SOURCES_MAX = 50;
 
-    public function __construct(private readonly Entitlements $entitlements, private readonly DriverRegistry $drivers) {}
+    public function __construct(private readonly Entitlements $entitlements, private readonly DriverRegistry $drivers, private readonly BookingRules $rules) {}
 
     public function accountReady(?ChannelAccount $account): bool
     {
@@ -79,19 +84,34 @@ final class ChatForms
 
                 continue;
             }
-            $sources = $this->sources($kind);
+            $sources = $this->sources($workspace, $conversation, $kind);
             $kinds[] = ['kind' => $kind, 'reason' => $sources === [] ? 'empty' : null, 'sources' => $sources];
         }
 
         return ['blocked' => $this->blocked($conversation, $account), 'kinds' => $kinds];
     }
 
+    /**
+     * El servicio como sale en el formulario (0.79.0): «Soporte por horas · $80.000, se paga antes». El nombre se acorta para
+     * que el precio siempre se lea.
+     */
+    public static function bookingName(BookingService $service, BookingDecision $decision): string
+    {
+        if ($decision->payment !== 'before') {
+            return (string) $service->name;
+        }
+        $price = ' · '.__(':amount, se paga antes', ['amount' => ChatSlots::money($decision->amount, $decision->currency)]);
+
+        return Str::limit((string) $service->name, max(10, FlowJson::SUBHEADING - mb_strlen($price) - 1), '…').$price;
+    }
+
     /** @return list<array{id: string, name: string}> */
-    private function sources(string $kind): array
+    private function sources(Workspace $workspace, Conversation $conversation, string $kind): array
     {
         return array_values(match ($kind) {
-            'booking' => BookingService::query()->where('active', true)->orderBy('name')->limit(self::SOURCES_MAX)->get()
-                ->map(fn (BookingService $s) => ['id' => $s->publicId(), 'name' => (string) $s->name])->values()->all(),
+            // Solo lo que esa persona puede agendar por el chat (0.79.0).
+            'booking' => array_slice(array_map(fn (array $r) => ['id' => $r['service']->publicId(), 'name' => self::bookingName($r['service'], $r['decision'])],
+                array_filter($this->rules->offered($workspace, Contact::query()->find($conversation->contact_id), 'chat', 'chat'), fn (array $r) => $r['decision']->allowed)), 0, self::SOURCES_MAX),
             'quote' => QuoteCalculator::query()->where('status', 'active')->orderBy('name')->limit(self::SOURCES_MAX)->get()
                 ->filter(fn (QuoteCalculator $c) => FlowJson::quote($c) !== null)
                 ->map(fn (QuoteCalculator $c) => ['id' => $c->publicId(), 'name' => (string) $c->name])->values()->all(),

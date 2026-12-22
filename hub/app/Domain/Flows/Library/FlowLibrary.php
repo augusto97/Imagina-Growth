@@ -92,7 +92,7 @@ final class FlowLibrary
             self::referralInvite(),
             self::module(17, 'nps', 'NPS y detractores', '14 días después de la entrega: encuesta; con nota de 6 o menos, alerta al dueño y una tarea.', 'resenas?tab=nps'),
             self::serviceLead(),
-            self::module(19, 'appointment_reminder', 'Recordatorio de cita', '24 h y 2 h antes de la cita, con «Confirmo» y «Reprogramar» por WhatsApp. Lo envía la agenda: se configura en la página de reservas.', 'agenda?tab=pagina', 5),
+            self::module(19, 'appointment_reminder', 'Recordatorio de cita', '24 h y 2 h antes de la cita, con «Confirmo» y «Reprogramar» por WhatsApp. Lo envía la agenda: se configura en la página de reservas.', 'agenda?pestana=pagina', 5),
             self::renewal(),
             // Rediseño v2 §11.4: negocios sin tienda (21 a 32) y tienda (33 a 35).
             self::leadNurture(),

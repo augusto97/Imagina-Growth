@@ -32,7 +32,7 @@ function p5Runs($test): mixed
 }
 
 it('el 19 lleva a la página de reservas de la agenda y el 18 y el 20 son flujos de la Fase 5', function () {
-    expect(FlowLibrary::find('appointment_reminder'))->toMatchArray(['number' => 19, 'phase' => 5, 'graph' => null, 'module' => 'agenda?tab=pagina'])
+    expect(FlowLibrary::find('appointment_reminder'))->toMatchArray(['number' => 19, 'phase' => 5, 'graph' => null, 'module' => 'agenda?pestana=pagina'])
         ->and(FlowLibrary::find('service_lead')['phase'])->toBe(5)
         ->and(FlowLibrary::find('service_lead')['trigger']['event'])->toBe('lead.created')
         ->and(FlowLibrary::find('renewal')['trigger'])->toBe(['type' => 'date', 'attribute' => 'renewal_at', 'offset_days' => -15, 'hour' => 10]);
@@ -41,7 +41,7 @@ it('el 19 lleva a la página de reservas de la agenda y el 18 y el 20 son flujos
     expect($library->firstWhere('key', 'service_lead')['available'])->toBeTrue()
         ->and($library->firstWhere('key', 'service_lead')['missing_templates'])->toBe([])
         ->and($library->firstWhere('key', 'renewal')['available'])->toBeTrue()
-        ->and($library->firstWhere('key', 'appointment_reminder')['module'])->toBe('agenda?tab=pagina');
+        ->and($library->firstWhere('key', 'appointment_reminder')['module'])->toBe('agenda?pestana=pagina');
 });
 
 it('flujo 18: respuesta al instante y seguimiento con IA el día 2; si el cliente responde por WhatsApp, sale', function () {

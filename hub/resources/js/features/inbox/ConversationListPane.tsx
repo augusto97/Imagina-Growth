@@ -733,11 +733,13 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
                         </span>
                     ) : null}
                 </span>
-                {badge || c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
+                {badge || c.task_kind || c.intent || c.labels.length > 0 || handoff || c.assignee || c.team || marked || lowScore || (waiting !== null && waiting >= 1) ? (
                     // Una sola línea (0.59.0): lo que no cabe baja a una segunda línea que queda oculta (alto fijo), en el orden
-                    // de importancia: nota baja, relación, la espera, la intención, las etiquetas y a quién está asignado.
+                    // de importancia: la acción en curso (0.79.0), nota baja, relación, la espera, la intención, las etiquetas y
+                    // a quién está asignado.
                     <span className="igr:mt-1 igr:flex igr:h-[22px] igr:flex-wrap igr:items-center igr:gap-1 igr:overflow-hidden">
                         {badge ? <Badge variant="secondary">{t(`inbox.list.rowStatus.${badge}`)}</Badge> : null}
+                        {c.task_kind ? <Badge>{t(`chatActions.list.${c.task_kind}`)}</Badge> : null}
                         {lowScore ? <ScoreBadge score={c.quality_score ?? 0} className="igr:h-5" /> : null}
                         {marked ? <RelationshipBadge value={c.contact?.relationship} /> : null}
                         {handoff ? (
