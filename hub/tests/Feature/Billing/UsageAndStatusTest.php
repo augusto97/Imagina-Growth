@@ -89,16 +89,17 @@ it('pasado el 100 % entra en gracia, suspende al terminar la gracia y vuelve a a
     billingOrders($this->ws, 300);
     app(ComputeUsage::class)->handle($this->ws);
     $account = Account::query()->find($this->ws->account_id);
-    expect(BillingStatus::of($account->id))->toBe(BillingStatus::GRACE);
-    $graceEnds = CarbonImmutable::parse((string) DB::table('accounts')->where('id', $account->id)->value('grace_ends_at'));
+    expect(BillingStatus::forWorkspace($this->ws))->toBe(BillingStatus::GRACE)
+        ->and(BillingStatus::of($account->id))->toBe(BillingStatus::ACTIVE); // 0.81.0: el volumen es del negocio
+    $graceEnds = CarbonImmutable::parse((string) DB::table('workspaces')->where('id', $this->ws->id)->value('usage_grace_ends_at'));
     expect((int) round(now()->diffInDays($graceEnds)))->toBe(7);
-    Mail::assertSent(BillingNoticeMail::class, fn (BillingNoticeMail $m) => $m->status === 'grace' && ! $m->overdue);
+    Mail::assertSent(BillingNoticeMail::class, fn (BillingNoticeMail $m) => $m->status === 'grace' && $m->reason === 'overage');
 
     // Durante la gracia todo sigue.
     expect(app(Entitlements::class)->allows($this->ws, 'marketing_sends'))->toBeTrue();
 
     app(EvaluateBillingStatus::class)->handle($account, CarbonImmutable::now()->addDays(8));
-    expect(BillingStatus::of($account->id))->toBe(BillingStatus::SUSPENDED)
+    expect(BillingStatus::forWorkspace($this->ws))->toBe(BillingStatus::SUSPENDED)
         ->and(app(Entitlements::class)->allows($this->ws, 'marketing_sends'))->toBeFalse()
         ->and(app(Entitlements::class)->allows($this->ws, 'imports'))->toBeFalse();
     Mail::assertSent(BillingNoticeMail::class, fn (BillingNoticeMail $m) => $m->status === 'suspended');
@@ -107,8 +108,8 @@ it('pasado el 100 % entra en gracia, suspende al terminar la gracia y vuelve a a
     DB::table('accounts')->where('id', $account->id)->update(['plan_id' => 'tienda_crece']);
     app(PlanResolver::class)->refresh($this->ws);
     app(EvaluateBillingStatus::class)->handle($account);
-    expect(BillingStatus::of($account->id))->toBe(BillingStatus::ACTIVE)
-        ->and(DB::table('accounts')->where('id', $account->id)->value('grace_ends_at'))->toBeNull();
+    expect(BillingStatus::forWorkspace($this->ws))->toBe(BillingStatus::ACTIVE)
+        ->and(DB::table('workspaces')->where('id', $this->ws->id)->value('usage_grace_ends_at'))->toBeNull();
 });
 
 it('una factura vencida también abre la gracia', function () {
@@ -116,7 +117,7 @@ it('una factura vencida también abre la gracia', function () {
     $account = Account::query()->find($this->ws->account_id);
     expect(app(EvaluateBillingStatus::class)->reasons($account))->toBe(['overdue'])
         ->and(app(EvaluateBillingStatus::class)->handle($account))->toBe(BillingStatus::GRACE);
-    Mail::assertSent(BillingNoticeMail::class, fn (BillingNoticeMail $m) => $m->overdue);
+    Mail::assertSent(BillingNoticeMail::class, fn (BillingNoticeMail $m) => $m->reason === 'overdue' && str_contains($m->render(), 'factura vencida'));
 });
 
 it('el comando recorre los espacios y acepta uno solo', function () {

@@ -66,13 +66,15 @@ final class IssueMonthInvoices
         $skipped = array_fill_keys([self::REASON_INVOICED, self::REASON_TRIAL, self::REASON_SUSPENDED, self::REASON_WITHOUT_PLAN, self::REASON_FREE, self::REASON_ANNUAL, self::REASON_SUBSCRIPTION], 0);
         $invoiced = DB::table('billing_invoices')->where('period', $period.'-01')->where('source', BillingInvoice::MANUAL)->whereNotIn('status', BillingInvoice::CLOSED_UNPAID)
             ->distinct()->pluck('account_id')->flip();
-        $status = DB::table('accounts')->pluck('billing_status', 'id');
+        $status = BillingStatus::overallFor();
+        // Conserva la fecha quien no pasó a un plan ni pagó, aunque la prueba ya haya terminado y esté en gracia (0.81.0).
+        $trials = DB::table('accounts')->whereNotNull('trial_ends_at')->pluck('id')->flip();
 
         $rows = [];
         /** @var Collection<int, Account> $accounts */
         $accounts = Account::query()->orderBy('name')->get();
         foreach ($accounts as $account) {
-            $billing = (string) ($status[$account->id] ?? BillingStatus::ACTIVE);
+            $billing = $trials->has($account->id) ? BillingStatus::TRIAL : ($status[$account->id] ?? BillingStatus::ACTIVE);
             if ($invoiced->has($account->id)) {
                 $skipped[self::REASON_INVOICED]++;
 
@@ -106,9 +108,10 @@ final class IssueMonthInvoices
     }
 
     /**
-     * Emite las facturas del mes. Con `$send` las manda por correo al crearlas; si no, quedan en borrador.
+     * Emite las facturas del mes. Con `$send` las manda por correo al crearlas; si no, o si ningún correo salió (`unsent`),
+     * quedan en borrador.
      *
-     * @return array{period: string, created: list<BillingInvoice>, skipped: array<string, int>}
+     * @return array{period: string, created: list<BillingInvoice>, unsent: list<string>, skipped: array<string, int>}
      *
      * @throws RuntimeException si otro lote del mismo mes está corriendo
      */
@@ -122,12 +125,13 @@ final class IssueMonthInvoices
         try {
             $plan = $this->plan($period);
             $created = [];
+            $unsent = [];
             foreach ($plan['to_invoice'] as $row) {
                 $account = $row['account'];
                 $suggestion = $row['suggestion'];
                 $invoice = $this->issue->handle($account, $period, $suggestion->lines, $suggestion->currency, null, null, $actor, $suggestion->months, $suggestion->businesses);
-                if ($send) {
-                    $this->lifecycle->send($invoice);
+                if ($send && $this->lifecycle->send($invoice) === 0) {
+                    $unsent[] = $invoice->number;
                 }
                 $this->audit->handle('platform.invoice_created', $invoice, ['number' => $invoice->number, 'total' => (string) $invoice->total, 'batch' => $period], null, $account->id, $actor->id);
                 $created[] = $invoice->refresh();
@@ -136,7 +140,7 @@ final class IssueMonthInvoices
                 'period' => $period, 'created' => count($created), 'skipped' => array_sum($plan['skipped']), 'sent' => $send,
             ], null, null, $actor->id);
 
-            return ['period' => $period, 'created' => $created, 'skipped' => $plan['skipped']];
+            return ['period' => $period, 'created' => $created, 'unsent' => $unsent, 'skipped' => $plan['skipped']];
         } finally {
             $lock->release();
         }

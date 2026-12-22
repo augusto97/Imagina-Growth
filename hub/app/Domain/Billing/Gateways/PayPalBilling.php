@@ -447,7 +447,7 @@ final class PayPalBilling implements BillingGateway
         $id = self::key('client_id');
         $secret = self::key('client_secret');
         if ($id === null || $secret === null) {
-            throw new BillingGatewayException(__('Faltan las llaves de PayPal.'), 'not_configured');
+            throw new BillingGatewayException(__('Faltan las llaves de PayPal. Pégalas en Plataforma → Ajustes → Cobros en línea.'), 'not_configured');
         }
         $cached = Cache::get(self::tokenKey());
         if (is_string($cached)) {
@@ -457,7 +457,7 @@ final class PayPalBilling implements BillingGateway
             ->post($this->url('/v1/oauth2/token'), ['grant_type' => 'client_credentials']));
         $token = $data['access_token'] ?? null;
         if (! is_string($token) || $token === '') {
-            throw new BillingGatewayException(__('PayPal no aceptó las llaves.'), 'invalid_keys');
+            throw new BillingGatewayException(__('PayPal no aceptó las llaves. Copia otra vez el Client ID y el Secret en PayPal Developer → Apps & Credentials, del mismo modo (Live o Sandbox), y pégalos en Plataforma → Ajustes → Cobros en línea.'), 'invalid_keys');
         }
         RejectedKeys::forget(self::PAYPAL);
         Cache::put(self::tokenKey(), Crypt::encryptString($token), max(60, (int) ($data['expires_in'] ?? 600) - 300));

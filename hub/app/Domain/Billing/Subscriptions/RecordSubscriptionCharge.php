@@ -14,6 +14,7 @@ use App\Domain\Billing\Models\BillingSubscription;
 use App\Domain\Billing\Payments\PaymentReviews;
 use App\Domain\Billing\Payments\RejectionText;
 use App\Domain\Billing\Usage\BillingStatus;
+use App\Domain\Billing\Usage\EvaluateBillingStatus;
 use App\Domain\Workspaces\Models\Account;
 use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
@@ -42,7 +43,7 @@ final class RecordSubscriptionCharge
 
     public function __construct(
         private readonly IssueInvoice $issue, private readonly InvoiceLifecycle $invoices, private readonly SubscriptionNotifier $notifier,
-        private readonly PaymentReviews $reviews, private readonly SettleSubscription $settle,
+        private readonly PaymentReviews $reviews, private readonly SettleSubscription $settle, private readonly EvaluateBillingStatus $status,
     ) {}
 
     /** Todo o nada: si algo falla a mitad de camino, el cobro no queda anotado y la próxima revisión lo aplica completo. */
@@ -191,8 +192,9 @@ final class RecordSubscriptionCharge
             $subscription->forceFill(['last_charge_at' => $at, 'missing_since' => null])->save();
         }
         $this->settle->handle($subscription);
-        // El primer cobro termina la prueba.
-        DB::table('accounts')->where('id', $subscription->account_id)->where('billing_status', BillingStatus::TRIAL)->update(['billing_status' => BillingStatus::ACTIVE, 'updated_at' => now()]);
+        // El primer cobro termina la prueba, también si ya se había vencido y la cuenta estaba en gracia (0.81.0).
+        BillingStatus::endTrial($subscription->account_id);
+        $this->status->handle(Account::query()->findOrFail($subscription->account_id), settled: true);
         if (! $subscription->live() && $subscription->cancelled_at !== null && $at->greaterThan($subscription->cancelled_at)) {
             // Se cobró después de terminarla: hay que mirar si se devuelve.
             $this->reviews->flag($payment, PaymentReviews::AFTER_CANCEL);

@@ -148,7 +148,9 @@ final class SyncSubscription
             ]),
             'quantity' => 1, 'unit_price' => (string) $subscription->adjustment,
         ]], $subscription->currency, origin: ['source' => BillingInvoice::ADJUSTMENT, 'subscription_id' => $subscription->id]);
-        $this->invoices->send($invoice);
+        if ($this->invoices->send($invoice) === 0) {
+            $this->invoices->markSent($invoice);
+        }
     }
 
     /** @param list<GatewayCharge> $charges */

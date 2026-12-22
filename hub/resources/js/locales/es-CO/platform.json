@@ -15,7 +15,14 @@
             "settings": "Ajustes",
             "fx": "Tasas de cambio",
             "ai": "IA",
-            "collections": "Cobros"
+            "collections": "Cobros",
+            "groupsLabel": "Secciones de la plataforma",
+            "groups": {
+                "clients": "Clientes",
+                "money": "Dinero",
+                "server": "Servidor",
+                "settings": "Ajustes"
+            }
         },
         "summary": {
             "title": "Resumen del negocio",
@@ -103,7 +110,7 @@
         },
         "invoices": {
             "empty": "Todavía no hay facturas.",
-            "emptyHelp": "Créalas desde la pestaña Cuentas o factura el mes en lote.",
+            "emptyHelp": "Créalas desde Clientes con «Facturar» o factura el mes en lote.",
             "create": "Facturar",
             "createFor": "Nueva factura para {{account}}",
             "createHelp": "Las líneas vienen del plan de la cuenta. El total lo calcula el servidor.",
@@ -117,7 +124,6 @@
             "saveDraft": "Guardar borrador",
             "issueAndSend": "Emitir y enviar",
             "created": "Factura guardada como borrador",
-            "createdSent": "Factura emitida y enviada",
             "send": "Enviar",
             "resend": "Reenviar",
             "markPaid": "Marcar pagada",
@@ -125,7 +131,52 @@
             "covers": "Paga",
             "covers_1": "Un mes",
             "covers_12": "El año completo",
-            "paidUntil": "El plan ya está pagado hasta {{month}}: aquí solo va lo que se cobra aparte."
+            "paidUntil": "El plan ya está pagado hasta {{month}}: aquí solo va lo que se cobra aparte.",
+            "sentTo_one": "Salió a {{count}} correo",
+            "sentTo_other": "Salió a {{count}} correos",
+            "notSent": "No se pudo enviar",
+            "notSentHelp": "No salió ningún correo. Revisa el correo de facturación en la ficha del cliente y envíala otra vez.",
+            "search": "Buscar por número o cliente",
+            "allStatuses": "Todos los estados",
+            "noMatches": "Ninguna factura coincide.",
+            "showing": "{{shown}} de {{total}}",
+            "more": "Ver más",
+            "due": "Vence el {{date}}",
+            "dueWas": "Venció el {{date}}",
+            "pdf": "Descargar PDF",
+            "markPaidFor": "Marcar pagada: {{number}}",
+            "undo": "Deshacer",
+            "undoFor": "Deshacer: {{number}}",
+            "moreFor": "Más acciones de {{number}}",
+            "paidOn": "Fecha del pago",
+            "paidWith": "Medio de pago",
+            "method": {
+                "transfer": "Transferencia",
+                "cash": "Efectivo",
+                "card": "Tarjeta",
+                "other": "Otro"
+            },
+            "autoNoUndo": "Es de un cobro automático: al marcarla le pedimos a Mercado Pago o PayPal que no la cobre, y ya no se puede deshacer.",
+            "confirm": {
+                "paid": {
+                    "title": "¿Marcar pagada la {{number}}?",
+                    "body": "Úsalo cuando el dinero llegó por fuera de la plataforma. Los pagos en línea se marcan solos.",
+                    "yes": "Marcar pagada",
+                    "done": "{{number}} quedó pagada"
+                },
+                "void": {
+                    "title": "¿Anular la {{number}}?",
+                    "body": "El cliente ya no podrá pagarla y su enlace de pago deja de servir.",
+                    "yes": "Anular",
+                    "done": "{{number}} quedó anulada"
+                },
+                "undo": {
+                    "title": "¿Deshacer lo que se marcó en la {{number}}?",
+                    "body": "Vuelve a quedar por cobrar, como estaba. Si ya venció, el cliente vuelve a su periodo de gracia.",
+                    "yes": "Deshacer",
+                    "done": "{{number}} volvió a quedar por cobrar"
+                }
+            }
         },
         "monthBilling": {
             "open": "Facturar el mes",
@@ -164,7 +215,10 @@
             "doneSent_one": "Se creó y envió {{count}} factura",
             "doneSent_other": "Se crearon y enviaron {{count}} facturas",
             "nothingNew": "Ese mes ya estaba facturado: no se creó ninguna factura.",
-            "extraLines": "y {{lines}}"
+            "extraLines": "y {{lines}}",
+            "unsent_one": "Se crearon, pero {{count}} no se pudo enviar",
+            "unsent_other": "Se crearon, pero {{count}} no se pudieron enviar",
+            "unsentHelp": "Quedaron en borrador: {{numbers}}. Revisa el correo de facturación de cada cliente y envíalas otra vez."
         },
         "requests": {
             "empty": "No hay pedidos de cambio de plan pendientes.",
@@ -208,10 +262,25 @@
             "go": "Entrar como {{name}}",
             "failed": "No se pudo entrar"
         },
+        "twoFactorReset": {
+            "button": "Restablecer verificación",
+            "buttonLabel": "Restablecer la verificación en dos pasos de {{name}}",
+            "title": "Restablecer la verificación en dos pasos de {{name}}",
+            "hint": "Para quien perdió el celular y sus códigos de recuperación. Se cierran todas sus sesiones, le avisamos por correo y, al volver a entrar con su contraseña, la app le pide activar la verificación otra vez.",
+            "checkTitle": "Antes, comprueba que es esa persona",
+            "check": "Llámala al número que ya tenías o confírmalo con otra persona de su negocio. Un correo o un mensaje pidiéndolo no basta: puede ser alguien que le robó la contraseña.",
+            "reasonPlaceholder": "Ej.: perdió el celular; lo confirmé por teléfono con el dueño",
+            "password": "Tu contraseña",
+            "code": "Código de tu app",
+            "go": "Restablecer",
+            "done": "Restableciste la verificación de {{name}}",
+            "doneBody": "Ya puede entrar con su contraseña. Dile que cierre la app y empiece desde «Iniciar sesión».",
+            "failed": "No se pudo restablecer"
+        },
         "clients": {
             "new": "Nuevo cliente",
             "help": "Cada cliente es una empresa con uno o más espacios de trabajo. Aquí le asignas el plan, ves su uso y le emites facturas.",
-            "emptyHelp": "Da de alta tu primer cliente: creas su empresa y su espacio de trabajo, eliges el plan y le llega una invitación a su dueño.",
+            "emptyHelp": "Da de alta tu primer cliente: creas su empresa y su espacio de trabajo, eliges el plan y, si pones un correo, a esa persona le llega la invitación con el perfil que elijas.",
             "detail": "Ficha",
             "newTitle": "Nuevo cliente",
             "newHelp": "Se crea la empresa con su primer espacio de trabajo y le enviamos una invitación a la persona para que entre con su correo, con el perfil que elijas.",
@@ -223,7 +292,7 @@
                 "agency": "Agencia"
             },
             "plan": "Plan",
-            "trial": "Sin plan (prueba)",
+            "trial": "Sin plan (rige el plan gratuito)",
             "ownerEmail": "Correo de la persona",
             "ownerEmailOptional": "Correo de la persona (opcional)",
             "personHelp": "Le llega una invitación por correo; entra solo a este negocio con el perfil que elijas abajo.",
@@ -334,7 +403,7 @@
             "includedLabel": "Cantidad incluida al mes",
             "priceCop": "Precio en COP",
             "priceUsd": "Precio en USD",
-            "modulesHelp": "Lo básico (datos, analítica, segmentos, correo, WhatsApp, automatizaciones, campañas y medición) va en todos los planes.",
+            "modulesHelp": "Lo básico (datos, analítica, grupos de clientes, correo, WhatsApp, automatizaciones, campañas y medición) va en todos los planes.",
             "coreOnly": "Solo lo básico",
             "limits": "Límites (vacío = sin límite)",
             "unlimited": "Sin límite",
@@ -593,6 +662,50 @@
             "cancelTitle": "¿Cancelar el cobro automático de {{account}}?",
             "cancelBody": "{{provider}} deja de cobrarle y le avisamos por correo. Sigue con su plan y paga cada factura.",
             "cancelConfirm": "Cancelar el cobro"
+        },
+        "billing": {
+            "change": "Cambiar",
+            "changeFor": "Cambiar el cobro de {{account}}",
+            "title": "Cobro de {{account}}",
+            "help": "Lo que pongas a mano no lo cambia la revisión automática mientras dure.",
+            "choice": "Cómo queda",
+            "choices": {
+                "auto": {
+                    "label": "Automático",
+                    "help": "Según sus facturas y su volumen. Quita lo que se puso a mano y termina la prueba, si la tenía."
+                },
+                "trial": {
+                    "label": "En prueba hasta una fecha",
+                    "help": "No se le factura. Le avisamos tres días antes y, si no elige un plan, entra en su periodo de gracia."
+                },
+                "grace": {
+                    "label": "Dar días de gracia",
+                    "help": "Sigue enviando durante esos días. Si paga antes, queda al día; si no, se pausan sus envíos de marketing."
+                },
+                "active": {
+                    "label": "Activa a mano",
+                    "help": "Sigue enviando aunque deba una factura o se pase del volumen. Sin fecha, no se vuelve a frenar sola."
+                },
+                "suspended": {
+                    "label": "Suspendida a mano",
+                    "help": "Se pausan el marketing y las importaciones de todos sus negocios. Sigue así aunque pague, hasta la fecha o hasta que la cambies."
+                }
+            },
+            "days": "Días de gracia",
+            "trialEnd": "La prueba termina el",
+            "until": "Hasta el (opcional)",
+            "reason": "Motivo",
+            "reasonPlaceholder": "Acordamos otra fecha de pago",
+            "reasonHelp": "Solo lo ve el equipo de la plataforma.",
+            "save": "Guardar",
+            "saved": "{{account}}: {{status}}",
+            "trialUntil": "Prueba hasta el {{date}}",
+            "trialOpen": "Prueba sin fecha de fin",
+            "byHand": "Puesto a mano",
+            "byHandUntil": "Puesto a mano hasta el {{date}}",
+            "quoted": "«{{reason}}»",
+            "usageGrace": "{{business}} se pasó del volumen: gracia hasta el {{date}}",
+            "usageSuspended": "{{business}} se pasó del volumen: marketing en pausa"
         }
     }
 }

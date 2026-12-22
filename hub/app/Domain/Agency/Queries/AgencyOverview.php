@@ -6,6 +6,7 @@ namespace App\Domain\Agency\Queries;
 
 use App\Domain\Agency\Support\ClientHealth;
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Commerce\Support\CurrencyChange;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Workspace;
@@ -45,9 +46,12 @@ final class AgencyOverview
         $totals = ['clients' => 0, 'money_by_currency' => [], 'critical_insights' => 0, 'disconnected' => 0, 'over_limit' => 0, 'needs_attention' => 0, 'waiting' => 0];
         $workspaces = Workspace::query()->whereIn('account_id', $accountIds)->orderBy('name')->get();
         $conversations = $this->conversations->forWorkspaces($workspaces->all());
+        // El de cada cliente (0.81.0): uno que se pasó del volumen no pinta a los demás de la agencia.
+        $billing = BillingStatus::forWorkspaces(array_values($workspaces->map(fn (Workspace $w) => (string) $w->id)->all()));
         $keys = [];
         foreach ($workspaces as $ws) {
             $row = $this->client($ws, $accounts->get($ws->account_id));
+            $row['billing'] = $billing[(string) $ws->id];
             $chats = $conversations[$ws->id];
             $state = ClientHealth::state($chats, $row['health']);
             $row['conversations'] = $chats;
@@ -99,11 +103,6 @@ final class AgencyOverview
             'critical_insights' => DB::table('insights')->where('workspace_id', $ws->id)->where('severity', 'critical')
                 ->whereIn('status', ['new', 'seen'])->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>', now()))->count(),
             'usage' => $this->usage($ws),
-            'billing' => [
-                'status' => (string) ($account?->getAttribute('billing_status') ?? 'active'),
-                'trial_ends_at' => self::iso($account?->getAttribute('trial_ends_at')),
-                'grace_ends_at' => self::iso($account?->getAttribute('grace_ends_at')),
-            ],
         ];
     }
 

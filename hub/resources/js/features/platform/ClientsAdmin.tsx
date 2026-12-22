@@ -11,10 +11,12 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { copyText } from "@/components/ui/copy-field";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ErrorState } from "@/components/ui/misc";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useWorkspace } from "@/hooks/useWorkspace";
 import { isApiError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { toast } from "@/stores/toast";
@@ -23,6 +25,7 @@ import {
     countryDefaults,
     type ClientDetail,
     type ClientMember,
+    type ClientPerson,
     type NewClientInput,
     type PlatformPlan,
     type WorkspaceInput,
@@ -40,7 +43,10 @@ import {
     profilesFor,
 } from "./accessProfiles";
 import { MemberProfileControl, RevokeInvitationButton } from "./MemberProfile";
+import { ResetTwoFactorButton, ResetTwoFactorForm } from "./ResetTwoFactorForm";
 import { MemberRow } from "./ReviewAccess";
+import { BillingStateNote, ChangeBillingState } from "./BillingState";
+import { InvoiceList } from "./InvoiceList";
 import { EnterSupportForm } from "./SupportEntries";
 import { ImpersonateButton, ImpersonateForm } from "./ImpersonateForm";
 import { canImpersonate } from "./impersonation";
@@ -360,7 +366,13 @@ export function ClientDetailDialog({
     const { t } = useTranslation();
     const detail = useClientDetail(id);
     const [mode, setMode] = useState<
-        "view" | "edit" | "workspace" | "invite" | "support" | "impersonate"
+        | "view"
+        | "edit"
+        | "workspace"
+        | "invite"
+        | "support"
+        | "impersonate"
+        | "reset"
     >("view");
     // 0.44.0: el negocio al que se va a entrar como soporte.
     const [supportWs, setSupportWs] = useState<{
@@ -372,6 +384,8 @@ export function ClientDetailDialog({
         member: ClientMember;
         workspace: { id: string; name: string };
     } | null>(null);
+    // 0.81.0: a quién se le restablece la verificación en dos pasos.
+    const [resetting, setResetting] = useState<ClientPerson | null>(null);
     const [link, setLink] = useState<string | null>(inviteUrl ?? null);
     const done = (url?: string | null) => {
         if (url) setLink(url);
@@ -432,6 +446,11 @@ export function ClientDetailDialog({
                                 workspace={target.workspace}
                                 onCancel={() => setMode("view")}
                             />
+                        ) : mode === "reset" && resetting !== null ? (
+                            <ResetTwoFactorForm
+                                person={resetting}
+                                onClose={() => setMode("view")}
+                            />
                         ) : (
                             <>
                                 {link && <InviteLink url={link} />}
@@ -444,6 +463,10 @@ export function ClientDetailDialog({
                                     onImpersonate={(member, workspace) => {
                                         setTarget({ member, workspace });
                                         setMode("impersonate");
+                                    }}
+                                    onReset={(person) => {
+                                        setResetting(person);
+                                        setMode("reset");
                                     }}
                                 />
                             </>
@@ -480,6 +503,7 @@ function ClientSummary({
     client,
     onSupport,
     onImpersonate,
+    onReset,
 }: {
     client: ClientDetail;
     onSupport: (ws: { id: string; name: string }) => void;
@@ -487,10 +511,30 @@ function ClientSummary({
         member: ClientMember,
         workspace: { id: string; name: string },
     ) => void;
+    onReset: (person: ClientPerson) => void;
 }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     return (
         <div className="igr:max-h-[55vh] igr:space-y-4 igr:overflow-y-auto igr:py-2">
+            <section>
+                <h4 className="igr:mb-1.5 igr:text-sm igr:font-medium">
+                    {t("platform.accounts.status")}
+                </h4>
+                <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-2">
+                    <BillingStateNote
+                        account={client}
+                        locale={workspace.locale}
+                    />
+                    <ChangeBillingState account={client} />
+                </div>
+            </section>
+            <section>
+                <h4 className="igr:mb-1.5 igr:text-sm igr:font-medium">
+                    {t("platform.tabs.invoices")}
+                </h4>
+                <InvoiceList account={client.id} />
+            </section>
             {client.account_users.length > 0 && (
                 <section>
                     <h4 className="igr:mb-1 igr:text-sm igr:font-medium">
@@ -504,6 +548,12 @@ function ClientSummary({
                                     {u.email}
                                 </span>{" "}
                                 · {t(`platform.clients.accountRoles.${u.role}`)}
+                                {u.can_reset_two_factor && (
+                                    <ResetTwoFactorButton
+                                        person={u}
+                                        onClick={() => onReset(u)}
+                                    />
+                                )}
                             </li>
                         ))}
                     </ul>
@@ -563,6 +613,12 @@ function ClientSummary({
                                                         name: ws.name,
                                                     })
                                                 }
+                                            />
+                                        )}
+                                        {m.can_reset_two_factor && (
+                                            <ResetTwoFactorButton
+                                                person={m}
+                                                onClick={() => onReset(m)}
                                             />
                                         )}
                                     </>
@@ -902,9 +958,9 @@ function InviteForm({
 export function InviteLink({ url }: { url: string }) {
     const { t } = useTranslation();
     const copy = () =>
-        void navigator.clipboard
-            .writeText(url)
-            .then(() => toast.success(t("common.copied")));
+        void copyText(url).then(
+            (ok) => ok && toast.success(t("common.copied")),
+        );
     return (
         <div className="igr:space-y-2 igr:rounded-md igr:border igr:border-primary/30 igr:bg-primary/5 igr:p-3">
             <p className="igr:text-sm igr:font-medium">

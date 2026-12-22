@@ -31,6 +31,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $sent_at
  * @property Carbon|null $due_at
  * @property Carbon|null $paid_at
+ * @property string|null $paid_method con qué pagaron una marcada a mano (0.81.0, `InvoiceLifecycle::METHODS`)
+ * @property string|null $settled_by quién la marcó a mano como pagada o anulada
+ * @property Carbon|null $settled_at
  * @property string|null $issued_by
  * @property string|null $notes
  */
@@ -59,7 +62,7 @@ class BillingInvoice extends Model
 
     protected function casts(): array
     {
-        return ['period' => 'date', 'months' => 'integer', 'businesses' => 'integer', 'lines' => 'array', 'total' => 'decimal:2', 'sent_at' => 'datetime', 'due_at' => 'datetime', 'paid_at' => 'datetime'];
+        return ['period' => 'date', 'months' => 'integer', 'businesses' => 'integer', 'lines' => 'array', 'total' => 'decimal:2', 'sent_at' => 'datetime', 'due_at' => 'datetime', 'paid_at' => 'datetime', 'settled_at' => 'datetime'];
     }
 
     /** El último mes que paga (Y-m): el suyo o, en una anual, el que cierra los doce. */

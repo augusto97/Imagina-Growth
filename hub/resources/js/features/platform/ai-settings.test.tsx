@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
+import { GuideHelpContext } from '@/features/guides/help';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/platform-settings.json';
@@ -204,5 +205,22 @@ describe('Plataforma → Ajustes → IA: pantalla', () => {
         fireEvent.click(screen.getByRole('button', { name: /Probar la IA/ }));
         await waitFor(() => expect(screen.getByText('La IA no respondió')).toBeTruthy());
         expect(screen.getByText('Anthropic no reconoce la clave.')).toBeTruthy();
+        // 0.81.0: el motivo del hub abre su problema en la guía de la sección (el botón solo sale dentro de una guía).
+        expect(screen.queryByRole('button', { name: 'Ver cómo se arregla' })).toBeNull();
+        const seen = vi.fn();
+        cleanup();
+        fetchMock.mockResolvedValueOnce(
+            new Response(JSON.stringify({ ok: false, reason: 'auth', message: 'Anthropic no reconoce la clave.', model: 'claude-sonnet-5-5', effort: null, detail: '401' }), { status: 422, headers: { 'Content-Type': 'application/json' } }),
+        );
+        render(
+            wrap(
+                <GuideHelpContext.Provider value={{ problems: ['auth', 'billing'], show: seen }}>
+                    <AiTestPanel section={section(fields)} dirty={false} />
+                </GuideHelpContext.Provider>,
+            ),
+        );
+        fireEvent.click(screen.getByRole('button', { name: /Probar la IA/ }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Ver cómo se arregla' }));
+        expect(seen).toHaveBeenCalledWith('auth');
     });
 });

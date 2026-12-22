@@ -46,8 +46,11 @@ export function MonthBillingDialog({ onClose, now }: { onClose: () => void; now?
             { period, send },
             {
                 onSuccess: (r) => {
+                    const unsent = r.unsent ?? [];
                     if (r.created === 0) {
                         toast.success(t('platform.monthBilling.nothingNew'));
+                    } else if (unsent.length > 0) {
+                        toast.error(t('platform.monthBilling.unsent', { count: unsent.length }), t('platform.monthBilling.unsentHelp', { numbers: unsent.join(', ') }));
                     } else {
                         toast.success(t(send ? 'platform.monthBilling.doneSent' : 'platform.monthBilling.done', { count: r.created }));
                     }

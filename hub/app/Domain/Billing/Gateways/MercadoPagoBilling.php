@@ -571,7 +571,7 @@ final class MercadoPagoBilling implements BillingGateway
             $message = is_string($response->json('message')) ? $response->json('message') : '';
             $code = implode(' ', array_filter([$response->json('code'), $response->json('error'), $message], 'is_string'));
             $known = match (true) {
-                str_contains($code, 'non_compliant') || str_contains($code, 'processing_compliance') || str_contains($code, 'rejected_by_regulations') => __('Mercado Pago todavía no deja cobrar suscripciones con esta cuenta: hay que completar la verificación de datos de la cuenta que cobra.'),
+                str_contains($code, 'non_compliant') || str_contains($code, 'processing_compliance') || str_contains($code, 'rejected_by_regulations') => __('Mercado Pago todavía no deja cobrar suscripciones con esta cuenta: hay que completar la verificación de datos de la cuenta que cobra, en Mercado Pago, y volver a probar.'),
                 str_contains($code, 'Both payer and collector') => __('Con una cuenta de prueba de Mercado Pago solo puede pagar otro usuario de prueba, y al revés.'),
                 str_contains($code, 'different site') => __('La cuenta de Mercado Pago con ese correo es de otro país. Usa una del mismo país o paga con PayPal.'),
                 default => null,
@@ -579,7 +579,7 @@ final class MercadoPagoBilling implements BillingGateway
             // Un token revocado responde 401 en unas direcciones y 403 en otras.
             if ($known === null && in_array($response->status(), [401, 403], true)) {
                 RejectedKeys::remember(self::MERCADOPAGO);
-                throw new BillingGatewayException(__('Mercado Pago no aceptó el Access Token de la plataforma.'), 'invalid_keys', $response->status());
+                throw new BillingGatewayException(__('Mercado Pago no aceptó el Access Token de la plataforma. Copia el de producción (Tus integraciones → la aplicación → Credenciales → Producción) y pégalo en Plataforma → Ajustes → Cobros en línea.'), 'invalid_keys', $response->status());
             }
             throw new BillingGatewayException($known ?? ($message !== '' ? mb_substr($message, 0, 160) : __('Mercado Pago respondió con un error (:status).', ['status' => $response->status()])), 'rejected', $response->status());
         }

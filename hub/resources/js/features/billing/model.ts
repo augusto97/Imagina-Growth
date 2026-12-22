@@ -1,4 +1,4 @@
-import type { BillingCycle, BillingOverview, BillingStatus, InvoiceStatus, Meter, MeterState, PlanInfo, PlatformReturn, ReturnSource, Subscription, SubscriptionOption } from './api';
+import type { BillingCycle, BillingOverview, BillingReason, BillingStatus, InvoiceStatus, Meter, MeterState, PlanInfo, PlatformReturn, ReturnSource, Subscription, SubscriptionOption } from './api';
 
 /* Reglas de presentación de «Plan y facturación», sin React (se prueban con Vitest). */
 
@@ -59,6 +59,11 @@ export function billingBanner(status: BillingStatus, graceEndsAt: string | null,
         return days <= 3 ? { tone: 'warning', kind: 'trial', until: trialEndsAt } : null;
     }
     return null;
+}
+
+/** Los textos del aviso según el motivo (0.81.0): no es lo mismo una factura vencida que pasarse del volumen del plan. */
+export function bannerText(kind: 'grace' | 'suspended' | 'trial', reason: BillingReason | null | undefined): string {
+    return kind === 'trial' || !reason ? `billing.banner.${kind}` : `billing.banner.${kind}.${reason}`;
 }
 
 /** Precio del plan en la moneda del espacio (COP si existe, si no USD). */

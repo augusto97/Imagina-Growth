@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Http;
 
 use App\Domain\Billing\Plans\PlatformAccounts;
+use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Workspaces\Actions\ChangeMemberRole;
 use App\Domain\Workspaces\Actions\CreateClientAccount;
 use App\Domain\Workspaces\Actions\CreateWorkspace;
@@ -20,6 +21,7 @@ use App\Domain\Workspaces\Models\Invitation;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Notifications\SecurityNotice;
+use App\Domain\Workspaces\Support\WorkspaceOwners;
 use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
 use Carbon\CarbonImmutable;
@@ -195,7 +197,7 @@ final class PlatformClientsController
     /** 0.67.0 (A12): a los dueños del negocio les llega un correo con cada invitación que hace la plataforma. */
     private static function noticeOwners(Workspace $workspace, string $email, WorkspaceRole $role): void
     {
-        $owners = User::query()->whereIn('id', DB::table('workspace_user')->where('workspace_id', $workspace->id)->where('role', WorkspaceRole::Owner->value)->pluck('user_id'))->get();
+        $owners = WorkspaceOwners::users($workspace);
         if ($owners->isEmpty()) {
             return;
         }
@@ -214,13 +216,13 @@ final class PlatformClientsController
         $sites = DB::table('sites')->whereIn('workspace_id', $wsIds)->selectRaw('workspace_id, COUNT(*) AS n')->groupBy('workspace_id')->pluck('n', 'workspace_id');
         $members = DB::table('workspace_user')->join('users', 'users.id', '=', 'workspace_user.user_id')
             ->whereIn('workspace_user.workspace_id', $wsIds)
-            ->get(['workspace_user.workspace_id', 'workspace_user.role', 'users.id', 'users.name', 'users.email', 'users.is_platform_admin', 'users.two_factor_exempt_until'])
+            ->get(['workspace_user.workspace_id', 'workspace_user.role', 'users.id', 'users.name', 'users.email', 'users.is_platform_admin', 'users.two_factor_exempt_until', 'users.two_factor_confirmed_at'])
             ->groupBy('workspace_id');
         $accountUsers = DB::table('account_user')->join('users', 'users.id', '=', 'account_user.user_id')
-            ->where('account_user.account_id', $account->id)->get(['account_user.role', 'users.name', 'users.email']);
+            ->where('account_user.account_id', $account->id)->get(['account_user.role', 'users.id', 'users.name', 'users.email', 'users.is_platform_admin', 'users.two_factor_confirmed_at']);
         $invitations = Invitation::withoutWorkspaceScope()->whereIn('workspace_id', $wsIds)->whereNull('accepted_at')
             ->where('expires_at', '>', now())->get()->groupBy('workspace_id');
-        $billing = DB::table('accounts')->where('id', $account->id)->first(['billing_status', 'grace_ends_at']);
+        $billing = DB::table('accounts')->where('id', $account->id)->first(['billing_status', 'grace_ends_at', 'trial_ends_at', 'billing_manual_at', 'billing_manual_until', 'billing_manual_reason', 'billing_manual_by']);
 
         return [
             'id' => $account->publicId(),
@@ -231,13 +233,18 @@ final class PlatformClientsController
             'billing_email' => $account->billing_email,
             'plan_id' => $account->plan_id,
             'billing_status' => (string) ($billing->billing_status ?? 'active'),
+            'grace_ends_at' => isset($billing->grace_ends_at) ? CarbonImmutable::parse((string) $billing->grace_ends_at)->toIso8601String() : null,
+            'trial_ends_at' => isset($billing->trial_ends_at) ? CarbonImmutable::parse((string) $billing->trial_ends_at)->toIso8601String() : null,
+            'by_hand' => $billing === null ? null : BillingStatus::byHandArray($billing, $billing->billing_manual_by !== null ? User::query()->whereKey($billing->billing_manual_by)->value('name') : null),
             'created_at' => $account->created_at?->toIso8601String(),
-            'account_users' => $accountUsers->map(fn ($u) => ['name' => $u->name, 'email' => $u->email, 'role' => $u->role])->values()->all(),
+            'account_users' => $accountUsers->map(fn ($u) => ['id' => User::ID_PREFIX.'_'.$u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'can_reset_two_factor' => self::canResetTwoFactor($u)])->values()->all(),
             'workspaces' => $workspaces->map(fn (Workspace $ws) => [
                 'id' => $ws->publicId(),
                 'name' => $ws->name,
                 'country' => $ws->country,
                 'currency' => $ws->currency,
+                'usage_status' => $ws->getAttribute('usage_status'),
+                'usage_grace_ends_at' => $ws->usage_grace_ends_at?->toIso8601String(),
                 'sites' => (int) ($sites[$ws->id] ?? 0),
                 'created_at' => $ws->created_at?->toIso8601String(),
                 'members' => $members->get($ws->id, collect())->map(fn ($m) => [
@@ -250,6 +257,7 @@ final class PlatformClientsController
                     'can_review' => ! (bool) $m->is_platform_admin,
                     // 0.68.0: «Entrar como esta persona» (nunca como otra persona que administra la plataforma).
                     'can_impersonate' => ! (bool) $m->is_platform_admin,
+                    'can_reset_two_factor' => self::canResetTwoFactor($m),
                 ])->values()->all(),
                 'invitations' => $invitations->get($ws->id, collect())->map(fn (Invitation $i) => [
                     'id' => $i->publicId(),
@@ -257,6 +265,12 @@ final class PlatformClientsController
                 ])->values()->all(),
             ])->all(),
         ];
+    }
+
+    /** 0.81.0: «Restablecer verificación» solo a quien la tiene activa y no administra la plataforma (`ResetTwoFactor`). */
+    private static function canResetTwoFactor(object $member): bool
+    {
+        return ! (bool) ($member->is_platform_admin ?? false) && ($member->two_factor_confirmed_at ?? null) !== null;
     }
 
     private static function reviewUntil(object $member): ?string

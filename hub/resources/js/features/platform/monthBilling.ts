@@ -24,6 +24,8 @@ export interface MonthBillingResult {
     period: string;
     created: number;
     numbers: string[];
+    /** Las que quedaron en borrador porque ningún correo salió (0.81.0). */
+    unsent?: string[];
     skipped: Record<SkipReason, number>;
 }
 

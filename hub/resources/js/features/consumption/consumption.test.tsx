@@ -12,7 +12,7 @@ import { ConsumptionPage } from './ConsumptionPage';
 
 /* «Consumo» (0.40.0): la IA y los mensajes del mes, con lo que se paga a cada quien y la proyección al cierre. */
 
-function wrap(node: ReactNode, path = '/w/ws_1/consumo') {
+function wrap(node: ReactNode, path = '/w/ws_1/consumo', extra: string[] = []) {
     const workspace = {
         id: 'ws_1',
         name: 'Tienda Café',
@@ -23,7 +23,7 @@ function wrap(node: ReactNode, path = '/w/ws_1/consumo') {
         settings: {},
         status: 'active',
         role: 'owner',
-        abilities: ['viewWorkspace', 'viewDashboards', 'manageMembers'],
+        abilities: ['viewWorkspace', 'viewDashboards', 'manageMembers', ...extra],
     } as unknown as Workspace;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return (
@@ -221,6 +221,21 @@ describe('pantalla de Consumo', () => {
         expect(await screen.findByText('Este mes todavía no se ha usado la IA.')).toBeTruthy();
         // En cero no se proyecta «unos US$0,00».
         expect(screen.queryByText(/cerrarías en unos/)).toBeNull();
+    });
+
+    it('sin IA no muestra «US$0 de US$80»: dice qué falta y ofrece la clave propia a quien puede ponerla (0.81.0)', async () => {
+        const off = sample();
+        off.ai = { ...off.ai, spent_usd: 0, spent_local: 0, budget_usd: 80, pct: 0, configured: false, available: false, reason: 'own_key', projected_usd: null, requests: 0, features: [], models: [], by_day: [], people: [] };
+        vi.spyOn(api, 'get').mockResolvedValue(off);
+        const view = render(wrap(<ConsumptionPage />));
+        expect(await screen.findByText(/falta conectar una clave de IA/)).toBeTruthy();
+        expect(view.container.textContent).not.toMatch(/80/);
+        expect(screen.getByText(/dueño o un administrador de tu negocio/)).toBeTruthy();
+        expect(screen.queryByRole('link', { name: 'Conectar mi clave de IA' })).toBeNull();
+        cleanup();
+
+        render(wrap(<ConsumptionPage />, '/w/ws_1/consumo', ['manageWorkspace']));
+        expect((await screen.findByRole('link', { name: 'Conectar mi clave de IA' })).getAttribute('href')).toBe('/w/ws_1/ia');
     });
 
     it('separa lo de la clave propia por proveedor y avisa el modelo sin precio (0.71.0)', async () => {

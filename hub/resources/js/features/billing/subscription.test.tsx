@@ -116,7 +116,7 @@ describe('pagar un plan en línea', () => {
             Promise.resolve(url.endsWith('/quote') ? { options: [option(), option({ provider: 'paypal', label: 'PayPal', currency: 'USD', amount: '145.00' })] } : { id: 'bsub_9', url: 'https://www.mercadopago.com.co/subscriptions/checkout?id=9' }),
         );
         show(overview());
-        const buttons = await screen.findAllByRole('button', { name: 'Elegir este plan' });
+        const buttons = await screen.findAllByRole('button', { name: /^Elegir este plan: / });
         fireEvent.click(buttons[1] as HTMLElement);
         const dialog = await screen.findByRole('dialog');
         expect(await within(dialog).findByText(formatMoney('499000.00', 'COP', 'es-CO'))).toBeTruthy();
@@ -139,7 +139,7 @@ describe('pagar un plan en línea', () => {
             return Promise.reject(new ApiError(409, 'http', 'El valor cambió.', {}, { reason: 'amount_changed' }));
         });
         show(overview());
-        fireEvent.click((await screen.findAllByRole('button', { name: 'Elegir este plan' }))[1] as HTMLElement);
+        fireEvent.click((await screen.findAllByRole('button', { name: /^Elegir este plan: / }))[1] as HTMLElement);
         const dialog = await screen.findByRole('dialog');
         fireEvent.click(await within(dialog).findByRole('radio', { name: /PayPal/ }));
         expect(within(dialog).getByText(formatMoney('145.00', 'USD', 'es-CO'))).toBeTruthy();
@@ -151,9 +151,9 @@ describe('pagar un plan en línea', () => {
 
     it('sin pasarelas se sigue pidiendo el plan al equipo y no aparece el cobro automático', async () => {
         show(overview({ gateways: [] }));
-        expect((await screen.findAllByRole('button', { name: 'Pedir este plan' })).length).toBeGreaterThan(0);
+        expect((await screen.findAllByRole('button', { name: /^Pedir este plan: / })).length).toBeGreaterThan(0);
         expect(screen.queryByText('Cobro automático')).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Elegir este plan' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /^Elegir este plan: / })).toBeNull();
     });
 });
 
@@ -171,7 +171,7 @@ describe('el cobro automático activo', () => {
 
     it('elegir el plan gratuito es cancelar el cobro y dejar el plan', async () => {
         show(overview({ subscription: sub() }));
-        fireEvent.click((await screen.findAllByRole('button', { name: 'Elegir este plan' }))[0] as HTMLElement);
+        fireEvent.click((await screen.findAllByRole('button', { name: /^Elegir este plan: / }))[0] as HTMLElement);
         const dialog = await screen.findByRole('alertdialog');
         expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: /Dejar el plan Conversaciones/ }).checked).toBe(true);
     });

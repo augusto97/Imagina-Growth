@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { copyText } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -142,7 +143,7 @@ function AddAdminDialog({ onClose }: { onClose: () => void }) {
                                     variant="outline"
                                     size="icon"
                                     aria-label={t('platformSettings.copy')}
-                                    onClick={() => void navigator.clipboard.writeText(created.password).then(() => toast.success(t('platformSettings.copied')))}
+                                    onClick={() => void copyText(created.password).then((ok) => ok && toast.success(t('platformSettings.copied')))}
                                 >
                                     <Copy />
                                 </Button>

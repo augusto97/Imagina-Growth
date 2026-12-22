@@ -13,9 +13,23 @@ import { api } from "@/lib/api";
 
 const base = "/api/platform";
 
+/** El estado puesto a mano y vigente (0.81.0): la revisión automática no lo toca mientras dure. */
+export interface BillingByHand {
+    reason: string | null;
+    /** Sin fecha: hasta que alguien lo cambie. */
+    until: string | null;
+    at: string | null;
+    by: string | null;
+}
+
+/** El freno de un negocio que se pasó del volumen de su plan (0.81.0); null: no tiene. */
+export type UsageBrake = "grace" | "suspended" | null;
+
 export interface PlatformWorkspace {
     id: string;
     name: string;
+    usage_status?: UsageBrake;
+    usage_grace_ends_at?: string | null;
     usage: Meter;
     ai: Meter;
     overrides: Record<string, boolean>;
@@ -31,6 +45,8 @@ export interface PlatformAccount {
     paid_until: string | null;
     billing_status: BillingStatus;
     grace_ends_at: string | null;
+    trial_ends_at?: string | null;
+    by_hand?: BillingByHand | null;
     open_invoices: number;
     overdue_invoices: number;
     /** El cobro automático que tiene activo, si paga así (0.74.0). */
@@ -54,10 +70,6 @@ export interface PlatformOverview {
         note: string | null;
         created_at: string | null;
     }[];
-    invoices: (Invoice & {
-        account_id: string | null;
-        account: string | null;
-    })[];
 }
 
 export interface PlatformHealth {
@@ -143,13 +155,25 @@ export function useAssignPlan() {
     });
 }
 
+/** `auto`: según sus facturas y su volumen; los demás quedan «a mano» hasta la fecha o hasta que alguien lo cambie. */
+export interface BillingStatusInput {
+    status: BillingStatus | "auto";
+    reason?: string;
+    /** AAAA-MM-DD. En prueba, cuándo termina (obligatoria). */
+    until?: string;
+    grace_days?: number;
+}
+
 export function useSetBillingStatus() {
     const done = useInvalidate();
     return useMutation({
-        mutationFn: (v: { account: string; status: BillingStatus }) =>
-            api.put(`${base}/accounts/${v.account}/billing-status`, {
-                status: v.status,
-            }),
+        mutationFn: (v: BillingStatusInput & { account: string }) => {
+            const { account, ...body } = v;
+            return api.put<{ id: string; billing_status: BillingStatus }>(
+                `${base}/accounts/${account}/billing-status`,
+                body,
+            );
+        },
         onSuccess: done,
     });
 }
@@ -196,22 +220,11 @@ export function useCreateInvoice() {
             send: boolean;
         }) => {
             const { account, ...body } = v;
-            return api.post<Invoice>(
+            return api.post<Invoice & { sent_to?: number | null }>(
                 `${base}/accounts/${account}/invoices`,
                 body,
             );
         },
-        onSuccess: done,
-    });
-}
-
-export function useInvoiceAction() {
-    const done = useInvalidate();
-    return useMutation({
-        mutationFn: (v: {
-            invoice: string;
-            action: "send" | "paid" | "void";
-        }) => api.post<Invoice>(`${base}/invoices/${v.invoice}/${v.action}`),
         onSuccess: done,
     });
 }
@@ -310,14 +323,16 @@ export function usePlanArchive() {
 }
 
 export interface ClientPerson {
+    id: string;
     name: string;
     email: string;
     role: string;
+    /** 0.81.0: tiene la verificación en dos pasos y se le puede restablecer (no administra la plataforma). */
+    can_reset_two_factor?: boolean;
 }
 
 /** Una persona de un espacio de trabajo del cliente; `review_until`: cuenta para el revisor sin 2FA (0.44.1). */
 export interface ClientMember extends ClientPerson {
-    id: string;
     review_until: string | null;
     can_review: boolean;
     /** 0.68.0: se puede entrar como esta persona (no administra la plataforma). */
@@ -336,6 +351,9 @@ export interface ClientDetail {
     billing_email: string | null;
     plan_id: string | null;
     billing_status: BillingStatus;
+    grace_ends_at?: string | null;
+    trial_ends_at?: string | null;
+    by_hand?: BillingByHand | null;
     created_at: string | null;
     account_users: ClientPerson[];
     workspaces: {
@@ -344,6 +362,8 @@ export interface ClientDetail {
         country: string;
         currency: string;
         sites: number;
+        usage_status?: UsageBrake;
+        usage_grace_ends_at?: string | null;
         created_at: string | null;
         members: ClientMember[];
         invitations: {
@@ -492,6 +512,27 @@ export function useReviewAccess() {
             api.put<{ user: { id: string; review_until: string | null } }>(
                 `${base}/users/${v.user}/review-access`,
                 { days: v.days },
+            ),
+        onSuccess: done,
+    });
+}
+
+/** «Restablecer verificación» (0.81.0): pide el motivo, la contraseña y un código de quien lo hace. */
+export function useResetTwoFactor() {
+    const done = useInvalidate();
+    return useMutation({
+        mutationFn: ({
+            user,
+            ...data
+        }: {
+            user: string;
+            reason: string;
+            password: string;
+            code: string;
+        }) =>
+            api.post<{ sessions: number }>(
+                `${base}/users/${user}/reset-two-factor`,
+                data,
             ),
         onSuccess: done,
     });

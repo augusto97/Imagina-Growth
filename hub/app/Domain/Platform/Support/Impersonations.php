@@ -216,7 +216,8 @@ final class Impersonations
 
     /**
      * Lo que no se hace como otra persona aunque su perfil lo permita: su contraseña, su correo, su verificación y lo
-     * demás de `/auth` (salvo cerrar sesión, que atiende el guard), sus sesiones, crear negocios, aceptar invitaciones,
+     * demás de `/auth` (salvo cerrar sesión, que atiende el guard), sus sesiones, crear negocios o salir de uno (0.81.0),
+     * confirmar o cancelar un cambio de correo (0.81.0), aceptar invitaciones,
      * conectar productos del ecosistema o Claude, y cerrar o reabrir un negocio. Lo demás de cada negocio lo decide su
      * perfil, y `PlatformSupport::denyNewAccess` frena los tokens, las invitaciones y los cambios de rol.
      */
@@ -226,7 +227,7 @@ final class Impersonations
             return true;
         }
 
-        return ! $request->isMethodSafe() && $request->is('api/me/sessions', 'api/me/sessions/*', 'api/workspaces');
+        return ! $request->isMethodSafe() && $request->is('api/me/sessions', 'api/me/sessions/*', 'api/me/email', 'api/me/email/*', 'api/me/workspaces/*', 'api/workspaces');
     }
 
     /** Cierra la entrada y lo deja en el registro de actividad de cada negocio de la persona. */

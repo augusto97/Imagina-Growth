@@ -18,7 +18,7 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type BillingCycle, type BillingOverview, type Invoice, type PlanInfo, invoicePdfUrl, useBilling, useRefreshUsage, useRequestPlan } from './api';
-import { LIMIT_ROWS, type LimitCell, alreadySubscribed, annualPrice, canSubscribe, billingBanner, comparablePlans, extraClientPrice, invoiceTone, limitCell, planGridClass, planHighlights, planPrice, splitMeters, subscriptionLive, usagePending, visibleCounts } from './model';
+import { LIMIT_ROWS, type LimitCell, alreadySubscribed, annualPrice, bannerText, canSubscribe, billingBanner, comparablePlans, extraClientPrice, invoiceTone, limitCell, planGridClass, planHighlights, planPrice, splitMeters, subscriptionLive, usagePending, visibleCounts } from './model';
 import { ReturnCard } from './ReturnCard';
 import { SubscriptionCard, useGatewayReturn } from './SubscriptionCard';
 import { CancelSubscriptionDialog, SubscribeDialog } from './SubscriptionDialogs';
@@ -82,6 +82,7 @@ function Overview({ data }: { data: BillingOverview }) {
     const { workspace } = useWorkspace();
     const locale = workspace.locale;
     const banner = billingBanner(data.account.billing_status, data.account.grace_ends_at, data.account.trial_ends_at);
+    const text = banner ? bannerText(banner.kind, data.account.billing_reason) : '';
     const checking = useGatewayReturn();
     const [paying, setPaying] = useState<{ plan: PlanInfo; cycle: BillingCycle } | null>(null);
     const [requesting, setRequesting] = useState<{ plan: PlanInfo; cycle: BillingCycle } | null>(null);
@@ -89,11 +90,13 @@ function Overview({ data }: { data: BillingOverview }) {
     return (
         <div className="igr:space-y-6">
             {banner ? (
-                <Callout tone={banner.tone === 'critical' ? 'danger' : 'warning'} title={t(`billing.banner.${banner.kind}.title`)}>
-                    {t(`billing.banner.${banner.kind}.body`, { date: formatDate(banner.until, locale, workspace.timezone) })}
+                <Callout tone={banner.tone === 'critical' ? 'danger' : 'warning'} title={t(`${text}.title`)}>
+                    {t(`${text}.body`, { date: formatDate(banner.until, locale, workspace.timezone) })}
                 </Callout>
             ) : null}
             {checking ? <Callout tone="info">{t('billing.back.checking')}</Callout> : null}
+            {/* 0.81.0: un administrador ve el plan y el consumo; el cambio de plan y las facturas son de quien paga. */}
+            {data.can_manage_billing ? null : <Callout tone="neutral">{t('billing.readOnly')}</Callout>}
 
             {/* Como Stripe: el plan y lo que te devolvió lado a lado, el uso contra el tope, los planes y las facturas. */}
             <div className={cn('igr:grid igr:items-stretch igr:gap-6', data.return && 'igr:xl:grid-cols-2')}>
@@ -102,7 +105,7 @@ function Overview({ data }: { data: BillingOverview }) {
             </div>
             <SubscriptionCard data={data} onSubscribe={(plan, cycle) => setPaying({ plan, cycle })} />
             <UsageCard data={data} />
-            <ComparePlans data={data} onSubscribe={(plan, cycle) => setPaying({ plan, cycle })} onRequest={(plan, cycle) => setRequesting({ plan, cycle })} />
+            {data.can_manage_billing ? <ComparePlans data={data} onSubscribe={(plan, cycle) => setPaying({ plan, cycle })} onRequest={(plan, cycle) => setRequesting({ plan, cycle })} /> : null}
             <div className={cn('igr:grid igr:items-start igr:gap-6', data.invoices !== null && 'igr:xl:grid-cols-[minmax(0,1fr)_22rem]')}>
                 {data.invoices !== null ? <InvoicesCard invoices={data.invoices} /> : null}
                 <ModulesCard data={data} />
@@ -271,7 +274,7 @@ function PlanCard({ data }: { data: BillingOverview }) {
                     </p>
                 ) : null}
             </div>
-            {next && gained.length > 0 ? (
+            {next && gained.length > 0 && data.can_manage_billing ? (
                 <div className="igr:flex igr:flex-col igr:gap-3 igr:border-t igr:border-primary/15 igr:bg-card/50 igr:px-5 igr:py-4 igr:sm:flex-row igr:sm:items-center igr:sm:justify-between igr:sm:px-7">
                     <div className="igr:min-w-0">
                         <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-semibold">
@@ -362,7 +365,7 @@ function InvoicesCard({ invoices }: { invoices: Invoice[] }) {
                                         <div className="igr:flex igr:justify-end igr:gap-1.5">
                                             {inv.payment_url && (inv.status === 'sent' || inv.status === 'overdue') ? (
                                                 <Button asChild size="sm">
-                                                    <a href={inv.payment_url} target="_blank" rel="noopener noreferrer">
+                                                    <a href={inv.payment_url} target="_blank" rel="noopener noreferrer" aria-label={t('billing.invoices.payFor', { number: inv.number })}>
                                                         <ExternalLink />
                                                         {t('billing.invoices.pay')}
                                                     </a>
@@ -370,7 +373,7 @@ function InvoicesCard({ invoices }: { invoices: Invoice[] }) {
                                             ) : null}
                                             {inv.has_pdf ? (
                                                 <Button asChild size="sm" variant="outline">
-                                                    <a href={invoicePdfUrl(workspace.id, inv.id)} download>
+                                                    <a href={invoicePdfUrl(workspace.id, inv.id)} download aria-label={t('billing.invoices.pdfFor', { number: inv.number })}>
                                                         <Download />
                                                         {t('billing.invoices.pdf')}
                                                     </a>
@@ -438,6 +441,8 @@ function ComparePlans({ data, onSubscribe, onRequest }: { data: BillingOverview;
         if (online(p) || leaves(p)) return same ? t(`billing.annual.pay_${cycle}`) : t(changing && data.plan?.id === p.id ? 'billing.compare.stay' : 'billing.compare.choose');
         return same ? t(`billing.annual.request_${cycle}`) : t('billing.compare.request');
     };
+    // El texto del botón se repite en todas las tarjetas: el lector de pantalla oye además de qué plan es (0.81.0).
+    const spoken = (p: PlanInfo) => `${label(p)}: ${p.name}`;
     const blocked = (p: PlanInfo) => requested(p) || scheduled(p);
     const pick = (p: PlanInfo) => (leaves(p) ? setLeaving(true) : online(p) ? onSubscribe(p, cycle) : onRequest(p, cycle));
 
@@ -517,7 +522,7 @@ function ComparePlans({ data, onSubscribe, onRequest }: { data: BillingOverview;
                                 </ul>
                             </div>
                             {data.can_manage_billing && !own(p) ? (
-                                <Button className="igr:mt-4" size="sm" variant={blocked(p) ? 'secondary' : 'outline'} disabled={blocked(p)} onClick={() => pick(p)}>
+                                <Button className="igr:mt-4" size="sm" variant={blocked(p) ? 'secondary' : 'outline'} aria-label={spoken(p)} disabled={blocked(p)} onClick={() => pick(p)}>
                                     {label(p)}
                                 </Button>
                             ) : null}
@@ -596,7 +601,7 @@ function ComparePlans({ data, onSubscribe, onRequest }: { data: BillingOverview;
                                 {plans.map((p) => (
                                     <TD key={p.id}>
                                         {own(p) ? null : (
-                                            <Button size="sm" variant={blocked(p) ? 'secondary' : 'outline'} disabled={blocked(p)} onClick={() => pick(p)}>
+                                            <Button size="sm" variant={blocked(p) ? 'secondary' : 'outline'} aria-label={spoken(p)} disabled={blocked(p)} onClick={() => pick(p)}>
                                                 {label(p)}
                                             </Button>
                                         )}

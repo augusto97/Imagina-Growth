@@ -35,8 +35,9 @@ final class AssignPlan
         if ($cycle !== $fromCycle) {
             $this->audit->handle('platform.billing_cycle', $account, ['from' => $fromCycle, 'to' => $cycle], null, $account->id, $actor?->id);
         }
-        if (BillingStatus::of($account->id) === BillingStatus::TRIAL && $planId !== null) {
-            DB::table('accounts')->where('id', $account->id)->update(['billing_status' => BillingStatus::ACTIVE, 'updated_at' => now()]);
+        // Cambiar solo la forma de pago no termina la prueba (0.81.0).
+        if ($planId !== null && $from !== $planId) {
+            BillingStatus::endTrial($account->id);
         }
         $this->plans->refreshAccount($account);
         $this->status->handle($account->refresh());

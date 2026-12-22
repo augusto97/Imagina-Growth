@@ -41,7 +41,7 @@ final class PlatformSummary
         $now ??= CarbonImmutable::now();
         $monthStart = $now->startOfMonth();
 
-        $accounts = DB::table('accounts')->get(['id', 'type', 'country', 'plan_id', 'billing_cycle', 'billing_status', 'created_at']);
+        $accounts = DB::table('accounts')->get(['id', 'type', 'country', 'plan_id', 'billing_cycle', 'created_at']);
         $openWorkspaces = DB::table('workspaces')->where('status', '!=', WorkspaceClosure::STATUS)
             ->selectRaw('account_id, COUNT(*) AS n')->groupBy('account_id')->pluck('n', 'account_id');
         $closed = DB::table('workspaces')->where('status', WorkspaceClosure::STATUS)->count();
@@ -49,6 +49,7 @@ final class PlatformSummary
         // Con el cobro automático vale lo que de verdad paga: el precio con el que se suscribió y su moneda (0.74.0).
         $subscriptions = BillingSubscription::query()->live()->orderBy('activated_at')->get()->keyBy('account_id');
 
+        $statuses = BillingStatus::overallFor();
         $billing = [BillingStatus::TRIAL => 0, BillingStatus::ACTIVE => 0, BillingStatus::GRACE => 0, BillingStatus::SUSPENDED => 0];
         /** @var array<string, array{amount: string, accounts: int}> $monthly */
         $monthly = [];
@@ -56,7 +57,7 @@ final class PlatformSummary
         $new = 0;
         $withoutPlan = 0;
         foreach ($accounts as $account) {
-            $status = is_string($account->billing_status) && isset($billing[$account->billing_status]) ? $account->billing_status : BillingStatus::ACTIVE;
+            $status = isset($billing[$statuses[$account->id] ?? '']) ? $statuses[$account->id] : BillingStatus::ACTIVE;
             $billing[$status]++;
             $agencies += $account->type === AccountType::Agency->value ? 1 : 0;
             $new += $account->created_at !== null && CarbonImmutable::parse((string) $account->created_at)->greaterThanOrEqualTo($monthStart) ? 1 : 0;

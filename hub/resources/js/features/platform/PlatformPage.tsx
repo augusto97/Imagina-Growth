@@ -1,4 +1,4 @@
-import { Building2, Download, FilePlus2, Plus, ShieldAlert } from 'lucide-react';
+import { Building2, FilePlus2, Plus, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -13,8 +13,7 @@ import { MoneyInput } from '@/components/ui/money-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { BillingCycle, BillingStatus } from '@/features/billing/api';
-import { invoiceTone } from '@/features/billing/model';
+import type { BillingCycle } from '@/features/billing/api';
 import { MeterStatus, formatMeterValue } from '@/features/billing/UsageMeter';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -26,33 +25,30 @@ import {
     type PlatformOverview,
     draftTotal,
     lagState,
-    platformInvoicePdfUrl,
     useAssignPlan,
     useCreateInvoice,
-    useInvoiceAction,
     useInvoiceDraft,
     usePlanRequestAction,
     usePlatformHealth,
     usePlatformOverview,
-    useSetBillingStatus,
     usePlatformMail,
     useSetFeature,
 } from './api';
 import { AiUsageTab } from './AiUsageTab';
 import { BackupsTab } from './BackupsTab';
+import { BillingStateNote, ChangeBillingState } from './BillingState';
 import { BusinessSummary } from './BusinessSummary';
 import { CollectionsTab } from './CollectionsTab';
 import { ClientDetailDialog, NewClientDialog } from './ClientsAdmin';
 import { DoctorTab } from './DoctorTab';
 import { FxTab } from './FxTab';
-import { MonthBillingButton } from './MonthBilling';
+import { InvoicesTab, useSentToast } from './InvoiceList';
 import { PlatformBrandTab } from './PlatformBrandTab';
 import { PlansTab } from './PlansTab';
 import { SettingsTab } from './SettingsTab';
 import { OpenSupportEntries } from './SupportEntries';
+import { PLATFORM_GROUPS, type PlatformTab, platformTab } from './tabs';
 import { UpdatesTab } from './UpdatesTab';
-
-const STATUSES: BillingStatus[] = ['trial', 'active', 'grace', 'suspended'];
 
 export function PlatformPage() {
     const { t } = useTranslation();
@@ -61,7 +57,7 @@ export function PlatformPage() {
     const overview = usePlatformOverview(isAdmin);
     // La pestaña va en la dirección (?pestana=ajustes&seccion=mail) para que Instalación y Conexiones lleven directo.
     const [params, setParams] = useSearchParams();
-    const tab = params.get('pestana') ?? 'accounts';
+    const { tab, group } = platformTab(params.get('pestana'));
     const setTab = (next: string) => {
         const p = new URLSearchParams(params);
         if (next === 'accounts') p.delete('pestana');
@@ -78,81 +74,94 @@ export function PlatformPage() {
         <div>
             <PageHeader title={t('platform.title')} description={t('platform.description')} actions={<MailTestShortcut />} />
             <MailBanner />
-            <Tabs value={tab} onValueChange={setTab}>
-                <TabsList>
-                    <TabsTrigger value="accounts">{t('platform.tabs.accounts')}</TabsTrigger>
-                    <TabsTrigger value="plans">{t('platform.tabs.plans')}</TabsTrigger>
-                    <TabsTrigger value="health">{t('platform.tabs.health')}</TabsTrigger>
-                    <TabsTrigger value="ia">{t('platform.tabs.ai')}</TabsTrigger>
-                    <TabsTrigger value="doctor">
-                        {t('platform.tabs.doctor')}
-                        <AlertsDot alerts={overview.data?.alerts} />
-                    </TabsTrigger>
-                    <TabsTrigger value="ajustes">{t('platform.tabs.settings')}</TabsTrigger>
-                    <TabsTrigger value="marca">{t('platform.tabs.brand')}</TabsTrigger>
-                    <TabsTrigger value="updates">{t('platform.tabs.updates')}</TabsTrigger>
-                    <TabsTrigger value="backups">{t('platform.tabs.backups')}</TabsTrigger>
-                    <TabsTrigger value="fx">{t('platform.tabs.fx')}</TabsTrigger>
-                    <TabsTrigger value="invoices">{t('platform.tabs.invoices')}</TabsTrigger>
-                    <TabsTrigger value="cobros">{t('platform.tabs.collections')}</TabsTrigger>
-                    <TabsTrigger value="requests">
-                        {t('platform.tabs.requests')}
-                        {overview.data && overview.data.plan_requests.length > 0 ? <Badge className="igr:ml-1.5">{overview.data.plan_requests.length}</Badge> : null}
-                    </TabsTrigger>
+            {/* 0.81.0: cuatro grupos arriba y, debajo, las pestañas del grupo; en el celular caben sin desplazarse. */}
+            <Tabs value={group.key} onValueChange={(next) => setTab(PLATFORM_GROUPS.find((g) => g.key === next)?.tabs[0]?.key ?? 'accounts')}>
+                <TabsList aria-label={t('platform.tabs.groupsLabel')} className="igr:mb-2 igr:w-fit igr:max-w-full igr:gap-0.5 igr:rounded-lg igr:bg-muted igr:p-0.5 igr:shadow-none">
+                    {PLATFORM_GROUPS.map((g) => (
+                        <TabsTrigger key={g.key} value={g.key} className="igr:mb-0 igr:rounded-md igr:border-b-0 igr:py-1.5 igr:data-[state=active]:bg-card igr:data-[state=active]:shadow-xs">
+                            {t(`platform.tabs.groups.${g.key}`)}
+                            {/* Lo pendiente de un grupo cerrado se ve desde fuera. */}
+                            {g.key !== group.key ? g.tabs.map((x) => <TabMark key={x.key} tab={x.key} data={overview.data} />) : null}
+                        </TabsTrigger>
+                    ))}
                 </TabsList>
-                <TabsContent value="plans" className="igr:mt-4">
-                    <PlansTab />
-                </TabsContent>
-                <TabsContent value="health" className="igr:mt-4">
-                    <HealthTab />
-                </TabsContent>
-                <TabsContent value="ia" className="igr:mt-4">
-                    {/* 0.71.0: lo que se le paga al proveedor de IA y lo de cada cliente. */}
-                    <AiUsageTab />
-                </TabsContent>
-                <TabsContent value="cobros" className="igr:mt-4">
-                    <CollectionsTab />
-                </TabsContent>
-                <TabsContent value="doctor" className="igr:mt-4">
-                    <DoctorTab />
-                </TabsContent>
-                <TabsContent value="ajustes" className="igr:mt-4">
-                    <SettingsTab />
-                </TabsContent>
-                <TabsContent value="marca" className="igr:mt-4">
-                    <PlatformBrandTab />
-                </TabsContent>
-                <TabsContent value="updates" className="igr:mt-4">
-                    <UpdatesTab />
-                </TabsContent>
-                <TabsContent value="backups" className="igr:mt-4">
-                    <BackupsTab />
-                </TabsContent>
-                <TabsContent value="fx" className="igr:mt-4">
-                    <FxTab />
-                </TabsContent>
-                {overview.isError ? (
-                    <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
-                ) : overview.isPending ? (
-                    <Skeleton className="igr:mt-4 igr:h-64" />
-                ) : (
-                    <>
-                        <TabsContent value="accounts" className="igr:mt-4 igr:space-y-4">
-                            {/* 0.44.0: las entradas de soporte abiertas, para volver a una o salir. */}
-                            <OpenSupportEntries />
-                            <BusinessSummary />
-                            <AccountsTab data={overview.data} />
+                <TabsContent value={group.key} className="igr:pt-0">
+                    <Tabs value={tab} onValueChange={setTab}>
+                        <TabsList aria-label={t(`platform.tabs.groups.${group.key}`)}>
+                            {group.tabs.map((x) => (
+                                <TabsTrigger key={x.key} value={x.key}>
+                                    {t(`platform.tabs.${x.label}`)}
+                                    <TabMark tab={x.key} data={overview.data} />
+                                </TabsTrigger>
+                            ))}
+                        </TabsList>
+                        <TabsContent value="plans" className="igr:mt-4">
+                            <PlansTab />
+                        </TabsContent>
+                        <TabsContent value="health" className="igr:mt-4">
+                            <HealthTab />
+                        </TabsContent>
+                        <TabsContent value="ia" className="igr:mt-4">
+                            {/* 0.71.0: lo que se le paga al proveedor de IA y lo de cada cliente. */}
+                            <AiUsageTab />
                         </TabsContent>
                         <TabsContent value="invoices" className="igr:mt-4">
-                            <InvoicesTab data={overview.data} />
+                            <InvoicesTab />
                         </TabsContent>
-                        <TabsContent value="requests" className="igr:mt-4">
-                            <RequestsTab data={overview.data} />
+                        <TabsContent value="cobros" className="igr:mt-4">
+                            <CollectionsTab />
                         </TabsContent>
-                    </>
-                )}
+                        <TabsContent value="doctor" className="igr:mt-4">
+                            <DoctorTab />
+                        </TabsContent>
+                        <TabsContent value="ajustes" className="igr:mt-4">
+                            <SettingsTab />
+                        </TabsContent>
+                        <TabsContent value="marca" className="igr:mt-4">
+                            <PlatformBrandTab />
+                        </TabsContent>
+                        <TabsContent value="updates" className="igr:mt-4">
+                            <UpdatesTab />
+                        </TabsContent>
+                        <TabsContent value="backups" className="igr:mt-4">
+                            <BackupsTab />
+                        </TabsContent>
+                        <TabsContent value="fx" className="igr:mt-4">
+                            <FxTab />
+                        </TabsContent>
+                        {tab !== 'accounts' && tab !== 'requests' ? null : overview.isError ? (
+                            <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
+                        ) : overview.isPending ? (
+                            <Skeleton className="igr:mt-4 igr:h-64" />
+                        ) : (
+                            <>
+                                <TabsContent value="accounts" className="igr:mt-4 igr:space-y-4">
+                                    {/* 0.44.0: las entradas de soporte abiertas, para volver a una o salir. */}
+                                    <OpenSupportEntries />
+                                    <BusinessSummary />
+                                    <AccountsTab data={overview.data} />
+                                </TabsContent>
+                                <TabsContent value="requests" className="igr:mt-4">
+                                    <RequestsTab data={overview.data} />
+                                </TabsContent>
+                            </>
+                        )}
+                    </Tabs>
+                </TabsContent>
             </Tabs>
         </div>
+    );
+}
+
+/** Lo que una pestaña tiene pendiente: el problema de la instalación o cuántos pedidos de plan esperan. */
+function TabMark({ tab, data }: { tab: PlatformTab; data: PlatformOverview | undefined }) {
+    if (tab === 'doctor') return <AlertsDot alerts={data?.alerts} />;
+    if (tab !== 'requests' || !data || data.plan_requests.length === 0) return null;
+    return (
+        <>
+            {' '}
+            <Badge className="igr:ml-1.5">{data.plan_requests.length}</Badge>
+        </>
     );
 }
 
@@ -177,7 +186,6 @@ function AccountsTab({ data }: { data: PlatformOverview }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const assign = useAssignPlan();
-    const setStatus = useSetBillingStatus();
     const fail = useFail();
     const [open, setOpen] = useState<string | null>(null);
     const [invoiceFor, setInvoiceFor] = useState<PlatformAccount | null>(null);
@@ -288,15 +296,6 @@ function AccountsTab({ data }: { data: PlatformOverview }) {
                                 onToggle={() => setOpen(open === a.id ? null : a.id)}
                                 onPlan={(plan) => askPlan(a, plan)}
                                 onCycle={(cycle) => askPlan(a, a.plan_id, cycle)}
-                                onStatus={(status) =>
-                                    setStatus.mutate(
-                                        { account: a.id, status },
-                                        {
-                                            onSuccess: () => toast.success(t('platform.saved')),
-                                            onError: fail,
-                                        },
-                                    )
-                                }
                                 onInvoice={() => setInvoiceFor(a)}
                                 onDetail={() => setDetailFor(a.id)}
                                 locale={workspace.locale}
@@ -320,7 +319,6 @@ function AccountRows(props: {
     onToggle: () => void;
     onPlan: (plan: string | null) => void;
     onCycle: (cycle: BillingCycle) => void;
-    onStatus: (s: BillingStatus) => void;
     onInvoice: () => void;
     onDetail: () => void;
 }) {
@@ -387,25 +385,8 @@ function AccountRows(props: {
                     {a.paid_until ? <div className="igr:pt-1 igr:text-xs igr:text-muted-foreground">{t('platform.accounts.paidUntil', { month: formatPeriod(a.paid_until, locale) })}</div> : null}
                 </TD>
                 <TD>
-                    <Select
-                        aria-label={t('platform.accounts.status')}
-                        value={a.billing_status}
-                        onChange={(e) => props.onStatus(e.target.value as BillingStatus)}
-                        className="igr:h-7 igr:w-28 igr:text-xs"
-                    >
-                        {STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                                {t(`billing.status.${s}`)}
-                            </option>
-                        ))}
-                    </Select>
-                    {a.grace_ends_at ? (
-                        <div className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">
-                            {t('platform.accounts.graceUntil', {
-                                date: formatDate(a.grace_ends_at, locale),
-                            })}
-                        </div>
-                    ) : null}
+                    <BillingStateNote account={a} locale={locale} className="igr:mb-1.5" />
+                    <ChangeBillingState account={a} />
                 </TD>
                 <TD className="igr:whitespace-nowrap">
                     <MeterStatus state={worst} />
@@ -530,6 +511,7 @@ function InvoiceForm({ account, initial, onDone }: { account: string; initial: I
     const { workspace } = useWorkspace();
     const create = useCreateInvoice();
     const fail = useFail();
+    const sent = useSentToast();
     const [draft, setDraft] = useState<InvoiceDraft>(
         initial.lines.length > 0
             ? initial
@@ -555,8 +537,9 @@ function InvoiceForm({ account, initial, onDone }: { account: string; initial: I
                 send,
             },
             {
-                onSuccess: () => {
-                    toast.success(t(send ? 'platform.invoices.createdSent' : 'platform.invoices.created'));
+                onSuccess: (r) => {
+                    if (send) sent(r.sent_to);
+                    else toast.success(t('platform.invoices.created'));
                     onDone();
                 },
                 onError: fail,
@@ -792,93 +775,6 @@ function CountCard({ title, rows, empty, n }: { title: string; rows: { label: st
                 )}
             </CardContent>
         </Card>
-    );
-}
-
-function InvoicesTab({ data }: { data: PlatformOverview }) {
-    const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const action = useInvoiceAction();
-    const fail = useFail();
-    if (data.invoices.length === 0) {
-        return <EmptyState icon={FilePlus2} title={t('platform.invoices.empty')} description={t('platform.invoices.emptyHelp')} action={<MonthBillingButton />} />;
-    }
-    const run = (invoice: string, a: 'send' | 'paid' | 'void') =>
-        action.mutate(
-            { invoice, action: a },
-            {
-                onSuccess: () => toast.success(t('platform.saved')),
-                onError: fail,
-            },
-        );
-
-    return (
-        <div className="igr:space-y-3">
-            <div className="igr:flex igr:justify-end">
-                <MonthBillingButton />
-            </div>
-            <Card>
-                <CardContent className="igr:overflow-x-auto igr:pt-4">
-                    <Table>
-                        <THead>
-                            <TR>
-                                <TH>{t('billing.invoices.number')}</TH>
-                                <TH>{t('platform.accounts.account')}</TH>
-                                <TH>{t('billing.invoices.period')}</TH>
-                                <TH className="igr:text-right">{t('billing.invoices.total')}</TH>
-                                <TH>{t('billing.invoices.status')}</TH>
-                                <TH>
-                                    <span className="igr:sr-only">{t('platform.accounts.actions')}</span>
-                                </TH>
-                            </TR>
-                        </THead>
-                        <TBody>
-                            {data.invoices.map((inv) => (
-                                <TR key={inv.id}>
-                                    <TD className="igr:font-medium">{inv.number}</TD>
-                                    <TD>{inv.account ?? '—'}</TD>
-                                    <TD className="igr:whitespace-nowrap">
-                                        {(inv.months ?? 1) > 1 && inv.period_end ? t('billing.invoices.range', { from: inv.period, to: inv.period_end }) : inv.period}
-                                    </TD>
-                                    <TD className="igr:text-right igr:tabular-nums">{formatMoney(inv.total, inv.currency, workspace.locale)}</TD>
-                                    <TD>
-                                        <Badge variant={invoiceTone(inv.status)}>
-                                            {t(`billing.invoiceStatus.${inv.status}`)}
-                                        </Badge>
-                                    </TD>
-                                    <TD>
-                                        <div className="igr:flex igr:justify-end igr:gap-1.5">
-                                            {inv.status === 'draft' || inv.status === 'sent' || inv.status === 'overdue' ? (
-                                                <Button size="sm" variant="outline" onClick={() => run(inv.id, 'send')}>
-                                                    {inv.status === 'draft' ? t('platform.invoices.send') : t('platform.invoices.resend')}
-                                                </Button>
-                                            ) : null}
-                                            {inv.status === 'sent' || inv.status === 'overdue' || inv.status === 'draft' ? (
-                                                <Button size="sm" onClick={() => run(inv.id, 'paid')}>
-                                                    {t('platform.invoices.markPaid')}
-                                                </Button>
-                                            ) : null}
-                                            {inv.status === 'draft' || inv.status === 'sent' || inv.status === 'overdue' ? (
-                                                <Button size="sm" variant="ghost" onClick={() => run(inv.id, 'void')}>
-                                                    {t('platform.invoices.void')}
-                                                </Button>
-                                            ) : null}
-                                            {inv.has_pdf ? (
-                                                <Button asChild size="sm" variant="ghost">
-                                                    <a href={platformInvoicePdfUrl(inv.id)} download aria-label={t('billing.invoices.pdf')}>
-                                                        <Download />
-                                                    </a>
-                                                </Button>
-                                            ) : null}
-                                        </div>
-                                    </TD>
-                                </TR>
-                            ))}
-                        </TBody>
-                    </Table>
-                </CardContent>
-            </Card>
-        </div>
     );
 }
 

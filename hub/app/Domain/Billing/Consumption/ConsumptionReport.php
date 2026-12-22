@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Keys\Support\AiPrices;
 use App\Domain\Intelligence\Ai\Keys\Support\AiProviders;
 use App\Domain\Intelligence\Ai\Support\AiAccess;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Messaging\Calls\Queries\CallStats;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
@@ -107,6 +108,7 @@ final class ConsumptionReport
         $ai['pct'] = $budget > 0 ? (int) floor($platformSpent * 100 / $budget) : null;
         $ai['configured'] = AiAccess::platformPays();
         $ai['available'] = app(AiGateway::class)->available($workspace->id);
+        $ai['reason'] = app(AiAvailability::class)->reason($workspace->id);
         $ai['projected_usd'] = $projects ? round($ai['spent_usd'] / $elapsed * $days, 2) : null;
         $ai['projected_local'] = $projects && $ai['spent_local'] !== null ? round($ai['spent_local'] / $elapsed * $days, 2) : null;
         $ai['budget_day'] = $projects ? self::budgetDay($platformSpent, $budget, $elapsed, $days) : null;

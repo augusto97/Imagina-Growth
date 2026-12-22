@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { copyText } from '@/components/ui/copy-field';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
@@ -13,6 +14,8 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
+import { GuideHelpContext, useGuideHelp } from '@/features/guides/help';
 import { SettingsGuide } from '@/features/guides/SettingsGuide';
 import { hiddenMediaField, isAiModelField } from './ai-settings-model';
 import { AiModelFields, AiTestPanel } from './AiSettings';
@@ -54,56 +57,60 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
     };
 
     const configured = section.info.configured;
+    // Si una prueba falla, «Ver cómo se arregla» abre la guía de esta sección en «Si algo falla» (0.81.0).
+    const guide = useGuideHelp(`guides.platform.${section.key}`);
 
     return (
-        <form onSubmit={submit} noValidate>
-            <Card>
-                <CardHeader>
-                    <CardTitle className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                        {t(`platformSettings.sections.${section.key}.title`)}
-                        {configured !== undefined ? (
-                            <Badge variant={configured ? 'success' : 'warning'}>{t(configured ? 'platformSettings.status.configured' : 'platformSettings.status.off')}</Badge>
+        <GuideHelpContext.Provider value={guide.help}>
+            <form onSubmit={submit} noValidate>
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                            {t(`platformSettings.sections.${section.key}.title`)}
+                            {configured !== undefined ? (
+                                <Badge variant={configured ? 'success' : 'warning'}>{t(configured ? 'platformSettings.status.configured' : 'platformSettings.status.off')}</Badge>
+                            ) : null}
+                        </CardTitle>
+                        <CardDescription>{t(`platformSettings.sections.${section.key}.description`)}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="igr:space-y-5">
+                        <SettingsGuide section={section} focus={guide.focus} />
+                        <SectionExtras section={section} dirty={dirty} />
+                        {section.fields
+                            .filter((field) => section.key !== 'ai' || (!isAiModelField(field.key) && !hiddenMediaField(field.key, section.fields, draft)))
+                            .map((field) => (
+                                <FieldRow key={field.key} section={section} field={field} draft={draft} error={errors[field.key]} onChange={set} />
+                            ))}
+                        {section.key === 'ai' ? (
+                            <>
+                                <AiModelFields section={section} draft={draft} errors={errors} onChange={set} />
+                                <AiTestPanel section={section} dirty={dirty} />
+                            </>
                         ) : null}
-                    </CardTitle>
-                    <CardDescription>{t(`platformSettings.sections.${section.key}.description`)}</CardDescription>
-                </CardHeader>
-                <CardContent className="igr:space-y-5">
-                    <SettingsGuide section={section} />
-                    <SectionExtras section={section} dirty={dirty} />
-                    {section.fields
-                        .filter((field) => section.key !== 'ai' || (!isAiModelField(field.key) && !hiddenMediaField(field.key, section.fields, draft)))
-                        .map((field) => (
-                            <FieldRow key={field.key} section={section} field={field} draft={draft} error={errors[field.key]} onChange={set} />
-                        ))}
-                    {section.key === 'ai' ? (
-                        <>
-                            <AiModelFields section={section} draft={draft} errors={errors} onChange={set} />
-                            <AiTestPanel section={section} dirty={dirty} />
-                        </>
-                    ) : null}
-                </CardContent>
-                <CardFooter className="igr:flex-wrap igr:justify-between">
-                    <p className="igr:text-xs igr:text-muted-foreground">{dirty ? t('platformSettings.unsaved') : ''}</p>
-                    <div className="igr:flex igr:gap-2">
-                        {dirty ? (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() => {
-                                    setDraft({});
-                                    setErrors({});
-                                }}
-                            >
-                                {t('platformSettings.discard')}
+                    </CardContent>
+                    <CardFooter className="igr:flex-wrap igr:justify-between">
+                        <p className="igr:text-xs igr:text-muted-foreground">{dirty ? t('platformSettings.unsaved') : ''}</p>
+                        <div className="igr:flex igr:gap-2">
+                            {dirty ? (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={() => {
+                                        setDraft({});
+                                        setErrors({});
+                                    }}
+                                >
+                                    {t('platformSettings.discard')}
+                                </Button>
+                            ) : null}
+                            <Button type="submit" loading={save.isPending} disabled={!dirty || save.isPending}>
+                                {t('platformSettings.save')}
                             </Button>
-                        ) : null}
-                        <Button type="submit" loading={save.isPending} disabled={!dirty || save.isPending}>
-                            {t('platformSettings.save')}
-                        </Button>
-                    </div>
-                </CardFooter>
-            </Card>
-        </form>
+                        </div>
+                    </CardFooter>
+                </Card>
+            </form>
+        </GuideHelpContext.Provider>
     );
 }
 
@@ -225,7 +232,7 @@ function SecretInput({ id, field, draft, onChange }: { id: string; field: Settin
     const removing = pending === null;
     const value = typeof pending === 'string' ? pending : '';
     const generated = field.generate === 'token' && visible && value !== '';
-    const hint = field.hint ?? '';
+    const hint = field.hint ? ` ${field.hint}` : '';
     const placeholder = removing
         ? t('platformSettings.secret.removed')
         : field.source === 'panel'
@@ -285,7 +292,7 @@ function SecretInput({ id, field, draft, onChange }: { id: string; field: Settin
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => void navigator.clipboard.writeText(value).then(() => toast.success(t('platformSettings.copied')))}
+                        onClick={() => void copyText(value).then((ok) => ok && toast.success(t('platformSettings.copied')))}
                     >
                         <Copy />
                         {t('platformSettings.copy')}
@@ -330,7 +337,7 @@ function CopyValue({ label, value }: { label: string; value: string }) {
                 size="icon"
                 className="igr:size-6"
                 aria-label={t('platformSettings.copy')}
-                onClick={() => void navigator.clipboard.writeText(value).then(() => toast.success(t('platformSettings.copied')))}
+                onClick={() => void copyText(value).then((ok) => ok && toast.success(t('platformSettings.copied')))}
             >
                 <Copy className="igr:size-3.5" />
             </Button>
@@ -397,6 +404,11 @@ function MailTestForm() {
             {result ? (
                 <Callout tone={result.sent ? 'success' : 'danger'} title={result.sent ? t('platformSettings.mail.sentTitle') : t('platformSettings.mail.failedTitle')}>
                     <p>{result.message}</p>
+                    {result.sent ? null : (
+                        <div className="igr:mt-2">
+                            <GuideHelpButton always />
+                        </div>
+                    )}
                     <ul className="igr:mt-1 igr:space-y-0.5 igr:text-xs igr:text-muted-foreground">
                         {result.sent ? <li>{t('platform.mail.sent', { to: result.to })}</li> : null}
                         {result.from ? <li>{t('platformSettings.mail.from', { from: result.from })}</li> : null}
@@ -472,9 +484,12 @@ function SectionExtras({ section, dirty }: { section: SettingsSection; dirty: bo
                     </div>
                     <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ses.setupHelp')}</p>
                     {last ? (
-                        <p className="igr:text-xs igr:text-muted-foreground">
-                            {last.message} {t('platformSettings.ses.last', { at: formatDateTime(last.checked_at, workspace.locale) })}
-                        </p>
+                        <>
+                            <p className="igr:text-xs igr:text-muted-foreground">
+                                {last.message} {t('platformSettings.ses.last', { at: formatDateTime(last.checked_at, workspace.locale) })}
+                            </p>
+                            {last.status === 'ok' ? null : <GuideHelpButton always />}
+                        </>
                     ) : (
                         <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ses.never')}</p>
                     )}

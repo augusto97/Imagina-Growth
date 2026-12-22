@@ -115,7 +115,7 @@ it('aplica o rechaza los pedidos de cambio de plan', function () {
 
 it('reactiva una cuenta suspendida a mano', function () {
     DB::table('accounts')->where('id', $this->account->id)->update(['billing_status' => BillingStatus::SUSPENDED]);
-    $this->actingAs($this->admin)->putJson('/api/platform/accounts/'.$this->account->publicId().'/billing-status', ['status' => 'active'])->assertOk();
+    $this->actingAs($this->admin)->putJson('/api/platform/accounts/'.$this->account->publicId().'/billing-status', ['status' => 'active', 'reason' => 'Acordamos otra fecha de pago'])->assertOk();
     expect(BillingStatus::of($this->account->id))->toBe(BillingStatus::ACTIVE)
         ->and(DB::table('audit_logs')->where('action', 'platform.billing_status')->count())->toBe(1);
 });

@@ -9,8 +9,8 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Templates\Support\BusinessProfile;
-use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\WorkspaceOwners;
 
 /**
  * El correo de la plataforma (Plataforma → Ajustes → Correo, el de las invitaciones) como respaldo de los avisos
@@ -69,15 +69,15 @@ final class PlatformMail
         return $name !== '' ? $name : (string) $workspace->name;
     }
 
-    /** Dónde llegan las respuestas: el correo de contacto del negocio o, si no hay, el del primer dueño. */
+    /** Dónde llegan las respuestas: el correo de contacto del negocio o, si no hay, el del primer dueño (`WorkspaceOwners`). */
     public static function replyTo(Workspace $workspace): ?string
     {
         $contact = trim(BusinessProfile::for($workspace)['contact']);
         if (filter_var($contact, FILTER_VALIDATE_EMAIL) !== false) {
             return $contact;
         }
-        $owner = $workspace->users()->wherePivot('role', WorkspaceRole::Owner->value)->orderBy('workspace_user.created_at')->value('email');
+        $owner = WorkspaceOwners::emails($workspace)[0] ?? '';
 
-        return is_string($owner) && filter_var($owner, FILTER_VALIDATE_EMAIL) !== false ? $owner : null;
+        return filter_var($owner, FILTER_VALIDATE_EMAIL) !== false ? $owner : null;
     }
 }

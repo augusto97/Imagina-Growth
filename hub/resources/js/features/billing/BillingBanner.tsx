@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
-import { billingBanner } from './model';
+import { bannerText, billingBanner } from './model';
 
 /**
  * Aviso de gracia, suspensión o fin de prueba en todo el panel (M21). Lo ven todos los
@@ -23,6 +23,7 @@ export function BillingBanner() {
     if (!banner) {
         return null;
     }
+    const text = bannerText(banner.kind, billing.reason);
     const canResolve = workspace.abilities.includes('manageBilling');
 
     return (
@@ -39,9 +40,9 @@ export function BillingBanner() {
                 <TriangleAlert aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" />
             )}
             <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:font-medium">{t(`billing.banner.${banner.kind}.title`)}</p>
+                <p className="igr:font-medium">{t(`${text}.title`)}</p>
                 <p className="igr:text-muted-foreground">
-                    {t(`billing.banner.${banner.kind}.body`, { date: formatDate(banner.until, workspace.locale, workspace.timezone) })}
+                    {t(`${text}.body`, { date: formatDate(banner.until, workspace.locale, workspace.timezone) })}
                 </p>
             </div>
             {canResolve ? (

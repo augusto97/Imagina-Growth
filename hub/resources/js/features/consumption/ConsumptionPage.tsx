@@ -12,6 +12,7 @@ import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { aiUnavailableNotice, isOwnKeyReason } from '@/features/agent/aiUnavailable';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
@@ -119,6 +120,29 @@ export function ConsumptionView({ data, locale }: { data: Consumption; locale: s
     );
 }
 
+/** Sin IA y sin nada gastado en el mes: no hay cifra que mostrar, sino cómo encenderla. */
+function aiOff(ai: AiConsumption): boolean {
+    return !ai.configured && !ai.available && ai.spent_usd <= 0;
+}
+
+function AiOff({ ai }: { ai: AiConsumption }) {
+    const { t } = useTranslation();
+    const { workspace, me } = useWorkspace();
+    const notice = aiUnavailableNotice(ai.reason, me.user.is_platform_admin, workspace.abilities.includes('manageWorkspace'));
+    return (
+        <>
+            <p className="igr:text-support">{t(isOwnKeyReason(ai.reason) ? 'consumption.ai.offOwnKey' : 'consumption.ai.off')}</p>
+            {notice.action ? (
+                <Button asChild size="sm" variant="outline" className="igr:justify-self-start">
+                    <Link to={`/w/${workspace.id}/${notice.action.to}`}>{t(notice.action.label)}</Link>
+                </Button>
+            ) : (
+                <p className="igr:text-caption igr:text-muted-foreground">{t(notice.ask ?? 'consumption.ai.offAsk')}</p>
+            )}
+        </>
+    );
+}
+
 /** El mes de un vistazo: la IA frente a su tope y lo de Meta frente a su cierre, con el día del mes en que vamos. */
 function MonthHero({ data, locale }: { data: Consumption; locale: string }) {
     const { t } = useTranslation();
@@ -128,6 +152,8 @@ function MonthHero({ data, locale }: { data: Consumption; locale: string }) {
     const meta = metaBill(data);
     const wa = channelRow(data, 'whatsapp');
     const tone = budgetTone(ai.pct);
+    // El tope es de la IA que paga la plataforma: sin ella no hay «US$0 de US$80» (0.81.0).
+    const budget = ai.configured ? ai.budget_usd : 0;
     const metaClosing = closingState(meta.projected, data.current);
     return (
         <Card className="igr:overflow-hidden">
@@ -149,18 +175,24 @@ function MonthHero({ data, locale }: { data: Consumption; locale: string }) {
                         <h2 id="consumo-ia" className="igr:text-support igr:font-medium">
                             {t('consumption.stat.ai')}
                         </h2>
-                        <Badge variant="outline" className="igr:ml-auto">
-                            {t('consumption.hero.included')}
-                        </Badge>
-                    </div>
-                    <p className="igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-2 igr:tabular-nums">
-                        <span className="igr:text-figure igr:font-semibold">{usd(ai.spent_usd)}</span>
-                        {ai.budget_usd > 0 ? <span className="igr:text-support igr:text-muted-foreground">{t('consumption.ai.ofBudget', { budget: usd(ai.budget_usd) })}</span> : null}
-                        {ai.spent_local !== null && ai.spent_local > 0 && data.currency !== 'USD' ? (
-                            <span className="igr:text-caption igr:text-muted-foreground">{t('common.about', { amount: formatMoney(ai.spent_local, data.currency, locale) })}</span>
+                        {ai.configured ? (
+                            <Badge variant="outline" className="igr:ml-auto">
+                                {t('consumption.hero.included')}
+                            </Badge>
                         ) : null}
-                    </p>
-                    {ai.budget_usd > 0 ? (
+                    </div>
+                    {aiOff(ai) ? (
+                        <AiOff ai={ai} />
+                    ) : (
+                        <p className="igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-2 igr:tabular-nums">
+                            <span className="igr:text-figure igr:font-semibold">{usd(ai.spent_usd)}</span>
+                            {budget > 0 ? <span className="igr:text-support igr:text-muted-foreground">{t('consumption.ai.ofBudget', { budget: usd(ai.budget_usd) })}</span> : null}
+                            {ai.spent_local !== null && ai.spent_local > 0 && data.currency !== 'USD' ? (
+                                <span className="igr:text-caption igr:text-muted-foreground">{t('common.about', { amount: formatMoney(ai.spent_local, data.currency, locale) })}</span>
+                            ) : null}
+                        </p>
+                    )}
+                    {budget > 0 ? (
                         <>
                             <Meter
                                 value={shareOf(Math.max(0, ai.spent_usd - (ai.own_usd ?? 0)), ai.budget_usd)}
@@ -262,7 +294,8 @@ function AiCard({ ai, data, locale }: { ai: AiConsumption; data: Consumption; lo
             </CardHeader>
             <CardContent className="igr:grid igr:gap-6">
                 {!ai.configured && !ai.available ? (
-                    <Callout tone="neutral">{t('consumption.ai.notConfigured')}</Callout>
+                    // Lo dice el resumen de arriba; aquí solo si hubo gasto y ahora no responde.
+                    ai.spent_usd > 0 ? <Callout tone="neutral">{t('consumption.ai.notConfigured')}</Callout> : null
                 ) : !ai.available && data.current ? (
                     <Callout tone="warning">{t('consumption.ai.budgetReached')}</Callout>
                 ) : null}

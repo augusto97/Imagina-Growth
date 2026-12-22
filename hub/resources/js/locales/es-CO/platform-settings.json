@@ -878,8 +878,8 @@
         "useServer": "Del servidor: {{value}}",
         "useServerEmpty": "Usar el del servidor",
         "secret": {
-            "panel": "Guardada aquí {{hint}}. Escribe otra para cambiarla.",
-            "server": "Viene del servidor {{hint}}. Escribe otra para que mande la de aquí.",
+            "panel": "Guardada aquí{{hint}}. Escribe otra para cambiarla.",
+            "server": "Viene del servidor{{hint}}. Escribe otra para que mande la de aquí.",
             "none": "Sin configurar",
             "remove": "Quitar",
             "removed": "Se quitará al guardar.",

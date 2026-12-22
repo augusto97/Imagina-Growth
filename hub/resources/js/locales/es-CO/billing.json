@@ -15,11 +15,43 @@
         "banner": {
             "grace": {
                 "title": "Tu cuenta está en periodo de gracia",
-                "body": "Todo sigue funcionando hasta el {{date}}. Después se pausan los envíos de marketing y las importaciones nuevas. Cambia de plan o paga la factura pendiente para evitarlo."
+                "body": "Todo sigue funcionando hasta el {{date}}. Después se pausan los envíos de marketing y las importaciones nuevas. Cambia de plan o paga la factura pendiente para evitarlo.",
+                "overdue": {
+                    "title": "Hay una factura vencida",
+                    "body": "Todo sigue funcionando hasta el {{date}}. Después se pausan los envíos de marketing y las importaciones nuevas. Al pagarla todo queda al día."
+                },
+                "trial": {
+                    "title": "Terminó la prueba",
+                    "body": "Todo sigue funcionando hasta el {{date}}. Después se pausan los envíos de marketing y las importaciones nuevas. Elige un plan para seguir sin interrupciones."
+                },
+                "overage": {
+                    "title": "Este negocio se pasó del volumen de su plan",
+                    "body": "Todo sigue funcionando hasta el {{date}}. Después se pausan los envíos de marketing y las importaciones nuevas. Pasa a un plan más grande para evitarlo."
+                },
+                "manual": {
+                    "title": "Tu cuenta está en periodo de gracia",
+                    "body": "Todo sigue funcionando hasta el {{date}}. Después se pausan los envíos de marketing y las importaciones nuevas. Si tienes dudas, escríbele al equipo de la plataforma."
+                }
             },
             "suspended": {
                 "title": "Pausamos los envíos de marketing",
-                "body": "Terminó el periodo de gracia. Los datos, la medición, la bandeja y los mensajes de servicio siguen funcionando. Cambia de plan o paga la factura pendiente para reactivar campañas, automatizaciones de marketing e importaciones."
+                "body": "Terminó el periodo de gracia. Los datos, la medición, la bandeja y los mensajes de servicio siguen funcionando. Cambia de plan o paga la factura pendiente para reactivar campañas, automatizaciones de marketing e importaciones.",
+                "overdue": {
+                    "title": "Pausamos los envíos de marketing",
+                    "body": "Hay una factura vencida. Los datos, la medición, la bandeja y los mensajes de servicio siguen funcionando. Al pagarla se reactivan las campañas, las automatizaciones de marketing y las importaciones."
+                },
+                "trial": {
+                    "title": "Pausamos los envíos de marketing",
+                    "body": "Terminó la prueba. Los datos, la medición, la bandeja y los mensajes de servicio siguen funcionando. Elige un plan para reactivar las campañas, las automatizaciones de marketing y las importaciones."
+                },
+                "overage": {
+                    "title": "Pausamos los envíos de marketing de este negocio",
+                    "body": "Se pasó del volumen de su plan. Los datos, la medición, la bandeja y los mensajes de servicio siguen funcionando. Pasa a un plan más grande para reactivar las campañas, las automatizaciones de marketing y las importaciones."
+                },
+                "manual": {
+                    "title": "Los envíos de marketing están en pausa",
+                    "body": "Los pausó el equipo de la plataforma. Los datos, la medición, la bandeja y los mensajes de servicio siguen funcionando. Escríbele para reactivarlos."
+                }
             },
             "trial": {
                 "title": "Tu prueba termina pronto",
@@ -38,7 +70,7 @@
             "included_contacts_other": "{{n}} contactos activos al mes incluidos",
             "unlimited_orders": "Sin tope de pedidos al mes",
             "unlimited_contacts": "Sin tope de contactos al mes",
-            "defaultHelp": "Es el plan gratuito con el que empieza toda cuenta: analítica, segmentos, RFM y hallazgos. Elige un plan para enviar correos y mensajes desde la plataforma y activar más módulos.",
+            "defaultHelp": "Es el plan gratuito con el que empieza toda cuenta: analítica, grupos de clientes, RFM y hallazgos. Elige un plan para enviar correos y mensajes desde la plataforma y activar más módulos.",
             "extraClient_one": "{{count}} cliente incluido además de tu negocio; cada cliente más, {{price}} al mes",
             "extraClient_other": "{{count}} clientes incluidos además de tu negocio; cada cliente más, {{price}} al mes",
             "perClient": "por cada negocio",
@@ -114,7 +146,9 @@
             "pdf": "PDF",
             "description": "Las facturas de tu plan, con su estado y el PDF. Con el cobro automático se pagan solas.",
             "emptyHelp": "Cuando el equipo te facture el plan, la verás aquí con el enlace para pagarla y el PDF.",
-            "range": "{{from}} a {{to}}"
+            "range": "{{from}} a {{to}}",
+            "payFor": "Pagar {{number}}",
+            "pdfFor": "PDF de {{number}}"
         },
         "invoiceStatus": {
             "draft": "Borrador",
@@ -303,6 +337,7 @@
             "active": "Listo: tu plan queda pagado y se renueva solo",
             "waiting": "La pasarela todavía no confirma el pago. Te avisamos por correo apenas llegue.",
             "cancelled": "No se activó el cobro automático. Puedes intentarlo otra vez."
-        }
+        },
+        "readOnly": "Aquí ves el plan y el uso. Las facturas y el cambio de plan los maneja quien paga la cuenta."
     }
 }

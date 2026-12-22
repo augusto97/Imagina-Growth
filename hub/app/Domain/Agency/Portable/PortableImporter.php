@@ -114,7 +114,7 @@ final class PortableImporter
     private function createSegment(array $item): array
     {
         $segment = $this->saveSegment->handle(null, [
-            'name' => $this->uniqueSegmentName((string) ($item['name'] ?? __('Segmento'))),
+            'name' => $this->uniqueSegmentName((string) ($item['name'] ?? __('Grupo de clientes'))),
             'description' => $item['description'] ?? null,
             'folder' => $item['folder'] ?? null,
             'definition' => (array) $this->replace($item['definition'] ?? []),
@@ -319,7 +319,7 @@ final class PortableImporter
         if (is_string($def['system_key'] ?? null)) {
             $id = Segment::query()->where('system_key', $def['system_key'])->value('id');
             if (! is_string($id)) {
-                $this->warnings[] = __('El segmento del sistema «:name» no existe en el destino.', ['name' => $name]);
+                $this->warnings[] = __('El grupo de clientes del sistema «:name» no existe en el destino.', ['name' => $name]);
             }
 
             return $this->resolved['s:'.$key] = is_string($id) ? $id : null;
@@ -327,7 +327,7 @@ final class PortableImporter
         if (($def['kind'] ?? null) === Segment::KIND_STATIC || ! is_array($def['definition'] ?? null)) {
             $id = Segment::query()->where('name', $name)->where('kind', Segment::KIND_STATIC)->value('id');
             if (! is_string($id)) {
-                $this->warnings[] = __('El segmento «:name» no existe en el destino: se quitó de la plantilla.', ['name' => $name]);
+                $this->warnings[] = __('El grupo de clientes «:name» no existe en el destino: se quitó de la plantilla.', ['name' => $name]);
             }
 
             return $this->resolved['s:'.$key] = is_string($id) ? $id : null;
@@ -346,7 +346,7 @@ final class PortableImporter
                 'definition' => $definition,
             ], $this->requireUser());
         } catch (ValidationException) {
-            $this->warnings[] = __('El segmento «:name» no se pudo crear en el destino.', ['name' => $name]);
+            $this->warnings[] = __('El grupo de clientes «:name» no se pudo crear en el destino.', ['name' => $name]);
 
             return null;
         }
@@ -356,7 +356,7 @@ final class PortableImporter
 
     private function uniqueSegmentName(string $name): string
     {
-        $name = mb_substr(trim($name) !== '' ? trim($name) : __('Segmento'), 0, 140);
+        $name = mb_substr(trim($name) !== '' ? trim($name) : __('Grupo de clientes'), 0, 140);
         if (! Segment::query()->where('name', $name)->exists()) {
             return $name;
         }

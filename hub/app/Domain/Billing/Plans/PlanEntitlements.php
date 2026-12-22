@@ -11,10 +11,11 @@ use Laravel\Pennant\Feature;
 
 /**
  * `Entitlements` con planes (M21). Además de los módulos del plan responde dos
- * permisos de estado de la cuenta, que nunca tocan la ingesta ni los datos:
+ * permisos del estado de cobro, que nunca tocan la ingesta ni los datos:
  * - `marketing_sends`: enviar mensajes de marketing (campañas y flujos).
  * - `imports`: importar contactos o un historial nuevo.
- * Ambos se apagan solo con la cuenta suspendida (pasado el periodo de gracia).
+ * Ambos se apagan solo al terminar la gracia: en todos los negocios de una cuenta suspendida o,
+ * desde la 0.81.0, solo en el que se pasó del volumen del plan (`BillingStatus::forWorkspace`).
  */
 final class PlanEntitlements implements Entitlements
 {
@@ -25,7 +26,7 @@ final class PlanEntitlements implements Entitlements
     public function allows(Workspace $workspace, string $module): bool
     {
         if (in_array($module, self::BLOCKED_WHEN_SUSPENDED, true)) {
-            return BillingStatus::of((string) $workspace->account_id) !== BillingStatus::SUSPENDED;
+            return BillingStatus::forWorkspace($workspace) !== BillingStatus::SUSPENDED;
         }
         if (! in_array($module, PlanCatalog::modules(), true)) {
             return true;

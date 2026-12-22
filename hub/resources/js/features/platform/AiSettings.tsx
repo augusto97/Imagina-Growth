@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import {
@@ -313,6 +314,11 @@ export function AiTestPanel({ section, dirty }: { section: SettingsSection; dirt
             {result ? (
                 <Callout tone={result.ok ? 'success' : 'danger'} title={result.ok ? t('platformSettings.ai.test.okTitle') : t('platformSettings.ai.test.failTitle')}>
                     <p>{result.message}</p>
+                    {result.ok ? null : (
+                        <div className="igr:mt-2">
+                            <GuideHelpButton problem={result.reason ?? []} always />
+                        </div>
+                    )}
                     <ul className="igr:mt-1 igr:space-y-0.5 igr:text-xs igr:text-muted-foreground">
                         {result.latency_ms !== undefined ? (
                             <li>{t('platformSettings.ai.test.latency', { seconds: (result.latency_ms / 1000).toLocaleString(workspace.locale, { maximumFractionDigits: 1 }) })}</li>

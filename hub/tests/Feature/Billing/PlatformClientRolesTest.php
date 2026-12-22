@@ -97,7 +97,9 @@ it('Plataforma le cambia el perfil a quien quedó como dueño, aunque sea el ún
     $log = DB::table('audit_logs')->where('action', 'member.role_changed')->where('user_id', $this->admin->id)->sole();
     expect(json_decode((string) $log->changes, true))->toMatchArray(['from' => 'owner', 'to' => 'admin', 'by' => 'platform']);
 
-    // Ya como administradora no gestiona el plan.
+    // Sin ningún dueño hace sus veces con el plan (0.81.0); con otra persona como dueña, ya como administradora, no lo gestiona.
+    $this->actingAs($maria)->getJson('/api/w/'.$wsId.'/billing')->assertOk()->assertJsonPath('can_manage_billing', true);
+    $ws->users()->attach($this->userWith2fa()->id, ['role' => 'owner']);
     $this->actingAs($maria)->postJson('/api/w/'.$wsId.'/billing/plan-request', ['plan_id' => 'tienda_inicio'])->assertForbidden();
 });
 

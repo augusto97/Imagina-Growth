@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Calcula y guarda el uso del periodo de un espacio de trabajo (`usage_counters`), y
- * después revisa los avisos al 80 % y al 100 % y el estado de cobro de la cuenta.
+ * después revisa los avisos al 80 % y al 100 % y el estado de cobro del negocio y de su cuenta.
  * Corre cada 5 minutos para los espacios con actividad (`igr:billing:usage --changed`, sin volver a contar los contactos
  * activos: esa cuenta es la consulta más cara y va en la vuelta de cada hora), cada hora para todos y bajo demanda
  * desde el panel.
@@ -44,7 +44,7 @@ final class ComputeUsage
             $this->alerts->check($workspace, $period);
             $account = $workspace->account()->first();
             if ($account !== null) {
-                $this->status->handle($account);
+                $this->status->handle($account, only: $workspace);
             }
         }
 

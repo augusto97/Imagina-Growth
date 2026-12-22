@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { GatewayKey } from '@/features/billing/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { isApiError } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
@@ -80,6 +81,7 @@ export function PaymentsPanel({ section, dirty }: { section: SettingsSection; di
                                     : result.message}
                             </p>
                         ) : null}
+                        {result && !result.ok ? <GuideHelpButton problem="key" always /> : null}
                         {g.configured ? (
                             <p className="igr:text-xs igr:text-muted-foreground">
                                 {g.last_webhook_at ? t('platformSettings.payments.lastNotice', { at: formatDateTime(g.last_webhook_at, workspace.locale, workspace.timezone) }) : t('platformSettings.payments.neverNotice')}

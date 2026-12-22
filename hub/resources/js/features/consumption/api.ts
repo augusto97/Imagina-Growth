@@ -59,6 +59,8 @@ export interface AiConsumption {
     pct: number | null;
     configured: boolean;
     available: boolean;
+    /** Por qué la IA no responde ahora (`AiAvailability`, 0.81.0); null si responde. */
+    reason?: string | null;
     projected_usd: number | null;
     projected_local: number | null;
     budget_day: number | null;

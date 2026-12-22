@@ -19,8 +19,8 @@ use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Billing\Platform\PlatformAlerts;
 use App\Domain\Billing\Platform\PlatformHealth;
 use App\Domain\Billing\Queries\PlatformSummary;
-use App\Domain\Billing\Subscriptions\SettleSubscription;
 use App\Domain\Billing\Usage\BillingStatus;
+use App\Domain\Billing\Usage\SetBillingStatus;
 use App\Domain\Billing\Usage\UsageCalculator;
 use App\Domain\Billing\Usage\UsageSummary;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -53,7 +53,8 @@ final class PlatformController
     {
         $accounts = Account::query()->orderBy('name')->limit(300)->get();
         $workspaces = Workspace::query()->whereIn('account_id', $accounts->pluck('id'))->orderBy('name')->get()->groupBy('account_id');
-        $billing = DB::table('accounts')->whereIn('id', $accounts->pluck('id'))->get(['id', 'billing_status', 'grace_ends_at', 'billing_cycle'])->keyBy('id');
+        $billing = DB::table('accounts')->whereIn('id', $accounts->pluck('id'))->get(['id', 'billing_status', 'grace_ends_at', 'trial_ends_at', 'billing_cycle', 'billing_manual_at', 'billing_manual_until', 'billing_manual_reason', 'billing_manual_by'])->keyBy('id');
+        $people = User::query()->whereIn('id', $billing->pluck('billing_manual_by')->filter()->unique())->pluck('name', 'id');
         $annual = BillingInvoice::query()->whereIn('account_id', $accounts->pluck('id'))->whereNotIn('status', BillingInvoice::CLOSED_UNPAID)->where('months', '>', 1)
             ->orderBy('period')->get(['id', 'account_id', 'period', 'months'])->keyBy('account_id');
         $subscriptions = BillingSubscription::query()->live()->whereIn('account_id', $accounts->pluck('id'))->orderBy('activated_at')->get()->keyBy('account_id');
@@ -63,7 +64,7 @@ final class PlatformController
         // El uso de todos los espacios en dos consultas (antes, dos por espacio).
         $summaries = $usage->forMany($workspaces->flatten(1)->values());
 
-        $rows = $accounts->map(function (Account $account) use ($annual, $subscriptions, $workspaces, $billing, $invoices, $overrides, $summaries) {
+        $rows = $accounts->map(function (Account $account) use ($annual, $subscriptions, $workspaces, $billing, $people, $invoices, $overrides, $summaries) {
             $b = $billing->get($account->id);
             $inv = $invoices->get($account->id);
 
@@ -78,12 +79,17 @@ final class PlatformController
                 // El cobro automático (0.74.0): cambiar el plan aquí no cambia lo que se le cobra.
                 'subscription' => $subscriptions->get($account->id)?->toPublicArray(),
                 'grace_ends_at' => isset($b->grace_ends_at) ? CarbonImmutable::parse((string) $b->grace_ends_at)->toIso8601String() : null,
+                'trial_ends_at' => isset($b->trial_ends_at) ? CarbonImmutable::parse((string) $b->trial_ends_at)->toIso8601String() : null,
+                // Puesto a mano (0.81.0): por quién, por qué y hasta cuándo; null: se rige por sus facturas y su volumen.
+                'by_hand' => $b !== null ? BillingStatus::byHandArray($b, isset($people[$b->billing_manual_by]) ? (string) $people[$b->billing_manual_by] : null) : null,
                 'open_invoices' => (int) ($inv->open_count ?? 0), 'overdue_invoices' => (int) ($inv->overdue ?? 0),
                 'workspaces' => $workspaces->get($account->id, collect())->map(function (Workspace $ws) use ($summaries, $overrides) {
                     $summary = $summaries[$ws->id];
 
                     return [
                         'id' => $ws->publicId(), 'name' => $ws->name,
+                        // Frenado solo él por pasarse del volumen de su plan (0.81.0).
+                        'usage_status' => $ws->getAttribute('usage_status'), 'usage_grace_ends_at' => $ws->usage_grace_ends_at?->toIso8601String(),
                         'usage' => $summary['meters'][0], 'ai' => $summary['meters'][count($summary['meters']) - 1],
                         'overrides' => $overrides->get($ws->id, collect())->mapWithKeys(fn ($o) => [(string) $o->feature => (bool) $o->enabled])->all(),
                     ];
@@ -92,8 +98,7 @@ final class PlatformController
         })->all();
 
         $requests = PlanChangeRequest::query()->where('status', 'pending')->latest()->limit(50)->get();
-        $invoiceRows = BillingInvoice::query()->orderByDesc('created_at')->limit(50)->get();
-        $names = Account::query()->whereIn('id', $requests->pluck('account_id')->merge($invoiceRows->pluck('account_id'))->unique())->get()->keyBy('id');
+        $names = Account::query()->whereIn('id', $requests->pluck('account_id')->unique())->get()->keyBy('id');
 
         return response()->json([
             // Copias, colas u Horizon con un problema (0.77.0): el punto rojo de «Instalación».
@@ -105,9 +110,6 @@ final class PlatformController
             'plan_requests' => $requests->map(fn (PlanChangeRequest $r) => [
                 'id' => $r->publicId(), 'account_id' => $names->get($r->account_id)?->publicId(), 'account' => $names->get($r->account_id)?->name,
                 'from_plan' => $r->from_plan, 'to_plan' => $r->to_plan, 'billing_cycle' => $r->billing_cycle, 'note' => $r->note, 'created_at' => $r->created_at?->toIso8601String(),
-            ])->all(),
-            'invoices' => $invoiceRows->map(fn (BillingInvoice $i) => $i->toPublicArray() + [
-                'account_id' => $names->get($i->account_id)?->publicId(), 'account' => $names->get($i->account_id)?->name,
             ])->all(),
         ]);
     }
@@ -138,20 +140,25 @@ final class PlatformController
         return response()->json(['id' => $model->publicId(), 'plan_id' => $data['plan_id'], 'billing_cycle' => $model->refresh()->billing_cycle]);
     }
 
-    /** PUT /api/platform/accounts/{account}/billing-status — reactivar o suspender a mano. */
-    public function setBillingStatus(Request $request, string $account): JsonResponse
+    /**
+     * PUT /api/platform/accounts/{account}/billing-status {status: auto|trial|active|grace|suspended, reason?, until?, grace_days?}
+     * — el estado puesto a mano, con motivo y hasta cuándo (0.81.0, `SetBillingStatus`).
+     */
+    public function setBillingStatus(Request $request, string $account, SetBillingStatus $set): JsonResponse
     {
         $model = $this->account($account);
         $data = $request->validate([
-            'status' => ['required', 'in:'.implode(',', [BillingStatus::TRIAL, BillingStatus::ACTIVE, BillingStatus::GRACE, BillingStatus::SUSPENDED])],
+            'status' => ['required', Rule::in(SetBillingStatus::OPTIONS)],
+            'reason' => ['nullable', 'string', 'max:200', 'required_if:status,active,grace,suspended'],
+            'until' => ['nullable', 'date_format:Y-m-d', 'after:today', 'before_or_equal:+2 years', 'required_if:status,trial'],
             'grace_days' => ['nullable', 'integer', 'min:1', 'max:60'],
-        ]);
-        $from = BillingStatus::of($model->id);
-        $graceEnds = $data['status'] === BillingStatus::GRACE ? now()->addDays((int) ($data['grace_days'] ?? config('igr-plans.grace_days', 7))) : null;
-        DB::table('accounts')->where('id', $model->id)->update(['billing_status' => $data['status'], 'grace_ends_at' => $graceEnds, 'updated_at' => now()]);
-        $this->audit->handle('platform.billing_status', $model, ['from' => $from, 'to' => $data['status']], null, $model->id);
+        ], ['reason.required_if' => __('Escribe el motivo: queda en la ficha del cliente.'), 'until.required_if' => __('Elige hasta cuándo va la prueba.')]);
+        /** @var User $user */
+        $user = $request->user();
+        $status = $set->handle($model, $data['status'], $user, $data['reason'] ?? null,
+            isset($data['until']) ? CarbonImmutable::parse($data['until'])->endOfDay() : null, isset($data['grace_days']) ? (int) $data['grace_days'] : null);
 
-        return response()->json(['id' => $model->publicId(), 'billing_status' => $data['status']]);
+        return response()->json(['id' => $model->publicId(), 'billing_status' => $status]);
     }
 
     /** PUT /api/platform/workspaces/{workspace}/features/{feature} — enabled: true | false | null (quitar). */
@@ -220,12 +227,10 @@ final class PlatformController
         } catch (InvalidArgumentException) {
             return response()->json(['message' => __('Revisa las líneas de la factura.')], 422);
         }
-        if ($request->boolean('send')) {
-            $lifecycle->send($invoice);
-        }
+        $sent = $request->boolean('send') ? $lifecycle->send($invoice) : null;
         $this->audit->handle('platform.invoice_created', $invoice, ['number' => $invoice->number, 'total' => (string) $invoice->total], null, $model->id);
 
-        return response()->json($invoice->refresh()->toPublicArray(), 201);
+        return response()->json($invoice->refresh()->toPublicArray() + ($sent !== null ? ['sent_to' => $sent] : []), 201);
     }
 
     /** GET /api/platform/invoices/batch?period=Y-m — lo que facturaría el lote del mes, sin emitir nada (0.34.0, A14). */
@@ -268,6 +273,8 @@ final class PlatformController
             'period' => $period,
             'created' => count($result['created']),
             'numbers' => array_map(fn (BillingInvoice $i) => $i->number, $result['created']),
+            // Las que no se pudieron enviar a nadie (0.81.0): quedan en borrador, listas para reenviar.
+            'unsent' => $result['unsent'],
             'skipped' => $result['skipped'],
         ], 201);
     }
@@ -282,29 +289,6 @@ final class PlatformController
         }
 
         return $period;
-    }
-
-    /** POST /api/platform/invoices/{invoice}/{action} — send | paid | void */
-    public function invoiceAction(string $invoice, string $action, InvoiceLifecycle $lifecycle, SettleSubscription $settle): JsonResponse
-    {
-        $model = BillingInvoice::findByPublicId($invoice) ?? abort(404);
-        try {
-            match ($action) {
-                'send' => $lifecycle->send($model),
-                'paid' => $lifecycle->markPaid($model),
-                'void' => $lifecycle->void($model),
-                default => abort(404),
-            };
-        } catch (InvalidArgumentException) {
-            return response()->json(['message' => __('La factura no admite esa acción en su estado actual.')], 422);
-        }
-        if ($action !== 'send') {
-            // La factura de un cobro automático que falló: la suscripción vuelve a estar al día.
-            $settle->invoice($model);
-        }
-        $this->audit->handle('platform.invoice_'.$action, $model, ['number' => $model->number], null, $model->account_id);
-
-        return response()->json($model->refresh()->toPublicArray());
     }
 
     /** GET /api/platform/invoices/{invoice}/pdf */

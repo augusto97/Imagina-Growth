@@ -96,7 +96,7 @@
             "all_kinds": "Todos los tipos",
             "kinds": {
                 "flow": "Automatización",
-                "segment": "Segmento",
+                "segment": "Grupo de clientes",
                 "widget": "Widget",
                 "template": "Plantilla de mensaje",
                 "campaign": "Campaña",
@@ -108,7 +108,7 @@
             "name": "Nombre en la biblioteca",
             "description": "Descripción",
             "from": "De {{client}}",
-            "includes": "Incluye {{templates}} plantillas y {{segments}} segmentos",
+            "includes": "Incluye {{templates}} plantillas y {{segments}} grupos de clientes",
             "warnings": "{{count}} avisos para revisar",
             "apply": "Aplicar a clientes",
             "apply_title": "Aplicar «{{name}}»",

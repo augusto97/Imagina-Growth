@@ -153,6 +153,10 @@ it('no se cambia lo delicado de la cuenta ni se crean accesos nuevos', function 
         ->assertForbidden()->assertJsonPath('error', 'impersonation_blocked');
     impSpa($this)->deleteJson('/auth/user/two-factor-authentication')->assertForbidden();
     impSpa($this)->postJson('/api/me/sessions/close-others')->assertForbidden();
+    // 0.81.0: ni confirmar o cancelar un cambio de correo, ni salir del negocio por ella.
+    impSpa($this)->postJson('/api/me/email/confirm', ['token' => 'x'])->assertForbidden()->assertJsonPath('error', 'impersonation_blocked');
+    impSpa($this)->deleteJson('/api/me/email')->assertForbidden();
+    impSpa($this)->deleteJson('/api/me/workspaces/'.$this->ws->publicId())->assertForbidden()->assertJsonPath('error', 'impersonation_blocked');
     impSpa($this)->postJson('/api/workspaces', ['name' => 'Otro negocio', 'currency' => 'COP'])->assertForbidden();
     impSpa($this)->postJson("{$this->wsUrl}/close")->assertForbidden();
     impSpa($this)->postJson("{$this->wsUrl}/invitations", ['email' => 'nueva@cliente.co', 'role' => 'agent'])

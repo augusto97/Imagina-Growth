@@ -6,6 +6,8 @@ import { api } from '@/lib/api';
 
 export type MeterState = 'ok' | 'warning' | 'critical';
 export type BillingStatus = 'trial' | 'active' | 'grace' | 'suspended';
+/** Por qué está en gracia o suspendido (0.81.0). `overage` es solo de este negocio; los demás, de toda la cuenta. */
+export type BillingReason = 'overdue' | 'trial' | 'overage' | 'manual';
 export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'overdue' | 'void' | 'refunded';
 
 export interface Meter {
@@ -73,6 +75,7 @@ export interface BillingOverview {
     account: {
         name: string;
         billing_status: BillingStatus;
+        billing_reason?: BillingReason | null;
         billing_cycle?: BillingCycle;
         /** El último mes que cubre una factura anual (Y-m). */
         paid_until?: string | null;

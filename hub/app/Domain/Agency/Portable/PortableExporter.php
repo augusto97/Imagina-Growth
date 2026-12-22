@@ -121,7 +121,7 @@ final class PortableExporter
     {
         $segment = Segment::findByPublicId($publicId) ?? $this->missing();
         if (! $segment->isDynamic()) {
-            throw ValidationException::withMessages(['id' => __('Los segmentos estáticos no se copian: sus miembros son contactos.')]);
+            throw ValidationException::withMessages(['id' => __('Las listas fijas de personas no se copian: sus miembros son contactos.')]);
         }
         $this->keys[$segment->id] = 'self';
 
@@ -297,7 +297,7 @@ final class PortableExporter
                     'definition' => $this->scrub($this->walk((array) $segment->definition, 'segments.'.$key), 'segments.'.$key),
                 ];
             } elseif (! $segment->isDynamic()) {
-                $this->warnings[] = __('El segmento estático «:name» solo se enlaza si en el destino hay uno con el mismo nombre.', ['name' => $segment->name]);
+                $this->warnings[] = __('La lista fija «:name» solo se enlaza si en el destino hay una con el mismo nombre.', ['name' => $segment->name]);
             }
         }
 

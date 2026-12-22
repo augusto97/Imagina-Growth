@@ -25,7 +25,6 @@ use App\Domain\Workspaces\Enums\AccountType;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -42,7 +41,8 @@ use Throwable;
  * «Plan y facturación» del espacio de trabajo (M21): plan, módulos, uso del mes con
  * avisos al 80/100 %, estado de cobro, facturas de la cuenta y pedido de cambio de
  * plan. El dueño y los administradores ven el plan y el uso; las facturas y el
- * cambio de plan son solo del dueño (`ws.manageBilling`).
+ * cambio de plan son solo del dueño (`ws.manageBilling`) o, si la cuenta no tiene
+ * ninguno, de un administrador (0.81.0, `AccountBilling`).
  */
 final class BillingController
 {
@@ -54,7 +54,7 @@ final class BillingController
         Gate::authorize('ws.manageWorkspace');
         $workspace = $this->current->get();
         $account = Account::query()->findOrFail($workspace->account_id);
-        $row = DB::table('accounts')->where('id', $account->id)->first(['billing_status', 'billing_cycle', 'grace_ends_at', 'trial_ends_at']);
+        $status = BillingStatus::forWorkspaces([(string) $workspace->id])[(string) $workspace->id];
         $plan = $this->plans->planFor($workspace);
         $canBilling = AccountBilling::managedByCurrentUser($account);
 
@@ -69,11 +69,13 @@ final class BillingController
         return response()->json([
             'account' => [
                 'name' => $account->name,
-                'billing_status' => BillingStatus::of($account->id),
-                'billing_cycle' => (string) ($row->billing_cycle ?? PlanPricing::MONTHLY),
+                // El que rige en este negocio (0.81.0): el de la cuenta o el suyo si se pasó del volumen.
+                'billing_status' => $status['status'],
+                'billing_reason' => $status['reason'],
+                'billing_cycle' => $account->billing_cycle ?: PlanPricing::MONTHLY,
                 'paid_until' => InvoiceSuggestion::coverage($account->id, now()->format('Y-m'))['until'] ?? null,
-                'grace_ends_at' => $row?->grace_ends_at !== null ? CarbonImmutable::parse((string) $row->grace_ends_at)->toIso8601String() : null,
-                'trial_ends_at' => $row?->trial_ends_at !== null ? CarbonImmutable::parse((string) $row->trial_ends_at)->toIso8601String() : null,
+                'grace_ends_at' => $status['grace_ends_at'],
+                'trial_ends_at' => $status['trial_ends_at'],
             ],
             'plan' => $plan === null ? null : $this->plans->measured($workspace, $plan),
             'annual_discount_pct' => PlanPricing::annualDiscountPct(),
