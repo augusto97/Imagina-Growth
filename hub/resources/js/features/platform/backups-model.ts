@@ -1,3 +1,4 @@
+import type { GuideLinkKey, GuideStepStatus } from '@/features/guides/model';
 import type { BackupDestination, BackupDestinationInput, BackupJob, BackupJobKey, BackupSettingsInput, BackupsPayload, BackupType, S3Provider } from './backups-api';
 
 /* Lógica pura de Plataforma → Copias de seguridad (docs/despliegue.md §6), sin React, para probarla sola. */
@@ -93,6 +94,100 @@ export function errorKey(code: string | null | undefined, type: BackupType | nul
         if (DESTINATION_ERRORS[key].includes(code) && (key === type || !shared)) return `platform.backups.errorsBy.${key}.${code}`;
     }
     return (KNOWN_ERRORS as readonly string[]).includes(code) ? `platform.backups.errors.${code}` : null;
+}
+
+/** El único permiso de Google Drive que se pide: los archivos que crea la app. Google no pide verificarlo. */
+export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+/** Dónde se crean el bucket y las claves en cada servicio. En «otro» no hay a dónde enlazar. */
+export const S3_LINKS: Record<S3Provider, { bucket: GuideLinkKey[]; keys: GuideLinkKey[] }> = {
+    aws: { bucket: ['awsS3'], keys: ['awsIam'] },
+    r2: { bucket: ['cloudflareR2'], keys: ['cloudflareR2'] },
+    b2: { bucket: ['backblazeBuckets'], keys: ['backblazeKeys'] },
+    wasabi: { bucket: ['wasabiConsole'], keys: ['wasabiConsole'] },
+    spaces: { bucket: ['digitaloceanSpaces'], keys: ['digitaloceanSpaces'] },
+    hetzner: { bucket: ['hetznerConsole'], keys: ['hetznerConsole'] },
+    gcs: { bucket: ['gcsSettings'], keys: ['gcsSettings'] },
+    other: { bucket: [], keys: [] },
+};
+
+/** La política de IAM del usuario de las copias, con lo justo sobre ese bucket (la misma de infra/backup/README.md). */
+export function s3Policy(bucket: string | null | undefined): string {
+    const name = bucket?.trim() ? bucket.trim() : 'MI-BUCKET';
+    return JSON.stringify(
+        {
+            Version: '2012-10-17',
+            Statement: [
+                { Effect: 'Allow', Action: ['s3:ListBucket'], Resource: `arn:aws:s3:::${name}` },
+                { Effect: 'Allow', Action: ['s3:GetObject', 's3:PutObject', 's3:PutObjectAcl', 's3:DeleteObject', 's3:AbortMultipartUpload'], Resource: `arn:aws:s3:::${name}/*` },
+            ],
+        },
+        null,
+        2,
+    );
+}
+
+/** Cómo se arregla un error: los pasos (`platform.backups.fix.<key>`), a dónde ir y qué copiar. */
+export interface BackupFix {
+    key: string;
+    links: GuideLinkKey[];
+    copy?: 'scope' | 'policy';
+    /** El arreglo está en Plataforma → Ajustes → Google. */
+    settings?: boolean;
+}
+
+const DRIVE_FIXES: Partial<Record<string, BackupFix>> = {
+    drive_api_off: { key: 'drive_api_off', links: ['googleDriveApi'] },
+    invalid_scope: { key: 'drive_scope', links: ['googleDriveApi', 'googleDataAccess'], copy: 'scope' },
+    scopes: { key: 'drive_checkbox', links: [] },
+    drive_app_invalid: { key: 'drive_app', links: ['googleClients'], settings: true },
+    drive_admin_policy: { key: 'drive_admin', links: ['googleAdmin'] },
+    admin_policy_enforced: { key: 'drive_admin', links: ['googleAdmin'] },
+    drive_reconnect: { key: 'drive_reconnect', links: ['googleAudience'] },
+    no_space: { key: 'drive_space', links: ['googleStorage'] },
+};
+
+/**
+ * El arreglo de un error según a dónde van las copias, o null si el mensaje ya lo dice todo (un dato mal escrito, esperar)
+ * o es un fallo del servidor que no se arregla desde afuera.
+ */
+export function fixFor(code: string | null | undefined, d: BackupDestination | null, type: BackupType | null = d?.type ?? null): BackupFix | null {
+    if (!code || type === null) return null;
+    if (type === 'drive') return DRIVE_FIXES[code] ?? null;
+    if (type === 's3') {
+        const provider = (d?.type === 's3' ? d.provider : null) ?? 'other';
+        const { bucket, keys } = S3_LINKS[provider];
+        if (code === 'permission_denied' || code === 'read_denied' || code === 'delete_denied') {
+            return { key: `s3_permission.${provider}`, links: keys, ...(provider === 'aws' ? { copy: 'policy' as const } : {}) };
+        }
+        if (code === 's3_key_invalid' || code === 's3_secret_invalid') return { key: 's3_keys', links: keys };
+        if (code === 'bucket_not_found' || code === 'region_wrong') return { key: 's3_bucket', links: bucket };
+        return code === 'clock_skew' ? { key: 'clock', links: [] } : null;
+    }
+    const box: GuideLinkKey[] = d?.type === 'sftp' && /\.your-storagebox\.de$/i.test(d.host ?? '') ? ['hetznerConsole'] : [];
+    if (code === 'auth_failed') return { key: d?.type === 'sftp' && d.auth === 'password' ? 'sftp_password' : 'sftp_key', links: box };
+    return code === 'connection_refused' || code === 'timeout' ? { key: 'sftp_open', links: box } : null;
+}
+
+/** Por qué no quedó bien la última conexión de Google Drive, o null si quedó bien. */
+export function driveProblem(p: BackupsPayload): string | null {
+    const last = p.last_request;
+    if (last?.action === 'connect_drive' && last.state === 'failed') return last.code ?? 'unknown';
+    return p.destination?.type === 'drive' && p.last_test?.ok === false ? (p.last_test.code ?? 'unknown') : null;
+}
+
+/** Los pasos de Google Drive en orden. Lo que se hace solo en Google queda sin estado hasta que se vea que funciona. */
+export function driveSteps(p: BackupsPayload): { id: 'api' | 'scope' | 'production' | 'connect' | 'save'; status: GuideStepStatus }[] {
+    const problem = driveProblem(p);
+    const { connected } = p.drive;
+    const saved = p.destination?.type === 'drive';
+    return [
+        { id: 'api', status: problem === 'drive_api_off' ? 'todo' : connected && problem === null ? 'done' : 'unknown' },
+        { id: 'scope', status: connected ? 'done' : 'unknown' },
+        { id: 'production', status: problem === 'drive_reconnect' ? 'todo' : 'unknown' },
+        { id: 'connect', status: connected && problem !== 'drive_reconnect' ? 'done' : 'todo' },
+        { id: 'save', status: saved && p.last_test?.ok === true ? 'done' : 'todo' },
+    ];
 }
 
 export const BACKUP_TYPES: BackupType[] = ['sftp', 's3', 'drive'];

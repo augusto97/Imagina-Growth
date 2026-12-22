@@ -86,14 +86,14 @@
             "retryError": "Meta todavía no activó el número."
         },
         "reason": {
-            "state": "El enlace de autorización venció o ya se usó. Vuelve a intentarlo desde el botón.",
-            "scopes": "No aceptaste los permisos que hacen falta. Vuelve a conectar y deja marcadas las casillas.",
-            "exchange": "La empresa no aceptó la autorización. Vuelve a intentarlo en unos minutos.",
-            "expired": "El acceso venció o se revocó. Vuelve a conectar.",
+            "state": "El enlace de autorización venció o ya se usó. Vuelve a conectar desde el botón.",
+            "scopes": "Faltó aceptar un permiso. Vuelve a conectar y, en la página de la empresa, marca todas las casillas antes de continuar.",
+            "exchange": "La empresa no aceptó la autorización. Vuelve a conectar y termina en su página sin dejarla abierta mucho tiempo.",
+            "expired": "El acceso venció o lo quitaron en la cuenta. Vuelve a conectar con la misma cuenta.",
             "provider": "La empresa no respondió. Vuelve a intentarlo en unos minutos.",
-            "not_configured": "Esta instalación todavía no tiene la app configurada.",
-            "forbidden": "Tu rol en este espacio de trabajo no permite conectar cuentas.",
-            "asset": "Esa cuenta no está entre las que autorizaste."
+            "not_configured": "A esta instalación le falta la app de esa empresa: quien administra la plataforma la configura en Plataforma → Ajustes.",
+            "forbidden": "Solo el dueño o un administrador de este espacio de trabajo puede conectar cuentas. Si ya lo eres, activa la verificación en dos pasos en tu perfil y vuelve a intentarlo.",
+            "asset": "Esa cuenta no está entre las que autorizaste. Vuelve a conectar y, en la página de la empresa, marca esa cuenta."
         },
         "disconnect": {
             "title": "¿Desconectar esta cuenta?",
@@ -132,8 +132,8 @@
             "google": {
                 "ads": "Google Ads (ventas y leads, audiencias y gasto)",
                 "customer": "Cuenta de Google Ads",
-                "noCustomers": "No encontramos cuentas de Google Ads con este acceso.",
-                "missingAds": "No diste permiso para Google Ads: vuelve a conectar si quieres enviar ventas a tus anuncios.",
+                "noCustomers": "No encontramos cuentas de Google Ads con este acceso. Quien administra la cuenta te invita en Google Ads → «Administrador» → «Acceso y seguridad» → «+». Después vuelve a conectar.",
+                "missingAds": "Google no nos dio el permiso de Google Ads. Vuelve a conectar y marca las dos casillas de Google Ads: ver y administrar tus cuentas, y los datos de clientes. Sin ellas no se envían ventas ni audiencias.",
                 "action": {
                     "purchase": "Acción de conversión de compras",
                     "lead": "Acción de conversión de formularios",
@@ -142,7 +142,7 @@
                     "contact": "Acción de conversión de clics que valen"
                 },
                 "analytics": "Google Analytics",
-                "missingAnalytics": "No diste permiso para Google Analytics.",
+                "missingAnalytics": "Google no nos dio el permiso de Google Analytics. Vuelve a conectar y marca esa casilla.",
                 "property": "Propiedad",
                 "stream": "Sitio web",
                 "streamHelp": "Creamos la clave del Measurement Protocol por ti.",
@@ -159,7 +159,9 @@
                 "adsProblemHelp": "Mientras tanto puedes elegir Analytics y guardar.",
                 "analyticsProblemHelp": "Mientras tanto puedes elegir Google Ads y guardar.",
                 "actionsProblem": "No pudimos leer las acciones de conversión de esta cuenta",
-                "streamsProblem": "No pudimos leer los sitios web de esta propiedad"
+                "streamsProblem": "No pudimos leer los sitios web de esta propiedad",
+                "reconnect": "Volver a conectar Google",
+                "missingTitle": "Faltó aceptar un permiso"
             },
             "meta": {
                 "ads": "Anuncios (ventas, audiencias y gasto)",
@@ -616,6 +618,7 @@
                 },
                 "linkedin": {
                     "connect": "Conectar con LinkedIn",
+                    "noSpend": "El gasto de tus anuncios de LinkedIn todavía no se trae: míralo en Campaign Manager.",
                     "products": "Lo que LinkedIn aprobó",
                     "granted": "Activo",
                     "missing": "Falta",
@@ -692,30 +695,36 @@
             "essential": "Esencial"
         },
         "detail": {
-            "redirect_uri_mismatch": "La dirección de vuelta no está registrada en la app de Google: quien administra la plataforma debe agregarla en Google Cloud (Credenciales → el cliente OAuth → URI de redireccionamiento autorizados).",
+            "redirect_uri_mismatch": "La dirección de vuelta no está registrada en la app de Google: quien administra la plataforma la agrega en Google Cloud (Google Auth Platform → Clientes → el cliente OAuth → URI de redireccionamiento autorizados).",
             "invalid_client": "El ID o el secreto del cliente de Google no son correctos: quien administra la plataforma debe revisarlos en Plataforma → Ajustes → Google.",
             "unauthorized_client": "La app de Google no permite este tipo de acceso: el cliente OAuth debe ser de tipo «Aplicación web».",
             "invalid_grant": "La autorización venció o ya se usó. Vuelve a intentarlo desde el botón.",
-            "invalid_scope": "La app de Google no tiene habilitados los permisos que se piden: quien administra la plataforma debe activar la Google Calendar API y agregar los permisos en la pantalla de consentimiento.",
-            "admin_policy_enforced": "Tu empresa (Google Workspace) no deja conectar esta app. Pide a quien administra tu Google Workspace que la permita.",
-            "org_internal": "La app de Google está marcada como interna de otra organización: quien administra la plataforma debe cambiarla a «Externa».",
-            "no_refresh_token": "Google no entregó el acceso permanente. Quita la app en myaccount.google.com/permissions y vuelve a conectar aceptando todos los permisos.",
+            "invalid_scope": "A la app de Google le falta un permiso o una API: quien administra la plataforma agrega los permisos en Google Cloud (Google Auth Platform → Acceso a los datos) y activa las API que dice la guía de Plataforma → Ajustes → Google.",
+            "admin_policy_enforced": "Tu empresa (Google Workspace) no deja conectar esta app. Quien administra tu Google Workspace la permite en la Consola de administración → Seguridad → Control de acceso y datos → Controles de API → «Administrar el acceso a las apps»: busca la app y la marca «De confianza». Después vuelve a conectar.",
+            "org_internal": "La app de Google está marcada como interna de otra organización: quien administra la plataforma la cambia a «Externo» en Google Cloud (Google Auth Platform → Público).",
+            "no_refresh_token": "Google no entregó el acceso permanente. En las apps vinculadas a tu cuenta de Google abre esta app → «Ver detalles» → «Quitar acceso» y vuelve a conectar marcando todas las casillas.",
             "other": "Código del error: {{code}}.",
             "unauthorized_scope_error": "A la app de LinkedIn le falta el producto Advertising API, que hace falta para elegir la cuenta publicitaria: quien administra la plataforma debe pedirlo en LinkedIn Developers (pestaña «Products»).",
             "admin_consent_required": "Tu empresa exige que un administrador de Microsoft apruebe la app antes de conectar el calendario. Abajo está el enlace para mandárselo; cuando lo apruebe, vuelve a conectar.",
             "no_mailbox": "Esa cuenta de Microsoft no tiene un buzón de Outlook en la nube (Exchange Online), así que no tiene un calendario que se pueda usar. Conecta la cuenta de trabajo con licencia de Microsoft 365 o una cuenta de Outlook.com.",
-            "calendar_scopes": "Google necesita los dos permisos del calendario: ver tu disponibilidad y crear los eventos de las citas. Vuelve a conectar y deja marcadas las dos casillas."
+            "calendar_scopes": "A Google le faltan permisos del calendario. Son dos casillas: ver tu disponibilidad y ver y editar los eventos de tus calendarios. Vuelve a conectar y marca las dos.",
+            "ads_scopes": "No quedó marcado ningún permiso de Google. Vuelve a conectar y marca las casillas de Google Ads (ver y administrar tus cuentas), de los datos de clientes y de Google Analytics."
         },
         "detailBy": {
             "microsoft": {
                 "invalid_client": "El ID o el secreto de la app de Microsoft no son correctos, o el secreto venció: quien administra la plataforma crea uno nuevo en Entra ID (Registros de aplicaciones → Certificados y secretos) y lo pega en Plataforma → Ajustes → Microsoft.",
                 "unauthorized_client": "La app de Microsoft no acepta este tipo de cuenta: en Entra ID (Registros de aplicaciones → Autenticación) debe aceptar cuentas de cualquier organización y cuentas personales de Microsoft.",
-                "no_refresh_token": "Microsoft no entregó el acceso permanente. Quita la app en myapps.microsoft.com (cuenta de trabajo) o en account.live.com/consent/Manage (cuenta personal) y vuelve a conectar."
+                "no_refresh_token": "Microsoft no entregó el acceso permanente. Quita la app en myapps.microsoft.com (cuenta de trabajo) o en account.live.com/consent/Manage (cuenta personal) y vuelve a conectar.",
+                "invalid_scope": "A la app de Microsoft le falta un permiso: quien administra la plataforma lo agrega en Entra ID (Registros de aplicaciones → la app → Permisos de API)."
             },
             "tiktok": {
                 "invalid_grant": "El código de TikTok venció o ya se usó (dura 1 hora y sirve una vez). Vuelve a conectar.",
                 "invalid_client": "El App ID o el Secret de TikTok no coinciden: quien administra la plataforma los copia otra vez de TikTok for Developers (My Apps → la app → Basic Information) a Plataforma → Ajustes → TikTok.",
                 "developer_not_approved": "TikTok todavía no aprueba el perfil de desarrollador de la plataforma. Quien la administra lo completa en TikTok for Developers y espera la aprobación."
+            },
+            "linkedin": {
+                "invalid_client": "El Client ID o el secreto de LinkedIn no son correctos: quien administra la plataforma los copia otra vez de LinkedIn Developers (la app → «Auth») a Plataforma → Ajustes → LinkedIn.",
+                "unauthorized_client": "La app de LinkedIn no permite este tipo de acceso: quien administra la plataforma la revisa en LinkedIn Developers."
             }
         },
         "wabaPhones": {
@@ -743,6 +752,42 @@
             "otherAppsTitle": "Otra app también recibe los mensajes",
             "otherApps": "Esta cuenta también avisa a: {{apps}}. Si esa app responde, tus clientes recibirán dos respuestas: apágala o quítala de la cuenta en Meta.",
             "otherAccount": "¿Otro número? Usa «Conectar WhatsApp con un clic» y, en la ventana de Meta, elige su portafolio y el número."
+        },
+        "reasonBy": {
+            "meta": {
+                "exchange": "Meta no aceptó la autorización. Vuelve a conectar y termina en la ventana de Facebook sin dejarla abierta. Si se repite, quita la app en Facebook (Configuración → «Integraciones comerciales» → «Eliminar») y conecta otra vez.",
+                "scopes": "Meta no entregó los permisos. Vuelve a conectar y, en la ventana de Facebook, deja marcados tu negocio, la página y las cuentas, con todos los permisos encendidos.",
+                "not_configured": "A la app de Meta de la plataforma le falta un dato: quien la administra lo completa en Plataforma → Ajustes → Meta."
+            },
+            "google": {
+                "not_configured": "La app de Google de la plataforma no está lista: quien la administra la revisa en Plataforma → Ajustes → Google."
+            },
+            "tiktok": {
+                "exchange": "TikTok no aceptó la autorización. Vuelve a conectar y termina en su página: el código dura una hora y sirve una sola vez.",
+                "not_configured": "A la app de TikTok de la plataforma le falta un dato: quien la administra lo completa en Plataforma → Ajustes → TikTok."
+            },
+            "linkedin": {
+                "exchange": "LinkedIn no aceptó la autorización. Vuelve a conectar, entra con tu cuenta y pulsa «Permitir».",
+                "not_configured": "A la app de LinkedIn de la plataforma le falta un dato: quien la administra lo completa en Plataforma → Ajustes → LinkedIn."
+            },
+            "microsoft": {
+                "exchange": "Microsoft no aceptó la autorización. Vuelve a conectar y acepta todos los permisos.",
+                "not_configured": "La app de Microsoft de la plataforma no está lista: quien la administra la revisa en Plataforma → Ajustes → Microsoft."
+            }
+        },
+        "failure": {
+            "title": "No se pudo conectar {{provider}}",
+            "who": {
+                "you": "Lo arreglas tú, con los pasos de arriba.",
+                "platform": "Tú no tienes que cambiar nada: mándale este mensaje a quien administra la plataforma. Cuando lo arregle, vuelve a conectar.",
+                "platformSelf": "Lo arreglas tú, porque administras la plataforma. Cuando esté, vuelve a conectar.",
+                "company": "Lo arregla quien administra las cuentas de tu empresa: mándale este mensaje. Cuando lo permita, vuelve a conectar.",
+                "workspace": "Pídeselo al dueño o a un administrador de este espacio de trabajo."
+            },
+            "copy": "Copiar el mensaje",
+            "settings": "Abrir los ajustes de {{provider}}",
+            "invalidTitle": "No se conectó la cuenta",
+            "invalid": "El enlace venció, ya se usó o lo abriste con otra sesión. Abre abajo la conexión que querías y empieza de nuevo desde su botón, en este mismo navegador."
         }
     },
     "shipping": {

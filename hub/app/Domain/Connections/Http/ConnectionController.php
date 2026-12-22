@@ -208,6 +208,8 @@ final class ConnectionController
         return $this->guard(function () use ($model, $tokens): JsonResponse {
             try {
                 $tokens->needsRenewal($model) ? $tokens->renew($model) : $this->providers->for($model->provider)->check($model);
+                // Sirve: se quita el error viejo, también en las que no se renuevan, como TikTok (0.81.0).
+                $model->forceFill(['last_error' => null])->save();
             } catch (ConnectionError $e) {
                 if ($e->permanent) {
                     $tokens->markExpired($model, $e->getMessage());

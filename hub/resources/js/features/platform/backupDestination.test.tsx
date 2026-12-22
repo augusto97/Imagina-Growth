@@ -153,6 +153,28 @@ describe('a dónde van las copias', () => {
     });
 });
 
+describe('cómo se arregla en S3 y SFTP (0.81.0)', () => {
+    const failed = (code: string) => ({ ok: false, code, message: null, at: null, free_bytes: null });
+
+    it('si a la clave de Amazon le falta un permiso, trae la política lista para ese bucket', async () => {
+        open({ ...s3Payload, last_test: failed('permission_denied') });
+        expect(await screen.findByText('Cómo se arregla')).toBeTruthy();
+        const policy = screen.getAllByLabelText('Política para el usuario de IAM')[0]?.textContent ?? '';
+        expect(policy).toContain('arn:aws:s3:::copias/*');
+        expect(policy).toContain('s3:PutObjectAcl');
+        expect(screen.getAllByRole('link', { name: /Usuarios de IAM/ }).length).toBeGreaterThan(0);
+    });
+
+    it('cada servicio de S3 trae sus pasos, no un párrafo', async () => {
+        open(payload());
+        fireEvent.click(await screen.findByRole('radio', { name: /Amazon S3 y compatibles/ }));
+        expect(screen.getByText(/Create access key/)).toBeTruthy();
+        fireEvent.change(screen.getByLabelText('Servicio'), { target: { value: 'b2' } });
+        expect(screen.getByText(/acceso «Read and Write»/)).toBeTruthy();
+        expect(screen.getByRole('link', { name: /Application Keys de Backblaze/ })).toBeTruthy();
+    });
+});
+
 describe('Google Drive', () => {
     it('sin la app de Google dice qué falta y a dónde ir', async () => {
         open(payload({ drive: { app_configured: false, connected: false, account: null, connected_at: null } }));
@@ -190,7 +212,47 @@ describe('Google Drive', () => {
 
     it('si Google no conectó, dice por qué', async () => {
         open(payload(), '/plataforma?pestana=backups&drive=error&motivo=scopes');
-        await waitFor(() => expect(failure).toHaveBeenCalledWith('No se pudo conectar Google Drive', 'Faltó aceptar el permiso de Google Drive. Vuelve a conectar y deja marcada la casilla.'));
+        await waitFor(() => expect(failure).toHaveBeenCalledWith('No se pudo conectar Google Drive', 'Faltó aceptar el permiso de Google Drive.'));
         expect(failure).toHaveBeenCalledTimes(1);
+        // El aviso se va en unos segundos; el motivo y cómo se arregla se quedan en la pantalla (0.81.0).
+        expect(await screen.findByText('Cómo se arregla')).toBeTruthy();
+        expect(screen.getByText(/marca la casilla de Google Drive antes de continuar/)).toBeTruthy();
+    });
+
+    // El caso real de la 0.80.0: el permiso quedó, pero nadie decía qué activar ni dónde.
+    it('con Google Drive API apagada dice qué es, cómo se habilita y abre ese proyecto', async () => {
+        const last = { id: 'bkp_9', action: 'connect_drive' as const, requested_by: null, state: 'failed' as const, code: 'drive_api_off', message: null, started_at: null, finished_at: null };
+        open(payload({ last_request: last, drive: { app_configured: true, connected: true, account: 'copias@imagina.test', connected_at: null, project: '123456789012' } }));
+        // Aunque se entre de nuevo a la pantalla, se abre en Google Drive y no dice que todo está bien.
+        expect(await screen.findByText('Conectado con copias@imagina.test, pero falta algo en Google')).toBeTruthy();
+        expect(screen.getAllByText(/Google Drive API está apagada/)).toHaveLength(1);
+        expect(screen.getByText('Pulsa «Habilitar» («Enable»).')).toBeTruthy();
+        const links = screen.getAllByRole('link', { name: /Google Drive API/ });
+        expect(links.length).toBeGreaterThan(0);
+        for (const a of links) expect(a.getAttribute('href')).toBe('https://console.cloud.google.com/apis/library/drive.googleapis.com?project=123456789012');
+    });
+
+    it('si el destino guardado falla la prueba, no dice que todo está bien', async () => {
+        open(
+            payload({
+                configured: true,
+                managed: true,
+                destination: { type: 'drive', path: 'Copias', keep_days: 30 },
+                drive: { app_configured: true, connected: true, account: 'copias@imagina.test', connected_at: null, project: '123456789012' },
+                last_test: { ok: false, code: 'drive_reconnect', message: null, at: null, free_bytes: null },
+            }),
+        );
+        expect(await screen.findByText('La última prueba falló: arriba dice por qué y cómo se arregla.')).toBeTruthy();
+        expect(screen.getAllByText('Cómo se arregla')).toHaveLength(1);
+        expect(screen.getByText(/Si vence cada semana, la app de Google está en «Prueba»/)).toBeTruthy();
+    });
+
+    it('la guía está a la vista antes de conectar, con los cinco pasos', async () => {
+        open(payload());
+        fireEvent.click(await screen.findByRole('radio', { name: /Google Drive/ }));
+        for (const step of ['Habilita Google Drive API', 'Agrega el permiso de Drive', 'Revisa que la app esté en producción', 'Conecta la cuenta', 'Guarda el destino']) {
+            expect(screen.getByText(step)).toBeTruthy();
+        }
+        expect(screen.getByText('https://www.googleapis.com/auth/drive.file')).toBeTruthy();
     });
 });

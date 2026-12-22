@@ -18,12 +18,14 @@ import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import { DriveGuide, FixHelp, S3Guide } from './BackupHelp';
 import { type BackupsPayload, type BackupType, useConnectDrive, useSaveBackupSettings } from './backups-api';
 import {
     BACKUP_JOBS,
     BACKUP_TYPES,
     type BackupForm,
     changesDestination,
+    fixFor,
     formFromPayload,
     generatePassphrase,
     hasSavedS3Keys,
@@ -48,7 +50,25 @@ const TYPE_LOOK: Record<BackupType, { icon: LucideIcon; tone: IconTone }> = {
 type SetForm = (patch: Partial<BackupForm>) => void;
 type ErrorOf = (field: string) => string | undefined;
 
-export function DestinationCard({ data, type, onType, onSent }: { data: BackupsPayload; type: BackupType | null; onType: (type: BackupType) => void; onSent: (p: BackupsPayload) => void }) {
+/** Lo que falló al volver de Google, ya en palabras, con el código para sus pasos. */
+export interface DriveFailure {
+    code: string;
+    message: string;
+}
+
+export function DestinationCard({
+    data,
+    type,
+    onType,
+    onSent,
+    failure,
+}: {
+    data: BackupsPayload;
+    type: BackupType | null;
+    onType: (type: BackupType) => void;
+    onSent: (p: BackupsPayload) => void;
+    failure: DriveFailure | null;
+}) {
     const { t } = useTranslation();
     const save = useSaveBackupSettings();
     const [form, setForm] = useState<BackupForm>(() => formFromPayload(data, type));
@@ -93,7 +113,7 @@ export function DestinationCard({ data, type, onType, onSent }: { data: BackupsP
                     </div>
                     <FieldError message={err('type')} />
                 </fieldset>
-                {form.type === 'drive' ? <DrivePanel data={data} /> : null}
+                {form.type === 'drive' ? <DrivePanel data={data} failure={failure} /> : null}
                 {ready ? (
                     <form className="igr:space-y-4" onSubmit={submit} id="igr-backup-form">
                         {form.type === 'sftp' ? <SftpFields data={data} form={form} set={set} err={err} /> : null}
@@ -295,11 +315,7 @@ function S3Fields({ data, form, set, err }: FieldsProps) {
                     ))}
                 </Select>
             </Field>
-            <Callout tone="neutral" title={t('platform.backups.s3.helpTitle')}>
-                <p>{t(`platform.backups.s3.help.${provider}`)}</p>
-                {/* R2 no guarda versiones: tiene bloqueos por carpeta (docs/despliegue.md §6.1). */}
-                {provider !== 'r2' ? <p className="igr:mt-1">{t('platform.backups.s3.versions')}</p> : null}
-            </Callout>
+            <S3Guide key={provider} provider={provider} bucket={form.bucket} open={!saved} />
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                 <Field id="bk-s3-bucket" label={t('platform.backups.s3.bucket')} hint={t('platform.backups.s3.bucketHint')} error={err('bucket')}>
                     <Input id="bk-s3-bucket" required autoComplete="off" autoCapitalize="none" spellCheck={false} value={form.bucket} onChange={(e) => set({ bucket: e.target.value })} />
@@ -351,7 +367,7 @@ function S3Fields({ data, form, set, err }: FieldsProps) {
 }
 
 /** La cuenta de Google de las copias: conectarla, cuál quedó y volver a conectar. Sin la app de Google, qué falta. */
-function DrivePanel({ data }: { data: BackupsPayload }) {
+function DrivePanel({ data, failure }: { data: BackupsPayload; failure: DriveFailure | null }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const connect = useConnectDrive();
@@ -375,6 +391,8 @@ function DrivePanel({ data }: { data: BackupsPayload }) {
     }
 
     const pending = data.busy && data.pending?.action === 'connect_drive';
+    const broken = data.destination?.type === 'drive' && data.last_test?.ok === false;
+    // El permiso quedó, pero Google Drive no respondió bien: no se puede decir solo «Conectado».
     const button = (
         <Button type="button" size="sm" variant={drive.connected ? 'outline' : 'default'} disabled={data.busy} loading={connect.isPending} onClick={() => setConfirming(true)}>
             {t(drive.connected ? 'platform.backups.drive.reconnect' : 'platform.backups.drive.connect')}
@@ -387,22 +405,33 @@ function DrivePanel({ data }: { data: BackupsPayload }) {
                     <Loader2 className="igr:size-4 igr:animate-spin" aria-hidden />
                     {t('platform.backups.drive.pending')}
                 </p>
+            ) : failure ? (
+                <Callout
+                    tone="warning"
+                    title={drive.connected ? t('platform.backups.drive.connectedProblem', { account: drive.account ?? 'Google' }) : t('platform.backups.drive.failed')}
+                    action={button}
+                >
+                    <p>{failure.message}</p>
+                    <FixHelp fix={fixFor(failure.code, data.destination, 'drive')} data={data} />
+                </Callout>
             ) : drive.connected ? (
                 <Callout
-                    tone="success"
+                    tone={broken ? 'warning' : 'success'}
                     title={drive.account ? t('platform.backups.drive.connectedAs', { account: drive.account }) : t('platform.backups.drive.connected')}
                     action={button}
                 >
-                    {data.destination?.type === 'drive'
-                        ? `${drive.connected_at ? `${t('platform.backups.drive.since', { date: formatDateTime(drive.connected_at, workspace.locale, workspace.timezone) })}. ` : ''}${t('platform.backups.drive.otherAccount')}`
-                        : t('platform.backups.drive.next')}
+                    {broken
+                        ? t('platform.backups.drive.testFailed')
+                        : data.destination?.type === 'drive'
+                          ? `${drive.connected_at ? `${t('platform.backups.drive.since', { date: formatDateTime(drive.connected_at, workspace.locale, workspace.timezone) })}. ` : ''}${t('platform.backups.drive.otherAccount')}`
+                          : t('platform.backups.drive.next')}
                 </Callout>
             ) : (
                 <Callout tone="neutral" action={button}>
                     {t('platform.backups.drive.intro')}
                 </Callout>
             )}
-            <p className="igr:text-xs igr:text-muted-foreground">{t('platform.backups.drive.production')}</p>
+            <DriveGuide data={data} />
             {confirming ? (
                 <ConfirmPassword
                     title={t('platform.backups.drive.confirmTitle')}

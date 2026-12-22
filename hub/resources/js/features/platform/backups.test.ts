@@ -9,8 +9,10 @@ import {
     DRIVE_REASONS,
     driveRequestId,
     driveReturn,
+    driveSteps,
     errorKey,
     finishedRequest,
+    fixFor,
     formatBytes,
     formFromPayload,
     generatePassphrase,
@@ -19,6 +21,7 @@ import {
     KNOWN_ERRORS,
     placeKey,
     s3Endpoint,
+    S3_LINKS,
     S3_PROVIDERS,
     settingsInput,
     shouldPoll,
@@ -235,6 +238,36 @@ describe('copias en S3 y Google Drive (0.80.0)', () => {
             expect(s3Texts.help[provider]).toBeTruthy();
         }
         expect(Object.keys(drive.reasons).sort()).toEqual([...DRIVE_REASONS].sort());
+    });
+
+    it('cada arreglo tiene sus pasos, y lo que ya dice el mensaje no los repite (0.81.0)', () => {
+        const fixes = texts.platform.backups.fix as Record<string, unknown>;
+        const stepsOf = (key: string): unknown => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], fixes);
+        const ftp = { type: 'sftp' as const, host: 'u1234.your-storagebox.de', port: 23, user: 'u1234', auth: 'key' as const, path: 'copias', keep_days: 30 };
+        const found = [
+            ...S3_PROVIDERS.flatMap((provider) =>
+                [...DESTINATION_ERRORS.s3, ...KNOWN_ERRORS].map((code) => fixFor(code, { type: 's3', provider, bucket: 'b', region: null, endpoint: null, access_key_hint: null, path: 'x', keep_days: 30 })),
+            ),
+            ...[...DESTINATION_ERRORS.drive, ...DRIVE_REASONS, ...KNOWN_ERRORS].map((code) => fixFor(code, null, 'drive')),
+            ...KNOWN_ERRORS.flatMap((code) => [fixFor(code, ftp), fixFor(code, { ...ftp, auth: 'password' })]),
+        ].filter((f) => f !== null);
+        for (const f of found) expect(Array.isArray(stepsOf(f.key)), f.key).toBe(true);
+        expect(fixFor('auth_failed', ftp)).toEqual({ key: 'sftp_key', links: ['hetznerConsole'] });
+        expect(fixFor('invalid_bucket', null, 's3')).toBeNull();
+        expect(fixFor('dump_failed', ftp)).toBeNull();
+        // Todos los servicios menos «otro» llevan a su consola.
+        for (const p of S3_PROVIDERS) expect(S3_LINKS[p].keys.length > 0, p).toBe(p !== 'other');
+    });
+
+    it('los pasos de Google Drive se marcan con lo que ya se ve hecho (0.81.0)', () => {
+        const of = (p: Partial<BackupsPayload>) => driveSteps(payload(p)).map((s) => s.status);
+        const on = { app_configured: true, connected: true, account: null, connected_at: null };
+        const failed = { id: '1', action: 'connect_drive' as const, requested_by: null, state: 'failed' as const, code: 'drive_api_off', message: null, started_at: null, finished_at: null };
+        const drive = { type: 'drive' as const, path: 'Copias', keep_days: 30 };
+        expect(of({ destination: null, drive: { ...on, connected: false } })).toEqual(['unknown', 'unknown', 'unknown', 'todo', 'todo']);
+        expect(of({ destination: null, drive: on, last_request: failed })).toEqual(['todo', 'done', 'unknown', 'done', 'todo']);
+        expect(of({ destination: drive, drive: on, last_request: null, last_test: { ok: true, code: null, message: null, at: null, free_bytes: null } })).toEqual(['done', 'done', 'unknown', 'done', 'done']);
+        expect(of({ destination: drive, drive: on, last_request: null, last_test: { ok: false, code: 'drive_reconnect', message: null, at: null, free_bytes: null } })).toEqual(['unknown', 'done', 'todo', 'todo', 'todo']);
     });
 
     it('lee la vuelta de Google y encuentra su pedido', () => {

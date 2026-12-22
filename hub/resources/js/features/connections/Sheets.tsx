@@ -6,6 +6,7 @@ import type { Site } from '@/api/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { copyText } from '@/components/ui/copy-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
@@ -29,6 +30,7 @@ import { ConnectManualDialog } from '@/features/sites/ConnectManualDialog';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { RemoveSiteButton } from '@/features/sites/RemoveSite';
 import { causeAction, causeTitle, ReconnectSteps, SiteHealthBadge } from '@/features/sites/SiteHealth';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
@@ -186,7 +188,8 @@ export function CaptureSheet() {
             },
         );
     const copy = (url: string) => {
-        void navigator.clipboard.writeText(url).then(() => {
+        void copyText(url).then((ok) => {
+            if (!ok) return;
             setCopied(url);
             window.setTimeout(() => setCopied(null), 2000);
         });
@@ -552,7 +555,11 @@ export function DestinationProblems({ destination }: { destination: Destination 
     if (errors.length === 0) {
         return showsParts(destination) ? <DestinationParts parts={destination.parts} /> : null;
     }
-    return <Callout tone="warning">{showsParts(destination) ? <DestinationParts parts={destination.parts} /> : errors.map((e) => e.message).join(' ')}</Callout>;
+    return (
+        <Callout tone="warning" action={<GuideHelpButton always />}>
+            {showsParts(destination) ? <DestinationParts parts={destination.parts} /> : errors.map((e) => e.message).join(' ')}
+        </Callout>
+    );
 }
 
 export function AdsSheet({

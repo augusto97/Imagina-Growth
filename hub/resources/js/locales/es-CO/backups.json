@@ -187,18 +187,52 @@
                 "secretKey": "Clave secreta",
                 "saved": "Ya está guardada en el servidor. Déjala vacía para conservarla.",
                 "savedHint": "Ya está guardada en el servidor (termina en {{hint}}). Déjala vacía para conservarla.",
-                "helpTitle": "Dónde está cada dato",
+                "helpTitle": "Cómo prepararlo, paso a paso",
                 "help": {
-                    "aws": "En la consola de Amazon, abre S3 y crea el bucket. Las claves salen de IAM: crea un usuario con permiso solo sobre ese bucket y, en sus credenciales de seguridad, una clave de acceso.",
-                    "r2": "En Cloudflare, abre R2 y crea el bucket. En los tokens de API de R2 crea uno con «Object Read & Write» solo para ese bucket: ahí salen la clave de acceso y la clave secreta.",
-                    "b2": "En Backblaze, crea un bucket privado. En «Application Keys» crea una clave para ese bucket: «keyID» es la clave de acceso y «applicationKey», la clave secreta.",
-                    "wasabi": "En la consola de Wasabi, crea el bucket y, en «Access Keys», una clave de acceso.",
-                    "spaces": "En DigitalOcean, abre Spaces y crea el bucket. En «Access Keys» crea una clave solo para ese bucket, con permiso de leer, escribir y borrar.",
-                    "hetzner": "En la consola de Hetzner, abre Object Storage y crea el bucket. Las claves se crean en las credenciales de S3 del mismo proyecto.",
-                    "gcs": "En Google Cloud, crea el bucket. En la configuración de Cloud Storage, pestaña «Interoperabilidad», crea una clave HMAC para una cuenta de servicio con permiso sobre ese bucket.",
-                    "other": "Pide a tu proveedor la dirección de su servicio compatible con S3, la región si la usa, y la clave de acceso con su clave secreta."
+                    "aws": [
+                        "En S3, pulsa «Create bucket»: escribe un nombre, elige la región, deja encendido «Block all public access» y activa «Bucket Versioning».",
+                        "En el bucket, pestaña «Management», crea una regla («Create lifecycle rule») para todo el bucket: borrar las versiones que ya no son la actual a los 30 días. Sin esa regla, lo que se borra se sigue guardando y pagando.",
+                        "En IAM → Users, crea un usuario sin acceso a la consola. Ponle la política de abajo: ya lleva el nombre de tu bucket si lo escribiste.",
+                        "En ese usuario, «Security credentials» → «Create access key». Copia la clave de acceso y la clave secreta aquí abajo: la secreta se muestra una sola vez."
+                    ],
+                    "r2": [
+                        "En R2, pulsa «Create bucket». El ID de la cuenta está en esa misma página, en «Account Details».",
+                        "En R2 → «API Tokens» → «Manage», crea un token con el permiso «Object Read & Write» y limítalo a ese bucket.",
+                        "Al crearlo salen «Access Key ID» (la clave de acceso) y «Secret Access Key» (la clave secreta). La secreta se muestra una sola vez."
+                    ],
+                    "b2": [
+                        "Crea un bucket «Private». La región está en su «Endpoint»: en s3.us-east-005.backblazeb2.com es us-east-005.",
+                        "En «Application Keys», crea una clave solo para ese bucket, con acceso «Read and Write». La clave maestra no sirve.",
+                        "«keyID» es la clave de acceso y «applicationKey», la clave secreta. La secreta se muestra una sola vez."
+                    ],
+                    "wasabi": [
+                        "Crea el bucket y anota su región.",
+                        "En «Access Keys», crea una clave de acceso. La clave secreta se muestra una sola vez.",
+                        "Antes de poner pocos días a conservar, revisa el plazo mínimo que cobra Wasabi por cada archivo."
+                    ],
+                    "spaces": [
+                        "Crea el bucket. La región está en su dirección: por ejemplo, nyc3.",
+                        "En la pestaña «Access Keys», crea una clave con «Limited access» para ese bucket y el permiso «Read/Write/Delete».",
+                        "Copia la clave de acceso y la clave secreta aquí abajo: la secreta se muestra una sola vez."
+                    ],
+                    "hetzner": [
+                        "Abre tu proyecto → «Object Storage» y crea el bucket. Su ubicación es la región: fsn1, nbg1 o hel1.",
+                        "En el mismo proyecto, «Security» → «S3 Credentials» → «Generate credentials».",
+                        "Copia las dos claves aquí abajo: la secreta se muestra una sola vez. Sirven para todos los buckets de ese proyecto; si quieres separarlas, usa un proyecto solo para las copias."
+                    ],
+                    "gcs": [
+                        "En Cloud Storage, crea el bucket. Después crea una cuenta de servicio y dale permiso de leer, escribir y borrar en ese bucket.",
+                        "En «Settings» → «Interoperability», crea una clave para esa cuenta de servicio.",
+                        "Copia la clave de acceso y la clave secreta aquí abajo: la secreta se muestra una sola vez."
+                    ],
+                    "other": [
+                        "Crea un bucket privado solo para las copias.",
+                        "Crea una clave que pueda listar, leer, escribir y borrar en ese bucket.",
+                        "Pide a tu proveedor la dirección de su servicio compatible con S3 y, si la usa, la región."
+                    ]
                 },
-                "versions": "Si tu servicio lo ofrece, activa las versiones del bucket y usa una clave que no pueda borrarlas: así, aunque alguien entre a este servidor, tus copias se pueden recuperar."
+                "versions": "Si tu servicio lo ofrece, activa las versiones del bucket y usa una clave que no pueda borrarlas: así, aunque alguien entre a este servidor, tus copias se pueden recuperar.",
+                "helpSummary": "Un bucket privado solo para las copias y una clave que solo entre a ese bucket."
             },
             "drive": {
                 "intro": "Google te pedirá permiso para guardar archivos. La plataforma solo ve los que ella misma crea, no el resto de tu Drive.",
@@ -210,7 +244,6 @@
                 "pending": "El servidor está guardando el permiso…",
                 "next": "Google Drive está conectado. Falta un paso: guarda el destino.",
                 "otherAccount": "Si conectas otra cuenta, las copias anteriores se quedan en la de antes.",
-                "production": "Para que el permiso no venza a los 7 días, la app de Google de la plataforma debe estar «En producción». También hay que activar «Google Drive API» en Google Cloud.",
                 "missingApp": "Falta la app de Google de la plataforma",
                 "missingAppHelp": "Es la misma de Google Calendar y Google Ads: pega su ID y su secreto de cliente, y vuelve aquí.",
                 "openSettings": "Ir a Ajustes → Google",
@@ -224,9 +257,37 @@
                 "reasons": {
                     "state": "El enlace de autorización venció o ya se usó. Vuelve a intentarlo desde el botón.",
                     "forbidden": "Solo quien administra la plataforma, con la verificación en dos pasos activa, puede conectar las copias.",
-                    "scopes": "Faltó aceptar el permiso de Google Drive. Vuelve a conectar y deja marcada la casilla.",
+                    "scopes": "Faltó aceptar el permiso de Google Drive.",
                     "busy": "El servidor estaba atendiendo otro pedido de las copias. Espera unos segundos y vuelve a conectar.",
-                    "invalid_scope": "La app de Google de la plataforma no tiene habilitado el permiso de Google Drive. Activa «Google Drive API» y agrega el permiso «drive.file» en Google Cloud."
+                    "invalid_scope": "A la app de Google de la plataforma le falta el permiso «drive.file» de Google Drive."
+                },
+                "testFailed": "La última prueba falló: arriba dice por qué y cómo se arregla.",
+                "connectedProblem": "Conectado con {{account}}, pero falta algo en Google",
+                "guide": {
+                    "title": "Cómo conectar Google Drive, paso a paso",
+                    "summary": "Los tres primeros se hacen una sola vez en Google Cloud. Entra con la cuenta de Google donde creaste la app de la plataforma.",
+                    "steps": {
+                        "api": {
+                            "title": "Habilita Google Drive API",
+                            "body": "Abre el botón y pulsa «Habilitar» («Enable»). Si dice «Administrar» («Manage»), ya está habilitada. Tarda unos 5 minutos en notarse."
+                        },
+                        "scope": {
+                            "title": "Agrega el permiso de Drive",
+                            "body": "En «Acceso a los datos» pulsa «Agregar o quitar permisos», pega este permiso en «Agregar permisos manualmente», pulsa «Actualizar» y guarda. Google no pide verificarlo."
+                        },
+                        "production": {
+                            "title": "Revisa que la app esté en producción",
+                            "body": "En «Público», el estado debe decir «En producción». Si dice «Prueba», pulsa «Publicar app»: en prueba el permiso vence a los 7 días y las copias dejan de salir."
+                        },
+                        "connect": {
+                            "title": "Conecta la cuenta",
+                            "body": "Pulsa «Conectar Google Drive», elige la cuenta donde van a quedar las copias y deja marcada la casilla de Google Drive."
+                        },
+                        "save": {
+                            "title": "Guarda el destino",
+                            "body": "Escribe la frase de cifrado y pulsa «Guardar destino». El servidor guarda un archivo de prueba en tu Drive y te dice si funcionó."
+                        }
+                    }
                 }
             },
             "errors": {
@@ -285,28 +346,133 @@
                     "s3_key_invalid": "{{Place}} no reconoce la clave de acceso. Cópiala otra vez o crea una nueva.",
                     "s3_secret_invalid": "La clave secreta no corresponde a la clave de acceso. Copia las dos otra vez o crea unas nuevas.",
                     "bucket_not_found": "No existe el bucket «{{bucket}}» en {{place}}. Revisa el nombre y la región, o créalo primero.",
-                    "permission_denied": "La clave no tiene permiso para guardar en el bucket «{{bucket}}». Revisa que las claves estén bien copiadas, que sean de ese bucket y que puedan leer y escribir.",
-                    "read_denied": "La clave deja guardar en el bucket «{{bucket}}», pero no leer lo guardado. Dale también permiso de leer y listar.",
-                    "delete_denied": "La clave deja guardar en el bucket «{{bucket}}», pero no borrar las copias viejas. Dale permiso de borrar y revisa que el bucket no tenga un bloqueo.",
+                    "read_denied": "La clave deja guardar en el bucket «{{bucket}}», pero le falta el permiso de listar y leer lo guardado.",
+                    "delete_denied": "La clave deja guardar en el bucket «{{bucket}}», pero le falta el permiso de borrar las copias viejas, o el bucket tiene un bloqueo.",
                     "region_wrong": "El bucket «{{bucket}}» no está en la región que escribiste. Copia la que muestra {{place}}.",
                     "clock_skew": "El reloj del servidor está desfasado y {{place}} no acepta la conexión. Quien administra el servidor debe corregir la hora.",
                     "bad_endpoint": "Esa dirección no responde como un servicio compatible con S3. Cópiala de los datos del servicio.",
                     "gcs_rclone_old": "Google Cloud Storage recibe las copias, pero la versión de rclone de este servidor no las puede leer: hace falta la 1.63 o una más nueva. Elige otro servicio.",
-                    "host_not_found": "No existe esa dirección. Revisa la región, el ID de la cuenta o la dirección del servicio."
+                    "host_not_found": "No existe esa dirección. Revisa la región, el ID de la cuenta o la dirección del servicio.",
+                    "permission_denied": "La clave no tiene permiso para guardar en el bucket «{{bucket}}»."
                 },
                 "drive": {
                     "invalid_path": "La carpeta no es válida: usa letras, números, espacios, punto o guion.",
                     "drive_not_connected": "Primero conecta tu cuenta de Google Drive.",
                     "invalid_drive_token": "El permiso de Google no llegó completo. Vuelve a conectar.",
-                    "drive_app_invalid": "La app de Google de la plataforma cambió o ya no es válida. Revísala en Ajustes → Google y vuelve a conectar Google Drive.",
-                    "drive_admin_policy": "Quien administra ese Google Workspace no deja que esta app use Drive. Pídele que la permita o conecta otra cuenta.",
-                    "drive_api_off": "Falta activar «Google Drive API» en el proyecto de Google Cloud de la plataforma. Actívala, espera unos minutos y prueba otra vez.",
-                    "drive_reconnect": "El permiso de Google Drive venció o lo quitaron. Vuelve a conectar la cuenta.",
+                    "drive_app_invalid": "La app de Google de la plataforma cambió o ya no es válida.",
+                    "drive_admin_policy": "Quien administra ese Google Workspace no deja que esta app use Google Drive.",
+                    "drive_api_off": "Google Drive API está apagada en el proyecto de Google Cloud de tu app. No falta ningún permiso de tu cuenta: solo hay que habilitarla.",
+                    "drive_reconnect": "El permiso de Google Drive venció o lo quitaron.",
                     "daily_limit": "Google Drive llegó a su límite de subida del día (750 GB por cuenta). Se reintenta en la próxima copia.",
-                    "no_space": "La cuenta de Google Drive no tiene espacio. Libera espacio, amplía el plan o conserva menos días.",
+                    "no_space": "La cuenta de Google Drive no tiene espacio.",
                     "permission_denied": "Google Drive no deja escribir en esa carpeta: la creó otra app u otra cuenta. Usa otro nombre de carpeta.",
                     "host_not_found": "El servidor no pudo llegar a Google. Vuelve a probar en unos minutos."
                 }
+            },
+            "fix": {
+                "title": "Cómo se arregla",
+                "copyScope": "Permiso de Google Drive",
+                "copyPolicy": "Política para el usuario de IAM",
+                "drive_api_off": [
+                    "Abre «Google Drive API» con el botón. Entra con la cuenta de Google donde creaste la app de la plataforma y revisa arriba que esté elegido ese proyecto.",
+                    "Pulsa «Habilitar» («Enable»).",
+                    "Espera unos 5 minutos. Guarda el destino o, si ya lo guardaste, pulsa «Probar conexión». No hace falta volver a conectar."
+                ],
+                "drive_scope": [
+                    "Habilita «Google Drive API» si todavía no lo está.",
+                    "En «Acceso a los datos», pulsa «Agregar o quitar permisos», pega el permiso de abajo en «Agregar permisos manualmente», pulsa «Actualizar» y guarda.",
+                    "Vuelve aquí y pulsa «Conectar Google Drive»."
+                ],
+                "drive_checkbox": [
+                    "Vuelve a conectar.",
+                    "En la pantalla de Google, marca la casilla de Google Drive antes de continuar. Solo da acceso a los archivos que crea esta plataforma."
+                ],
+                "drive_app": [
+                    "En Google Cloud, abre «Clientes» y revisa que el cliente de la plataforma exista y que su secreto esté activo.",
+                    "Copia el ID y el secreto en Ajustes → Google y guarda.",
+                    "Vuelve aquí y pulsa «Volver a conectar»."
+                ],
+                "drive_admin": [
+                    "Lo hace quien administra el Google Workspace de esa cuenta: en la consola de administración, «Seguridad» → «Acceso y control de datos» → «Controles de API», y ahí la administración de apps de terceros («Manage Third-Party App Access»).",
+                    "Ahí busca la app por su ID de cliente (está en Ajustes → Google) y la marca como «De confianza».",
+                    "Después, vuelve a conectar. También puedes conectar otra cuenta de Google, por ejemplo una personal."
+                ],
+                "drive_reconnect": [
+                    "Pulsa «Volver a conectar» y elige la misma cuenta.",
+                    "Si vence cada semana, la app de Google está en «Prueba»: abre «Público» con el botón y pulsa «Publicar app» antes de volver a conectar."
+                ],
+                "drive_space": [
+                    "Libera espacio en esa cuenta o amplía su plan. El espacio se comparte con Gmail y Google Fotos.",
+                    "También puedes bajar los días a conservar o conectar otra cuenta."
+                ],
+                "s3_permission": {
+                    "aws": [
+                        "En IAM → Users, abre el usuario de esta clave.",
+                        "En «Permissions», edita su política y pega la de abajo: lleva los permisos exactos para este bucket.",
+                        "Guarda el destino o, si ya lo guardaste, pulsa «Probar conexión»."
+                    ],
+                    "r2": [
+                        "En R2 → «API Tokens» → «Manage», abre el token de esta clave.",
+                        "Ponle el permiso «Object Read & Write» y revisa que incluya este bucket. Si dice «Object Read only», no puede guardar.",
+                        "Guarda el destino o, si ya lo guardaste, pulsa «Probar conexión»."
+                    ],
+                    "b2": [
+                        "En «Application Keys», crea otra clave con acceso «Read and Write» para este bucket: las claves de Backblaze no se pueden cambiar después de creadas.",
+                        "Copia aquí abajo el keyID y la applicationKey nuevos.",
+                        "Guarda el destino."
+                    ],
+                    "wasabi": [
+                        "En la consola de Wasabi, revisa la política del usuario de esta clave.",
+                        "Debe poder listar, leer, escribir y borrar en este bucket (ListBucket, GetObject, PutObject y DeleteObject).",
+                        "Guarda el destino o, si ya lo guardaste, pulsa «Probar conexión»."
+                    ],
+                    "spaces": [
+                        "En Spaces → «Access Keys», abre el menú de esta clave y elige «Edit Permissions».",
+                        "Marca este bucket con «Read/Write/Delete».",
+                        "Guarda el destino o, si ya lo guardaste, pulsa «Probar conexión»."
+                    ],
+                    "hetzner": [
+                        "Las claves de Hetzner sirven para todos los buckets de su proyecto: revisa que el bucket y la clave sean del mismo proyecto.",
+                        "Si el bucket tiene una política o un bloqueo, quítalos o permite listar, leer, escribir y borrar.",
+                        "Guarda el destino o, si ya lo guardaste, pulsa «Probar conexión»."
+                    ],
+                    "gcs": [
+                        "En el bucket, pestaña «Permissions», busca la cuenta de servicio de esta clave.",
+                        "Dale un rol que pueda listar, leer, escribir y borrar en el bucket, como «Storage Object Admin».",
+                        "Guarda el destino o, si ya lo guardaste, pulsa «Probar conexión»."
+                    ],
+                    "other": [
+                        "Pide a tu proveedor que la clave pueda listar, leer, escribir y borrar en este bucket (ListBucket, GetObject, PutObject y DeleteObject).",
+                        "Guarda el destino o, si ya lo guardaste, pulsa «Probar conexión»."
+                    ]
+                },
+                "s3_keys": [
+                    "Copia otra vez las dos claves, sin espacios. La secreta solo se muestra al crearla: si no la guardaste, crea una clave nueva.",
+                    "Pégalas aquí abajo y guarda el destino."
+                ],
+                "s3_bucket": [
+                    "Abre la lista de buckets y copia el nombre y la región tal como salen.",
+                    "Pégalos aquí abajo y guarda el destino."
+                ],
+                "clock": [
+                    "Quien administra el servidor corrige la hora con: sudo timedatectl set-ntp true",
+                    "Guarda el destino o, si ya lo guardaste, pulsa «Probar conexión»."
+                ],
+                "sftp_open": [
+                    "Revisa el nombre del servidor y el puerto. En un Storage Box de Hetzner, el puerto es el 23.",
+                    "En los ajustes del Storage Box, activa «SSH» y el acceso desde afuera («External reachability»).",
+                    "Guarda el destino o, si ya lo guardaste, pulsa «Probar conexión»."
+                ],
+                "sftp_key": [
+                    "Abajo, en «Llave SSH del servidor», pulsa «Instalar la llave con la contraseña» y escribe la contraseña de ese servidor.",
+                    "Si prefieres hacerlo a mano, copia la llave y pégala en su archivo .ssh/authorized_keys.",
+                    "Pulsa «Probar conexión»."
+                ],
+                "sftp_password": [
+                    "Revisa el usuario: en una subcuenta de Hetzner es como u123456-sub1.",
+                    "Escribe otra vez la contraseña. Si no la recuerdas, cámbiala en los ajustes del Storage Box.",
+                    "Guarda el destino."
+                ]
             }
         }
     }

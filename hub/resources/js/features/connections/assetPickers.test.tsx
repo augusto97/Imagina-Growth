@@ -84,6 +84,18 @@ describe('Google: una lista que falla no bloquea la otra', () => {
     });
 });
 
+describe('Google: una casilla sin marcar (0.81.0)', () => {
+    it('dice cuál permiso faltó y vuelve a pedirlo desde aquí, con un solo botón', async () => {
+        const post = open('google', { ...google, ads_customers: [], scopes: { ads: false, data_manager: false, analytics: false } });
+        expect(await screen.findByText(pick.google.missingAds)).toBeTruthy();
+        expect(screen.getByText(pick.google.missingAnalytics)).toBeTruthy();
+        expect(screen.getAllByText(pick.google.missingTitle)).toHaveLength(1);
+        post.mockResolvedValue({ url: '#google' });
+        fireEvent.click(screen.getByRole('button', { name: pick.google.reconnect }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/connections/google/start', { return: 'conexiones' }));
+    });
+});
+
 describe('Meta: el píxel, la cuenta publicitaria o los dos', () => {
     it('guarda solo la cuenta y dice qué queda sin enviar', async () => {
         const post = open('meta', meta);

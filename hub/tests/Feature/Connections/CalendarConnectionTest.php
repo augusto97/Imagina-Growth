@@ -101,7 +101,7 @@ it('la agenda dice por qué Google no conectó el calendario (0.52.1): el motivo
     // Sin marcar el permiso del calendario.
     $this->refake(['oauth2.googleapis.com/token' => Http::response(['access_token' => 'ya29.cal', 'refresh_token' => 'rt', 'expires_in' => 3599, 'scope' => 'openid email', 'id_token' => $this->idToken('laura@pinturas.co')])]);
     $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $start(), 'code' => '4/cal']))
-        ->assertRedirect($agenda.'error&motivo=scopes');
+        ->assertRedirect($agenda.'error&motivo=scopes&detalle=calendar_scopes');
     // Google vuelve con un error que no es «no aceptó» (la empresa no deja la app): se dice el código.
     $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $start(), 'error' => 'admin_policy_enforced']))
         ->assertRedirect($agenda.'error&motivo=provider&detalle=admin_policy_enforced');

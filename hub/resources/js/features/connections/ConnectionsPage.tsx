@@ -1,10 +1,11 @@
 import { ArrowRight, CalendarDays, Camera, Check, ChevronRight, CreditCard, Globe, Mail, MessageCircle, MessagesSquare, QrCode, Smartphone, Sparkles, Truck, type LucideIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useSites } from '@/api/queries';
 import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
@@ -14,9 +15,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { itemVisible, navContext } from '@/components/layout/nav';
 import { offersUnofficialWhatsApp, useChannels } from '@/features/channels/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
+import { GuideHelpContext, useGuideHelp } from '@/features/guides/help';
 import { useShipping } from '@/features/shipping/api';
 import { shippingStatus } from '@/features/shipping/shipping';
 import { ShippingSheet } from '@/features/shipping/ShippingSheet';
@@ -24,9 +27,10 @@ import { usePayments } from '@/features/payments/api';
 import { paymentsStatus } from '@/features/payments/status';
 import { PaymentsSheet } from '@/features/payments/PaymentsSheet';
 import { returnReason } from './returnReason';
+import { ConnectFailure } from './ConnectFailure';
 import { ConnectionAlertsNotice } from './AlertsNotice';
 import { EcosystemBand } from './EcosystemBand';
-import { type Connection, type RedirectProvider, useAdDestinations, useConnections } from './api';
+import { type Connection, type RedirectProvider, useAdDestinations, useConnections, useStartConnection } from './api';
 import { ProviderMark } from './bits';
 import {
     adsStatus,
@@ -39,7 +43,9 @@ import {
     destinationFor,
     emailStatus,
     essentialsFor,
+    failureFor,
     GROUPS,
+    guideMode,
     IW_AUTHORIZED,
     linkedinStatus,
     nextStep,
@@ -63,6 +69,7 @@ const ICONS: Partial<Record<CardKey, { icon: LucideIcon; tone: IconTone }>> = {
     calendar: { icon: CalendarDays, tone: 'teal' },
 };
 const ADS: Exclude<RedirectProvider, 'linkedin'>[] = ['meta', 'google', 'tiktok'];
+const isRedirect = (provider: string): boolean => (['meta', 'google', 'tiktok', 'linkedin'] satisfies RedirectProvider[] as string[]).includes(provider);
 
 /**
  * Configuración → Conexiones, el centro único (docs/diseno/rediseno-v2.md §3; absorbe Sitios y Canales): todo lo que se
@@ -91,10 +98,19 @@ export function ConnectionsPage() {
     const card = cardFromParam(params.get('tarjeta'));
     const [chosen, setChosen] = useState<Connection | null>(null);
     const services = itemVisible({ audience: 'services' }, navContext({ ...workspace, abilities: [] }));
+    const canManage = useCan('manageWorkspace');
+    const start = useStartConnection(workspace.id);
+    // 0.81.0: por qué no se pudo conectar se queda en la hoja de la tarjeta (`?fallo=`) hasta cerrarlo o conectar.
+    const failure = failureFor(card, params);
+    const guide = useGuideHelp(card === null ? null : `guides.connections.${card}`);
+    // `?ayuda=<problema>`: «Ver cómo se arregla» desde otra pantalla (Medición, Leads de anuncios); vacío, la lista completa.
+    const asked = params.get('ayuda');
+    const focus = useMemo(() => guide.focus ?? (asked === null ? null : { problem: asked === '' ? null : asked, at: 0 }), [guide.focus, asked]);
 
     const setCard = (next: CardKey | null) =>
         setParams(
             (p) => {
+                p.delete('ayuda');
                 if (next === null) {
                     p.delete('tarjeta');
                     p.delete('conectar');
@@ -105,7 +121,8 @@ export function ConnectionsPage() {
         );
 
     // Vuelta del consentimiento: ?conexion=google&estado=ok&id=oac_… (o cancelado / error con motivo). Con «ok» la
-    // URL queda con ?elegir=oac_… para abrir la elección de cuentas de la conexión recién hecha.
+    // URL queda con ?elegir=oac_… para abrir la elección de cuentas de la conexión recién hecha; con error, con ?fallo=…
+    // y el motivo, que la hoja explica con sus pasos (0.81.0).
     const status = params.get('estado');
     useEffect(() => {
         const provider = params.get('conexion');
@@ -118,12 +135,14 @@ export function ConnectionsPage() {
             toast.success(t('connections.toast.connected', { provider: name }));
         } else if (status === 'cancelado') {
             toast.info(t('connections.toast.cancelled', { provider: name }));
-        } else if (status !== 'ok') {
+        } else if (status !== 'ok' && cardFromParam(provider) === null) {
             toast.error(t('connections.toast.error', { provider: name }), returnReason(t, params.get('motivo'), params.get('detalle'), provider));
         }
         setParams(
             (p) => {
-                ['conexion', 'estado', 'motivo', 'detalle', 'id'].forEach((k) => p.delete(k));
+                const failed = status !== 'ok' && status !== 'cancelado' && cardFromParam(provider) !== null;
+                ['conexion', 'estado', 'id', 'fallo', ...(failed ? [] : ['motivo', 'detalle'])].forEach((k) => p.delete(k));
+                if (failed) p.set('fallo', provider);
                 if (status === 'ok' && id !== null) p.set('elegir', id);
                 if (iwAuthorized) p.set('iw', IW_AUTHORIZED);
                 if (!p.has('tarjeta') && cardFromParam(provider) !== null) p.set('tarjeta', cardFromParam(provider) ?? '');
@@ -132,6 +151,17 @@ export function ConnectionsPage() {
             { replace: true },
         );
     }, [status, params, setParams, t]);
+
+    const clearFailure = () =>
+        setParams(
+            (p) => {
+                ['fallo', 'motivo', 'detalle'].forEach((k) => p.delete(k));
+                return p;
+            },
+            { replace: true },
+        );
+    const retry = (key: RedirectProvider) =>
+        start.mutate({ provider: key, returnTo: 'conexiones' }, { onError: (e) => toast.error(t('connections.toast.startError'), isApiError(e) ? e.message : undefined) });
 
     const providers = list.data?.providers;
     const provider = (key: string) => providers?.find((p) => p.key === key);
@@ -176,12 +206,32 @@ export function ConnectionsPage() {
     const essentials = essentialsFor({ businessType: workspace.business_type, site: workspace.connections?.site, canSeeSites });
     const summary = summarize(statuses, essentials);
     const loading = channels.isPending || list.isPending;
+    const mode = guideMode(card === null ? undefined : statuses[card], failure !== null || asked !== null);
     const next = loading ? null : nextStep(statuses, essentials);
 
     return (
         <div>
             <PageHeader title={t('connections.title')} description={t('connections.hub.description')} />
             <ConnectionAlertsNotice className="igr:mb-4" onConnectionsPage />
+            {/* 0.81.0: el enlace de la empresa venció, ya se usó o se abrió con otra sesión: no se sabe de cuál era. */}
+            {params.get('conexion') === 'invalida' ? (
+                <Callout
+                    tone="danger"
+                    title={t('connections.failure.invalidTitle')}
+                    className="igr:mb-4"
+                    onDismiss={() =>
+                        setParams(
+                            (p) => {
+                                p.delete('conexion');
+                                return p;
+                            },
+                            { replace: true },
+                        )
+                    }
+                >
+                    {t('connections.failure.invalid')}
+                </Callout>
+            ) : null}
             {channels.isError || list.isError ? (
                 <ErrorState
                     error={channels.error ?? list.error}
@@ -232,38 +282,58 @@ export function ConnectionsPage() {
                                 <SheetDescription className="igr:mt-2">{t(`connections.hub.cards.${card}.allows`)}</SheetDescription>
                             </SheetHeader>
                             <SheetBody>
-                                <ConnectionGuide card={card} unofficial={offersUnofficialWhatsApp(channels.data?.meta)} />
-                                {card === 'web' ? (
-                                    <WebSheet
-                                        sites={sites.data}
-                                        connectOpen={params.get('conectar') === '1'}
-                                        onConnectOpen={(o) =>
-                                            setParams(
-                                                (p) => {
-                                                    if (o) p.set('conectar', '1');
-                                                    else p.delete('conectar');
-                                                    return p;
-                                                },
-                                                { replace: true },
-                                            )
-                                        }
-                                        onCapture={() => setCard('capture')}
+                                <GuideHelpContext.Provider value={guide.help}>
+                                    {failure ? (
+                                        <ConnectFailure
+                                            key={`${failure.provider}.${failure.motivo ?? ''}.${failure.detalle ?? ''}`}
+                                            failure={failure}
+                                            name={t(`connections.provider.${failure.provider}.name`, { defaultValue: failure.provider })}
+                                            onRetry={canManage && isRedirect(failure.provider) ? () => retry(failure.provider as RedirectProvider) : undefined}
+                                            retrying={start.isPending}
+                                            onDismiss={clearFailure}
+                                            className="igr:mb-4"
+                                        />
+                                    ) : null}
+                                    <ConnectionGuide
+                                        key={card}
+                                        card={card}
+                                        defaultOpen={mode === 'open'}
+                                        failing={mode === 'failing'}
+                                        focus={focus}
+                                        unofficial={offersUnofficialWhatsApp(channels.data?.meta)}
                                     />
-                                ) : null}
-                                {card === 'capture' ? <CaptureSheet /> : null}
-                                {card === 'shipping' ? <ShippingSheet /> : null}
-                                {card === 'payments' ? <PaymentsSheet /> : null}
-                                {card === 'whatsapp' ? <WhatsAppSheet accounts={accounts ?? []} meta={channels.data?.meta} signup={provider('meta_whatsapp')} /> : null}
-                                {card === 'messenger' || card === 'instagram' ? <SocialSheet kind={card} accounts={accounts ?? []} meta={provider('meta')} onPick={setChosen} /> : null}
-                                {card === 'email' ? <EmailSheet accounts={accounts ?? []} meta={channels.data?.meta} /> : null}
-                                {card === 'sms' ? <SmsSheet accounts={accounts ?? []} /> : null}
-                                {card === 'meta' || card === 'google' || card === 'tiktok' ? (
-                                    <AdsSheet provider={card} info={provider(card)} destination={destinationFor(dest, card)} canSeeDestinations={canSeeDestinations} onPick={setChosen} />
-                                ) : null}
-                                {card === 'linkedin' ? (
-                                    <LinkedInSheet info={provider('linkedin')} destination={destinationFor(dest, 'linkedin')} canSeeDestinations={canSeeDestinations} onPick={setChosen} />
-                                ) : null}
-                                {card === 'calendar' ? <CalendarSheet count={list.data?.calendar_connections ?? 0} problems={list.data?.calendar_problems ?? 0} /> : null}
+                                    {card === 'web' ? (
+                                        <WebSheet
+                                            sites={sites.data}
+                                            connectOpen={params.get('conectar') === '1'}
+                                            onConnectOpen={(o) =>
+                                                setParams(
+                                                    (p) => {
+                                                        if (o) p.set('conectar', '1');
+                                                        else p.delete('conectar');
+                                                        return p;
+                                                    },
+                                                    { replace: true },
+                                                )
+                                            }
+                                            onCapture={() => setCard('capture')}
+                                        />
+                                    ) : null}
+                                    {card === 'capture' ? <CaptureSheet /> : null}
+                                    {card === 'shipping' ? <ShippingSheet /> : null}
+                                    {card === 'payments' ? <PaymentsSheet /> : null}
+                                    {card === 'whatsapp' ? <WhatsAppSheet accounts={accounts ?? []} meta={channels.data?.meta} signup={provider('meta_whatsapp')} /> : null}
+                                    {card === 'messenger' || card === 'instagram' ? <SocialSheet kind={card} accounts={accounts ?? []} meta={provider('meta')} onPick={setChosen} /> : null}
+                                    {card === 'email' ? <EmailSheet accounts={accounts ?? []} meta={channels.data?.meta} /> : null}
+                                    {card === 'sms' ? <SmsSheet accounts={accounts ?? []} /> : null}
+                                    {card === 'meta' || card === 'google' || card === 'tiktok' ? (
+                                        <AdsSheet provider={card} info={provider(card)} destination={destinationFor(dest, card)} canSeeDestinations={canSeeDestinations} onPick={setChosen} />
+                                    ) : null}
+                                    {card === 'linkedin' ? (
+                                        <LinkedInSheet info={provider('linkedin')} destination={destinationFor(dest, 'linkedin')} canSeeDestinations={canSeeDestinations} onPick={setChosen} />
+                                    ) : null}
+                                    {card === 'calendar' ? <CalendarSheet count={list.data?.calendar_connections ?? 0} problems={list.data?.calendar_problems ?? 0} /> : null}
+                                </GuideHelpContext.Provider>
                             </SheetBody>
                         </>
                     ) : null}

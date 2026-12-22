@@ -111,7 +111,7 @@ it('vuelve sin sesión al inicio, con «cancelado» si la persona no aceptó y s
     $this->get('/oauth/google/callback?'.http_build_query(['state' => $s, 'code' => 'x']))->assertRedirect('https://growth.test/?conexion=invalida');
 
     $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $state(), 'error' => 'access_denied']))->assertRedirect($base.'&estado=cancelado');
-    $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $state(), 'code' => 'x']))->assertRedirect($base.'&estado=error&motivo=scopes');
+    $this->actingAs($this->owner)->get('/oauth/google/callback?'.http_build_query(['state' => $state(), 'code' => 'x']))->assertRedirect($base.'&estado=error&motivo=scopes&detalle=ads_scopes');
     expect(OAuthConnection::withoutWorkspaceScope()->count())->toBe(0);
 });
 

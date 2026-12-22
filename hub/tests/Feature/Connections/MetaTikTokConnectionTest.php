@@ -347,6 +347,21 @@ it('TikTok (0.69.7): cada código de su apéndice hace lo que corresponde al con
     expect($connection->fresh()?->status)->toBe('expired');
 });
 
+it('TikTok (0.81.0): «Comprobar» quita el error viejo, y ni eso ni la revisión de cada noche mueven la fecha en que se conectó', function () {
+    $connection = app(CurrentWorkspace::class)->run($this->ws, fn () => OAuthConnection::query()->create([
+        'workspace_id' => $this->ws->id, 'provider' => 'tiktok', 'subject' => '', 'status' => 'active', 'account_name' => 'Pinturas TikTok',
+        'credentials' => ['access_token' => 'tt-largo-plazo'], 'scopes' => ['4', '5'], 'assets' => ['advertiser_ids' => ['7001']], 'expires_at' => null,
+        'last_error' => 'TikTok no respondió.', 'connected_at' => '2026-10-01 12:00:00',
+    ]));
+    Http::fake(['business-api.tiktok.com/*' => Http::response(['code' => 0, 'data' => ['list' => [['advertiser_id' => '7001', 'advertiser_name' => 'A']]]])]);
+
+    $this->actingAs($this->owner)->postJson("{$this->api}/connections/{$connection->publicId()}/check")->assertOk()
+        ->assertJsonPath('data.last_error', null)->assertJsonPath('data.connected_at', '2026-10-01T12:00:00+00:00');
+    $this->artisan('igr:connections:check')->assertSuccessful();
+    $shown = collect($this->actingAs($this->owner)->getJson("{$this->api}/connections")->assertOk()->json('providers'))->firstWhere('key', 'tiktok')['connections'][0];
+    expect($shown['connected_at'])->toBe('2026-10-01T12:00:00+00:00')->and($connection->fresh()?->updated_at?->toDateString())->not->toBe('2026-10-01');
+});
+
 it('Meta: la cuenta para el revisor (sin 2FA, 0.44.1) conecta con Login for Business; vencida, ya no', function () {
     $reviewer = User::factory()->create(['email' => 'revisor@pinturas.co']);
     $this->ws->users()->attach($reviewer->id, ['role' => WorkspaceRole::Owner->value]);

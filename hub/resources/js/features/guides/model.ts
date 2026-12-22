@@ -21,6 +21,11 @@ export const GUIDE_LINKS = {
     metaLeadTest: 'https://developers.facebook.com/tools/lead-ads-testing',
     googleConsole: 'https://console.cloud.google.com/projectcreate',
     googleLibrary: 'https://console.cloud.google.com/apis/library',
+    googleAdsApi: 'https://console.cloud.google.com/apis/library/googleads.googleapis.com',
+    googleDataManagerApi: 'https://console.cloud.google.com/apis/library/datamanager.googleapis.com',
+    googleAnalyticsApi: 'https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com',
+    googleCalendarApi: 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com',
+    googleDriveApi: 'https://console.cloud.google.com/apis/library/drive.googleapis.com',
     googleBranding: 'https://console.cloud.google.com/auth/branding',
     googleAudience: 'https://console.cloud.google.com/auth/audience',
     googleDataAccess: 'https://console.cloud.google.com/auth/scopes',
@@ -48,8 +53,58 @@ export const GUIDE_LINKS = {
     paypalBusiness: 'https://www.paypal.com/co/business',
     betterStack: 'https://uptime.betterstack.com',
     betterStackDocs: 'https://betterstack.com/docs/uptime/cron-and-heartbeat-monitor/',
+    googleStorage: 'https://one.google.com/storage',
+    googleAdmin: 'https://admin.google.com',
+    // A dónde van las copias de seguridad (0.81.0).
+    awsS3: 'https://console.aws.amazon.com/s3/buckets',
+    cloudflareR2: 'https://dash.cloudflare.com/?to=/:account/r2',
+    backblazeBuckets: 'https://secure.backblaze.com/b2_buckets.htm',
+    backblazeKeys: 'https://secure.backblaze.com/app_keys.htm',
+    wasabiConsole: 'https://console.wasabisys.com',
+    digitaloceanSpaces: 'https://cloud.digitalocean.com/spaces',
+    hetznerConsole: 'https://console.hetzner.com',
+    gcsSettings: 'https://console.cloud.google.com/storage/settings',
+    // Lo que arregla cada negocio en su propia cuenta (0.81.0): se abren desde el aviso del error y desde «Antes de conectar».
+    metaIntegrations: 'https://www.facebook.com/help/405094243235242',
+    metaWhatsApp: 'https://business.facebook.com/wa/manage/home/',
+    metaSupport: 'https://business.facebook.com/business-support-home',
+    metaEvents: 'https://business.facebook.com/events_manager2',
+    googleLinkedApps: 'https://myaccount.google.com/linkedapps',
+    googleAds: 'https://ads.google.com',
+    googleAnalytics: 'https://analytics.google.com',
+    microsoftApps: 'https://myapps.microsoft.com',
+    microsoftConsent: 'https://account.live.com/consent/Manage',
+    tiktokAds: 'https://ads.tiktok.com',
+    linkedinCampaign: 'https://www.linkedin.com/campaignmanager',
+    brevoKeys: 'https://app.brevo.com/settings/keys/api',
+    brevoIps: 'https://help.brevo.com/hc/en-us/articles/5740111683858',
+    mailgunKeys: 'https://app.mailgun.com/settings/api_security',
+    postmarkServers: 'https://account.postmarkapp.com/servers',
+    resendKeys: 'https://resend.com/api-keys',
+    sendgridKeys: 'https://app.sendgrid.com/settings/api_keys',
+    twilioConsole: 'https://console.twilio.com',
+    infobipPortal: 'https://portal.infobip.com',
+    bulkgatePortal: 'https://portal.bulkgate.com',
+    wompiAccount: 'https://comercios.wompi.co/my-account',
+    openaiKeys: 'https://platform.openai.com/api-keys',
+    openaiBilling: 'https://platform.openai.com/settings/organization/billing/overview',
+    geminiKeys: 'https://aistudio.google.com/api-keys',
+    openrouterKeys: 'https://openrouter.ai/settings/keys',
+    openrouterCredits: 'https://openrouter.ai/settings/credits',
+    claudeConnectors: 'https://claude.ai/customize/connectors',
 } as const;
 export type GuideLinkKey = keyof typeof GUIDE_LINKS;
+
+export const isGuideLink = (key: string): key is GuideLinkKey => Object.hasOwn(GUIDE_LINKS, key);
+
+/**
+ * La dirección de un enlace. Los de Google Cloud se abren ya en el proyecto de la app de la plataforma (su número viene del
+ * hub, 0.81.0): sin él, la consola abre el último proyecto que se usó y es fácil activar algo en el que no es.
+ */
+export function guideHref(key: GuideLinkKey, project?: string | null): string {
+    const url = GUIDE_LINKS[key];
+    return project && key !== 'googleConsole' && url.startsWith('https://console.cloud.google.com/') ? `${url}?project=${encodeURIComponent(project)}` : url;
+}
 
 /** Valores que el hub calcula para copiar (`section.info.guide.<clave>`); su nombre va en `guides.values.<clave>`. */
 export type GuideValueKey =
@@ -145,7 +200,7 @@ export const PLATFORM_GUIDES: Record<GuideSection, PlatformGuide> = {
         section: 'google',
         minutes: 45,
         steps: [
-            { id: 'project', links: ['googleConsole', 'googleLibrary'] },
+            { id: 'project', links: ['googleConsole', 'googleAdsApi', 'googleDataManagerApi', 'googleAnalyticsApi', 'googleCalendarApi', 'googleDriveApi'] },
             { id: 'branding', links: ['googleBranding', 'googleSearchConsole'], values: ['authorized_domain', 'site_url', 'privacy_url', 'terms_url'] },
             { id: 'audience', links: ['googleAudience'] },
             { id: 'scopes', links: ['googleDataAccess'], values: ['scopes'] },
@@ -291,17 +346,62 @@ export function guideStartsOpen(section: SettingsSection, progress: GuideProgres
  * (`guides.connections.<tarjeta>`: need, steps, notes, problems). Sin importar el tipo, así Plataforma no arrastra los
  * textos de Conexiones.
  */
-export const CONNECTION_GUIDES = ['web', 'whatsapp', 'messenger', 'instagram', 'email', 'sms', 'meta', 'google', 'tiktok', 'linkedin', 'calendar'] as const;
+export const CONNECTION_GUIDES = [
+    'web',
+    'whatsapp',
+    'messenger',
+    'instagram',
+    'email',
+    'sms',
+    'meta',
+    'google',
+    'tiktok',
+    'linkedin',
+    'calendar',
+    'payments',
+    // Fuera de Conexiones (0.81.0): la clave propia en Ajustes → IA, los webhooks y el servidor MCP, y las acciones del agente.
+    'aiKey',
+    'webhooks',
+    'mcp',
+    'actions',
+] as const;
 export type ConnectionGuideCard = (typeof CONNECTION_GUIDES)[number];
+
+/** Los paneles que hacen falta para conectar cada cosa, con un botón debajo de los pasos (0.81.0). */
+export const CONNECTION_LINKS: Partial<Record<ConnectionGuideCard, readonly GuideLinkKey[]>> = {
+    whatsapp: ['metaBusiness', 'metaWhatsApp'],
+    messenger: ['metaBusiness'],
+    instagram: ['metaBusiness'],
+    meta: ['metaBusiness', 'metaEvents'],
+    google: ['googleAds', 'googleAnalytics'],
+    tiktok: ['tiktokAds'],
+    linkedin: ['linkedinCampaign'],
+    payments: ['mercadopagoApps', 'wompiAccount'],
+    aiKey: ['anthropicKeys', 'openaiKeys', 'geminiKeys', 'openrouterKeys'],
+    mcp: ['claudeConnectors'],
+};
 
 export function hasConnectionGuide(card: string): card is ConnectionGuideCard {
     return (CONNECTION_GUIDES as readonly string[]).includes(card);
 }
 
-/** Problema y arreglo de «Si algo falla». */
+/**
+ * Problema y arreglo de «Si algo falla». Con `id`, un aviso puede abrir la guía justo ahí («Ver cómo se arregla», 0.81.0);
+ * `links` son claves de `GUIDE_LINKS`: el botón al panel donde se arregla.
+ */
 export interface GuideProblem {
     problem: string;
     fix: string;
+    id?: string;
+    links?: string[];
+}
+
+export const problemLinks = (p: GuideProblem): GuideLinkKey[] => textList(p.links).filter(isGuideLink);
+
+/** Lo que abre «Ver cómo se arregla»: un problema, o la lista completa. `at` cambia en cada clic, para volver a llevar ahí. */
+export interface GuideFocus {
+    problem: string | null;
+    at: number;
 }
 
 /** Lee del archivo de textos una lista (de textos o de problemas), sin romper si falta o vino con otra forma. */

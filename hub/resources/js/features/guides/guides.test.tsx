@@ -8,6 +8,7 @@ import { ConnectionGuide } from './ConnectionGuide';
 import {
     CONNECTION_GUIDES,
     GUIDE_LINKS,
+    guideHref,
     GUIDE_SECTIONS,
     PLATFORM_GUIDES,
     type GuideStep,
@@ -70,6 +71,13 @@ describe('guías de Plataforma → Ajustes', () => {
             expect(url.protocol, key).toBe('https:');
             expect(i18n.exists(`guides.links.${key}`), key).toBe(true);
         }
+    });
+
+    it('los enlaces de Google Cloud abren el proyecto de la app cuando se sabe cuál es (0.81.0)', () => {
+        expect(guideHref('googleDriveApi', '123')).toBe('https://console.cloud.google.com/apis/library/drive.googleapis.com?project=123');
+        expect(guideHref('googleDriveApi')).toBe(GUIDE_LINKS.googleDriveApi);
+        expect(guideHref('googleConsole', '123')).toBe(GUIDE_LINKS.googleConsole);
+        expect(guideHref('metaApps', '123')).toBe(GUIDE_LINKS.metaApps);
     });
 
     it('los pasos que llenan campos los nombran como el panel y esos campos existen en el registro', () => {

@@ -55,8 +55,8 @@ export interface BackupsPayload {
     manual_remote: string | null;
     destination: BackupDestination | null;
     secrets: { password: boolean; encryption: boolean; s3: boolean };
-    /** La cuenta de Google conectada para las copias y si la plataforma tiene su app de Google. */
-    drive: { app_configured: boolean; connected: boolean; account: string | null; connected_at: string | null };
+    /** La cuenta de Google conectada para las copias, si la plataforma tiene su app de Google y el número de su proyecto (0.81.0). */
+    drive: { app_configured: boolean; connected: boolean; account: string | null; connected_at: string | null; project?: string | null };
     heartbeats: Record<BackupJobKey, boolean>;
     timers_enabled: boolean | null;
     ssh_key: { public: string; fingerprint: string | null; created_at: string | null } | null;

@@ -193,6 +193,8 @@ function GooglePicker({ connection, onDone, saved, known }: PickerProps) {
         ) : null;
     };
     const failed = (part: 'ads' | 'analytics') => data.problems?.some((p) => p.part === part) === true;
+    // Google deja aceptar solo unas casillas: se dice cuál faltó y se vuelve a pedir desde aquí (0.81.0).
+    const noAds = !data.scopes.ads || !data.scopes.data_manager;
     const reason = (error: unknown) => (isApiError(error) ? error.message : t('errors.generic'));
     const notListed = (id: string) => t('connections.pick.notListed', { id });
 
@@ -223,7 +225,7 @@ function GooglePicker({ connection, onDone, saved, known }: PickerProps) {
         >
             <section className="igr:space-y-3">
                 <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.google.ads')}</h3>
-                {!data.scopes.ads || !data.scopes.data_manager ? <p className="igr:text-xs igr:text-warning">{t('connections.pick.google.missingAds')}</p> : null}
+                {noAds ? <Callout tone="warning" title={t('connections.pick.google.missingTitle')} action={<ReconnectGoogle />}>{t('connections.pick.google.missingAds')}</Callout> : null}
                 {problem('ads') ?? (
                     <SelectField
                         id="g-customer"
@@ -271,7 +273,11 @@ function GooglePicker({ connection, onDone, saved, known }: PickerProps) {
             </section>
             <section className="igr:space-y-3">
                 <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.google.analytics')}</h3>
-                {!data.scopes.analytics ? <p className="igr:text-xs igr:text-warning">{t('connections.pick.google.missingAnalytics')}</p> : null}
+                {!data.scopes.analytics ? (
+                    <Callout tone="warning" title={noAds ? undefined : t('connections.pick.google.missingTitle')} action={noAds ? undefined : <ReconnectGoogle />}>
+                        {t('connections.pick.google.missingAnalytics')}
+                    </Callout>
+                ) : null}
                 {problem('analytics')}
                 {property !== '' && streams.isError ? (
                     <PartProblem title={t('connections.pick.google.streamsProblem')} message={reason(streams.error)} onRetry={() => void streams.refetch()} retrying={streams.isFetching} />
@@ -324,6 +330,23 @@ function GooglePicker({ connection, onDone, saved, known }: PickerProps) {
                 </Button>
             </DialogFooter>
         </form>
+    );
+}
+
+function ReconnectGoogle() {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const start = useStartConnection(workspace.id);
+    return (
+        <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            loading={start.isPending}
+            onClick={() => start.mutate({ provider: 'google', returnTo: 'conexiones' }, { onError: (e) => toast.error(t('connections.toast.startError'), isApiError(e) ? e.message : undefined) })}
+        >
+            {t('connections.pick.google.reconnect')}
+        </Button>
     );
 }
 

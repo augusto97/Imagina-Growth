@@ -34,7 +34,8 @@ final class ConnectionPresenter
             'whatsapp' => $whatsapp !== [] ? ['waba_id' => $whatsapp['waba_id'] ?? null, 'coexistence' => (bool) ($whatsapp['coexistence'] ?? false)] : null,
             'linkedin' => $c->provider === ConnectionProvider::LinkedIn ? self::linkedin($c) : null,
             'expires_at' => $c->expires_at?->toIso8601String(),
-            'connected_at' => $c->getAttribute('updated_at')?->toIso8601String(),
+            // No `updated_at`: la revisión de cada noche la mueve (0.81.0).
+            'connected_at' => ($c->connected_at ?? $c->getAttribute('created_at'))?->toIso8601String(),
             'last_error' => $c->last_error,
             'used_by' => [
                 'destinations' => AdDestination::query()->where('oauth_connection_id', $c->id)->get()

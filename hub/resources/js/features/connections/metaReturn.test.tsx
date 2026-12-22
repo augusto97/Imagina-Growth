@@ -30,9 +30,9 @@ describe('El motivo de la vuelta (0.52.1)', () => {
         for (const code of KNOWN_DETAILS) expect(texts.connections.detail[code]).toBeTruthy();
     });
 
-    it('suma lo que hay que revisar según el código de Google', () => {
+    it('con un código conocido dice solo qué revisar, sin «vuelve a intentarlo» delante (0.81.0)', () => {
         expect(returnReason(t, 'exchange', null)).toBe(texts.connections.reason.exchange);
-        expect(returnReason(t, 'provider', 'redirect_uri_mismatch')).toBe(`${texts.connections.reason.provider} ${texts.connections.detail.redirect_uri_mismatch}`);
+        expect(returnReason(t, 'provider', 'redirect_uri_mismatch')).toBe(texts.connections.detail.redirect_uri_mismatch);
         expect(returnReason(t, 'exchange', 'no_refresh_token')).toContain('Google');
         // Un código que no conocemos se muestra tal cual, para que soporte lo busque.
         expect(returnReason(t, 'provider', 'temporarily_unavailable')).toContain('temporarily_unavailable');

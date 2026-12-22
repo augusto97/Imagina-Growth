@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDate, formatRelative } from '@/lib/format';
@@ -211,6 +212,7 @@ export function ConnectionSummary({ connection }: { connection: Connection }) {
                     {connection.last_error}
                 </p>
             ) : null}
+            {connection.last_error || connection.status !== 'active' ? <GuideHelpButton problem={connection.status === 'active' ? [] : ['expired', 'auth']} always /> : null}
         </div>
     );
 }

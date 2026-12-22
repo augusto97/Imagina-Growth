@@ -55,7 +55,7 @@ final class AttachWhatsAppNumber
             }
         }
         if ($phone === null) {
-            throw new ConnectionError(__('Ese número no está en la cuenta de WhatsApp que conectaste.'), 'asset');
+            throw new ConnectionError(__('Ese número no está en la cuenta de WhatsApp que conectaste. Conecta otra vez y elige la cuenta que lo tiene.'), 'asset');
         }
         // Antes de tocar Meta: registrar otra vez un número que usa otro negocio le cambiaría el PIN.
         $elsewhere = ChannelAccount::withoutWorkspaceScope()->where('provider', 'meta_cloud')->where('external_id', $phoneNumberId)

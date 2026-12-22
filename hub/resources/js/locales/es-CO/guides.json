@@ -25,8 +25,11 @@
                 "need": "Lo que necesitas",
                 "steps": "Paso a paso",
                 "notes": "Bueno saber",
-                "problems": "Lo que suele fallar"
-            }
+                "problems": "Lo que suele fallar",
+                "titleFailing": "Cómo arreglarlo",
+                "summaryFailing": "Lo que suele fallar, dónde se cambia y lo que necesitas"
+            },
+            "howToFix": "Ver cómo se arregla"
         },
         "links": {
             "metaBusiness": "Configuración del negocio en Meta",
@@ -59,12 +62,54 @@
             "anthropicBilling": "Facturación de la consola de Claude",
             "betterStack": "Better Stack Uptime",
             "betterStackDocs": "Cómo funcionan los heartbeats",
+            "googleAdsApi": "Google Ads API",
+            "googleDataManagerApi": "Data Manager API",
+            "googleAnalyticsApi": "Google Analytics Admin API",
+            "googleCalendarApi": "Google Calendar API",
+            "googleDriveApi": "Google Drive API",
+            "googleStorage": "Espacio de tu cuenta de Google",
+            "googleAdmin": "Consola de administración de Google",
+            "awsS3": "Buckets de Amazon S3",
+            "cloudflareR2": "R2 en Cloudflare",
+            "backblazeBuckets": "Buckets de Backblaze B2",
+            "backblazeKeys": "Application Keys de Backblaze",
+            "wasabiConsole": "Consola de Wasabi",
+            "digitaloceanSpaces": "Spaces en DigitalOcean",
+            "hetznerConsole": "Consola de Hetzner",
+            "gcsSettings": "Ajustes de Cloud Storage",
             "linkedinApps": "LinkedIn Developers",
             "linkedinProducts": "Cómo pedir acceso a los productos",
             "mercadopagoApps": "Tus integraciones (Mercado Pago)",
             "mercadopagoTests": "Cómo probar una suscripción",
             "paypalApps": "Apps & Credentials (PayPal)",
-            "paypalBusiness": "Cuenta de empresa de PayPal"
+            "paypalBusiness": "Cuenta de empresa de PayPal",
+            "metaIntegrations": "Cómo quitar una app en Facebook",
+            "metaWhatsApp": "Administrador de WhatsApp de Meta",
+            "metaSupport": "Ayuda y restricciones en Meta",
+            "metaEvents": "Administrador de eventos de Meta",
+            "googleLinkedApps": "Apps vinculadas a tu cuenta de Google",
+            "googleAds": "Google Ads",
+            "googleAnalytics": "Google Analytics",
+            "microsoftApps": "Mis aplicaciones de Microsoft (cuenta de trabajo)",
+            "microsoftConsent": "Permisos de tu cuenta personal de Microsoft",
+            "tiktokAds": "TikTok Ads Manager",
+            "linkedinCampaign": "Campaign Manager de LinkedIn",
+            "brevoKeys": "Claves de API de Brevo",
+            "brevoIps": "Cómo autorizar una IP en Brevo",
+            "mailgunKeys": "Claves de API de Mailgun",
+            "postmarkServers": "Servidores de Postmark",
+            "resendKeys": "Claves de API de Resend",
+            "sendgridKeys": "Claves de API de SendGrid",
+            "twilioConsole": "Consola de Twilio",
+            "infobipPortal": "Portal de Infobip",
+            "bulkgatePortal": "Portal de BulkGate",
+            "wompiAccount": "Mi cuenta en Wompi",
+            "openaiKeys": "Claves de API de OpenAI",
+            "openaiBilling": "Facturación de OpenAI",
+            "geminiKeys": "Claves de API de Gemini",
+            "openrouterKeys": "Claves de OpenRouter",
+            "openrouterCredits": "Créditos de OpenRouter",
+            "claudeConnectors": "Conectores de Claude"
         },
         "values": {
             "site_url": "URL del sitio (página principal)",
@@ -157,7 +202,11 @@
                     },
                     {
                         "problem": "Error 535 o «usuario o contraseña»",
-                        "fix": "Copia otra vez el usuario y la clave SMTP. En Brevo el usuario es el «Login» de la página SMTP; en Gmail, una contraseña de aplicación, no la de tu cuenta."
+                        "fix": "Copia otra vez el usuario y la clave SMTP. En Brevo el usuario es el «Login» de la página SMTP; en Gmail, una contraseña de aplicación, no la de tu cuenta.",
+                        "links": [
+                            "brevoSmtp",
+                            "googleAppPasswords"
+                        ]
                     },
                     {
                         "problem": "«No se pudo conectar» o tiempo agotado",
@@ -372,7 +421,8 @@
                         "title": "Crea el proyecto y habilita las API",
                         "body": [
                             "En Google Cloud crea un proyecto, por ejemplo «Imagina Growth».",
-                            "En la Biblioteca de API habilita Google Ads API, Data Manager API, Google Analytics Admin API y Google Calendar API. Si las copias de seguridad van a Google Drive, también Google Drive API."
+                            "Después habilita estas API, una por una: cada botón de abajo abre la suya y ahí pulsas «Habilitar» («Enable»). Google Ads API y Data Manager API son para los anuncios; Google Analytics Admin API, para Analytics; Google Calendar API, para la agenda; y Google Drive API, solo si las copias de seguridad van a Google Drive.",
+                            "Antes de habilitar, mira arriba en la consola que esté elegido tu proyecto. Un cambio aquí tarda unos minutos en notarse."
                         ]
                     },
                     "branding": {
@@ -420,6 +470,10 @@
                     {
                         "problem": "«Esta app no está verificada»",
                         "fix": "La verificación sigue en curso: mientras tanto hay un tope de usuarios y la pantalla muestra una advertencia."
+                    },
+                    {
+                        "problem": "«… has not been used in project… or it is disabled» o «la API no está activada»",
+                        "fix": "Falta habilitar esa API: ábrela con su botón del primer paso, pulsa «Habilitar» y espera unos 5 minutos. No es un permiso de la cuenta."
                     },
                     {
                         "problem": "Las conexiones de Google se caen cada semana",
@@ -603,12 +657,20 @@
                         "fix": "Revisa que «IA encendida» esté marcada, que la clave sea válida y que la cuenta tenga saldo."
                     },
                     {
+                        "id": "auth",
                         "problem": "Error de autenticación (401)",
-                        "fix": "La clave se borró o es de otra organización: crea otra y pégala."
+                        "fix": "La clave se borró o es de otra organización: crea otra y pégala.",
+                        "links": [
+                            "anthropicKeys"
+                        ]
                     },
                     {
+                        "id": "billing",
                         "problem": "Error de límite (429) o sin saldo",
-                        "fix": "La cuenta llegó a su límite de uso o de gasto: súbelo en la consola o agrega créditos."
+                        "fix": "La cuenta llegó a su límite de uso o de gasto: súbelo en la consola o agrega créditos.",
+                        "links": [
+                            "anthropicBilling"
+                        ]
                     },
                     {
                         "problem": "Un cliente dice que la IA dejó de funcionar a mitad de mes",
@@ -692,8 +754,13 @@
                         "fix": "Revisa que la sección diga cuándo llegó el último aviso. Si no llega ninguno, la URL o la clave secreta están mal. De todos modos, cada hora se consulta la pasarela y la factura queda al día."
                     },
                     {
+                        "id": "key",
                         "problem": "«Probar» dice que la llave no sirve",
-                        "fix": "Copia otra vez el Access Token completo (empieza por APP_USR). En PayPal, el ambiente debe ser el de esas llaves."
+                        "fix": "Copia otra vez el Access Token completo (empieza por APP_USR). En PayPal, el ambiente debe ser el de esas llaves.",
+                        "links": [
+                            "mercadopagoApps",
+                            "paypalApps"
+                        ]
                     },
                     {
                         "problem": "PayPal no aparece para un cliente",
@@ -864,24 +931,78 @@
                 "unofficialNote": "WhatsApp no oficial (Zender o Imagina Whats) funciona con WhatsApp Web: sin campañas ni automatizaciones de marketing, con topes de 30 mensajes por hora y 200 al día (las respuestas a quien te escribió en las últimas 24 horas no cuentan) y con el riesgo de que WhatsApp bloquee el número. Solo el dueño del espacio de trabajo lo puede conectar.",
                 "problems": [
                     {
+                        "id": "registered",
                         "problem": "«El número ya está registrado en WhatsApp»",
                         "fix": "Si está en la app normal de WhatsApp (no Business), bórralo de esa app primero, o pásalo a WhatsApp Business y conéctalo en coexistencia."
                     },
                     {
+                        "id": "pin",
                         "problem": "Pide un PIN de verificación en dos pasos",
-                        "fix": "Usa el PIN del número o quítalo antes en el Administrador de WhatsApp de Meta y usa «Reintentar»."
+                        "fix": "Usa el PIN del número o quítalo antes en el Administrador de WhatsApp de Meta y usa «Reintentar».",
+                        "links": [
+                            "metaWhatsApp"
+                        ]
                     },
                     {
+                        "id": "window",
                         "problem": "La ventana se cierra sin conectar",
                         "fix": "Permite las ventanas emergentes en el navegador y vuelve a intentar."
                     },
                     {
+                        "id": "portfolio",
                         "problem": "«No tienes permiso» en el portafolio",
-                        "fix": "Pide a quien administra tu Business Manager que te haga administrador o que conecte él."
+                        "fix": "Necesitas el control total del portafolio. Quien ya lo tiene entra a la configuración del negocio en Meta → «Personas», elige tu nombre y te lo da. O conecta esa persona desde aquí.",
+                        "links": [
+                            "metaBusiness"
+                        ]
                     },
                     {
-                        "problem": "Los mensajes de marketing no salen",
-                        "fix": "Revisa en Meta que la cuenta de WhatsApp tenga un método de pago y que la plantilla esté aprobada."
+                        "id": "billing",
+                        "problem": "Los mensajes de marketing no salen o Meta no puede cobrarte",
+                        "fix": "Abre el Administrador de WhatsApp de Meta, elige tu cuenta y agrega un método de pago. Revisa también que la plantilla esté aprobada. Después toca «Comprobar conexión».",
+                        "links": [
+                            "metaWhatsApp"
+                        ]
+                    },
+                    {
+                        "id": "permission",
+                        "problem": "Dice que faltan los permisos de WhatsApp",
+                        "fix": "Son dos: whatsapp_business_management (administrar tu cuenta) y whatsapp_business_messaging (enviar mensajes). Conecta otra vez, elige tu portafolio y tu cuenta de WhatsApp Business y llega hasta la última pantalla sin quitar permisos. Si se repite, quita la app en Facebook (Configuración → «Integraciones comerciales» → «Eliminar») y vuelve a conectar.",
+                        "links": [
+                            "metaIntegrations"
+                        ]
+                    },
+                    {
+                        "id": "auth",
+                        "problem": "El permiso o el token venció",
+                        "fix": "Pasa si el permiso venció, si quitaron la app en Meta o si quien conectó dejó el portafolio. Vuelve a conectar con una persona que tenga el control total. Si lo conectaste pegando un token, toca «Cambiar token».",
+                        "links": [
+                            "metaBusiness"
+                        ]
+                    },
+                    {
+                        "id": "blocked",
+                        "problem": "Meta restringió la cuenta",
+                        "fix": "Abre la ayuda de Meta, mira el motivo y pide la revisión desde ahí. Mientras la resuelve no salen mensajes. Cuando quede activa, toca «Comprobar conexión».",
+                        "links": [
+                            "metaSupport"
+                        ]
+                    },
+                    {
+                        "id": "limited",
+                        "problem": "Meta frenó el número por bloqueos o spam",
+                        "fix": "No se arregla con un botón: Meta lo libera cuando baja la cantidad de personas que lo bloquean. Escribe solo a quien te dio permiso y revisa la calidad del número en el Administrador de WhatsApp.",
+                        "links": [
+                            "metaWhatsApp"
+                        ]
+                    },
+                    {
+                        "id": "number",
+                        "problem": "Meta dice que el número no está activo",
+                        "fix": "Revisa en el Administrador de WhatsApp que el número siga en tu cuenta y conéctalo otra vez.",
+                        "links": [
+                            "metaWhatsApp"
+                        ]
                     }
                 ]
             },
@@ -896,16 +1017,43 @@
                 ],
                 "problems": [
                     {
+                        "id": "page",
                         "problem": "No aparece mi página",
-                        "fix": "Tu usuario no es administrador de la página o no la marcaste al dar permisos: vuelve a conectar y márcala."
+                        "fix": "Tu usuario no tiene acceso a la página o no la marcaste. Quien administra el portafolio te la asigna en la configuración del negocio → «Personas». Después vuelve a conectar y marca la página en la ventana de Facebook.",
+                        "links": [
+                            "metaBusiness"
+                        ]
                     },
                     {
+                        "id": "window",
                         "problem": "No puedo responder un mensaje viejo",
                         "fix": "Messenger deja responder libremente dentro de las 24 horas del último mensaje del cliente; una persona del equipo tiene hasta 7 días."
                     },
                     {
+                        "id": "use",
                         "problem": "Dice que Messenger no está conectado",
                         "fix": "Pulsa «Elegir la página» y toca «Usar en Messenger» junto a tu página. Si Facebook responde «Función no disponible», el bloqueo es de la app de Meta, no de tu cuenta: avísale a soporte."
+                    },
+                    {
+                        "id": "permission",
+                        "problem": "Dice que faltan permisos de la página",
+                        "fix": "Vuelve a conectar y, en la ventana de Facebook, deja la página marcada y todos los permisos encendidos: ver la página (pages_show_list), administrarla (pages_manage_metadata) y leer y responder mensajes (pages_messaging). Si Facebook no te los muestra, quita la app en «Integraciones comerciales» y conecta otra vez.",
+                        "links": [
+                            "metaIntegrations"
+                        ]
+                    },
+                    {
+                        "id": "auth",
+                        "problem": "El permiso venció",
+                        "fix": "Pasa si quitaron la app en Facebook o si quien conectó perdió el acceso a la página. Vuelve a conectar con una persona que la administre."
+                    },
+                    {
+                        "id": "blocked",
+                        "problem": "Meta restringió la página",
+                        "fix": "Mira el motivo y pide la revisión en la ayuda de Meta. Cuando quede activa, toca «Comprobar conexión».",
+                        "links": [
+                            "metaSupport"
+                        ]
                     }
                 ]
             },
@@ -921,16 +1069,43 @@
                 ],
                 "problems": [
                     {
+                        "id": "page",
                         "problem": "No aparece la cuenta de Instagram",
-                        "fix": "No es profesional o no está vinculada a la página: vincúlala desde la configuración de la página de Facebook."
+                        "fix": "No es profesional o no está vinculada a la página: vincúlala desde la configuración de la página de Facebook.",
+                        "links": [
+                            "metaBusiness"
+                        ]
                     },
                     {
+                        "id": "messages",
                         "problem": "No llegan los mensajes",
                         "fix": "Falta permitir el acceso a los mensajes en la app de Instagram."
                     },
                     {
+                        "id": "window",
                         "problem": "No puedo responder",
                         "fix": "Instagram deja responder libremente dentro de las 24 horas del último mensaje del cliente; después, solo una persona del equipo, hasta 7 días. Pasado eso, hay que esperar a que vuelva a escribir."
+                    },
+                    {
+                        "id": "permission",
+                        "problem": "Dice que faltan permisos de Instagram",
+                        "fix": "Vuelve a conectar y, en la ventana de Facebook, deja marcadas la página y la cuenta de Instagram con todos los permisos: ver la cuenta (instagram_basic) y leer y responder mensajes (instagram_manage_messages). Si Facebook no te los muestra, quita la app en «Integraciones comerciales» y conecta otra vez.",
+                        "links": [
+                            "metaIntegrations"
+                        ]
+                    },
+                    {
+                        "id": "auth",
+                        "problem": "El permiso venció",
+                        "fix": "Pasa si quitaron la app en Facebook o si la cuenta dejó de estar vinculada a la página. Vuelve a conectar con una persona que administre la página."
+                    },
+                    {
+                        "id": "blocked",
+                        "problem": "Meta restringió la cuenta",
+                        "fix": "Mira el motivo y pide la revisión en la ayuda de Meta. Cuando quede activa, toca «Comprobar conexión».",
+                        "links": [
+                            "metaSupport"
+                        ]
                     }
                 ]
             },
@@ -947,32 +1122,71 @@
                 ],
                 "problems": [
                     {
+                        "id": "domain",
                         "problem": "El dominio no se verifica",
                         "fix": "Revisa que copiaste los registros exactos y sin repetir el dominio al final (algunos DNS lo agregan solos)."
                     },
                     {
+                        "id": "spam",
                         "problem": "Los correos llegan a spam",
                         "fix": "Falta SPF, DKIM o DMARC, o el remitente es de un dominio distinto al verificado."
                     },
                     {
+                        "id": "smtp_settings",
                         "problem": "Con mi servidor SMTP falla la prueba",
                         "fix": "Revisa el servidor, el puerto y el cifrado: 465 con SSL/TLS; 587 con STARTTLS."
                     },
                     {
+                        "id": "brevo_auth",
                         "problem": "Brevo rechaza la clave",
-                        "fix": "Brevo bloquea las IP que no conoce: autoriza la nuestra con el correo que te mandó o en «Security → Authorised IPs»."
+                        "fix": "Crea otra clave en Brevo («Settings» → «SMTP & API» → «API keys») y vuelve a conectar. Si la clave es nueva, Brevo está bloqueando nuestra IP: autorízala en «Settings» → «Security» → «Authorised IPs».",
+                        "links": [
+                            "brevoKeys",
+                            "brevoIps"
+                        ]
                     },
                     {
+                        "id": "mailgun_auth",
                         "problem": "Mailgun dice que la clave no sirve",
-                        "fix": "Revisa la región (Estados Unidos o UE) y que sea una clave de cuenta con rol «Developer», no una «Sending key»."
+                        "fix": "Revisa la región (Estados Unidos o UE) y que sea una clave de cuenta con rol «Developer», no una «Sending key».",
+                        "links": [
+                            "mailgunKeys"
+                        ]
                     },
                     {
+                        "id": "postmark_blocked",
                         "problem": "Postmark solo envía a tu propio dominio",
-                        "fix": "Tu cuenta de Postmark todavía no está aprobada: pide la aprobación en Postmark."
+                        "fix": "Tu cuenta de Postmark todavía no está aprobada: pide la aprobación en Postmark.",
+                        "links": [
+                            "postmarkServers"
+                        ]
                     },
                     {
-                        "problem": "No se registra el aviso de entregas (Resend o SendGrid)",
-                        "fix": "A la clave le falta permiso: en Resend, «Full access»; en SendGrid, «Mail Settings» en «Full Access». Cámbialo allá y toca «Comprobar conexión»."
+                        "id": "permission",
+                        "problem": "A la clave le faltan permisos (Resend o SendGrid)",
+                        "fix": "En Resend crea una clave con «Full access». En SendGrid edita la clave: «Mail Send» y «Mail Settings» en «Full Access», y «Sender Authentication» en «Read Access». Después toca «Comprobar conexión» o pega la clave nueva.",
+                        "links": [
+                            "resendKeys",
+                            "sendgridKeys"
+                        ]
+                    },
+                    {
+                        "id": "smtp_auth",
+                        "problem": "Mi servidor SMTP rechaza el usuario o la contraseña",
+                        "fix": "Escribe el usuario completo y la contraseña del buzón. En Gmail no sirve la contraseña normal: crea una contraseña de aplicación (pide tener la verificación en dos pasos) y pégala aquí.",
+                        "links": [
+                            "googleAppPasswords"
+                        ]
+                    },
+                    {
+                        "id": "auth",
+                        "problem": "El proveedor ya no acepta la clave",
+                        "fix": "La borraron o la cambiaron. Crea otra en el panel de tu proveedor, vuelve a conectar aquí y pégala. El formulario dice dónde se crea y con qué permisos."
+                    },
+                    {
+                        "id": "billing",
+                        "problem": "Dice que no hay saldo o se acabó el cupo",
+                        "fix": "Entra a la cuenta de tu proveedor, recarga o sube de plan y toca «Comprobar conexión». Los mensajes automáticos y las campañas esperan mientras tanto."
                     }
                 ]
             },
@@ -987,24 +1201,77 @@
                 ],
                 "problems": [
                     {
+                        "id": "country",
                         "problem": "El SMS no llega",
                         "fix": "El remitente no tiene permiso para enviar a ese país o falta registrarlo según las reglas del país."
                     },
                     {
+                        "id": "infobip_auth",
                         "problem": "Infobip: «la clave no es válida»",
-                        "fix": "Revisa que la URL base sea la de tu cuenta (xxxxx.api.infobip.com o, fuera de Europa, con la región, como xxxxx.api-us.infobip.com) y que la clave tenga el permiso «sms:message:send»."
+                        "fix": "En Infobip abre «Developer Tools» → «API keys», crea una clave con los permisos sms:message:send y sms:logs:read, sin límite de IP. Revisa también que la URL base sea la de tu cuenta (xxxxx.api.infobip.com o, fuera de Europa, con la región, como xxxxx.api-us.infobip.com).",
+                        "links": [
+                            "infobipPortal"
+                        ]
                     },
                     {
+                        "id": "replies",
                         "problem": "No llegan las respuestas",
                         "fix": "Falta pegar la URL del webhook en tu número (Twilio o Infobip) o en tu API (BulkGate)."
                     },
                     {
+                        "id": "bulkgate_number",
                         "problem": "BulkGate no usa tu nombre o tu número",
-                        "fix": "El nombre o el número deben estar aprobados o verificados en BulkGate; mientras, usa «Número del sistema»."
+                        "fix": "El nombre o el número deben estar aprobados o verificados en BulkGate; mientras, usa «Número del sistema».",
+                        "links": [
+                            "bulkgatePortal"
+                        ]
                     },
                     {
+                        "id": "bulkgate_limit",
                         "problem": "BulkGate: «pasó su límite diario de mensajes»",
-                        "fix": "Tu API de BulkGate tiene un límite diario y retiene lo que pasa de él. En BulkGate → tu API → «Settings» → «API limits», sube el límite o elige «Discard messages»."
+                        "fix": "Tu API de BulkGate tiene un límite diario y retiene lo que pasa de él. En BulkGate → tu API → «Settings» → «API limits», sube el límite o elige «Discard messages».",
+                        "links": [
+                            "bulkgatePortal"
+                        ]
+                    },
+                    {
+                        "id": "infobip_permission",
+                        "problem": "Infobip dice que la clave no tiene permiso",
+                        "fix": "Edita la clave en «Developer Tools» → «API keys», agrega el permiso sms:message:send y vuelve a conectar.",
+                        "links": [
+                            "infobipPortal"
+                        ]
+                    },
+                    {
+                        "id": "twilio_auth",
+                        "problem": "Twilio no acepta los datos",
+                        "fix": "En la página principal de la consola de Twilio, en «Account Info», copia otra vez el «Account SID» y el «Auth Token» (pulsa «Show» para verlo) y vuelve a conectar.",
+                        "links": [
+                            "twilioConsole"
+                        ]
+                    },
+                    {
+                        "id": "bulkgate_auth",
+                        "problem": "BulkGate no acepta los datos",
+                        "fix": "En el portal de BulkGate abre tu API → «Settings» → «Login credentials»: copia otra vez el «Application ID» y el token («Show token») y vuelve a conectar.",
+                        "links": [
+                            "bulkgatePortal"
+                        ]
+                    },
+                    {
+                        "id": "number",
+                        "problem": "El remitente no es de tu cuenta",
+                        "fix": "El número o el nombre tiene que existir en la cuenta que conectaste. Revísalo en el panel de tu proveedor y escríbelo igual aquí."
+                    },
+                    {
+                        "id": "billing",
+                        "problem": "Te quedaste sin saldo",
+                        "fix": "Recarga en el panel de tu proveedor y toca «Comprobar conexión».",
+                        "links": [
+                            "twilioConsole",
+                            "infobipPortal",
+                            "bulkgatePortal"
+                        ]
                     }
                 ]
             },
@@ -1020,41 +1287,107 @@
                 ],
                 "problems": [
                     {
+                        "id": "access",
                         "problem": "No aparece mi cuenta o mi píxel",
-                        "fix": "Tu usuario no es administrador de ese activo en el Business Manager o no lo marcaste al dar permisos: vuelve a conectar."
+                        "fix": "Quien administra el portafolio te la asigna en la configuración del negocio en Meta → «Personas» → tu nombre → asignar activos (la cuenta publicitaria y el píxel). Después vuelve a conectar y márcalos en la ventana de Facebook.",
+                        "links": [
+                            "metaBusiness"
+                        ]
                     },
                     {
+                        "id": "events",
                         "problem": "Meta no muestra las conversiones del servidor",
-                        "fix": "Revisa en el Administrador de eventos que el píxel sea el mismo que elegiste aquí. La deduplicación con el píxel del navegador tarda unas horas en verse."
+                        "fix": "Revisa en el Administrador de eventos que el píxel sea el mismo que elegiste aquí. La deduplicación con el píxel del navegador tarda unas horas en verse.",
+                        "links": [
+                            "metaEvents"
+                        ]
                     },
                     {
+                        "id": "billing",
                         "problem": "La cuenta publicitaria está deshabilitada o sin pago",
-                        "fix": "Resuélvelo en Meta: sin una cuenta activa no se crean audiencias."
+                        "fix": "Resuélvelo en Meta: sin una cuenta activa no se crean audiencias.",
+                        "links": [
+                            "metaBusiness"
+                        ]
+                    },
+                    {
+                        "id": "scopes",
+                        "problem": "Dice que falta el permiso de anuncios",
+                        "fix": "Vuelve a conectar y, en la ventana de Facebook, deja encendidos los permisos de anuncios (ads_read y ads_management) y del portafolio (business_management). Si Facebook no te los muestra, quita la app en «Integraciones comerciales» y conecta otra vez.",
+                        "links": [
+                            "metaIntegrations"
+                        ]
+                    },
+                    {
+                        "id": "expired",
+                        "problem": "El acceso venció",
+                        "fix": "Pasa si el permiso venció, si quitaron la app en Facebook o si quien conectó perdió el acceso. Toca «Volver a conectar»."
                     }
                 ]
             },
             "google": {
                 "need": [
-                    "Acceso a tu cuenta de Google Ads (administrador o estándar).",
-                    "Si usas Analytics, ser editor de la propiedad de GA4."
+                    "Acceso a tu cuenta de Google Ads: «Administrador» o «Estándar».",
+                    "Si usas Analytics, el rol «Editor» o «Administrador» en la propiedad de GA4."
                 ],
                 "steps": [
                     "Pulsa «Conectar con Google» y entra con la cuenta que administra tus anuncios.",
-                    "Acepta los permisos.",
+                    "Google muestra una casilla por permiso: marca todas (ver y administrar Google Ads, los datos de clientes y Google Analytics) y pulsa «Continuar».",
                     "Pulsa «Elegir cuentas» y elige la cuenta de Google Ads, la acción de conversión y la propiedad de Analytics."
                 ],
                 "problems": [
                     {
+                        "id": "ads_access",
                         "problem": "No aparece mi cuenta de Google Ads",
-                        "fix": "La cuenta con la que entraste no tiene acceso a ella, o está bajo una cuenta de administrador (MCC): entra con un usuario que tenga acceso directo."
+                        "fix": "La cuenta de Google con la que entraste no tiene acceso. Quien la administra entra a Google Ads → «Administrador» → «Acceso y seguridad» → botón «+», escribe tu correo, elige «Estándar» o «Administrador» y pulsa «Enviar invitación». Acéptala y vuelve a conectar. Una cuenta de administrador (MCC) no se puede elegir: elige la que tiene los anuncios.",
+                        "links": [
+                            "googleAds"
+                        ]
                     },
                     {
+                        "id": "ads_scopes",
+                        "problem": "Dice que no diste un permiso",
+                        "fix": "Las casillas pueden llegar sin marcar. Vuelve a conectar y márcalas: Google Ads (ver y administrar tus cuentas), los datos de clientes en Google Ads (para enviar ventas y audiencias) y Google Analytics. Si no ves las casillas, quita la app en «Apps vinculadas» → «Ver detalles» → «Quitar acceso» y conecta otra vez.",
+                        "links": [
+                            "googleLinkedApps"
+                        ]
+                    },
+                    {
+                        "id": "analytics_access",
+                        "problem": "No aparece mi propiedad de Analytics",
+                        "fix": "Quien la administra entra a Analytics → «Administrador» → «Administración de acceso a la propiedad», pulsa «+», escribe tu correo y elige «Editor».",
+                        "links": [
+                            "googleAnalytics"
+                        ]
+                    },
+                    {
+                        "id": "admin_policy_enforced",
+                        "problem": "Tu empresa no deja conectar esta app",
+                        "fix": "Lo cambia quien administra el Google Workspace de tu empresa: Consola de administración → «Seguridad» → «Control de acceso y datos» → «Controles de API» → «Administrar el acceso a las apps», busca la app y márcala «De confianza». Después vuelve a conectar.",
+                        "links": [
+                            "googleAdmin"
+                        ]
+                    },
+                    {
+                        "id": "no_refresh_token",
+                        "problem": "Google no entregó el acceso permanente",
+                        "fix": "Quita la app en «Apps vinculadas» → «Ver detalles» → «Quitar acceso» y vuelve a conectar marcando todas las casillas.",
+                        "links": [
+                            "googleLinkedApps"
+                        ]
+                    },
+                    {
+                        "id": "unverified",
                         "problem": "Google dice que la app no está verificada",
-                        "fix": "La plataforma está en verificación con Google: avísale a tu agencia."
+                        "fix": "No depende de ti: la plataforma está en verificación con Google. Avísale a quien la administra; mientras tanto puede agregarte como usuario de prueba."
                     },
                     {
+                        "id": "audiences",
                         "problem": "Las audiencias no se llenan",
-                        "fix": "Acepta en Google Ads los términos de Customer Match y revisa que tu cuenta cumpla sus requisitos."
+                        "fix": "Acepta en Google Ads los términos de Customer Match y revisa que tu cuenta cumpla sus requisitos.",
+                        "links": [
+                            "googleAds"
+                        ]
                     }
                 ]
             },
@@ -1069,16 +1402,30 @@
                 ],
                 "problems": [
                     {
+                        "id": "access",
                         "problem": "No aparece el píxel",
-                        "fix": "Créalo primero en el Administrador de eventos de TikTok o pide acceso a quien lo administra."
+                        "fix": "Créalo primero en el Administrador de eventos de TikTok. Si ya existe, quien administra la cuenta de anuncios te da el rol «Admin» u «Operator»: con «Analyst» no alcanza.",
+                        "links": [
+                            "tiktokAds"
+                        ]
                     },
                     {
+                        "id": "invalid_grant",
                         "problem": "«El código de TikTok venció o ya se usó»",
                         "fix": "Vuelve a conectar y termina en menos de una hora."
                     },
                     {
+                        "id": "audiences",
                         "problem": "Una audiencia dice que necesita 1.000 personas",
                         "fix": "TikTok no crea audiencias más pequeñas. Se intenta otra vez sola cuando el grupo crece."
+                    },
+                    {
+                        "id": "expired",
+                        "problem": "El acceso se revocó",
+                        "fix": "Alguien quitó la app en TikTok o cambió tu rol en la cuenta de anuncios. Vuelve a conectar y marca otra vez tus cuentas.",
+                        "links": [
+                            "tiktokAds"
+                        ]
                     }
                 ]
             },
@@ -1093,12 +1440,40 @@
                 ],
                 "problems": [
                     {
+                        "id": "calendar",
                         "problem": "Las citas no aparecen en el calendario",
                         "fix": "Revisa que la persona conectó el calendario correcto. Lo ocupado en ese calendario también bloquea esos horarios en la agenda."
                     },
                     {
+                        "id": "meeting",
                         "problem": "La cita no trae el enlace de la reunión",
                         "fix": "La persona necesita el calendario que corresponde (Google para Meet, Microsoft para Teams). Teams solo funciona con cuentas de Microsoft 365 de trabajo o escuela."
+                    },
+                    {
+                        "id": "calendar_scopes",
+                        "problem": "Google dice que falta un permiso del calendario",
+                        "fix": "Son dos casillas: ver tu disponibilidad y ver y editar los eventos. Vuelve a conectar y marca las dos."
+                    },
+                    {
+                        "id": "no_refresh_token",
+                        "problem": "Google no entregó el acceso permanente",
+                        "fix": "Quita la app en «Apps vinculadas» → «Ver detalles» → «Quitar acceso» y vuelve a conectar.",
+                        "links": [
+                            "googleLinkedApps"
+                        ]
+                    },
+                    {
+                        "id": "admin_policy_enforced",
+                        "problem": "Tu empresa no deja conectar el calendario (Google)",
+                        "fix": "Quien administra el Google Workspace la permite en la Consola de administración → «Seguridad» → «Control de acceso y datos» → «Controles de API» → «Administrar el acceso a las apps» → «De confianza».",
+                        "links": [
+                            "googleAdmin"
+                        ]
+                    },
+                    {
+                        "id": "admin_consent_required",
+                        "problem": "Microsoft pide la aprobación de un administrador",
+                        "fix": "Al volver, la agenda muestra un enlace: mándaselo a quien administra el Microsoft 365 de tu empresa. Lo abre, pulsa «Aceptar» y tú vuelves a conectar."
                     }
                 ]
             },
@@ -1123,16 +1498,255 @@
                 ],
                 "problems": [
                     {
+                        "id": "access",
                         "problem": "No aparece la cuenta publicitaria",
-                        "fix": "Tu usuario no tiene un rol en ella. Pídelo en Campaign Manager y pulsa «Actualizar la lista» al elegir."
+                        "fix": "Tu usuario no tiene un rol en ella. Quien la administra entra a Campaign Manager → «Account Settings» → «Manage access» → «Add user» y te agrega. Después pulsa «Actualizar la lista» al elegir.",
+                        "links": [
+                            "linkedinCampaign"
+                        ]
                     },
                     {
+                        "id": "rule",
                         "problem": "Las conversiones fallan con «regla borrada o apagada»",
                         "fix": "Crea otra con «Crear» en Anuncios y conversiones."
                     },
                     {
+                        "id": "page_role",
                         "problem": "Los leads fallan con «Tu usuario de LinkedIn no tiene acceso a esto»",
                         "fix": "A quien conectó le falta un rol en la página vinculada a la cuenta publicitaria. Dale uno de los de arriba en la página de empresa."
+                    },
+                    {
+                        "id": "expired",
+                        "problem": "El acceso venció",
+                        "fix": "LinkedIn pide volver a conectar una vez al año. Toca «Volver a conectar» y entra con la misma cuenta: lo que elegiste se conserva."
+                    }
+                ]
+            },
+            "payments": {
+                "need": [
+                    "Una cuenta de Mercado Pago o de Wompi de tu negocio, que cobre en tu moneda.",
+                    "Las llaves de producción: con las de prueba los pagos no son reales."
+                ],
+                "notes": [
+                    "Los pasos para copiar las llaves están abajo, al elegir la pasarela.",
+                    "Mercado Pago y Wompi descuentan su comisión de cada pago."
+                ],
+                "problems": [
+                    {
+                        "id": "mercadopago",
+                        "problem": "Mercado Pago no acepta el Access Token",
+                        "fix": "Abre «Tus integraciones» → tu aplicación → «Credenciales» y elige el entorno «Producción». Si dice «Activar ambiente de producción», llena el sector y el sitio web y pulsa «Activar». Copia el «Access Token» completo (empieza por APP_USR-), no la «Public Key».",
+                        "links": [
+                            "mercadopagoApps"
+                        ]
+                    },
+                    {
+                        "id": "mercadopago_secret",
+                        "problem": "Los avisos de Mercado Pago no se confirman",
+                        "fix": "La clave secreta está en tu aplicación → «Webhooks» → «Configurar notificaciones». Si la restablecieron allá, toca «Cambiar llaves» y pega la nueva.",
+                        "links": [
+                            "mercadopagoApps"
+                        ]
+                    },
+                    {
+                        "id": "wompi",
+                        "problem": "Wompi no acepta las llaves",
+                        "fix": "En «Mi cuenta» → «Secretos para integración técnica» copia las tres del mismo ambiente: pub_prod_… (pública), prv_prod_… (privada) y prod_events_… (eventos). No mezcles las de prueba (test) con las de producción (prod).",
+                        "links": [
+                            "wompiAccount"
+                        ]
+                    },
+                    {
+                        "id": "pending",
+                        "problem": "El pago se hizo y sigue «Pendiente»",
+                        "fix": "Con Wompi puede tardar 10 minutos si no pegaste la URL de eventos en «Mi cuenta». Con Mercado Pago, un pago en efectivo o por PSE se confirma cuando el banco responde."
+                    },
+                    {
+                        "id": "currency",
+                        "problem": "Dice que la cuenta no cobra en tu moneda",
+                        "fix": "La pasarela tiene que ser del mismo país que la moneda de tu negocio. Conecta otra cuenta o cambia la moneda en Ajustes si no es la correcta."
+                    }
+                ]
+            },
+            "aiKey": {
+                "need": [
+                    "Una cuenta en Anthropic, OpenAI, Google AI Studio u OpenRouter, con saldo o método de pago. La suscripción de Claude o de ChatGPT no sirve: la clave de API se paga aparte."
+                ],
+                "steps": [
+                    "Abre la página de claves de tu proveedor (botones de abajo) y crea una clave nueva.",
+                    "Cópiala completa en ese momento: muchos proveedores la muestran una sola vez.",
+                    "Vuelve aquí, toca «Conectar» en ese proveedor y pégala. La probamos al guardar.",
+                    "Elige qué modelo usa cada cosa."
+                ],
+                "problems": [
+                    {
+                        "id": "auth",
+                        "problem": "El proveedor no reconoce la clave",
+                        "fix": "La borraron, está incompleta o es de otra cuenta. Crea otra, cópiala completa y toca «Cambiar la clave».",
+                        "links": [
+                            "anthropicKeys",
+                            "openaiKeys",
+                            "geminiKeys",
+                            "openrouterKeys"
+                        ]
+                    },
+                    {
+                        "id": "billing",
+                        "problem": "Dice que no hay saldo o llegó al límite de gasto",
+                        "fix": "Recarga o sube el límite en la facturación de tu proveedor y toca «Probar». En OpenRouter también puede ser el límite de esa clave.",
+                        "links": [
+                            "anthropicBilling",
+                            "openaiBilling",
+                            "openrouterCredits"
+                        ]
+                    },
+                    {
+                        "id": "permission",
+                        "problem": "La clave no tiene permiso",
+                        "fix": "En OpenAI edita la clave: con «Restricted», «Model capabilities» tiene que estar en «Write»; con «All» funciona todo. En Anthropic revisa que el espacio de trabajo de la clave pueda usar ese modelo.",
+                        "links": [
+                            "openaiKeys",
+                            "anthropicWorkspaces"
+                        ]
+                    },
+                    {
+                        "id": "model",
+                        "problem": "El modelo no está disponible para tu cuenta",
+                        "fix": "Elige otro en «Qué modelo usa cada cosa», aquí mismo."
+                    },
+                    {
+                        "id": "rate_limit",
+                        "problem": "Demasiadas peticiones",
+                        "fix": "Tu cuenta tiene un límite por minuto. Espera un momento; si pasa seguido, pide un límite más alto en tu proveedor o elige otro modelo.",
+                        "links": [
+                            "anthropicBilling",
+                            "openaiBilling"
+                        ]
+                    }
+                ]
+            },
+            "webhooks": {
+                "need": [
+                    "Una dirección https pública del sistema que recibe los avisos (Zapier, Make, n8n o el tuyo)."
+                ],
+                "steps": [
+                    "En el otro sistema crea un disparador de tipo «Webhook» y copia su dirección.",
+                    "Aquí toca «Crear webhook», pégala y elige los eventos.",
+                    "Guarda el secreto de firma y toca «Probar»: el otro sistema debe recibir un aviso de prueba."
+                ],
+                "problems": [
+                    {
+                        "id": "http_404",
+                        "problem": "La prueba falla con código 404",
+                        "fix": "La dirección está mal copiada o el flujo del otro sistema está apagado. En n8n usa la «Production URL» con el flujo publicado: la «Test URL» solo sirve unos segundos mientras escuchas la prueba."
+                    },
+                    {
+                        "id": "http_401",
+                        "problem": "Responde 401 o 403",
+                        "fix": "El otro sistema pide una clave o un firewall (Cloudflare, Wordfence) bloquea la petición. Permite esa dirección: cada aviso lleva la cabecera X-IGR-Signature para comprobar que es nuestro."
+                    },
+                    {
+                        "id": "http_4xx",
+                        "problem": "Responde 400 o 422",
+                        "fix": "Tu sistema recibió el aviso, pero no aceptó su contenido. Abre «Ver entregas» para ver qué se mandó y ajusta el paso que lo recibe."
+                    },
+                    {
+                        "id": "http_redirect",
+                        "problem": "Responde 301 o 302",
+                        "fix": "No seguimos redirecciones. Pega la dirección final, con https y tal cual queda en el navegador."
+                    },
+                    {
+                        "id": "http_500",
+                        "problem": "Tarda demasiado o responde 500",
+                        "fix": "El otro sistema tiene que responder 200 en menos de 10 segundos y hacer el trabajo después. Mira su registro de errores."
+                    },
+                    {
+                        "id": "url_not_public",
+                        "problem": "Dice que la dirección no es pública",
+                        "fix": "No sirven localhost ni direcciones de una red interna. Usa una dirección que abra desde cualquier lugar."
+                    }
+                ]
+            },
+            "mcp": {
+                "need": [
+                    "Una cuenta de Claude. En la gratuita se puede agregar un solo conector personalizado.",
+                    "En un plan Team o Enterprise, que el dueño de la organización lo agregue primero."
+                ],
+                "steps": [
+                    "Copia la URL del servidor.",
+                    "En Claude abre «Customize» → «Connectors», pulsa «+» y elige «Add custom connector».",
+                    "Pega la URL, pulsa «Continue» y después «Add».",
+                    "Pulsa «Connect», entra aquí con tu cuenta, elige el negocio y aprueba."
+                ],
+                "notes": [
+                    "En Team o Enterprise, el dueño lo agrega en «Organization settings» → «Connectors» → «Add» → «Custom» → «Web». Después cada persona solo pulsa «Connect»."
+                ],
+                "problems": [
+                    {
+                        "id": "owner",
+                        "problem": "No sale «Add custom connector»",
+                        "fix": "Tu cuenta es de una organización y solo el dueño puede agregarlo. Pídeselo con la URL de aquí."
+                    },
+                    {
+                        "id": "connect",
+                        "problem": "Claude dice que no pudo conectar",
+                        "fix": "Quita el conector, agrégalo otra vez con la URL exacta y aprueba aquí con un rol que pueda ver los datos.",
+                        "links": [
+                            "claudeConnectors"
+                        ]
+                    },
+                    {
+                        "id": "role",
+                        "problem": "Claude no ve un dato o no puede hacer algo",
+                        "fix": "Usa lo que permite tu rol. Pide a quien administra el espacio de trabajo el permiso que falta y vuelve a pulsar «Connect»."
+                    },
+                    {
+                        "id": "plan",
+                        "problem": "Dice que tu plan no lo incluye",
+                        "fix": "El conector depende del plan del negocio. Revísalo en Facturación."
+                    }
+                ]
+            },
+            "actions": {
+                "need": [
+                    "La dirección https del servicio de tu sistema (una API) y los datos que pide.",
+                    "La clave o el token, si la API lo exige. Te los da quien mantiene ese sistema."
+                ],
+                "problems": [
+                    {
+                        "id": "http_4xx",
+                        "problem": "Tu sistema rechaza la llamada (código 4xx)",
+                        "fix": "401 o 403: la clave está mal o le faltan permisos. 404: la dirección o el dato buscado no existe. 400 o 422: falta un dato o va con otro nombre. Compáralo con la documentación de esa API y prueba otra vez."
+                    },
+                    {
+                        "id": "http_5xx",
+                        "problem": "Tu sistema tuvo un error (código 5xx)",
+                        "fix": "La falla está allá: pide a quien lo mantiene que mire su registro a la hora de la prueba."
+                    },
+                    {
+                        "id": "timeout",
+                        "problem": "No responde a tiempo",
+                        "fix": "Esperamos hasta 8 segundos. Pide una respuesta más corta o revisa que el servicio no esté dormido."
+                    },
+                    {
+                        "id": "connection",
+                        "problem": "No se pudo conectar",
+                        "fix": "Revisa que la dirección esté bien escrita y abra desde internet, que el certificado https esté vigente y que un firewall no bloquee al servidor de la plataforma."
+                    },
+                    {
+                        "id": "unsafe_url",
+                        "problem": "La dirección no es pública o no es segura",
+                        "fix": "Tiene que empezar por https y no puede ser localhost ni una dirección de red interna."
+                    },
+                    {
+                        "id": "not_json",
+                        "problem": "La respuesta no se puede leer",
+                        "fix": "Tiene que ser JSON. Si te llega una página web, la dirección es la del sitio y no la de la API, o te está mandando a iniciar sesión."
+                    },
+                    {
+                        "id": "too_large",
+                        "problem": "La respuesta es demasiado grande",
+                        "fix": "El máximo son 256 KB. Usa los filtros de la API para pedir menos resultados."
                     }
                 ]
             }

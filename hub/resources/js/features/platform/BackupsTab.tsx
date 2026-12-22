@@ -29,8 +29,9 @@ import {
     useRunBackupNow,
     useTestBackupConnection,
 } from './backups-api';
-import { BACKUP_JOBS, DRIVE_REASONS, driveRequestId, driveReturn, errorKey, finishedRequest, formatBytes, jobTone, placeKey } from './backups-model';
-import { DestinationCard, Field, Notice } from './BackupDestination';
+import { DestinationCard, type DriveFailure, Field, Notice } from './BackupDestination';
+import { FixHelp } from './BackupHelp';
+import { BACKUP_JOBS, DRIVE_REASONS, driveRequestId, driveReturn, errorKey, finishedRequest, fixFor, formatBytes, jobTone, placeKey } from './backups-model';
 
 /**
  * Plataforma → Copias de seguridad (docs/despliegue.md §6): el destino (Storage Box, S3 o Google Drive, 0.80.0), prueba de
@@ -66,10 +67,7 @@ export function BackupsTab() {
         const back = driveReturn(params);
         if (back === null) return;
         if (back.status === 'cancelled') toast.error(t('platform.backups.drive.cancelled'));
-        if (back.status === 'error') {
-            const own = [back.detail, back.reason].find((code) => code !== null && DRIVE_REASONS.includes(code));
-            toast.error(t('platform.backups.drive.failed'), own ? t(`platform.backups.drive.reasons.${own}`) : returnReason(t, back.reason, back.detail, 'google'));
-        }
+        if (back.status === 'error') toast.error(t('platform.backups.drive.failed'), returnFailure(t, back).message);
         const p = new URLSearchParams(params);
         ['drive', 'motivo', 'detalle'].forEach((k) => p.delete(k));
         setParams(p, { replace: true });
@@ -79,6 +77,16 @@ export function BackupsTab() {
     if (backups.isPending || !data) return <Skeleton className="igr:h-64" />;
 
     const sent = (p: BackupsPayload) => setSentId(p.pending?.id ?? null);
+    // Con Google Drive ya conectado y sin destino, lo que falta está en su opción: se abre ahí (0.81.0).
+    const chosen = type ?? (data.destination === null && data.drive.connected ? 'drive' : null);
+    const last = data.last_request;
+    const driveFailure: DriveFailure | null =
+        last?.action === 'connect_drive' && last.state === 'failed'
+            ? { code: last.code ?? 'unknown', message: describeError(t, data, last.code, last.message, 'connect_drive') }
+            : cameBack?.status === 'error'
+              ? returnFailure(t, cameBack)
+              : null;
+    const onDrive = (chosen ?? data.destination?.type) === 'drive';
     const onError = (e: unknown) => toast.error(t('platform.backups.failed'), isApiError(e) ? e.message : undefined);
 
     return (
@@ -95,15 +103,21 @@ export function BackupsTab() {
             {data.pending?.stale ? <Notice tone="warning" title={t('platform.backups.stale')} /> : null}
             {data.configured && data.timers_enabled === false ? <Notice tone="warning" title={t('platform.backups.timersOff')} /> : null}
             {data.configured && !data.managed ? <Notice tone="info" title={t('platform.backups.manual', { remote: data.manual_remote ?? '—' })} /> : null}
-            <StatusCard data={data} onSent={sent} onError={onError} />
+            <StatusCard data={data} onSent={sent} onError={onError} hideDrive={onDrive} />
             {/* Cuando root publica un destino nuevo, el formulario vuelve a empezar con lo guardado. */}
-            <DestinationCard key={JSON.stringify(data.destination)} data={data} type={type} onType={setType} onSent={sent} />
-            {(type ?? data.destination?.type) === 'sftp' ? <KeyCard data={data} onSent={sent} /> : null}
+            <DestinationCard key={JSON.stringify(data.destination)} data={data} type={chosen} onType={setType} onSent={sent} failure={driveFailure} />
+            {(chosen ?? data.destination?.type) === 'sftp' ? <KeyCard data={data} onSent={sent} /> : null}
         </div>
     );
 }
 
 type T = ReturnType<typeof useTranslation>['t'];
+
+/** Por qué no se conectó Google Drive al volver de Google: el texto propio de las copias o el de las conexiones. */
+function returnFailure(t: T, back: { reason: string | null; detail: string | null }): DriveFailure {
+    const own = [back.detail, back.reason].find((code) => code !== null && DRIVE_REASONS.includes(code));
+    return { code: own ?? back.detail ?? back.reason ?? 'unknown', message: own ? t(`platform.backups.drive.reasons.${own}`) : returnReason(t, back.reason, back.detail, 'google') };
+}
 
 /** El nombre del destino guardado para los textos: `place` en medio de la frase y `Place` al empezar. */
 function placeOf(t: T, data: BackupsPayload | undefined): { place: string; Place: string } {
@@ -117,7 +131,7 @@ function describeError(t: T, data: BackupsPayload | undefined, code: string | nu
     return key ? t(key, { ...placeOf(t, data), bucket: d?.type === 's3' ? (d.bucket ?? '') : '' }) : (message ?? t('platform.backups.errors.unknown'));
 }
 
-function StatusCard({ data, onSent, onError }: { data: BackupsPayload; onSent: (p: BackupsPayload) => void; onError: (e: unknown) => void }) {
+function StatusCard({ data, onSent, onError, hideDrive }: { data: BackupsPayload; onSent: (p: BackupsPayload) => void; onError: (e: unknown) => void; hideDrive: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const test = useTestBackupConnection();
@@ -127,6 +141,7 @@ function StatusCard({ data, onSent, onError }: { data: BackupsPayload; onSent: (
     const jobRunning = BACKUP_JOBS.some((k) => data.jobs[k]?.state === 'queued' || data.jobs[k]?.state === 'running');
     const lastTest = data.last_test;
     const place = placeOf(t, data);
+    const bucket = data.destination?.type === 's3' ? data.destination.bucket : null;
 
     return (
         <Card>
@@ -185,17 +200,24 @@ function StatusCard({ data, onSent, onError }: { data: BackupsPayload; onSent: (
                     ) : (
                         <div className="igr:flex igr:items-start igr:gap-2 igr:text-destructive">
                             <XCircle className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
-                            <div>
+                            <div className="igr:min-w-0 igr:flex-1">
                                 <p className="igr:font-medium">{t('platform.backups.status.testFailed', { date: when(lastTest.at) })}</p>
                                 <p className="igr:text-foreground">{describeError(t, data, lastTest.code, lastTest.message)}</p>
+                                <FixHelp fix={fixFor(lastTest.code, data.destination)} data={data} bucket={bucket} />
                             </div>
                         </div>
                     )}
-                    {data.last_request?.state === 'failed' && data.last_request.action !== 'test' ? (
-                        <p className="igr:mt-1 igr:text-destructive">
-                            {t(`platform.backups.lastFailed.${data.last_request.action ?? 'refresh'}`, { defaultValue: t('platform.backups.failed') })}{' '}
-                            <span className="igr:text-foreground">{describeError(t, data, data.last_request.code, data.last_request.message, data.last_request.action)}</span>
-                        </p>
+                    {/* Lo de conectar Google Drive se explica en su propia opción, con los pasos (0.81.0). */}
+                    {data.last_request?.state === 'failed' && data.last_request.action !== 'test' && !(hideDrive && data.last_request.action === 'connect_drive') ? (
+                        <div className="igr:mt-1">
+                            <p className="igr:text-destructive">
+                                {t(`platform.backups.lastFailed.${data.last_request.action ?? 'refresh'}`, { defaultValue: t('platform.backups.failed') })}{' '}
+                                <span className="igr:text-foreground">{describeError(t, data, data.last_request.code, data.last_request.message, data.last_request.action)}</span>
+                            </p>
+                            {lastTest?.ok === false && lastTest.code === data.last_request.code ? null : (
+                                <FixHelp fix={fixFor(data.last_request.code, data.destination, data.last_request.action === 'connect_drive' ? 'drive' : undefined)} data={data} bucket={bucket} />
+                            )}
+                        </div>
                     ) : null}
                 </div>
             </CardContent>

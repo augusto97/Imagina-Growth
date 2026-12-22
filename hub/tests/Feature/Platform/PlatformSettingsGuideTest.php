@@ -49,6 +49,16 @@ it('da los valores de Meta, Google y TikTok que usan las conexiones', function (
         ->and(guideOf($json, 'security'))->toBeNull();
 });
 
+it('da el número del proyecto de Google para abrir la consola ahí, solo si el ID de cliente lo trae (0.81.0)', function (string $id, ?string $project) {
+    config(['igr-connections.google.client_id' => $id]);
+    $google = guideOf($this->actingAs($this->admin)->getJson('/api/platform/settings')->assertOk()->json(), 'google');
+    expect($google['google_project'] ?? null)->toBe($project);
+})->with([
+    ['123456789012-abc123.apps.googleusercontent.com', '123456789012'],
+    ['otro-cliente.apps.googleusercontent.com', null],
+    ['', null],
+]);
+
 it('los campos de Messenger e Instagram de la guía son los mismos que muestra el canal', function () {
     expect(SetupGuideValues::META_INSTAGRAM_FIELDS)->toBe(['messages', 'messaging_postbacks', 'messaging_seen', 'messaging_referral', 'message_reactions', 'comments', 'standby', 'messaging_handover'])
         ->and(array_values(array_diff(SetupGuideValues::META_PAGE_FIELDS, ['leadgen'])))->toBe(['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'messaging_referrals', 'message_reactions', 'message_echoes', 'standby', 'messaging_handovers', 'feed']);

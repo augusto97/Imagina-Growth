@@ -8,6 +8,7 @@ use App\Domain\Backups\Drive\DriveAuthorization;
 use App\Domain\Backups\Support\BackupRules;
 use App\Domain\Backups\Support\BackupSchedule;
 use App\Domain\Backups\Support\BackupState;
+use App\Domain\Connections\Support\GoogleProject;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Net\SafeUrl;
@@ -339,9 +340,11 @@ final class BackupController
                 'encryption' => (bool) ($status['secrets']['encryption'] ?? false),
                 's3' => (bool) ($status['secrets']['s3'] ?? false),
             ],
-            // La cuenta de Google conectada (solo su correo) y si la plataforma tiene su app de Google (0.80.0).
+            // La cuenta de Google conectada (solo su correo), si la plataforma tiene su app de Google (0.80.0) y el número de su
+            // proyecto, para que los enlaces de los pasos abran la consola ahí (0.81.0).
             'drive' => [
                 'app_configured' => app(DriveAuthorization::class)->configured(),
+                'project' => GoogleProject::number(),
                 'connected' => is_array($status['drive'] ?? null),
                 'account' => $this->str($status['drive']['account'] ?? null),
                 'connected_at' => $this->str($status['drive']['connected_at'] ?? null),

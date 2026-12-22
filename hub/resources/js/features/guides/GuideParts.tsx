@@ -1,13 +1,14 @@
 import { Check, ExternalLink } from 'lucide-react';
+import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CopyButton } from '@/components/ui/copy-field';
 import { cn } from '@/lib/cn';
-import { GUIDE_LINKS, type GuideLinkKey, type GuideProblem, type GuideStepStatus, type GuideValue } from './model';
+import { guideHref, type GuideLinkKey, type GuideProblem, type GuideStepStatus, type GuideValue, problemLinks } from './model';
 
 /* Piezas de las guías paso a paso: enlaces a las consolas, valores para copiar, problemas y el número de cada paso. */
 
 /** Botones a la consola del proveedor; se abren en otra pestaña y lo dicen al lector de pantalla. */
-export function GuideLinks({ links }: { links: readonly GuideLinkKey[] }) {
+export function GuideLinks({ links, project }: { links: readonly GuideLinkKey[]; project?: string | null | undefined }) {
     const { t } = useTranslation();
     if (links.length === 0) return null;
     return (
@@ -15,7 +16,7 @@ export function GuideLinks({ links }: { links: readonly GuideLinkKey[] }) {
             {links.map((key) => (
                 <a
                     key={key}
-                    href={GUIDE_LINKS[key]}
+                    href={guideHref(key, project)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="igr:inline-flex igr:min-h-8 igr:items-center igr:gap-1.5 igr:rounded-md igr:border igr:border-border igr:bg-card igr:px-2.5 igr:py-1 igr:text-xs igr:font-medium igr:text-foreground igr:shadow-xs igr:transition-colors igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/25"
@@ -87,17 +88,36 @@ export function GuideStepMarker({ index, status }: { index: number; status: Guid
     );
 }
 
-/** «Si algo falla»: lo que se ve y cómo se arregla. */
-export function GuideProblems({ problems }: { problems: GuideProblem[] }) {
+/**
+ * «Si algo falla»: lo que se ve y cómo se arregla, con el botón al panel donde se hace (0.81.0). `focus` marca el que
+ * corresponde al error que la persona tiene en pantalla.
+ */
+export function GuideProblems({ problems, project, focus = null, focusRef }: { problems: GuideProblem[]; project?: string | null | undefined; focus?: string | null; focusRef?: Ref<HTMLDivElement> }) {
     if (problems.length === 0) return null;
     return (
         <dl className="igr:space-y-2.5">
-            {problems.map((p) => (
-                <div key={p.problem} className="igr:text-support">
-                    <dt className="igr:font-medium igr:text-foreground">{p.problem}</dt>
-                    <dd className="igr:text-muted-foreground">{p.fix}</dd>
-                </div>
-            ))}
+            {problems.map((p) => {
+                const focused = focus !== null && p.id === focus;
+                const links = problemLinks(p);
+                return (
+                    <div
+                        key={p.problem}
+                        ref={focused ? focusRef : undefined}
+                        data-focused={focused || undefined}
+                        className={cn('igr:text-support', focused && 'igr:rounded-lg igr:border igr:border-primary/30 igr:bg-brand-soft/50 igr:p-3')}
+                    >
+                        <dt className="igr:font-medium igr:text-foreground">{p.problem}</dt>
+                        <dd className="igr:text-muted-foreground">
+                            {p.fix}
+                            {links.length > 0 ? (
+                                <div className="igr:mt-2">
+                                    <GuideLinks links={links} project={project} />
+                                </div>
+                            ) : null}
+                        </dd>
+                    </div>
+                );
+            })}
         </dl>
     );
 }

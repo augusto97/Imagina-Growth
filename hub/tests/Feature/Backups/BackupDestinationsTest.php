@@ -286,7 +286,7 @@ it('guarda Google Drive como destino solo con la cuenta conectada', function () 
     }
     expect(($this->request)())->toBeNull();
     $response = ($this->save)($body)->assertStatus(202)
-        ->assertJsonPath('drive', ['app_configured' => true, 'connected' => true, 'account' => 'copias@imagina.test', 'connected_at' => '2026-12-22T10:00:00Z']);
+        ->assertJsonPath('drive', ['app_configured' => true, 'project' => '123456', 'connected' => true, 'account' => 'copias@imagina.test', 'connected_at' => '2026-12-22T10:00:00Z']);
     expect((string) $response->getContent())->not->toContain('no-debe-salir')
         ->and(($this->request)()['config'])->toMatchArray(['type' => 'drive', 'path' => 'Imagina Growth – Copias', 'keep_days' => 30])
         ->and(($this->request)()['secrets'])->toBe(['encryption_password' => 'frase de cifrado larga']);

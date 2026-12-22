@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import type { ChannelAccount } from '@/features/channels/api';
+import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { type Connection, connectionReason, useWhatsAppSignupApi } from './api';
@@ -12,7 +13,8 @@ import { WabaPhonesDialog } from './WabaPhonesDialog';
 type View =
     | { kind: 'idle' }
     | { kind: 'cancelled' }
-    | { kind: 'error'; message: string; sessionId: string | null }
+    // `problems`: qué explica de esto la guía de WhatsApp (0.81.0).
+    | { kind: 'error'; message: string; sessionId: string | null; problems: string[] }
     | { kind: 'choose'; connection: Connection }
     | { kind: 'linked' };
 
@@ -39,7 +41,8 @@ export function WhatsAppOneClick({ configured, onConnected }: { configured: bool
                   : error instanceof Error && error.message === 'fb-sdk'
                     ? t('connections.whatsapp.sdkBlocked')
                     : t('connections.whatsapp.genericError');
-        setView({ kind: 'error', message, sessionId: null });
+        const problems = reason === 'scopes' ? ['permission'] : reason === 'asset' ? ['portfolio'] : reason === null && !isApiError(error) ? ['window'] : [];
+        setView({ kind: 'error', message, sessionId: null, problems });
     };
 
     const start = async () => {
@@ -54,7 +57,7 @@ export function WhatsAppOneClick({ configured, onConnected }: { configured: bool
             if (outcome.kind === 'connected') onConnected(outcome.account);
             else if (outcome.kind === 'choose') setView({ kind: 'choose', connection: outcome.connection });
             else if (outcome.kind === 'cancelled') setView(outcome);
-            else setView({ kind: 'error', message: outcome.message ?? t('connections.whatsapp.genericError'), sessionId: outcome.sessionId });
+            else setView({ kind: 'error', message: outcome.message ?? t('connections.whatsapp.genericError'), sessionId: outcome.sessionId, problems: [] });
         } catch (error) {
             fail(error);
         } finally {
@@ -76,13 +79,16 @@ export function WhatsAppOneClick({ configured, onConnected }: { configured: bool
             <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.hiddenNumbers')}</p>
             {view.kind === 'cancelled' ? <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.cancelled')}</p> : null}
             {view.kind === 'error' ? (
-                <p role="alert" className="igr:flex igr:items-start igr:gap-1.5 igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">
-                    <CircleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden="true" />
-                    <span>
-                        {view.message}
-                        {view.sessionId ? ` ${t('connections.whatsapp.supportCode', { code: view.sessionId })}` : ''}
-                    </span>
-                </p>
+                <>
+                    <p role="alert" className="igr:flex igr:items-start igr:gap-1.5 igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">
+                        <CircleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden="true" />
+                        <span>
+                            {view.message}
+                            {view.sessionId ? ` ${t('connections.whatsapp.supportCode', { code: view.sessionId })}` : ''}
+                        </span>
+                    </p>
+                    <GuideHelpButton problem={view.problems} always />
+                </>
             ) : null}
             {view.kind === 'linked' ? <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.linkedNoNumber')}</p> : null}
             <WabaPhonesDialog

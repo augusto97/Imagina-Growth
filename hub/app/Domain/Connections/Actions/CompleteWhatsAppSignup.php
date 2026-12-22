@@ -56,8 +56,10 @@ final class CompleteWhatsAppSignup
     public function handle(string $workspaceId, string $userId, array $input): array
     {
         $tokens = $this->meta->exchange($input['code'], null);
-        if (array_diff(self::SCOPES, $tokens->scopes) !== []) {
-            throw new ConnectionError(__('Meta no entregó los permisos de WhatsApp. Vuelve a conectar y acepta todos los permisos.'), 'scopes');
+        $missing = array_values(array_diff(self::SCOPES, $tokens->scopes));
+        if ($missing !== []) {
+            // 0.81.0: se nombra el permiso que falta, como lo llama Meta.
+            throw new ConnectionError(__('Meta no dio este permiso de WhatsApp: :permisos. Conecta otra vez, elige tu portafolio y tu cuenta de WhatsApp Business y llega hasta la última pantalla sin quitar permisos.', ['permisos' => implode(', ', $missing)]), 'scopes');
         }
         $granted = (array) ($tokens->assets['granted'] ?? []);
         $wabas = $granted['whatsapp_business_management'] ?? null;
@@ -147,7 +149,7 @@ final class CompleteWhatsAppSignup
         } elseif ($granted !== null) {
             $candidates = array_values(array_intersect($candidates, $granted));
             if ($candidates === []) {
-                throw new ConnectionError(__('Esa cuenta de WhatsApp no está entre las que autorizaste en Meta.'), 'asset');
+                throw new ConnectionError(__('Esa cuenta de WhatsApp no está entre las que autorizaste en Meta. Conecta otra vez y elígela en la ventana de Meta.'), 'asset');
             }
         }
         if ($candidates === []) {

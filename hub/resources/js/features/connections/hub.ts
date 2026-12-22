@@ -62,6 +62,28 @@ export function cardFromParam(value: string | null | undefined): CardKey | null 
     return aliases[value] ?? null;
 }
 
+/**
+ * Lo que no se pudo conectar (`?fallo=meta&motivo=…&detalle=…`, 0.81.0), en la hoja de su tarjeta. La app de Meta es la misma
+ * para los anuncios, Messenger e Instagram: se ve en las tres.
+ */
+export function failureFor(card: CardKey | null, params: URLSearchParams): { provider: string; motivo: string | null; detalle: string | null } | null {
+    const provider = params.get('fallo');
+    const own = cardFromParam(provider);
+    if (card === null || provider === null || own === null) return null;
+    if (own !== card && !(own === 'meta' && (card === 'messenger' || card === 'instagram'))) return null;
+    return { provider, motivo: params.get('motivo'), detalle: params.get('detalle') };
+}
+
+/** Conectada a medias, sin que nada falle: ayuda más el paso a paso que la lista de problemas. */
+const HALFWAY = ['pickAccounts', 'pending', 'webPending', 'emailDns', 'paused', 'channelPaused'];
+
+/** Cómo sale la guía de la tarjeta (0.81.0): con lo que suele fallar si algo falla, con los pasos si falta conectar, o plegada. */
+export function guideMode(status: CardStatus | undefined, failed: boolean): 'failing' | 'open' | 'closed' {
+    if (failed) return 'failing';
+    if (status === undefined || status.tone === 'on') return 'closed';
+    return status.tone === 'attention' && !HALFWAY.includes(status.label) ? 'failing' : 'open';
+}
+
 /** `?iw=autorizado`: volvió de autorizar en Imagina Whats y falta elegir el número (WhatsAppSheet). */
 export const IW_AUTHORIZED = 'autorizado';
 

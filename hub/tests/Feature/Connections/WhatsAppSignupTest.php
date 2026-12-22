@@ -197,7 +197,9 @@ it('rechaza una cuenta de WhatsApp que no se autorizó, permisos incompletos y t
     $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", $body())->assertUnprocessable()->assertJsonPath('reason', 'asset');
 
     $this->refake(['graph.test/v27.0/oauth/access_token*' => Http::response(['access_token' => 'EAA']), 'graph.test/v27.0/debug_token*' => Http::response($this->debugToken(['whatsapp_business_management'])), 'graph.test/v27.0/me?*' => Http::response(['name' => 'x'])]);
-    $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", $body())->assertUnprocessable()->assertJsonPath('reason', 'scopes');
+    // 0.81.0: dice cuál permiso falta, no solo que falta uno.
+    $scopes = $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", $body())->assertUnprocessable()->assertJsonPath('reason', 'scopes');
+    expect($scopes->json('message'))->toContain('whatsapp_business_messaging')->not->toContain('whatsapp_business_management');
 
     $this->refake(['graph.test/v27.0/oauth/access_token*' => Http::response(['access_token' => 'EAA']), 'graph.test/v27.0/debug_token*' => Http::response($this->debugToken(['whatsapp_business_management', 'whatsapp_business_messaging'], [], '9999'))]);
     $this->actingAs($this->owner)->postJson("{$this->api}/connections/meta_whatsapp/complete", $body())->assertUnprocessable()->assertJsonPath('reason', 'expired');

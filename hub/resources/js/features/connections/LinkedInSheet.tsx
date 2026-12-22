@@ -53,6 +53,8 @@ export function LinkedInSheet({
         <>
             <SheetSection title={t('connections.hub.sheet.allows')}>
                 <Allows card="linkedin" />
+                {/* Meta, Google y TikTok sí traen el gasto (0.81.0): que nadie lo espere al conectar esta. */}
+                <p className="igr:mt-2 igr:text-caption igr:text-muted-foreground">{t('connections.hub.sheet.linkedin.noSpend')}</p>
             </SheetSection>
             <SheetSection title={t('connections.hub.sheet.ads.account')}>
                 {info && !info.configured && connection === null ? (

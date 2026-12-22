@@ -11,6 +11,7 @@ use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Connections\Enums\ConnectionProvider;
 use App\Domain\Connections\Providers\LinkedInProvider;
 use App\Domain\Connections\Providers\MicrosoftProvider;
+use App\Domain\Connections\Support\GoogleProject;
 use App\Domain\Messaging\Support\MetaPageSubscription;
 use App\Domain\Messaging\Support\SesEventSetup;
 use App\Domain\Platform\Legal\Support\LegalPages;
@@ -89,6 +90,8 @@ final class SetupGuideValues
                 ...LegalPages::urls(),
             ],
             'google' => array_filter([
+                // Para abrir la consola ya en el proyecto de la app (0.81.0).
+                'google_project' => GoogleProject::number(),
                 'site_url' => $panel,
                 'callback_url' => ConnectionProvider::Google->callbackUrl(),
                 'authorized_domain' => self::topDomain($host),

@@ -58,11 +58,17 @@ final class CompleteAuthorization
 
         $required = self::REQUIRED[$provider->value.':'.$purpose] ?? [];
         if ($required !== [] && array_intersect($required, $tokens->scopes) === []) {
-            throw new ConnectionError(__('No aceptaste los permisos que hacen falta. Vuelve a conectar y deja marcadas las casillas.'), 'scopes');
+            // 0.81.0: el mensaje nombra las casillas que faltan; `detail` abre el mismo problema en la guía.
+            throw match ($provider->value.':'.$purpose) {
+                'google:measurement' => new ConnectionError(__('Google no dio ningún permiso para medir tus anuncios. Vuelve a conectar y marca las casillas de Google Ads (ver y administrar tus cuentas), de los datos de clientes y de Google Analytics.'), 'scopes', false, 'ads_scopes'),
+                'google:calendar' => self::calendarScopes(),
+                'microsoft:calendar' => new ConnectionError(__('Microsoft no dio el permiso de ver y editar tu calendario (Calendars.ReadWrite). Vuelve a conectar y acepta todos los permisos.'), 'scopes'),
+                default => new ConnectionError(__('No aceptaste los permisos que hacen falta. Vuelve a conectar y marca todas las casillas.'), 'scopes'),
+            };
         }
         $all = self::REQUIRED_ALL[$provider->value.':'.$purpose] ?? [];
         if (array_diff($all, $tokens->scopes) !== []) {
-            throw new ConnectionError(__('Google necesita los dos permisos del calendario: ver tu disponibilidad y crear los eventos de las citas. Vuelve a conectar y deja marcadas las dos casillas.'), 'scopes', false, 'calendar_scopes');
+            throw self::calendarScopes();
         }
 
         // Una cuenta de Microsoft sin buzón en la nube no tiene calendario: se dice antes de guardar nada (0.69.7).
@@ -110,6 +116,7 @@ final class CompleteAuthorization
             'checked_at' => now(),
             'last_error' => null,
             'connected_by' => $userId,
+            'connected_at' => now(),
             'revoked_at' => null,
             // Reconectada: los avisos empiezan de cero (ConnectionAlerts).
             'alert_state' => null,
@@ -165,6 +172,11 @@ final class CompleteAuthorization
         ], fn ($v) => $v !== null)])->save();
 
         app(CalendarSwitch::class)->arrive($staff);
+    }
+
+    private static function calendarScopes(): ConnectionError
+    {
+        return new ConnectionError(__('Google necesita los dos permisos del calendario: ver tu disponibilidad y crear los eventos de las citas. Vuelve a conectar y marca las dos casillas.'), 'scopes', false, 'calendar_scopes');
     }
 
     /** La persona de la agenda del sujeto `staff:{id}`. */

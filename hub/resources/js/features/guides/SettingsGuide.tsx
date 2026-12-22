@@ -1,5 +1,5 @@
 import { BookOpen, ChevronDown, ChevronUp } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { IconTile } from '@/components/ui/icon-tile';
@@ -7,27 +7,42 @@ import { Progress } from '@/components/ui/progress';
 import type { SettingsSection } from '@/features/platform/settings-api';
 import { cn } from '@/lib/cn';
 import { GuideBullets, GuideLinks, GuideProblems, GuideStepMarker, GuideValueRow } from './GuideParts';
-import { type PlatformGuide, PLATFORM_GUIDES, guideProgress, guideStartsOpen, isGuideSection, problemList, stepValues, textList } from './model';
+import { reveal } from './help';
+import { type GuideFocus, type PlatformGuide, PLATFORM_GUIDES, guideProgress, guideStartsOpen, isGuideSection, problemList, stepValues, textList } from './model';
 
 /**
  * La guía paso a paso de una sección de Plataforma → Ajustes que pide credenciales de un tercero (Meta, Google, TikTok,
  * correo, Amazon SES, IA, monitoreo): qué hacer en la consola del proveedor, con los enlaces, los valores del hub para
  * copiar, qué pasos ya se ven hechos con lo guardado, lo que suele fallar y cómo comprobar que funcionó. Se abre sola
- * mientras la sección no esté lista. Otras secciones no tienen guía y no muestran nada.
+ * mientras la sección no esté lista y, si una prueba falla, «Ver cómo se arregla» la abre en «Si algo falla» (`focus`,
+ * 0.81.0). Otras secciones no tienen guía y no muestran nada.
  */
-export function SettingsGuide({ section }: { section: SettingsSection }) {
+export function SettingsGuide({ section, focus = null }: { section: SettingsSection; focus?: GuideFocus | null }) {
     if (!isGuideSection(section.key)) return null;
-    return <GuidePanel guide={PLATFORM_GUIDES[section.key]} section={section} />;
+    return <GuidePanel guide={PLATFORM_GUIDES[section.key]} section={section} focus={focus} />;
 }
 
-function GuidePanel({ guide, section }: { guide: PlatformGuide; section: SettingsSection }) {
+function GuidePanel({ guide, section, focus }: { guide: PlatformGuide; section: SettingsSection; focus: GuideFocus | null }) {
     const { t } = useTranslation();
     const id = useId();
     const progress = guideProgress(guide, section);
     const [open, setOpen] = useState(() => guideStartsOpen(section, progress));
+    // «Ver cómo se arregla» la vuelve a abrir aunque la hayan plegado: cada clic trae otro `at`.
+    const [seen, setSeen] = useState(focus?.at ?? 0);
+    if (focus !== null && focus.at !== seen) {
+        setSeen(focus.at);
+        setOpen(true);
+    }
+    const list = useRef<HTMLDivElement>(null);
+    const target = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (focus !== null) reveal(target.current ?? list.current);
+    }, [focus]);
     const base = `guides.platform.${guide.section}`;
     const before = textList(t(`${base}.before`, { returnObjects: true }));
     const problems = problemList(t(`${base}.problems`, { returnObjects: true }));
+    const googleProject = section.info.guide?.google_project;
+    const project = typeof googleProject === 'string' ? googleProject : null;
     const incomplete = guide.section === 'ses' && section.info.guide?.policies_complete === false;
 
     return (
@@ -94,7 +109,7 @@ function GuidePanel({ guide, section }: { guide: PlatformGuide; section: Setting
                                                 ) : null}
                                             </div>
                                         ) : null}
-                                        <GuideLinks links={step.links ?? []} />
+                                        <GuideLinks links={step.links ?? []} project={project} />
                                     </div>
                                 </li>
                             );
@@ -102,9 +117,9 @@ function GuidePanel({ guide, section }: { guide: PlatformGuide; section: Setting
                     </ol>
                 </div>
                 {problems.length > 0 ? (
-                    <div className="igr:space-y-2">
+                    <div ref={list} className="igr:space-y-2">
                         <h4 className="igr:text-support igr:font-semibold">{t('guides.ui.problems')}</h4>
-                        <GuideProblems problems={problems} />
+                        <GuideProblems problems={problems} project={project} focus={focus?.problem ?? null} focusRef={target} />
                     </div>
                 ) : null}
                 <div className="igr:space-y-1 igr:rounded-md igr:bg-success/10 igr:p-3">
