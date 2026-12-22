@@ -2,6 +2,8 @@
     "common": {
         "activate": "Activar",
         "back": "Volver",
+        "moneyInvalid": "Escribe solo el monto, por ejemplo 850.000.",
+        "numberInvalid": "Escribe solo el número, por ejemplo 12,5.",
         "cancel": "Cancelar",
         "close": "Cerrar",
         "confirm": "Confirmar",
@@ -487,7 +489,30 @@
             "import": "Importación",
             "summary": "Resumen",
             "data": "Datos recibidos",
+            "orders": "Ventas y pagos",
             "technical": "Ajustes técnicos"
+        },
+        "orders": {
+            "title": "Qué cuenta como venta",
+            "description": "Con esto calculamos tus ventas, lo que compró cada cliente y a quién recordarle el pago.",
+            "readOnly": "Solo el dueño o un administrador puede cambiarlo.",
+            "oldPlugin": "Tu tienda aún no nos dice todos sus estados: aquí salen los que ya aparecen en tus pedidos. Actualiza el plugin para verlos todos.",
+            "paid": "Un pedido cuenta como venta cuando está",
+            "paidHelp": "Un pedido que ya se pagó sigue contando mientras lo despachas, aunque pase por otros estados. Deja de contar si se cancela, falla o se reembolsa.",
+            "methods": "Cómo se cobra cada método de pago",
+            "methodsHelp": "Si el pago lo confirmas tú, el recordatorio lleva los datos de tu cuenta, los mismos que tu tienda muestra al terminar la compra. A un pedido contra entrega no le recordamos el pago.",
+            "noMethods": "Todavía no vemos métodos de pago en tu tienda.",
+            "kinds": {
+                "online": "En línea: la pasarela lo confirma",
+                "manual": "A mano: lo confirmas tú",
+                "cod": "Contra entrega"
+            },
+            "cod": "Un pedido contra entrega cuenta como venta cuando está",
+            "codHelp": "Elige el estado en el que ya recibiste el dinero.",
+            "save": "Guardar",
+            "saved": "Guardado. En unos minutos tus ventas se actualizan con el cambio.",
+            "pickPaid": "Elige al menos un estado.",
+            "pickCod": "Elige en qué estado queda cobrado un pedido contra entrega."
         },
         "backfill": {
             "title": "Importación histórica",
@@ -570,9 +595,6 @@
             "publicKey": "Clave pública",
             "restUrl": "Dirección para comandos",
             "secretRotated": "Secreto rotado",
-            "paidStatuses": "Estados pagados",
-            "codGateways": "Contraentrega",
-            "offlineGateways": "Pagos offline",
             "capabilities": "Capacidades detectadas"
         },
         "capabilities": {

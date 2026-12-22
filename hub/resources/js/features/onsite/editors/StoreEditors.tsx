@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { ChoiceCard } from '@/components/ui/choice-card';
 import { Input, Select } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import {
@@ -127,15 +128,13 @@ function StoreBarFields({ content: c, endsAt, onChange, onSchedule }: { content:
                 <Field label={t('onsite.store.bar.amount', { currency: workspace.currency })} help={t('onsite.store.bar.amountHelp')}>
                     {(id) => (
                         <>
-                            <Input
+                            <MoneyInput
                                 id={id}
-                                type="number"
-                                min={0}
-                                step="any"
-                                inputMode="decimal"
                                 className="igr:sm:w-56"
-                                value={c.amount ?? ''}
-                                onChange={(e) => onChange({ amount: e.target.value === '' ? null : e.target.value })}
+                                currency={workspace.currency}
+                                locale={workspace.locale}
+                                value={c.amount}
+                                onValueChange={(v) => onChange({ amount: v === '' ? null : v })}
                             />
                             {problem === 'amount' ? warn('onsite.store.bar.amountMissing') : null}
                         </>

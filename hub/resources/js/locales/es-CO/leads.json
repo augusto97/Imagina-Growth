@@ -420,6 +420,15 @@
                 "total": "Puntaje",
                 "warmFrom": "Tibio desde {{n}}",
                 "hotFrom": "Caliente desde {{n}}"
+            },
+            "siteForms": {
+                "title": "Formularios de tu sitio",
+                "help": "Guardamos lo que cada persona responde y lo ves en su ficha. Quita la marca de lo que no quieras guardar. Contraseñas, tarjetas y documentos de identidad nunca se guardan.",
+                "empty": "Aquí aparecen tus formularios cuando alguien envíe el primero.",
+                "keep": "Qué guardar",
+                "skipped_one": "{{count}} no se guarda",
+                "skipped_other": "{{count}} no se guardan",
+                "saved": "Listo: se aplica desde el próximo envío"
             }
         },
         "profile": {
@@ -690,6 +699,19 @@
             "emptyTitle": "Todavía no hay asesores con leads",
             "emptyHelp": "Cuando el equipo atienda leads, aquí verás cuánto ganó cada persona, su tasa de cierre y lo que tiene pendiente.",
             "note": "«Sin atender» y «Tareas vencidas» son de ahora mismo; lo demás, del periodo. La primera respuesta es la mediana de los leads nuevos del periodo."
+        },
+        "formAnswers": {
+            "title": "Lo que respondió",
+            "sources": {
+                "site": "Formulario del sitio",
+                "landing": "Página de captura",
+                "meta": "Anuncio de Facebook o Instagram",
+                "google": "Anuncio de Google",
+                "linkedin": "Anuncio de LinkedIn"
+            },
+            "more_one": "Ver {{count}} formulario anterior",
+            "more_other": "Ver {{count}} formularios anteriores",
+            "less": "Ver solo el último"
         }
     }
 }

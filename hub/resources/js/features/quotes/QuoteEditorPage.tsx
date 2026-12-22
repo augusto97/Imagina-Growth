@@ -12,6 +12,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { MoreMenu } from '@/components/ui/more-menu';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -288,16 +289,16 @@ function Editor({
                                             )
                                         }
                                     />
-                                    <Input
+                                    <MoneyInput
                                         aria-label={t('quotes.editor.price')}
-                                        type="number"
-                                        min={0}
+                                        currency={cur}
+                                        locale={workspace.locale}
                                         value={p.price}
                                         disabled={disabled}
-                                        onChange={(e) =>
+                                        onValueChange={(v) =>
                                             setD(
                                                 'packages',
-                                                def.packages.map((x, j) => (j === i ? { ...x, price: Number(e.target.value) } : x)),
+                                                def.packages.map((x, j) => (j === i ? { ...x, price: Number(v) } : x)),
                                             )
                                         }
                                     />
@@ -383,6 +384,7 @@ function Editor({
                                 <div className="igr:grid igr:gap-2 igr:sm:grid-cols-4">
                                     <NumberBox
                                         label={t('quotes.editor.unitPrice', { currency: cur })}
+                                        currency={cur}
                                         value={f.unit_price ?? 0}
                                         disabled={disabled}
                                         onChange={(v) => setField(i, { unit_price: v ?? 0 })}
@@ -414,12 +416,14 @@ function Editor({
                                         <div key={j} className="igr:grid igr:items-center igr:gap-2 igr:sm:grid-cols-[3.5rem_1fr_7rem_6rem_auto]">
                                             <EmojiInput value={o.icon} label={t('quotes.wizard.emoji')} onChange={(icon) => setOption(i, j, { icon })} />
                                             <Input aria-label={t('quotes.editor.option')} value={o.label} disabled={disabled} onChange={(e) => setOption(i, j, { label: e.target.value })} />
-                                            <Input
+                                            <MoneyInput
                                                 aria-label={t('quotes.editor.adds', { currency: cur })}
-                                                type="number"
+                                                currency={cur}
+                                                locale={workspace.locale}
+                                                allowNegative
                                                 value={o.price}
                                                 disabled={disabled}
-                                                onChange={(e) => setOption(i, j, { price: Number(e.target.value) })}
+                                                onValueChange={(v) => setOption(i, j, { price: Number(v) })}
                                             />
                                             <Input
                                                 aria-label={t('quotes.wizard.adjust')}
@@ -484,10 +488,10 @@ function Editor({
             <>
                 <Part title={t('quotes.editor.pricing')} description={t('quotes.editor.pricingHelp')}>
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:2xl:grid-cols-4">
-                        <NumberBox label={t('quotes.editor.base', { currency: cur })} value={def.base_price} disabled={disabled} onChange={(v) => setD('base_price', v ?? 0)} />
-                        <NumberBox label={t('quotes.editor.minimum', { currency: cur })} value={def.minimum} disabled={disabled} onChange={(v) => setD('minimum', v ?? 0)} />
+                        <NumberBox label={t('quotes.editor.base', { currency: cur })} currency={cur} value={def.base_price} disabled={disabled} onChange={(v) => setD('base_price', v ?? 0)} />
+                        <NumberBox label={t('quotes.editor.minimum', { currency: cur })} currency={cur} value={def.minimum} disabled={disabled} onChange={(v) => setD('minimum', v ?? 0)} />
                         <NumberBox label={t('quotes.editor.range')} value={def.range_pct} disabled={disabled} onChange={(v) => setD('range_pct', v ?? 0)} />
-                        <NumberBox label={t('quotes.editor.round')} value={def.round_to} disabled={disabled} onChange={(v) => setD('round_to', v ?? 0)} />
+                        <NumberBox label={t('quotes.editor.round')} currency={cur} value={def.round_to} disabled={disabled} onChange={(v) => setD('round_to', v ?? 0)} />
                     </div>
                 </Part>
                 <Part title={t('quotes.editor.try')} description={t('quotes.editor.tryHelp')}>
@@ -897,14 +901,19 @@ function Part({ title, description, children }: { title?: string; description?: 
     );
 }
 
-function NumberBox({ label, value, onChange, disabled }: { label: string; value: number | null; onChange: (v: number | null) => void; disabled: boolean }) {
+function NumberBox({ label, value, onChange, disabled, currency }: { label: string; value: number | null; onChange: (v: number | null) => void; disabled: boolean; currency?: string }) {
     const id = useId();
+    const { workspace } = useWorkspace();
     return (
         <div>
             <Label htmlFor={id} className="igr:text-xs">
                 {label}
             </Label>
-            <Input id={id} className="igr:mt-1" type="number" value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />
+            {currency !== undefined ? (
+                <MoneyInput id={id} wrapperClassName="igr:mt-1" currency={currency} locale={workspace.locale} value={value} disabled={disabled} onValueChange={(v) => onChange(v === '' ? null : Number(v))} />
+            ) : (
+                <Input id={id} className="igr:mt-1" type="number" value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />
+            )}
         </div>
     );
 }

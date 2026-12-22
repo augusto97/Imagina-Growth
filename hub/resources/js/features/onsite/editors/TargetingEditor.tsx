@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input, Select, Textarea } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
+import { useWorkspace } from '@/hooks/useWorkspace';
 import { linesToList } from '../model';
 import type { RulesSummary } from '../rules';
 import { CITIES, citiesFromText, hasFrequency, isConversion, onProductPage } from '../store';
@@ -29,6 +31,7 @@ export function TargetingEditor({
     summary?: RulesSummary;
 }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const set = (patch: Partial<Targeting>) => onChange({ ...targeting, ...patch });
     const trigger = targeting.trigger;
     const embedded = kind === 'embedded_form';
@@ -120,7 +123,7 @@ export function TargetingEditor({
                     </Field>
                     {store ? (
                         <Field label={t('onsite.targeting.audience.cart')} help={t('onsite.targeting.audience.cartHelp')}>
-                            {(id) => <Input id={id} type="number" min={0} value={targeting.cart_value_min ?? ''} onChange={(e) => set({ cart_value_min: e.target.value === '' ? null : e.target.value })} />}
+                            {(id) => <MoneyInput id={id} currency={workspace.currency} locale={workspace.locale} value={targeting.cart_value_min} onValueChange={(v) => set({ cart_value_min: v === '' ? null : v })} />}
                         </Field>
                     ) : null}
                 </div>

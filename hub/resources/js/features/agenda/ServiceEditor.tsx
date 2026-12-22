@@ -12,6 +12,7 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { Avatar } from '@/components/ui/avatar';
+import { MoneyInput } from '@/components/ui/money-input';
 import { useAgendaMutations } from './api';
 import { cleanQuestions, colorFor, DURATIONS, INTERVALS, PALETTE, questionWithoutOptions } from './model';
 import { MEETING_CALENDAR, meetingChoices, meetingFor, meetingLabel, meetingWarnings, type MeetingWarning } from './meetings';
@@ -183,14 +184,13 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                         </fieldset>
                         <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2">
                             <Field label={t('agenda.services.priceLabel', { currency: workspace.currency })} htmlFor={`${id}-price`}>
-                                <Input
+                                <MoneyInput
                                     id={`${id}-price`}
-                                    type="number"
-                                    inputMode="decimal"
-                                    min={0}
+                                    currency={workspace.currency}
+                                    locale={workspace.locale}
                                     value={form.price}
                                     placeholder={t('agenda.services.pricePlaceholder')}
-                                    onChange={(e) => set('price', e.target.value)}
+                                    onValueChange={(v) => set('price', v)}
                                 />
                             </Field>
                             <fieldset>

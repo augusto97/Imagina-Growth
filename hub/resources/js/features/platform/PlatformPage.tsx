@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -582,12 +583,12 @@ function InvoiceForm({ account, initial, onDone }: { account: string; initial: I
                             value={l.quantity}
                             onChange={(e) => setLine(i, { quantity: Number(e.target.value) })}
                         />
-                        <Input
+                        <MoneyInput
                             aria-label={t('platform.invoices.unitPrice')}
-                            type="number"
-                            min={0}
+                            currency={draft.currency}
+                            locale={workspace.locale}
                             value={l.unit_price}
-                            onChange={(e) => setLine(i, { unit_price: e.target.value })}
+                            onValueChange={(v) => setLine(i, { unit_price: v })}
                         />
                     </div>
                 ))}

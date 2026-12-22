@@ -41,6 +41,9 @@ describe('Plataforma → Ajustes', () => {
         const draft = { smtp_host: '  smtp.nuevo.test ', smtp_port: '587', smtp_password: ' clave con espacios ', driver: null };
         expect(buildPayload(fields, draft)).toEqual({ smtp_host: 'smtp.nuevo.test', smtp_port: 587, smtp_password: ' clave con espacios ', driver: null });
         expect(buildPayload(fields, { smtp_port: '' })).toEqual({ smtp_port: null });
+        // Un número escrito con puntos de miles no se vuelve otro más pequeño (0.75.0).
+        expect(buildPayload(fields, { smtp_port: '2.525' })).toEqual({ smtp_port: 2525 });
+        expect(buildPayload(fields, { smtp_port: 'abc' })).toEqual({ smtp_port: 'abc' });
         expect(buildPayload(fields, {})).toEqual({});
     });
 

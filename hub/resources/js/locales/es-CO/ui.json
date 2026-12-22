@@ -87,6 +87,15 @@
             "perDay": "Cada monto usa la tasa de su día.",
             "stale": "La tasa no se ha actualizado en los últimos días.",
             "attribution": "Tasas de Exchange Rate API"
+        },
+        "spendNote": {
+            "since": "{{platform}}: gasto desde el {{date}}.",
+            "until": "{{platform}}: gasto hasta el {{date}}.",
+            "none": "{{platform}}: todavía no hay gasto.",
+            "filling": "Estamos trayendo los días que faltan. El retorno aparece cuando terminemos.",
+            "choose": "Para ver el retorno, elige un periodo que empiece ese día o después.",
+            "late": "Faltan días de este periodo, así que no calculamos el retorno. Revisa la conexión en Anuncios y conversiones.",
+            "missingRate": "Falta la tasa de cambio de algunos días para pasar el gasto a {{currency}}. Cuando la tengamos, aquí verás el gasto y el retorno."
         }
     }
 }

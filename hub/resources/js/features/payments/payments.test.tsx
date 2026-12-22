@@ -13,10 +13,11 @@ import type { ChatEvent } from '@/features/inbox/types';
 import { leadKeys } from '@/features/leads/api';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { ApiError } from '@/lib/api';
+import { parseAmount } from '@/lib/money';
 import { type Charges, type PaymentAccount, type PaymentLink, type PaymentsData, refreshKeys } from './api';
 import { ChargeDialog } from './ChargeDialog';
 import { ChargesCard } from './ChargesCard';
-import { chargeProblem, chargeTotals, linkTone, parseAmount, unsentLink } from './payments';
+import { chargeProblem, chargeTotals, linkTone, unsentLink } from './payments';
 import { PaymentsSheet } from './PaymentsSheet';
 import { paymentsStatus } from './status';
 

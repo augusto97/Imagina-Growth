@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatPercent } from '@/lib/format';
@@ -156,24 +157,26 @@ export function TiersTab({ data }: { data: LoyaltyOverview }) {
                                         <div className="igr:mt-3 igr:grid igr:gap-3 igr:sm:grid-cols-3">
                                             <div className="igr:space-y-1">
                                                 <Label htmlFor={`tier-th-${d.uid}`}>{t(`loyalty.tiers.thresholdLabel.${type}`, { currency: data.currency })}</Label>
-                                                <Input
+                                                <MoneyInput
                                                     id={`tier-th-${d.uid}`}
-                                                    inputMode="decimal"
                                                     className="igr:tabular-nums"
+                                                    currency={type === 'spend_12m' ? data.currency : null}
+                                                    locale={workspace.locale}
                                                     value={d.threshold}
                                                     readOnly={readOnly}
-                                                    onChange={(e) => update(i, { threshold: e.target.value.replace(/[^0-9.]/g, '') })}
+                                                    onValueChange={(threshold) => update(i, { threshold })}
                                                 />
                                             </div>
                                             <div className="igr:space-y-1">
                                                 <Label htmlFor={`tier-mult-${d.uid}`}>{t('loyalty.tiers.multiplier')}</Label>
-                                                <Input
+                                                <MoneyInput
                                                     id={`tier-mult-${d.uid}`}
-                                                    inputMode="decimal"
                                                     className="igr:tabular-nums"
+                                                    currency={null}
+                                                    percent
                                                     value={d.multiplier}
                                                     readOnly={readOnly}
-                                                    onChange={(e) => update(i, { multiplier: e.target.value.replace(/[^0-9.]/g, '') })}
+                                                    onValueChange={(multiplier) => update(i, { multiplier })}
                                                 />
                                             </div>
                                             <div className="igr:space-y-1">

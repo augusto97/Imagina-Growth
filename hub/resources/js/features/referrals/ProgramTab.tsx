@@ -8,6 +8,7 @@ import { ChoiceCard } from '@/components/ui/choice-card';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -211,14 +212,14 @@ function ProgramForm({ program: p }: { program: Program }) {
                         <div className="igr:grid igr:gap-4 igr:sm:grid-cols-3">
                             {form.friendKind !== 'free_shipping' ? (
                                 <Field id="rp-friend-amount" label={form.friendKind === 'percent' ? t('referrals.program.percent') : money} error={errors['friend_reward.amount']}>
-                                    <Input id="rp-friend-amount" type="number" min={0} step="any" value={form.friendAmount} onChange={(e) => set('friendAmount', e.target.value)} />
+                                    <MoneyInput id="rp-friend-amount" currency={p.currency} locale={workspace.locale} percent={form.friendKind === 'percent'} value={form.friendAmount} onValueChange={(v) => set('friendAmount', v)} />
                                 </Field>
                             ) : null}
                             <Field id="rp-friend-days" label={t('referrals.program.expiresDays')} error={errors['friend_reward.expires_days']}>
                                 <Input id="rp-friend-days" type="number" min={1} max={365} value={form.friendDays} onChange={(e) => set('friendDays', e.target.value)} />
                             </Field>
                             <Field id="rp-friend-min" label={t('referrals.program.couponMinimum')} help={t('referrals.program.couponMinimumHelp')} error={errors['friend_reward.minimum_amount']}>
-                                <Input id="rp-friend-min" type="number" min={0} step="any" value={form.friendMinimum} onChange={(e) => set('friendMinimum', e.target.value)} />
+                                <MoneyInput id="rp-friend-min" currency={p.currency} locale={workspace.locale} value={form.friendMinimum} onValueChange={(v) => set('friendMinimum', v)} />
                             </Field>
                         </div>
                     </Group>
@@ -259,7 +260,7 @@ function ProgramForm({ program: p }: { program: Program }) {
                             ) : null}
                             {form.rewardType === 'wallet' || (form.rewardType === 'coupon' && form.rewardCouponKind !== 'free_shipping') ? (
                                 <Field id="rp-reward-amount" label={form.rewardType === 'coupon' && form.rewardCouponKind === 'percent' ? t('referrals.program.percent') : money} error={errors['referrer_reward.amount']}>
-                                    <Input id="rp-reward-amount" type="number" min={0} step="any" value={form.rewardAmount} onChange={(e) => set('rewardAmount', e.target.value)} />
+                                    <MoneyInput id="rp-reward-amount" currency={p.currency} locale={workspace.locale} percent={form.rewardType === 'coupon' && form.rewardCouponKind === 'percent'} value={form.rewardAmount} onValueChange={(v) => set('rewardAmount', v)} />
                                 </Field>
                             ) : null}
                             {form.rewardType === 'coupon' ? (
@@ -311,7 +312,7 @@ function ProgramForm({ program: p }: { program: Program }) {
                     <Group title={t('referrals.program.rulesTitle')} help={t('referrals.program.rulesDescription')}>
                         <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2 igr:2xl:grid-cols-4">
                             <Field id="rp-min-order" label={t('referrals.program.minOrder')} help={money} error={errors['rules.min_order']}>
-                                <Input id="rp-min-order" type="number" min={0} step="any" value={form.minOrder} onChange={(e) => set('minOrder', e.target.value)} />
+                                <MoneyInput id="rp-min-order" currency={p.currency} locale={workspace.locale} value={form.minOrder} onValueChange={(v) => set('minOrder', v)} />
                             </Field>
                             <Field id="rp-limit" label={t('referrals.program.monthlyLimit')} help={t('referrals.program.monthlyLimitHelp')} error={errors['rules.monthly_limit']}>
                                 <Input id="rp-limit" type="number" min={1} max={1000} value={form.monthlyLimit} onChange={(e) => set('monthlyLimit', e.target.value)} />

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoneyInput } from '@/components/ui/money-input';
 import { cn } from '@/lib/cn';
 import { multiplierToPct, newField, pctToMultiplier } from './model';
 import type { CalculatorKind, FieldType, QuoteDefinition, QuoteField, QuoteOption, QuotePackage } from './types';
@@ -70,14 +71,13 @@ export function PricesEditor({
                                 value={p.description ?? ''}
                                 onChange={(e) => setPackage(i, { description: e.target.value || null })}
                             />
-                            <Input
+                            <MoneyInput
                                 aria-label={t('quotes.editor.price')}
-                                type="number"
-                                min={0}
+                                currency={currency}
                                 value={p.price}
                                 className={miss(`packages.${i}.price`)}
                                 aria-invalid={missing.includes(`packages.${i}.price`) || undefined}
-                                onChange={(e) => setPackage(i, { price: num(e.target.value) })}
+                                onValueChange={(v) => setPackage(i, { price: num(v) })}
                             />
                             <Button
                                 variant="ghost"
@@ -171,13 +171,12 @@ export function PricesEditor({
                         {f.type === 'number' ? (
                             <div className="igr:grid igr:gap-2 igr:sm:grid-cols-5">
                                 <Box label={t('quotes.editor.unitPrice', { currency })}>
-                                    <Input
-                                        type="number"
-                                        min={0}
+                                    <MoneyInput
+                                        currency={currency}
                                         value={f.unit_price ?? 0}
                                         className={miss(`fields.${i}.unit_price`)}
                                         aria-invalid={missing.includes(`fields.${i}.unit_price`) || undefined}
-                                        onChange={(e) => setField(i, { unit_price: num(e.target.value) })}
+                                        onValueChange={(v) => setField(i, { unit_price: num(v) })}
                                     />
                                 </Box>
                                 <Box label={t('quotes.editor.unit')}>
@@ -226,13 +225,14 @@ export function PricesEditor({
                                             value={o.label}
                                             onChange={(e) => setOption(i, j, { label: e.target.value })}
                                         />
-                                        <Input
+                                        <MoneyInput
                                             aria-label={t('quotes.editor.adds', { currency })}
-                                            type="number"
+                                            currency={currency}
+                                            allowNegative
                                             value={o.price}
                                             className={miss(`fields.${i}.options.${j}.price`)}
                                             aria-invalid={missing.includes(`fields.${i}.options.${j}.price`) || undefined}
-                                            onChange={(e) => setOption(i, j, { price: num(e.target.value) })}
+                                            onValueChange={(v) => setOption(i, j, { price: num(v) })}
                                         />
                                         <Input
                                             aria-label={t('quotes.wizard.adjust')}
@@ -295,16 +295,10 @@ export function PricesEditor({
 
             <section className="igr:grid igr:gap-3 igr:rounded-xl igr:bg-muted/50 igr:p-3 igr:sm:grid-cols-3" aria-label={t('quotes.editor.pricing')}>
                 <Box label={t('quotes.editor.base', { currency })} help={t('quotes.wizard.baseHelp')}>
-                    <Input
-                        type="number"
-                        min={0}
-                        value={definition.base_price}
-                        className={miss('base_price')}
-                        onChange={(e) => set('base_price', num(e.target.value))}
-                    />
+                    <MoneyInput currency={currency} value={definition.base_price} className={miss('base_price')} onValueChange={(v) => set('base_price', num(v))} />
                 </Box>
                 <Box label={t('quotes.editor.minimum', { currency })} help={t('quotes.wizard.minimumHelp')}>
-                    <Input type="number" min={0} value={definition.minimum} className={miss('minimum')} onChange={(e) => set('minimum', num(e.target.value))} />
+                    <MoneyInput currency={currency} value={definition.minimum} className={miss('minimum')} onValueChange={(v) => set('minimum', num(v))} />
                 </Box>
                 <Box label={t('quotes.editor.range')} help={t('quotes.wizard.rangeHelp')}>
                     <Input type="number" min={0} max={90} value={definition.range_pct} onChange={(e) => set('range_pct', num(e.target.value))} />

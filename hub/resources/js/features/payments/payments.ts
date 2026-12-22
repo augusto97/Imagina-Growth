@@ -1,8 +1,9 @@
 import { isApiError } from '@/lib/api';
+import { parseAmount } from '@/lib/money';
 import type { ChargeResult, PaymentLink, PaymentLinkStatus } from './api';
 
 /*
- * Cobros (0.51.0), lógica pura: el estado de la tarjeta de Conexiones, el monto escrito a mano, la vigencia y qué hacer
+ * Cobros (0.51.0), lógica pura: el estado de la tarjeta de Conexiones, la vigencia y qué hacer
  * con un enlace que se creó pero no salió por el chat.
  */
 
@@ -10,31 +11,6 @@ import type { ChargeResult, PaymentLink, PaymentLinkStatus } from './api';
 export const CHARGE_HOURS = [24, 72, 168, 720] as const;
 export const DEFAULT_CHARGE_HOURS = 72;
 export const MAX_CONCEPT = 120;
-
-/**
- * El monto como lo escribe la gente: «150.000», «150000», «1.250.000,50» o «99.90». Un punto o una coma seguidos de
- * grupos de tres cifras son miles; si están los dos, el último es el decimal. null si no es un monto mayor que cero.
- */
-export function parseAmount(raw: string): number | null {
-    const text = raw.replace(/[\s$]/g, '');
-    if (text === '' || !/^[0-9.,]+$/.test(text)) return null;
-    let normalized: string;
-    const dot = text.lastIndexOf('.');
-    const comma = text.lastIndexOf(',');
-    if (dot >= 0 && comma >= 0) {
-        const decimal = dot > comma ? '.' : ',';
-        const thousands = decimal === '.' ? ',' : '.';
-        normalized = text.split(thousands).join('').replace(decimal, '.');
-    } else if (/^\d{1,3}([.,]\d{3})+$/.test(text)) {
-        normalized = text.replace(/[.,]/g, '');
-    } else {
-        normalized = text.replace(',', '.');
-    }
-    if ((normalized.match(/\./g) ?? []).length > 1) return null;
-    const value = Number(normalized);
-    if (!Number.isFinite(value) || value <= 0) return null;
-    return Math.round(value * 100) / 100;
-}
 
 export type ChargeProblem = 'concept' | 'amount' | null;
 

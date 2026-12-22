@@ -63,6 +63,27 @@ const options: SegmentOptions = {
     ],
 };
 
+describe('montos en las condiciones (0.75.0)', () => {
+    afterEach(cleanup);
+
+    it('«850.000» son ochocientos cincuenta mil, con el monto a la vista', () => {
+        const withSpent: SegmentOptions = { ...options, purchase_fields: [{ key: 'total_spent', type: 'number', operators: ['gte', 'between'], values: null }] };
+        function Host() {
+            const [root, setRoot] = useState<Group>({ op: 'and', conditions: [{ type: 'purchase', field: 'total_spent', operator: 'gte', value: 1000 }] });
+            return (
+                <BuilderContext.Provider value={{ ws: 'ws_1', options: withSpent, readOnly: false, errors: {}, currency: 'COP', locale: 'es-CO' }}>
+                    <GroupEditor group={root} path={[]} root={root} setRoot={setRoot} />
+                    <output data-testid="ast">{JSON.stringify(root)}</output>
+                </BuilderContext.Provider>
+            );
+        }
+        render(<Host />);
+        fireEvent.change(screen.getByLabelText(t('segments.builder.value')), { target: { value: '850.000' } });
+        expect((JSON.parse(screen.getByTestId('ast').textContent) as Group).conditions[0]).toMatchObject({ value: 850000 });
+        expect(screen.getByTestId('money-note').textContent).toMatch(/850\.000/);
+    });
+});
+
 describe('AST del constructor', () => {
     const base: Group = { op: 'and', conditions: [defaultCondition('attribute'), { op: 'or', conditions: [defaultCondition('cart')] }] };
 

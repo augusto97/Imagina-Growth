@@ -2,6 +2,7 @@ import { Check, Search, X } from 'lucide-react';
 import { type KeyboardEvent, useContext, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input, Select } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -137,6 +138,16 @@ export function NumberInput({ value, onChange, label, min, max, step, suffix, di
                 aria-label={label}
                 onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
             />
+            {suffix ? <span className="igr:text-xs igr:text-muted-foreground">{suffix}</span> : null}
+        </span>
+    );
+}
+
+/** Un número o un monto de una condición (0.75.0): «850.000» es ochocientos cincuenta mil, y debajo se ve cuánto es. */
+export function AmountInput({ value, onChange, label, currency, suffix, disabled, className }: { value: number | string | null | undefined; onChange: (value: number | null) => void; label: string; currency?: string; suffix?: string; disabled?: boolean; className?: string }) {
+    return (
+        <span className="igr:inline-flex igr:items-center igr:gap-1.5">
+            <MoneyInput className={cn('igr:w-24', className)} currency={currency ?? null} allowNegative value={value} disabled={disabled} aria-label={label} onValueChange={(v) => onChange(v === '' ? null : Number(v))} />
             {suffix ? <span className="igr:text-xs igr:text-muted-foreground">{suffix}</span> : null}
         </span>
     );

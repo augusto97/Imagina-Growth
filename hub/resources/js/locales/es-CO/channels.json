@@ -31,9 +31,14 @@
         "status": {
             "pending": "Pendiente",
             "active": "Activo",
+            "reconnecting": "Reconectando con Meta",
             "paused": "Pausado",
             "error": "Con error",
             "disconnected": "Desconectado"
+        },
+        "statusHelp": {
+            "paused": "Pausado: recibes los mensajes, pero no se envía nada ni contesta la IA.",
+            "reconnecting": "Meta lo está reconectando (pasa al cambiar de celular o reinstalar WhatsApp Business). Sigues recibiendo, y los envíos salen solos cuando vuelva. No tienes que hacer nada."
         },
         "quality": {
             "label": "Calidad del número",

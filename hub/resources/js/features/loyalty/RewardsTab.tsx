@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { readableOn } from '@/lib/brand';
@@ -238,7 +239,7 @@ function RewardDialog({ reward, initial, data, onClose }: { reward: Reward | nul
                         {draft.kind !== 'free_shipping' ? (
                             <div className="igr:space-y-1">
                                 <Label htmlFor="rw-value">{draft.kind === 'coupon_percent' ? t('loyalty.rewards.valuePct') : t('loyalty.rewards.valueFixed', { currency: data.currency })}</Label>
-                                <Input id="rw-value" inputMode="decimal" value={draft.value} onChange={(e) => set({ value: e.target.value.replace(/[^0-9.]/g, '') })} />
+                                <MoneyInput id="rw-value" currency={data.currency} locale={workspace.locale} percent={draft.kind === 'coupon_percent'} value={draft.value} onValueChange={(value) => set({ value })} />
                                 <FieldError message={server.value} />
                             </div>
                         ) : null}
@@ -253,7 +254,7 @@ function RewardDialog({ reward, initial, data, onClose }: { reward: Reward | nul
                             <>
                                 <div className="igr:space-y-1">
                                     <Label htmlFor="rw-min">{t('loyalty.rewards.minOrder', { currency: data.currency })}</Label>
-                                    <Input id="rw-min" inputMode="decimal" value={draft.min_order} onChange={(e) => set({ min_order: e.target.value.replace(/[^0-9.]/g, '') })} />
+                                    <MoneyInput id="rw-min" currency={data.currency} locale={workspace.locale} value={draft.min_order} onValueChange={(min_order) => set({ min_order })} />
                                 </div>
                                 <div className="igr:space-y-1">
                                     <Label htmlFor="rw-days">{t('loyalty.rewards.expires')}</Label>

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Switch } from '@/components/ui/switch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -130,7 +131,7 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
                                 <option value="percent">{t('referrals.affiliates.commissionPercent')}</option>
                                 <option value="fixed">{t('referrals.affiliates.commissionFixed', { currency: workspace.currency })}</option>
                             </Select>
-                            <Input aria-label={t('referrals.affiliates.commissionValue')} type="number" min={0} step="any" value={commissionValue} onChange={(e) => setCommissionValue(e.target.value)} />
+                            <MoneyInput aria-label={t('referrals.affiliates.commissionValue')} currency={workspace.currency} locale={workspace.locale} percent={commissionType === 'percent'} value={commissionValue} onValueChange={setCommissionValue} />
                         </div>
                         <FieldError message={errors['commission.value']} />
                     </div>
@@ -167,7 +168,7 @@ export function AffiliateDialog({ affiliate, onClose }: { affiliate: Affiliate |
                                 {unique.kind !== 'free_shipping' ? (
                                     <div className="igr:space-y-1.5">
                                         <Label htmlFor="af-unique-amount">{unique.kind === 'percent' ? t('referrals.affiliates.unique.percent') : t('referrals.affiliates.unique.amount', { currency: workspace.currency })}</Label>
-                                        <Input id="af-unique-amount" inputMode="decimal" value={unique.amount} onChange={(e) => setUnique({ ...unique, amount: e.target.value.replace(/[^0-9.,]/g, '') })} />
+                                        <MoneyInput id="af-unique-amount" currency={workspace.currency} locale={workspace.locale} percent={unique.kind === 'percent'} value={unique.amount} onValueChange={(amount) => setUnique({ ...unique, amount })} />
                                         <FieldError message={errors['unique_codes.amount']} />
                                     </div>
                                 ) : null}

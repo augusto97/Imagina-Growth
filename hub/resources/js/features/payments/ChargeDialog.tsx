@@ -11,9 +11,10 @@ import { SegmentedControl } from '@/components/ui/segmented';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney } from '@/lib/format';
+import { parseAmount } from '@/lib/money';
 import { toast } from '@/stores/toast';
 import { type ChargeSource, type PaymentLink, type PaymentLinkKind, useCharge } from './api';
-import { CHARGE_HOURS, chargeProblem, DEFAULT_CHARGE_HOURS, MAX_CONCEPT, parseAmount, unsentLink } from './payments';
+import { CHARGE_HOURS, chargeProblem, DEFAULT_CHARGE_HOURS, MAX_CONCEPT, unsentLink } from './payments';
 
 /**
  * «Cobrar» (0.51.0): un enlace de pago o de anticipo de Mercado Pago o Wompi por un monto y un concepto. Desde el chat sale

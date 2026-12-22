@@ -5,6 +5,8 @@
         "forbidden": "Tu rol no puede ver los tableros",
         "notFound": "Ese tablero no existe",
         "none": "(sin dato)",
+        "withoutRate_one": "{{n}} pedido en otra moneda no suma todavía: falta la tasa de cambio de ese día para pasarlo a {{currency}}. Se agrega solo cuando la tengamos.",
+        "withoutRate_other": "{{n}} pedidos en otra moneda no suman todavía: falta la tasa de cambio de esos días para pasarlos a {{currency}}. Se agregan solos cuando la tengamos.",
         "dashboards": {
             "overview": "Ventas",
             "funnel": "Embudo",

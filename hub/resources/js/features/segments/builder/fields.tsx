@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/input';
 import type { CountOperator, FieldOption, Scalar, Window } from '../types';
 import { useBuilder } from './context';
-import { ChipsInput, NumberInput, SimpleSelect, ToggleChips } from './inputs';
+import { AmountInput, ChipsInput, NumberInput, SimpleSelect, ToggleChips } from './inputs';
 
 /*
  * Operador y valor según el tipo del campo (modulos.md M04), la ventana de
@@ -113,16 +113,16 @@ export function OperatorValue({ field, option, operator, value, onChange }: { fi
         } else {
             editor = (
                 <span className="igr:inline-flex igr:items-center igr:gap-1.5">
-                    <NumberInput label={t('segments.builder.from')} disabled={readOnly} step="any" value={pair[0]} onChange={(n) => setValue([n ?? 0, pair[1] ?? 0])} />
+                    <AmountInput label={t('segments.builder.from')} disabled={readOnly} currency={money} value={pair[0]} onChange={(n) => setValue([n ?? 0, pair[1] ?? 0])} />
                     <span className="igr:text-xs igr:text-muted-foreground">{t('segments.builder.and')}</span>
-                    <NumberInput label={t('segments.builder.to')} disabled={readOnly} step="any" value={pair[1]} onChange={(n) => setValue([pair[0] ?? 0, n ?? 0])} suffix={money} />
+                    <AmountInput label={t('segments.builder.to')} disabled={readOnly} currency={money} value={pair[1]} onChange={(n) => setValue([pair[0] ?? 0, n ?? 0])} suffix={money} />
                 </span>
             );
         }
     } else if (option.type === 'date') {
         editor = <Input type="date" className="igr:w-40" aria-label={valueLabel} disabled={readOnly} value={typeof value === 'string' ? value : ''} onChange={(e) => setValue(e.target.value)} />;
     } else if (option.type === 'number') {
-        editor = <NumberInput label={valueLabel} disabled={readOnly} step="any" value={typeof value === 'number' || typeof value === 'string' ? value : null} onChange={(n) => setValue(n ?? 0)} suffix={money} className="igr:w-32" />;
+        editor = <AmountInput label={valueLabel} disabled={readOnly} currency={money} value={typeof value === 'number' || typeof value === 'string' ? value : null} onChange={(n) => setValue(n ?? 0)} suffix={money} className="igr:w-32" />;
     } else if (option.type === 'enum' && option.values !== null) {
         editor = (
             <SimpleSelect

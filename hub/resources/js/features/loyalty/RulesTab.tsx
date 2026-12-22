@@ -7,6 +7,7 @@ import { IconTile } from '@/components/ui/icon-tile';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Switch } from '@/components/ui/switch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -33,6 +34,8 @@ function NumberField({
     help,
     error,
     width = 'igr:w-28',
+    currency = null,
+    percent = false,
 }: {
     id: string;
     label: string;
@@ -43,12 +46,15 @@ function NumberField({
     help?: ReactNode;
     error?: string;
     width?: string;
+    currency?: string | null;
+    percent?: boolean;
 }) {
+    const { workspace } = useWorkspace();
     return (
         <div className="igr:space-y-1">
             <Label htmlFor={id}>{label}</Label>
             <div className="igr:flex igr:items-center igr:gap-2">
-                <Input id={id} inputMode="decimal" className={width} value={value} readOnly={readOnly} aria-invalid={error ? true : undefined} onChange={(e) => onChange(digits(e.target.value))} />
+                <MoneyInput id={id} className={width} currency={currency} locale={workspace.locale} percent={percent} value={value} readOnly={readOnly} aria-invalid={error ? true : undefined} onValueChange={onChange} />
                 {suffix ? <span className="igr:text-[13px] igr:text-muted-foreground">{suffix}</span> : null}
             </div>
             {help ? <p className="igr:text-xs igr:text-muted-foreground">{help}</p> : null}
@@ -137,6 +143,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                         <NumberField
                             id="lr-amount"
                             label={t('loyalty.rules.perAmount', { currency: data.currency })}
+                            currency={data.currency}
                             value={draft.amount_per}
                             readOnly={readOnly}
                             onChange={(v) => set({ amount_per: v })}
@@ -174,13 +181,14 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                                 <Label htmlFor={`lr-${r}`} className="igr:min-w-0 igr:flex-1 igr:font-normal">
                                     {t(`loyalty.rules.fixed.${r}`)}
                                 </Label>
-                                <Input
+                                <MoneyInput
                                     id={`lr-${r}`}
-                                    inputMode="decimal"
                                     className="igr:h-8 igr:w-20 igr:text-right igr:tabular-nums"
+                                    currency={null}
+                                    locale={workspace.locale}
                                     value={draft.fixed[r]}
                                     readOnly={readOnly}
-                                    onChange={(e) => set({ fixed: { ...draft.fixed, [r]: digits(e.target.value) } })}
+                                    onValueChange={(v) => set({ fixed: { ...draft.fixed, [r]: v } })}
                                 />
                                 <span className="igr:hidden igr:w-28 igr:truncate igr:text-caption igr:text-muted-foreground igr:sm:block">{unitOf(draft, Number(draft.fixed[r]))}</span>
                             </li>
@@ -358,6 +366,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                         <NumberField
                             id="lr-cashback"
                             label={t('loyalty.rules.cashback')}
+                            percent
                             value={draft.cashback_pct}
                             readOnly={readOnly}
                             suffix="%"
@@ -379,6 +388,7 @@ export function RulesTab({ data }: { data: LoyaltyOverview }) {
                         <NumberField
                             id="lr-in-store-max"
                             label={t('loyalty.rules.inStore.max', { currency: data.currency })}
+                            currency={data.currency}
                             value={draft.in_store_max}
                             readOnly={readOnly}
                             width="igr:w-40"

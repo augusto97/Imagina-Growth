@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import type { ComponentProps, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 
 /**
@@ -11,7 +11,7 @@ import { cn } from '@/lib/cn';
 export const fieldClass =
     'igr:flex igr:w-full igr:min-w-0 igr:rounded-md igr:border igr:border-input igr:bg-card igr:px-3 igr:text-body igr:text-foreground igr:shadow-xs igr:transition-[border-color,box-shadow,background-color] igr:duration-150 igr:placeholder:text-muted-foreground/80 igr:hover:border-input-strong igr:focus-visible:outline-none igr:focus-visible:border-ring igr:focus-visible:ring-4 igr:focus-visible:ring-ring/15 igr:disabled:cursor-not-allowed igr:disabled:bg-muted igr:disabled:text-muted-foreground igr:disabled:hover:border-input igr:aria-invalid:border-destructive igr:aria-invalid:ring-destructive/15 igr:max-sm:text-base';
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...props }: ComponentProps<'input'>) {
     return <input className={cn(fieldClass, 'igr:h-9', className)} {...props} />;
 }
 

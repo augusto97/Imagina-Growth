@@ -7,6 +7,12 @@
 # {{ __('Tu :provider se desconectó', ['provider' => $provider]) }}
 
 {{ __('Meta desconectó :account de :workspace. Mientras no lo vuelvas a conectar, no salen mensajes por ese número y lo que te escriban no llega a la bandeja.', ['account' => $account ?? $provider, 'workspace' => $workspaceName]) }}
+@elseif ($state === 'reconnecting')
+# {{ __('Tu :provider todavía no vuelve', ['provider' => $provider]) }}
+
+{{ __('Cambiaste de celular o reinstalaste WhatsApp Business y Meta lleva varias horas reconectando :account en :workspace. Mientras tanto, lo que escribas desde Imagina Growth espera y la IA no contesta.', ['account' => $account ?? $provider, 'workspace' => $workspaceName]) }}
+
+{{ __('Abre WhatsApp Business en tu celular y déjalo un momento con internet. Si no vuelve, conéctalo otra vez en Conexiones: no se pierde ningún chat.') }}
 @else
 # {{ __('Hay que volver a conectar :provider', ['provider' => $provider]) }}
 

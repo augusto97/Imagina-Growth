@@ -57,13 +57,22 @@ export function useRefreshFx() {
     });
 }
 
-/** Una tasa escrita por la persona («3.950,5» o «3950.5»), o null si no es un número positivo. */
-export function parseRate(input: string): number | null {
+/**
+ * Una tasa escrita por la persona («3.950,5» o «3950.5»), o null si no es un número positivo. «4.150» puede ser cuatro mil
+ * ciento cincuenta (pesos colombianos) o 4,15: vale la lectura más cercana a la tasa de hoy (0.75.0).
+ */
+export function parseRate(input: string, today: number | null = null): number | null {
     const clean = input.trim().replace(/\s/g, '');
     if (clean === '') {
         return null;
     }
     // Con coma decimal (es-CO): los puntos son miles.
+    if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(clean)) {
+        const thousands = Number(clean.replace(/\./g, ''));
+        const decimal = Number(clean);
+        const far = (n: number) => Math.abs(Math.log(n / (today ?? thousands)));
+        return Number.isFinite(decimal) && far(decimal) < far(thousands) ? decimal : thousands;
+    }
     const normalized = clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean;
     const value = Number(normalized);
     return Number.isFinite(value) && value > 0 ? value : null;

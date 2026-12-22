@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { fieldClass, Input, Select } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
+import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { linesToList, newQuestionId, slugKey } from '../model';
 import type { OnsiteOptions, ProductRule, Quiz, QuizQuestion, QuizRule } from '../types';
@@ -203,6 +205,7 @@ export function QuizEditor({ quiz, options, onChange, widgetId, canManage = fals
 
 function ProductRuleEditor({ rule, options, onChange, allowKind = false }: { rule: ProductRule; options: OnsiteOptions | undefined; onChange: (r: ProductRule) => void; allowKind?: boolean }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     return (
         <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
             {allowKind ? (
@@ -255,7 +258,7 @@ function ProductRuleEditor({ rule, options, onChange, allowKind = false }: { rul
                 {(id) => <Input id={id} defaultValue={rule.product_ids.join(', ')} placeholder="88, 91" onBlur={(e) => onChange({ ...rule, product_ids: linesToList(e.target.value) })} />}
             </Field>
             <Field label={t('onsite.quiz.products.maxPrice')}>
-                {(id) => <Input id={id} type="number" min={0} value={rule.max_price ?? ''} onChange={(e) => onChange({ ...rule, max_price: e.target.value === '' ? null : e.target.value })} />}
+                {(id) => <MoneyInput id={id} currency={workspace.currency} locale={workspace.locale} value={rule.max_price} onValueChange={(v) => onChange({ ...rule, max_price: v === '' ? null : v })} />}
             </Field>
         </div>
     );

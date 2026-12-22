@@ -86,7 +86,7 @@
         },
         "cancel": {
             "title": "¿Cancelar la campaña?",
-            "description": "Los mensajes que aún no salieron no se enviarán. Los que ya salieron no se pueden recuperar. Queda en la auditoría.",
+            "description": "Los mensajes que aún no salieron, también los que esperan en la fila, no se enviarán. Los que ya salieron no se pueden recuperar. Queda en la auditoría.",
             "confirm": "Sí, cancelar"
         },
         "wizard": {
@@ -232,7 +232,10 @@
                 },
                 "retry": "Revisar de nuevo"
             },
-            "fixMessage": "Corregir el mensaje"
+            "fixMessage": "Corregir el mensaje",
+            "warmupTitle_one": "Tardará {{count}} día en salir completa",
+            "warmupTitle_other": "Tardará unos {{count}} días en salir completa",
+            "warmupHelp": "Tu dominio de correo es nuevo y sube de a poco cuántos envía por día, para no caer en spam. El primer día salen unos {{first}} y terminaría el {{date}}. Puedes pausarla cuando quieras."
         },
         "detail": {
             "finished": "terminó {{when}}",
@@ -318,7 +321,15 @@
             "ofPrevious": "{{pct}} del anterior",
             "stepConversion": "Qué parte del paso anterior llegó a este"
         },
+        "progress": {
+            "label": "Van {{sent}} de {{total}}",
+            "short": "Van {{sent}} de {{total}}",
+            "paused": "En pausa: no sale ninguno más hasta que la reanudes.",
+            "next": "Los que faltan siguen saliendo desde el {{when}}.",
+            "nextCap": "Hoy ya salieron los que tu cuenta permite por día. Los que faltan siguen saliendo desde el {{when}}."
+        },
         "recipientStatus": {
+            "queued": "En la fila",
             "pending": "Esperan su hora",
             "held": "Esperan la variante ganadora",
             "deferred": "Aplazados",
@@ -351,7 +362,13 @@
             "holdout": "Grupo de control",
             "cancelled": "Campaña cancelada",
             "dispatch_error": "Error al despachar",
-            "coupon_failed": "La tienda no creó su cupón"
+            "expired": "Venció antes de poder salir",
+            "already_bought": "Ya compró",
+            "account_cap": "Tope de envíos de la cuenta",
+            "workspace_closed": "El negocio está cerrado",
+            "template_error": "La plantilla tiene un error",
+            "coupon_failed": "La tienda no creó su cupón",
+            "merged": "Se unió con otro perfil que ya la recibe"
         },
         "window": {
             "at": "{{day}} a las {{time}}",

@@ -1,3 +1,4 @@
+import { parseNumber } from '@/lib/money';
 import type { SettingField, SettingValue } from './settings-api';
 
 /* Lógica de la pantalla Plataforma → Ajustes (F17), sin React: qué sección abrir, qué se envía al guardar y cómo se muestra un valor. */
@@ -63,8 +64,9 @@ export function buildPayload(fields: SettingField[], draft: Draft): Record<strin
         if (text === '') {
             out[field.key] = null;
         } else if (field.type === 'int' || field.type === 'number') {
-            const n = Number(text.replace(',', '.'));
-            out[field.key] = Number.isFinite(n) ? n : text;
+            // «1.000» es mil, también en un tope en dólares (0.75.0). Lo que no es un número va tal cual y el hub dice qué está mal.
+            const n = text.startsWith('-') ? Number(text.replace(',', '.')) : parseNumber(text);
+            out[field.key] = n !== null && Number.isFinite(n) ? n : text;
         } else {
             out[field.key] = text;
         }

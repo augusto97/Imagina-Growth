@@ -117,7 +117,8 @@
             "ga4": "Google Analytics",
             "google_data_manager": "Google Ads",
             "tiktok_events": "TikTok (ventas y contactos)",
-            "linkedin_capi": "LinkedIn (ventas y leads)"
+            "linkedin_capi": "LinkedIn (ventas y leads)",
+            "meta_messaging": "Chats de tus anuncios de WhatsApp"
         },
         "events": {
             "page_viewed": "Vista de página",
@@ -284,6 +285,45 @@
                 "linkedin": "Cuando alguien toca WhatsApp, llamar o escribir en tu web, se envía a la regla de «Contacto» de LinkedIn. Elígela o créala abajo."
             }
         },
+        "whatsappAds": {
+            "title": "Chats de tus anuncios de WhatsApp",
+            "help": "Cuando alguien toca un anuncio tuyo y te escribe por WhatsApp, le contamos a Meta si se volvió un posible cliente y si te compró, con el valor. Así Meta busca más personas como las que sí compran.",
+            "once": "Cada venta se cuenta una sola vez: lo que se compra en tu web lo cuenta tu web, y lo que cierras en el chat sale por aquí.",
+            "switch": "Contarle a Meta las ventas de los chats de tus anuncios",
+            "turnedOn": "Listo: Meta recibirá las ventas de los chats de tus anuncios",
+            "turnedOff": "Ya no le contamos a Meta las ventas de los chats de tus anuncios",
+            "reconnect": "Volver a conectar el número",
+            "events": {
+                "LeadSubmitted": "un posible cliente",
+                "QualifiedLead": "un posible cliente calificado",
+                "Purchase": "una venta"
+            },
+            "state": {
+                "off": {
+                    "title": "Apagado.",
+                    "body": "Meta no se entera de lo que vendes en los chats de tus anuncios."
+                },
+                "permission": {
+                    "title": "Falta un permiso.",
+                    "body": "Vuelve a conectar tu número de WhatsApp y acepta todos los permisos que pide Meta."
+                },
+                "error": {
+                    "title": "El último aviso falló:"
+                },
+                "unknown": {
+                    "title": "Encendido.",
+                    "body": "No pudimos leer cuál fue el último envío. Vuelve en unos minutos."
+                },
+                "sending": {
+                    "title": "Enviando.",
+                    "body": "Lo último que recibió Meta fue {{event}}, {{when}}."
+                },
+                "waiting": {
+                    "title": "Listo.",
+                    "body": "Enviará la próxima venta o posible cliente que llegue de un anuncio."
+                }
+            }
+        },
         "adChats": {
             "help_one": "De tus anuncios de Meta: lo que gastaste, los chats que llegaron y lo que vendieron esos chats. Una venta cuenta para el anuncio si la persona compró hasta {{count}} día después de escribir.",
             "help_other": "De tus anuncios de Meta: lo que gastaste, los chats que llegaron y lo que vendieron esos chats. Una venta cuenta para el anuncio si la persona compró hasta {{count}} días después de escribir.",
@@ -313,7 +353,6 @@
             "wholeCampaign": "Toda la campaña",
             "unidentified": "Chats de anuncios sin identificar",
             "unidentifiedHelp": "Llegaron desde un anuncio, pero WhatsApp no dijo de cuál.",
-            "missingRate": "Falta la tasa de cambio de algunos días para pasar el gasto a {{currency}}: esos días cuentan en cero hasta que la plataforma tenga la tasa.",
             "noSpendTitle": "Aún no vemos lo que gastaste",
             "noPlatformTitle": "Conecta Meta para ver el retorno",
             "noSpend": "Ya ves los chats y las ventas que llegaron de tus anuncios. Conecta tu cuenta de anuncios de Meta con un token de informes y aquí verás lo que gastaste en cada uno y cuánto te devolvió.",

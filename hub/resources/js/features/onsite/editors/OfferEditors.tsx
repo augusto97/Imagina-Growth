@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatPercent } from '@/lib/format';
 import { consentsForFields, consentText, isPrizes, prizeOdds, slugKey } from '../model';
@@ -111,7 +112,7 @@ function CouponFields({ spec, onChange }: { spec: CouponSpec; onChange: (s: Coup
             </Field>
             {spec.kind !== 'free_shipping' ? (
                 <Field label={spec.kind === 'percent' ? t('onsite.coupon.percent') : t('onsite.coupon.amount', { currency: workspace.currency })}>
-                    {(id) => <Input id={id} type="number" min={0} max={spec.kind === 'percent' ? 100 : undefined} value={spec.amount} onChange={(e) => onChange({ ...spec, amount: e.target.value })} />}
+                    {(id) => <MoneyInput id={id} currency={workspace.currency} locale={workspace.locale} percent={spec.kind === 'percent'} value={spec.amount} onValueChange={(amount) => onChange({ ...spec, amount })} />}
                 </Field>
             ) : null}
             <Field label={t('onsite.coupon.expires')}>
@@ -121,7 +122,7 @@ function CouponFields({ spec, onChange }: { spec: CouponSpec; onChange: (s: Coup
                 {(id) => <Input id={id} value={spec.prefix} maxLength={12} onChange={(e) => onChange({ ...spec, prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} />}
             </Field>
             <Field label={t('onsite.coupon.minimum', { currency: workspace.currency })}>
-                {(id) => <Input id={id} type="number" min={0} value={spec.minimum_amount ?? ''} onChange={(e) => onChange({ ...spec, minimum_amount: e.target.value === '' ? null : e.target.value })} />}
+                {(id) => <MoneyInput id={id} currency={workspace.currency} locale={workspace.locale} value={spec.minimum_amount} onValueChange={(v) => onChange({ ...spec, minimum_amount: v === '' ? null : v })} />}
             </Field>
         </div>
     );

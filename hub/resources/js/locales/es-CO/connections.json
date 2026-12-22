@@ -212,13 +212,15 @@
                 "expires_7d": "{{provider}} vence el {{date}}",
                 "expires_1d": "{{provider}} vence mañana",
                 "expired": "Hay que volver a conectar {{provider}}",
-                "disconnected": "Tu {{provider}} {{name}} se desconectó"
+                "disconnected": "Tu {{provider}} {{name}} se desconectó",
+                "reconnecting": "Tu {{provider}} {{name}} lleva horas reconectándose con Meta"
             },
             "body": {
                 "expires_7d": "Vuelve a conectarlo antes para no cortar los envíos. Toma un minuto.",
                 "expires_1d": "Vuelve a conectarlo hoy: mañana deja de funcionar lo que depende de esta conexión.",
                 "expired": "Mientras no lo vuelvas a conectar, lo que depende de esta conexión no funciona.",
-                "disconnected": "Mientras no lo vuelvas a conectar, no salen mensajes por ese número."
+                "disconnected": "Mientras no lo vuelvas a conectar, no salen mensajes por ese número.",
+                "reconnecting": "Sigues recibiendo, pero lo que envías está esperando. Abre WhatsApp Business en tu celular; si no vuelve, reconéctalo aquí."
             }
         },
         "hub": {
@@ -396,6 +398,8 @@
                 "unofficial": "Conectado sin la API oficial",
                 "error": "Tiene un error",
                 "paused": "En pausa",
+                "channelPaused": "En pausa: recibes, pero no se envía nada",
+                "reconnecting": "Reconectando con Meta: sigues recibiendo",
                 "pending": "Sin terminar",
                 "webNone": "Sin conectar",
                 "webOk_one": "Conectada y recibiendo datos",

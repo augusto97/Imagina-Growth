@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { isApiError } from '@/lib/api';
@@ -231,28 +232,27 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                         </div>
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="plan-included">{t(form.metric === 'either' ? 'platform.plans.includedOrders' : 'platform.plans.includedLabel')}</Label>
-                            <Input id="plan-included" type="number" min={0} required value={form.included} onChange={(e) => set('included', Number(e.target.value))} />
+                            <MoneyInput id="plan-included" currency={null} required value={form.included} onValueChange={(v) => set('included', Number(v))} />
                         </div>
                         {form.metric === 'either' ? (
                             <div className="igr:space-y-1.5 igr:sm:col-start-2">
                                 <Label htmlFor="plan-included-contacts">{t('platform.plans.includedContacts')}</Label>
-                                <Input
+                                <MoneyInput
                                     id="plan-included-contacts"
-                                    type="number"
-                                    min={0}
+                                    currency={null}
                                     required
-                                    value={form.included_contacts ?? ''}
-                                    onChange={(e) => set('included_contacts', num(e.target.value))}
+                                    value={form.included_contacts}
+                                    onValueChange={(v) => set('included_contacts', num(v))}
                                 />
                             </div>
                         ) : null}
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="plan-cop">{t('platform.plans.priceCop')}</Label>
-                            <Input id="plan-cop" type="number" min={0} step="1000" value={form.price_cop ?? ''} onChange={(e) => set('price_cop', num(e.target.value))} />
+                            <MoneyInput id="plan-cop" currency="COP" value={form.price_cop} onValueChange={(v) => set('price_cop', num(v))} />
                         </div>
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="plan-usd">{t('platform.plans.priceUsd')}</Label>
-                            <Input id="plan-usd" type="number" min={0} step="1" required value={form.price_usd} onChange={(e) => set('price_usd', Number(e.target.value))} />
+                            <MoneyInput id="plan-usd" currency="USD" required value={form.price_usd} onValueChange={(v) => set('price_usd', Number(v))} />
                         </div>
                         <fieldset className="igr:grid igr:gap-3 igr:sm:col-span-2 igr:sm:grid-cols-3">
                             <legend className="igr:text-sm igr:font-medium">{t('platform.plans.agency')}</legend>
@@ -265,11 +265,11 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                                 <>
                                     <div className="igr:space-y-1.5">
                                         <Label htmlFor="plan-extra-cop">{t('platform.plans.extraCop')}</Label>
-                                        <Input id="plan-extra-cop" type="number" min={0} step="1000" value={form.extra_client_cop ?? ''} onChange={(e) => set('extra_client_cop', num(e.target.value))} />
+                                        <MoneyInput id="plan-extra-cop" currency="COP" value={form.extra_client_cop} onValueChange={(v) => set('extra_client_cop', num(v))} />
                                     </div>
                                     <div className="igr:space-y-1.5">
                                         <Label htmlFor="plan-extra-usd">{t('platform.plans.extraUsd')}</Label>
-                                        <Input id="plan-extra-usd" type="number" min={0} step="1" required value={form.extra_client_usd ?? ''} onChange={(e) => set('extra_client_usd', num(e.target.value))} />
+                                        <MoneyInput id="plan-extra-usd" currency="USD" required value={form.extra_client_usd} onValueChange={(v) => set('extra_client_usd', num(v))} />
                                     </div>
                                 </>
                             ) : null}
@@ -295,17 +295,15 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                             {LIMITS.map((k) => (
                                 <div key={k} className="igr:space-y-1.5">
                                     <Label htmlFor={`plan-limit-${k}`}>{t(`platform.plans.limit.${k}`)}</Label>
-                                    <Input
+                                    <MoneyInput
                                         id={`plan-limit-${k}`}
-                                        type="number"
-                                        min={0}
-                                        step={k === 'ai_budget_usd' ? '0.5' : '1'}
-                                        value={form.limits[k] ?? ''}
+                                        currency={k === 'ai_budget_usd' ? 'USD' : null}
+                                        value={form.limits[k]}
                                         placeholder={t('platform.plans.unlimited')}
-                                        onChange={(e) =>
+                                        onValueChange={(v) =>
                                             set('limits', {
                                                 ...form.limits,
-                                                [k]: num(e.target.value),
+                                                [k]: num(v),
                                             })
                                         }
                                     />

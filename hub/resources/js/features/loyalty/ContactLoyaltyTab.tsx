@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
@@ -259,7 +260,7 @@ function AdjustDialog({ contactId, data, onClose }: { contactId: string; data: C
                     </div>
                     <div className="igr:space-y-1">
                         <Label htmlFor="adj-amount">{form.kind === 'wallet' ? t('loyalty.contact.amountMoney', { currency: data.currency }) : t('loyalty.contact.amountPoints')}</Label>
-                        <Input id="adj-amount" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value.replace(/[^0-9.]/g, '') })} />
+                        <MoneyInput id="adj-amount" currency={form.kind === 'wallet' ? data.currency : null} locale={workspace.locale} value={form.amount} onValueChange={(amount) => setForm({ ...form, amount })} />
                         <FieldError message={server.amount} />
                     </div>
                     <div className="igr:space-y-1">

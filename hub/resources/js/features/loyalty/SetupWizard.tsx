@@ -7,6 +7,7 @@ import { IconTile } from '@/components/ui/icon-tile';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, FieldError } from '@/components/ui/misc';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Switch } from '@/components/ui/switch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -184,12 +185,13 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                                     />
                                     <span>{unit(Number(draft.points_per))}</span>
                                     <span>{t('loyalty.wizard.ruleEach')}</span>
-                                    <Input
+                                    <MoneyInput
                                         aria-label={t('loyalty.rules.perAmount', { currency: data.currency })}
-                                        inputMode="decimal"
                                         className="igr:h-8 igr:w-28 igr:bg-card igr:text-center"
+                                        currency={data.currency}
+                                        locale={workspace.locale}
                                         value={draft.amount_per}
-                                        onChange={(e) => setDraft({ ...draft, amount_per: e.target.value.replace(/[^0-9.,]/g, '') })}
+                                        onValueChange={(amount_per) => setDraft({ ...draft, amount_per })}
                                     />
                                     <span className="igr:text-muted-foreground">{data.currency}</span>
                                 </div>
@@ -304,12 +306,14 @@ export function SetupWizard({ data }: { data: LoyaltyOverview }) {
                                         <Label htmlFor="wz-value">
                                             {reward.kind === 'coupon_percent' ? t('loyalty.rewards.valuePct') : t('loyalty.rewards.valueFixed', { currency: data.currency })}
                                         </Label>
-                                        <Input
+                                        <MoneyInput
                                             id="wz-value"
-                                            inputMode="decimal"
                                             className="igr:tabular-nums"
+                                            currency={data.currency}
+                                            locale={workspace.locale}
+                                            percent={reward.kind === 'coupon_percent'}
                                             value={reward.value}
-                                            onChange={(e) => setValue(e.target.value.replace(/[^0-9.,]/g, ''))}
+                                            onValueChange={setValue}
                                         />
                                     </div>
                                 ) : null}

@@ -535,6 +535,7 @@
                 "orderNumber": "Número de pedido",
                 "orderTotal": "Total del pedido",
                 "orderPayUrl": "Enlace de pago",
+                "orderPayData": "Datos para transferir",
                 "orderPayment": "Medio de pago",
                 "productName": "Nombre del producto",
                 "productPrice": "Precio",

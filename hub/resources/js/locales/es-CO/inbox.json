@@ -303,13 +303,16 @@
             "delivered": "Entregado",
             "read": "Leído",
             "deferredShort": "Aplazado",
+            "notSent": "No salió",
+            "notSentBecause": "No salió: {{reason}}",
             "deferred": "Saldrá a las {{time}}",
             "deferredReason": {
                 "account_cap": "Este número no oficial llegó a su tope de mensajes automáticos por hora o por día.",
                 "provider_cap": "El proveedor de WhatsApp llegó a su tope del día.",
                 "outside_hours": "Es fuera del horario permitido para mensajes comerciales.",
                 "sunday": "Los domingos no salen mensajes comerciales.",
-                "holiday": "Hoy es festivo: no salen mensajes comerciales."
+                "holiday": "Hoy es festivo: no salen mensajes comerciales.",
+                "channel_reconnecting": "Meta está reconectando este número. Sale solo cuando vuelva."
             }
         },
         "notes": {
@@ -428,6 +431,8 @@
             "cartCount_other": "{{count}} productos en el carrito",
             "sendCart": "Enviar carrito listo",
             "sendPayment": "Enviar enlace de pago",
+            "payInStore": "Con «Enviar carrito listo» la persona elige el envío y paga en la tienda. El enlace de pago directo es solo para servicios y productos virtuales.",
+            "payDirect": "Nada de esto se envía: también puedes mandar el enlace de pago directo.",
             "outOfStockHelp": "Agotado: no se puede agregar al carrito.",
             "chooseOption": "Elegir opción",
             "optionsCount_one": "{{count}} elegido",
@@ -1082,12 +1087,27 @@
                 "team_hours": "Es horario de tu equipo: la IA no responde ahora.",
                 "understanding": "Sigue esperando la transcripción o lo que ve en el archivo.",
                 "window_closed": "Pasaron más de 24 horas: solo se puede escribir con una plantilla.",
+                "reconnecting": "Meta está reconectando este número: la IA vuelve a responder cuando termine.",
+                "channel_off": "Este canal está en pausa o desconectado: no se envía nada.",
                 "unknown": "No sabemos por qué. Revisa el chat."
             },
             "fix": {
                 "agent": "Revisar el agente",
-                "billing": "Ver el plan"
+                "billing": "Ver el plan",
+                "connections": "Ver Conexiones"
             }
+        },
+        "account": {
+            "paused": "Este canal está en pausa: recibes los mensajes, pero no se envía nada ni contesta la IA.",
+            "reconnecting": "Meta está reconectando este número (pasa al cambiar de celular). Sigues recibiendo, y lo que escribas sale solo cuando vuelva.",
+            "off": "Este canal está desconectado o con un error, y por eso no puedes responder.",
+            "fix_paused": "Actívalo de nuevo",
+            "fix_off": "Revísalo",
+            "askAdmin": "Pídele a quien administra la cuenta que lo revise en Conexiones.",
+            "placeholder": "Por ahora no puedes responder. Puedes dejar una nota interna.",
+            "short_paused": "En pausa: solo recibes",
+            "short_reconnecting": "Reconectando con Meta",
+            "short_off": "Canal desconectado"
         },
         "instructions": {
             "listLabel": "Instrucciones para la IA en este chat",

@@ -154,10 +154,13 @@ function OverrideDialog({ currency, onClose }: { currency: FxCurrency; onClose: 
     const [from, setFrom] = useState(currency.override?.effective_from ?? new Date().toISOString().slice(0, 10));
     const [note, setNote] = useState(currency.override?.note ?? '');
     const [error, setError] = useState<string | null>(null);
+    const { workspace } = useWorkspace();
+    const today = currency.auto?.rate ?? currency.rate;
+    const typed = parseRate(value, today);
 
     const submit = (e: SyntheticEvent) => {
         e.preventDefault();
-        const rate = parseRate(value);
+        const rate = parseRate(value, today);
         if (rate === null) {
             setError(t('platform.fx.invalidRate'));
             return;
@@ -185,7 +188,10 @@ function OverrideDialog({ currency, onClose }: { currency: FxCurrency; onClose: 
                     <div className="igr:grid igr:gap-4 igr:py-4">
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="fx-rate">{t('platform.fx.rateLabel', { currency: currency.currency })}</Label>
-                            <Input id="fx-rate" inputMode="decimal" required value={value} onChange={(e) => setValue(e.target.value)} />
+                            <Input id="fx-rate" inputMode="decimal" required value={value} aria-describedby="fx-rate-note" onChange={(e) => setValue(e.target.value)} />
+                            <p id="fx-rate-note" className="igr:text-caption igr:tabular-nums igr:text-muted-foreground">
+                                {typed !== null ? t('platform.fx.perUsd', { rate: new Intl.NumberFormat(workspace.locale, { maximumFractionDigits: 4 }).format(typed), currency: currency.currency }) : null}
+                            </p>
                         </div>
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="fx-from">{t('platform.fx.fromLabel')}</Label>

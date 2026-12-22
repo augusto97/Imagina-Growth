@@ -5,11 +5,6 @@
         "codPending_other": "{{count}} pedidos de pago contra entrega por confirmar",
         "codHelp": "Los pedidos de pago contra entrega cuentan como venta cuando se entregan y se cobran. Mientras tanto aparecen aparte como «venta por confirmar»."
     },
-    "sites": {
-        "fields": {
-            "codGateways": "Pago contra entrega"
-        }
-    },
     "workspace": {
         "namePlaceholder": "Ej.: Ferretería La Esperanza"
     },

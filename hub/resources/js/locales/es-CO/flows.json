@@ -55,6 +55,7 @@
                 "lead_servicio": "servicio",
                 "pedido_numero": "número del pedido",
                 "pedido_url_pago": "enlace de pago",
+                "pedido_datos_pago": "datos de tu cuenta",
                 "carrito_url_restaurar": "enlace del carrito",
                 "producto_nombre": "producto",
                 "producto_url": "enlace del producto",
@@ -376,7 +377,8 @@
             "paths": {
                 "last_event_props_button_payload": "El botón que respondió",
                 "last_event_props_text": "El mensaje que escribió",
-                "fields_event_date": "La fecha del evento"
+                "fields_event_date": "La fecha del evento",
+                "props_pay_instructions": "La cuenta para transferir"
             },
             "payloads": {
                 "cod_confirm": "Sí, confirmo",
@@ -870,6 +872,8 @@
                 "no_test_recipient": "falta tu teléfono o tu correo de prueba",
                 "template": "la plantilla no se pudo armar",
                 "no_consent": "sin consentimiento",
+                "already_bought": "ya compró",
+                "expired": "venció antes de poder salir",
                 "no_address": "sin teléfono o correo",
                 "channel_unavailable": "sin cuenta activa del canal"
             }
@@ -940,7 +944,8 @@
                 "manual": "Archivado",
                 "flow_paused": "Automatización archivada",
                 "failed": "Error",
-                "unsubscribed": "Se dio de baja"
+                "unsubscribed": "Se dio de baja",
+                "merged": "Se unió con otro perfil que ya la recibía"
             },
             "all": "Todos"
         },
@@ -951,6 +956,7 @@
             "wa_abandoned_checkout": "Pago sin terminar · recordatorio por WhatsApp",
             "wa_payment_pending_1": "Pago pendiente · recordatorio por WhatsApp",
             "wa_payment_pending_2": "Pago pendiente · último aviso por WhatsApp",
+            "wa_payment_pending_transfer": "Pago pendiente · datos para transferir por WhatsApp",
             "wa_cod_confirm": "Contraentrega · confirmar el pedido",
             "wa_second_purchase": "Segunda compra · recomendación por WhatsApp",
             "wa_replenishment": "Reposición · ya se te está acabando",
@@ -993,6 +999,7 @@
             "browse_abandonment": "Navegación abandonada",
             "payment_pending_1": "Pago pendiente · recordatorio",
             "payment_pending_2": "Pago pendiente · antes de cancelar",
+            "payment_pending_transfer": "Pago pendiente · datos para transferir",
             "cod_confirm_email": "Confirmar contraentrega (respaldo por correo)",
             "post_purchase": "Poscompra · gracias",
             "second_purchase": "Segunda compra",
@@ -1046,7 +1053,8 @@
             "paths": {
                 "fields_event_date": "la fecha del evento",
                 "fields_date": "la fecha del formulario",
-                "renewal_at": "la fecha de renovación"
+                "renewal_at": "la fecha de renovación",
+                "order_created_at": "la hora del pedido"
             }
         },
         "nodeHelp": {

@@ -26,7 +26,8 @@
             "order_refunded": "El pedido se reembolsó",
             "below_minimum": "No llegó a la compra mínima",
             "monthly_limit": "Quien refiere llegó al límite del mes",
-            "manual_review": "Rechazado en la revisión"
+            "manual_review": "Rechazado en la revisión",
+            "same_person": "Quien refiere y su amigo son la misma persona"
         },
         "rewardError": {
             "loyalty_inactive": "Sin programa de puntos activo: se reintenta cada hora",

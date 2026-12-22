@@ -10,7 +10,7 @@
         "seatsFull_other": "Tu plan permite {{count}} personas en el equipo y ya están todas, contando las invitaciones pendientes. Para sumar a alguien, quita a una persona o cancela una invitación.",
         "seatsAskOwner": "Para tener más personas, pídele al dueño del negocio un plan más grande.",
         "seatsUpgrade": "Ver planes",
-        "removeHelp": "Deja de entrar a este negocio al instante. Lo que hizo (mensajes, notas, cambios) queda en el registro de actividad. Puedes invitarla otra vez cuando quieras.",
+        "removeHelp": "Deja de entrar a este negocio y de recibir sus avisos al instante. Sus leads abiertos pasan a otro vendedor o quedan sin asignar, sus chats vuelven a «Sin asignar» y la agenda deja de ofrecer su horario (las citas que ya tiene siguen). Lo que hizo (mensajes, notas, cambios) queda en el registro de actividad. Puedes invitarla otra vez cuando quieras.",
         "invite": {
             "linkTitle": "Invitación lista",
             "linkSent": "Le enviamos un correo a {{email}}. Si no le llega, mándale este enlace por WhatsApp: solo sirve para entrar con ese correo y vence en 7 días.",

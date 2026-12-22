@@ -739,6 +739,8 @@
                 "serviceHelp": "Su respuesta queda como el servicio que le interesa en el lead.",
                 "save": "Guardar este formulario",
                 "saved": "Formulario guardado",
+                "keepTitle": "Qué guardar",
+                "keepHelp": "Quita la marca de lo que no quieras guardar desde el próximo lead. La pregunta que da permiso siempre se guarda.",
                 "emptyLinkedIn": "Esta cuenta publicitaria todavía no tiene formularios de clientes potenciales en LinkedIn."
             },
             "linkedin": {
