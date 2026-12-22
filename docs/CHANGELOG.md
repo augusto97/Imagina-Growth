@@ -58,6 +58,11 @@ servicios siguen abiertos y sin cobro, y no trae etiquetas, servicios ni precios
   servía. Los de las últimas dos semanas se piden solos en la hora siguiente a actualizar; si WhatsApp ya no los tiene, lo dice.
 - **La pausa de la IA dice el día:** «vuelve mañana a las 2:17 p. m.».
 
+**Conexiones → Tu web**
+- **Volver a conectar un sitio:** un sitio desconectado dice los pasos y trae un botón que abre el plugin en su WordPress.
+- **Eliminar un sitio:** sale de tus listas y deja de recibir datos. Tus clientes, pedidos y ventas se conservan, y si lo conectas de
+  nuevo vuelve con su historial.
+
 **Avisos que asustaban sin motivo**
 - **Un número conectado por Imagina Whats o Zender** sale en verde en Conexiones y dice por dónde entra. Antes salía en ámbar, como
   si algo fallara.
