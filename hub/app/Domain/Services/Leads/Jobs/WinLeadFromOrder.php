@@ -7,9 +7,12 @@ namespace App\Domain\Services\Leads\Jobs;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadSettings;
+use App\Domain\Services\Leads\Support\HandWonLead;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
 use App\Support\Tenancy\RedisKey;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -26,6 +29,9 @@ use Illuminate\Support\Facades\DB;
  * y el pedido en `won_order_id` (ChangeLeadStage no manda la conversión offline y «Dinero generado» cuenta la venta como
  * pedido, no como lead). Nada si el pedido no está pagado o es `cancelled`, `failed` o `refunded`, si no tiene contacto,
  * si un lead ya lo usó o con «Pasa a ganado cuando paga un pedido» apagado en Leads → Ajustes. Un pedido, un lead.
+ *
+ * Sin lead abierto, el que ya se había ganado a mano por esa venta (`HandWonLead`, 0.76.0) se enlaza al pedido y toma su
+ * total: no se vuelve a ganar (ni eventos ni conversión), solo deja de sumar aparte.
  */
 final class WinLeadFromOrder implements ShouldQueue, WorkspaceAware
 {
@@ -63,6 +69,8 @@ final class WinLeadFromOrder implements ShouldQueue, WorkspaceAware
             $lead = Lead::query()->where('contact_id', $order->contact_id)->whereNull('won_at')->whereNull('lost_at')
                 ->where('created_at', '<=', $order->paid_at)->orderByDesc('created_at')->first();
             if ($lead === null) {
+                $this->linkHandWon($order);
+
                 return;
             }
             $won = Pipelines::firstOfKind(Pipelines::for($lead), 'won');
@@ -71,6 +79,20 @@ final class WinLeadFromOrder implements ShouldQueue, WorkspaceAware
             }
             DB::transaction(fn () => $change->handle($workspace, $lead, $won, 'system', 'system', (string) ($order->total_ws ?? '0'), null,
                 ['id' => (string) $order->id, 'number' => $order->number !== null ? (string) $order->number : null]));
+        });
+    }
+
+    /** La venta que el equipo ya había marcado como ganada y que ahora se paga con este pedido. */
+    private function linkHandWon(Order $order): void
+    {
+        $value = Decimal::of((string) ($order->total_ws ?? '0'));
+        $lead = $order->contact_id !== null && $order->paid_at !== null ? HandWonLead::for($order->contact_id, $order->paid_at, $value, 'order') : null;
+        if ($lead === null) {
+            return;
+        }
+        DB::transaction(function () use ($lead, $order, $value): void {
+            $lead->forceFill(['won_order_id' => $order->id, 'value_ws' => $value])->save();
+            LeadActivity::log($lead, 'value', 'system', ['value' => $value, 'order' => (string) ($order->number ?? '')]);
         });
     }
 

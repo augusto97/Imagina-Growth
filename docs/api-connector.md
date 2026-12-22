@@ -297,7 +297,7 @@ y desde ahí le firma los comandos en v2 (§2.3).
     "status": "current"                            // current | update_available | outdated, según la última versión informada
   },
   "signature": { "versions": [1, 2] },            // versiones de la firma que acepta y usa el hub (§2.3); [2] con la v1 apagada
-  "events": { "schema_version": 17 }              // 0.75.0: la última versión del contrato de eventos que acepta el hub (eventos.md §8)
+  "events": { "schema_version": 18 }              // 0.75.0: la última versión del contrato de eventos que acepta el hub (eventos.md §8)
 }
 ```
 
@@ -316,7 +316,7 @@ versión nueva (las `answers` de un formulario, por ejemplo) solo si el hub ya l
 - **`onsite.product_qa`** (0.56.0): `true` si el módulo de reseñas está en el plan y «Preguntas frecuentes en la ficha» está encendido en Reseñas → Ajustes (lo está de fábrica). Con `false` el plugin no muestra la pestaña «Preguntas frecuentes» ni `[igr_preguntas]`, aunque tenga una lista guardada (`product.qa.set`, §6).
 - **`onsite.push` y `push`** (0.57.0, plugin 0.1.20; modulos.md M07, cumplimiento.md §10.8): `onsite.push` es `true` si el sitio es una tienda WooCommerce conectada, el plan trae el módulo `onsite` y el negocio encendió «Avisos del navegador» (`ShopperPush::enabledFor`; apagado de fábrica). El plugin lo guarda en `ons` como `ps` (con su interruptor local) y solo entonces sirve el service worker y encola `igr-push.js`. La raíz `push` trae la llave pública VAPID **del sitio** (cada sitio tiene la suya; la privada nunca sale del hub) y `sw_version`, o `null` con los avisos apagados; el plugin la guarda solo para mostrar el estado. El service worker (`GET /?igr_sw=1`, scope `/igr-push/`) y los paquetes del navegador están en `connector/CLAUDE.md` y `tracker/CLAUDE.md`; lo que el navegador manda al hub, en §8.3.
 
-- **`measurement.mode = full`:** el connector pasa `pixels` a `igrConfig.pixels` y el tracker carga los píxeles (solo con consentimiento de marketing) y dispara los eventos estándar con `eventID` igual al `event_id` del evento de Imagina Growth (en la compra, `igrOrder.eventId`). La conversión desde el servidor usa el mismo `event_id`: así Meta, TikTok y Google deduplican.
+- **`measurement.mode = full`:** el connector pasa `pixels` a `igrConfig.pixels` y el tracker carga los píxeles (solo con consentimiento de marketing) y dispara los eventos estándar con `eventID` igual al `event_id` del evento de Imagina Growth (en la compra, `igrOrder.eventId`). La conversión desde el servidor usa el mismo `event_id`: así Meta y TikTok descartan el repetido. GA4 solo lo hace con las compras (`transaction_id`): las vistas (`page_view` y `view_item`) que ya mandó el píxel no salen también desde el servidor (0.76.0).
 - **`with_pixel`:** ya hay otro píxel (p. ej. PixelYourSite); solo se deduplica la compra si ese plugin usa `igrOrder.eventId`. **`server_only`:** sin píxel.
 
 ### 5.2 `GET /v1/s/catalog/hashes?type=product|category&cursor=&limit=1000`

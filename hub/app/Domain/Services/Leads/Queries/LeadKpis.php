@@ -7,13 +7,17 @@ namespace App\Domain\Services\Leads\Queries;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadFacts;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Indicadores de leads (M18) para la cohorte de leads creados en el periodo:
- * leads por fuente con sus ganados y su valor, embudo por etapa (cuántos
- * llegaron a cada una), tiempo hasta la primera respuesta (mediana y dentro de
- * 15 minutos) y el valor ganado en el periodo. Todo sale de MariaDB.
+ * embudo por etapa (cuántos llegaron a cada una), tiempo hasta la primera
+ * respuesta (mediana y dentro de 15 minutos) y el valor ganado en el periodo.
+ * Por fuente van los leads que llegaron y los que se ganaron en el periodo
+ * aunque hubieran llegado antes (0.76.0): suman lo mismo que «Valor ganado».
+ * Todo sale de MariaDB.
  */
 final class LeadKpis
 {
@@ -26,9 +30,6 @@ final class LeadKpis
         $cohort = fn () => $base()->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc());
 
         $total = (int) $cohort()->count();
-        $bySource = $cohort()->selectRaw("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(source, '$.channel')), 'unknown') AS channel, COUNT(*) AS leads,
-                SUM(won_at IS NOT NULL) AS won, COALESCE(SUM(CASE WHEN won_at IS NOT NULL THEN value_ws END), 0) AS won_value")
-            ->groupBy('channel')->orderByDesc('leads')->get();
 
         // Embudo: un lead «llegó» a una etapa abierta si está en ella, pasó por ella (historial) o
         // está más adelante (sin contar «perdido»); a ganado o perdido, si está o estuvo ahí.
@@ -80,6 +81,7 @@ final class LeadKpis
             ->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->first();
         $open = $base()->whereNull('won_at')->whereNull('lost_at')->selectRaw("COUNT(*) AS n, SUM(temperature = 'hot') AS hot, SUM(first_response_at IS NULL) AS unanswered")->first();
         $wonCohort = (int) $cohort()->whereNotNull('won_at')->count();
+        $bySource = $this->bySource($base, $from, $to);
 
         return [
             'from' => $from->toDateString(),
@@ -96,15 +98,50 @@ final class LeadKpis
                 'within_15m' => $within15,
                 'within_15m_rate' => $total > 0 ? round($within15 / $total, 4) : null,
             ],
-            'by_source' => $bySource->map(fn ($r) => [
-                'channel' => (string) $r->channel,
-                'label' => LeadFacts::channelLabel((string) $r->channel === 'unknown' ? null : (string) $r->channel) ?? __('Sin fuente'),
-                'leads' => (int) $r->leads,
-                'won' => (int) $r->won,
-                'won_value' => number_format((float) $r->won_value, 2, '.', ''),
-                'conversion_rate' => (int) $r->leads > 0 ? round((int) $r->won / (int) $r->leads, 4) : null,
-            ])->values()->all(),
+            'by_source' => $bySource,
             'funnel' => $funnel,
         ];
+    }
+
+    /**
+     * Por fuente: los que llegaron y los que se ganaron en el periodo, sin importar cuándo llegaron. `conversion_rate`
+     * es la de la cohorte (de los que llegaron, cuántos ya se ganaron) y `close_rate`, la de Resultados (de los que se
+     * cerraron en el periodo, cuántos se ganaron).
+     *
+     * @param  Closure(): Builder  $base
+     * @return list<array{channel: string, label: string, leads: int, won: int, won_value: string, conversion_rate: float|null, close_rate: float|null}>
+     */
+    private function bySource(Closure $base, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $range = [$from->utc()->toDateTimeString(), $to->utc()->toDateTimeString()];
+        $arrived = 'created_at >= ? AND created_at < ?';
+        $won = 'won_at >= ? AND won_at < ?';
+        $rows = $base()->where(fn ($q) => $q
+            ->where(fn ($w) => $w->where('created_at', '>=', $range[0])->where('created_at', '<', $range[1]))
+            ->orWhere(fn ($w) => $w->where('won_at', '>=', $range[0])->where('won_at', '<', $range[1]))
+            ->orWhere(fn ($w) => $w->where('lost_at', '>=', $range[0])->where('lost_at', '<', $range[1])))
+            ->selectRaw("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(source, '$.channel')), 'unknown') AS channel,
+                COALESCE(SUM({$arrived}), 0) AS leads, COALESCE(SUM({$arrived} AND won_at IS NOT NULL), 0) AS converted,
+                COALESCE(SUM({$won}), 0) AS won, COALESCE(SUM(CASE WHEN {$won} THEN value_ws END), 0) AS won_value,
+                COALESCE(SUM(lost_at >= ? AND lost_at < ?), 0) AS lost", array_merge(...array_fill(0, 5, $range)))
+            ->groupBy('channel')->orderByDesc('leads')->orderByDesc('won')->get();
+        $list = [];
+        foreach ($rows as $r) {
+            [$leads, $won, $lost] = [(int) $r->leads, (int) $r->won, (int) $r->lost];
+            if ($leads + $won === 0) {
+                continue; // solo se perdieron: no llegaron ni se ganaron en el periodo
+            }
+            $list[] = [
+                'channel' => (string) $r->channel,
+                'label' => LeadFacts::channelLabel((string) $r->channel === 'unknown' ? null : (string) $r->channel) ?? (string) __('Sin fuente'),
+                'leads' => $leads,
+                'won' => $won,
+                'won_value' => number_format((float) $r->won_value, 2, '.', ''),
+                'conversion_rate' => $leads > 0 ? round((int) $r->converted / $leads, 4) : null,
+                'close_rate' => $won + $lost > 0 ? round($won / ($won + $lost), 4) : null,
+            ];
+        }
+
+        return $list;
     }
 }

@@ -116,8 +116,8 @@ cuando duda) y la vista previa. Y una estrategia nueva, **«Atiende en tu web co
   la IA por hora (lo demás espera a una persona: traspaso con el motivo `rate_limit`).
 - La página va en el contexto del turno (`AgentContext`, nunca en el system): la más reciente entre la de la última
   consulta y la que llegó con el mensaje, como dato del navegador y no como instrucción.
-- El seguimiento automático no sale por la web, porque el visitante ya no está: desde la 0.73.0 va por WhatsApp o correo a quien dio permiso (modulos.md M11). Sin ficha de lead desde el chat de la web (`UpdateLeadBrief`): el
-  origen de `lead.created` no tiene todavía un valor para la web.
+- El seguimiento automático no sale por la web, porque el visitante ya no está: desde la 0.73.0 va por WhatsApp o correo a quien dio permiso (modulos.md M11).
+- Desde la 0.76.0 crea leads y llena su ficha como los demás chats, con el origen `web_chat` (modulos.md M18).
 
 ### 3.5 Widget, estrategia y versión del plugin
 - `Onsite\Models\OnsiteWidget::KINDS` suma `web_chat` (flotante, sin `slot`). Esquema (`WidgetSchema`,

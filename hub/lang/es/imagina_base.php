@@ -124,6 +124,7 @@ return [
         'whatsapp' => 'WhatsApp',
         'messenger' => 'Messenger',
         'instagram' => 'Instagram',
+        'web_chat' => 'Chat de la web',
         'quote' => 'Cotizador',
         'booking' => 'Agenda',
         'manual' => 'Creado a mano',

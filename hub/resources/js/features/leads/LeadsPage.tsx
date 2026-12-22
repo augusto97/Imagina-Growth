@@ -31,7 +31,7 @@ const NewLeadDialog = lazy(() => import('./NewLeadDialog'));
 const TABS = ['tablero', 'lista', 'indicadores', 'equipo', 'calificacion', 'ajustes'] as const;
 type Tab = (typeof TABS)[number];
 
-export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'paid_linkedin', 'ctwa', 'organic_search', 'organic_social', 'whatsapp', 'email', 'referral', 'direct', 'manual'];
+export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'paid_linkedin', 'ctwa', 'organic_search', 'organic_social', 'whatsapp', 'web_chat', 'email', 'referral', 'direct', 'manual'];
 
 /**
  * Leads (modulos.md M18): tablero por etapas, lista, indicadores y ajustes. `?lead=` abre el detalle. Arriba del tablero

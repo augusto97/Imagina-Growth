@@ -13,6 +13,7 @@ export type Origin =
     | "whatsapp"
     | "messenger"
     | "instagram"
+    | "web_chat"
     | "quote"
     | "booking"
     | "manual"

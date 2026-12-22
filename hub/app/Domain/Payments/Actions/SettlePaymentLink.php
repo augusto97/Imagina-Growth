@@ -21,6 +21,7 @@ use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Support\HandWonLead;
 use App\Domain\Services\Leads\Support\LeadEvents;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -37,7 +38,8 @@ use Illuminate\Support\Facades\DB;
  * - El enlace queda `paid` con el monto, el medio y la fecha que dio la pasarela.
  * - El lead (el del enlace o, si no tenía, el abierto de esa persona) pasa a la primera etapa ganada de su embudo con lo
  *   pagado por sus enlaces como valor (si ya tenía un valor mayor, se queda ese); un lead ya ganado solo sube su valor.
- *   Así un anticipo y el saldo suman en el mismo lead (`counts_in = lead`). Sin lead, o si el lead lo ganó un pedido,
+ *   Así un anticipo y el saldo suman en el mismo lead (`counts_in = lead`). Sin lead abierto, el que el equipo ya había
+ *   ganado a mano por esa venta (`HandWonLead`, 0.76.0). Sin lead, o si el lead lo ganó un pedido,
  *   el cobro cuenta solo en las ventas desde conversaciones (`counts_in = charge`, `MoneyGenerated`).
  * - El chat recibe una nota interna y el evento `payment_link`; el cliente, un «Recibimos tu pago» (de servicio: si la
  *   ventana de 24 horas está cerrada, no sale); el equipo, el aviso `payment.received`.
@@ -75,7 +77,8 @@ final class SettlePaymentLink
             return DB::transaction(function () use ($link, $payment, $workspace, $total): bool {
                 $link->forceFill([
                     'status' => 'paid',
-                    'paid_at' => $payment->paidAt ?? now(),
+                    // En UTC (0.76.0): la pasarela la da con su propia zona y se guardaba con esas horas de menos.
+                    'paid_at' => ($payment->paidAt ?? now()->toImmutable())->utc(),
                     'paid_amount' => Decimal::of($total ?? $payment->amount),
                     'provider_payment_id' => mb_substr($payment->id, 0, 64),
                     'payment_method' => $payment->method !== null ? mb_substr($payment->method, 0, 40) : null,
@@ -115,12 +118,17 @@ final class SettlePaymentLink
         }
     }
 
-    /** El lead del enlace (si sigue vivo) o el abierto de esa persona (ninguno si la persona se borró). */
+    /** El lead del enlace (si sigue vivo), el abierto de esa persona o el que ya se ganó a mano (ninguno si la persona se borró). */
     private function leadFor(PaymentLink $link): ?Lead
     {
         $lead = $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
 
-        return $lead ?? ($link->contact_id !== null ? UpdateLeadBrief::openLead($link->contact_id) : null);
+        if ($lead !== null || $link->contact_id === null) {
+            return $lead;
+        }
+
+        return UpdateLeadBrief::openLead($link->contact_id)
+            ?? HandWonLead::for($link->contact_id, $link->paid_at ?? now(), (string) $link->paid_amount, $link->kind === 'deposit' ? 'deposit' : 'payment');
     }
 
     /** Gana el lead con lo pagado por sus enlaces (o su valor, si es mayor). */

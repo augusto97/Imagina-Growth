@@ -194,6 +194,51 @@ it('ganarlo a mano sigue mandando la conversión offline y contando como lead', 
     expect($money['leads']['revenue'])->toBe('50000.00');
 });
 
+it('el pedido pagado se enlaza al lead que ya se había ganado a mano: la venta suma una vez y sigue siendo del chat (0.76.0)', function () {
+    Queue::fake([SendLeadConversion::class]);
+    sfAdd($this)->assertCreated();
+    $this->actingAs($this->owner)->postJson("{$this->api}/leads/".sfLead($this)->publicId().'/stage', ['stage' => 'won', 'value' => 200000])->assertOk();
+    $wonAt = sfLead($this)->won_at;
+    Queue::assertPushed(SendLeadConversion::class, 1);
+
+    // Paga al otro día, cuando ya no queda ningún lead abierto.
+    $this->travel(1)->days();
+    $order = sfOrder($this, '2101');
+    sfOrderEvent($this, '2101');
+
+    $lead = sfLead($this);
+    expect($lead->won_order_id)->toBe($order->id)
+        ->and($lead->value_ws)->toBe('180000.00')
+        ->and($lead->won_at?->toIso8601String())->toBe($wonAt?->toIso8601String());
+    Queue::assertPushed(SendLeadConversion::class, 1);
+    $activity = ($this->in)(fn () => LeadActivity::query()->where('lead_id', $lead->id)->where('kind', 'value')->sole());
+    expect($activity->data)->toMatchArray(['value' => '180000.00', 'order' => '2101']);
+
+    $money = app(MoneyGenerated::class)->fromConversations($this->ws, now()->subDays(3)->toImmutable(), now()->addDay()->toImmutable());
+    expect($money['store_total'])->toBe('180000.00')
+        ->and($money['total'])->toBe('180000.00')
+        ->and($money['leads'])->toBe(['revenue' => '180000.00', 'orders' => 1]);
+
+    // Un pedido, un lead: el siguiente es otra venta.
+    sfOrder($this, '2102');
+    sfOrderEvent($this, '2102');
+    expect(sfLead($this)->won_order_id)->toBe($order->id);
+});
+
+it('no enlaza el pedido a un lead ganado a mano que no corresponde (0.76.0)', function (int $value, int $days, array $order) {
+    sfAdd($this)->assertCreated();
+    $this->actingAs($this->owner)->postJson("{$this->api}/leads/".sfLead($this)->publicId().'/stage', ['stage' => 'won', 'value' => $value])->assertOk();
+    $this->travel($days)->days();
+    sfOrder($this, '2201', $order === [] ? [] : ['paid_at' => now()->subDays($order['paid_days_ago'])]);
+    sfOrderEvent($this, '2201');
+
+    expect(sfLead($this)->won_order_id)->toBeNull()->and((float) sfLead($this)->value_ws)->toBe((float) $value);
+})->with([
+    'un negocio mucho más grande que la compra' => [2000000, 1, []],
+    'ganado hace más de 30 días' => [180000, 31, []],
+    'el pedido se pagó antes de que existiera el lead' => [180000, 1, ['paid_days_ago' => 3]],
+]);
+
 it('no gana el lead con un pedido sin pagar, cancelado, de antes del lead, del navegador o con el ajuste apagado', function () {
     sfAdd($this)->assertCreated();
     $this->travel(1)->hours();

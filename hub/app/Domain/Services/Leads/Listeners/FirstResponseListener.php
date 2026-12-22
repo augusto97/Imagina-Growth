@@ -13,8 +13,8 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 
 /**
- * Primera respuesta de un lead (M18): el primer mensaje que una persona del
- * equipo le escribe al contacto desde la bandeja (`source_type = inbox`) o desde la
+ * Primera respuesta de un lead (M18): el primer mensaje que una persona del equipo
+ * o la IA le escribe al contacto desde la bandeja (`source_type = inbox`) o desde la
  * app de WhatsApp Business del celular (`business_app`, coexistencia) marca
  * `first_response_at` del lead abierto. Mover el lead de la primera etapa también
  * la marca (ChangeLeadStage). El historial copiado al conectar (`history`) no cuenta.

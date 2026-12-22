@@ -464,7 +464,11 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
             case 'owner':
                 return t('leads.timeline.owner', { name: str(d.to_name, t('leads.unassigned')) });
             case 'value':
-                return t('leads.timeline.value', { value: d.value ? formatMoney(str(d.value), currency, workspace.locale) : '—' });
+                // 0.76.0: el pedido pagado se enlazó a este lead que ya estaba ganado y le puso su total.
+                return (
+                    t('leads.timeline.value', { value: d.value ? formatMoney(str(d.value), currency, workspace.locale) : '—' }) +
+                    (d.order === undefined ? '' : ` · ${str(d.order) !== '' ? t('leads.timeline.order', { number: str(d.order) }) : t('leads.timeline.orderPaid')}`)
+                );
             case 'message':
                 return d.from === 'today' ? t('leads.timeline.fromToday', { channel: t(`today.channels.${str(d.channel, 'none')}`) }) : t('leads.timeline.firstResponse');
             case 'task':

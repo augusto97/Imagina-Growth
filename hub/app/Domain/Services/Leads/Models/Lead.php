@@ -32,7 +32,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $brief_updated_at
  * @property array<string, mixed>|null $qualification respuestas a las preguntas de calificación (Qualification), cifradas
  * @property Carbon|null $qualified_at cuándo se aplicó la derivación
- * @property string $origin form | whatsapp | quote | booking | manual | api
+ * @property string $origin uno de `ORIGINS`
  * @property string|null $origin_ref
  * @property Carbon|null $first_response_at
  * @property Carbon|null $last_activity_at
@@ -57,9 +57,9 @@ class Lead extends Model
 
     /**
      * De dónde entró el lead (`lead.created.origin`, eventos.md §4.6; Messenger e Instagram desde la v7; la página de
-     * captura del hub y los formularios de anuncios de Meta y de Google desde la v8).
+     * captura del hub y los formularios de anuncios de Meta y de Google desde la v8; el chat de la web desde la v18).
      */
-    public const ORIGINS = ['form', 'whatsapp', 'messenger', 'instagram', 'quote', 'booking', 'manual', 'api', 'landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'];
+    public const ORIGINS = ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat', 'quote', 'booking', 'manual', 'api', 'landing', 'meta_lead_ads', 'google_lead_form', 'linkedin_lead_form'];
 
     protected $hidden = ['brief', 'qualification'];
 

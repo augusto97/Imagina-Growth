@@ -38,6 +38,7 @@ final class LeadFacts
             'referral' => 'otro sitio',
             'direct' => 'visita directa',
             'manual' => 'alta manual',
+            'web_chat' => 'el chat de la web',
             // Lo que trae la página de reservas cuando no hay UTM (lote 0.4.0: antes el aviso decía «Vino de booking_page»).
             'booking_page' => 'la página de reservas',
             null, '' => null,
@@ -65,9 +66,9 @@ final class LeadFacts
         ]));
         $parts = [];
         $channel = self::channelLabel(is_string($lead->source['channel'] ?? null) ? $lead->source['channel'] : null);
-        if (in_array($lead->origin, ['whatsapp', 'messenger', 'instagram'], true)) {
+        if (in_array($lead->origin, ['whatsapp', 'messenger', 'instagram', 'web_chat'], true)) {
             $parts[] = __('Escribió por :channel', ['channel' => match ($lead->origin) {
-                'messenger' => 'Messenger', 'instagram' => 'Instagram', default => 'WhatsApp',
+                'messenger' => 'Messenger', 'instagram' => 'Instagram', 'web_chat' => __('el chat de la web'), default => 'WhatsApp',
             }]);
         } elseif ($channel !== null) {
             $parts[] = __('Vino de :channel', ['channel' => $channel]);

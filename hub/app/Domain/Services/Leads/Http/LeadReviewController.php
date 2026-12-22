@@ -40,7 +40,7 @@ use Illuminate\Validation\Rule;
  */
 final class LeadReviewController
 {
-    private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram'];
+    private const CHAT_ORIGINS = ['whatsapp', 'messenger', 'instagram', 'web_chat'];
 
     public function __construct(
         private readonly CurrentWorkspace $current,
@@ -68,7 +68,7 @@ final class LeadReviewController
             'suggested' => $suggested->map(fn (Conversation $c) => [
                 'conversation_id' => $c->publicId(),
                 'contact' => self::contact($contacts->get($c->contact_id), $channels[$c->channel_account_id] ?? null),
-                'channel' => $channels[$c->channel_account_id] ?? null,
+                'channel' => ChatLeadListener::originFor($channels[$c->channel_account_id] ?? null),
                 'confidence' => $c->getAttribute('intent_confidence') !== null ? (float) $c->getAttribute('intent_confidence') : null,
                 'preview' => $previews[$c->id] ?? null,
                 'suggested_at' => $c->getAttribute('lead_suggested_at')?->toIso8601String(),
@@ -93,7 +93,7 @@ final class LeadReviewController
         $contact = Contact::query()->find($conversation->contact_id) ?? abort(404);
         $this->relationship->handle($contact, ContactRelationship::CUSTOMER, $userId);
         $leadId = $this->chatLeads->create($this->current->get(), $conversation);
-        abort_if($leadId === null, 422, __('Este chat no es de WhatsApp, Messenger ni Instagram.'));
+        abort_if($leadId === null, 422, __('De este chat no se puede crear un lead.'));
 
         return response()->json(['lead_id' => PrefixedId::encode(Lead::ID_PREFIX, $leadId)], 201);
     }
@@ -251,6 +251,6 @@ final class LeadReviewController
             return null;
         }
 
-        return ['id' => $contact->publicId(), 'name' => InboxQuery::name($contact, $channel !== null ? Channel::tryFrom($channel) : null)];
+        return ['id' => $contact->publicId(), 'name' => InboxQuery::name($contact, $channel === 'web_chat' ? Channel::Web : Channel::tryFrom((string) $channel))];
     }
 }

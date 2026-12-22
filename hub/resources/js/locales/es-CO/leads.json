@@ -26,6 +26,7 @@
             "whatsapp": "WhatsApp",
             "messenger": "Messenger",
             "instagram": "Instagram",
+            "web_chat": "Chat de la web",
             "quote": "Cotizador",
             "booking": "Agenda",
             "manual": "Manual",
@@ -55,6 +56,7 @@
             "whatsapp": "WhatsApp",
             "messenger": "Messenger",
             "instagram": "Instagram",
+            "web_chat": "Chat de la web",
             "igr_whatsapp": "WhatsApp (Imagina Growth)",
             "email": "Correo",
             "igr_email": "Correo (Imagina Growth)",
@@ -350,7 +352,7 @@
             "winOnOrderHelp": "Si la persona tiene un lead abierto y paga un pedido en tu tienda, el lead pasa solo a la etapa de ganado con el valor del pedido. La venta cuenta una sola vez: como pedido, no otra vez como lead.",
             "chatLeads": {
                 "title": "Crear leads de los chats",
-                "help": "Cuando alguien sin lead abierto escribe por WhatsApp, Messenger o Instagram con una intención clara de comprar o contratar. La familia, los amigos, el equipo y los proveedores nunca cuentan.",
+                "help": "Cuando alguien sin lead abierto escribe por WhatsApp, Messenger, Instagram o el chat de tu web con una intención clara de comprar o contratar. La familia, los amigos, el equipo y los proveedores nunca cuentan.",
                 "modes": {
                     "auto": "Automáticamente",
                     "suggest": "Sugerírmelos para confirmar",
@@ -487,7 +489,7 @@
         },
         "brief": {
             "title": "Ficha del cliente",
-            "help": "La IA la llena mientras el cliente escribe por WhatsApp, Messenger o Instagram, solo con lo que el cliente dijo. Lo que edites queda tuyo: la IA ya no lo cambia.",
+            "help": "La IA la llena mientras el cliente escribe por WhatsApp, Messenger, Instagram o el chat de tu web, solo con lo que el cliente dijo. Lo que edites queda tuyo: la IA ya no lo cambia.",
             "empty": "Todavía no hay datos. Se llena sola cuando el cliente cuenta qué necesita.",
             "edit": "Editar",
             "editHelp": "Deja un campo vacío si no aplica: la IA no lo vuelve a llenar.",

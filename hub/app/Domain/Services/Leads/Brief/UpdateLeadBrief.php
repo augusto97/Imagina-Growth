@@ -21,7 +21,7 @@ use App\Support\Ids\PrefixedId;
 
 /**
  * «La ficha se completa sola» (M18): con lo que el cliente escribe en la bandeja
- * (WhatsApp, Messenger, Instagram) la IA llena la ficha del lead abierto del
+ * (WhatsApp, Messenger, Instagram o el chat de la web) la IA llena la ficha del lead abierto del
  * contacto, y la ciudad del contacto si no la tenía. Si no hay lead y el cliente
  * quiere comprar o contratar, lo crea con la misma regla de los leads de los chats
  * (ChatLeadListener: origen = el canal, `whatsapp`, `messenger` o `instagram`;
@@ -50,8 +50,8 @@ final class UpdateLeadBrief
             return [];
         }
         $channel = ChannelAccount::query()->find($conversation->channel_account_id)->channel ?? null;
-        // El chat de la web (0.21.0) todavía no crea leads: el contrato de `lead.created` no tiene ese origen.
-        if (! $channel instanceof Channel || ! $channel->isConversational() || $channel === Channel::Web) {
+        $origin = $channel instanceof Channel ? ChatLeadListener::originFor($channel->value) : null;
+        if ($origin === null) {
             return [];
         }
         [$transcript, $lastInbound] = $this->transcript($conversation);
@@ -59,7 +59,7 @@ final class UpdateLeadBrief
             return [];
         }
         $lead = self::openLead($conversation->contact_id);
-        // Sin lead se crea uno desde el chat (WhatsApp, Messenger o Instagram, con la misma regla de ChatLeadListener:
+        // Sin lead se crea uno desde el chat (con la misma regla de ChatLeadListener:
         // el modo de «Crear leads de los chats» y nunca de familia, amigos, equipo o proveedores), pero no de una
         // conversación de soporte, queja, baja o personal: ahí no vale la pena llamar al modelo.
         $chatMode = $lead === null ? app(ChatLeadListener::class)->chatLeadMode($workspace, $conversation) : null;
@@ -81,7 +81,7 @@ final class UpdateLeadBrief
                 return [];
             }
             $id = $this->intake->capture(new LeadIntakeInput(
-                workspaceId: $workspace->id, contactId: $conversation->contact_id, origin: self::origin($channel), originRef: $conversation->id, source: ['channel' => self::origin($channel)],
+                workspaceId: $workspace->id, contactId: $conversation->contact_id, origin: $origin, originRef: $conversation->id, source: ['channel' => $origin],
             ));
             $lead = $id !== null ? Lead::query()->find($id) : null;
             if ($lead === null || ! $lead->isOpen()) {
@@ -114,16 +114,6 @@ final class UpdateLeadBrief
         }
 
         return $changed;
-    }
-
-    /** @return 'whatsapp'|'messenger'|'instagram' el origen del lead que nace en el chat */
-    private static function origin(Channel $channel): string
-    {
-        return match ($channel) {
-            Channel::Messenger => 'messenger',
-            Channel::Instagram => 'instagram',
-            default => 'whatsapp',
-        };
     }
 
     /** @return Lead|null el lead abierto más reciente del contacto */

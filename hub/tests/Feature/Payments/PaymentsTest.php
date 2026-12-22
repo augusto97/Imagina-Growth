@@ -400,6 +400,31 @@ it('el aviso de Mercado Pago se consulta con la llave del negocio, gana el lead 
     expect($money['leads']['revenue'])->toBe('500000.00');
 });
 
+it('un cobro pagado después de ganar el lead a mano cuenta en ese lead y no aparte; otra venta sí va aparte (0.76.0)', function () {
+    $account = pyAccount($this);
+    $lead = pyLead($this);
+    $this->actingAs($this->owner)->postJson("{$this->api}/leads/{$lead->publicId()}/stage", ['stage' => 'won', 'value' => 500000])->assertOk();
+
+    // Una compra chica no es esa venta: va aparte y el lead no cambia.
+    $other = pyLink($this, (string) pyCharge($this, ['kind' => 'payment', 'concept' => 'Tarjetas', 'amount' => 80000])->assertCreated()->json('link.id'));
+    pyMpPayment($this, '9101', $other);
+    pyMpWebhook($this, $account, '9101')->assertOk();
+    expect($other->fresh()?->counts_in)->toBe('charge')->and($other->fresh()?->lead_id)->toBeNull();
+
+    // El anticipo de esa venta: el valor sigue siendo el que puso el equipo.
+    $deposit = pyLink($this, (string) pyCharge($this)->assertCreated()->json('link.id'));
+    expect($deposit->lead_id)->toBeNull();
+    pyMpPayment($this, '9102', $deposit);
+    pyMpWebhook($this, $account, '9102')->assertOk();
+    expect($deposit->fresh()?->counts_in)->toBe('lead')
+        ->and($deposit->fresh()?->lead_id)->toBe($lead->id)
+        ->and($deposit->fresh()?->paid_at?->toIso8601String())->toBe('2026-12-10T15:30:00+00:00')
+        ->and((string) $lead->fresh()?->value_ws)->toBe('500000.00');
+
+    $money = app(MoneyGenerated::class)->fromConversations($this->ws, CarbonImmutable::parse('2026-12-01', 'America/Bogota'), CarbonImmutable::parse('2027-01-01', 'America/Bogota'));
+    expect($money['store_total'])->toBe('580000.00');
+});
+
 it('un aviso que no cuadra no cuenta: otro enlace, otra moneda, sin aprobar, inexistente o de otra cuenta', function () {
     $account = pyAccount($this);
     $link = pyLink($this, (string) pyCharge($this)->assertCreated()->json('link.id'));

@@ -18,8 +18,8 @@ use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Leads desde los chats de la bandeja (M18): una conversación de WhatsApp, Messenger o Instagram con intención de
- * compra o de contratar un servicio (`purchase`) de un contacto sin lead abierto, si el plan incluye servicios.
+ * Leads desde los chats de la bandeja (M18): una conversación de WhatsApp, Messenger, Instagram o el chat de la web
+ * (0.76.0, origen `web_chat`) con intención de compra o de contratar un servicio (`purchase`) de un contacto sin lead abierto, si el plan incluye servicios.
  *
  * Desde el lote 0.4.2 (un familiar o un amigo no es un lead):
  * - solo con `purchase` y confianza de `MIN_CONFIDENCE` o más (`conversations.intent_confidence`, que deja
@@ -72,18 +72,25 @@ final class ChatLeadListener
     }
 
     /**
-     * El canal de la conversación si crea leads (WhatsApp, Messenger o Instagram), o null.
+     * El origen del lead que nace en esta conversación, o null si su canal no crea leads.
      *
-     * @return 'whatsapp'|'messenger'|'instagram'|null
+     * @return 'whatsapp'|'messenger'|'instagram'|'web_chat'|null
      */
     public static function channelOf(Conversation $conversation): ?string
     {
         $channel = DB::table('channel_accounts')->where('workspace_id', $conversation->workspace_id)->where('id', $conversation->channel_account_id)->value('channel');
 
+        return self::originFor(is_string($channel) ? $channel : null);
+    }
+
+    /** @return 'whatsapp'|'messenger'|'instagram'|'web_chat'|null */
+    public static function originFor(?string $channel): ?string
+    {
         return match ($channel) {
             'whatsapp' => 'whatsapp',
             'messenger' => 'messenger',
             'instagram' => 'instagram',
+            'web' => 'web_chat',
             default => null,
         };
     }

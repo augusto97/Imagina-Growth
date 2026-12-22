@@ -9,9 +9,11 @@ return [
         'flows' => 'Automatizaciones',
         'campaigns' => 'Campañas',
         'forms' => 'Formularios',
-        'chats' => 'Chats (WhatsApp, Messenger e Instagram)',
+        'ads' => 'Formularios de anuncios (Meta, Google y LinkedIn)',
+        'chats' => 'Chats (WhatsApp, Messenger, Instagram y la web)',
         'bookings' => 'Página de reservas',
         'quotes' => 'Cotizador',
+        'charges' => 'Cobros por enlace',
         'other' => 'Otros (a mano o por la API)',
     ],
 ];

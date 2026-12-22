@@ -55,7 +55,7 @@ final class ChatLeadController
             $channel = ChatLeadListener::channelOf($c);
             $id = $intake->capture(new LeadIntakeInput(
                 workspaceId: $workspace->id, contactId: $contact->id, origin: $channel ?? 'manual', originRef: null,
-                source: ['channel' => $channel ?? 'web_chat', 'via' => 'team'],
+                source: ['channel' => $channel ?? 'manual', 'via' => 'team'],
             ));
             $open = $id !== null ? Lead::query()->find($id) : null;
             if ($open === null) {

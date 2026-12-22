@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
@@ -23,6 +24,8 @@ use App\Domain\Messaging\WebChat\WebChatAccounts;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Onsite\Models\OnsiteWidget;
 use App\Domain\Onsite\Support\WidgetsCache;
+use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Sites\Models\Site;
 use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -682,4 +685,52 @@ it('resultados del chat: chats, solo la IA, con el equipo, traspasos, datos, cal
     // Un popup sigue con sus resultados de siempre.
     $popup = $this->actingAs($this->owner)->postJson("{$this->api}/onsite/widgets", ['name' => 'Popup', 'kind' => 'popup'])->assertCreated()->json('id');
     expect($this->actingAs($this->owner)->getJson("{$this->api}/onsite/widgets/{$popup}/stats")->assertOk()->json())->toHaveKey('totals')->not->toHaveKey('chat');
+});
+
+it('quien quiere comprar por el chat de la web entra al embudo con su propio origen, una sola vez, y su venta es de los chats (0.76.0)', function () {
+    $token = webChatSend($this, 'Hola, quiero comprar 3 galones de pintura')->assertCreated()->json('chat_token');
+    $conversation = webChatConversation($this, $token);
+    $leads = fn () => ($this->in)(fn () => Lead::query()->where('contact_id', $conversation->contact_id)->get());
+
+    $lead = $leads()->sole();
+    expect($lead->origin)->toBe('web_chat')->and($lead->origin_ref)->toBe($conversation->id)->and($lead->source)->toBe(['channel' => 'web_chat'])
+        ->and(collect($lead->score_reasons)->pluck('signal')->all())->toContain('whatsapp_click');
+    // El contrato (v18) conoce el origen: el evento llega a la analítica.
+    $events = $this->chRows($this->ws, "SELECT JSONExtractString(toJSONString(properties), 'origin') AS origin FROM events WHERE workspace_id = {workspace_id:UInt32} AND event = 'lead.created'");
+    expect(array_column($events, 'origin'))->toBe(['web_chat']);
+
+    // Otro mensaje y «Agregar al embudo» usan el mismo lead.
+    webChatSend($this, 'Quiero comprar también rodillos', ['chat_token' => $token])->assertCreated();
+    $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$conversation->publicId()}/lead")->assertOk()->assertJsonPath('lead.id', $lead->publicId());
+    expect($leads())->toHaveCount(1);
+
+    // Se filtra por su origen y, al ganarlo, la venta sale de los chats.
+    $this->actingAs($this->owner)->getJson("{$this->api}/leads?origin=web_chat")->assertOk()->assertJsonPath('data.0.id', $lead->publicId());
+    $this->actingAs($this->owner)->postJson("{$this->api}/leads/{$lead->publicId()}/stage", ['stage' => 'won', 'value' => 90000])->assertOk();
+    $money = app(MoneyGenerated::class)->fromConversations($this->ws, now()->subDay()->toImmutable(), now()->addDay()->toImmutable());
+    expect($money['leads'])->toBe(['revenue' => '90000.00', 'orders' => 1]);
+});
+
+it('con «Preguntarme antes» el chat de la web queda por confirmar y dice de dónde viene (0.76.0)', function () {
+    ($this->in)(fn () => LeadSettings::for($this->ws->id)->forceFill(['workspace_id' => $this->ws->id, 'chat_leads' => 'suggest'])->save());
+    $conversation = webChatConversation($this, webChatSend($this, 'Hola, quiero comprar 3 galones de pintura')->assertCreated()->json('chat_token'));
+    expect(($this->in)(fn () => Lead::query()->count()))->toBe(0);
+
+    $this->actingAs($this->owner)->getJson("{$this->api}/leads/review")->assertOk()->assertJsonPath('suggested.0.channel', 'web_chat');
+    $this->actingAs($this->owner)->postJson("{$this->api}/leads/review/confirm", ['conversation_id' => $conversation->publicId()])->assertCreated();
+    expect(($this->in)(fn () => Lead::query()->sole())->origin)->toBe('web_chat');
+});
+
+it('los leads que se habían agregado desde el chat de la web pasan a su origen, y se puede deshacer (0.76.0)', function () {
+    $make = fn (array $source) => ($this->in)(fn () => Lead::query()->create(['workspace_id' => $this->ws->id, 'stage' => 'new', 'origin' => 'manual', 'source' => $source,
+        'contact_id' => Contact::query()->create(['workspace_id' => $this->ws->id])->id, 'score' => 0, 'temperature' => 'cold', 'score_reasons' => []]));
+    $web = $make(['channel' => 'web_chat', 'via' => 'team']);
+    $byHand = $make(['channel' => 'manual']);
+    $origins = fn () => DB::table('leads')->whereIn('id', [$web->id, $byHand->id])->pluck('origin', 'id')->all();
+
+    $migration = require database_path('migrations/2027_09_14_760201_name_web_chat_leads.php');
+    $migration->up();
+    expect($origins())->toEqual([$web->id => 'web_chat', $byHand->id => 'manual']);
+    $migration->down();
+    expect($origins())->toEqual([$web->id => 'manual', $byHand->id => 'manual']);
 });
