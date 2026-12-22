@@ -9,6 +9,7 @@ import { Callout } from '@/components/ui/callout';
 import { ChoiceCard } from '@/components/ui/choice-card';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { useReviewTurn, useSandbox, useTeachTurn } from '@/features/agent/api';
 import type { SandboxResult } from '@/features/agent/types';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -387,13 +388,16 @@ export function TryStep({
     const current = step?.agent;
     const on = current !== undefined && current.enabled && current.mode !== 'off';
     const chosen = when ?? initialWhen(current);
-    const changed = !on || chosen !== current.when || current.mode !== 'auto';
+    // Prendido de entrada (0.73.0): quien ya tiene el agente atendiendo ve lo que eligió.
+    const [retake, setRetake] = useState<boolean | null>(null);
+    const followUp = retake ?? (on ? (current.follow_up ?? false) : true);
+    const changed = !on || chosen !== current.when || current.mode !== 'auto' || followUp !== (current.follow_up ?? false);
     // El enlace lo arma el hub (con el QR); el de respaldo, con el número, por si el servidor es de antes.
     const phone = step?.whatsapp_link ?? waMeLink(step?.whatsapp_number, t('onboarding.wizard.try.phone.text'));
     const active = available && canManage && ai;
 
     const turnOn = () =>
-        start.mutate(chosen, {
+        start.mutate({ when: chosen, follow_up: followUp }, {
             onError: (e) => toast.error(isApiError(e) && e.message !== '' ? e.message : t('errors.generic')),
         });
 
@@ -436,6 +440,13 @@ export function TryStep({
                                     />
                                 ))}
                             </div>
+                            <Switch
+                                className="igr:mt-4 igr:rounded-xl igr:border igr:bg-card igr:p-4"
+                                checked={followUp}
+                                onCheckedChange={setRetake}
+                                label={t('onboarding.wizard.try.followUp.label')}
+                                description={t('onboarding.wizard.try.followUp.body')}
+                            />
                             <div className="igr:mt-4 igr:flex igr:flex-wrap igr:items-center igr:gap-3">
                                 {on ? (
                                     <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-medium igr:text-foreground" role="status">

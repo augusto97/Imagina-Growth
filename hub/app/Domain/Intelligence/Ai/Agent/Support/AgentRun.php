@@ -6,6 +6,8 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Data\InboundClassification;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRoute;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -91,11 +93,14 @@ final class AgentRun
     /** El turno que se está preparando (0.22.0): las ejecuciones de las acciones propias quedan ligadas a él. */
     public ?string $turnId = null;
 
-    /**
-     * Seguimiento en la ventana gratis de un anuncio (0.45.0): con la ventana de 24 h cerrada, el seguimiento sale con
-     * esta plantilla de marketing (`wa_reactivation`, el texto en `reactivacion.mensaje`), que Meta no cobra.
-     */
-    public ?string $followUpTemplate = null;
+    /** Un seguimiento (0.73.0): por dónde sale (el mismo chat, la plantilla de reactivación o el correo). */
+    public ?FollowUpRoute $followUpRoute = null;
+
+    /** Cuál de los seguimientos es (0.73.0). */
+    public ?FollowUpPlan $followUpPlan = null;
+
+    /** El seguimiento lleva la pregunta de permiso («Sí, quiero» o «No, gracias»): es el último que cabe en las 24 horas. */
+    public bool $followUpAsks = false;
 
     /** @var array{topic: string, why: string}|null el tema delicado que el modelo pidió revisar (0.22.0, `request_review`) */
     public ?array $reviewRequest = null;

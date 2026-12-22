@@ -1,5 +1,30 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Versión 0.73.0: seguimiento automático completo
+
+Se instala con el botón de actualizar; trae una migración corta. No hay que tocar el plugin ni el servidor.
+
+- **Varios mensajes en varios días** a quien deja de responder: de 1 a 5, con la espera que se elija. De fábrica, 4 horas,
+  el día siguiente y 3 días después. Cada mensaje dice algo distinto y el último se despide.
+- **También cuando lo último lo escribió un asesor**, no solo la IA. Se puede quitar.
+- **A la mejor hora de cada persona**, siempre de día.
+- **Se detiene solo** si la persona responde, compra, agenda, se da de baja o dice que no, y si la IA ve que la
+  conversación ya terminó.
+- **En todos los canales:** WhatsApp, Messenger, Instagram y el chat de la web. Si por ese chat ya no se puede, sigue por
+  WhatsApp o correo a quien dio permiso.
+- **Permiso primero:** después de 24 horas solo se le escribe a quien aceptó, en horario legal. El último mensaje del
+  primer día puede preguntar si quiere seguir en contacto, con dos botones.
+- **Sin cobros sorpresa:** la plantilla de WhatsApp que cobra Meta está apagada; mientras tanto solo se usa cuando es
+  gratis.
+- **En el chat** se ve cuál mensaje sigue, cuándo y por dónde, o por qué no saldrá, y se puede detener o retomar.
+- **Resultados** en la misma pantalla: mensajes, personas que respondieron y ventas de los 7 días siguientes.
+- **Quién lo tiene prendido:** en la bienvenida viene prendido. A los negocios que ya usan el agente no se les prende solo:
+  el resumen del agente les dice cuántas personas no volvieron a responder. Quien ya lo tenía sigue igual que antes.
+- **Anuncios de clic a WhatsApp:** los mensajes gratis duran 7 días y no 72 horas, como dice
+  [Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing). Si Meta cobra uno, el consumo lo cuenta.
+- **Arreglos:** el toque de «Sí, quiero» o «No, gracias» ya no puede dejar el chat marcado como pendiente del equipo, y el
+  cierre por inactividad espera a que termine el seguimiento.
+
 ## 2026-12-22 — Versión 0.72.0: respuestas de la IA sin filas, chat de la web más liviano y planes nuevos
 
 Se instala con el botón de actualizar; trae una migración (los planes nuevos, el precio de agencia y el pago anual). No hay

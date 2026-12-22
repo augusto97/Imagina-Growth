@@ -29,6 +29,7 @@ use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Inbox\Support\ServiceLevel;
 use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -684,8 +685,9 @@ final class InboxQuery
         // la 0.36.0 también las que hace el negocio (`direction = out`) y el permiso para llamar (`call_permission`).
         // Pedidos desde el chat (0.48.0): `order_action {kind, status, number, reason?}`. Cobros (0.51.0): `payment_link
         // {status, amount, currency, kind, provider, concept, method?}` cuando el cliente paga el enlace.
+        // Seguimiento automático (0.73.0): `follow_up {step, total, channel, via, elsewhere?}` y cuándo alguien (o la IA) lo detuvo.
         $rows = ConversationEvent::query()->where('conversation_id', $c->id)
-            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
+            ->where(fn ($q) => $q->whereIn('kind', ['handoff', 'team_notified', 'ai_mode', 'assigned', 'unassigned', 'status', 'agent_routed', 'agent_transferred', 'agent_changed', 'visitor_rating', 'payment_confirmed', 'scheduled', 'scheduled_failed', 'comment_reply', 'call', 'call_permission', 'team', 'board', 'lead_stage', 'response_late', 'order_action', 'payment_link', 'chat_form', FollowUpPlan::SENT, FollowUpPlan::OFF, FollowUpPlan::ON, ChatRating::ASKED, TeamOptIn::ASKED, TeamOptIn::ANSWERED])
                 ->orWhere(fn ($q) => $q->whereIn('kind', ['label', 'contact_field'])->where('actor', 'ai')))
             ->when($from !== null, fn ($q) => $q->where('created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('created_at', '<', $to))
@@ -775,6 +777,10 @@ final class InboxQuery
                     'provider' => $e->kind === 'payment_link' && is_string($data['provider'] ?? null) ? $data['provider'] : null,
                     'concept' => $e->kind === 'payment_link' && is_string($data['concept'] ?? null) ? $data['concept'] : null,
                     'method' => $e->kind === 'payment_link' && is_string($data['method'] ?? null) ? $data['method'] : null,
+                    // 0.73.0: cuál de los seguimientos salió y por qué canal (`elsewhere`: por uno distinto al del chat).
+                    'step' => $e->kind === FollowUpPlan::SENT && is_int($data['step'] ?? null) ? $data['step'] : null,
+                    'total' => $e->kind === FollowUpPlan::SENT && is_int($data['total'] ?? null) ? $data['total'] : null,
+                    'channel' => $e->kind === FollowUpPlan::SENT && ($data['elsewhere'] ?? false) === true && is_string($data['channel'] ?? null) ? $data['channel'] : null,
                     // 0.47.0: el tiempo máximo que pasó la espera.
                     'minutes' => $e->kind === 'response_late' && is_int($data['minutes'] ?? null) ? $data['minutes'] : null,
                 ], fn ($v) => $v !== null),

@@ -5,17 +5,19 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Console;
 
 use App\Domain\Intelligence\Ai\Agent\Jobs\SendAgentFollowUp;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentFollowUp;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /**
  * Cada 15 minutos (0.10.0): en los espacios con el seguimiento automático prendido, los chats en los que el cliente dejó
- * de responder a la IA reciben su seguimiento (`AgentFollowUp`, `SendAgentFollowUp` en la cola `ai`). Un chat no se
- * encola dos veces por el mismo mensaje de la IA.
+ * de responder reciben su seguimiento (`AgentFollowUp::due`, `SendAgentFollowUp` en la cola `ai`). Un chat no se encola
+ * dos veces por el mismo mensaje.
  */
 final class AgentFollowUpsCommand extends Command
 {
@@ -26,24 +28,24 @@ final class AgentFollowUpsCommand extends Command
     public function handle(CurrentWorkspace $current): int
     {
         $queued = 0;
-        $rows = AgentSettings::withoutWorkspaceScope()->where('enabled', true)->whereNotNull('follow_up')->get(['workspace_id']);
-        foreach ($rows as $row) {
-            $workspace = Workspace::query()->find($row->workspace_id);
-            if ($workspace === null) {
-                continue;
-            }
-            $queued += $current->run($workspace, function () use ($workspace): int {
-                $n = 0;
-                foreach (AgentFollowUp::due($workspace, AgentSettings::current($workspace->id)) as $item) {
-                    $c = $item['conversation'];
-                    if (Cache::add('ws:'.$workspace->id.':agent-follow-up:'.$c->id.':'.$c->last_outbound_at?->getTimestamp(), 1, now()->addHours(6))) {
-                        SendAgentFollowUp::dispatch($workspace->id, $c->id);
-                        $n++;
+        // También los negocios donde solo un agente con su función tiene el seguimiento prendido (0.73.0).
+        $rows = AgentSettings::withoutWorkspaceScope()->where('enabled', true)
+            ->where(fn ($q) => $q->whereNotNull('follow_up')->orWhereIn('workspace_id', AgentProfile::withoutWorkspaceScope()->whereNotNull('published')->select('workspace_id')))
+            ->pluck('workspace_id');
+        foreach (Workspace::query()->whereIn('id', $rows)->orderBy('id')->lazyById(200) as $workspace) {
+            try {
+                $queued += $current->run($workspace, function () use ($workspace): int {
+                    $due = AgentFollowUp::due($workspace, AgentConfig::published($workspace->id));
+                    foreach ($due as $conversation) {
+                        SendAgentFollowUp::dispatch($workspace->id, $conversation->id);
                     }
-                }
 
-                return $n;
-            });
+                    return count($due);
+                });
+            } catch (Throwable $e) {
+                // Un negocio con un problema no deja a los demás sin sus seguimientos.
+                report($e);
+            }
         }
         $this->line("Seguimientos encolados: {$queued}");
 

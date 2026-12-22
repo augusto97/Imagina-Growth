@@ -8,7 +8,6 @@ import {
     CalendarCheck,
     CircleHelp,
     Clock,
-    Coins,
     FlaskConical,
     Gauge,
     History,
@@ -42,9 +41,10 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { ScrollArrows } from '@/components/ui/hscroll';
-import { Input, Select } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
@@ -324,6 +324,21 @@ export function Overview({
                     </Button>
                 </div>
             ) : null}
+            {p.follow_up && !p.follow_up.enabled && (p.follow_up.waiting ?? 0) > 0 ? (
+                <Callout
+                    tone="brand"
+                    icon={Repeat}
+                    className="igr:mb-4"
+                    title={t('agent.studio.overview.followUpInvite', { count: p.follow_up.waiting ?? 0 })}
+                    action={
+                        <Button type="button" size="sm" onClick={() => onGo('atiende', 'seguimiento')}>
+                            {t('agent.studio.overview.followUpInviteAction')}
+                        </Button>
+                    }
+                >
+                    {t('agent.studio.overview.followUpInviteBody')}
+                </Callout>
+            ) : null}
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:xl:grid-cols-4">
                 <Metric
                     icon={MessagesSquare}
@@ -465,9 +480,11 @@ export function Overview({
                         <ImproveRow
                             icon={Repeat}
                             count={p.follow_ups}
-                            label={t('agent.studio.overview.followUps', {
-                                count: p.follow_ups,
-                            })}
+                            label={
+                                p.follow_up?.results && p.follow_up.results.replied > 0
+                                    ? t('agent.studio.overview.followUpsReplied', { count: p.follow_ups, replied: formatNumber(p.follow_up.results.replied, workspace.locale) })
+                                    : t('agent.studio.overview.followUps', { count: p.follow_ups })
+                            }
                             action={t('agent.studio.overview.configure')}
                             onClick={() => onGo('atiende', 'seguimiento')}
                             neutral
@@ -764,89 +781,5 @@ export function SkillsCard({ s, set, store, services, bookings }: { s: AgentSett
                 </li>
             </ul>
         </StudioCard>
-    );
-}
-
-/* ---- Seguimiento ---- */
-
-/** «Seguimiento»: si el cliente deja de responder, la IA retoma la conversación (una o dos veces, de día). */
-export function FollowUpSection({ s, set }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void }) {
-    const { t } = useTranslation();
-    const f = s.follow_up;
-    const setF = (patch: Partial<AgentSettings['follow_up']>) => set({ follow_up: { ...f, ...patch } });
-    return (
-        <>
-            <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
-                <StudioCard>
-                    <Switch checked={f.enabled} onCheckedChange={(enabled) => setF({ enabled })} label={t('agent.studio.followUp.enable')} description={t('agent.studio.followUp.enableHelp')} />
-                    <fieldset disabled={!f.enabled} className="igr:grid igr:gap-4 igr:disabled:opacity-60 igr:sm:grid-cols-2">
-                        <div>
-                            <Label htmlFor="agent-follow-hours">{t('agent.studio.followUp.after')}</Label>
-                            <Select
-                                id="agent-follow-hours"
-                                className="igr:mt-1.5"
-                                value={String(f.after_hours)}
-                                onChange={(e) =>
-                                    setF({
-                                        after_hours: Number(e.target.value),
-                                    })
-                                }
-                            >
-                                {[1, 2, 4, 8, 12, 20].map((h) => (
-                                    <option key={h} value={h}>
-                                        {t('agent.studio.followUp.hours', {
-                                            count: h,
-                                        })}
-                                    </option>
-                                ))}
-                            </Select>
-                        </div>
-                        <div>
-                            <Label htmlFor="agent-follow-max">{t('agent.studio.followUp.max')}</Label>
-                            <Select id="agent-follow-max" className="igr:mt-1.5" value={String(f.max)} onChange={(e) => setF({ max: Number(e.target.value) })}>
-                                {[1, 2].map((n) => (
-                                    <option key={n} value={n}>
-                                        {t('agent.studio.followUp.times', {
-                                            count: n,
-                                        })}
-                                    </option>
-                                ))}
-                            </Select>
-                        </div>
-                    </fieldset>
-                    <ul className="igr:space-y-1.5 igr:rounded-lg igr:bg-muted/50 igr:p-3 igr:text-support">
-                        {(['ai', 'daytime', 'window', 'decides', 'stops'] as const).map((k) => (
-                            <li key={k} className="igr:flex igr:gap-2">
-                                <span className="igr:mt-2 igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-primary" aria-hidden />
-                                {t(`agent.studio.followUp.rules.${k}`)}
-                            </li>
-                        ))}
-                    </ul>
-                </StudioCard>
-                <StudioCard title={t('agent.studio.followUp.exampleTitle')}>
-                    <div className="igr-chat-bg-dots igr:space-y-2 igr:rounded-xl igr:border igr:p-3 igr:text-[13px] igr:leading-5">
-                        <div className="igr:flex igr:justify-end">
-                            <p className="igr:max-w-[85%] igr:rounded-2xl igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:px-3 igr:py-2 igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10">
-                                {t('agent.studio.followUp.exampleBefore')}
-                            </p>
-                        </div>
-                        <p className="igr:text-center igr:text-[11px] igr:text-muted-foreground">
-                            {t('agent.studio.followUp.exampleGap', {
-                                count: f.after_hours,
-                            })}
-                        </p>
-                        <div className="igr:flex igr:justify-end">
-                            <p className="igr:max-w-[85%] igr:rounded-2xl igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:px-3 igr:py-2 igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10">
-                                {t('agent.studio.followUp.exampleAfter')}
-                            </p>
-                        </div>
-                    </div>
-                    <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
-                        <Coins className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
-                        {t('agent.studio.followUp.costNote')}
-                    </p>
-                </StudioCard>
-            </div>
-        </>
     );
 }

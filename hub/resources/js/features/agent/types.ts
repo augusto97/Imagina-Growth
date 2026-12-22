@@ -17,11 +17,43 @@ export interface AgentPersonality {
 export const SKILLS = ['products', 'cart', 'orders', 'loyalty', 'booking', 'qualification', 'quotes', 'knowledge'] as const;
 export type AgentSkill = (typeof SKILLS)[number];
 
-/** Seguimiento cuando el cliente deja de responder (0.10.0). */
+/**
+ * Seguimiento cuando el cliente deja de responder (0.10.0; completo desde la 0.73.0, `followUp.ts`): `steps` son las horas
+ * de espera antes de cada mensaje, contadas desde el anterior.
+ */
 export interface AgentFollowUp {
     enabled: boolean;
-    after_hours: number;
-    max: number;
+    steps: number[];
+    /** También cuando lo último lo escribió una persona del equipo. */
+    team: boolean;
+    /** Los mensajes de uno o más días después, a la hora en que la persona suele responder. */
+    best_hour: boolean;
+    /** El último mensaje de las primeras 24 horas lleva la pregunta de permiso. */
+    ask_permission: boolean;
+    /** Si por ese chat ya no se puede, por WhatsApp o correo. */
+    other_channels: boolean;
+    /** Usar la plantilla de reactivación aunque Meta la cobre. */
+    paid_templates: boolean;
+}
+
+/** Lo que logró el seguimiento en el periodo (0.73.0): respuestas y ventas de los 7 días siguientes. */
+export interface FollowUpResults {
+    sent: number;
+    chats: number;
+    replied: number;
+    reply_rate: number | null;
+    orders: number;
+    revenue: string;
+    currency: string;
+}
+
+/** `GET agent/follow-ups` (0.73.0). */
+export interface FollowUpOverview {
+    days: number;
+    enabled: boolean;
+    results: FollowUpResults;
+    waiting: number;
+    channels: { official: boolean; unofficial: boolean; template: boolean; email: boolean };
 }
 
 /**
@@ -164,6 +196,8 @@ export interface AgentPerformance {
     suggestions: number;
     failed: number;
     follow_ups: number;
+    /** 0.73.0: si está prendido, lo que logró y, apagado, cuántos chats esperan a un cliente que no volvió a escribir. */
+    follow_up?: { enabled: boolean; waiting: number | null; results: FollowUpResults | null };
     sales: { orders: number; revenue: string; currency: string };
     avg_latency_ms: number | null;
     /** Solo para quien administra la bandeja. */

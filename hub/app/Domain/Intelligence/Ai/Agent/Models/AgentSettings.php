@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Models;
 
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRules;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
@@ -39,7 +40,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $instructions instrucciones propias del negocio (0.10.0); desde la 0.17.0, el texto unido de las secciones (para volver atrás)
  * @property list<array<string, mixed>>|null $instruction_sections las instrucciones por secciones (0.17.0): key, title, body y conditions (`instructionSections()`)
  * @property array<string, bool>|null $skills qué puede hacer (0.10.0, SKILLS); null: todo
- * @property array<string, mixed>|null $follow_up seguimiento cuando el cliente deja de responder (0.10.0): enabled, after_hours, max
+ * @property array<string, mixed>|null $follow_up seguimiento cuando el cliente deja de responder (0.10.0; completo desde la 0.73.0, `FollowUpRules`): enabled, steps, team, best_hour, ask_permission, other_channels, paid_templates (antes, after_hours y max)
  * @property array<string, mixed>|null $learning cómo aprende (0.12.0): mode (auto | review | off), memory y ask (0.13.0: te hace preguntas) (`learningRules()`)
  * @property array<string, mixed>|null $quality calidad medible (0.18.0): score_chats y test_before_publish (`qualityRules()`)
  * @property array<string, mixed>|null $review revisor en temas delicados (0.22.0, `reviewRules()`): entra en el borrador que se publica
@@ -99,9 +100,6 @@ class AgentSettings extends Model
         // Acciones propias (0.22.0): la regla mira el prefijo `action_` (una herramienta por acción), así la habilidad apaga todas.
         'actions' => [],
     ];
-
-    /** Horas sin respuesta del cliente para el seguimiento automático (0.10.0). */
-    public const FOLLOW_UP_HOURS = [1, 2, 4, 8, 12, 20];
 
     /** Tope de las instrucciones propias, todas las secciones juntas (0.17.0; antes 2.000 en un solo texto). */
     public const INSTRUCTIONS_MAX = 8000;
@@ -272,17 +270,16 @@ class AgentSettings extends Model
         return true;
     }
 
-    /** @return array{enabled: bool, after_hours: int, max: int} el seguimiento automático, con los valores por defecto (apagado) */
+    /**
+     * El seguimiento automático (0.10.0, completo desde la 0.73.0) con los valores por defecto (apagado).
+     *
+     * @return array{enabled: bool, steps: list<int>, team: bool, best_hour: bool, ask_permission: bool, other_channels: bool, paid_templates: bool}
+     */
     public function followUpRules(): array
     {
-        $f = (array) ($this->follow_up ?? []);
-        $hours = (int) ($f['after_hours'] ?? 4);
+        $stored = $this->follow_up;
 
-        return [
-            'enabled' => (bool) ($f['enabled'] ?? false),
-            'after_hours' => in_array($hours, self::FOLLOW_UP_HOURS, true) ? $hours : 4,
-            'max' => max(1, min(2, (int) ($f['max'] ?? 1))),
-        ];
+        return FollowUpRules::from(is_array($stored) ? $stored : null);
     }
 
     /**

@@ -33,6 +33,13 @@ final class PolicyRequest
         public readonly ?string $to = null,
     ) {}
 
+    /** La misma petición con otra clase de mensaje (0.73.0: un seguimiento se revisa como marketing). */
+    public function as(MessageKind $kind): self
+    {
+        return new self($this->workspace, $this->contact, $this->channel, $kind, $this->sourceType, $this->account, $this->at,
+            $this->isTest, $this->hasExplicitRecipient, $this->humanAgent, $this->to);
+    }
+
     public function at(): CarbonImmutable
     {
         return ($this->at ?? CarbonImmutable::now())->utc();

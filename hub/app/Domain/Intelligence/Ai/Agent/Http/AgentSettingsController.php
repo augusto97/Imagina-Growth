@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Http;
 
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRules;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -145,7 +146,16 @@ final class AgentSettingsController
             'skills.*' => ['boolean'],
             'follow_up' => ['sometimes', 'array'],
             'follow_up.enabled' => ['sometimes', 'boolean'],
-            'follow_up.after_hours' => ['sometimes', 'integer', Rule::in(AgentSettings::FOLLOW_UP_HOURS)],
+            // Seguimiento completo (0.73.0): de 1 a 5 mensajes, cada uno con su espera desde el anterior.
+            'follow_up.steps' => ['sometimes', 'array', 'min:1', 'max:'.FollowUpRules::MAX_STEPS],
+            'follow_up.steps.*' => ['integer', Rule::in(FollowUpRules::WAITS)],
+            'follow_up.team' => ['sometimes', 'boolean'],
+            'follow_up.best_hour' => ['sometimes', 'boolean'],
+            'follow_up.ask_permission' => ['sometimes', 'boolean'],
+            'follow_up.other_channels' => ['sometimes', 'boolean'],
+            'follow_up.paid_templates' => ['sometimes', 'boolean'],
+            // Como se mandaba antes de la 0.73.0.
+            'follow_up.after_hours' => ['sometimes', 'integer', Rule::in(FollowUpRules::WAITS)],
             'follow_up.max' => ['sometimes', 'integer', 'between:1,2'],
             // Cómo aprende (0.12.0): solo, pidiendo aprobación o nada; y si recuerda lo que dice cada persona.
             'learning' => ['sometimes', 'array'],
@@ -260,7 +270,7 @@ final class AgentSettingsController
             $settings->skills = array_replace($settings->skillRules(), array_map('boolval', array_intersect_key((array) $data['skills'], AgentSettings::SKILLS)));
         }
         if (array_key_exists('follow_up', $data)) {
-            $settings->follow_up = (new AgentSettings(['follow_up' => array_replace($settings->followUpRules(), (array) $data['follow_up'])]))->followUpRules();
+            $settings->follow_up = FollowUpRules::merge((array) $data['follow_up'], $settings->followUpRules());
         }
         if (array_key_exists('learning', $data)) {
             $settings->learning = (new AgentSettings(['learning' => array_replace($settings->learningRules(), array_intersect_key((array) $data['learning'], array_flip(['mode', 'memory', 'ask', 'organize'])))]))->learningRules();

@@ -162,7 +162,8 @@ final class OnboardingState
             ] : []),
             'try' => ['key' => 'try', 'done' => $agentInPlan && $settings->enabled && $settings->default_mode !== 'off', 'available' => $agentInPlan] + ($details ? [
                 'ai' => $agentInPlan && $this->ai->available($ctx->id()),
-                'agent' => ['enabled' => (bool) $settings->enabled, 'mode' => $settings->default_mode, 'when' => $settings->attentionRules()['when']],
+                'agent' => ['enabled' => (bool) $settings->enabled, 'mode' => $settings->default_mode, 'when' => $settings->attentionRules()['when'],
+                    'follow_up' => $settings->followUpRules()['enabled']],
                 'practice' => array_values((array) __('onboarding.agent_practice.'.($type === 'services' ? 'services' : 'store'))),
                 'channel_connected' => $chatChannel,
                 'whatsapp_number' => $ctx->whatsappNumber(),

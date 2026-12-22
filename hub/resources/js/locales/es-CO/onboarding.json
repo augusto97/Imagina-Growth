@@ -386,6 +386,10 @@
                     },
                     "recommended": "Recomendado"
                 },
+                "followUp": {
+                    "label": "Retomar a quien deja de responder",
+                    "body": "Le escribe a las 4 horas, al día siguiente y 3 días después. Se detiene si responde o compra. Lo ajustas cuando quieras en tu agente."
+                },
                 "start": "Dejarlo atendiendo",
                 "change": "Guardar el cambio",
                 "on": "Tu agente ya está atendiendo",

@@ -40,7 +40,8 @@ import { agentsKeys, useAgent, useUpdateAgent } from './agentsApi';
 import { AVATARS } from './logic';
 import { conditionText } from './procedures';
 import { SectionsEditor } from './Sections';
-import { FollowUpSection, PersonalitySection, SkillsCard, StudioCard } from './Studio';
+import { FollowUpSection } from './FollowUp';
+import { PersonalitySection, SkillsCard, StudioCard } from './Studio';
 import type { AgentSettings } from './types';
 
 /*

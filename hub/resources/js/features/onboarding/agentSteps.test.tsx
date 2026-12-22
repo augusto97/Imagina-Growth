@@ -253,7 +253,25 @@ describe('Pruébalo y elige cómo atiende', () => {
         expect(screen.getByRole('link', { name: /Abrir WhatsApp/ }).getAttribute('href')).toContain('https://wa.me/573001234567?text=');
         await userEvent.click(screen.getByRole('radio', { name: /Si tu equipo no responde/ }));
         await userEvent.click(screen.getByRole('button', { name: /Dejarlo atendiendo/ }));
-        await waitFor(() => expect(calls.find((c) => c.url.includes('/onboarding/agent/start'))?.body).toEqual({ when: 'no_reply' }));
+        await waitFor(() => expect(calls.find((c) => c.url.includes('/onboarding/agent/start'))?.body).toEqual({ when: 'no_reply', follow_up: true }));
+    });
+
+    it('«Retomar a quien deja de responder» viene prendido y se puede quitar (0.73.0)', async () => {
+        const state = onboarding();
+        const calls = server(state, { status: 'idle' });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+        const toggle = screen.getByRole('switch', { name: 'Retomar a quien deja de responder' });
+        expect(toggle.getAttribute('aria-checked')).toBe('true');
+        await userEvent.click(toggle);
+        await userEvent.click(screen.getByRole('button', { name: /Dejarlo atendiendo/ }));
+        await waitFor(() => expect(calls.find((c) => c.url.includes('/onboarding/agent/start'))?.body).toMatchObject({ follow_up: false }));
+    });
+
+    it('quien ya tiene el agente atendiendo ve el seguimiento como lo dejó', () => {
+        const state = onboarding({}, { agent: { enabled: true, mode: 'auto', when: 'always', follow_up: false } });
+        server(state, { status: 'idle' });
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={() => undefined} onGoTo={() => undefined} busy={false} />));
+        expect(screen.getByRole('switch', { name: 'Retomar a quien deja de responder' }).getAttribute('aria-checked')).toBe('false');
     });
 
     it('«Yo lo diría así» enseña la respuesta para esa pregunta', async () => {

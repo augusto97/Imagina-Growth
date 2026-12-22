@@ -159,3 +159,29 @@ it('pide la bandeja y ver el chat', function () {
     $this->actingAs($agent)->postJson("{$this->api}/contacts/{$luisa->publicId()}/whatsapp-optin")->assertStatus(409)->assertJsonPath('state', 'no_whatsapp');
     expect(DB::table('conversation_events')->where('kind', TeamOptIn::ASKED)->count())->toBe(0);
 });
+
+it('el toque queda respondido: el chat deja de esperar al equipo, salvo que el cliente haya escrito algo más (0.73.0)', function () {
+    $setup = function (bool $wroteMore): Conversation {
+        toiSays($this, 'Hola, ¿tienen envíos a Pereira?');
+        [, $chat] = toiChat($this);
+        $this->travel(5)->minutes();
+        // El equipo respondió y preguntó: el chat ya no espera.
+        app(CurrentWorkspace::class)->run($this->ws, fn () => $chat->forceFill(['awaiting_since' => null, 'last_outbound_at' => now()])->save());
+        $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$chat->publicId()}/whatsapp-optin")->assertOk();
+        $this->travel(5)->minutes();
+        if ($wroteMore) {
+            toiSays($this, '¿Y cuánto demora?');
+            $this->travel(1)->minutes();
+        }
+        toiTaps($this, 'igr_optin:y:t'.$chat->id, 'Sí, quiero');
+
+        return app(CurrentWorkspace::class)->run($this->ws, fn () => $chat->refresh());
+    };
+
+    $chat = $setup(false);
+    expect($chat->awaiting_since)->toBeNull()->and($chat->last_outbound_at?->getTimestamp())->toBe(now()->getTimestamp());
+
+    DB::table('contact_consents')->where('contact_id', $chat->contact_id)->delete();
+    $this->travel(8)->days();
+    expect($setup(true)->awaiting_since)->not->toBeNull();
+});

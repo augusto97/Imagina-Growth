@@ -677,7 +677,9 @@
             "whatsapp": "WhatsApp",
             "messenger": "Messenger",
             "instagram": "Instagram",
-            "web": "Chat de la web"
+            "web": "Chat de la web",
+            "email": "correo",
+            "sms": "SMS"
         },
         "agentState": {
             "off": "Apagado",
@@ -918,7 +920,13 @@
                     "no_lead": "El cliente respondió las preguntas (los leads del chat están apagados)",
                     "other": "El cliente llenó el formulario: revisa sus respuestas"
                 }
-            }
+            },
+            "followUp": "La IA retomó el chat: seguimiento {{n}} de {{total}}",
+            "followUpVia": "La IA hizo el seguimiento {{n}} de {{total}} por {{channel}}",
+            "followUpOff": "{{name}} detuvo el seguimiento automático",
+            "followUpFinished": "La IA no hará más seguimiento: la conversación ya terminó",
+            "followUpStopped": "El seguimiento automático se detuvo",
+            "followUpOn": "{{name}} retomó el seguimiento automático"
         },
         "emoji": {
             "faces": "Caras",
@@ -1356,6 +1364,37 @@
             "remove": "Quitar el recordatorio",
             "removed": "Se quitó el recordatorio",
             "more": "Ver {{count}} más"
+        },
+        "followUp": {
+            "barLabel": "Seguimiento automático",
+            "next": "Seguimiento {{n}} de {{total}}: {{when}}",
+            "nextVia": "Seguimiento {{n}} de {{total}} por {{channel}}: {{when}}",
+            "paid": "Meta cobra la plantilla",
+            "blocked": "No saldrá el seguimiento {{n}} de {{total}}: {{reason}}",
+            "reasons": {
+                "no_consent": "no ha dado permiso para escribirle después de 24 horas",
+                "unsubscribed": "pidió no recibir mensajes",
+                "suppressed": "su número o correo no recibe mensajes",
+                "no_address": "no tenemos su WhatsApp ni su correo",
+                "outside_24h_window": "pasaron las 24 horas y no hay otro canal por donde escribirle",
+                "no_template": "pasaron las 24 horas y falta la plantilla de reactivación",
+                "channel_unavailable": "el canal está desconectado",
+                "quality_low": "Meta bajó la calidad del número",
+                "excluded_registry": "está en el registro de números excluidos",
+                "open_complaint": "tiene una queja abierta",
+                "not_customer": "no está marcado como cliente",
+                "other": "ahora no se le puede escribir"
+            },
+            "stopped": {
+                "cancelled": "El seguimiento automático está detenido en este chat",
+                "finished": "La IA no hace seguimiento: vio que la conversación ya terminó",
+                "unsent": "El seguimiento se detuvo: no se pudo enviar",
+                "other": "El seguimiento automático se detuvo en este chat"
+            },
+            "stop": "No hacer seguimiento",
+            "resume": "Retomar",
+            "stoppedToast": "No se le hará seguimiento automático en este chat",
+            "resumedToast": "El seguimiento automático sigue en este chat"
         },
         "quickReplies": {
             "variables": "Datos de la persona",

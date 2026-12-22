@@ -101,7 +101,11 @@ final class TeamOptInInbound implements ShouldQueue
             channelAccountId: $inbound->channel_account_id,
         ));
         if ($result->sent() && $result->messageId !== null) {
-            Message::query()->whereKey($result->messageId)->update(['conversation_id' => $event->conversationId ?? $conversation->id]);
+            $id = $event->conversationId ?? $conversation->id;
+            Message::query()->whereKey($result->messageId)->update(['conversation_id' => $id]);
+            // El toque ya tiene su respuesta (0.73.0): el seguimiento automático sigue donde iba. Si el chat esperaba al equipo
+            // por otra cosa, sigue esperando (`OnInboundMessage` no cuenta el toque).
+            Conversation::query()->find($id)?->forceFill(['last_outbound_at' => now(), 'last_message_at' => now()])->save();
         }
     }
 }

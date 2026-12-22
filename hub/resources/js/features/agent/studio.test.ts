@@ -184,7 +184,7 @@ describe('estudio del agente', () => {
             avatar: ' ',
             instructions: '   ',
             skills: { products: false, cart: true, orders: true, loyalty: true, booking: true, qualification: true, quotes: true, knowledge: true },
-            follow_up: { enabled: true, after_hours: 8, max: 2 },
+            follow_up: { enabled: true, steps: [4, 24, 72], team: true, best_hour: true, ask_permission: true, other_channels: true, paid_templates: false },
             learning: { mode: 'review', memory: false, ask: true, organize: true },
         } satisfies AgentSettings;
         const payload = settingsPayload(s);
@@ -192,7 +192,7 @@ describe('estudio del agente', () => {
         expect(payload.avatar).toBeNull();
         expect(payload.instructions).toBeNull();
         expect(payload.skills.products).toBe(false);
-        expect(payload.follow_up).toEqual({ enabled: true, after_hours: 8, max: 2 });
+        expect(payload.follow_up).toEqual({ enabled: true, steps: [4, 24, 72], team: true, best_hour: true, ask_permission: true, other_channels: true, paid_templates: false });
         expect(payload.learning).toEqual({ mode: 'review', memory: false, ask: true, organize: true });
     });
 });

@@ -370,6 +370,10 @@ export interface ChatEvent {
         | 'agent_changed'
         // Ordenar el chat (0.24.0): las etiquetas y los datos del contacto que puso la IA (lo de una persona no llega).
         | 'label'
+        // Seguimiento automático (0.73.0): salió uno, se detuvo o alguien lo retomó.
+        | 'follow_up'
+        | 'follow_up_off'
+        | 'follow_up_on'
         | 'contact_field'
         // Chat de la web (0.26.0): el visitante calificó la atención con 1 a 5 caras al cerrarse el chat.
         | 'visitor_rating'
@@ -467,6 +471,10 @@ export interface ChatEvent {
         permission?: string | null;
         via?: string | null;
         until?: string | null;
+        /** 0.73.0 (`follow_up`): cuál de cuántos y, si salió por otro canal, por cuál. */
+        step?: number;
+        total?: number;
+        channel?: string;
     };
 }
 

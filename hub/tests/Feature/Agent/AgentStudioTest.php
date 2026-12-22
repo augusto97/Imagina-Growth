@@ -62,6 +62,8 @@ function studioChatWaiting($test, int $hoursAgo, string $author = 'ai'): Convers
         // Un contacto por chat (una conversación por contacto y número).
         $n = $test->chats = ($test->chats ?? 0) + 1;
         $contact = $n === 1 ? $test->contact : Contact::query()->create(['workspace_id' => $test->ws->id, 'first_name' => 'Cliente '.$n, 'phone' => '+5730012345'.str_pad((string) $n, 2, '0', STR_PAD_LEFT)]);
+        // Sin una dirección a la que escribirle no hay seguimiento (0.73.0, `SendPolicy`).
+        $contact->forceFill(['phone_bidx' => BlindIndex::phone($test->ws->id, '+5730012345'.str_pad((string) $n, 2, '0', STR_PAD_LEFT))])->save();
         $c = Conversation::query()->create(['workspace_id' => $test->ws->id, 'contact_id' => $contact->id, 'channel_account_id' => $test->account->id,
             'status' => 'open', 'ai_mode' => 'auto', 'opened_at' => now()->subHours($hoursAgo + 1)]);
         $in = new Message;
@@ -84,23 +86,27 @@ it('guarda la personalidad, el avatar, las instrucciones, las habilidades y el s
     $s = studioSettings($this);
     expect($s['personality'])->toBe(['style' => 'warm', 'address' => 'tu', 'emojis' => 'few', 'length' => 'short', 'greeting' => null])
         ->and($s['skills'])->toBe(array_fill_keys(array_keys(AgentSettings::SKILLS), true))
-        ->and($s['follow_up'])->toBe(['enabled' => false, 'after_hours' => 4, 'max' => 1]);
+        ->and($s['follow_up'])->toBe(['enabled' => false, 'steps' => [4, 24, 72], 'team' => true, 'best_hour' => true, 'ask_permission' => true,
+            'other_channels' => true, 'paid_templates' => false]);
 
     $res = studioSave($this, [
         'persona_name' => 'Sofía', 'avatar' => '👩‍⚕️',
         'personality' => ['style' => 'professional', 'address' => 'usted', 'emojis' => 'none', 'length' => 'normal', 'greeting' => '¡Hola! Bienvenido a Clínica Sonrisa'],
         'instructions' => 'Nunca prometas resultados médicos. Ofrece la valoración gratis.',
         'skills' => ['cart' => false, 'loyalty' => false],
-        'follow_up' => ['enabled' => true, 'after_hours' => 8, 'max' => 2],
+        'follow_up' => ['enabled' => true, 'steps' => [8, 48], 'team' => false],
     ])->assertOk();
     expect($res->json('settings.personality.address'))->toBe('usted')->and($res->json('settings.avatar'))->toBe('👩‍⚕️')
         ->and($res->json('settings.skills.cart'))->toBeFalse()->and($res->json('settings.skills.products'))->toBeTrue()
-        ->and($res->json('settings.follow_up'))->toBe(['enabled' => true, 'after_hours' => 8, 'max' => 2])
+        ->and($res->json('settings.follow_up'))->toBe(['enabled' => true, 'steps' => [8, 48], 'team' => false, 'best_hour' => true, 'ask_permission' => true,
+            'other_channels' => true, 'paid_templates' => false])
         ->and($res->json('settings.instructions'))->toContain('valoración gratis');
 
     studioSave($this, ['avatar' => 'Robot'])->assertUnprocessable()->assertJsonValidationErrors('avatar');
     studioSave($this, ['instructions' => str_repeat('a', AgentSettings::INSTRUCTIONS_MAX + 1)])->assertUnprocessable()->assertJsonValidationErrors('instructions');
     studioSave($this, ['follow_up' => ['after_hours' => 3]])->assertUnprocessable()->assertJsonValidationErrors('follow_up.after_hours');
+    studioSave($this, ['follow_up' => ['steps' => [4, 5]]])->assertUnprocessable()->assertJsonValidationErrors('follow_up.steps.1');
+    studioSave($this, ['follow_up' => ['steps' => [1, 2, 4, 8, 12, 20]]])->assertUnprocessable()->assertJsonValidationErrors('follow_up.steps');
     studioSave($this, ['personality' => ['style' => 'grosero']])->assertUnprocessable()->assertJsonValidationErrors('personality.style');
     // Un agente del equipo no cambia los ajustes.
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
@@ -215,13 +221,13 @@ it('seguimiento: no de noche, no si escribió alguien del equipo, no con la IA e
     $c = studioChatWaiting($this, 5);
     // De noche (22:00 en Bogotá), nada.
     $this->travelTo(CarbonImmutable::parse('2026-11-18 22:00:00', 'America/Bogota'));
-    ($this->in)(fn () => $c->forceFill(['last_outbound_at' => now()->subHours(5), 'window_expires_at' => now()->addHours(10)])->save());
+    ($this->in)(fn () => $c->forceFill(['last_inbound_at' => now()->subHours(6), 'last_outbound_at' => now()->subHours(5), 'window_expires_at' => now()->addHours(18)])->save());
     $this->artisan('igr:agent:follow-ups')->assertSuccessful();
     expect($this->dispatcher->dispatched)->toBe([]);
 
     // De día, el modelo decide que la conversación ya terminó: no envía y el turno queda omitido.
     $this->travelTo(CarbonImmutable::parse('2026-11-19 09:00:00', 'America/Bogota'));
-    ($this->in)(fn () => $c->forceFill(['last_outbound_at' => now()->subHours(5), 'window_expires_at' => now()->addHours(10)])->save());
+    ($this->in)(fn () => $c->forceFill(['last_inbound_at' => now()->subHours(6), 'last_outbound_at' => now()->subHours(5), 'window_expires_at' => now()->addHours(18)])->save());
     FakeAiGateway::install()->reply('OMITIR');
     $this->artisan('igr:agent:follow-ups')->assertSuccessful();
     expect($this->dispatcher->dispatched)->toBe([])

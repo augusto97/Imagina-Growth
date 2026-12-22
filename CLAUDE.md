@@ -162,6 +162,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.41.0 Embudo para todos:** una tienda también lleva a sus posibles compradores en el embudo («Posibles compradores» con «Compró» y «No compró»), «Agregar al embudo» y la etapa desde el chat, y el lead pasa solo a «Compró» cuando paga un pedido sin contar la venta dos veces (`docs/modulos.md` M18).
 - **0.43.0 Tableros:** cada asesor arma sus tableros con las columnas que quiera, en su orden, y mueve a las personas arrastrando o desde el chat con un desplegable (`docs/modulos.md` M11).
 - **0.72.0 Crecer sin cortes:** la IA del chat en su propia cola, reparto justo entre clientes, chat de la web con conexión abierta, prueba de carga y planes para cualquier negocio con precio de agencia y pago anual (`docs/rendimiento.md` §9, `docs/modulos.md` M21).
+- **0.73.0 Seguimiento completo:** el agente retoma a quien deja de responder con varios mensajes en varios días, también si respondió un asesor, a la mejor hora y por el canal que se pueda, y se detiene si responde o compra (`docs/modulos.md` M11).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---

@@ -174,10 +174,16 @@ it('guarda lo aprobado: la plantilla, la ficha, las preguntas frecuentes sin rep
 
 it('«Elige cómo atiende» deja el agente atendiendo, con permiso y en el plan', function () {
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/agent/start", ['when' => 'no_reply'])->assertOk()->json();
-    expect($res['agent'])->toBe(['enabled' => true, 'mode' => 'auto', 'when' => 'no_reply'])
+    expect($res['agent'])->toBe(['enabled' => true, 'mode' => 'auto', 'when' => 'no_reply', 'follow_up' => false])
         ->and(collect($res['onboarding']['steps'])->firstWhere('key', 'try')['done'])->toBeTrue()
         ->and(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'agent.started')->exists())->toBeTrue();
     $this->actingAs($this->owner)->postJson("{$this->api}/agent/start", ['when' => 'nunca'])->assertUnprocessable();
+
+    // «Retomar a quien deja de responder» (0.73.0): los tiempos de fábrica; sin decir nada, no cambia lo que haya.
+    expect($this->actingAs($this->owner)->postJson("{$this->api}/agent/start", ['when' => 'always', 'follow_up' => true])->assertOk()->json('agent.follow_up'))->toBeTrue()
+        ->and($this->inWs(fn () => AgentSettings::current($this->ws->id)->followUpRules()))->toMatchArray(['enabled' => true, 'steps' => [4, 24, 72], 'team' => true])
+        ->and($this->actingAs($this->owner)->postJson("{$this->api}/agent/start", ['when' => 'always'])->assertOk()->json('agent.follow_up'))->toBeTrue()
+        ->and($this->actingAs($this->owner)->postJson("{$this->api}/agent/start", ['when' => 'always', 'follow_up' => false])->assertOk()->json('agent.follow_up'))->toBeFalse();
 
     // Marketing no administra la bandeja; quien solo ve no ve cómo va.
     $marketing = $this->addMember($this->ws, WorkspaceRole::Marketing, true);

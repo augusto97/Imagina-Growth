@@ -330,6 +330,17 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
         // Formularios de WhatsApp (0.52.0): quién lo mandó o en qué quedó la respuesta.
         case 'chat_form':
             return chatFormLine(e);
+        // Seguimiento automático (0.73.0): cuál salió (y por dónde, si no fue por este chat) y quién lo detuvo.
+        case 'follow_up':
+            return {
+                key: e.data.channel ? 'inbox.timeline.followUpVia' : 'inbox.timeline.followUp',
+                values: { n: String(e.data.step ?? 1), total: String(e.data.total ?? 1), channel: e.data.channel ?? '' },
+            };
+        case 'follow_up_off':
+            if (e.actor.kind === 'user') return { key: 'inbox.timeline.followUpOff', values: { name: who } };
+            return { key: e.data.reason === 'finished' ? 'inbox.timeline.followUpFinished' : 'inbox.timeline.followUpStopped', values: {} };
+        case 'follow_up_on':
+            return { key: 'inbox.timeline.followUpOn', values: { name: who } };
         // Confirmar pago (0.32.0, C4): quién lo dio por pagado y de qué pedido.
         case 'payment_confirmed':
             return e.data.number ? { key: 'inbox.timeline.paymentConfirmed', values: { name: who, number: e.data.number } } : null;

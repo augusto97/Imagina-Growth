@@ -56,7 +56,7 @@ export interface AgentStepDetails {
 export interface TryStepDetails {
     available: boolean;
     ai?: boolean;
-    agent?: { enabled: boolean; mode: 'off' | 'assist' | 'auto'; when: AgentWhen };
+    agent?: { enabled: boolean; mode: 'off' | 'assist' | 'auto'; when: AgentWhen; follow_up?: boolean };
     /** Preguntas de ejemplo para practicar, según el tipo de negocio. */
     practice?: string[];
     /** Hay un canal de conversación (WhatsApp, Messenger o Instagram) conectado. */

@@ -736,7 +736,7 @@
                 "seguimiento": {
                     "title": "Seguimiento",
                     "hint": "Retomar chats sin respuesta",
-                    "description": "Si el cliente deja de responder, tu agente retoma la conversación con un mensaje corto para no perder la venta."
+                    "description": "Si el cliente deja de responder, tu agente retoma la conversación en los días siguientes para no perder la venta."
                 },
                 "calidad": {
                     "title": "Desempeño",
@@ -826,6 +826,12 @@
                 "flagged_other": "{{count}} respuestas marcadas para revisar",
                 "followUps_one": "{{count}} seguimiento enviado",
                 "followUps_other": "{{count}} seguimientos enviados",
+                "followUpsReplied_one": "{{count}} seguimiento enviado · {{replied}} respondieron",
+                "followUpsReplied_other": "{{count}} seguimientos enviados · {{replied}} respondieron",
+                "followUpInvite_one": "{{count}} persona no volvió a responder en los últimos 7 días",
+                "followUpInvite_other": "{{count}} personas no volvieron a responder en los últimos 7 días",
+                "followUpInviteBody": "Tu agente puede retomarlas por ti: les escribe varias veces en varios días y se detiene si responden o compran.",
+                "followUpInviteAction": "Prender el seguimiento",
                 "answer": "Responder",
                 "review": "Revisar",
                 "configure": "Configurar",
@@ -1010,26 +1016,71 @@
             },
             "followUp": {
                 "enable": "Retomar los chats sin respuesta",
-                "enableHelp": "Si el cliente deja de responder después de un mensaje de tu agente, este le escribe un mensaje corto para retomar.",
-                "after": "Escribir después de",
-                "hours_one": "{{count}} hora sin respuesta",
-                "hours_other": "{{count}} horas sin respuesta",
-                "max": "Cuántas veces como máximo",
-                "times_one": "{{count}} vez",
-                "times_other": "{{count}} veces",
-                "rules": {
-                    "ai": "Solo en chats que atiende la IA: si alguien de tu equipo escribió, no se mete.",
-                    "daytime": "Solo de día en tu negocio, de 8:00 a. m. a 8:00 p. m.",
-                    "window": "En WhatsApp oficial, solo dentro de las 24 horas que permite Meta.",
-                    "decides": "La IA decide si hace falta: si el cliente ya se despidió, compró o dijo que no, no escribe.",
-                    "stops": "No insiste más de lo que elijas: cuando el cliente responde, vuelve a empezar."
+                "enableHelp": "Si el cliente deja de responder, tu agente le escribe por ti: varias veces, en varios días, y se detiene en cuanto responde o compra.",
+                "stepsTitle": "Cuándo le escribe",
+                "stepsHelp": "Cada espera se cuenta desde nuestro último mensaje. Solo sale de día, en la hora de la persona.",
+                "step": "Mensaje {{n}}",
+                "waitLabel": "Cuánto esperar antes del mensaje {{n}}",
+                "wait": {
+                    "hours_one": "{{count}} hora después",
+                    "hours_other": "{{count}} horas después",
+                    "nextDay": "Al día siguiente",
+                    "days_one": "{{count}} día después",
+                    "days_other": "{{count}} días después"
                 },
-                "exampleTitle": "Ejemplo",
-                "exampleBefore": "La limpieza está en $120.000. ¿Te la agendo para esta semana?",
-                "exampleGap_one": "{{count}} hora después, sin respuesta",
-                "exampleGap_other": "{{count}} horas después, sin respuesta",
-                "exampleAfter": "¡Hola de nuevo! ¿Pudiste revisarlo? Si quieres te muestro los horarios libres del jueves 😊",
-                "costNote": "Cada seguimiento es una respuesta más de la IA (consume como un mensaje normal)."
+                "role": {
+                    "only": "Retoma lo último que hablaron.",
+                    "first": "Retoma lo que quedó pendiente.",
+                    "middle": "Da un motivo distinto: resuelve una duda o propone algo más sencillo.",
+                    "last": "Se despide sin presionar y deja la puerta abierta."
+                },
+                "add": "Agregar otro mensaje",
+                "remove": "Quitar el mensaje {{n}}",
+                "maxNote_one": "Es el máximo: {{count}} mensaje.",
+                "maxNote_other": "Es el máximo: {{count}} mensajes. Insistir más cansa a la gente.",
+                "optionsTitle": "Cómo lo hace",
+                "options": {
+                    "team": {
+                        "label": "También cuando respondió tu equipo",
+                        "help": "Si un asesor escribió y el cliente no volvió, el agente retoma lo que dijo el asesor. No lo hace en los chats donde alguien apagó la IA."
+                    },
+                    "best_hour": {
+                        "label": "A la mejor hora de cada persona",
+                        "help": "Los mensajes de uno o más días después salen a la hora en que esa persona suele responder."
+                    },
+                    "ask_permission": {
+                        "label": "Pedir permiso para seguir en contacto",
+                        "help": "El último mensaje del primer día pregunta con dos botones si quiere que le escribas. Después de 24 horas solo se le escribe a quien aceptó."
+                    },
+                    "other_channels": {
+                        "label": "Seguir por otro canal",
+                        "help": "Si por ese chat ya no se puede (el chat de la web, Messenger o Instagram), le escribe por WhatsApp o por correo a quien dio permiso en ese canal."
+                    },
+                    "paid_templates": {
+                        "label": "Usar plantillas de WhatsApp que cobra Meta",
+                        "help": "En tu número oficial, después de 24 horas solo sale la plantilla de reactivación y Meta la cobra. Apagado, solo se usa cuando es gratis: hasta 7 días si la persona llegó de un anuncio."
+                    }
+                },
+                "gap": {
+                    "template": "Para escribir después de 24 horas por tu número oficial te falta la plantilla de reactivación aprobada por Meta. La encuentras en la biblioteca de plantillas de WhatsApp.",
+                    "action": "Ver plantillas"
+                },
+                "howTitle": "Cómo cuida a tus clientes",
+                "rules": {
+                    "stops": "Se detiene solo si la persona responde, compra, agenda, se da de baja o dice que no.",
+                    "decides": "Antes de escribir lee la conversación: si ya terminó, no escribe.",
+                    "daytime": "De día, de 8:00 a. m. a 8:00 p. m. Después de 24 horas cuenta como promoción: respeta el horario legal, los festivos y el límite de mensajes.",
+                    "window": "En cada chat ves cuándo sale el siguiente y puedes detenerlo."
+                },
+                "costNote": "Cada seguimiento es una respuesta más de la IA (consume como un mensaje normal).",
+                "resultsTitle": "Lo que ha logrado",
+                "resultsHelp": "Últimos {{days}} días. Cuenta las respuestas y las compras de los 7 días siguientes.",
+                "results": {
+                    "sent": "Mensajes enviados",
+                    "chats": "Chats retomados",
+                    "replied": "Personas que respondieron",
+                    "orders": "Ventas después"
+                }
             },
             "on": "Prendido",
             "off": "Apagado",

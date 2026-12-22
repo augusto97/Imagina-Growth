@@ -7,10 +7,13 @@ namespace App\Domain\Intelligence\Ai\Agent\Queries;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpResults;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentLesson;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentFollowUp;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
@@ -35,10 +38,13 @@ use Illuminate\Support\Facades\DB;
  *
  * Desde la 0.32.0 (C5), `previous` trae el periodo anterior del mismo largo (chats, resueltos solos, traspasos y ventas)
  * para comparar cada cifra, con las mismas reglas (`conversations` y `MoneyGenerated::aiSales`).
+ *
+ * Desde la 0.73.0, `follow_up` dice si el seguimiento automático está prendido, lo que logró en el periodo y, apagado,
+ * cuántos chats se quedaron sin respuesta del cliente (la invitación a prenderlo).
  */
 final class AgentPerformance
 {
-    public function __construct(private readonly AgentBreakdown $breakdown, private readonly MoneyGenerated $money) {}
+    public function __construct(private readonly AgentBreakdown $breakdown, private readonly MoneyGenerated $money, private readonly FollowUpResults $followUps) {}
 
     /**
      * Los chats que atendió la IA en el periodo (respondió, sugirió o pasó a una persona; sin «Pruébalo»), los que pasó
@@ -156,6 +162,7 @@ final class AgentPerformance
             'suggestions' => $byStatus['suggested'] ?? 0,
             'failed' => ($byStatus['failed'] ?? 0) + ($byStatus['blocked'] ?? 0),
             'follow_ups' => $followUps,
+            'follow_up' => $this->followUp($workspace, CarbonImmutable::instance($from), $followUps > 0),
             'sales' => ['orders' => $sales['orders'], 'revenue' => $sales['revenue'], 'currency' => $workspace->currency],
             'avg_latency_ms' => $stats?->latency !== null ? (int) round((float) $stats->latency) : null,
             'cost_usd' => round((float) ($stats->cost ?? 0), 4),
@@ -197,6 +204,19 @@ final class AgentPerformance
             'resolved_rate' => $attended > 0 ? round($chats['alone'] / $attended, 4) : null,
             'handoffs' => $chats['handed'],
             'sales' => ['orders' => $sales['orders'], 'revenue' => $sales['revenue']],
+        ];
+    }
+
+    /** @return array{enabled: bool, waiting: int|null, results: array{sent: int, chats: int, replied: int, reply_rate: float|null, orders: int, revenue: string, currency: string}|null} */
+    private function followUp(Workspace $workspace, CarbonImmutable $from, bool $sent): array
+    {
+        $config = AgentConfig::published($workspace->id);
+        $enabled = AgentFollowUp::enabled($config);
+
+        return [
+            'enabled' => $enabled,
+            'waiting' => $enabled || ! $config->settings->enabled ? null : FollowUpResults::waiting(),
+            'results' => $sent ? $this->followUps->handle($workspace, $from, CarbonImmutable::now()) : null,
         ];
     }
 

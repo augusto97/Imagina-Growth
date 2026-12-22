@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, MoreHorizontal, Pause, PhoneIncoming, PhoneMissed, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
+import { AlertCircle, ArrowRightLeft, BellRing, Bot, Check, CheckCheck, CheckCircle2, Clock, Download, ExternalLink, FileText, Hand, Loader2, Lock, MapPin, MessageCircle, MessageCircleQuestion, MoreHorizontal, Pause, PhoneIncoming, PhoneMissed, Repeat, RotateCw, ShieldAlert, Smartphone, Sparkles, Star, StickyNote, Tag, UserPen, UserRoundCheck, Workflow } from 'lucide-react';
 import { type CSSProperties, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -737,6 +737,8 @@ function EventLine({ e, time, agents }: { e: ChatEvent; time: string; agents: In
         ...named,
         reason: named.reason ? t(`inbox.handoff.reasons.${named.reason}`, { defaultValue: t('inbox.handoff.reasons.other') }) : '',
         // «Enviar más tarde» (0.32.0): la fecha en la hora del negocio.
+        // Un seguimiento que salió por otro canal (0.73.0).
+        ...(named.channel ? { channel: t(`inbox.channel.${named.channel}`, { defaultValue: named.channel }) } : {}),
         ...(named.when ? { when: formatDateTime(named.when, workspace.locale, workspace.timezone) } : {}),
     };
     return (
@@ -763,6 +765,8 @@ function EventIcon({ e }: { e: ChatEvent }) {
     if (e.kind === 'label') return <Tag className={cn(cls, 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'contact_field') return <UserPen className={cn(cls, 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'team_notified') return <BellRing className={cn(cls, 'igr:text-primary')} aria-hidden />;
+    if (e.kind === 'follow_up' || e.kind === 'follow_up_on') return <Repeat className={cn(cls, 'igr:text-primary')} aria-hidden />;
+    if (e.kind === 'follow_up_off') return <Repeat className={cls} aria-hidden />;
     if (e.kind === 'scheduled') return <Clock className={cn(cls, 'igr:text-primary')} aria-hidden />;
     if (e.kind === 'scheduled_failed') return <AlertCircle className={cn(cls, 'igr:text-destructive')} aria-hidden />;
     if (e.kind === 'action') return <Workflow className={cn(cls, e.data.status === 'failed' ? 'igr:text-destructive' : 'igr:text-primary')} aria-hidden />;

@@ -7,6 +7,8 @@ namespace App\Domain\Intelligence\Ai\Agent;
 use App\Domain\Bookings\Chat\ChatBookingIds;
 use App\Domain\Bookings\Listeners\AppointmentReply;
 use App\Domain\Capture\Listeners\WhatsAppLinkInbound;
+use App\Domain\Capture\Support\TeamOptIn;
+use App\Domain\Capture\Support\WhatsAppOptIn;
 use App\Domain\Capture\Support\WidgetClaimCode;
 use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
@@ -23,6 +25,9 @@ use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Actions\ApplyChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Actions\HoldAgentReply;
 use App\Domain\Intelligence\Ai\Agent\Actions\TransferConversationAgent;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpNudge;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRoute;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RememberConversation;
 use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
@@ -33,7 +38,6 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfigView;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentContext;
-use App\Domain\Intelligence\Ai\Agent\Support\AgentFollowUp;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRouter;
@@ -70,8 +74,10 @@ use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -135,9 +141,6 @@ final class SalesAgent implements ConversationAgent
      * equipo lo atiende (`handoff`).
      */
     public const OWN_FAILURES = ['unverified_numbers', 'empty_reply', 'refusal'];
-
-    /** Lo que responde el modelo cuando no hace falta el seguimiento. */
-    public const SKIP = 'OMITIR';
 
     public function __construct(
         private readonly AiGateway $ai,
@@ -282,11 +285,14 @@ final class SalesAgent implements ConversationAgent
     }
 
     /**
-     * Seguimiento automático (0.10.0, `AgentFollowUp`): el cliente dejó de responder y la IA retoma la conversación con un
-     * mensaje corto desde lo último que hablaron. Si la conversación ya terminó, el modelo responde OMITIR y no se envía
-     * nada (el turno queda `skipped`). Solo con la IA respondiendo sola en el chat.
+     * Seguimiento automático (0.10.0; completo desde la 0.73.0, `AgentFollowUp`): el cliente dejó de responder y la IA
+     * retoma la conversación con un mensaje corto desde lo último que hablaron, por donde diga `$route`. Si la conversación
+     * ya terminó, el modelo responde OMITIR: no se envía nada (el turno queda `skipped`) y no hay más seguimientos en este
+     * ciclo. Quien llama ya revisó que el chat lo necesite y que se le pueda escribir (`SendAgentFollowUp`).
+     *
+     * @param  bool  $ask  el mensaje lleva la pregunta de permiso (`FollowUpRoute::asksPermission`)
      */
-    public function followUp(Conversation $conversation, int $attempt, int $hours): AgentTurn
+    public function followUp(Conversation $conversation, FollowUpPlan $plan, FollowUpRoute $route, bool $ask = false): AgentTurn
     {
         $settings = AgentSettings::current($conversation->workspace_id);
         $workspace = Workspace::query()->findOrFail($conversation->workspace_id);
@@ -311,16 +317,8 @@ final class SalesAgent implements ConversationAgent
                 $history[] = ['role' => $m->direction === 'in' ? 'user' : 'assistant', 'content' => $text];
             }
         }
-        // Ventana gratis de un anuncio (0.45.0): con las 24 h cerradas, el seguimiento va en la plantilla de reactivación.
-        if (AgentFollowUp::route($conversation) === 'template') {
-            $run->followUpTemplate = AgentFollowUp::template($workspace->id);
-        }
-        $nudge = '[Nota del sistema, no la escribió el cliente] El cliente no responde desde hace '.$hours.' '.($hours === 1 ? 'hora' : 'horas')
-            .' (seguimiento '.$attempt.'). Escribe UN mensaje corto y amable para retomar la conversación desde lo último que hablaron: si quedó algo pendiente, ofrece ayuda concreta o el siguiente paso. '
-            .'No repitas lo que ya dijiste, no presiones, no vuelvas a saludar y no digas que es un mensaje automático. '
-            .($run->followUpTemplate !== null ? 'Escríbelo en una sola línea, sin saltos de línea, de hasta '.ReactivationWriter::TEMPLATE_MAX.' caracteres. ' : '')
-            .'Si la conversación ya terminó (se despidió, ya compró o agendó, dijo que no o no queda nada pendiente), responde solo: '.self::SKIP;
-        $history[] = ['role' => 'user', 'content' => $nudge];
+        [$run->followUpRoute, $run->followUpPlan, $run->followUpAsks] = [$route, $plan, $ask];
+        $history[] = ['role' => 'user', 'content' => FollowUpNudge::text($plan, $route, CarbonImmutable::instance($conversation->last_outbound_at ?? now()))];
 
         return $this->respond($run, self::normalize($history), 'auto', null, true, is_string($seenUntil) ? $seenUntil : null);
     }
@@ -409,9 +407,10 @@ final class SalesAgent implements ConversationAgent
             return $this->finish($turn, $started, $this->unreadable($run, $turn, $mode, $unreadable));
         }
 
-        // Un seguimiento no atiende un mensaje del cliente: no pasan las reglas de bajas ni de palabras, solo la ventana.
+        // Un seguimiento no atiende un mensaje del cliente: no pasan las reglas de bajas ni de palabras; que se le pueda
+        // escribir ya lo decidió `FollowUpRoute`.
         $blocked = $followUp
-            ? ($run->conversation === null || ! (self::windowOpen($run->conversation) || self::templateFollowUpAllowed($run)) ? 'blocked' : null)
+            ? ($run->conversation === null || $run->followUpRoute?->via === null ? 'blocked' : null)
             : $this->guards($run, $turn, $mode, $last);
         if ($blocked !== null) {
             return $this->finish($turn, $started, $blocked);
@@ -536,14 +535,15 @@ final class SalesAgent implements ConversationAgent
                 $this->gaps->handle($run->workspace->id, $last);
             }
 
-            if ($run->handoffReason !== null) {
+            if ($run->handoffReason !== null && ! $followUp) {
                 $status = $this->handoff($run, $turn, $mode, $run->handoffReason, $reply !== '' && $check['ok'] ? $reply : null);
                 $this->organized($run, $turn, false);
 
                 return $this->finish($turn, $started, $status);
             }
-            if ($followUp && ($reply === '' || $result->refused() || str_contains(mb_strtoupper($reply), self::SKIP))) {
+            if ($followUp && ($reply === '' || $run->handoffReason !== null || $result->refused() || str_contains(mb_strtoupper($reply), FollowUpNudge::SKIP))) {
                 $turn->forceFill(['handoff_reason' => 'follow_up_skipped']);
+                self::stopFollowUps($run, 'finished');
 
                 return $this->finish($turn, $started, 'skipped');
             }
@@ -553,6 +553,7 @@ final class SalesAgent implements ConversationAgent
             if (! $check['ok'] && $followUp) {
                 // Un seguimiento con cifras sin respaldo no sale ni pasa el chat: el cliente no preguntó nada.
                 $turn->forceFill(['handoff_reason' => 'follow_up_unverified', 'flagged' => true]);
+                self::stopFollowUps($run, 'unverified');
 
                 return $this->finish($turn, $started, 'skipped');
             }
@@ -571,7 +572,8 @@ final class SalesAgent implements ConversationAgent
                 'tool_calls' => self::summarize($calls), 'model' => $model, 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'],
                 'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'] > 0 ? $usage['cost'] : null]);
 
-            return $this->finish($turn, $started, $mode === 'auto' ? $this->handoff($run, $turn, $mode, 'ai_unavailable') : 'failed');
+            // Un seguimiento que no se pudo escribir se intenta más tarde: el cliente no preguntó nada, no hay qué pasar.
+            return $this->finish($turn, $started, $mode === 'auto' && ! $followUp ? $this->handoff($run, $turn, $mode, 'ai_unavailable') : 'failed');
         }
 
         // La persona escribió otra vez mientras se preparaba la respuesta: esta ya no contesta todo lo que dijo. No sale; el
@@ -611,13 +613,10 @@ final class SalesAgent implements ConversationAgent
         }
 
         if ($followUp) {
-            if (! $this->send($run, $turn, $reply)) {
+            if (! $this->sendFollowUp($run, $turn, $reply)) {
                 $turn->forceFill(['handoff_reason' => 'follow_up_denied']);
 
                 return $this->finish($turn, $started, 'skipped');
-            }
-            if ($run->conversation !== null) {
-                ConversationEvent::record($run->conversation->workspace_id, $run->conversation->id, 'follow_up', 'ai', ['turn' => $turn->publicId()]);
             }
 
             return $this->finish($turn, $started, null);
@@ -909,22 +908,6 @@ final class SalesAgent implements ConversationAgent
         }
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = $account !== null ? $account->channel : Channel::WhatsApp;
-        // Seguimiento en la ventana gratis de un anuncio (0.45.0): con las 24 h cerradas, solo la plantilla con el texto
-        // en una línea, como marketing (SendPolicy decide); las fotos aparte no salen.
-        if ($run->followUpTemplate !== null && ! self::windowOpen($conversation)) {
-            if ($keySuffix !== '') {
-                return false;
-            }
-            $line = trim((string) preg_replace('/\s+/u', ' ', $text));
-            $line = mb_strlen($line) > ReactivationWriter::TEMPLATE_MAX ? rtrim(mb_substr($line, 0, ReactivationWriter::TEMPLATE_MAX - 1)).'…' : $line;
-            $result = $this->dispatcher->dispatch(new OutboundMessage(
-                $run->workspace->id, $conversation->contact_id, Channel::WhatsApp, MessageKind::Marketing, 'inbox',
-                sourceId: $conversation->id, templateId: $run->followUpTemplate, context: ['reactivacion' => ['mensaje' => $line]],
-                idempotencyKey: 'agent:'.$turn->id, channelAccountId: $conversation->channel_account_id,
-            ));
-
-            return $this->afterSend($run, $turn, $conversation, $result, null, $keySuffix);
-        }
         $context = $media !== null ? ['text' => $text, 'media' => $media] : ['text' => $text];
         if ($carousel !== null) {
             $context['interactive'] = $carousel;
@@ -943,6 +926,81 @@ final class SalesAgent implements ConversationAgent
         ));
 
         return $this->afterSend($run, $turn, $conversation, $result, $media, $keySuffix);
+    }
+
+    /**
+     * Un seguimiento por donde lo mandó `FollowUpRoute` (0.73.0): el texto por el mismo chat (con la pregunta de permiso si
+     * toca), la plantilla de reactivación en una línea o un correo. Lo que sale por otro canal no se mezcla con los
+     * mensajes del chat: queda en su historia (`follow_up`) y cuenta para el siguiente.
+     */
+    private function sendFollowUp(AgentRun $run, AgentTurn $turn, string $text): bool
+    {
+        [$conversation, $route, $plan] = [$run->conversation, $run->followUpRoute, $run->followUpPlan];
+        if ($conversation === null || $route === null || $route->account === null || $plan === null) {
+            return false;
+        }
+        $key = 'agent:'.$turn->id;
+        $asked = false;
+        if ($route->via === FollowUpRoute::TEXT) {
+            $context = ['text' => $text];
+            $question = $run->followUpAsks && $run->interactive === null && $run->conversation !== null
+                ? app(WhatsAppOptIn::class)->question($run->workspace, $route->account, TeamOptIn::ref($conversation), $text) : null;
+            if ($question !== null && mb_strlen($question['text']) <= WhatsAppInteractive::BUTTONS_BODY) {
+                [$context, $asked] = [['text' => $question['text'], 'interactive' => $question['interactive']], true];
+            } elseif ($run->interactive !== null) {
+                $interactive = WhatsAppInteractive::withBody($run->interactive, $text);
+                $context = ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive];
+            }
+            // Pasadas las 24 h (solo un WhatsApp no oficial llega aquí) gasta el cupo de frecuencia, como un mensaje de marketing.
+            if (FollowUpRoute::commercial($conversation, CarbonImmutable::now())
+                && ! app(SendPolicy::class)->followUp(new PolicyRequest($run->workspace, $run->contact, $route->account->channel, MessageKind::Service, 'inbox', $route->account), true)->allowed()) {
+                return false;
+            }
+            $message = new OutboundMessage($run->workspace->id, $conversation->contact_id, $route->account->channel, MessageKind::Service, 'inbox',
+                sourceId: $conversation->id, context: $context, idempotencyKey: $key, channelAccountId: $route->account->id);
+        } elseif ($route->via === FollowUpRoute::EMAIL) {
+            $email = FollowUpNudge::email($text);
+            $business = BusinessProfile::for($run->workspace)['name'] ?: $run->workspace->name;
+            $message = new OutboundMessage($run->workspace->id, $conversation->contact_id, Channel::Email, MessageKind::Marketing, 'inbox', sourceId: $conversation->id,
+                context: ['subject' => $email['subject'] ?? __('Sobre lo que hablamos en :business', ['business' => $business]), 'text' => $email['text']],
+                idempotencyKey: $key, channelAccountId: $route->account->id);
+        } else {
+            $line = trim((string) preg_replace('/\s+/u', ' ', $text));
+            $line = mb_strlen($line) > ReactivationWriter::TEMPLATE_MAX ? rtrim(mb_substr($line, 0, ReactivationWriter::TEMPLATE_MAX - 1)).'…' : $line;
+            $message = new OutboundMessage($run->workspace->id, $conversation->contact_id, Channel::WhatsApp, MessageKind::Marketing, 'inbox', sourceId: $conversation->id,
+                templateId: $route->templateId, context: ['reactivacion' => ['mensaje' => $line]], idempotencyKey: $key, channelAccountId: $route->account->id);
+        }
+        $result = $this->dispatcher->dispatch($message);
+        if (! $route->elsewhere) {
+            if (! $this->afterSend($run, $turn, $conversation, $result, null, '')) {
+                return false;
+            }
+        } elseif (! $result->sent() || $result->messageId === null) {
+            return false;
+        } else {
+            $turn->forceFill(['reply_message_id' => $result->messageId]);
+            // El siguiente se cuenta desde este, aunque haya salido por otro canal.
+            $conversation->forceFill(['last_outbound_at' => now()])->save();
+        }
+        $sent = PrefixedId::encode(Message::ID_PREFIX, (string) $result->messageId);
+        ConversationEvent::record($conversation->workspace_id, $conversation->id, FollowUpPlan::SENT, 'ai', array_filter([
+            'turn' => $turn->publicId(), 'step' => $plan->step, 'total' => $plan->total, 'via' => $route->via, 'channel' => $route->account->channel->value,
+            'message' => $sent, 'elsewhere' => $route->elsewhere, 'team' => $plan->byTeam,
+        ], fn ($v) => $v !== false));
+        if ($asked) {
+            ConversationEvent::record($conversation->workspace_id, $conversation->id, TeamOptIn::ASKED, 'ai', ['message' => $sent]);
+        }
+        event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'follow_up', $conversation->assignee_id));
+
+        return true;
+    }
+
+    /** La IA decidió que no hay nada que retomar: no se vuelve a intentar hasta que el cliente escriba. */
+    private static function stopFollowUps(AgentRun $run, string $reason): void
+    {
+        if ($run->conversation !== null) {
+            ConversationEvent::record($run->conversation->workspace_id, $run->conversation->id, FollowUpPlan::OFF, 'ai', ['reason' => $reason]);
+        }
     }
 
     /** @param  array{type: string, url: string}|null  $media */
@@ -1246,20 +1304,6 @@ final class SalesAgent implements ConversationAgent
     }
 
     /** Se puede escribir libre: ventana de 24 h abierta, o un canal sin ventana (WhatsApp no oficial, 0.9.0; chat de la web, 0.21.0). */
-    /**
-     * ¿El seguimiento puede salir en la plantilla de la ventana gratis? (0.45.0) Se revisa antes de pedirle el texto a la
-     * IA: sin consentimiento de marketing, fuera de horario o sin cupo no se gasta la llamada.
-     */
-    private static function templateFollowUpAllowed(AgentRun $run): bool
-    {
-        if ($run->followUpTemplate === null || $run->contact === null || $run->conversation === null) {
-            return false;
-        }
-        $account = ChannelAccount::query()->find($run->conversation->channel_account_id);
-
-        return app(SendPolicy::class)->check(new PolicyRequest($run->workspace, $run->contact, Channel::WhatsApp, MessageKind::Marketing, 'inbox', $account))->allowed();
-    }
-
     private static function windowOpen(Conversation $conversation): bool
     {
         $account = ChannelAccount::query()->find($conversation->channel_account_id);

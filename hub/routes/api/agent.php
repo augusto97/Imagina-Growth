@@ -13,6 +13,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentReviewController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentSettingsController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTestController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentTrainingController;
+use App\Domain\Intelligence\Ai\Agent\Http\FollowUpController;
 use App\Domain\Knowledge\Http\KnowledgeController;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +29,8 @@ Route::get('agent/turns/{turn}', [AgentReviewController::class, 'show'])->where(
 Route::put('agent/turns/{turn}/review', [AgentReviewController::class, 'review'])->where('turn', 'agt_[0-9A-Z]{26}');
 // El estudio del agente (0.10.0): desempeño y «Corregir y enseñar».
 Route::get('agent/performance', [AgentReviewController::class, 'performance']);
+// Seguimiento automático (0.73.0): lo que logró y el siguiente de cada chat.
+Route::get('agent/follow-ups', [FollowUpController::class, 'index']);
 Route::get('agent/today', [AgentReviewController::class, 'today']);
 Route::post('agent/turns/{turn}/teach', [AgentReviewController::class, 'teach'])->where('turn', 'agt_[0-9A-Z]{26}')->middleware('throttle:30,1');
 // «Lo que aprendió» (0.12.0): las lecciones que sacó del equipo y las que le enseñaron.
@@ -151,4 +154,6 @@ Route::post('agent/agents/{agent}/resume', [AgentProfileController::class, 'resu
 Route::put('agent/routing', [AgentProfileController::class, 'routing']);
 Route::post('agent/routing/simulate', [AgentProfileController::class, 'simulate'])->middleware('throttle:30,1');
 // Cambiar a mano el agente de un chat (permisos del chat, InboxAccess).
+Route::get('inbox/conversations/{conversation}/follow-up', [FollowUpController::class, 'show'])->where('conversation', $cnv);
+Route::put('inbox/conversations/{conversation}/follow-up', [FollowUpController::class, 'update'])->where('conversation', $cnv)->middleware('throttle:60,1');
 Route::put('inbox/conversations/{conversation}/ai-agent', [AgentProfileController::class, 'conversation'])->where('conversation', $cnv)->middleware('throttle:60,1');

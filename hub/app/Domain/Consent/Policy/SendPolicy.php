@@ -8,6 +8,7 @@ use App\Domain\Consent\Models\ContactConsent;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Push\Models\ShopperPushSubscription;
 use App\Domain\Messaging\Push\PushCaps;
@@ -96,6 +97,18 @@ final class SendPolicy
     public function checkAndReserve(PolicyRequest $request): PolicyDecision
     {
         return $this->evaluate($request, true);
+    }
+
+    /**
+     * Un seguimiento del agente por un WhatsApp **no oficial** pasadas las 24 horas de lo último que escribió el cliente
+     * (0.73.0, `FollowUpRoute`): sale por el mismo chat que la persona abrió, pero ya no es la respuesta a lo que
+     * preguntó. Cumple las reglas del marketing (permiso del canal, sin baja, solo clientes, horario legal, chat en curso y
+     * frecuencia) menos el bloqueo de marketing del número no oficial, que es para campañas y flujos: aquí se le escribe
+     * a una persona que ya escribió, uno a uno. Un canal con ventana de Meta no pasa por aquí.
+     */
+    public function followUp(PolicyRequest $request, bool $reserve = false): PolicyDecision
+    {
+        return $this->evaluate($request->as(MessageKind::Marketing), $reserve, ownChat: true);
     }
 
     /**
@@ -199,7 +212,7 @@ final class SendPolicy
         return $commercial ? $this->frequency($request, $reserve) : PolicyDecision::allow();
     }
 
-    private function evaluate(PolicyRequest $request, bool $reserve): PolicyDecision
+    private function evaluate(PolicyRequest $request, bool $reserve, bool $ownChat = false): PolicyDecision
     {
         if (WorkspaceClosure::isClosed($request->workspace)) {
             return PolicyDecision::deny(PolicyDecision::WORKSPACE_CLOSED);
@@ -219,7 +232,7 @@ final class SendPolicy
         if ($account === null || ! $account->isActive()) {
             return PolicyDecision::deny(PolicyDecision::CHANNEL_UNAVAILABLE);
         }
-        if ($commercial && $account->isUnofficial()) {
+        if ($commercial && $account->isUnofficial() && ! $ownChat) {
             return PolicyDecision::deny(PolicyDecision::UNOFFICIAL_MARKETING);
         }
         if ($commercial && $request->channel->isSocial()) {

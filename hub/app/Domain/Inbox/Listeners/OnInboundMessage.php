@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Listeners;
 
+use App\Domain\Capture\Support\TeamOptIn;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\AssignConversation;
@@ -106,7 +107,8 @@ final class OnInboundMessage
                 // La confianza la pone la clasificación con contexto (ClassifyInboundMessage, cola `ai:live`): la de palabras
                 // del webhook sirve para las reglas de asignación, no para crear leads.
                 'intent_confidence' => null,
-                'awaiting_since' => $conversation->getAttribute('awaiting_since') ?? $now,
+                // «Sí, quiero» o «No, gracias» al pedir permiso (0.73.0): lo contesta `TeamOptInInbound`, no espera a nadie.
+                'awaiting_since' => $conversation->getAttribute('awaiting_since') ?? (TeamOptIn::parse($payload['button_payload'] ?? null) !== null ? null : $now),
             ]);
             if (! $wasOpen) {
                 // Un ciclo nuevo vuelve a decidir qué agente atiende (0.23.0, `AgentRouter`).

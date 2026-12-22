@@ -59,6 +59,7 @@ import { ChatMessages } from './ChatMessages';
 import { ChatQuality, useTestFromChat } from './ChatQuality';
 import { ChatPremiumBridge } from './ChatPremium';
 import { Composer } from './Composer';
+import { FollowUpBar } from './FollowUpBar';
 import { LaterBar, useRemindDialog } from './Later';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
 import { type AiChatState, aiChatState, aiKeepsAfterHandoff, chatTime, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
@@ -171,6 +172,7 @@ export const ChatPane = memo(function ChatPane({
             </div>
             <AiReviewCard c={c} />
             <LaterBar c={c} />
+            <FollowUpBar c={c} />
             <Composer c={c} agentOn={agentOn} picked={picked} onPickedDone={() => setPicked(null)} />
             <ChatPremiumBridge c={c} agentOn={agentOn} canSuggest={canSuggest} />
             <LazyPrefsDialog open={prefsOpen} onOpenChange={setPrefsOpen} initialTab="look" />

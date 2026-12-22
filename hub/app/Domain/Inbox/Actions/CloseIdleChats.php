@@ -10,6 +10,8 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ServiceLevel;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentFollowUp;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
@@ -36,6 +38,9 @@ use Throwable;
  * Si el cliente escribe, `awaiting_since` se llena y el chat sale de la búsqueda; al responderle, el ciclo empieza otra
  * vez (el recordatorio cuenta solo si es posterior al último entrante). Solo `ServiceLevel::IDLE_CHANNELS` y solo
  * clientes (`ContactRelationship::alerts`): a la familia y a los proveedores no se les pregunta nada.
+ *
+ * Mientras al chat le quede un seguimiento automático por salir (0.73.0, `AgentFollowUp::pending`), espera: ni pregunta
+ * «¿Sigues ahí?» encima ni lo cierra. El plazo empieza a contar desde el último seguimiento.
  */
 final class CloseIdleChats
 {
@@ -65,12 +70,18 @@ final class CloseIdleChats
             ->orderBy('last_outbound_at')->limit($limit)->get();
         $relations = Contact::query()->whereIn('id', $candidates->pluck('contact_id')->unique()->all())->pluck('relationship', 'id');
 
+        $agent = AgentConfig::published($workspace->id);
+        $follows = AgentFollowUp::enabled($agent);
+
         foreach ($candidates as $conversation) {
             $channel = $accounts->get($conversation->channel_account_id);
             if ($channel === null || ! ContactRelationship::alerts($relations[$conversation->contact_id] ?? null)) {
                 continue;
             }
             try {
+                if ($follows && AgentFollowUp::pending($workspace, $agent, $conversation, $now)) {
+                    continue;
+                }
                 $step = $this->step($workspace, $conversation, $idle, $channel, $now);
                 if ($step !== null) {
                     $counts[$step]++;

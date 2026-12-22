@@ -28,7 +28,8 @@ use Illuminate\Validation\Rule;
  * - `GET onboarding/agent/learn`: cómo va «Tu agente aprende» y la propuesta (AgentSetupStatus).
  * - `POST onboarding/agent/learn`: lee la web y los chats en la cola `ai` (LearnAgentSetupJob).
  * - `POST onboarding/agent/apply`: guarda lo aprobado (ApplyAgentSetup).
- * - `POST onboarding/agent/start {when}`: lo deja atendiendo (StartAgent).
+ * - `POST onboarding/agent/start {when, follow_up?}`: lo deja atendiendo (StartAgent) y, si se pide, retomando a quien
+ *   deja de responder (0.73.0).
  * - `GET onboarding/agent/live?since=`: el chat de prueba desde el celular, en vivo (TryChat, 0.20.0). Sin `since`
  *   responde la hora del servidor para usarla en las siguientes preguntas (el reloj del navegador puede estar corrido).
  */
@@ -80,12 +81,13 @@ final class OnboardingAgentController
     public function start(Request $request, StartAgent $start): JsonResponse
     {
         $this->authorizeAgent();
-        $data = $request->validate(['when' => ['required', Rule::in(AgentSettings::WHEN)]]);
+        $data = $request->validate(['when' => ['required', Rule::in(AgentSettings::WHEN)], 'follow_up' => ['sometimes', 'boolean']]);
         $user = $this->user($request);
-        $settings = $start->handle($this->current->get(), (string) $data['when'], $user?->id);
+        $settings = $start->handle($this->current->get(), (string) $data['when'], $user?->id, isset($data['follow_up']) ? (bool) $data['follow_up'] : null);
 
         return response()->json([
-            'agent' => ['enabled' => (bool) $settings->enabled, 'mode' => $settings->default_mode, 'when' => $settings->attentionRules()['when']],
+            'agent' => ['enabled' => (bool) $settings->enabled, 'mode' => $settings->default_mode, 'when' => $settings->attentionRules()['when'],
+                'follow_up' => $settings->followUpRules()['enabled']],
             'onboarding' => $this->state->handle($this->current->get(), $user),
         ]);
     }
