@@ -29,7 +29,7 @@ import { canOpenChat, lastLine, lineText } from '@/features/inbox/chatPeek';
 import { chatWithContactPath } from '@/features/inbox/newChat';
 import { cn } from '@/lib/cn';
 import { formatDate, formatMoney, formatRelative } from '@/lib/format';
-import { temperatureTone, waitingFor } from './logic';
+import { nextStepOverdue, temperatureTone, waitingFor } from './logic';
 import { quietDays } from './stageRules';
 import type { LeadRow, Origin, Stage } from './types';
 
@@ -74,7 +74,7 @@ export function LeadCard({
     const { workspace } = useWorkspace();
     const OriginIcon = ORIGIN_ICONS[lead.origin];
     const waiting = waitingFor(lead, now);
-    const overdue = lead.next_step_at !== null && Date.parse(lead.next_step_at) < now;
+    const overdue = nextStepOverdue(lead.next_step_at, now, workspace.timezone);
     const open = lead.won_at === null && lead.lost_at === null;
     // K2 (0.27.0): el último mensaje del chat y «Abrir chat» (con los permisos de la bandeja; sin ella, nada).
     const last = lastLine(lead.chat);

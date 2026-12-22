@@ -1,14 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { Appointment, AppointmentAction, AppointmentDetail, BookingMetrics, BookingOverview, BookingSettings, CalendarProvider, PageImages, Service, Slot, Staff } from './types';
+import type { Appointment, AppointmentAction, AppointmentDetail, BookingMetrics, BookingOverview, BookingSettings, CalendarProvider, HandOverResult, PageImages, Service, Slot, Staff } from './types';
 
 export const agendaKeys = {
     all: (ws: string) => ['ws', ws, 'bookings'] as const,
     overview: (ws: string) => ['ws', ws, 'bookings', 'overview'] as const,
     appointments: (ws: string, from: string, to: string, staff: string) => ['ws', ws, 'bookings', 'appointments', from, to, staff] as const,
     metrics: (ws: string, days: number) => ['ws', ws, 'bookings', 'metrics', days] as const,
-    slots: (ws: string, service: string, date: string, staff: string) => ['ws', ws, 'bookings', 'slots', service, date, staff] as const,
+    slots: (ws: string, service: string, date: string, staff: string, moving: string) => ['ws', ws, 'bookings', 'slots', service, date, staff, moving] as const,
     detail: (ws: string, id: string) => ['ws', ws, 'bookings', 'appointment', id] as const,
 };
 
@@ -39,11 +39,13 @@ export function useBookingMetrics(ws: string, days = 30) {
     });
 }
 
-export function useSlots(ws: string, service: string, date: string, staff: string, enabled: boolean) {
+/** Los horarios libres; con `moving`, los de esa cita que cambia de hora (con quien la atiende y sin contar la suya). */
+export function useSlots(ws: string, service: string, date: string, staff: string, enabled: boolean, moving = '') {
     const qs = new URLSearchParams({ service, date, days: '7' });
     if (staff !== '') qs.set('staff', staff);
+    if (moving !== '') qs.set('moving', moving);
     return useQuery({
-        queryKey: agendaKeys.slots(ws, service, date, staff),
+        queryKey: agendaKeys.slots(ws, service, date, staff, moving),
         queryFn: ({ signal }) => api.get<{ data: Slot[] }>(`${base(ws)}/slots?${qs.toString()}`, signal),
         enabled: enabled && service !== '',
     });
@@ -102,7 +104,8 @@ export function useAgendaMutations(ws: string) {
             onSuccess: done,
         }),
         deleteStaff: useMutation({
-            mutationFn: (id: string) => api.delete<null>(`${base(ws)}/staff/${enc(id)}`),
+            mutationFn: ({ id, moveTo }: { id: string; moveTo: string | null }) =>
+                api.delete<HandOverResult | null>(`${base(ws)}/staff/${enc(id)}${moveTo !== null ? `?move_to=${enc(moveTo)}` : ''}`),
             onSuccess: done,
         }),
         /** Conectar el calendario de Google o de Microsoft (0.60.0): devuelve la dirección para entrar con la cuenta. */
@@ -123,13 +126,13 @@ export function useAgendaMutations(ws: string) {
             },
         }),
         book: useMutation({
-            mutationFn: (data: { contact_id: string; service_id: string; start: string; staff_id?: string | null; notes?: string }) =>
+            mutationFn: (data: { contact_id: string; service_id: string; start: string; staff_id?: string | null; notes?: string; other_time?: boolean }) =>
                 api.post<Appointment>(`${base(ws)}/appointments`, data),
             onSuccess: done,
         }),
         change: useMutation({
-            mutationFn: ({ id, action, start }: { id: string; action: AppointmentAction; start?: string }) =>
-                api.post<Appointment>(`${base(ws)}/appointments/${enc(id)}/${action}`, start !== undefined ? { start } : {}),
+            mutationFn: ({ id, action, data }: { id: string; action: AppointmentAction; data?: { start: string; other_time?: boolean } | { staff_id: string } }) =>
+                api.post<Appointment>(`${base(ws)}/appointments/${enc(id)}/${action}`, data ?? {}),
             onSuccess: done,
         }),
     };

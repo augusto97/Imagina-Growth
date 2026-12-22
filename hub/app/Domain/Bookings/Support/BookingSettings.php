@@ -13,6 +13,9 @@ use App\Domain\Workspaces\Models\Workspace;
  */
 final class BookingSettings
 {
+    /** El recordatorio más anticipado que se puede elegir: hasta dónde miran los recordatorios y «Confirmo». */
+    public const MAX_REMINDER_HOURS = 72;
+
     /** @return array<string, mixed> */
     public static function defaults(): array
     {
@@ -67,8 +70,21 @@ final class BookingSettings
             'redirect_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
             'consent_channels' => ['sometimes', 'array'], 'consent_channels.*' => ['in:email,whatsapp,sms'],
             'whatsapp_templates' => ['sometimes', 'array'], 'whatsapp_templates.*' => ['nullable', 'string', 'max:40'],
-            'auto_no_show' => ['sometimes', 'boolean'], 'reminder_hours' => ['sometimes', 'array', 'max:3'], 'reminder_hours.*' => ['integer', 'min:1', 'max:72'],
+            'auto_no_show' => ['sometimes', 'boolean'], 'reminder_hours' => ['sometimes', 'array', 'max:3'], 'reminder_hours.*' => ['integer', 'min:1', 'max:'.self::MAX_REMINDER_HOURS],
         ];
+    }
+
+    /**
+     * A cuántas horas de la cita sale cada recordatorio, de la más cercana a la más lejana y sin repetir.
+     *
+     * @return list<int>
+     */
+    public static function reminderHours(Workspace $workspace): array
+    {
+        $hours = array_filter(array_map('intval', (array) self::for($workspace)['reminder_hours']), fn (int $h) => $h >= 1 && $h <= self::MAX_REMINDER_HOURS);
+        sort($hours);
+
+        return array_values(array_unique($hours));
     }
 
     /** @param array<string, mixed> $values */

@@ -1,9 +1,11 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Chip, ChipGroup } from '@/components/ui/chip';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
@@ -16,7 +18,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useLeadSettings, usePipelines, useSaveLeadSettings, useSellers, useTeam } from './api';
 import { parseList, pipelineErrors, scoreExample, stageKey, temperatureTone } from './logic';
 import { SiteFormsCard } from './SiteFormsCard';
-import { type AlertRules, CHAT_LEADS_MODES, type ChatLeadsMode, type LeadSettings, type Pipeline, type ScoringRules, type Stage } from './types';
+import { type AlertRules, CHAT_LEADS_MODES, type ChatLeadsMode, INTAKE_ORIGINS, type LeadSettings, type Origin, type Pipeline, type ScoringRules, type Stage } from './types';
 
 /** Ajustes de leads (M18): puntaje, avisos, asignación, vendedores y pipelines. */
 export function SettingsTab() {
@@ -395,6 +397,7 @@ function PipelinesCard({ pipelines }: { pipelines: Pipeline[] }) {
                             <span className="igr:font-medium">{p.name}</span>
                             {p.is_default ? <span className="igr:ml-2 igr:text-xs igr:text-muted-foreground">{t('leads.settings.defaultPipeline')}</span> : null}
                             <span className="igr:block igr:text-xs igr:text-muted-foreground">{p.stages.map((s) => s.label).join(' → ')}</span>
+                            {pipelines.length > 1 ? <span className="igr:block igr:text-xs igr:text-muted-foreground">{intakeText(t, p)}</span> : null}
                         </span>
                         <Button variant="outline" size="sm" onClick={() => setEditing(p)}>
                             {t('leads.settings.edit')}
@@ -414,6 +417,13 @@ function PipelinesCard({ pipelines }: { pipelines: Pipeline[] }) {
     );
 }
 
+/** Qué leads nuevos entran solos a este embudo, en una frase. */
+function intakeText(t: TFunction, p: Pipeline): string {
+    if (p.is_default) return t('leads.settings.intake.main');
+    const parts = [...(p.intake?.services ?? []), ...(p.intake?.origins ?? []).map((o) => t(`leads.origins.${o}`))];
+    return parts.length > 0 ? t('leads.settings.intake.some', { list: parts.join(', ') }) : t('leads.settings.intake.manual');
+}
+
 function PipelineEditor({ pipeline, onDone }: { pipeline: Pipeline | null; onDone: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -426,6 +436,9 @@ function PipelineEditor({ pipeline, onDone }: { pipeline: Pipeline | null; onDon
             { key: 'lost', label: t('leads.stages.lost'), kind: 'lost' },
         ],
     );
+    const main = pipeline?.is_default === true;
+    const [services, setServices] = useState((pipeline?.intake?.services ?? []).join(', '));
+    const [origins, setOrigins] = useState<Origin[]>(pipeline?.intake?.origins ?? []);
     const errors = pipelineErrors(name, stages);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const setAt = (i: number, patch: Partial<Stage>) => setStages(stages.map((s, j) => (j === i ? { ...s, ...patch } : s)));
@@ -446,8 +459,9 @@ function PipelineEditor({ pipeline, onDone }: { pipeline: Pipeline | null; onDon
                 e.preventDefault();
                 if (errors.length > 0) return;
                 const done = { onSuccess: onDone, onError: fail };
-                if (pipeline) update.mutate({ id: pipeline.id, name, stages }, done);
-                else create.mutate({ name, stages }, done);
+                const body = { name, stages, ...(main ? {} : { intake: { services: parseList(services, 30), origins } }) };
+                if (pipeline) update.mutate({ id: pipeline.id, ...body }, done);
+                else create.mutate(body, done);
             }}
         >
             <div className="igr:space-y-1">
@@ -493,6 +507,24 @@ function PipelineEditor({ pipeline, onDone }: { pipeline: Pipeline | null; onDon
                 <Plus />
                 {t('leads.settings.addStage')}
             </Button>
+            {!main ? (
+                <fieldset className="igr:space-y-2 igr:border-t igr:pt-3">
+                    <legend className="igr:sr-only">{t('leads.settings.intake.title')}</legend>
+                    <p className="igr:text-[13px] igr:font-medium">{t('leads.settings.intake.title')}</p>
+                    <p className="igr:text-xs igr:text-muted-foreground">{t('leads.settings.intake.help')}</p>
+                    <div className="igr:space-y-1">
+                        <Label htmlFor="pipeline-services">{t('leads.settings.services')}</Label>
+                        <Input id="pipeline-services" value={services} onChange={(e) => setServices(e.target.value)} placeholder={t('leads.settings.servicesPlaceholder')} />
+                    </div>
+                    <ChipGroup label={t('leads.settings.intake.origins')}>
+                        {INTAKE_ORIGINS.map((o) => (
+                            <Chip key={o} pressed={origins.includes(o)} onClick={() => setOrigins(origins.includes(o) ? origins.filter((x) => x !== o) : [...origins, o])}>
+                                {t(`leads.origins.${o}`)}
+                            </Chip>
+                        ))}
+                    </ChipGroup>
+                </fieldset>
+            ) : null}
             {errors.length > 0 ? (
                 <ul className="igr:text-xs igr:text-destructive">
                     {errors.map((e) => (

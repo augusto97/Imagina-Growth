@@ -24,8 +24,8 @@ use Carbon\CarbonImmutable;
 use Throwable;
 
 /**
- * Mensajes de la cita (M18): confirmación, recordatorios (24 h y 2 h), cambio y
- * cancelación. No son publicidad (cumplimiento.md §4.1): la confirmación, el cambio
+ * Mensajes de la cita (M18): confirmación, recordatorios (`reminder_{horas}`, a las horas que
+ * eligió el negocio: 0.78.0), cambio y cancelación. No son publicidad (cumplimiento.md §4.1): la confirmación, el cambio
  * y la cancelación son transaccionales y los recordatorios de utilidad; no piden
  * consentimiento de marketing ni esperan la ventana legal, pero sí respetan la
  * supresión. Por WhatsApp oficial solo con una plantilla de utilidad aprobada elegida en
@@ -39,7 +39,11 @@ use Throwable;
  */
 final class AppointmentNotifier
 {
-    public const KINDS = ['confirmation', 'reminder_24', 'reminder_2', 'rescheduled', 'cancelled'];
+    /** Un recordatorio es `reminder_{horas antes}`: así cada hora elegida sale una vez. */
+    public const REMINDER = 'reminder_';
+
+    /** La cita sigue igual, pero cambió el enlace de la videollamada porque la atiende otra persona (0.78.0). */
+    public const NEW_LINK = 'new_link';
 
     public function __construct(private readonly MessageDispatcher $dispatcher, private readonly Branding $branding) {}
 
@@ -63,7 +67,20 @@ final class AppointmentNotifier
     /** Clave de idempotencia del aviso (`appt:{cita}:{tipo}:{inicio}`): un cambio de hora vuelve a avisar. */
     public static function key(Appointment $appointment, string $kind): string
     {
-        return 'appt:'.$appointment->id.':'.$kind.':'.CarbonImmutable::instance($appointment->starts_at)->getTimestamp();
+        // A la misma hora puede haber más de un enlace nuevo: cada uno avisa.
+        $link = $kind === self::NEW_LINK ? ':'.substr(sha1($appointment->staff_id.'|'.$appointment->meeting_url), 0, 10) : '';
+
+        return 'appt:'.$appointment->id.':'.$kind.':'.CarbonImmutable::instance($appointment->starts_at)->getTimestamp().$link;
+    }
+
+    /** Qué plantilla aprobada de los ajustes usa el aviso: el enlace nuevo va con la de confirmación, que repite los datos. */
+    public static function templateKey(string $kind): string
+    {
+        return match (true) {
+            str_starts_with($kind, self::REMINDER) => 'reminder',
+            $kind === self::NEW_LINK => 'confirmation',
+            default => $kind,
+        };
     }
 
     private function deliver(Workspace $workspace, Appointment $appointment, string $kind, bool $whatsapp): ?DispatchResult
@@ -74,10 +91,10 @@ final class AppointmentNotifier
             return null;
         }
         $settings = BookingSettings::for($workspace);
-        $messageKind = str_starts_with($kind, 'reminder') ? MessageKind::Utility : MessageKind::Transactional;
+        $messageKind = str_starts_with($kind, self::REMINDER) ? MessageKind::Utility : MessageKind::Transactional;
         $vars = self::vars($workspace, $appointment, $service);
         $key = self::key($appointment, $kind);
-        $templateKey = str_starts_with($kind, 'reminder') ? 'reminder' : $kind;
+        $templateKey = self::templateKey($kind);
         $waTemplate = ($settings['whatsapp_templates'][$templateKey] ?? null);
         $template = is_string($waTemplate) ? Template::findByPublicId($waTemplate) : null;
 
@@ -104,7 +121,7 @@ final class AppointmentNotifier
         if ($contact->email === null) {
             return null;
         }
-        [$subject, $text, $html] = $this->email($workspace, $kind, $vars, $service);
+        [$subject, $text, $html] = $this->email($workspace, $kind, $vars, $service, CarbonImmutable::instance($appointment->starts_at));
 
         return $this->dispatcher->dispatch(new OutboundMessage(
             workspaceId: $workspace->id, contactId: $contact->id, channel: Channel::Email, kind: $messageKind, sourceType: 'system',
@@ -124,12 +141,14 @@ final class AppointmentNotifier
         $business = (string) ($workspace->getAttribute('legal_name') ?: $workspace->name);
         $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => self::place($kind, $v, $service)]);
 
-        return match ($kind) {
+        return match (str_starts_with($kind, self::REMINDER) ? self::REMINDER : $kind) {
             'confirmation' => __('¡Hola! Tu cita con :business quedó agendada: :servicio, el :when. Para verla, cambiarla o cancelarla: :url',
                 ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => $v['enlace']]),
-            'reminder_24', 'reminder_2' => __('Te recordamos tu cita con :business: :servicio, el :when. Responde «Confirmo» para confirmarla o «Reprogramar» si necesitas otra hora.',
+            self::REMINDER => __('Te recordamos tu cita con :business: :servicio, el :when. Responde «Confirmo» para confirmarla o «Reprogramar» si necesitas otra hora.',
                 ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when]),
             'rescheduled' => __('Tu cita con :business cambió de hora: :servicio, el :when. Para verla o cambiarla: :url',
+                ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => $v['enlace']]),
+            self::NEW_LINK => __('Tu cita con :business sigue a la misma hora: :servicio, el :when. El enlace que te enviamos antes ya no sirve; los datos de tu cita están aquí: :url',
                 ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => $v['enlace']]),
             default => __('Cancelamos tu cita con :business: :servicio, el :when. Si quieres agendar otra: :url',
                 ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => BookingSettings::pageUrl($workspace, $service->slug)]),
@@ -170,18 +189,35 @@ final class AppointmentNotifier
     }
 
     /**
+     * Cuándo es la cita, dicho desde hoy en la zona del negocio (0.78.0): «Mañana es tu cita» solo si es mañana.
+     *
+     * @param  array<string, string>  $v
+     */
+    private static function reminderSubject(Workspace $workspace, CarbonImmutable $start, array $v): string
+    {
+        $local = $start->setTimezone($workspace->timezone ?: 'America/Bogota');
+        $days = (int) CarbonImmutable::now($local->getTimezone())->startOfDay()->diffInDays($local->startOfDay());
+
+        return match (true) {
+            $days <= 0 => __('Tu cita es hoy a las :hora: :servicio', $v),
+            $days === 1 => __('Mañana es tu cita: :servicio', $v),
+            default => __('Tu cita es el :dia: :servicio', ['dia' => PublicBooking::es($local)->isoFormat('dddd'), 'servicio' => $v['servicio']]),
+        };
+    }
+
+    /**
      * @param  array<string, string>  $v
      * @return array{0: string, 1: string, 2: string}
      */
-    private function email(Workspace $workspace, string $kind, array $v, BookingService $service): array
+    private function email(Workspace $workspace, string $kind, array $v, BookingService $service, CarbonImmutable $start): array
     {
         $brand = $this->branding->for($workspace);
         $business = (string) ($workspace->getAttribute('legal_name') ?: $workspace->name);
-        [$subject, $lead] = match ($kind) {
+        [$subject, $lead] = match (str_starts_with($kind, self::REMINDER) ? self::REMINDER : $kind) {
             'confirmation' => [__('Tu cita quedó agendada: :servicio', ['servicio' => $v['servicio']]), __('Te esperamos.')],
-            'reminder_24' => [__('Mañana es tu cita: :servicio', ['servicio' => $v['servicio']]), __('Te recordamos tu cita.')],
-            'reminder_2' => [__('Tu cita es en 2 horas: :servicio', ['servicio' => $v['servicio']]), __('Te recordamos tu cita.')],
+            self::REMINDER => [self::reminderSubject($workspace, $start, $v), __('Te recordamos tu cita.')],
             'rescheduled' => [__('Tu cita cambió de hora: :servicio', ['servicio' => $v['servicio']]), __('Esta es la nueva hora.')],
+            self::NEW_LINK => [__('Cambió el enlace de tu cita: :servicio', ['servicio' => $v['servicio']]), __('Tu cita sigue a la misma hora. El enlace que te enviamos antes ya no sirve.')],
             default => [__('Tu cita fue cancelada: :servicio', ['servicio' => $v['servicio']]), __('Cancelamos tu cita.')],
         };
         $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => self::place($kind, $v, $service)]);

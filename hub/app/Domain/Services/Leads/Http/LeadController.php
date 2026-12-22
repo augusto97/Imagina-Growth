@@ -15,6 +15,7 @@ use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
+use App\Domain\Services\Leads\Support\NextStep;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Services\Leads\Support\StageRules;
 use App\Domain\Workspaces\Models\User;
@@ -117,7 +118,10 @@ final class LeadController
             'contact_id' => ['required', 'string', 'max:40'],
             'service' => ['nullable', 'string', 'max:160'],
             'value' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'pipeline' => ['nullable', 'string', 'max:40'],
+            'stage' => ['nullable', 'string', 'max:32'],
         ]);
+        $pipeline = isset($data['pipeline']) ? $this->chosen((string) $data['pipeline']) : null;
         // Solo una persona que quien pide puede ver (0.42.0): un agente, las de sus chats y las que agregó (ContactAccess).
         $contactId = PrefixedId::decode(Contact::ID_PREFIX, (string) $data['contact_id']);
         $visible = Contact::query()->whereKey($contactId ?? '-');
@@ -134,9 +138,12 @@ final class LeadController
         if ($existing !== null && $existing->owner_id !== null && $existing->owner_id !== $userId) {
             throw ValidationException::withMessages(['contact_id' => __('Esta persona ya está en el embudo a cargo de otra persona del equipo.')]);
         }
+        // La persona ya tenía un lead abierto: se actualiza ese, en su embudo, y la pantalla lo dice (0.78.0).
+        $already = Lead::query()->where('contact_id', $contact->id)->whereNull('won_at')->whereNull('lost_at')->exists();
         $id = $intake->capture(new LeadIntakeInput(
             workspaceId: $this->current->id(), contactId: $contact->id, origin: 'manual', originRef: null,
             service: $data['service'] ?? null, value: isset($data['value']) ? (string) $data['value'] : null, source: ['channel' => 'manual'],
+            pipelineId: $pipeline?->id, stage: $data['stage'] ?? null,
         ));
         if ($id === null) {
             abort(403, __('El módulo de servicios no está incluido en el plan.'));
@@ -152,7 +159,7 @@ final class LeadController
             throw ValidationException::withMessages(['contact_id' => __('Esta persona ya está en el embudo a cargo de otra persona del equipo.')]);
         }
 
-        return response()->json(LeadPresenter::detail($this->current->get(), $lead), 201);
+        return response()->json(LeadPresenter::detail($this->current->get(), $lead) + ['already_open' => $already], 201);
     }
 
     public function update(Request $request, string $lead): JsonResponse
@@ -190,7 +197,7 @@ final class LeadController
             }
         }
         if (array_key_exists('next_step_at', $data)) {
-            $l->next_step_at = $data['next_step_at'] !== null ? now()->parse((string) $data['next_step_at']) : null;
+            $l->next_step_at = $data['next_step_at'] !== null ? NextStep::at($this->current->get(), (string) $data['next_step_at']) : null;
         }
         $l->save();
 
@@ -205,10 +212,12 @@ final class LeadController
             'stage' => ['required', 'string', 'max:32'],
             'value' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'lost_reason' => ['nullable', 'string', 'max:120'],
+            'pipeline' => ['nullable', 'string', 'max:40'],
         ]);
+        $into = isset($data['pipeline']) ? $this->chosen((string) $data['pipeline']) : null;
         $l = DB::transaction(fn () => $change->handle(
             $this->current->get(), $l, $data['stage'], 'user', (string) $request->user()?->getAuthIdentifier(),
-            isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null,
+            isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null, into: $into,
         ));
 
         return response()->json(LeadPresenter::detail($this->current->get(), $l));
@@ -259,8 +268,12 @@ final class LeadController
         return response()->json(['data' => $users->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name, 'role' => (string) ($u->getRelation('pivot')?->getAttribute('role') ?? '')])->values()->all()]);
     }
 
-    /** @return Builder<Lead> */
-    private function filtered(Request $request, LeadPipeline $pipeline): Builder
+    /**
+     * Los leads que ve quien pide con los filtros de la lista (también los de `LeadBulkController`).
+     *
+     * @return Builder<Lead>
+     */
+    public function filtered(Request $request, LeadPipeline $pipeline): Builder
     {
         $f = $request->validate([
             'stage' => ['nullable', 'string', 'max:32'],
@@ -317,7 +330,7 @@ final class LeadController
         return $query;
     }
 
-    private function pipeline(Request $request): LeadPipeline
+    public function pipeline(Request $request): LeadPipeline
     {
         $id = $request->query('pipeline');
         if (is_string($id) && $id !== '') {
@@ -327,10 +340,16 @@ final class LeadController
         return Pipelines::default($this->current->id());
     }
 
+    /** El embudo que eligió la persona al crear el lead o al pasarlo a otro. */
+    private function chosen(string $id): LeadPipeline
+    {
+        return LeadPipeline::findByPublicId($id) ?? throw ValidationException::withMessages(['pipeline' => __('Ese embudo ya no existe.')]);
+    }
+
     /** @return array<string, mixed> */
     public static function pipelinePayload(LeadPipeline $p): array
     {
-        return ['id' => $p->publicId(), 'name' => $p->name, 'is_default' => $p->is_default, 'stages' => $p->stages];
+        return ['id' => $p->publicId(), 'name' => $p->name, 'is_default' => $p->is_default, 'stages' => $p->stages, 'intake' => $p->intakeRule()];
     }
 
     private function find(string $publicId): Lead
@@ -349,7 +368,7 @@ final class LeadController
         return Gate::allows('ws.viewAllContacts') || $lead->owner_id === $userId;
     }
 
-    private function member(string $publicId): User
+    public function member(string $publicId): User
     {
         $id = PrefixedId::decode(User::ID_PREFIX, $publicId);
         $user = $id !== null ? $this->current->get()->users()->where('users.id', $id)->first() : null;

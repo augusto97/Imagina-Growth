@@ -30,4 +30,4 @@ Route::get('bookings/appointments', [BookingController::class, 'appointments']);
 Route::get('bookings/appointments/{appointment}', [BookingController::class, 'showAppointment'])->where('appointment', 'ap_[0-9A-Z]{26}');
 Route::post('bookings/appointments', [BookingController::class, 'book'])->middleware(RequirePlanModule::class.':bookings');
 Route::post('bookings/appointments/{appointment}/{action}', [BookingController::class, 'change'])
-    ->whereIn('action', ['confirm', 'complete', 'no-show', 'cancel', 'reschedule']);
+    ->whereIn('action', ['confirm', 'complete', 'no-show', 'cancel', 'reschedule', 'staff']);

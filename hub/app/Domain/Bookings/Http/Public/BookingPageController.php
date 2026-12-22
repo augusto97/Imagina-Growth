@@ -22,7 +22,6 @@ use App\Domain\Capture\Support\WhatsAppNumber;
 use App\Domain\Contacts\Actions\CaptureContact;
 use App\Domain\Contacts\Data\CaptureInput;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
-use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Net\BotSignals;
@@ -141,9 +140,6 @@ final class BookingPageController
             if ($service === null || ! $settings['enabled']) {
                 return $this->public->missing($workspace);
             }
-            if (! $site instanceof Site) {
-                return $this->page($request, $workspace, $key, $service, ['form' => __('Este negocio todavía no puede recibir reservas en línea. Escríbele directamente.')], $request->all(), 422);
-            }
             // Señales de persona (0.67.0, B7): el campo trampa lleno o un envío más rápido que una persona vuelve al
             // calendario sin reservar ni avisar a nadie; sin sello (una página vieja o un robot que publica directo), se
             // vuelven a pedir los datos.
@@ -187,7 +183,7 @@ final class BookingPageController
                 return $this->page($request, $workspace, $key, $service, ['start' => $e->getMessage()], $request->except('start'), 422);
             }
             // Citas nuevas de una misma red al día en este negocio (0.67.0, B7): un robot ya no llena la agenda.
-            $daily = 'igr-booking-day:'.$site->id.':'.ClientIp::key($request);
+            $daily = 'igr-booking-day:'.$workspace->id.':'.ClientIp::key($request);
             if (RateLimiter::tooManyAttempts($daily, max(1, (int) config('igr-public.forms.bookings_per_network_per_day', 10)))) {
                 $response = $this->page($request, $workspace, $key, $service, ['form' => __('Recibimos muchas reservas seguidas desde tu conexión. Escríbenos directamente para agendar.')], $request->all(), 429);
                 $response->headers->set('Retry-After', (string) RateLimiter::availableIn($daily));
@@ -208,7 +204,7 @@ final class BookingPageController
                 }
                 $appointment = $book->handle(
                     $workspace, $service, $start, $staff?->id, $result->contact->id, 'page',
-                    $settings['ask_notes'] ? self::clean($request->input('notes')) : null, self::source($request), $site->id, answers: $answers,
+                    $settings['ask_notes'] ? self::clean($request->input('notes')) : null, self::source($request), $site?->id, answers: $answers,
                 );
             } catch (InvalidArgumentException $e) {
                 return $this->page($request, $workspace, $key, $service, ['phone' => $e->getMessage()], $request->all(), 422);
@@ -260,7 +256,7 @@ final class BookingPageController
                 $ok = match ($action) {
                     'confirmar' => $change->mark($workspace, $appointment, 'confirmed', 'contact')->status === 'confirmed' ? 'confirmada' : null,
                     'cancelar' => $change->cancel($workspace, $appointment, 'contact')->status === 'cancelled' ? 'cancelada' : null,
-                    'reprogramar' => $change->reschedule($workspace, $appointment, self::instant($request->input('start')), 'contact')->status === 'rescheduled' ? 'reprogramada' : null,
+                    'reprogramar' => $change->reschedule($workspace, $appointment, self::instant($request->input('start')), 'contact', staffId: self::person($request))->status === 'rescheduled' ? 'reprogramada' : null,
                     default => null,
                 };
             } catch (SlotTaken|InvalidArgumentException $e) {
@@ -380,7 +376,6 @@ final class BookingPageController
             'carry' => $carry,
             'persona' => $staff?->publicId(),
             'staffName' => $staff?->name,
-            'canBook' => BookingSettings::site($workspace) !== null,
         ];
         if ($chosen === null) {
             return $this->public->view('bookings.page', $workspace, $data + ['step' => 'pick']
@@ -427,7 +422,9 @@ final class BookingPageController
         $newStart = null;
         if ($rescheduling) {
             $staffOptions = $this->staffOptions($service);
-            $staff = count($staffOptions) <= 1 && $appointment->staff_id !== null ? BookingStaff::query()->find($appointment->staff_id) : null;
+            // Si quien la atendía ya no está, los horarios son de quien pueda (0.78.0).
+            $same = $this->finder->keeper($service, $appointment->staff_id);
+            $staff = count($staffOptions) <= 1 && $same !== null ? BookingStaff::query()->find($same) : null;
             $persona = $request->query('persona');
             if (is_string($persona) && $persona !== '' && ($picked = BookingStaff::findByPublicId($persona)) !== null && array_key_exists($picked->publicId(), $staffOptions)) {
                 $staff = $picked;
@@ -470,6 +467,14 @@ final class BookingPageController
             'errors' => $errors,
             'carry' => $carry,
         ], $status);
+    }
+
+    /** Con quién la quiere al cambiarla de hora: la persona que eligió o, si no eligió, quien pueda (0.78.0). */
+    private static function person(Request $request): ?string
+    {
+        $id = $request->input('persona');
+
+        return is_string($id) && $id !== '' ? BookingStaff::findByPublicId($id)?->id : null;
     }
 
     /**

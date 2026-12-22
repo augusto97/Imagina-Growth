@@ -22,6 +22,8 @@ export type Origin =
     | "meta_lead_ads"
     | "google_lead_form"
     | "linkedin_lead_form";
+/** Los caminos por los que puede llegar solo un lead: los que se eligen en la regla de un embudo (0.78.0). */
+export const INTAKE_ORIGINS: Origin[] = ["form", "landing", "whatsapp", "messenger", "instagram", "web_chat", "meta_lead_ads", "google_lead_form", "linkedin_lead_form", "quote", "booking", "api"];
 export type StageKind = "open" | "won" | "lost";
 
 export interface Stage {
@@ -35,6 +37,13 @@ export interface Pipeline {
     name: string;
     is_default: boolean;
     stages: Stage[];
+    /** Qué leads nuevos entran solos a un embudo propio (0.78.0); el principal recibe los demás. */
+    intake?: PipelineIntake;
+}
+
+export interface PipelineIntake {
+    services: string[];
+    origins: Origin[];
 }
 
 export interface LeadRow {
@@ -167,6 +176,8 @@ export interface LeadDetail extends LeadRow {
     activities: Activity[];
     /** Los cobros por enlace de la persona (0.51.0); null si el lead no tiene contacto. */
     charges?: Charges | null;
+    /** Al crear a mano (0.78.0): la persona ya tenía un lead abierto y es ese. */
+    already_open?: boolean;
 }
 
 export interface BoardColumn extends Stage {

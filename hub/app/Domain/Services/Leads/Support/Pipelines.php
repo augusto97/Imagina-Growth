@@ -39,6 +39,22 @@ final class Pipelines
     }
 
     /**
+     * El embudo de un lead nuevo (0.78.0): el primero de los propios cuya regla de entrada lo pide (servicio u origen) o,
+     * si ninguno, el principal.
+     */
+    public static function forNew(string $workspaceId, string $origin, ?string $service): LeadPipeline
+    {
+        $main = self::default($workspaceId);
+        foreach (LeadPipeline::query()->whereKeyNot($main->id)->whereNotNull('intake')->orderBy('created_at')->orderBy('id')->get() as $pipeline) {
+            if ($pipeline->takes($origin, $service)) {
+                return $pipeline;
+            }
+        }
+
+        return $main;
+    }
+
+    /**
      * La vertical del embudo de fábrica: la que eligió la persona o, en una tienda que no eligió (0.41.0), la de la tienda
      * («Posibles compradores»): la que lo dijo en el asistente o la que tiene WooCommerce y nada de servicios. Sin datos,
      * el simple.

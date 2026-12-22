@@ -102,6 +102,20 @@
                 "checkbox": "Nueva pregunta de varias opciones"
             }
         },
+        "copy": {
+            "title": "La copia que recibe tu cliente",
+            "way": {
+                "both": "Le llega su precio con el enlace por WhatsApp. Si no se puede, por correo.",
+                "whatsapp": "Le llega su precio con el enlace por WhatsApp.",
+                "email": "Le llega su precio con el enlace por correo, si lo escribe.",
+                "none": "Hoy no le llega ninguna copia: solo ve el precio en pantalla."
+            },
+            "connect": "Conecta tu WhatsApp o tu correo",
+            "template": "Plantilla de WhatsApp para enviarla",
+            "noTemplate": "Sin plantilla: no se envía por WhatsApp",
+            "missingTemplate": "La plantilla elegida ya no está aprobada",
+            "templateHelp": "WhatsApp solo deja escribir primero con una plantilla aprobada. Crea una de servicio en Plantillas con {{open}}cotizacion.rango{{close}} y {{open}}cotizacion.enlace{{close}}."
+        },
         "editor": {
             "general": "General",
             "name": "Nombre",

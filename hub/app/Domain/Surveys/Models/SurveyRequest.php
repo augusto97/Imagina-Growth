@@ -10,7 +10,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Envío de una encuesta NPS o CSAT a un contacto, por pedido (M15). La página
+ * Envío de una encuesta NPS o CSAT a un contacto, por pedido, cita cumplida o lead ganado (M15). La página
  * /r/nps/{token} va firmada por este envío.
  *
  * @property string $id
@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $site_id
  * @property string $contact_id
  * @property string|null $order_id
+ * @property string|null $appointment_id
+ * @property string|null $lead_id
  * @property string|null $channel
  * @property string $status
  * @property string|null $skip_reason

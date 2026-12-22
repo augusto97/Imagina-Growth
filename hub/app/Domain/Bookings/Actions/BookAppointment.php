@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\DB;
  * disponibilidad. Después crea el lead (`LeadIntake`, origen booking), emite
  * `appointment.booked`, lleva la cita al calendario de quien atiende (`AppointmentCalendar`: con Meet o Teams, antes
  * del aviso para que lleve el enlace; si no, en cola) y manda la confirmación (con `confirmedInChat`, la del chat ya
- * salió: solo el correo).
+ * salió: solo el correo). Con `team` (0.78.0, el panel) no pesan la anticipación mínima ni el tope del día, y con
+ * `otherTime` tampoco el horario de atención: solo que la hora no choque con otra cita.
  */
 final class BookAppointment
 {
@@ -41,26 +42,19 @@ final class BookAppointment
      * @throws SlotTaken
      */
     public function handle(Workspace $workspace, BookingService $service, CarbonImmutable $start, ?string $staffId, string $contactId,
-        string $channel = 'page', ?string $notes = null, array $source = [], ?string $siteId = null, bool $confirmedInChat = false, array $answers = []): Appointment
+        string $channel = 'page', ?string $notes = null, array $source = [], ?string $siteId = null, bool $confirmedInChat = false, array $answers = [],
+        bool $team = false, bool $otherTime = false): Appointment
     {
         $start = $start->utc()->startOfMinute();
+        $slots = $team ? $this->slots->forTeam() : $this->slots;
         $lock = Cache::lock('igr:booking:'.$workspace->id.':'.$service->id.':'.($staffId ?? 'any'), 10);
         $all = $staffId === null ? Cache::lock('igr:booking:'.$workspace->id.':any', 10) : null;
-        $appointment = $lock->block(5, function () use ($all, $workspace, $service, $start, $staffId, $contactId, $channel, $notes, $answers) {
-            $create = fn () => DB::transaction(function () use ($workspace, $service, $start, $staffId, $contactId, $channel, $notes, $answers) {
-                $free = $this->slots->freeAt($workspace, $service, $start, $staffId);
-                if ($free === false) {
-                    throw new SlotTaken(__('Ese horario ya no está disponible. Elige otro.'));
-                }
+        $appointment = $lock->block(5, function () use ($all, $slots, $team, $otherTime, $workspace, $service, $start, $staffId, $contactId, $channel, $notes, $answers) {
+            $create = fn () => DB::transaction(function () use ($slots, $team, $otherTime, $workspace, $service, $start, $staffId, $contactId, $channel, $notes, $answers) {
+                $free = $team && $otherTime ? ($start->isPast() ? false : $slots->openAt($workspace, $service, $start, $staffId)) : $slots->freeAt($workspace, $service, $start, $staffId);
                 // Revisión final contra las citas que se acaban de crear en otra petición (con el tiempo libre de cada servicio).
-                $pad = SlotFinder::MAX_BUFFER;
-                $near = Appointment::query()->whereIn('status', Appointment::ACTIVE)
-                    ->where('starts_at', '<', $start->addMinutes($service->duration_min + $pad))
-                    ->where('ends_at', '>', $start->subMinutes($pad))
-                    ->when($free === null, fn ($q) => $q->whereNull('staff_id'), fn ($q) => $q->where('staff_id', $free))
-                    ->lockForUpdate()->get(['id', 'starts_at', 'ends_at', 'service_id']);
-                if (SlotFinder::conflicts(SlotFinder::padded($near), $start, $start->addMinutes($service->duration_min), $service->before(), $service->after())) {
-                    throw new SlotTaken(__('Ese horario ya no está disponible. Elige otro.'));
+                if ($free === false || $slots->clashes($service, $start, $free)) {
+                    throw $team && $otherTime ? SlotTaken::otherTime($start) : new SlotTaken(__('Ese horario ya no está disponible. Elige otro.'));
                 }
 
                 return Appointment::query()->create([

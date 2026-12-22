@@ -179,6 +179,8 @@ export function clickMinutes(offsetY: number, hourPx = HOUR_PX, snap = 15): numb
 export function openRanges(rows: AvailabilityRow[], date: string, staffIds: string[] = []): [number, number][] {
     // Con filtro, cada persona con su horario propio o, si no tiene, con el del negocio.
     const owners = [...new Set(staffIds.length === 0 ? rows.map((r) => r.staff_id ?? '') : staffIds.map((id) => (rows.some((r) => r.staff_id === id) ? id : '')))];
+    // Un cierre del negocio cierra también a quien tiene horario propio, salvo que esa fecha sea especial para esa persona (0.78.0).
+    const shut = rows.some((r) => r.staff_id === null && r.exceptions.some((e) => e.date === date && e.closed === true));
     const ranges: [number, number][] = [];
     for (const owner of owners) {
         const own = rows.filter((r) => (r.staff_id ?? '') === owner);
@@ -190,6 +192,7 @@ export function openRanges(rows: AvailabilityRow[], date: string, staffIds: stri
             for (const e of hours) ranges.push([hhmmToMinutes(e.start ?? '00:00'), hhmmToMinutes(e.end ?? '00:00')]);
             continue;
         }
+        if (shut) continue;
         for (const r of own.filter((x) => x.weekday === isoWeekday(date))) ranges.push([hhmmToMinutes(r.start), hhmmToMinutes(r.end)]);
     }
     ranges.sort((a, b) => a[0] - b[0]);

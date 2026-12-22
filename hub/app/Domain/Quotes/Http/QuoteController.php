@@ -11,7 +11,11 @@ use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Copilot\Http\CopilotController;
 use App\Domain\Intelligence\Ai\Copilot\Support\CopilotFailed;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
+use App\Domain\Quotes\Actions\SendQuoteCopy;
 use App\Domain\Quotes\Http\Public\PublicQuoteController;
 use App\Domain\Quotes\Http\Public\QuotePageController;
 use App\Domain\Quotes\Models\Quote;
@@ -22,6 +26,7 @@ use App\Domain\Quotes\Support\QuoteEngine;
 use App\Domain\Quotes\Support\QuotePage;
 use App\Domain\Quotes\Support\QuoteTemplates;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -60,6 +65,7 @@ final class QuoteController
             'ai' => app(AiGateway::class)->available($this->current->id()),
             'currency' => $this->current->get()->currency ?: 'COP',
             'sites' => Site::query()->orderBy('created_at')->get()->map(fn (Site $s) => ['id' => $s->publicId(), 'name' => $s->name ?? $s->url ?? $s->publicId(), 'public_key' => $s->public_key])->values(),
+            'copy' => $this->copyChannels(),
             'data' => QuoteCalculator::query()->orderByDesc('updated_at')->get()->map(function (QuoteCalculator $c) use ($stats) {
                 $s = $stats->get($c->id);
 
@@ -69,6 +75,26 @@ final class QuoteController
                 ]];
             })->values(),
         ]);
+    }
+
+    /**
+     * Cómo puede salir la copia de la cotización (0.78.0): qué WhatsApp hay, si el correo sirve y, con el oficial, las
+     * plantillas aprobadas que se pueden elegir.
+     *
+     * @return array{whatsapp: 'none'|'text'|'template', email: bool, templates: list<array{id: string, name: string}>}
+     */
+    private function copyChannels(): array
+    {
+        $account = ChannelAccount::defaultFor(Channel::WhatsApp);
+        $official = $account !== null && ! $account->isUnofficial();
+
+        return [
+            'whatsapp' => $account === null ? 'none' : ($official ? 'template' : 'text'),
+            'email' => SendQuoteCopy::emailWorks($this->current->get()),
+            'templates' => ! $official ? [] : array_values(Template::query()->inLibrary()->where('channel', 'whatsapp')->where('category', '!=', 'marketing')
+                ->whereIn('wa_template_id', WaTemplate::query()->where('status', 'APPROVED')->select('id'))->where('status', '!=', 'archived')->orderBy('name')->limit(100)->get()
+                ->map(fn (Template $t) => ['id' => $t->publicId(), 'name' => (string) $t->name])->all()),
+        ];
     }
 
     /** GET quotes/calculators/{calculator} */

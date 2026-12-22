@@ -10,6 +10,7 @@ use App\Domain\Reviews\Support\ChannelCascade;
 use App\Domain\Reviews\Support\ReviewToken;
 use App\Domain\Surveys\Models\SurveyDefinition;
 use App\Domain\Surveys\Models\SurveyRequest;
+use App\Domain\Surveys\Support\SurveySubject;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -67,14 +68,22 @@ final class SendSurveyRequests
             return 'expired';
         }
         $order = $request->order_id !== null ? Order::query()->find($request->order_id) : null;
-        if ($order !== null && in_array($order->status, ['cancelled', 'refunded', 'failed'], true)) {
+        if ($order !== null && in_array($order->status, ['cancelled', 'refunded', 'failed', 'trash'], true)) {
             return $this->skip($request, 'order_cancelled');
+        }
+        $gone = SurveySubject::gone($request);
+        if ($gone !== null) {
+            return $this->skip($request, $gone);
         }
         $t = NpsSurvey::trigger($survey);
         $request->increment('attempts');
         $context = ['enlaces' => ['nps' => ReviewToken::surveyUrl($request).'?nota=']];
         if ($order !== null) {
             $context['pedido'] = ['numero' => (string) ($order->getAttribute('number') ?? $order->external_id)];
+        }
+        $service = SurveySubject::service($request);
+        if ($service !== null) {
+            $context[$request->appointment_id !== null ? 'cita' : 'lead'] = ['servicio' => $service];
         }
         $result = $this->cascade->send(
             $workspace, $request->contact_id, $t['channels'],

@@ -43,6 +43,7 @@ export const DEFAULT_CAPTURE: QuoteCaptureSettings = {
     cta: null,
     success: null,
     whatsapp_number: null,
+    whatsapp_template: null,
 };
 
 interface Draft {
@@ -265,7 +266,7 @@ export function QuoteWizardPage() {
                             <CardDescription>{t('quotes.wizard.show.description')}</CardDescription>
                         </CardHeader>
                         <CardContent>
-                            <DisplaySettings capture={capture} onChange={setCapture} sites={list.data.sites} siteId={siteId} onSite={setSiteId} />
+                            <DisplaySettings capture={capture} onChange={setCapture} copy={list.data.copy} sites={list.data.sites} siteId={siteId} onSite={setSiteId} />
                         </CardContent>
                     </Card>
                     <div className="igr:xl:sticky igr:xl:top-4 igr:self-start">

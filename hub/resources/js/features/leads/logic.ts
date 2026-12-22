@@ -1,3 +1,4 @@
+import { addDays, localDate } from '@/features/agenda/model';
 import { BRIEF_KEYS, type BoardColumn, type Brief, type BriefKey, type LeadFilters, type LeadRow, type Stage, type Temperature } from './types';
 
 /* Lógica pura de la pantalla de leads (probada en leads.test.ts). */
@@ -71,6 +72,19 @@ export function waitingFor(lead: Pick<LeadRow, 'first_response_at' | 'won_at' | 
     const since = Date.parse(lead.created_at);
     if (Number.isNaN(since)) return null;
     return { since: lead.created_at, urgent: now - since > 3_600_000 };
+}
+
+/**
+ * ¿Ya pasó el día del próximo paso? (0.78.0) La persona elige un día, no una hora: vence cuando termina ese día en la
+ * zona del negocio, no a la hora en que quedó guardado.
+ */
+export function nextStepOverdue(at: string | null, now: number, tz: string): boolean {
+    return at !== null && localDate(at, tz) < localDate(new Date(now).toISOString(), tz);
+}
+
+/** Mañana (YYYY-MM-DD) en la zona del negocio: la fecha que propone una tarea nueva. */
+export function tomorrowIn(tz: string, now: Date = new Date()): string {
+    return addDays(localDate(now.toISOString(), tz), 1);
 }
 
 /** Cuántas tarjetas se ven por columna antes de «Ver más» (el tablero trae hasta 50 por etapa). */

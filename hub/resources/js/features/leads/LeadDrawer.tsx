@@ -20,13 +20,15 @@ import { useContactServices } from '@/features/contacts/api';
 import { errorMessage } from '@/features/contacts/errors';
 import type { NonBusiness } from '@/features/contacts/relationship';
 import { APPOINTMENT_TONE } from '@/features/contacts/profile/ServicesTab';
+import { localDate } from '@/features/agenda/model';
 import { ChatPeek } from '@/features/inbox/ChatPeek';
 import { ChargesCard } from '@/features/payments/ChargesCard';
-import { useAddNote, useLead, useLeadReviewActions, useMoveLead, useTeam, useUpdateLead } from './api';
+import { useAddNote, useLead, useLeadReviewActions, useLeadSettings, useMoveLead, useTeam, useUpdateLead } from './api';
 import { useLeadNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { BriefCard } from './BriefCard';
 import { FormAnswers } from './FormAnswers';
+import { MoveFunnelDialog } from './FunnelFields';
 import { QualificationCard } from './QualificationCard';
 import { TasksCard } from './TasksCard';
 import { moveNeeds, temperatureTone } from './logic';
@@ -91,6 +93,9 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
     const review = useLeadReviewActions(workspace.id);
     const [pending, setPending] = useState<Stage | null>(null);
     const stages = useStages(lead);
+    const pipelines = useLeadSettings(workspace.id).data?.pipelines ?? [];
+    const pipeline = pipelines.find((p) => p.id === lead.pipeline_id) ?? pipelines.find((p) => p.is_default);
+    const [moving, setMoving] = useState(false);
     const money = (v: string | null) => (v === null ? '—' : formatMoney(v, lead.currency, workspace.locale));
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
@@ -201,6 +206,17 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                             ))}
                         </Select>
                     </div>
+                    {/* Con más de un embudo (0.78.0): en cuál está y «Cambiar» para pasarlo a otro con su etapa de llegada. */}
+                    {pipelines.length > 1 && pipeline ? (
+                        <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:sm:col-span-2">
+                            <span className="igr:min-w-0 igr:truncate igr:text-muted-foreground">{t('leads.funnel.in', { name: pipeline.name })}</span>
+                            {open ? (
+                                <Button type="button" variant="ghost" size="sm" onClick={() => setMoving(true)}>
+                                    {t('leads.funnel.change')}
+                                </Button>
+                            ) : null}
+                        </p>
+                    ) : null}
                     <div className="igr:space-y-1">
                         <Label htmlFor="lead-owner">{t('leads.drawer.owner')}</Label>
                         <Select
@@ -287,10 +303,29 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                 </section>
 
                 <NoticesBlock leadId={lead.id} />
-                <Timeline activities={lead.activities} stages={stages} currency={lead.currency} />
+                <Timeline activities={lead.activities} stages={[...stages, ...pipelines.flatMap((p) => p.stages)]} currency={lead.currency} />
                 <NoteForm id={lead.id} />
             </SheetBody>
 
+            {moving ? (
+                <MoveFunnelDialog
+                    pipelines={pipelines.filter((p) => p.id !== pipeline?.id)}
+                    loading={move.isPending}
+                    onCancel={() => setMoving(false)}
+                    onConfirm={(to, stage) =>
+                        move.mutate(
+                            { id: lead.id, stage, pipeline: to.id },
+                            {
+                                onSuccess: () => {
+                                    setMoving(false);
+                                    toast.success(t('leads.funnel.done', { name: to.name }));
+                                },
+                                onError: fail,
+                            },
+                        )
+                    }
+                />
+            ) : null}
             {pending ? (
                 <MoveDialog
                     stage={pending}
@@ -368,15 +403,17 @@ function EditableFields({ lead }: { lead: LeadDetail }) {
     const [value, setValue] = useState((lead.value ?? '').replace(/\.00$/, ''));
     const [service, setService] = useState(lead.service ?? '');
     const [nextStep, setNextStep] = useState(lead.next_step ?? '');
-    const [nextAt, setNextAt] = useState(lead.next_step_at ? lead.next_step_at.slice(0, 10) : '');
-    const dirty = value !== (lead.value ?? '').replace(/\.00$/, '') || service !== (lead.service ?? '') || nextStep !== (lead.next_step ?? '') || nextAt !== (lead.next_step_at ? lead.next_step_at.slice(0, 10) : '');
+    // El día en la zona del negocio (0.78.0): solo se manda si cambió, así no pierde la hora que traía de otra app.
+    const savedAt = lead.next_step_at ? localDate(lead.next_step_at, workspace.timezone) : '';
+    const [nextAt, setNextAt] = useState(savedAt);
+    const dirty = value !== (lead.value ?? '').replace(/\.00$/, '') || service !== (lead.service ?? '') || nextStep !== (lead.next_step ?? '') || nextAt !== savedAt;
     return (
         <form
             className="igr:grid igr:gap-3 igr:sm:grid-cols-2"
             onSubmit={(e) => {
                 e.preventDefault();
                 update.mutate(
-                    { id: lead.id, value: value === '' ? null : value, service: service.trim() || null, next_step: nextStep.trim() || null, next_step_at: nextAt || null },
+                    { id: lead.id, value: value === '' ? null : value, service: service.trim() || null, next_step: nextStep.trim() || null, ...(nextAt !== savedAt ? { next_step_at: nextAt || null } : {}) },
                     { onSuccess: () => toast.success(t('leads.drawer.saved')), onError: (err) => toast.error(errorMessage(err, t)) },
                 );
             }}
@@ -451,6 +488,7 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 return t('leads.timeline.intake', { origin: t(`leads.origins.${str(d.origin, 'form')}`) });
             case 'stage': {
                 if (d.reopened) return t('leads.timeline.reopened');
+                if (typeof d.funnel === 'object' && d.funnel !== null) return t('leads.timeline.funnel', { name: str((d.funnel as Record<string, unknown>).to), stage: label(d.to) });
                 // 0.41.0: pasó solo a ganado porque pagó un pedido en la tienda.
                 const order = d.order === undefined ? '' : ` · ${str(d.order) !== '' ? t('leads.timeline.order', { number: str(d.order) }) : t('leads.timeline.orderPaid')}`;
                 // 0.46.0: cuando la IA lo pasa de etapa deja el porqué (`why`).

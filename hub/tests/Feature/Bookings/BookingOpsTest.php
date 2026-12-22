@@ -66,6 +66,66 @@ it('manda el recordatorio de 24 h y el de 2 h una sola vez', function () {
     expect(array_keys((array) $a->refresh()->reminders))->toBe(['reminder_24', 'reminder_2']);
 });
 
+it('cada recordatorio sale a la hora que se eligió, con la fecha de verdad (0.78.0)', function () {
+    Queue::fake();
+    bookingIn($this->ws, fn () => BookingSettings::save($this->ws, ['reminder_hours' => [48, 24]]));
+    bookingIn($this->ws, fn () => $this->contact->forceFill(['phone' => null])->save()); // por correo, para ver el asunto
+    $tick = function (string $at) {
+        $this->travelTo(CarbonImmutable::parse($at, 'America/Bogota'));
+        $this->fake->dispatched = [];
+        bookingTick($at);
+
+        return array_map(fn ($m) => $m->context['subject'], $this->fake->dispatched);
+    };
+
+    bookingBook($this, '2026-12-03T15:00:00Z'); // jueves 10:00
+    expect($tick('2026-12-01 09:55'))->toBe([])
+        ->and($tick('2026-12-01 10:05'))->toBe(['Tu cita es el jueves: Valoración inicial'])
+        ->and($tick('2026-12-02 09:55'))->toBe([])
+        ->and($tick('2026-12-02 10:05'))->toBe(['Mañana es tu cita: Valoración inicial'])
+        ->and($tick('2026-12-02 10:10'))->toBe([]);
+
+    // Con 3 y 1 salen los dos, el mismo día.
+    bookingIn($this->ws, fn () => BookingSettings::save($this->ws, ['reminder_hours' => [3, 1]]));
+    expect($tick('2026-12-03 06:55'))->toBe([])
+        ->and($tick('2026-12-03 07:05'))->toBe(['Tu cita es hoy a las 10:00 am: Valoración inicial'])
+        ->and($tick('2026-12-03 09:05'))->toBe(['Tu cita es hoy a las 10:00 am: Valoración inicial'])
+        ->and($tick('2026-12-03 09:10'))->toBe([]);
+});
+
+it('quien acaba de agendar o de cambiar la hora no recibe un recordatorio que ya pasó', function () {
+    Queue::fake();
+    $a = bookingBook($this, '2026-11-30T16:00:00Z'); // lunes 7:00 para hoy a las 11:00: faltan 4 h
+    $this->fake->dispatched = [];
+    bookingTick('2026-11-30 07:35');
+    expect($this->fake->dispatched)->toBe([]); // antes: «Mañana es tu cita»
+    bookingTick('2026-11-30 09:05');
+    expect($this->fake->dispatched)->toHaveCount(1)->and($this->fake->dispatched[0]->idempotencyKey)->toContain(':reminder_2:');
+
+    // La mueve para mañana a primera hora: ya sabe la nueva hora, solo falta el de 2 h.
+    $this->travelTo(CarbonImmutable::parse('2026-11-30 09:30', 'America/Bogota'));
+    bookingIn($this->ws, fn () => app(ChangeAppointment::class)->reschedule($this->ws, $a->refresh(), CarbonImmutable::parse('2026-12-01T14:00:00Z'), 'contact'));
+    $this->fake->dispatched = [];
+    bookingTick('2026-11-30 10:05');
+    expect($this->fake->dispatched)->toBe([]);
+    bookingTick('2026-12-01 07:05');
+    expect($this->fake->dispatched)->toHaveCount(1);
+});
+
+it('un recordatorio de 72 h sale a tiempo aunque no haya otra cita cerca, y «Confirmo» lo encuentra', function () {
+    Queue::fake();
+    bookingIn($this->ws, fn () => BookingSettings::save($this->ws, ['reminder_hours' => [72]]));
+    $a = bookingBook($this, '2026-12-04T15:00:00Z'); // viernes 10:00
+    $this->fake->dispatched = [];
+    $this->travelTo(CarbonImmutable::parse('2026-12-01 10:05', 'America/Bogota'));
+    bookingTick('2026-12-01 10:05');
+    expect($this->fake->dispatched)->toHaveCount(1);
+    $message = bookingIn($this->ws, fn () => Message::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'channel' => 'whatsapp',
+        'provider' => 'cloud_api', 'direction' => 'in', 'source_type' => 'inbox', 'kind' => 'service', 'status' => 'delivered', 'payload' => ['type' => 'text', 'text' => 'Confirmo']]));
+    app(AppointmentReply::class)->handle(new InboundMessageReceived($this->ws->id, $message->id, null, $this->contact->id, false));
+    expect($a->refresh()->status)->toBe('confirmed');
+});
+
 it('no recuerda citas canceladas ni la de 24 h si ya faltan menos de 3 horas', function () {
     Queue::fake();
     $late = bookingBook($this, '2026-11-30T15:00:00Z');    // hoy 10:00

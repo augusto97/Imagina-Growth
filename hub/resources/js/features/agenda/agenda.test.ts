@@ -147,8 +147,11 @@ describe('la rejilla por horas', () => {
             [480, 720],
             [840, 1080],
         ]);
-        // El 8 el negocio cierra (la persona no); el 15 tiene dos franjas especiales.
-        expect(openRanges(rows, '2026-12-08')).toEqual([[420, 540]]);
+        // El 8 el negocio cierra, y con él la persona, salvo que tenga su propio horario ese día (0.78.0); el 15 tiene dos franjas especiales.
+        expect(openRanges(rows, '2026-12-08')).toEqual([]);
+        expect(openRanges(rows, '2026-12-08', ['sf_1'])).toEqual([]);
+        const working = rows.map((r) => (r.staff_id === 'sf_1' ? { ...r, exceptions: [{ date: '2026-12-08', start: '10:00', end: '12:00' }] } : r));
+        expect(openRanges(working, '2026-12-08', ['sf_1'])).toEqual([[600, 720]]);
         expect(openRanges(rows, '2026-12-15', ['sf_2'])).toEqual([
             [600, 660],
             [900, 960],

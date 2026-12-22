@@ -60,7 +60,7 @@ final class ServicesResults
             $kpis[$name] = ['value' => $value, 'previous' => $previous, 'change_pct' => $value !== null && $previous !== null && $previous > 0 ? round(($value - $previous) / $previous * 100, 1) : null];
         }
         $pipeline = Pipelines::default($ws);
-        $leads = $this->leadKpis->handle($ws, $pipeline, $period->from, $period->to);
+        $leads = $this->leadKpis->handle($ws, $pipeline, $period->from, $period->to, everyFunnel: true);
 
         return [
             'period' => $period->toArray(),
@@ -79,7 +79,7 @@ final class ServicesResults
             ],
             'appointments' => $this->appointments($ws, $period),
             'quotes' => $this->quotes($ws, $period, $pipeline),
-            // De todos los embudos, como «Valor ganado» (LeadKpis solo mira el principal).
+            // De todos los embudos, como «Valor ganado».
             'won' => $this->won($ws, $period),
             'attribution' => $this->attribution($ws, $period),
         ];

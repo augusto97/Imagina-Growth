@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Surveys\Actions;
 
+use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Surveys\Models\SurveyDefinition;
 use App\Domain\Workspaces\Models\Workspace;
 use InvalidArgumentException;
@@ -13,13 +15,16 @@ use InvalidArgumentException;
  * en `survey_definitions` (kind `nps` o `csat`). Empiezan pausadas.
  *
  * - `questions`: pregunta, etiqueta del comentario y agradecimiento.
- * - `trigger`: `after` (order.completed o order.paid), `days` de espera, `channels`
+ * - `trigger`: `after` (order.completed, order.paid, appointment.completed o lead.won), `days` de espera, `channels`
  *   en orden de preferencia, las plantillas, `alert_threshold` (NPS ≤ 6 y CSAT ≤ 2
  *   por defecto: detractores e insatisfechos) y `alert_emails` además de los dueños.
  */
 final class NpsSurvey
 {
     public const KINDS = ['nps', 'csat'];
+
+    /** Cuándo sale: tras la entrega o el pago de un pedido, o tras una cita cumplida o un lead ganado (0.78.0). */
+    public const AFTER = ['completed', 'paid', 'appointment', 'lead_won'];
 
     public function for(Workspace $workspace, string $kind): SurveyDefinition
     {
@@ -29,24 +34,39 @@ final class NpsSurvey
         /** @var SurveyDefinition|null $survey */
         $survey = SurveyDefinition::query()->where('workspace_id', $workspace->id)->where('kind', $kind)->orderBy('created_at')->first();
 
-        return $survey ?? SurveyDefinition::query()->create([
+        if ($survey !== null) {
+            return $survey;
+        }
+        $after = self::afterFor($workspace);
+
+        return SurveyDefinition::query()->create([
             'workspace_id' => $workspace->id,
             'kind' => $kind,
             'status' => 'paused',
-            'questions' => self::defaultQuestions($kind, $workspace->name),
-            'trigger' => self::defaultTrigger($kind),
+            'questions' => self::defaultQuestions($kind, $workspace->name, $after === 'completed'),
+            'trigger' => array_replace(self::defaultTrigger($kind), ['after' => $after], $after === 'appointment' ? ['days' => 1] : []),
         ]);
     }
 
+    /** Cuándo empieza a salir según el negocio: sin tienda no hay pedidos, así que sale tras la cita o el lead ganado. */
+    private static function afterFor(Workspace $workspace): string
+    {
+        if (VerticalCatalog::forWorkspace($workspace)['business_type'] !== 'services') {
+            return 'completed';
+        }
+
+        return BookingService::query()->where('active', true)->exists() ? 'appointment' : 'lead_won';
+    }
+
     /** @return array{question: string, comment_label: string, thanks: string} */
-    public static function defaultQuestions(string $kind, string $store): array
+    public static function defaultQuestions(string $kind, string $store, bool $orders = true): array
     {
         return $kind === 'nps' ? [
             'question' => __('Del 0 al 10, ¿qué tan probable es que recomiendes :store a un amigo o familiar?', ['store' => $store]),
             'comment_label' => __('¿Qué es lo principal que te hizo dar esa nota?'),
             'thanks' => __('¡Gracias! Tu respuesta nos ayuda a mejorar.'),
         ] : [
-            'question' => __('¿Qué tan satisfecho quedaste con tu compra?'),
+            'question' => $orders ? __('¿Qué tan satisfecho quedaste con tu compra?') : __('¿Qué tan satisfecho quedaste con nuestro servicio?'),
             'comment_label' => __('¿Qué podríamos mejorar?'),
             'thanks' => __('¡Gracias por contarnos!'),
         ];
@@ -76,7 +96,7 @@ final class NpsSurvey
         $max = $survey->kind === 'nps' ? 10 : 5;
 
         return [
-            'after' => in_array($t['after'] ?? null, ['completed', 'paid'], true) ? (string) $t['after'] : 'completed',
+            'after' => in_array($t['after'] ?? null, self::AFTER, true) ? (string) $t['after'] : 'completed',
             'days' => is_numeric($t['days'] ?? null) ? max(0, min(120, (int) $t['days'])) : $d['days'],
             'channels' => $channels === [] ? $d['channels'] : array_values(array_unique($channels)),
             'email_template_id' => is_string($t['email_template_id'] ?? null) && $t['email_template_id'] !== '' ? $t['email_template_id'] : null,

@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Select } from '@/components/ui/input';
+import { Checkbox, Select } from '@/components/ui/input';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
@@ -12,15 +12,32 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatRelative } from '@/lib/format';
 import { useLeadList } from './api';
-import { temperatureTone } from './logic';
-import type { LeadFilters } from './types';
+import { BulkBar } from './BulkBar';
+import { filtersQuery, temperatureTone } from './logic';
+import type { LeadFilters, LeadRow } from './types';
 
-/** Lista de leads con estado, orden y páginas. */
+/** Lista de leads con estado, orden y páginas. Desde la 0.78.0 se eligen varios para cambiarlos de etapa o de vendedor. */
 export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; onOpen: (id: string) => void; onChange: (key: string, value: string | null) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const list = useLeadList(workspace.id, filters);
     const stageLabel = (key: string) => list.data?.pipeline.stages.find((s) => s.key === key)?.label ?? key;
+
+    // Los elegidos (0.78.0) valen para la vista actual: cambiar un filtro o de página los suelta, como en Personas.
+    const viewKey = filtersQuery(filters);
+    const [selection, setSelection] = useState<{ key: string; ids: Set<string>; all: boolean }>({ key: viewKey, ids: new Set(), all: false });
+    const chosen = selection.key === viewKey ? selection : { key: viewKey, ids: new Set<string>(), all: false };
+    const pageIds = (list.data?.data ?? []).map((l) => l.id);
+    const pageChosen = pageIds.length > 0 && pageIds.every((id) => chosen.ids.has(id));
+    const total = list.data?.meta.total ?? 0;
+    const toggle = (id: string) => {
+        const ids = new Set(chosen.ids);
+        if (!ids.delete(id)) ids.add(id);
+        setSelection({ key: viewKey, ids, all: false });
+    };
+    const rowCheckbox = (l: LeadRow) => (
+        <Checkbox aria-label={t('leads.bulk.selectRow', { name: l.contact?.name ?? t('leads.noName') })} checked={chosen.ids.has(l.id)} onChange={() => toggle(l.id)} />
+    );
 
     return (
         <div className="igr:space-y-3">
@@ -50,8 +67,9 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                 <Card className="igr:overflow-hidden">
                     <ul className="igr:divide-y igr:md:hidden">
                         {list.data.data.map((l) => (
-                            <li key={l.id}>
-                                <button type="button" className="igr:flex igr:w-full igr:items-center igr:gap-3 igr:px-3.5 igr:py-2.5 igr:text-left igr:hover:bg-muted/40" onClick={() => onOpen(l.id)}>
+                            <li key={l.id} className={cn('igr:flex igr:items-center igr:pl-3.5', chosen.ids.has(l.id) && 'igr:bg-brand-soft/50')}>
+                                {rowCheckbox(l)}
+                                <button type="button" className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-3 igr:px-3 igr:py-2.5 igr:text-left igr:hover:bg-muted/40" onClick={() => onOpen(l.id)}>
                                     <Avatar name={l.contact?.name ?? '?'} seed={l.contact?.id ?? l.id} size="sm" />
                                     <span className="igr:min-w-0 igr:flex-1">
                                         <span className="igr:block igr:truncate igr:font-medium">{l.contact?.name ?? t('leads.noName')}</span>
@@ -69,6 +87,14 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                     <Table className="igr:hidden igr:md:table">
                         <THead>
                             <TR>
+                                <TH className="igr:w-10 igr:pr-0">
+                                    <Checkbox
+                                        aria-label={t('leads.bulk.selectPage')}
+                                        checked={pageChosen}
+                                        indeterminate={!pageChosen && chosen.ids.size > 0}
+                                        onChange={() => setSelection({ key: viewKey, ids: new Set(pageChosen ? [] : pageIds), all: false })}
+                                    />
+                                </TH>
                                 <TH>{t('leads.list.cols.lead')}</TH>
                                 <TH>{t('leads.list.cols.stage')}</TH>
                                 <TH>{t('leads.list.cols.score')}</TH>
@@ -80,7 +106,10 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                         </THead>
                         <TBody>
                             {list.data.data.map((l) => (
-                                <TR key={l.id} className="igr:cursor-pointer igr:hover:bg-muted/40" onClick={() => onOpen(l.id)}>
+                                <TR key={l.id} className={cn('igr:cursor-pointer igr:hover:bg-muted/40', chosen.ids.has(l.id) && 'igr:bg-brand-soft/50 igr:hover:bg-brand-soft/70')} onClick={() => onOpen(l.id)}>
+                                    <TD className="igr:w-10 igr:pr-0" onClick={(e) => e.stopPropagation()}>
+                                        {rowCheckbox(l)}
+                                    </TD>
                                     <TD className="igr:max-w-72">
                                         <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-3">
                                             <Avatar name={l.contact?.name ?? '?'} seed={l.contact?.id ?? l.id} size="sm" />
@@ -141,6 +170,17 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                     </Table>
                 </Card>
             )}
+            {list.data && chosen.ids.size > 0 ? (
+                <BulkBar
+                    selection={chosen.all ? { all: true, filters } : { ids: [...chosen.ids], pipeline: filters.pipeline }}
+                    count={chosen.all ? total : chosen.ids.size}
+                    total={total}
+                    canSelectAll={!chosen.all && pageChosen && total > pageIds.length}
+                    stages={list.data.pipeline.stages}
+                    onSelectAll={() => setSelection({ ...chosen, all: true })}
+                    onClear={() => setSelection({ key: viewKey, ids: new Set(), all: false })}
+                />
+            ) : null}
             {list.data && list.data.meta.last_page > 1 ? (
                 <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-[13px]">
                     <Button variant="outline" size="sm" disabled={list.data.meta.page <= 1} onClick={() => onChange('page', String(list.data.meta.page - 1))}>

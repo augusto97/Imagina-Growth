@@ -19,11 +19,16 @@ use Carbon\CarbonImmutable;
  * país (salvo una excepción con horario para ese día), las excepciones, las citas
  * que ocupan el horario con su tiempo libre antes y después, lo ocupado en Google
  * Calendar, la anticipación mínima, el máximo de días y el tope de citas del día.
- * Los horarios salen cada `BookingService::interval()` minutos (0.59.0).
+ * Los horarios salen cada `BookingService::interval()` minutos (0.59.0). Un día que el
+ * negocio cierra se cierra también para quien tiene horario propio, salvo que esa
+ * persona tenga su propia excepción para esa fecha (0.78.0).
  *
  * Tiempo libre (0.59.0): el horario nuevo, con el tiempo antes y después de su
  * servicio, no puede pisar otra cita; y la otra cita, con el suyo, no puede pisar
  * el horario nuevo. Los dos tiempos libres sí se pueden juntar (`conflicts`).
+ *
+ * Para el equipo (0.78.0, `forTeam`) la anticipación mínima y el tope del día no quitan horarios: van marcados en
+ * `skips` para avisar antes de agendar. «Otra hora» (`openAt`) no mira el horario de atención, solo lo ocupado.
  */
 final class SlotFinder
 {
@@ -31,6 +36,8 @@ final class SlotFinder
     public const MAX_BUFFER = 240;
 
     private ?Appointment $ignore = null;
+
+    private bool $team = false;
 
     public function __construct(private readonly BusyTimes $busy) {}
 
@@ -43,13 +50,23 @@ final class SlotFinder
         return $copy;
     }
 
+    /** Una copia para quien agenda desde el panel: la anticipación y el tope del día avisan, no impiden. */
+    public function forTeam(): self
+    {
+        $copy = clone $this;
+        $copy->team = true;
+
+        return $copy;
+    }
+
     /**
-     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, staff_id: string|null}> en UTC, ordenados
+     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, staff_id: string|null, skips?: list<'notice'|'day_full'>}> en UTC, ordenados
      */
     public function slots(Workspace $workspace, BookingService $service, CarbonImmutable $fromDate, int $days, ?string $staffId = null, ?CarbonImmutable $now = null): array
     {
         $now ??= CarbonImmutable::now();
-        $earliest = $now->addHours($service->min_notice_hours);
+        $notice = $now->addHours($service->min_notice_hours);
+        $earliest = $this->team ? $now : $notice;
         $latest = $now->addDays($service->max_days_ahead)->endOfDay();
         $staff = $this->staffFor($service, $staffId);
         $step = $service->interval();
@@ -63,23 +80,23 @@ final class SlotFinder
             $rows = $own->isNotEmpty() ? $own : $business;
             $rangeStart = CarbonImmutable::parse($fromDate->toDateString(), $tz)->startOfDay();
             $rangeEnd = $rangeStart->addDays(max(1, $days));
-            $taken = $this->taken($person?->id, $rangeStart->utc(), $rangeEnd->utc());
-            foreach ($person !== null ? $this->busy->forStaff($person, $rangeStart->utc(), $rangeEnd->utc()) : [] as $b) {
-                if ($this->ignore !== null && $b[0]->equalTo($this->ignore->starts_at) && $b[1]->equalTo($this->ignore->ends_at)) {
-                    continue; // el evento de Google de la misma cita
-                }
-                $taken[] = [$b[0], $b[1], 0, 0];
-            }
+            $taken = $this->occupied($person, $rangeStart->utc(), $rangeEnd->utc());
             for ($d = 0; $d < max(1, $days); $d++) {
                 $date = $rangeStart->addDays($d);
-                foreach ($this->windows($rows, $date, (string) ($workspace->country ?: 'CO')) as [$start, $end]) {
+                $shut = $own->isNotEmpty() && self::closedOn($business, $date->toDateString());
+                foreach ($this->windows($rows, $date, (string) ($workspace->country ?: 'CO'), $shut) as [$start, $end]) {
                     for ($t = $start; $t->addMinutes($service->duration_min)->lessThanOrEqualTo($end); $t = $t->addMinutes($step)) {
                         $slotEnd = $t->addMinutes($service->duration_min);
-                        if ($t->lessThan($earliest) || $t->greaterThan($latest) || isset($full[$t->setTimezone($bizTz)->toDateString()])
+                        $dayFull = isset($full[$t->setTimezone($bizTz)->toDateString()]);
+                        if ($t->lessThan($earliest) || $t->greaterThan($latest) || ($dayFull && ! $this->team)
                             || self::conflicts($taken, $t, $slotEnd, $service->before(), $service->after())) {
                             continue;
                         }
-                        $out[] = ['start' => $t->utc(), 'end' => $slotEnd->utc(), 'staff_id' => $person?->id];
+                        $slot = ['start' => $t->utc(), 'end' => $slotEnd->utc(), 'staff_id' => $person?->id];
+                        if ($this->team) {
+                            $slot['skips'] = [...($t->lessThan($notice) ? ['notice'] : []), ...($dayFull ? ['day_full'] : [])];
+                        }
+                        $out[] = $slot;
                     }
                 }
             }
@@ -102,6 +119,62 @@ final class SlotFinder
         return false;
     }
 
+    /**
+     * «Otra hora» del equipo (0.78.0): ¿quién puede a esa hora aunque esté fuera del horario de atención? Solo cuenta lo
+     * ocupado: otra cita con su tiempo libre o lo que tenga en su calendario. Devuelve la persona o false.
+     */
+    public function openAt(Workspace $workspace, BookingService $service, CarbonImmutable $start, ?string $staffId): string|null|false
+    {
+        $end = $start->addMinutes($service->duration_min);
+        foreach ($this->staffFor($service, $staffId) as $person) {
+            $day = $start->setTimezone($person?->timezone ?: ($workspace->timezone ?: 'America/Bogota'))->startOfDay();
+            if (! self::conflicts($this->occupied($person, $day->utc(), $day->addDays(2)->utc()), $start, $end, $service->before(), $service->after())) {
+                return $person?->id;
+            }
+        }
+
+        return false;
+    }
+
+    /** Quien tiene la cita si todavía atiende ese servicio; null si ya no (0.78.0): entonces sirve cualquiera. */
+    public function keeper(BookingService $service, ?string $staffId): ?string
+    {
+        return $staffId !== null && $this->staffFor($service, $staffId) !== [] ? $staffId : null;
+    }
+
+    /**
+     * Revisión final, dentro de la transacción, contra las citas que se acaban de crear en otra petición.
+     */
+    public function clashes(BookingService $service, CarbonImmutable $start, ?string $staffId): bool
+    {
+        $end = $start->addMinutes($service->duration_min);
+        $near = Appointment::query()->whereIn('status', Appointment::ACTIVE)
+            ->where('starts_at', '<', $end->addMinutes(self::MAX_BUFFER))->where('ends_at', '>', $start->subMinutes(self::MAX_BUFFER))
+            ->when($staffId === null, fn ($q) => $q->whereNull('staff_id'), fn ($q) => $q->where('staff_id', $staffId))
+            ->when($this->ignore !== null, fn ($q) => $q->whereKeyNot($this->ignore?->getKey()))
+            ->lockForUpdate()->get(['id', 'starts_at', 'ends_at', 'service_id']);
+
+        return self::conflicts(self::padded($near), $start, $end, $service->before(), $service->after());
+    }
+
+    /**
+     * Lo ocupado de una persona (o del negocio sin personas): sus citas y lo de su calendario.
+     *
+     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable, 2: int, 3: int}>
+     */
+    public function occupied(?BookingStaff $person, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $taken = $this->taken($person?->id, $from, $to);
+        foreach ($person !== null ? $this->busy->forStaff($person, $from, $to) : [] as $b) {
+            if ($this->ignore !== null && $b[0]->equalTo($this->ignore->starts_at) && $b[1]->equalTo($this->ignore->ends_at)) {
+                continue; // el evento de Google de la misma cita
+            }
+            $taken[] = [$b[0], $b[1], 0, 0];
+        }
+
+        return $taken;
+    }
+
     /** @return list<BookingStaff|null> */
     private function staffFor(BookingService $service, ?string $staffId): array
     {
@@ -122,12 +195,12 @@ final class SlotFinder
     }
 
     /**
-     * Franjas del día en la zona de la persona: las excepciones mandan; un festivo cierra.
+     * Franjas del día en la zona de la persona: sus excepciones mandan; un festivo o un cierre del negocio cierran.
      *
      * @param  iterable<BookingAvailability>  $rows
      * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
      */
-    private function windows(iterable $rows, CarbonImmutable $date, string $country): array
+    private function windows(iterable $rows, CarbonImmutable $date, string $country, bool $shut = false): array
     {
         $day = $date->toDateString();
         $special = null;
@@ -151,12 +224,26 @@ final class SlotFinder
         if ($special !== null) {
             return $special;
         }
-        if (Holidays::isHoliday($country, $date)) {
+        if ($shut || Holidays::isHoliday($country, $date)) {
             return [];
         }
         usort($weekly, fn ($a, $b) => $a[0] <=> $b[0]);
 
         return $weekly;
+    }
+
+    /** @param iterable<BookingAvailability> $rows */
+    private static function closedOn(iterable $rows, string $day): bool
+    {
+        foreach ($rows as $row) {
+            foreach ((array) $row->exceptions as $ex) {
+                if (($ex['date'] ?? null) === $day && ! empty($ex['closed'])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

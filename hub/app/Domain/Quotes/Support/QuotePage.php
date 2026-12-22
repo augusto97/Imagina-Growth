@@ -63,6 +63,26 @@ final class QuotePage
     }
 
     /**
+     * Las variables `cotizacion.*` de las plantillas para una cotización del cotizador (0.78.0); `valor` es el del
+     * medio, como en el embudo, y `enlace` abre el precio que vio la persona.
+     *
+     * @return array<string, string>
+     */
+    public static function vars(Workspace $workspace, QuoteCalculator $calculator, Quote $quote): array
+    {
+        $min = (string) $quote->estimate_min;
+        $max = (string) $quote->estimate_max;
+
+        return [
+            'servicio' => $calculator->name,
+            'valor' => (string) round(((float) $min + (float) $max) / 2, 2),
+            'moneda' => $quote->currency,
+            'rango' => self::range($min, $max, $quote->currency),
+            'enlace' => self::url($workspace, $calculator).'/r/'.$quote->publicId().'/'.self::signature($quote),
+        ];
+    }
+
+    /**
      * Las preguntas en pasos, ya con lo que muestra cada tarjeta (emoji, descripción y, si los precios son públicos,
      * cuánto suma o multiplica).
      *

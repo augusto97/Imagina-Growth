@@ -58,7 +58,7 @@ it('muestra las preguntas en pasos, con la marca, sin caché, sin índice y con 
     expect($m[1] ?? null)->not->toBeNull()->and($html)->toContain('<script nonce="'.$m[1].'">');
     expect($html)->toContain('Pintura de interiores')->toContain('Tres preguntas y ves tu precio.')->toContain('data-step')
         ->toContain('✨')->toContain('Interiores')->toContain('name="a[extras][]"')->toContain('name="website"')
-        ->toContain('value="qr"')->toContain('¿A dónde te enviamos tu cotización?');
+        ->toContain('value="qr"')->toContain('Déjanos tus datos y mira tu precio'); // sin WhatsApp ni correo no promete enviarla (0.78.0)
     // El precio se da a cambio del contacto: nada de precios en la página, ni las notas internas.
     expect($html)->not->toContain('12.000')->not->toContain('+25 %')->not->toContain('Margen');
     // Con la clave pública del sitio también abre.
@@ -68,7 +68,7 @@ it('muestra las preguntas en pasos, con la marca, sin caché, sin índice y con 
 it('sin captura obligatoria la página muestra cuánto suma cada opción y no pide el contacto', function () {
     app(CurrentWorkspace::class)->run($this->ws, fn () => $this->calc->forceFill(['capture' => ['required' => false] + QuoteCapture::defaults()])->save());
     $html = $this->get($this->url)->assertOk()->getContent();
-    expect($html)->toContain('$12.000 por m²')->toContain('+25 %')->toContain('+ $80.000')->not->toContain('¿A dónde te enviamos tu cotización?');
+    expect($html)->toContain('$12.000 por m²')->toContain('+25 %')->toContain('+ $80.000')->not->toContain('Déjanos tus datos y mira tu precio');
 
     $res = $this->post($this->url, quotePageBody(['c' => []]))->assertStatus(303);
     $quote = app(CurrentWorkspace::class)->run($this->ws, fn () => Quote::query()->firstOrFail());

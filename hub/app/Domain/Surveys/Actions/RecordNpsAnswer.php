@@ -16,6 +16,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Surveys\Models\SurveyDefinition;
 use App\Domain\Surveys\Models\SurveyRequest;
 use App\Domain\Surveys\Models\SurveyResponse;
+use App\Domain\Surveys\Support\SurveySubject;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
@@ -49,12 +50,17 @@ final class RecordNpsAnswer
 
         $existing = $this->find($request, $survey);
         if ($existing !== null) {
-            $existing->forceFill(['score' => $score, 'answer' => (string) $score, 'comment' => $comment ?? $existing->comment, 'answers' => ['score' => $score, 'category' => $category]])->save();
+            $existing->forceFill(['score' => $score, 'answer' => (string) $score, 'comment' => $comment ?? $existing->comment, 'answers' => ['score' => $score, 'category' => $category] + $existing->answers])->save(); // conserva `request_id` (0.78.0)
 
             return $existing;
         }
         try {
-            $response = DB::transaction(function () use ($workspace, $request, $survey, $score, $comment, $category, $order): SurveyResponse {
+            $response = DB::transaction(function () use ($workspace, $request, $survey, $score, $comment, $category, $order): ?SurveyResponse {
+                // Sin pedido no hay índice único que frene un doble envío (0.78.0): manda el envío bloqueado.
+                SurveyRequest::query()->whereKey($request->id)->lockForUpdate()->first();
+                if ($this->find($request, $survey) !== null) {
+                    return null;
+                }
                 $response = SurveyResponse::query()->create([
                     'workspace_id' => $workspace->id,
                     'survey_id' => $survey->id,
@@ -75,6 +81,10 @@ final class RecordNpsAnswer
             return $this->find($request, $survey) ?? throw new \RuntimeException('Respuesta duplicada sin fila.');
         }
 
+        if ($response === null) {
+            return $this->handle($workspace, $request, $survey, $score, $comment);
+        }
+
         $this->hubEvents->emit($workspace, 'nps.answered', [
             'survey_id' => $survey->publicId(),
             'kind' => $survey->kind,
@@ -85,7 +95,7 @@ final class RecordNpsAnswer
 
         $threshold = NpsSurvey::trigger($survey)['alert_threshold'];
         if ($score <= $threshold) {
-            $this->alert($workspace, $survey, $response, $score, $comment, is_string($order?->number) ? $order->number : ($order?->external_id !== null ? (string) $order->external_id : null));
+            $this->alert($workspace, $survey, $response, $score, $comment, is_string($order?->number) ? $order->number : ($order?->external_id !== null ? (string) $order->external_id : null), SurveySubject::service($request));
         }
 
         return $response;
@@ -101,7 +111,7 @@ final class RecordNpsAnswer
     }
 
     /** Aviso a los dueños y tarea en el perfil del contacto. */
-    private function alert(Workspace $workspace, SurveyDefinition $survey, SurveyResponse $response, int $score, ?string $comment, ?string $orderNumber): void
+    private function alert(Workspace $workspace, SurveyDefinition $survey, SurveyResponse $response, int $score, ?string $comment, ?string $orderNumber, ?string $service): void
     {
         $contact = $response->contact_id !== null ? Contact::query()->find($response->contact_id) : null;
         $who = SubmitReview::defaultAuthor($contact);
@@ -111,7 +121,9 @@ final class RecordNpsAnswer
             : __('Cliente insatisfecho en la encuesta CSAT: nota :score', ['score' => $score]);
         $summary = $orderNumber !== null
             ? __(':who respondió :score en la encuesta :label del pedido #:order.', ['who' => $who, 'score' => $score, 'label' => $label, 'order' => $orderNumber])
-            : __(':who respondió :score en la encuesta :label.', ['who' => $who, 'score' => $score, 'label' => $label]);
+            : ($service !== null
+                ? __(':who respondió :score en la encuesta :label por el servicio «:service».', ['who' => $who, 'score' => $score, 'label' => $label, 'service' => $service])
+                : __(':who respondió :score en la encuesta :label.', ['who' => $who, 'score' => $score, 'label' => $label]));
 
         if ($contact !== null) {
             ContactNote::query()->create([

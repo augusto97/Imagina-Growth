@@ -1,4 +1,4 @@
-import { ListTodo, Plus, Search, SlidersHorizontal, SquareKanban } from 'lucide-react';
+import { Download, ListTodo, Plus, Search, SlidersHorizontal, SquareKanban } from 'lucide-react';
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -13,7 +13,8 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHea
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { useLeadSettings, useTeam } from './api';
+import { toast } from '@/stores/toast';
+import { leadsExportUrl, useLeadSettings, useTeam } from './api';
 import { Board } from './Board';
 import { ChatLeadReviewNotice } from './ChatLeadReview';
 import { KpisTab } from './KpisTab';
@@ -45,7 +46,9 @@ export function LeadsPage() {
     const canManage = useCan('manageServices');
     const canBoards = useCan('useInbox');
     const canTeam = useCan('viewAllContacts');
+    const canExport = useCan('exportContacts');
     const [newLead, setNewLead] = useState(false);
+    const settings = useLeadSettings(workspace.id);
     const [params, setParams] = useSearchParams();
     const tabs = TABS.filter((k) => (canManage || (k !== 'ajustes' && k !== 'calificacion')) && (canTeam || k !== 'equipo'));
     const raw = params.get('tab');
@@ -96,6 +99,14 @@ export function LeadsPage() {
                                     </Link>
                                 </DropdownMenuItem>
                             ) : null}
+                            {canExport ? (
+                                <DropdownMenuItem asChild>
+                                    <a href={leadsExportUrl(workspace.id, tab === 'lista' ? listFilters : filters)} download onClick={() => toast.success(t('leads.bulk.exporting'))}>
+                                        <Download aria-hidden />
+                                        {t('leads.bulk.export')}
+                                    </a>
+                                </DropdownMenuItem>
+                            ) : null}
                         </MoreMenu>
                         <Button onClick={() => setNewLead(true)} aria-haspopup="dialog">
                             <Plus aria-hidden />
@@ -106,7 +117,7 @@ export function LeadsPage() {
             />
             {newLead ? (
                 <Suspense fallback={null}>
-                    <NewLeadDialog open onOpenChange={setNewLead} onCreated={(id) => set('lead', id)} />
+                    <NewLeadDialog open onOpenChange={setNewLead} onCreated={(id) => set('lead', id)} pipelines={settings.data?.pipelines ?? []} pipeline={filters.pipeline ?? ''} />
                 </Suspense>
             ) : null}
             <StrategyPendingSteps screen="leads" />

@@ -62,6 +62,18 @@ it('cierra los festivos del país y aplica las excepciones del horario', functio
         ->and(bookingSlots($this, '2026-12-06'))->toBeEmpty(); // domingo sin horario
 });
 
+it('un día cerrado del negocio también cierra a quien tiene horario propio, salvo que ese día sea especial para esa persona', function () {
+    bookingHours($this->ws, null, [1, 2, 3, 4, 5], '09:00', '12:00', [['date' => '2026-12-02', 'closed' => true], ['date' => '2026-12-09', 'closed' => true]]);
+    $pedro = bookingStaff($this->ws, ['name' => 'Pedro']);
+    // Pedro tiene su horario, y el 9 (que el negocio cierra) sí atiende de 14 a 15.
+    bookingHours($this->ws, $pedro->id, [2, 3, 4], '08:00', '10:00', [['date' => '2026-12-09', 'start' => '14:00', 'end' => '15:00']]);
+
+    expect(bookingSlots($this, '2026-12-01', 1, $pedro->id))->not->toBeEmpty()
+        ->and(bookingSlots($this, '2026-12-02', 1, $pedro->id))->toBeEmpty()
+        ->and(bookingSlots($this, '2026-12-09', 1, $pedro->id))->toBe(['Wed 14:00'])
+        ->and(bookingSlots($this, '2026-12-03', 1, $pedro->id))->not->toBeEmpty();
+});
+
 it('una cita ocupa su horario más el margen del servicio', function () {
     bookingHours($this->ws);
     $service = bookingService($this->ws, ['slug' => 'con-margen', 'buffer_min' => 15]);

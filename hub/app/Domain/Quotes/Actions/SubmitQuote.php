@@ -20,14 +20,16 @@ use InvalidArgumentException;
 /**
  * Una cotización pedida por una persona (M18), desde el widget del sitio o desde la página del cotizador en el hub:
  * calcula en el hub (`QuoteEngine`), revisa los datos de contacto que pide el cotizador, registra el contacto con las
- * casillas que marcó (`CaptureContact`) y guarda la cotización con su lead y sus eventos (`RequestQuote`).
+ * casillas que marcó (`CaptureContact`), guarda la cotización con su lead y sus eventos (`RequestQuote`) y le manda su
+ * copia (`SendQuoteCopy`, 0.78.0).
  *
  * Los errores salen como `ValidationException` con las claves de siempre (`answers.<campo>`, `fields.phone`,
  * `fields.email`) para que cada pantalla los ponga junto a su campo.
  */
 final class SubmitQuote
 {
-    public function __construct(private readonly CaptureContact $capture, private readonly RequestQuote $request, private readonly PublicWidgetConfig $widgets) {}
+    public function __construct(private readonly CaptureContact $capture, private readonly RequestQuote $request, private readonly PublicWidgetConfig $widgets,
+        private readonly SendQuoteCopy $copy) {}
 
     /**
      * @param  array<string, mixed>  $answers
@@ -81,6 +83,9 @@ final class SubmitQuote
             }
         }
         $quote = $this->request->handle($workspace, $calculator, $estimate, $contact, $site, $anonymousId, $source);
+        if ($contact !== null) {
+            $this->copy->handle($workspace, $calculator, $quote, $estimate, $contact, $phone, $email, $ip);
+        }
 
         return ['quote' => $quote, 'estimate' => $estimate, 'contact' => $contact];
     }

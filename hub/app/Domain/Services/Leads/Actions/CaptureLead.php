@@ -12,6 +12,7 @@ use App\Domain\Services\Leads\Jobs\QualifyLeadWithAi;
 use App\Domain\Services\Leads\Jobs\RescoreLeadHistory;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
+use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Leads\Support\LeadEvents;
@@ -33,7 +34,8 @@ use Illuminate\Support\Facades\Cache;
  *   señales, servicio y valor si faltaban) y no se duplica.
  * - Un lead perdido hace menos de 30 días se reabre (vuelve a la primera
  *   etapa); uno perdido hace más o uno ganado deja crear uno nuevo.
- * - El lead nuevo entra en la primera etapa del pipeline por defecto, con su
+ * - El lead nuevo entra en la primera etapa del pipeline por defecto, o en el
+ *   que eligió una persona o pide su servicio u origen (0.78.0), con su
  *   fuente, puntaje (señales del perfil y de la navegación de 30 días), vendedor
  *   asignado, `lead.created` y el aviso al vendedor si llega caliente (o con cada
  *   lead nuevo si está activado). El mensaje se califica con IA en la cola `ai`.
@@ -99,13 +101,16 @@ final class CaptureLead implements LeadIntake
 
     private function create(Workspace $workspace, Contact $contact, LeadSettings $settings, LeadIntakeInput $input): Lead
     {
-        $pipeline = Pipelines::default($workspace->id);
+        $chosen = $input->pipelineId !== null ? LeadPipeline::query()->find($input->pipelineId) : null;
+        $pipeline = $chosen ?? Pipelines::forNew($workspace->id, $input->origin, $input->service);
+        $stage = $chosen !== null && $input->stage !== null && $chosen->kindOf($input->stage) === 'open' && $chosen->stage($input->stage) !== null
+            ? $input->stage : Pipelines::firstOpen($pipeline);
         $lead = new Lead([
             'workspace_id' => $workspace->id,
             'pipeline_id' => $pipeline->id,
             'contact_id' => $contact->id,
             'site_id' => $input->siteId,
-            'stage' => Pipelines::firstOpen($pipeline),
+            'stage' => $stage,
             'stage_changed_at' => now(),
             'service' => self::service($input->service),
             'value_ws' => self::value($input->value),

@@ -27,9 +27,10 @@ import { toast } from '@/stores/toast';
 import { quoteQrPaths, useCalculator, useCalculators, useQuoteMutations } from './api';
 import { formatRange, momentFor, multiplierToPct, newField, pctToMultiplier, QUOTE_SECTIONS, sampleAnswers, type QuoteMoment, type QuoteSection } from './model';
 import { EmojiInput } from './PricesEditor';
+import { QuoteCopy } from './QuoteCopy';
 import { QuotePagePreview } from './QuotePagePreview';
 import { statusVariant } from './QuotesPage';
-import type { Calculator, CalculatorStatus, Estimate, FieldType, QuoteCaptureSettings, QuoteDefinition, QuoteField, QuoteOption } from './types';
+import type { Calculator, CalculatorStatus, Estimate, FieldType, QuoteCaptureSettings, QuoteCopyChannels, QuoteDefinition, QuoteField, QuoteOption } from './types';
 
 /**
  * Editor de una calculadora (0.61.0, al nivel del editor del chat de la web): cabecera con el estado, el enlace (copiar y
@@ -80,6 +81,7 @@ export function QuoteEditorPage() {
             calc={calc.data}
             canManage={list.data?.can_manage ?? false}
             sites={list.data?.sites ?? []}
+            copy={list.data?.copy}
             currency={list.data?.currency ?? workspace.currency}
             back={back}
             section={section}
@@ -92,6 +94,7 @@ function Editor({
     calc,
     canManage,
     sites,
+    copy,
     currency,
     back,
     section,
@@ -100,6 +103,7 @@ function Editor({
     calc: Calculator;
     canManage: boolean;
     sites: { id: string; name: string }[];
+    copy?: QuoteCopyChannels;
     currency: string;
     back: string;
     section: QuoteSection;
@@ -620,6 +624,7 @@ function Editor({
                                 ))}
                             </div>
                         </fieldset>
+                        {copy && capture.required ? <QuoteCopy id="qc-copy" copy={copy} capture={capture} disabled={disabled} onTemplate={(v) => setC('whatsapp_template', v)} /> : null}
                     </div>
                 </Part>
                 <Part title={t('quotes.editor.formTexts')}>

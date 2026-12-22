@@ -7,6 +7,7 @@ namespace App\Domain\Quotes\Http\Public;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
+use App\Domain\Quotes\Actions\SendQuoteCopy;
 use App\Domain\Quotes\Actions\SubmitQuote;
 use App\Domain\Quotes\Models\Quote;
 use App\Domain\Quotes\Models\QuoteCalculator;
@@ -107,7 +108,7 @@ final class QuotePageController
                 'range' => QuotePage::range($min, $max, $row->currency),
                 'lines' => array_map(fn (array $l) => $l['label'], $lines),
                 'note' => $model->definition['note'] ?? null,
-                'message' => $settings['success'] ?? __('Es un valor estimado. Te contactaremos para confirmar el precio final.'),
+                'message' => SendQuoteCopy::message($model, $row),
                 'whatsapp' => PublicQuoteController::whatsapp($settings['whatsapp_number'], $model->name, $min, $max, $row->currency, $row->publicId()),
                 'again' => QuotePage::origin($request, $workspace).'/p/'.$key.'/cotizar/'.$model->publicId(),
                 'reference' => $row->publicId(),
@@ -151,7 +152,7 @@ final class QuotePageController
             'steps' => QuotePage::steps($definition, ! $capture['required'], $currency),
             'capture' => $capture['required'] ? [
                 'fields' => $capture['fields'], 'require' => $capture['require'], 'consents' => $consents,
-                'title' => $capture['title'] ?? __('¿A dónde te enviamos tu cotización?'),
+                'title' => SendQuoteCopy::title($workspace, $model),
             ] : null,
             'cta' => $capture['cta'] ?? __('Ver mi cotización'),
             'errors' => $errors,

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Billing\Http\RequirePlanModule;
+use App\Domain\Services\Leads\Http\LeadBulkController;
 use App\Domain\Services\Leads\Http\LeadController;
 use App\Domain\Services\Leads\Http\LeadFunnelController;
 use App\Domain\Services\Leads\Http\LeadKpiController;
@@ -19,6 +20,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('leads', [LeadController::class, 'index']);
 Route::post('leads', [LeadController::class, 'store'])->middleware(['throttle:60,1', RequirePlanModule::class.':services']);
+// Exportar y cambiar varios a la vez (0.78.0).
+Route::get('leads/export', [LeadBulkController::class, 'export'])->middleware('throttle:20,1');
+Route::post('leads/bulk', [LeadBulkController::class, 'update'])->middleware('throttle:30,1');
 Route::get('leads/board', [LeadController::class, 'board']);
 Route::get('leads/kpis', LeadKpiController::class);
 Route::get('leads/funnel', LeadFunnelController::class);

@@ -95,7 +95,8 @@
                 "complete": "Listo: asistió a su cita.",
                 "no-show": "Marcada como no asistió.",
                 "reschedule": "Cita reagendada. Le avisamos a la persona.",
-                "cancel": "Cita cancelada. Le avisamos a la persona."
+                "cancel": "Cita cancelada. Le avisamos a la persona.",
+                "staff": "Listo: ya cambió quién la atiende."
             }
         },
         "grid": {
@@ -127,13 +128,25 @@
             "count_one": "{{count}} hora libre",
             "count_other": "{{count}} horas libres",
             "none": "sin horas libres",
-            "empty": "No hay horas libres este día. Prueba otro.",
-            "tz": "Horas de {{tz}}"
+            "empty": "No hay horas libres este día. Prueba otro o escribe otra hora.",
+            "tz": "Horas de {{tz}}",
+            "skips": {
+                "notice": "Falta muy poco para esta hora: tus clientes ya no la pueden reservar, pero tú sí.",
+                "day_full": "Este día ya llegó a su tope de citas. Con esta lo pasas."
+            },
+            "other": {
+                "open": "Otra hora",
+                "date": "Día",
+                "time": "Hora",
+                "help": "Puede ser fuera de tu horario de atención. Solo revisamos que no choque con otra cita.",
+                "back": "Ver las horas libres"
+            }
         },
         "book": {
             "title": "Nueva cita",
             "description": "Le llega la confirmación con el enlace para confirmarla o cambiarla.",
             "contact": "Para quién",
+            "contactNotLoaded": "No pudimos cargar a esa persona. Búscala aquí; si no aparece, pide a un administrador que te la asigne.",
             "service": "Servicio",
             "staff": "Quién atiende",
             "anyStaff": "Quien esté disponible",
@@ -178,6 +191,15 @@
             "noService": "El servicio de esta cita ya no existe.",
             "notice": "La persona recibe un aviso con el nuevo horario.",
             "submit": "Reagendar"
+        },
+        "reassign": {
+            "open": "Cambiar",
+            "label": "Quién atiende",
+            "choose": "Elige a alguien",
+            "help": "La cita sigue a la misma hora.",
+            "helpMeeting": "La cita sigue a la misma hora. Cambia el enlace de la videollamada y se lo enviamos a tu cliente.",
+            "submit": "Cambiar quién atiende",
+            "gone": "{{name}} ya no atiende. Pásale la cita a otra persona."
         },
         "services": {
             "help": "Lo que tus clientes pueden reservar.",
@@ -318,6 +340,27 @@
             "removeTitle": "¿Quitar a {{name}} de la agenda?",
             "removeHelp": "Deja de recibir citas nuevas. Sus citas agendadas se mantienen.",
             "removed": "Persona quitada de la agenda.",
+            "handOver": {
+                "help_one": "Deja de recibir citas nuevas. Tiene {{count}} cita por atender.",
+                "help_other": "Deja de recibir citas nuevas. Tiene {{count}} citas por atender.",
+                "nobody_one": "Deja de recibir citas nuevas. Tiene {{count}} cita por atender que queda a su nombre: no hay nadie más en tu agenda para recibirla.",
+                "nobody_other": "Deja de recibir citas nuevas. Tiene {{count}} citas por atender que quedan a su nombre: no hay nadie más en tu agenda para recibirlas.",
+                "label": "¿Quién recibe sus citas?",
+                "choose": "Elige a alguien",
+                "keep": "Nadie por ahora",
+                "moveHelp": "Siguen a la misma hora. Si alguna es por videollamada, tu cliente recibe el enlace nuevo.",
+                "keepHelp": "Quedan a nombre de {{name}}. Las puedes pasar una por una desde el calendario.",
+                "done_one": "{{count}} cita pasó a {{name}}.",
+                "done_other": "{{count}} citas pasaron a {{name}}.",
+                "leftTitle_one": "{{count}} cita no se pudo pasar",
+                "leftTitle_other": "{{count}} citas no se pudieron pasar",
+                "leftHelp": "Quedan a nombre de {{name}}. Ábrelas en el calendario para cambiarles la hora o quién atiende.",
+                "reason": {
+                    "busy": "{{name}} ya tiene algo a esa hora.",
+                    "service": "{{name}} no atiende ese servicio."
+                },
+                "close": "Entendido"
+            },
             "provider": {
                 "google": "Google Calendar",
                 "microsoft": "Outlook (Microsoft 365)"
@@ -385,6 +428,8 @@
             "copyWeekdays": "Lunes a viernes",
             "exceptions": "Fechas especiales",
             "exceptionsHelp": "Vacaciones, cierres o un horario distinto un día puntual.",
+            "closesTeam": "Un día cerrado aquí cierra la agenda de todo el equipo.",
+            "closesPerson": "Los días que cierra el negocio, {{name}} tampoco recibe citas. Si uno de esos días sí atiende, agrégalo aquí con su horario.",
             "closedDay": "Cerrado",
             "openDay": "Abierto",
             "exceptionDate": "Fecha especial",

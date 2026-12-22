@@ -12,8 +12,8 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Cita (M18). `reminders`: `{"24h": ISO, "2h": ISO, "confirmation": ISO}` (cuándo
- * se envió cada mensaje). `manage_token` firma el enlace para reprogramar o
+ * Cita (M18). `reminders`: `{"reminder_24": ISO, "rescheduled": ISO}` (cuándo salió cada
+ * recordatorio, por la hora elegida, y el aviso del último cambio de hora). `manage_token` firma el enlace para reprogramar o
  * cancelar sin iniciar sesión: se lee en claro, se guarda cifrado y se busca por
  * `manage_token_hash` (`ManageToken`).
  *

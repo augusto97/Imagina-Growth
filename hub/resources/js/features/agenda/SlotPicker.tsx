@@ -1,15 +1,21 @@
-import { ChevronLeft, ChevronRight, Globe } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Globe } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { useSlots } from './api';
-import { addDays, localDate, localTime } from './model';
+import { addDays, hhmmToMinutes, localDate, localTime, localToUtc } from './model';
+import type { Slot } from './types';
 
 /**
  * Los horarios libres de un servicio (agendar y reagendar desde el panel): una tira de 7 días con flechas y las horas
  * del día elegido, como en la página pública. Los días sin horarios quedan apagados.
+ *
+ * El equipo también ve las horas que un cliente ya no puede tomar, con el porqué, y con «Otra hora» escribe la que
+ * quiera aunque esté fuera del horario de atención (0.78.0).
  */
 export function SlotPicker({
     ws,
@@ -20,23 +26,28 @@ export function SlotPicker({
     onChange,
     today,
     initialDate,
+    moving = '',
 }: {
     ws: string;
     serviceId: string;
     staffId: string;
     tz: string;
     value: string;
-    onChange: (start: string, staff: string | null) => void;
+    /** `other` es una hora escrita a mano, que puede estar fuera del horario de atención. */
+    onChange: (start: string, staff: string | null, other: boolean) => void;
     today: string;
     /** El primer día que se muestra (el día que se tocó en el calendario); hoy si no viene. */
     initialDate?: string;
+    /** La cita que se cambia de hora. */
+    moving?: string;
 }) {
     const { t, i18n } = useTranslation();
     const [from, setFrom] = useState(initialDate !== undefined && initialDate > today ? initialDate : today);
     const [picked, setPicked] = useState<string | null>(null);
-    const slots = useSlots(ws, serviceId, from, staffId, true);
+    const slots = useSlots(ws, serviceId, from, staffId, true, moving);
+    const [other, setOther] = useState<{ date: string; time: string } | null>(null);
     const days = Array.from({ length: 7 }, (_, i) => addDays(from, i));
-    const byDay = new Map<string, { start: string; staff_id: string | null }[]>();
+    const byDay = new Map<string, Slot[]>();
     for (const s of slots.data?.data ?? []) {
         const d = localDate(s.start, tz);
         const list = byDay.get(d) ?? [];
@@ -45,11 +56,47 @@ export function SlotPicker({
     }
     const valueDay = value !== '' ? localDate(value, tz) : null;
     const day = picked !== null && byDay.has(picked) ? picked : valueDay !== null && byDay.has(valueDay) ? valueDay : (days.find((d) => byDay.has(d)) ?? null);
+    const skips = other === null ? ((slots.data?.data ?? []).find((s) => s.start === value)?.skips ?? []) : [];
+    const write = (next: { date: string; time: string }) => {
+        setOther(next);
+        const ready = /^\d{4}-\d{2}-\d{2}$/.test(next.date) && /^\d{2}:\d{2}$/.test(next.time);
+        onChange(ready ? localToUtc(next.date, hhmmToMinutes(next.time), tz) : '', null, true);
+    };
     const fmt = (d: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language, { timeZone: 'UTC', ...opts }).format(new Date(`${d}T12:00:00Z`));
     const move = (n: number) => {
         setFrom(n < 0 ? (addDays(from, n) < today ? today : addDays(from, n)) : addDays(from, n));
         setPicked(null);
     };
+
+    if (other !== null) {
+        return (
+            <div className="igr:space-y-2.5">
+                <div className="igr:grid igr:grid-cols-2 igr:gap-3">
+                    <div>
+                        <Label htmlFor="slot-date">{t('agenda.slots.other.date')}</Label>
+                        <Input id="slot-date" type="date" className="igr:mt-1" min={today} value={other.date} onChange={(e) => write({ ...other, date: e.target.value })} />
+                    </div>
+                    <div>
+                        <Label htmlFor="slot-time">{t('agenda.slots.other.time')}</Label>
+                        <Input id="slot-time" type="time" className="igr:mt-1" value={other.time} onChange={(e) => write({ ...other, time: e.target.value })} />
+                    </div>
+                </div>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.slots.other.help')}</p>
+                <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="igr:h-auto igr:p-0"
+                    onClick={() => {
+                        setOther(null);
+                        onChange('', null, false);
+                    }}
+                >
+                    {t('agenda.slots.other.back')}
+                </Button>
+            </div>
+        );
+    }
 
     return (
         <div className="igr:space-y-2.5">
@@ -98,8 +145,8 @@ export function SlotPicker({
                             type="button"
                             size="sm"
                             variant={value === s.start ? 'default' : 'outline'}
-                            className="igr:tabular-nums"
-                            onClick={() => onChange(s.start, s.staff_id)}
+                            className={cn('igr:tabular-nums', value !== s.start && (s.skips?.length ?? 0) > 0 && 'igr:border-dashed igr:text-muted-foreground')}
+                            onClick={() => onChange(s.start, s.staff_id, false)}
                             aria-pressed={value === s.start}
                         >
                             {localTime(s.start, tz, i18n.language)}
@@ -107,10 +154,21 @@ export function SlotPicker({
                     ))}
                 </div>
             )}
-            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
-                <Globe className="igr:size-3.5" aria-hidden />
-                {t('agenda.slots.tz', { tz })}
-            </p>
+            {skips.map((s) => (
+                <p key={s} role="status" className="igr:text-support igr:text-warning">
+                    {t(`agenda.slots.skips.${s}`)}
+                </p>
+            ))}
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
+                <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
+                    <Globe className="igr:size-3.5" aria-hidden />
+                    {t('agenda.slots.tz', { tz })}
+                </p>
+                <Button type="button" variant="ghost" size="sm" onClick={() => write({ date: day ?? from, time: '' })}>
+                    <Clock />
+                    {t('agenda.slots.other.open')}
+                </Button>
+            </div>
         </div>
     );
 }

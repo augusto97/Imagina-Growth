@@ -32,6 +32,9 @@ use Illuminate\Validation\ValidationException;
  * Lead calificado (0.46.0): entrar por primera vez a la etapa calificada del embudo (`StageRules::qualifiedStage`) o a
  * una abierta que viene después encola `Jobs\SendQualifiedLead` (`QualifiedLead` a Meta, una vez por lead). Con `$why`
  * (la IA lo movió con `move_lead_stage`) el motivo queda en la actividad.
+ *
+ * Con `$into` (0.78.0) el lead abierto pasa a otro embudo, a una de sus etapas abiertas. La actividad guarda `funnel` con
+ * los dos nombres, y desde ahí cuentan los indicadores del embudo nuevo.
  */
 final class ChangeLeadStage
 {
@@ -42,23 +45,29 @@ final class ChangeLeadStage
      * @param  array{id: string, number: string|null}|null  $order  el pedido pagado que lo gana (solo hacia una etapa ganada)
      * @param  string|null  $why  por qué lo movió la IA (en la actividad)
      */
-    public function handle(Workspace $workspace, Lead $lead, string $to, string $by = 'user', ?string $actor = null, ?string $value = null, ?string $lostReason = null, ?array $order = null, ?string $why = null): Lead
+    public function handle(Workspace $workspace, Lead $lead, string $to, string $by = 'user', ?string $actor = null, ?string $value = null, ?string $lostReason = null, ?array $order = null, ?string $why = null, ?LeadPipeline $into = null): Lead
     {
-        $pipeline = Pipelines::for($lead);
+        $current = Pipelines::for($lead);
+        $pipeline = $into ?? $current;
+        $moved = $pipeline->id !== $current->id;
         $stage = $pipeline->stage($to);
         if ($stage === null) {
             throw ValidationException::withMessages(['stage' => __('Esa etapa no existe en el pipeline.')]);
+        }
+        if ($moved && (! $lead->isOpen() || $stage['kind'] !== 'open')) {
+            throw ValidationException::withMessages(['pipeline' => __('Solo un lead abierto puede pasar a otro embudo, y a una de sus etapas abiertas.')]);
         }
         $from = $lead->stage;
         if ($value !== null && is_numeric($value) && (float) $value >= 0) {
             $lead->value_ws = number_format((float) $value, 2, '.', '');
         }
-        if ($from === $to) {
+        if ($from === $to && ! $moved) {
             $lead->save();
 
             return $lead;
         }
         $now = now();
+        $lead->pipeline_id = $moved ? $pipeline->id : $lead->pipeline_id;
         $lead->stage = $to;
         $lead->stage_changed_at = $now;
         $lead->last_activity_at = $now;
@@ -77,7 +86,7 @@ final class ChangeLeadStage
             $lead->lost_at = null;
             $lead->lost_reason = null;
         }
-        if ($lead->first_response_at === null && $by === 'user' && $stage['kind'] !== 'lost' && $from === Pipelines::firstOpen($pipeline)) {
+        if ($lead->first_response_at === null && $by === 'user' && ! $moved && $stage['kind'] !== 'lost' && $from === Pipelines::firstOpen($pipeline)) {
             $lead->first_response_at = $now;
         }
         $lead->save();
@@ -86,6 +95,7 @@ final class ChangeLeadStage
         }
         $seq = LeadActivity::query()->where('lead_id', $lead->id)->where('kind', 'stage')->count() + 1;
         LeadActivity::log($lead, 'stage', $actor ?? $by, array_filter(['from' => $from, 'to' => $to, 'reason' => $lead->lost_reason, 'value' => $stage['kind'] === 'won' ? $lead->value_ws : null,
+            'funnel' => $moved ? ['from' => $current->name, 'to' => $pipeline->name] : null,
             'order' => $order !== null ? ($order['number'] ?? '') : null, 'why' => $why !== null && trim($why) !== '' ? mb_substr(trim($why), 0, 200) : null], fn ($v) => $v !== null));
 
         $this->events->stageChanged($workspace, $lead, $from, $to, $by, $seq);

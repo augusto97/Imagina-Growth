@@ -57,7 +57,7 @@ final class TodayList
         $now ??= CarbonImmutable::now();
         [$visible, $leads, $staleDays] = $this->visible($workspace, $ownerId, $now);
 
-        return ['items' => $this->present($workspace->id, array_slice($visible, 0, self::LIMIT), $leads, $now), 'counts' => self::count($visible), 'stale_days' => $staleDays];
+        return ['items' => $this->present($workspace, array_slice($visible, 0, self::LIMIT), $leads, $now), 'counts' => self::count($visible), 'stale_days' => $staleDays];
     }
 
     /**
@@ -208,8 +208,10 @@ final class TodayList
      * @param  Collection<int, Lead>  $open
      * @return list<array<string, mixed>>
      */
-    private function present(string $workspaceId, array $items, Collection $open, CarbonImmutable $now): array
+    private function present(Workspace $workspace, array $items, Collection $open, CarbonImmutable $now): array
     {
+        // «Vencido» es de un día anterior en la zona del negocio (0.78.0): en UTC, lo de hoy vencía a las 7 p. m.
+        $today = $now->setTimezone($workspace->timezone ?: 'America/Bogota')->startOfDay();
         $byId = $open->keyBy('id');
         $missing = array_values(array_diff(array_filter(array_column($items, 'lead_id')), $byId->keys()->all()));
         if ($missing !== []) {
@@ -230,9 +232,9 @@ final class TodayList
         $userIds = array_filter([...array_map(fn (Lead $l) => $l->owner_id, $leads), ...array_map(fn (array $i) => ($i['task'] ?? null)?->owner_id, $items)]);
         $users = User::query()->whereIn('id', array_values(array_unique($userIds)))->get(['id', 'name'])->keyBy('id');
         $pipelines = LeadPipeline::query()->get()->keyBy('id');
-        $default = Pipelines::default($workspaceId);
+        $default = Pipelines::default($workspace->id);
 
-        return array_map(function (array $i) use ($byId, $contacts, $contactOf, $lastIn, $services, $staffNames, $users, $pipelines, $default, $now): array {
+        return array_map(function (array $i) use ($byId, $contacts, $contactOf, $lastIn, $services, $staffNames, $users, $pipelines, $default, $today): array {
             $lead = $i['lead_id'] !== null ? $byId->get($i['lead_id']) : null;
             $contactId = $contactOf($i);
             $contact = $contactId !== null ? $contacts->get($contactId) : null;
@@ -250,7 +252,7 @@ final class TodayList
                 'since' => $i['since'] ?? null,
                 'due_at' => $i['due_at'] ?? null,
                 'days' => $i['days'] ?? null,
-                'overdue' => isset($i['due_at']) && CarbonImmutable::parse($i['due_at'])->lessThan($now->startOfDay()),
+                'overdue' => isset($i['due_at']) && CarbonImmutable::parse($i['due_at'])->lessThan($today),
                 'lead' => $lead === null ? null : [
                     'id' => $lead->publicId(),
                     'name' => $name !== '' ? $name : null,

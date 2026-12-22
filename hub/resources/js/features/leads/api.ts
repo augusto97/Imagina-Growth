@@ -4,7 +4,7 @@ import { api } from '@/lib/api';
 import { invalidateRelationship, type NonBusiness } from '@/features/contacts/relationship';
 import { filtersQuery } from './logic';
 import type { rulesBody, StageRules } from './stageRules';
-import type { BoardResponse, BriefKey, Kpis, LeadFunnelWeek, LeadTask, LeadDetail, LeadFilters, LeadReview, LeadSettings, ListResponse, Pipeline, Seller, SiteForm, Stage, TeamMember } from './types';
+import type { BoardResponse, BriefKey, Kpis, LeadFunnelWeek, LeadTask, LeadDetail, LeadFilters, LeadReview, LeadSettings, ListResponse, Pipeline, PipelineIntake, Seller, SiteForm, Stage, TeamMember } from './types';
 
 /* Leads (M18). */
 
@@ -78,10 +78,37 @@ function useInvalidate(ws: string) {
 export function useMoveLead(ws: string) {
     const invalidate = useInvalidate(ws);
     return useMutation({
-        mutationFn: ({ id, stage, value, lost_reason }: { id: string; stage: string; value?: string | null; lost_reason?: string | null }) =>
-            api.post<LeadDetail>(`${wsPath(ws)}/leads/${id}/stage`, { stage, value: value ?? undefined, lost_reason: lost_reason ?? undefined }),
+        mutationFn: ({ id, stage, value, lost_reason, pipeline }: { id: string; stage: string; value?: string | null; lost_reason?: string | null; pipeline?: string }) =>
+            api.post<LeadDetail>(`${wsPath(ws)}/leads/${id}/stage`, { stage, value: value ?? undefined, lost_reason: lost_reason ?? undefined, pipeline }),
         onSettled: invalidate,
     });
+}
+
+/** Los leads de un cambio en lote (0.78.0): los elegidos o todos los que cumplen los filtros de la lista. */
+export type LeadSelection = { ids: string[]; pipeline?: string } | { all: true; filters: LeadFilters };
+
+/** Los filtros de la lista, sin página ni orden: los comparten el cambio en lote y la exportación. */
+function listFilters(filters: LeadFilters): LeadFilters {
+    return { ...filters, page: undefined, sort: undefined };
+}
+
+export function useBulkLeads(ws: string) {
+    const invalidate = useInvalidate(ws);
+    return useMutation({
+        mutationFn: ({ selection, ...change }: { selection: LeadSelection; to_stage?: string; lost_reason?: string | null; owner_id?: string | null }) => {
+            const filters: LeadFilters = 'ids' in selection ? { pipeline: selection.pipeline } : listFilters(selection.filters);
+            return api.post<{ changed: number; selected: number; won: number }>(`${wsPath(ws)}/leads/bulk${filtersQuery(filters)}`, {
+                ...('ids' in selection ? { ids: selection.ids } : { all: true }),
+                ...change,
+            });
+        },
+        onSuccess: invalidate,
+    });
+}
+
+/** La URL del archivo con los leads que cumplen los filtros (lo descarga el navegador con la sesión). */
+export function leadsExportUrl(ws: string, filters: LeadFilters): string {
+    return `${wsPath(ws)}/leads/export${filtersQuery(listFilters(filters))}`;
 }
 
 export function useUpdateLead(ws: string) {
@@ -149,9 +176,9 @@ export function useSellers(ws: string) {
 export function usePipelines(ws: string) {
     const invalidate = useInvalidate(ws);
     return {
-        create: useMutation({ mutationFn: (body: { name: string; stages: Stage[] }) => api.post<Pipeline>(`${wsPath(ws)}/leads/pipelines`, body), onSuccess: invalidate }),
+        create: useMutation({ mutationFn: (body: { name: string; stages: Stage[]; intake?: PipelineIntake }) => api.post<Pipeline>(`${wsPath(ws)}/leads/pipelines`, body), onSuccess: invalidate }),
         update: useMutation({
-            mutationFn: ({ id, ...body }: { id: string; name: string; stages: Stage[] }) => api.put<Pipeline>(`${wsPath(ws)}/leads/pipelines/${id}`, body),
+            mutationFn: ({ id, ...body }: { id: string; name: string; stages: Stage[]; intake?: PipelineIntake }) => api.put<Pipeline>(`${wsPath(ws)}/leads/pipelines/${id}`, body),
             onSuccess: invalidate,
         }),
         remove: useMutation({ mutationFn: (id: string) => api.delete(`${wsPath(ws)}/leads/pipelines/${id}`), onSuccess: invalidate }),

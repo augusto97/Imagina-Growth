@@ -9,6 +9,7 @@ use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Services\Leads\Support\Pipelines;
+use App\Support\Money\NumberStyle;
 
 /**
  * Las reglas de la calificación en el chat (M18, auditoría §5.1 función 3), sin
@@ -262,14 +263,14 @@ final class Qualification
     }
 
     /**
-     * Números de un texto en formato de Colombia y México («2.500.000», «1,5», «3 millones», «80 mil»).
+     * Números de un texto en el formato del país (`NumberStyle`: «2.500.000» y «1,5», o «2,500,000» y «1.5»), «3 millones», «80 mil».
      *
      * @return list<float>
      */
     public static function numbersIn(string $text): array
     {
         $out = [];
-        if (preg_match_all('/(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)(?:\s*(mil\s+millones|millones|mill[oó]n|mil)\b)?/iu', $text, $m, PREG_SET_ORDER) > 0) {
+        if (preg_match_all('/(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)(?:\s*(mil\s+millones|millones|mill[oó]n|mil)\b)?/iu', $text, $m, PREG_SET_ORDER) > 0) {
             foreach ($m as $match) {
                 [$value] = NumberValidator::parse($match[1]);
                 $scale = mb_strtolower($match[2] ?? '');
@@ -339,6 +340,6 @@ final class Qualification
     {
         $decimals = abs($value - round($value)) < 0.0001 ? 0 : 2;
 
-        return number_format($value, $decimals, ',', '.');
+        return NumberStyle::format($value, $decimals);
     }
 }

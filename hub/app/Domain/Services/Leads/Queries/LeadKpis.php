@@ -17,15 +17,17 @@ use Illuminate\Support\Facades\DB;
  * respuesta (mediana y dentro de 15 minutos) y el valor ganado en el periodo.
  * Por fuente van los leads que llegaron y los que se ganaron en el periodo
  * aunque hubieran llegado antes (0.76.0): suman lo mismo que «Valor ganado».
- * Todo sale de MariaDB.
+ * Todo sale de MariaDB. Con `$everyFunnel` (0.78.0, Resultados) los conteos son de
+ * todos los embudos y solo el embudo por etapa es del que se pide.
  */
 final class LeadKpis
 {
     /** @return array<string, mixed> */
-    public function handle(string $workspaceId, LeadPipeline $pipeline, CarbonImmutable $from, CarbonImmutable $to, ?string $ownerId = null): array
+    public function handle(string $workspaceId, LeadPipeline $pipeline, CarbonImmutable $from, CarbonImmutable $to, ?string $ownerId = null, bool $everyFunnel = false): array
     {
+        $inFunnel = fn ($q) => $pipeline->is_default ? $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id') : $q->where('pipeline_id', $pipeline->id);
         $base = fn () => DB::table('leads')->where('workspace_id', $workspaceId)
-            ->where(fn ($q) => $pipeline->is_default ? $q->where('pipeline_id', $pipeline->id)->orWhereNull('pipeline_id') : $q->where('pipeline_id', $pipeline->id))
+            ->when(! $everyFunnel, fn ($q) => $q->where($inFunnel))
             ->when($ownerId !== null, fn ($q) => $q->where('owner_id', $ownerId));
         $cohort = fn () => $base()->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc());
 
@@ -39,15 +41,17 @@ final class LeadKpis
             $order[$s['key']] = $i;
             $kinds[$s['key']] = $s['kind'];
         }
-        $rows = $cohort()->get(['id', 'stage']);
-        $visited = [];
-        foreach ($rows as $r) {
-            $visited[(string) $r->id] = [(string) $r->stage => true];
-        }
+        $rows = $cohort()->where($inFunnel)->get(['id', 'stage']);
+        $entered = $rows->count();
+        $stageOf = $rows->mapWithKeys(fn ($r) => [(string) $r->id => (string) $r->stage])->all();
+        $visited = array_map(fn (string $stage) => [$stage => true], $stageOf);
         DB::table('lead_activities')->where('workspace_id', $workspaceId)->where('kind', 'stage')
-            ->whereIn('lead_id', array_keys($visited))->get(['lead_id', 'data'])
-            ->each(function ($v) use (&$visited): void {
+            ->whereIn('lead_id', array_keys($visited))->orderBy('id')->get(['lead_id', 'data'])
+            ->each(function ($v) use (&$visited, $stageOf): void {
                 $data = json_decode((string) $v->data, true);
+                if (is_array($data) && isset($data['funnel'], $visited[(string) $v->lead_id])) {
+                    $visited[(string) $v->lead_id] = [$stageOf[(string) $v->lead_id] => true]; // venía de otro embudo (0.78.0)
+                }
                 if (is_array($data) && is_string($data['to'] ?? null) && isset($visited[(string) $v->lead_id])) {
                     $visited[(string) $v->lead_id][$data['to']] = true;
                 }
@@ -68,7 +72,7 @@ final class LeadKpis
             foreach ($visited as $id => $stages) {
                 $n += ($s['kind'] === 'open' ? $furthest[$id] >= $i : isset($stages[$s['key']])) ? 1 : 0;
             }
-            $funnel[] = ['stage' => $s['key'], 'label' => $s['label'], 'kind' => $s['kind'], 'leads' => $n, 'rate' => $total > 0 ? round($n / $total, 4) : null];
+            $funnel[] = ['stage' => $s['key'], 'label' => $s['label'], 'kind' => $s['kind'], 'leads' => $n, 'rate' => $entered > 0 ? round($n / $entered, 4) : null];
         }
 
         $responses = $cohort()->whereNotNull('first_response_at')->selectRaw('TIMESTAMPDIFF(SECOND, created_at, first_response_at) AS s')->limit(20000)->pluck('s')

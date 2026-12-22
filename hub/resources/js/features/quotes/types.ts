@@ -60,6 +60,15 @@ export interface QuoteCaptureSettings {
     cta: string | null;
     success: string | null;
     whatsapp_number: string | null;
+    /** La plantilla aprobada con la que sale la copia por WhatsApp oficial (0.78.0). */
+    whatsapp_template?: string | null;
+}
+
+/** Por dónde puede salir la copia de la cotización (0.78.0): `text` = WhatsApp no oficial, `template` = el oficial. */
+export interface QuoteCopyChannels {
+    whatsapp: 'none' | 'text' | 'template';
+    email: boolean;
+    templates: { id: string; name: string }[];
 }
 
 export interface Calculator {
@@ -83,6 +92,7 @@ export interface CalculatorList {
     ai: boolean;
     currency: string;
     sites: { id: string; name: string; public_key: string }[];
+    copy?: QuoteCopyChannels;
     data: Calculator[];
 }
 

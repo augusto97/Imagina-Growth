@@ -45,7 +45,7 @@ final class ChatSlots
         }
         $from = $day ?? $now->setTimezone($tz)->startOfDay();
         $finder = $moving !== null ? $this->finder->ignoring($moving) : $this->finder;
-        $slots = $finder->slots($workspace, $service, $from, $day !== null ? 1 : self::SEARCH_DAYS, $moving?->staff_id, $now);
+        $slots = $finder->slots($workspace, $service, $from, $day !== null ? 1 : self::SEARCH_DAYS, $moving !== null ? $this->finder->keeper($service, $moving->staff_id) : null, $now);
 
         $starts = [];
         foreach ($slots as $slot) {

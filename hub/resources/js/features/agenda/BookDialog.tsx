@@ -48,15 +48,17 @@ export function BookDialog({
     const [staff, setStaff] = useState('');
     const [start, setStart] = useState('');
     const [chosenStaff, setChosenStaff] = useState<string | null>(null);
+    const [other, setOther] = useState(false);
     const [contact, setContact] = useState<ContactHit | null>(null);
+    const [notLoaded, setNotLoaded] = useState(false);
     const canAddPerson = workspace.abilities.includes('editContacts') || workspace.abilities.includes('useLeads');
     const [notes, setNotes] = useState('');
     const firstDate = initialStart === null ? today : localDate(initialStart, tz);
     const preferredSlots = useSlots(workspace.id, service, firstDate, staff, initialStart !== null);
     const preferred = initialStart === null ? null : (preferredSlots.data?.data.find((s) => slotInHour(s.start, initialStart)) ?? null);
-    const chosenStart = start !== '' ? start : (preferred?.start ?? '');
+    const chosenStart = start !== '' || other ? start : (preferred?.start ?? '');
     const chosenStaffId = start !== '' ? chosenStaff : (preferred?.staff_id ?? null);
-    const busyHour = initialStart !== null && start === '' && preferredSlots.isSuccess && preferred === null;
+    const busyHour = initialStart !== null && !other && start === '' && preferredSlots.isSuccess && preferred === null;
     const assignable = data.staff.filter((s) => s.active && (data.services.find((x) => x.id === service)?.staff_ids.length === 0 || data.services.find((x) => x.id === service)?.staff_ids.includes(s.id)));
 
     // Desde el perfil o la ficha del lead («Agendar cita»): la persona ya viene elegida.
@@ -67,7 +69,10 @@ export function BookDialog({
             .then((c) => {
                 if (alive) setContact({ id: c.id, name: c.name, email: c.email, phone: c.phone });
             })
-            .catch(() => undefined);
+            // Antes no decía nada (0.78.0) y quedaba el buscador vacío, como si nadie se hubiera elegido.
+            .catch(() => {
+                if (alive) setNotLoaded(true);
+            });
         return () => {
             alive = false;
         };
@@ -76,7 +81,14 @@ export function BookDialog({
     const submit = () => {
         if (contact === null) return;
         book.mutate(
-            { contact_id: contact.id, service_id: service, start: chosenStart, staff_id: chosenStaffId, notes: notes.trim() === '' ? undefined : notes.trim() },
+            {
+                contact_id: contact.id,
+                service_id: service,
+                start: chosenStart,
+                staff_id: other ? staff || null : chosenStaffId,
+                notes: notes.trim() === '' ? undefined : notes.trim(),
+                ...(other ? { other_time: true } : {}),
+            },
             {
                 onSuccess: () => {
                     toast.success(t('agenda.book.done'));
@@ -98,6 +110,11 @@ export function BookDialog({
                     <div>
                         <Label htmlFor="book-contact">{t('agenda.book.contact')}</Label>
                         <ContactPicker id="book-contact" value={contact} onChange={setContact} canAdd={canAddPerson} />
+                        {notLoaded && contact === null ? (
+                            <p role="alert" className="igr:mt-1.5 igr:text-support igr:text-warning">
+                                {t('agenda.book.contactNotLoaded')}
+                            </p>
+                        ) : null}
                     </div>
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                         <div>
@@ -109,6 +126,7 @@ export function BookDialog({
                                 onChange={(e) => {
                                     setService(e.target.value);
                                     setStart('');
+                                    setOther(false);
                                 }}
                             >
                                 {active.map((s) => (
@@ -128,6 +146,7 @@ export function BookDialog({
                                     onChange={(e) => {
                                         setStaff(e.target.value);
                                         setStart('');
+                                        setOther(false);
                                     }}
                                 >
                                     <option value="">{t('agenda.book.anyStaff')}</option>
@@ -152,9 +171,10 @@ export function BookDialog({
                             today={today}
                             initialDate={firstDate}
                             value={chosenStart}
-                            onChange={(s, st) => {
+                            onChange={(s, st, o) => {
                                 setStart(s);
                                 setChosenStaff(st);
+                                setOther(o);
                             }}
                         />
                     </div>

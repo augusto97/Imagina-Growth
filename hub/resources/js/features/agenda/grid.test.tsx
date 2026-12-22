@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -9,6 +9,8 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { AgendaPage } from './AgendaPage';
+import { AppointmentPanel } from './AppointmentPanel';
+import { BookDialog } from './BookDialog';
 import { CalendarTab } from './CalendarTab';
 import { ServicesTab } from './ServicesTab';
 import { StaffTab } from './StaffTab';
@@ -396,5 +398,68 @@ describe('Meet y Teams en la agenda (0.60.0)', () => {
         const panel = await screen.findByRole('dialog', { name: 'Valoración' });
         expect(await within(panel).findByText(/Sin enlace: quien atiende conectó otro calendario/)).toBeInTheDocument();
         expect(within(panel).queryByRole('link', { name: 'Unirse' })).toBeNull();
+    });
+});
+
+describe('lo que el equipo puede hacer con una cita (0.78.0)', () => {
+    const laura = overview.staff[0] as BookingOverview['staff'][number];
+    const carlos = { ...laura, id: 'sf_2', name: 'Carlos Pérez' };
+
+    it('una hora que el cliente ya no puede tomar sale con el motivo, y «Otra hora» agenda la que se escriba', async () => {
+        const user = userEvent.setup();
+        const post = mockApi();
+        const get = vi.mocked(api.get).getMockImplementation() as typeof api.get;
+        vi.mocked(api.get).mockImplementation((url: string) =>
+            url.includes('/bookings/slots')
+                ? Promise.resolve({ data: [{ start: '2026-12-07T14:00:00Z', end: '2026-12-07T14:30:00Z', staff_id: null, skips: ['notice'] }] })
+                : url.includes('/contacts/ct_1')
+                  ? Promise.resolve({ id: 'ct_1', name: 'Andrea Ruiz', email: null, phone: '+573001234567' })
+                  : get(url),
+        );
+        render(wrap(<BookDialog data={overview} tz="America/Bogota" today="2026-12-07" initialContactId="ct_1" onClose={() => undefined} />));
+
+        await user.click(await screen.findByRole('button', { name: /9:00/ }));
+        expect(screen.getByText(/tus clientes ya no la pueden reservar, pero tú sí/)).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Otra hora' }));
+        const submit = screen.getByRole('button', { name: 'Agendar cita' });
+        expect(submit).toBeDisabled();
+        fireEvent.change(screen.getByLabelText('Día'), { target: { value: '2026-12-13' } });
+        fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '18:20' } });
+        await user.click(submit);
+        // Domingo 13 a las 6:20 p. m. en Bogotá.
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/appointments', expect.objectContaining({ contact_id: 'ct_1', start: '2026-12-13T23:20:00Z', other_time: true }));
+    });
+
+    it('en la cita se cambia quién atiende', async () => {
+        const user = userEvent.setup();
+        const post = mockApi();
+        render(wrap(<AppointmentPanel appointment={{ ...appointment, staff_id: 'sf_1' }} data={{ ...overview, staff: [laura, carlos] }} tz="America/Bogota" today="2026-12-07" color="#0ea5e9" onClose={() => undefined} />));
+        const panel = await screen.findByRole('dialog', { name: 'Valoración' });
+        await user.click(await within(panel).findByRole('button', { name: 'Cambiar' }));
+        await user.selectOptions(within(panel).getByLabelText('Quién atiende'), 'sf_2');
+        await user.click(within(panel).getByRole('button', { name: 'Cambiar quién atiende' }));
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/appointments/ap_1/staff', { staff_id: 'sf_2' });
+    });
+
+    it('al quitar a alguien pregunta quién recibe sus citas y dice las que no se pudieron pasar', async () => {
+        const user = userEvent.setup();
+        mockApi();
+        const del = vi.spyOn(api, 'delete').mockResolvedValue({ moved: 2, left: [{ ...appointment, reason: 'busy' }] });
+        render(wrap(<StaffTab data={{ ...overview, staff: [{ ...laura, upcoming: 3 }, carlos] }} />));
+        await user.click(screen.getByRole('button', { name: /Laura Gómez/ }));
+        await user.click(screen.getByRole('button', { name: 'Más acciones de Laura Gómez' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Quitar persona' }));
+
+        const ask = await screen.findByRole('alertdialog');
+        expect(within(ask).getByText(/Tiene 3 citas por atender/)).toBeInTheDocument();
+        expect(within(ask).getByRole('button', { name: 'Quitar persona' })).toBeDisabled();
+        await user.selectOptions(within(ask).getByLabelText('¿Quién recibe sus citas?'), 'sf_2');
+        await user.click(within(ask).getByRole('button', { name: 'Quitar persona' }));
+        expect(del).toHaveBeenCalledWith('/api/w/ws_1/bookings/staff/sf_1?move_to=sf_2');
+
+        const left = await screen.findByRole('dialog', { name: '1 cita no se pudo pasar' });
+        expect(within(left).getByText('Carlos Pérez ya tiene algo a esa hora.')).toBeInTheDocument();
+        expect(within(left).getByText(/Andrea Ruiz/)).toBeInTheDocument();
     });
 });

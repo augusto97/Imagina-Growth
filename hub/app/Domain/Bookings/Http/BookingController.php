@@ -6,6 +6,7 @@ namespace App\Domain\Bookings\Http;
 
 use App\Domain\Bookings\Actions\BookAppointment;
 use App\Domain\Bookings\Actions\ChangeAppointment;
+use App\Domain\Bookings\Actions\HandOverAppointments;
 use App\Domain\Bookings\Calendars\MeetingLinks;
 use App\Domain\Bookings\Calendars\StaffCalendar;
 use App\Domain\Bookings\Google\BusyTimes;
@@ -54,6 +55,7 @@ final class BookingController
     {
         Gate::authorize('ws.useLeads');
         $ws = $this->current->get();
+        $upcoming = HandOverAppointments::upcoming()->whereNotNull('staff_id')->groupBy('staff_id')->selectRaw('staff_id, COUNT(*) AS n')->pluck('n', 'staff_id');
 
         return response()->json([
             'settings' => BookingSettings::for($ws),
@@ -71,7 +73,8 @@ final class BookingController
             'can_manage' => Gate::allows('ws.manageServices'),
             'timezone' => $ws->timezone,
             'services' => BookingService::query()->orderBy('name')->get()->map(fn (BookingService $s) => self::service($s))->values(),
-            'staff' => BookingStaff::query()->orderBy('name')->get()->map(fn (BookingStaff $s) => self::staff($s))->values(),
+            // `upcoming` (0.78.0): cuántas citas tiene por atender, para preguntar quién las recibe al quitarla.
+            'staff' => BookingStaff::query()->orderBy('name')->get()->map(fn (BookingStaff $s) => self::staff($s) + ['upcoming' => (int) ($upcoming[$s->id] ?? 0)])->values(),
             'availability' => BookingAvailability::query()->orderBy('weekday')->orderBy('start_time')->get()->map(fn (BookingAvailability $a) => [
                 'id' => $a->publicId(), 'staff_id' => $a->staff_id !== null ? PrefixedId::encode('sf', $a->staff_id) : null,
                 'weekday' => $a->weekday, 'start' => substr((string) $a->start_time, 0, 5), 'end' => substr((string) $a->end_time, 0, 5),
@@ -236,18 +239,38 @@ final class BookingController
         return response()->json(self::staff($model->refresh()), $staff === null ? 201 : 200);
     }
 
-    /** DELETE bookings/staff/{staff} — se desactiva (sus citas siguen) */
-    public function deleteStaff(string $staff): JsonResponse
+    /**
+     * DELETE bookings/staff/{staff}?move_to= — se desactiva. Con `move_to` (0.78.0) sus citas que vienen pasan a esa
+     * persona y se dice cuáles no se pudieron; sin él, siguen a su nombre y se cambian una por una en la agenda.
+     */
+    public function deleteStaff(Request $request, string $staff, HandOverAppointments $handOver): JsonResponse
     {
         Gate::authorize('ws.manageServices');
         $model = BookingStaff::findByPublicId($staff) ?? abort(404);
+        $moveTo = $request->validate(['move_to' => ['nullable', 'string', 'max:40']])['move_to'] ?? null;
+        $result = null;
+        if ($moveTo !== null) {
+            $to = BookingStaff::findByPublicId((string) $moveTo) ?? abort(404);
+            if (! $to->active || $to->id === $model->id) {
+                throw ValidationException::withMessages(['move_to' => __('Elige a otra persona de tu agenda.')]);
+            }
+            $userId = $request->user()?->getAuthIdentifier();
+            $result = $handOver->handle($this->current->get(), $model, $to, is_string($userId) ? $userId : null);
+        }
         if ($model->calendarConnected()) {
             app(StaffCalendar::class)->disconnect($model);  // también revoca la conexión común de esa persona
         }
         $model->forceFill(['active' => false, 'calendar' => null])->save();
-        $this->audit->handle('booking_staff.deactivated', $model, [], $this->current->id());
+        $this->audit->handle('booking_staff.deactivated', $model, $result !== null ? ['moved' => $result['moved'], 'left' => count($result['left'])] : [], $this->current->id());
+        if ($result === null) {
+            return response()->json(null, 204);
+        }
+        $rows = array_column($result['left'], 'appointment');
+        $services = BookingService::query()->whereIn('id', array_map(fn (Appointment $a) => $a->service_id, $rows))->get()->keyBy('id');
+        $contacts = Contact::query()->whereIn('id', array_map(fn (Appointment $a) => $a->contact_id, $rows))->get()->keyBy('id');
 
-        return response()->json(null, 204);
+        return response()->json(['moved' => $result['moved'], 'left' => array_map(fn (array $l) => ['reason' => $l['reason']]
+            + self::appointment($l['appointment'], $contacts->get($l['appointment']->contact_id), $services->get($l['appointment']->service_id)), $result['left'])]);
     }
 
     /** POST bookings/staff/{staff}/google — URL para conectar · DELETE para desconectar (la ruta de antes, solo Google) */
@@ -321,19 +344,29 @@ final class BookingController
         return $this->overview();
     }
 
-    /** GET bookings/slots?service=&date=&days=&staff= */
+    /**
+     * GET bookings/slots?service=&date=&days=&staff=&moving= — los horarios para el equipo (0.78.0): también los que un
+     * cliente ya no puede tomar por la anticipación o el tope del día, con el motivo en `skips`. `moving` es la cita que
+     * se cambia de hora: no cuenta como ocupada.
+     */
     public function slots(Request $request, SlotFinder $finder): JsonResponse
     {
         Gate::authorize('ws.useLeads');
-        $data = $request->validate(['service' => ['required', 'string'], 'date' => ['required', 'date_format:Y-m-d'], 'days' => ['sometimes', 'integer', 'min:1', 'max:31'], 'staff' => ['nullable', 'string']]);
+        $data = $request->validate(['service' => ['required', 'string'], 'date' => ['required', 'date_format:Y-m-d'], 'days' => ['sometimes', 'integer', 'min:1', 'max:31'], 'staff' => ['nullable', 'string'], 'moving' => ['nullable', 'string']]);
         $service = BookingService::findByPublicId((string) $data['service']) ?? abort(404);
         $staff = isset($data['staff']) ? (BookingStaff::findByPublicId((string) $data['staff'])->id ?? abort(404)) : null;
         $ws = $this->current->get();
-        $slots = $finder->slots($ws, $service, CarbonImmutable::parse((string) $data['date'], $ws->timezone ?: 'America/Bogota'), (int) ($data['days'] ?? 7), $staff);
+        $moving = isset($data['moving']) ? (Appointment::findByPublicId((string) $data['moving']) ?? abort(404)) : null;
+        if ($moving !== null) {
+            $this->guardContact($moving);
+            $staff ??= $finder->keeper($service, $moving->staff_id);
+        }
+        $slots = $finder->forTeam()->ignoring($moving)->slots($ws, $service, CarbonImmutable::parse((string) $data['date'], $ws->timezone ?: 'America/Bogota'), (int) ($data['days'] ?? 7), $staff);
 
         return response()->json(['data' => array_map(fn (array $s) => [
             'start' => $s['start']->toIso8601ZuluString(), 'end' => $s['end']->toIso8601ZuluString(),
             'staff_id' => $s['staff_id'] !== null ? PrefixedId::encode('sf', $s['staff_id']) : null,
+            'skips' => $s['skips'] ?? [],
         ], $slots)]);
     }
 
@@ -390,17 +423,18 @@ final class BookingController
         ]);
     }
 
-    /** POST bookings/appointments {contact_id, service_id, start, staff_id?, notes?} — cita agendada desde el panel */
+    /** POST bookings/appointments {contact_id, service_id, start, staff_id?, notes?, other_time?} — cita agendada desde el panel; con `other_time` (0.78.0), a cualquier hora que no choque */
     public function book(Request $request, BookAppointment $book): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $data = $request->validate(['contact_id' => ['required', 'string'], 'service_id' => ['required', 'string'], 'start' => ['required', 'date'],
-            'staff_id' => ['nullable', 'string'], 'notes' => ['nullable', 'string', 'max:2000']]);
+            'staff_id' => ['nullable', 'string'], 'notes' => ['nullable', 'string', 'max:2000'], 'other_time' => ['sometimes', 'boolean']]);
         $contact = ContactAccess::find((string) $data['contact_id']);
         $service = BookingService::findByPublicId((string) $data['service_id']) ?? abort(404);
         $staff = isset($data['staff_id']) ? (BookingStaff::findByPublicId((string) $data['staff_id'])->id ?? abort(404)) : null;
         try {
-            $a = $book->handle($this->current->get(), $service, CarbonImmutable::parse((string) $data['start']), $staff, $contact->id, 'manual', $data['notes'] ?? null);
+            $a = $book->handle($this->current->get(), $service, CarbonImmutable::parse((string) $data['start']), $staff, $contact->id, 'manual', $data['notes'] ?? null,
+                team: true, otherTime: (bool) ($data['other_time'] ?? false));
         } catch (SlotTaken $e) {
             throw ValidationException::withMessages(['start' => $e->getMessage()]);
         }
@@ -409,7 +443,7 @@ final class BookingController
         return response()->json(self::appointment($a, $contact, $service), 201);
     }
 
-    /** POST bookings/appointments/{appointment}/{action} — confirmar, cumplida, no asistió, reprogramar o cancelar */
+    /** POST bookings/appointments/{appointment}/{action} — confirmar, cumplida, no asistió, reprogramar, cancelar o cambiar quién atiende (`staff`, 0.78.0) */
     public function change(Request $request, string $appointment, string $action, ChangeAppointment $change): JsonResponse
     {
         Gate::authorize('ws.useLeads');
@@ -422,7 +456,9 @@ final class BookingController
                 'complete' => $change->mark($ws, $model, 'completed'),
                 'no-show' => $change->mark($ws, $model, 'no_show'),
                 'cancel' => $change->cancel($ws, $model, 'staff', $request->validate(['reason' => ['nullable', 'string', 'max:120']])['reason'] ?? null),
-                'reschedule' => $change->reschedule($ws, $model, CarbonImmutable::parse((string) $request->validate(['start' => ['required', 'date']])['start']), 'staff'),
+                'reschedule' => $this->reschedule($request, $ws, $model, $change),
+                'staff' => $change->assign($ws, $model, BookingStaff::findByPublicId((string) $request->validate(['staff_id' => ['required', 'string', 'max:40']])['staff_id']) ?? abort(404),
+                    is_string($userId = $request->user()?->getAuthIdentifier()) ? $userId : null),
                 default => abort(404),
             };
         } catch (SlotTaken|InvalidArgumentException $e) {
@@ -432,6 +468,13 @@ final class BookingController
         $model->refresh();
 
         return response()->json(self::appointment($model, Contact::query()->find($model->contact_id), BookingService::query()->find($model->service_id)));
+    }
+
+    private function reschedule(Request $request, Workspace $workspace, Appointment $appointment, ChangeAppointment $change): Appointment
+    {
+        $data = $request->validate(['start' => ['required', 'date'], 'other_time' => ['sometimes', 'boolean']]);
+
+        return $change->reschedule($workspace, $appointment, CarbonImmutable::parse((string) $data['start']), 'staff', team: true, otherTime: (bool) ($data['other_time'] ?? false));
     }
 
     /** GET bookings/metrics?days=30 */

@@ -14,29 +14,50 @@ import { toast } from '@/stores/toast';
 import { ContactPicker, type ContactHit } from '@/features/contacts/ContactPicker';
 import { errorMessage } from '@/features/contacts/errors';
 import { leadKeys } from './api';
-import type { LeadDetail } from './types';
+import { FunnelFields, openStages } from './FunnelFields';
+import type { LeadDetail, Pipeline } from './types';
 
 /**
  * «Nuevo lead» (K1, modulos.md M18): la persona (una que ya está o una nueva, agregada ahí mismo), el servicio y el valor
- * estimado. Entra al embudo con origen «manual» (`POST leads`).
+ * estimado. Entra al embudo con origen «manual» (`POST leads`). Con más de un embudo (0.78.0) se elige a cuál y en qué
+ * etapa; viene marcado el que se estaba mirando.
  */
-export default function NewLeadDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; onCreated: (leadId: string) => void }) {
+export default function NewLeadDialog({
+    open,
+    onOpenChange,
+    onCreated,
+    pipelines = [],
+    pipeline = '',
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onCreated: (leadId: string) => void;
+    pipelines?: Pipeline[];
+    /** El embudo que se está mirando; vacío es el principal. */
+    pipeline?: string;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const qc = useQueryClient();
     const [contact, setContact] = useState<ContactHit | null>(null);
     const [service, setService] = useState('');
     const [value, setValue] = useState('');
+    const viewed = pipelines.find((p) => p.id === pipeline) ?? pipelines.find((p) => p.is_default) ?? pipelines[0];
+    const [funnel, setFunnel] = useState<{ pipeline: string; stage: string } | null>(null);
+    const into = funnel ?? { pipeline: viewed?.id ?? '', stage: openStages(viewed)[0]?.key ?? '' };
+    const several = pipelines.length > 1;
     const create = useMutation({
         mutationFn: () =>
             api.post<LeadDetail>(`${wsPath(workspace.id)}/leads`, {
                 contact_id: contact?.id,
                 service: service.trim() === '' ? undefined : service.trim(),
                 value: value === '' ? undefined : Number(value),
+                ...(several ? into : {}),
             }),
         onSuccess: (lead) => {
             void qc.invalidateQueries({ queryKey: leadKeys.all(workspace.id) });
-            toast.success(t('contacts.manual.lead.done'));
+            if (lead.already_open) toast.info(t('contacts.manual.lead.already'));
+            else toast.success(t('contacts.manual.lead.done'));
             onCreated(lead.id);
             onOpenChange(false);
         },
@@ -72,6 +93,7 @@ export default function NewLeadDialog({ open, onOpenChange, onCreated }: { open:
                             <MoneyInput id="new-lead-value" currency={workspace.currency} locale={workspace.locale} value={value} maxLength={15} onValueChange={setValue} />
                         </div>
                     </div>
+                    {several ? <FunnelFields id="new-lead" pipelines={pipelines} pipeline={into.pipeline} stage={into.stage} onChange={(p, stage) => setFunnel({ pipeline: p, stage })} /> : null}
                     <FieldError message={create.isError ? errorMessage(create.error, t) : undefined} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

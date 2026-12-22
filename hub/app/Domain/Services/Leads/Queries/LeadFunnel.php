@@ -95,7 +95,7 @@ final class LeadFunnel
         }
         $moves = $leads()->join('lead_activities as a', fn ($j) => $j->on('a.lead_id', '=', 'leads.id')->on('a.workspace_id', '=', 'leads.workspace_id'))
             ->where('a.kind', 'stage')->where('a.created_at', '>=', $from->utc())->where('a.created_at', '<', $to->utc())
-            ->limit(50000)->get(['a.lead_id', 'a.data']);
+            ->orderBy('a.id')->limit(50000)->get(['a.lead_id', 'a.data']);
         foreach ($moves as $m) {
             $data = json_decode((string) $m->data, true);
             if (! is_array($data)) {
@@ -106,6 +106,13 @@ final class LeadFunnel
                 $hit[$first][$id] = true;
 
                 continue;
+            }
+            if (isset($data['funnel'])) {
+                // Venía de otro embudo (0.78.0): lo de antes no cuenta en este; entra por la etapa donde cayó.
+                foreach (array_keys($hit) as $key) {
+                    unset($hit[$key][$id]);
+                }
+                unset($data['from']);
             }
             $toKey = (string) ($data['to'] ?? '');
             if (! isset($index[$toKey])) {
@@ -147,9 +154,12 @@ final class LeadFunnel
         }
         foreach (array_chunk(array_keys($furthest), 1000) as $chunk) {
             DB::table('lead_activities')->where('workspace_id', $pipeline->workspace_id)->where('kind', 'stage')->where('created_at', '<', $to->utc())
-                ->whereIn('lead_id', $chunk)->get(['lead_id', 'data'])
+                ->whereIn('lead_id', $chunk)->orderBy('id')->get(['lead_id', 'data'])
                 ->each(function ($a) use (&$furthest, $order): void {
                     $data = json_decode((string) $a->data, true);
+                    if (is_array($data) && isset($data['funnel'], $furthest[(string) $a->lead_id])) {
+                        $furthest[(string) $a->lead_id] = 0; // venía de otro embudo (0.78.0)
+                    }
                     $key = is_array($data) ? (string) ($data['to'] ?? '') : '';
                     if (isset($order[$key], $furthest[(string) $a->lead_id])) {
                         $furthest[(string) $a->lead_id] = max($furthest[(string) $a->lead_id], $order[$key]);

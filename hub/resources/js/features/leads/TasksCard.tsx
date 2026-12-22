@@ -9,7 +9,9 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { localToUtc } from '@/features/agenda/model';
 import { useLeadTasks } from './api';
+import { tomorrowIn } from './logic';
 import type { LeadTask } from './types';
 
 /** Tareas y llamadas del lead: salen en «Hoy» del vendedor el día que vencen. */
@@ -19,7 +21,7 @@ export function TasksCard({ leadId, tasks }: { leadId: string; tasks: LeadTask[]
     const { create, update } = useLeadTasks(workspace.id);
     const [title, setTitle] = useState('');
     const [kind, setKind] = useState<'task' | 'call'>('call');
-    const [due, setDue] = useState(() => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
+    const [due, setDue] = useState(() => tomorrowIn(workspace.timezone));
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
     return (
@@ -66,7 +68,7 @@ export function TasksCard({ leadId, tasks }: { leadId: string; tasks: LeadTask[]
                     e.preventDefault();
                     if (title.trim() === '') return;
                     create.mutate(
-                        { lead: leadId, title: title.trim(), kind, due_at: new Date(`${due}T09:00:00`).toISOString() },
+                        { lead: leadId, title: title.trim(), kind, due_at: localToUtc(due, 9 * 60, workspace.timezone) },
                         {
                             onSuccess: () => {
                                 setTitle('');

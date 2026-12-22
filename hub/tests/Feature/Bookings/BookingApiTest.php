@@ -53,7 +53,9 @@ it('quien administra arma servicios, personas y horarios; marketing solo agenda'
     $this->actingAs($viewer)->getJson($this->base)->assertForbidden();
 
     $slots = $this->actingAs($marketing)->getJson("{$this->base}/slots?service={$service['id']}&date=2026-11-30&days=1")->assertOk()->json('data');
-    expect($slots[0]['start'])->toBe('2026-11-30T14:00:00Z')->and($slots[0]['staff_id'])->toBe($staff['id']); // 7:00 + 2 h de anticipación → 9:00
+    // Desde las 8:00 el equipo puede; el cliente, con 2 h de anticipación, desde las 9:00 (0.78.0).
+    expect($slots[0])->toMatchArray(['start' => '2026-11-30T13:00:00Z', 'staff_id' => $staff['id'], 'skips' => ['notice']])
+        ->and(collect($slots)->firstWhere('skips', [])['start'])->toBe('2026-11-30T14:00:00Z');
 
     expect(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->pluck('action')->all())
         ->toContain('booking_staff.created', 'booking_service.created', 'bookings.availability_updated');

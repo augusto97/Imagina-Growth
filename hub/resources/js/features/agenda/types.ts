@@ -1,6 +1,6 @@
 export type Location = 'onsite' | 'online' | 'phone' | 'whatsapp';
 export type AppointmentStatus = 'booked' | 'confirmed' | 'rescheduled' | 'cancelled' | 'completed' | 'no_show';
-export type AppointmentAction = 'confirm' | 'complete' | 'no-show' | 'cancel' | 'reschedule';
+export type AppointmentAction = 'confirm' | 'complete' | 'no-show' | 'cancel' | 'reschedule' | 'staff';
 export type QuestionType = 'text' | 'textarea' | 'select';
 /** El calendario que conecta una persona (0.60.0). */
 export type CalendarProvider = 'google' | 'microsoft';
@@ -89,6 +89,8 @@ export interface Staff {
     calendar_status?: 'ok' | 'reconnect' | null;
     /** 0.69.8: su calendario no deja leer lo ocupado (falta el permiso); null = sin problema conocido. */
     busy_problem?: 'permission' | null;
+    /** Citas por atender (0.78.0): al quitarla se pregunta quién las recibe. */
+    upcoming?: number;
 }
 
 export interface AvailabilityException {
@@ -165,6 +167,14 @@ export interface Slot {
     start: string;
     end: string;
     staff_id: string | null;
+    /** Por qué un cliente no podría tomarla (0.78.0): falta poco tiempo o el día ya llegó a su tope de citas. */
+    skips?: ('notice' | 'day_full')[];
+}
+
+/** Lo que pasó con las citas de una persona que se quitó de la agenda (0.78.0). */
+export interface HandOverResult {
+    moved: number;
+    left: (Appointment & { reason: 'busy' | 'service' })[];
 }
 
 export interface BookingMetrics {

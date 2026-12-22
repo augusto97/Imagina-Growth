@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Support;
 
+use App\Domain\Bookings\Actions\AppointmentNotifier;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -73,8 +74,7 @@ final class AppointmentNoticeLog
             return 'no_whatsapp_channel';
         }
         $templates = (array) (BookingSettings::for($workspace)['whatsapp_templates'] ?? []);
-        $templateKey = str_starts_with($kind, 'reminder') ? 'reminder' : $kind;
-        if (! $account->isUnofficial() && ! is_string($templates[$templateKey] ?? null)) {
+        if (! $account->isUnofficial() && ! is_string($templates[AppointmentNotifier::templateKey($kind)] ?? null)) {
             return 'no_whatsapp_template';
         }
 

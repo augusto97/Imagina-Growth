@@ -7,6 +7,7 @@ namespace App\Domain\Quotes\Http\Public;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Loyalty\Http\Public\PublicSite;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
+use App\Domain\Quotes\Actions\SendQuoteCopy;
 use App\Domain\Quotes\Actions\SubmitQuote;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Quotes\Support\QuoteCapture;
@@ -61,7 +62,7 @@ final class PublicQuoteController
                     'definition' => QuoteEngine::publicDefinition($model, ! $capture['required']),
                     'capture' => [
                         'required' => $capture['required'], 'fields' => $capture['fields'], 'require' => $capture['require'], 'consents' => $consents,
-                        'title' => $capture['title'] ?? __('¿A dónde te enviamos tu cotización?'), 'cta' => $capture['cta'] ?? __('Ver mi cotización'),
+                        'title' => SendQuoteCopy::title($workspace, $model), 'cta' => $capture['cta'] ?? __('Ver mi cotización'),
                     ],
                 ],
             ])->withHeaders($this->public->cors($request, $site) + ['Cache-Control' => 'public, max-age=300']);
@@ -110,7 +111,7 @@ final class PublicQuoteController
                     'text' => self::range($estimate['min'], $estimate['max'], $currency)],
                 'lines' => $estimate['lines'],
                 'note' => $model->definition['note'] ?? null,
-                'message' => $settings['success'] ?? __('Es un valor estimado. Te contactaremos para confirmar el precio final.'),
+                'message' => SendQuoteCopy::message($model, $quote),
                 'whatsapp' => self::whatsapp($settings['whatsapp_number'], $model->name, $estimate['min'], $estimate['max'], $currency, $quote->publicId()),
             ])->withHeaders($this->public->cors($request, $site) + ['Cache-Control' => 'private, no-store']);
         });

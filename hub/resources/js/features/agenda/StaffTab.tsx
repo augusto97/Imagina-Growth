@@ -6,7 +6,6 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input, Select } from '@/components/ui/input';
@@ -23,6 +22,7 @@ import { useAgendaMutations } from './api';
 import { colorFor, copyDay, dayRuns, fromOverrides, fromWeek, nextRange, toOverrides, toWeek, weekSummary, type DateOverride, type DayHours } from './model';
 import { ColorPicker } from './ServiceEditor';
 import { calendarChoices } from './meetings';
+import { RemoveStaffDialog } from './RemoveStaffDialog';
 import type { BookingOverview, CalendarProvider, Staff } from './types';
 
 type Range = { start: string; end: string };
@@ -159,7 +159,7 @@ function weekText(t: TFunction, week: DayHours[]): string {
 function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview; staff: Staff | null; onEdit: () => void; onRemoved: () => void }) {
     const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
-    const { saveAvailability, deleteStaff, connectCalendar, disconnectCalendar } = useAgendaMutations(workspace.id);
+    const { saveAvailability, connectCalendar, disconnectCalendar } = useAgendaMutations(workspace.id);
     const choices = calendarChoices(data.calendars);
     const provider = staff?.calendar_connected ? (staff.calendar_provider ?? 'google') : null;
     // Google o Microsoft dejaron de aceptar el acceso, o no deja leer lo ocupado: las dos cosas se arreglan al volver a conectarlo.
@@ -407,7 +407,7 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                             ))}
                         </ul>
 
-                        <Overrides overrides={overrides} manage={manage} fmtDate={fmtDate} onChange={editOverrides} />
+                        <Overrides person={staff?.name ?? null} overrides={overrides} manage={manage} fmtDate={fmtDate} onChange={editOverrides} />
                     </>
                 )}
             </div>
@@ -431,25 +431,16 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                     onPick={(to) => connect(staff.id, to)}
                 />
             ) : null}
-            {staff ? (
-                <ConfirmDialog
-                    open={removing}
-                    onOpenChange={setRemoving}
-                    title={t('agenda.staff.removeTitle', { name: staff.name })}
-                    description={t('agenda.staff.removeHelp')}
-                    confirmLabel={t('agenda.staff.remove')}
-                    tone="danger"
-                    loading={deleteStaff.isPending}
-                    onConfirm={() =>
-                        deleteStaff.mutate(staff.id, {
-                            onSuccess: () => {
-                                setRemoving(false);
-                                toast.success(t('agenda.staff.removed'));
-                                onRemoved();
-                            },
-                            onError: (e) => toast.error(errorMessage(e, t)),
-                        })
-                    }
+            {staff && removing ? (
+                <RemoveStaffDialog
+                    staff={staff}
+                    people={data.staff}
+                    tz={data.timezone}
+                    onClose={() => setRemoving(false)}
+                    onRemoved={() => {
+                        setRemoving(false);
+                        onRemoved();
+                    }}
                 />
             ) : null}
         </section>
@@ -560,7 +551,7 @@ function CopyMenu({ weekday, onCopy }: { weekday: number; onCopy: (to: number[])
 }
 
 /** Fechas especiales: un día libre (o festivo que sí abres) o con otro horario, con una o varias franjas. */
-function Overrides({ overrides, manage, fmtDate, onChange }: { overrides: DateOverride[]; manage: boolean; fmtDate: (d: string) => string; onChange: (fn: (o: DateOverride[]) => DateOverride[]) => void }) {
+function Overrides({ person, overrides, manage, fmtDate, onChange }: { person: string | null; overrides: DateOverride[]; manage: boolean; fmtDate: (d: string) => string; onChange: (fn: (o: DateOverride[]) => DateOverride[]) => void }) {
     const { t } = useTranslation();
     const id = useId();
     const [newDate, setNewDate] = useState('');
@@ -570,7 +561,7 @@ function Overrides({ overrides, manage, fmtDate, onChange }: { overrides: DateOv
             <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-2">
                 <div className="igr:min-w-0">
                     <h3 className="igr:text-[13px] igr:font-semibold">{t('agenda.hours.exceptions')}</h3>
-                    <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.hours.exceptionsHelp')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.hours.exceptionsHelp')} {person === null ? t('agenda.hours.closesTeam') : t('agenda.hours.closesPerson', { name: person })}</p>
                 </div>
                 {manage ? (
                     <div className="igr:flex igr:items-center igr:gap-1.5">

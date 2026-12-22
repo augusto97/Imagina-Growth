@@ -203,7 +203,7 @@ final class LeadSettingsController
     {
         Gate::authorize('ws.manageServices');
         $data = $this->validatePipeline($request);
-        $p = LeadPipeline::query()->create(['workspace_id' => $this->current->id(), 'name' => $data['name'], 'stages' => $data['stages'], 'is_default' => false]);
+        $p = LeadPipeline::query()->create(['workspace_id' => $this->current->id(), 'name' => $data['name'], 'stages' => $data['stages'], 'is_default' => false, 'intake' => $data['intake']]);
 
         return response()->json(LeadController::pipelinePayload($p), 201);
     }
@@ -220,6 +220,9 @@ final class LeadSettingsController
             throw ValidationException::withMessages(['stages' => __('Hay leads en etapas que quitaste (:stages). Muévelos antes de quitarlas.', ['stages' => implode(', ', $missing)])]);
         }
         // Las reglas de las etapas que siguen abiertas se quedan; las de las quitadas o cerradas se van (0.46.0).
+        if ($data['intake'] !== null && ! $p->is_default) {
+            $p->intake = $data['intake'];
+        }
         $p->forceFill(['name' => $data['name'], 'stages' => $data['stages'], 'stage_rules' => StageRules::keepFor($p, $data['stages'])])->save();
 
         return response()->json(LeadController::pipelinePayload($p));
@@ -233,14 +236,14 @@ final class LeadSettingsController
             throw ValidationException::withMessages(['pipeline' => __('El pipeline principal no se puede borrar.')]);
         }
         if (Lead::query()->where('pipeline_id', $p->id)->exists()) {
-            throw ValidationException::withMessages(['pipeline' => __('Este pipeline tiene leads. Muévelos antes de borrarlo.')]);
+            throw ValidationException::withMessages(['pipeline' => __('Este embudo tiene leads. Pásalos a otro desde su ficha antes de borrarlo.')]);
         }
         $p->delete();
 
         return response()->json(['ok' => true]);
     }
 
-    /** @return array{name: string, stages: list<array{key: string, label: string, kind: string}>} */
+    /** @return array{name: string, stages: list<array{key: string, label: string, kind: string}>, intake: array{services: list<string>, origins: list<string>}|null} */
     private function validatePipeline(Request $request): array
     {
         $data = $request->validate([
@@ -249,6 +252,12 @@ final class LeadSettingsController
             'stages.*.key' => ['required', 'string', 'regex:/^[a-z][a-z0-9_]{0,31}$/'],
             'stages.*.label' => ['required', 'string', 'max:60'],
             'stages.*.kind' => ['required', Rule::in(['open', 'won', 'lost'])],
+            // Qué leads nuevos entran solos a este embudo (0.78.0).
+            'intake' => ['sometimes', 'array'],
+            'intake.services' => ['sometimes', 'array', 'max:30'],
+            'intake.services.*' => ['string', 'max:80'],
+            'intake.origins' => ['sometimes', 'array'],
+            'intake.origins.*' => [Rule::in(Lead::ORIGINS)],
         ]);
         $stages = array_map(fn (array $s) => ['key' => (string) $s['key'], 'label' => trim((string) $s['label']), 'kind' => (string) $s['kind']], array_values($data['stages']));
         $keys = array_column($stages, 'key');
@@ -260,7 +269,12 @@ final class LeadSettingsController
             throw ValidationException::withMessages(['stages' => __('El pipeline necesita al menos una etapa abierta, una de ganado y una de perdido.')]);
         }
 
-        return ['name' => trim((string) $data['name']), 'stages' => $stages];
+        $intake = isset($data['intake']) ? [
+            'services' => $this->services((array) ($data['intake']['services'] ?? [])),
+            'origins' => array_values(array_unique(array_map('strval', (array) ($data['intake']['origins'] ?? [])))),
+        ] : null;
+
+        return ['name' => trim((string) $data['name']), 'stages' => $stages, 'intake' => $intake];
     }
 
     /** @return array<string, mixed> */

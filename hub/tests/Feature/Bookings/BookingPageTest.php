@@ -178,10 +178,15 @@ it('un token ajeno o de otro negocio no abre la cita', function () {
     expect($a->refresh()->status)->toBe('booked');
 });
 
-it('sin sitio conectado la página se ve pero no recibe reservas', function () {
+it('sin un sitio de WordPress conectado la página también recibe reservas (0.78.0)', function () {
     $ws = $this->workspaceFor($this->userWith2fa(), 'Sin sitio');
     bookingService($ws);
     bookingHours($ws);
-    $this->get('/p/'.$ws->publicId().'/reservar/valoracion')->assertOk()->assertSee('todavía no puede recibir reservas');
-    $this->post('/p/'.$ws->publicId().'/reservar/valoracion', bookingForm())->assertStatus(422);
+    $base = '/p/'.$ws->publicId();
+    $this->get("{$base}/reservar/valoracion")->assertOk()->assertDontSee('todavía no puede recibir reservas');
+    $this->post("{$base}/reservar/valoracion", bookingForm(['t' => bookingStamp($ws)]))->assertStatus(303);
+
+    $a = bookingIn($ws, fn () => Appointment::query()->sole());
+    expect($a->status)->toBe('booked')->and($a->contact_id)->not->toBeNull();
+    $this->get("{$base}/cita/{$a->manage_token}?ok=nueva")->assertOk();
 });

@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CopyButton } from '@/components/ui/copy-field';
+import { Select } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
@@ -50,14 +52,19 @@ export function AppointmentPanel({
     const canInbox = useCan('useInbox');
     const detail = useAppointmentDetail(workspace.id, appointment.id);
     const { change } = useAgendaMutations(workspace.id);
-    const [mode, setMode] = useState<'detail' | 'reschedule'>('detail');
+    const [mode, setMode] = useState<'detail' | 'reschedule' | 'staff'>('detail');
     const [newStart, setNewStart] = useState('');
+    const [otherTime, setOtherTime] = useState(false);
+    const [newStaff, setNewStaff] = useState('');
     const [cancelling, setCancelling] = useState(false);
     const [section, setSection] = useState<'chat' | 'notices' | null>(initialNotices ? 'notices' : null);
     const a = detail.data ?? appointment;
     const actions = actionsFor(a);
     const service = data.services.find((s) => s.id === a.service?.id) ?? null;
     const staff = data.staff.find((s) => s.id === a.staff_id) ?? null;
+    // A quién se le puede pasar: activos que dan ese servicio.
+    const others = data.staff.filter((s) => s.active && s.id !== a.staff_id && (service === null || service.staff_ids.length === 0 || service.staff_ids.includes(s.id)));
+    const canReassign = actions.includes('reschedule') && service !== null && others.length > 0;
     const name = a.contact?.name ?? a.contact?.phone ?? a.contact?.email ?? t('agenda.calendar.noContact');
     const day = new Intl.DateTimeFormat(i18n.language, { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${localDate(a.starts_at, tz)}T12:00:00Z`));
     const minutes = Math.round((Date.parse(a.ends_at) - Date.parse(a.starts_at)) / 60000);
@@ -65,13 +72,14 @@ export function AppointmentPanel({
     const meeting = detail.data?.meeting ?? null;
     const meetingUrl = safeMeetingUrl(meeting?.url);
 
-    const act = (action: AppointmentAction, start?: string) =>
+    const act = (action: AppointmentAction, payload?: Parameters<typeof change.mutate>[0]['data']) =>
         change.mutate(
-            { id: a.id, action, start },
+            { id: a.id, action, data: payload },
             {
                 onSuccess: () => {
                     toast.success(t(`agenda.calendar.done.${action}`));
                     if (action === 'reschedule' || action === 'cancel') onClose();
+                    if (action === 'staff') setMode('detail');
                 },
                 onError: (e) => toast.error(errorMessage(e, t)),
             },
@@ -112,12 +120,16 @@ export function AppointmentPanel({
                                 <SlotPicker
                                     ws={workspace.id}
                                     serviceId={service.id}
-                                    staffId={a.staff_id ?? ''}
+                                    staffId=""
+                                    moving={a.id}
                                     tz={tz}
                                     today={today}
                                     initialDate={localDate(a.starts_at, tz)}
                                     value={newStart}
-                                    onChange={(s) => setNewStart(s)}
+                                    onChange={(s, _, other) => {
+                                        setNewStart(s);
+                                        setOtherTime(other);
+                                    }}
                                 />
                             ) : (
                                 <p className="igr:text-support igr:text-muted-foreground">{t('agenda.reschedule.noService')}</p>
@@ -128,8 +140,37 @@ export function AppointmentPanel({
                             <Button variant="outline" onClick={() => setMode('detail')}>
                                 {t('common.cancel')}
                             </Button>
-                            <Button onClick={() => act('reschedule', newStart)} loading={change.isPending} disabled={newStart === ''}>
+                            <Button onClick={() => act('reschedule', { start: newStart, ...(otherTime ? { other_time: true } : {}) })} loading={change.isPending} disabled={newStart === ''}>
                                 {t('agenda.reschedule.submit')}
+                            </Button>
+                        </SheetFooter>
+                    </>
+                ) : mode === 'staff' ? (
+                    <>
+                        <SheetBody className="igr:space-y-3">
+                            <Button variant="ghost" size="sm" className="igr:-ml-2" onClick={() => setMode('detail')}>
+                                <ArrowLeft />
+                                {t('agenda.panel.back')}
+                            </Button>
+                            <div>
+                                <Label htmlFor="appointment-staff">{t('agenda.reassign.label')}</Label>
+                                <Select id="appointment-staff" className="igr:mt-1" value={newStaff} onChange={(e) => setNewStaff(e.target.value)}>
+                                    <option value="">{t('agenda.reassign.choose')}</option>
+                                    {others.map((s) => (
+                                        <option key={s.id} value={s.id}>
+                                            {s.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </div>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t(meeting !== null ? 'agenda.reassign.helpMeeting' : 'agenda.reassign.help')}</p>
+                        </SheetBody>
+                        <SheetFooter>
+                            <Button variant="outline" onClick={() => setMode('detail')}>
+                                {t('common.cancel')}
+                            </Button>
+                            <Button onClick={() => act('staff', { staff_id: newStaff })} loading={change.isPending} disabled={newStaff === ''}>
+                                {t('agenda.reassign.submit')}
                             </Button>
                         </SheetFooter>
                     </>
@@ -164,7 +205,25 @@ export function AppointmentPanel({
                                     {durationLabel(minutes)}
                                 </Fact>
                                 <Fact icon={UserRound} label={t('agenda.panel.staff')}>
-                                    {staff?.name ?? t('agenda.panel.anyStaff')}
+                                    <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2">
+                                        {staff?.name ?? t('agenda.panel.anyStaff')}
+                                        {canReassign ? (
+                                            <Button
+                                                variant="link"
+                                                size="sm"
+                                                className="igr:h-auto igr:p-0"
+                                                onClick={() => {
+                                                    setNewStaff('');
+                                                    setMode('staff');
+                                                }}
+                                            >
+                                                {t('agenda.reassign.open')}
+                                            </Button>
+                                        ) : null}
+                                    </span>
+                                    {staff !== null && !staff.active && actions.length > 0 ? (
+                                        <span className="igr:mt-0.5 igr:block igr:text-caption igr:text-warning">{t('agenda.reassign.gone', { name: staff.name })}</span>
+                                    ) : null}
                                 </Fact>
                                 <Fact icon={PlaceIcon} label={t('agenda.panel.place')}>
                                     {meeting ? meetingLabel(meeting.provider) ?? t(`agenda.location.${a.service?.location ?? 'onsite'}`) : t(`agenda.location.${a.service?.location ?? 'onsite'}`)}

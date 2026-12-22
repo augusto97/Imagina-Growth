@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { ChoiceCard } from '@/components/ui/choice-card';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { QuoteCaptureSettings } from './types';
+import { QuoteCopy } from './QuoteCopy';
+import type { QuoteCaptureSettings, QuoteCopyChannels } from './types';
 
 /**
  * Cómo se muestra el cotizador: si el precio se ve a cambio del contacto (lo recomendado: cada cotización es un lead) o
@@ -13,12 +14,14 @@ import type { QuoteCaptureSettings } from './types';
 export function DisplaySettings({
     capture,
     onChange,
+    copy,
     sites,
     siteId,
     onSite,
 }: {
     capture: QuoteCaptureSettings;
     onChange: (capture: QuoteCaptureSettings) => void;
+    copy?: QuoteCopyChannels;
     sites: { id: string; name: string }[];
     siteId: string;
     onSite: (id: string) => void;
@@ -113,6 +116,7 @@ export function DisplaySettings({
                             <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('quotes.wizard.consentsHelp')}</p>
                         </fieldset>
                     </div>
+                    {copy ? <QuoteCopy id="qw-copy" copy={copy} capture={capture} onTemplate={(v) => set('whatsapp_template', v)} /> : null}
                 </div>
             ) : null}
 

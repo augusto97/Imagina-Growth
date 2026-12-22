@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -150,6 +150,20 @@ describe('editor de la calculadora (0.61.0)', () => {
         expect(patch?.body).toMatchObject({ name: 'Pintura de interiores 2', site_id: null });
         // Después de guardar sigue en la misma parte.
         expect(await screen.findByRole('radio', { name: 'Dónde' })).toHaveProperty('ariaChecked', 'true');
+    });
+
+    it('dice por dónde le llega la copia y, con WhatsApp oficial, se elige la plantilla (0.78.0)', async () => {
+        const user = userEvent.setup();
+        list.copy = { whatsapp: 'template', email: false, templates: [{ id: 'tpl_1', name: 'Tu cotización' }] };
+        show('/w/ws_1/en-el-sitio/cotizador/qc_1');
+        await screen.findByRole('heading', { name: 'Pintura de interiores' });
+        await user.click(screen.getByRole('radio', { name: 'Contacto' }));
+        expect(screen.getByText(/Hoy no le llega ninguna copia/)).toBeTruthy();
+        await user.selectOptions(screen.getByLabelText('Plantilla de WhatsApp para enviarla'), 'tpl_1');
+        expect(screen.getByText('Le llega su precio con el enlace por WhatsApp.')).toBeTruthy();
+        expect(screen.getByText(/{{ cotizacion.enlace }}/)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+        await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ capture: { whatsapp_template: 'tpl_1' } }));
     });
 
     it('publicada: copia y abre el enlace, y en «Más acciones» lleva a sus cotizaciones', async () => {

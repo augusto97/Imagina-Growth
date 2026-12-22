@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  * El lead pasa solo a ganado cuando la persona paga un pedido (0.41.0, modulos.md M18): el lead abierto que ya tenía
  * cuando pagó (creado antes de `paid_at`) va a la primera etapa ganada de su embudo, con el total del pedido como valor
  * y el pedido en `won_order_id` (ChangeLeadStage no manda la conversión offline y «Dinero generado» cuenta la venta como
- * pedido, no como lead). Nada si el pedido no está pagado o es `cancelled`, `failed` o `refunded`, si no tiene contacto,
+ * pedido, no como lead). Nada si el pedido no está pagado o es `cancelled`, `failed`, `refunded` o `trash`, si no tiene contacto,
  * si un lead ya lo usó o con «Pasa a ganado cuando paga un pedido» apagado en Leads → Ajustes. Un pedido, un lead.
  *
  * Sin lead abierto, el que ya se había ganado a mano por esa venta (`HandWonLead`, 0.76.0) se enlaza al pedido y toma su
@@ -38,7 +38,7 @@ final class WinLeadFromOrder implements ShouldQueue, WorkspaceAware
     use Dispatchable, InteractsWithQueue, Queueable;
 
     /** Estados de un pedido pagado que no son una venta (los de MoneyGenerated). */
-    public const NOT_SALES = ['cancelled', 'failed', 'refunded'];
+    public const NOT_SALES = ['cancelled', 'failed', 'refunded', 'trash'];
 
     public int $tries = 3;
 

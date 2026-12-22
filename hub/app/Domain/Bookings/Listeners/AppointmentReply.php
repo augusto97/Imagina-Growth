@@ -66,7 +66,7 @@ final class AppointmentReply
                 return;
             }
             $appointment = Appointment::query()->where('contact_id', $event->contactId)->whereIn('status', Appointment::ACTIVE)
-                ->where('starts_at', '>', now())->where('starts_at', '<=', now()->addHours(48))->orderBy('starts_at')->first();
+                ->where('starts_at', '>', now())->where('starts_at', '<=', now()->addHours(BookingSettings::MAX_REMINDER_HOURS))->orderBy('starts_at')->first();
             if ($appointment === null) {
                 return;
             }

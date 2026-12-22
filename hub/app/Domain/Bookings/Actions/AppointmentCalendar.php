@@ -7,6 +7,7 @@ namespace App\Domain\Bookings\Actions;
 use App\Domain\Bookings\Calendars\CalendarEvent;
 use App\Domain\Bookings\Calendars\MeetingLinks;
 use App\Domain\Bookings\Calendars\StaffCalendar;
+use App\Domain\Bookings\Jobs\DeleteCalendarEvent;
 use App\Domain\Bookings\Jobs\SyncAppointmentCalendar;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
@@ -40,6 +41,19 @@ final class AppointmentCalendar
             }
         }
         SyncAppointmentCalendar::dispatch($workspaceId, $appointment->id)->afterCommit();
+    }
+
+    /**
+     * La cita pasa a otra persona (0.78.0): su evento sale del calendario de quien la tenía. La reunión de Meet o Teams
+     * nació en ese evento, así que se va con él y quien la recibe crea la suya (`afterChange`).
+     */
+    public function leave(string $workspaceId, Appointment $appointment, string $staffId): void
+    {
+        $event = $appointment->external_calendar_event_id;
+        $appointment->forceFill(['external_calendar_event_id' => null, 'meeting_url' => null, 'meeting_provider' => null])->save();
+        if ($event !== null) {
+            DeleteCalendarEvent::dispatch($workspaceId, $staffId, $event)->afterCommit();
+        }
     }
 
     /**
