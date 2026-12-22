@@ -115,7 +115,7 @@ final class EvaluateTier
         $orders = DB::table('orders')->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds)
             ->where('is_paid', true)->whereNotIn('status', ['cancelled', 'refunded', 'failed'])->where('paid_at', '>=', $since)
             ->groupBy('contact_id')
-            ->selectRaw('contact_id, COUNT(*) AS n, COALESCE(SUM(CASE WHEN total > 0 THEN COALESCE(total_ws, total) * (total - refunded) / total ELSE 0 END), 0) AS spend')
+            ->selectRaw('contact_id, COUNT(*) AS n, COALESCE(SUM(CASE WHEN total > 0 THEN total_ws * (total - refunded) / total END), 0) AS spend')
             ->get();
         foreach ($orders as $row) {
             $id = (string) $row->contact_id;

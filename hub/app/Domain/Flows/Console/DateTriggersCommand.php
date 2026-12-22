@@ -36,6 +36,9 @@ final class DateTriggersCommand extends Command
     /** Columnas que un umbral puede mirar. */
     public const METRICS = ['orders_count', 'revenue_total_ws', 'aov_ws', 'engagement_score', 'lead_score', 'predicted_clv_12m_ws', 'churn_risk'];
 
+    /** Las que son un monto en la moneda del negocio (0.76.0, `Commerce\Support\CurrencyChange`). */
+    public const MONEY_METRICS = ['revenue_total_ws', 'aov_ws', 'predicted_clv_12m_ws'];
+
     private const PER_FLOW = 5000;
 
     public function handle(EnterFlow $enter, CurrentWorkspace $current): int

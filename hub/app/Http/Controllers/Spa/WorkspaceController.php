@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Spa;
 
+use App\Domain\Commerce\Support\CurrencyChange;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Workspaces\Actions\CreateWorkspace;
 use App\Domain\Workspaces\Actions\UpdateWorkspaceSettings;
@@ -51,7 +52,7 @@ final class WorkspaceController
             'name' => ['sometimes', 'string', 'min:2', 'max:120'],
             'country' => ['sometimes', 'string', 'size:2'],
             'timezone' => ['sometimes', 'timezone'],
-            'currency' => ['sometimes', 'string', 'size:3'],
+            'currency' => ['sometimes', 'string', 'regex:/^[A-Za-z]{3}$/'],
             'locale' => ['sometimes', 'in:es-CO,es-MX,es-VE'],
             'industry' => ['sometimes', 'nullable', 'string', 'max:40'],
             // A qué se dedica (rediseño v2 §11.1): lo elige el asistente y se cambia aquí, en Configuración.
@@ -82,6 +83,9 @@ final class WorkspaceController
             $this->checkBusinessHours($request->input('business_hours'));
         }
         $workspace = $current->get();
+        if (isset($data['currency'])) {
+            $data['currency'] = strtoupper($data['currency']);
+        }
         if (array_key_exists('business_hours', $data)) {
             $settings = (array) ($workspace->settings ?? []);
             $settings['business_hours'] = is_array($data['business_hours']) ? BusinessHours::normalize($data['business_hours']) : null;
@@ -91,6 +95,15 @@ final class WorkspaceController
         $workspace = $update->handle($workspace, $data);
 
         return response()->json(Presenters::workspace($workspace, $current->role()));
+    }
+
+    /** GET /api/w/{workspace}/currency-change?to=USD — qué pasaría al cambiar la moneda (0.76.0), antes de guardarla. */
+    public function currencyChange(Request $request, CurrentWorkspace $current, CurrencyChange $change): JsonResponse
+    {
+        Gate::authorize('ws.manageWorkspace');
+        $data = $request->validate(['to' => ['required', 'string', 'regex:/^[A-Za-z]{3}$/']]);
+
+        return response()->json($change->preview($current->get(), $data['to']));
     }
 
     /**

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Commerce\Console;
 
 use App\Domain\Commerce\Actions\FillMissingRates;
+use App\Domain\Commerce\Jobs\ChangeCurrency;
+use App\Domain\Commerce\Support\CurrencyChange;
 use App\Support\Console\WorkspaceOption;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
@@ -24,6 +26,12 @@ final class FillMissingRatesCommand extends Command
     {
         $batch = max(50, min(5000, (int) $this->option('batch')));
         foreach (WorkspaceOption::resolve((array) $this->option('workspace')) as $workspace) {
+            // Un cambio de moneda que se cortó (0.76.0): lo termina su propio trabajo, que ya completa lo que falte.
+            if (CurrencyChange::running($workspace)) {
+                ChangeCurrency::dispatch($workspace->id);
+
+                continue;
+            }
             $done = $current->run($workspace, fn () => $fill->handle($workspace, $batch));
             if (array_sum($done) > 0) {
                 $this->line(__(':name: :orders pedidos y :carts carritos convertidos; :missing pedidos siguen sin tasa.', ['name' => (string) $workspace->name] + $done));

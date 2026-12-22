@@ -38,6 +38,41 @@
             "title": "Datos del negocio",
             "save": "Guardar los datos"
         },
+        "currency": {
+            "title": "Vas a cambiar la moneda de {{from}} a {{to}}",
+            "loading": "Revisando qué pasa al cambiar la moneda…",
+            "orders": "Pasamos a {{to}} tus pedidos ({{orders}}) y carritos ({{carts}}) con la tasa del día de cada uno, y con ellos lo que compró cada cliente.",
+            "empty": "Todavía no tienes pedidos ni carritos: solo cambia la moneda en que ves los montos.",
+            "time": "Tarda unos minutos. Mientras tanto, algunas cifras pueden salir incompletas.",
+            "quiet": "No se envía ningún mensaje ni se avisa otra vez a Meta o Google.",
+            "typed": "Lo que escribiste a mano no cambia: revisa los precios de tus servicios y los montos de tus grupos y automatizaciones.",
+            "leads_one": "Un posible cliente tiene un valor escrito a mano: revísalo después.",
+            "leads_other": "{{count}} posibles clientes tienen un valor escrito a mano: revísalos después.",
+            "blockedTitle": "Todavía no puedes pasar a {{to}}",
+            "blockedHelp": "Hay montos que no se pueden pasar solos. Resuelve esto o vuelve a elegir {{from}}:",
+            "open": "Ir a {{page}}",
+            "blocked": {
+                "running": "Ya hay un cambio de moneda en curso. Espera a que termine.",
+                "rates_one": "Una venta en {{currency}} es de antes del {{date}} y no tenemos la tasa de ese día: dejaría de sumar. Escríbenos y la agregamos.",
+                "rates_other": "{{count}} ventas en {{currency}} son de antes del {{date}} y no tenemos la tasa de esos días: dejarían de sumar. Escríbenos y las agregamos.",
+                "noRates_one": "No tenemos la tasa entre {{currency}} y {{to}}, y una venta dejaría de sumar. Escríbenos y la agregamos.",
+                "noRates_other": "No tenemos la tasa entre {{currency}} y {{to}}, y {{count}} ventas dejarían de sumar. Escríbenos y la agregamos.",
+                "payment_account": "Tu cuenta de cobros recibe en otra moneda. Desconéctala, cambia la moneda y conecta una que cobre en {{to}}.",
+                "charges_one": "Un cobro por enlace ya se pagó en otra moneda y no se puede pasar. Si vas a vender en {{to}}, crea otro negocio con esa moneda.",
+                "charges_other": "{{count}} cobros por enlace ya se pagaron en otra moneda y no se pueden pasar. Si vas a vender en {{to}}, crea otro negocio con esa moneda.",
+                "won_leads_one": "Una venta cerrada tiene el valor escrito a mano. Anótalo, bórralo, cambia la moneda y escríbelo otra vez en {{to}}.",
+                "won_leads_other": "{{count}} ventas cerradas tienen el valor escrito a mano. Anótalo, bórralo, cambia la moneda y escríbelo otra vez en {{to}}.",
+                "wallet_one": "Un cliente tiene saldo a favor en {{from}}. Tiene que quedar en cero antes de cambiar.",
+                "wallet_other": "{{count}} clientes tienen saldo a favor en {{from}}. Tienen que quedar en cero antes de cambiar.",
+                "points": "Tu programa de puntos está activo y usa montos en {{from}}. Páusalo, cambia la moneda, ajusta sus reglas y vuelve a activarlo.",
+                "flows_one": "Una automatización activa empieza por un monto en {{from}}. Páusala, cambia la moneda, ajusta el monto y vuelve a activarla.",
+                "flows_other": "{{count}} automatizaciones activas empiezan por un monto en {{from}}. Páusalas, cambia la moneda, ajusta el monto y vuelve a activarlas."
+            },
+            "running": {
+                "title": "Estamos pasando tus montos de {{from}} a {{to}}",
+                "body": "Tarda unos minutos. Mientras tanto, algunas cifras pueden salir incompletas."
+            }
+        },
         "hours": {
             "title": "Horario de atención",
             "description": "Lo usan tu equipo, el agente con IA, la bienvenida y la ausencia automáticas y el botón de WhatsApp.",

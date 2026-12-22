@@ -85,6 +85,17 @@ final class ExchangeRates
         return $f === null || $t === null || $f <= 0.0 ? null : $t / $f;
     }
 
+    /** Desde qué día se conoce la tasa de la moneda (la automática o la manual, la que empiece antes); '' si es el dólar y null si no hay ninguna. */
+    public function knownSince(string $currency): ?string
+    {
+        if (strtoupper($currency) === self::BASE) {
+            return '';
+        }
+        $days = array_filter([$this->autoRates(strtoupper($currency))['dates'][0] ?? null, $this->override($currency)['from'] ?? null]);
+
+        return $days === [] ? null : min($days);
+    }
+
     /**
      * Qué tasa rige para la moneda en la fecha (hoy por defecto) y de dónde sale.
      *

@@ -10,10 +10,12 @@ use App\Domain\Commerce\Console\FillMissingRatesCommand;
 use App\Domain\Commerce\Console\OrderActionsCommand;
 use App\Domain\Commerce\Console\RecoverPaidOrdersCommand;
 use App\Domain\Commerce\Contracts\CouponIssuer;
+use App\Domain\Commerce\Jobs\ChangeCurrency;
 use App\Domain\Commerce\Listeners\ClosePrepayOnPaid;
 use App\Domain\Commerce\Listeners\OrderActionReply;
 use App\Domain\Commerce\Listeners\ProjectShipments;
 use App\Domain\Inbox\Events\InboundMessageReceived;
+use App\Domain\Workspaces\Events\WorkspaceCurrencyChanged;
 use App\Ingest\Events\EventIngested;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -35,6 +37,7 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(InboundMessageReceived::class, OrderActionReply::class);
         Event::listen(EventIngested::class, ClosePrepayOnPaid::class);
         Event::listen(EventIngested::class, ProjectShipments::class);
+        Event::listen(WorkspaceCurrencyChanged::class, fn (WorkspaceCurrencyChanged $e) => ChangeCurrency::dispatch($e->workspace->id));
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('igr:carts:abandon')->everyMinute()->withoutOverlapping()->onOneServer();
             $schedule->command('igr:orders:actions')->everyFiveMinutes()->withoutOverlapping()->onOneServer();

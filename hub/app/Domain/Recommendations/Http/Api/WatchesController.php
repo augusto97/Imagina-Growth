@@ -247,13 +247,13 @@ final class WatchesController
             })
             ->join('order_items as i', fn ($j) => $j->on('i.order_id', '=', 'o.id')->on('i.external_product_id', '=', 'w.external_product_id'))
             ->where('w.workspace_id', $workspaceId)->where('w.status', 'notified')->where('w.notified_at', '>=', $from)
-            ->distinct()->get(['o.id', 'o.contact_id', 'o.total_ws', 'o.total']);
+            ->distinct()->get(['o.id', 'o.contact_id', 'o.total_ws']);
         $orders = $rows->unique('id');
 
         return [
             'orders' => $orders->count(),
             'buyers' => $orders->pluck('contact_id')->unique()->count(),
-            'revenue' => number_format((float) $orders->sum(fn ($o) => (float) ($o->total_ws ?? $o->total)), 2, '.', ''),
+            'revenue' => number_format((float) $orders->sum(fn ($o) => (float) $o->total_ws), 2, '.', ''),
         ];
     }
 

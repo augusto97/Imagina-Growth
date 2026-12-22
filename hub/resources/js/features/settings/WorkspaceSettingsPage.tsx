@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { Briefcase, Building2, Clock, DoorClosed, Paintbrush, Palette, Sparkles, Store } from 'lucide-react';
 import { type ReactNode, type SyntheticEvent, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { keys, useUpdateWorkspace } from '@/api/queries';
@@ -28,6 +28,7 @@ import { applyServerErrors } from '@/lib/forms';
 import { toast } from '@/stores/toast';
 import { BrandKitCard } from './BrandKitCard';
 import { CloseBusinessCard } from './CloseBusiness';
+import { CurrencyPreviewNotice, useCurrencyPreview } from './CurrencyChange';
 import { HoursEditor } from './HoursEditor';
 import { businessTypeEdit, footerLine, settingsSections, type SettingsSectionId, verticalsFor } from './logic';
 import { useHoursForm } from './useHoursForm';
@@ -262,6 +263,7 @@ function DetailsCard() {
             privacy_policy_url: workspace.privacy_policy_url ?? '',
         },
     });
+    const currency = useCurrencyPreview(workspace.id, workspace.currency, useWatch({ control: form.control, name: 'currency' }));
     const onSubmit = form.handleSubmit(async (values) => {
         setFormError(null);
         try {
@@ -289,7 +291,7 @@ function DetailsCard() {
                     canManage ? (
                         <div className="igr:flex igr:w-full igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                             <span className="igr:text-support igr:text-destructive">{formError}</span>
-                            <Button type="submit" loading={form.formState.isSubmitting} disabled={!form.formState.isDirty}>
+                            <Button type="submit" loading={form.formState.isSubmitting} disabled={!form.formState.isDirty || !currency.ready}>
                                 {t('business.details.save')}
                             </Button>
                         </div>
@@ -298,6 +300,7 @@ function DetailsCard() {
             >
                 <div className="igr:space-y-5">
                     <WorkspaceFields form={form} disabled={!canManage} />
+                    <CurrencyPreviewNotice preview={currency} />
                     <fieldset disabled={!canManage} className="igr:grid igr:gap-4 igr:border-t igr:pt-5 igr:sm:grid-cols-2">
                         <legend className="igr:sr-only">{t('settings.legal')}</legend>
                         <div className="igr:sm:col-span-2">

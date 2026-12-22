@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Actions;
 
+use App\Domain\Commerce\Support\CurrencyChange;
+use App\Domain\Workspaces\Events\WorkspaceCurrencyChanged;
 use App\Domain\Workspaces\Events\WorkspaceHoursChanged;
 use App\Domain\Workspaces\Events\WorkspaceVerticalChanged;
 use App\Domain\Workspaces\Models\Workspace;
@@ -11,7 +13,7 @@ use App\Domain\Workspaces\Support\BusinessHours;
 
 final class UpdateWorkspaceSettings
 {
-    public function __construct(private RecordAuditLog $audit) {}
+    public function __construct(private RecordAuditLog $audit, private CurrencyChange $currency) {}
 
     /**
      * @param  array<string, mixed>  $attributes  campos ya validados
@@ -19,15 +21,26 @@ final class UpdateWorkspaceSettings
     public function handle(Workspace $workspace, array $attributes): Workspace
     {
         $hoursBefore = BusinessHours::of($workspace);
+        $currency = strtoupper((string) ($attributes['currency'] ?? $workspace->currency));
+        if ($currency !== strtoupper((string) $workspace->currency)) {
+            // El cambio y su marca se guardan juntos (0.76.0): si el recálculo no alcanza a encolarse, la noche lo retoma.
+            $attributes['settings'] = [CurrencyChange::SETTING => $this->currency->start($workspace, $currency)] + (array) ($attributes['settings'] ?? $workspace->settings ?? []);
+        }
         $workspace->fill($attributes);
         $changes = $workspace->getDirty();
         if ($changes !== []) {
             // Antes y después de lo que cambió, para el registro de actividad legible (0.31.0, A8).
             [$before, $after] = self::onlyChanged(self::readable(array_intersect_key($workspace->getRawOriginal(), $changes)), self::readable($changes));
+            // El avance del cambio de moneda no es un ajuste que alguien eligió: basta con «Moneda».
+            unset($before['settings'][CurrencyChange::SETTING], $after['settings'][CurrencyChange::SETTING]);
+            [$before, $after] = [array_filter($before, fn ($v) => $v !== []), array_filter($after, fn ($v) => $v !== [])];
             // El nombre del negocio no es un dato personal: con la llave `name` la auditoría lo enmascararía.
             [$before, $after] = [self::businessName($before), self::businessName($after)];
             $workspace->save();
             $this->audit->handle('workspace.updated', $workspace, ['before' => $before, 'after' => $after], $workspace->id, $workspace->account_id);
+            if (array_key_exists('currency', $changes)) {
+                WorkspaceCurrencyChanged::dispatch($workspace);
+            }
             if (array_key_exists('vertical', $changes)) {
                 WorkspaceVerticalChanged::dispatch($workspace, is_string($changes['vertical']) ? $changes['vertical'] : null);
             }

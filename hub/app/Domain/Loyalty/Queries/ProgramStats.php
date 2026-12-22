@@ -63,7 +63,7 @@ final class ProgramStats
         $redemptions = (int) $ledger()->where('kind', 'points')->where('reason', 'redeem')->where('created_at', '>=', $since30)->count();
         $couponRevenue = (string) DB::table('coupons_issued as c')->join('orders as o', 'o.id', '=', 'c.redeemed_order_id')
             ->where('c.workspace_id', $workspace->id)->where('c.source_type', 'loyalty')->where('c.redeemed_at', '>=', $since30)
-            ->sum(DB::raw('COALESCE(o.total_ws, o.total)'));
+            ->sum('o.total_ws');
 
         return [
             'members' => $members,
@@ -128,7 +128,7 @@ final class ProgramStats
         $rows = DB::table('orders as o')->where('o.workspace_id', $workspace->id)->where('o.is_paid', true)->whereNotNull('o.contact_id')
             ->where('o.paid_at', '>=', CarbonImmutable::now()->subDays($days))
             ->selectRaw('CASE WHEN EXISTS (SELECT 1 FROM loyalty_ledger l WHERE l.workspace_id = o.workspace_id AND l.contact_id = o.contact_id) THEN 1 ELSE 0 END AS member')
-            ->selectRaw('COUNT(*) AS orders, COUNT(DISTINCT o.contact_id) AS customers, SUM(COALESCE(o.total_ws, o.total)) AS revenue')
+            ->selectRaw('COUNT(*) AS orders, COUNT(DISTINCT o.contact_id) AS customers, SUM(o.total_ws) AS revenue')
             ->groupBy('member')->get()->keyBy('member');
         $group = fn (int $key): array => [
             'revenue' => number_format((float) ($rows->get($key)->revenue ?? 0), 2, '.', ''),

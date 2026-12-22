@@ -51,6 +51,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::prefix('w/{workspace}')->middleware(ResolveWorkspace::class)->group(function (): void {
         Route::get('/', [WorkspaceController::class, 'show']);
         Route::patch('/', [WorkspaceController::class, 'update']);
+        Route::get('currency-change', [WorkspaceController::class, 'currencyChange']);
         // 0.34.0 (A14): «Cerrar este negocio» y volver a abrirlo dentro de los 30 días (solo el dueño).
         Route::post('close', [WorkspaceClosureController::class, 'close'])->middleware('throttle:5,1');
         Route::post('reopen', [WorkspaceClosureController::class, 'reopen'])->middleware('throttle:5,1');
