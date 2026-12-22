@@ -33,6 +33,14 @@ final class ReplyStyle
         'como modelo de lenguaje', 'como inteligencia artificial',
     ];
 
+    /** Lo que se le pide cuando la respuesta quedó a medias o solo prometía revisar (0.78.0). */
+    public const UNFINISHED = 'Tu respuesta quedó a medias. Escríbela completa y corta, con lo que encuentres ahora con tus herramientas y sin decir que vas a revisar algo: la persona no recibe nada después de este mensaje. Si de verdad no puedes resolverlo, pasa la conversación al equipo.';
+
+    /** «Déjame revisar…», «dame un momento», «ya te confirmo» (sin tildes, en minúsculas). */
+    private const PROMISES = '/\b(?:dejame|dejeme|permiteme|permitame|dame|deme|regalame|regaleme)\s+(?:un\s+(?:momento|momentito|segundo|minuto)|(?:te\s+|se\s+|le\s+)?(?:lo\s+|la\s+)?(?:revis|verific|consult|busc|confirm|valid|averigu|mir)\w*)'
+        .'|\b(?:ya|ahora|enseguida|en seguida)\s+(?:mismo\s+)?(?:te\s+|le\s+)?(?:lo\s+|la\s+)?(?:reviso|verifico|consulto|busco|confirmo|valido|averiguo)\b'
+        .'|\bvoy\s+a\s+(?:revisar|verificar|consultar|buscar|averiguar|confirmar)\w*/';
+
     /** El largo máximo según la personalidad (0.10.0): mensajes cortos, normales o detallados. */
     public static function maxChars(string $length): int
     {
@@ -41,6 +49,16 @@ final class ReplyStyle
             'normal' => 850,
             default => self::MAX_CHARS,
         };
+    }
+
+    /**
+     * ¿La respuesta es solo una promesa de revisar (0.78.0)? Corta, sin ningún dato ni pregunta: como la IA no vuelve a
+     * escribir sola, el cliente se quedaría esperando.
+     */
+    public static function onlyPromises(string $reply): bool
+    {
+        return $reply !== '' && mb_strlen($reply) <= 200 && preg_match('/[\d?]/u', $reply) !== 1
+            && preg_match(self::PROMISES, Str::lower(Str::ascii($reply))) === 1;
     }
 
     /** @return list<string> `leak:<frase>` y `long` */

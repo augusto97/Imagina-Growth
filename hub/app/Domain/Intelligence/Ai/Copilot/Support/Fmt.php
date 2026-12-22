@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Copilot\Support;
 
+use App\Support\Money\NumberStyle;
 use Carbon\CarbonInterface;
 
-/** Cifras en formato de Colombia y México para los textos sin IA. */
+/** Cifras en el formato del país del negocio para los textos sin IA. */
 final class Fmt
 {
     public static function number(float $n, int $decimals = 0): string
     {
-        return number_format($n, $decimals, ',', '.');
+        return NumberStyle::format($n, $decimals);
     }
 
     /** «lunes 24 de noviembre a las 07:00» en la zona horaria que ya trae la fecha. */

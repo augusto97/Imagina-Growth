@@ -67,7 +67,7 @@ export function TestCasesPart() {
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                     <Button type="button" onClick={() => start('draft')} disabled={active.length === 0 || runActive(last) || run.isPending || !d.ai_available || runsLeft === 0}>
                         <Play aria-hidden />
-                        {t('agent.tests.runAll', { count: active.length })}
+                        {active.length > d.limits.max_cases ? t('agent.tests.runSome', { run: d.limits.max_cases, total: active.length }) : t('agent.tests.runAll', { count: active.length })}
                     </Button>
                     <Button type="button" variant="outline" onClick={() => start('compare')} disabled={active.length === 0 || runActive(last) || run.isPending || !d.ai_available || runsLeft === 0}>
                         <GitCompareArrows aria-hidden />
@@ -89,6 +89,7 @@ export function TestCasesPart() {
                     <span className="igr:text-caption igr:text-muted-foreground igr:sm:ml-auto">{t('agent.tests.runsLeft', { count: runsLeft })}</span>
                 </div>
             ) : null}
+            {d.can_manage && active.length > d.limits.max_cases ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.tests.runSomeHelp', { run: d.limits.max_cases })}</p> : null}
             {!d.ai_available ? <Callout tone="warning">{t('agent.tests.aiOff')}</Callout> : null}
             {last ? <RunSummary run={last} onOpen={() => setOpenRun(last.id)} /> : null}
             {d.can_manage ? (

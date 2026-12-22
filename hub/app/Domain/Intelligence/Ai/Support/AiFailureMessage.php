@@ -63,6 +63,10 @@ final class AiFailureMessage
      */
     private static function own(string $reason, ?string $code, ?string $detail, string $feature, string $workspaceId): ?array
     {
+        if ($reason === 'own_budget') {
+            return ['reason' => $reason, 'code' => null, 'message' => (string) __('Se llegó al tope de este mes de tu clave de IA. Súbelo en Ajustes → IA o espera al 1 del mes.'),
+                'detail' => null, 'fix' => 'own_ai'];
+        }
         $router = app(AiRouter::class);
         if ($reason === 'disabled') {
             $missing = AiAccess::enabled() ? $router->missing($workspaceId, $feature) : 'disabled';

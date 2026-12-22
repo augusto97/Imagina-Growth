@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Commerce\Models\Cart;
+use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\OrderShipment;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\InboxPresence;
@@ -23,6 +24,7 @@ use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Notices\Models\Notice;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -58,9 +60,9 @@ beforeEach(function () {
                     ['id' => '79', 'attributes' => ['Licencia' => '3 sitios'], 'price' => '45000.00', 'stock_status' => $this->elementorThree],
                 ]],
             ]]]),
-            'order.status' => ($body['args']['phone'] ?? null) === '+573001234567' && ($body['args']['number'] ?? null) === '10683'
+            'order.status' => isset($this->orderAnswer) ? ($this->orderAnswer)() : (($body['args']['phone'] ?? null) === '+573001234567' && ($body['args']['number'] ?? null) === '10683'
                 ? Http::response(['ok' => true, 'data' => ['status' => 'processing', 'status_label' => 'En preparación', 'total' => '282000.00', 'currency' => 'COP', 'created_at' => '2026-11-15T10:00:00Z']])
-                : Http::response(['ok' => false, 'error' => ['code' => 'not_found']], 404),
+                : Http::response(['ok' => false, 'error' => ['code' => 'not_found']], 404)),
             default => Http::response(['ok' => false], 400),
         };
     }]);
@@ -537,4 +539,61 @@ it('después de pedir ayuda, si la persona pide hablar con alguien, la IA se apa
     expect($turn->status)->toBe('handoff')->and($turn->handoff_reason)->toBe('asked_for_person')
         ->and($chat->ai_mode)->toBe('off')->and($chat->ai_hold)->toBe('handoff')
         ->and($this->dispatcher->dispatched[1]->context['text'])->toBe('Claro, ya te comunico con alguien del equipo.');
+});
+
+it('una respuesta cortada o un «déjame revisar…» no sale: la IA la termina o pide ayuda al equipo (0.78.0)', function () {
+    // Se queda sin consultas y solo alcanzó a prometer: la corrección trae la respuesta de verdad.
+    $ai = FakeAiGateway::install()->cut('Déjame revisar el precio de la pintura…', 'max_steps')->callTool('get_product', ['product_id' => '88', 'search' => null])->reply('La Pintura Azul cuesta $141.000.');
+    $turn = agentRun($this, '¿Precio de la pintura azul?');
+    expect($turn->status)->toBe('replied')->and($this->dispatcher->dispatched)->toHaveCount(1)
+        ->and($this->dispatcher->dispatched[0]->context['text'])->toBe('La Pintura Azul cuesta $141.000.')
+        ->and($ai->requests)->toHaveCount(2)->and($ai->requests[1]['request']->messages[2]['content'])->toContain('quedó a medias');
+
+    // Un «déjame revisar» que el modelo dio por terminado tampoco sirve: nadie vuelve a escribirle a la persona.
+    FakeAiGateway::install()->reply('¡Claro! Dame un momento y lo verifico.')->reply('Sí, puedes pagar por Nequi.');
+    expect(agentRun($this, '¿Reciben Nequi?')->status)->toBe('replied')->and($this->dispatcher->dispatched[1]->context['text'])->toBe('Sí, puedes pagar por Nequi.');
+
+    // Cortada dos veces: nada a medias, pide ayuda y sigue atendiendo.
+    FakeAiGateway::install()->cut('Te cuento cómo funciona: primero eliges el color y')->cut('Primero eliges el color, después');
+    $turn = agentRun($this, '¿Cómo funciona la asesoría de color?');
+    $chat = $this->conversation->fresh();
+    expect($turn->status)->toBe('handoff')->and($turn->handoff_reason)->toBe('ai_failed')
+        ->and($this->dispatcher->dispatched[2]->context['text'])->toContain('Mientras tanto, sigo aquí')
+        ->and($chat->ai_hold)->toBe('handoff')->and($chat->ai_mode)->toBe('auto');
+});
+
+it('si ya avisó al equipo, «déjame confirmarlo» sí es una respuesta (0.78.0)', function () {
+    FakeAiGateway::install()->callTool('handoff_to_human', ['reason' => 'needs_person', 'summary' => 'Quiere una cotización especial.'])->reply('Déjame confirmarlo con el equipo y te escriben por aquí.');
+    $turn = agentRun($this, 'Necesito una cotización para 300 galones');
+    expect($turn->handoff_reason)->toBe('needs_person')->and($this->dispatcher->dispatched[0]->context['text'])->toBe('Déjame confirmarlo con el equipo y te escriben por aquí.');
+});
+
+it('si la tienda no contesta, no dice que el pedido no existe: lo pasa a una persona (0.78.0)', function (Closure $answer) {
+    $this->orderAnswer = $answer;
+    $ai = FakeAiGateway::install()->callTool('get_order_status', ['order_number' => '10683'])->reply('En este momento no pude revisar tu pedido 10683. Alguien del equipo sigue contigo.');
+    $turn = agentRun($this, '¿Cómo va mi pedido 10683?');
+
+    expect((string) $turn->tool_calls[0]['output'])->toContain('no respondió')->not->toContain('No encontré')->not->toContain('"found"')
+        ->and($turn->status)->toBe('handoff')->and($turn->handoff_reason)->toBe('needs_person')
+        ->and($this->conversation->fresh()->handoff_summary)->toContain('10683')->toContain('La tienda no respondió')
+        ->and($this->dispatcher->dispatched[0]->context['text'])->toContain('no pude revisar tu pedido');
+})->with([
+    'sin conexión' => [fn () => throw new ConnectionException('cURL error 28: timed out')],
+    'error del servidor' => [fn () => Http::response('<html>502</html>', 502)],
+    'sin WooCommerce' => [fn () => Http::response(['ok' => false, 'error' => ['code' => 'woocommerce_missing']], 409)],
+]);
+
+it('con números de pedido propios de la tienda, también da el enlace para pagarlo (0.78.0)', function () {
+    $this->orderAnswer = fn () => Http::response(['ok' => true, 'data' => ['status' => 'pending', 'status_label' => 'Pendiente de pago', 'total' => '282000.00', 'currency' => 'COP', 'created_at' => '2026-11-15T10:00:00Z']]);
+    $order = fn (string $id, string $number, string $pay) => ($this->in)(fn () => Order::query()->create(['workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => $id, 'number' => $number,
+        'contact_id' => $this->contact->id, 'status' => 'pending', 'currency' => 'COP', 'total' => '282000.00', 'total_ws' => '282000.00', 'is_paid' => false, 'pay_url' => $pay, 'created_at' => now()]));
+    $order('5120', '2026-0154', 'https://tienda.co/pagar/5120');
+    // El ID interno de un pedido puede ser el número visible de otro: manda el que ve el cliente.
+    $order('900', '800', 'https://tienda.co/pagar/900');
+    $order('901', '900', 'https://tienda.co/pagar/901');
+
+    FakeAiGateway::install()->callTool('get_order_status', ['order_number' => '2026-0154'])->reply('Aquí lo pagas: https://tienda.co/pagar/5120');
+    expect((string) agentRun($this, 'Quiero pagar el pedido 2026-0154')->tool_calls[0]['output'])->toContain('pagar/5120');
+    FakeAiGateway::install()->callTool('get_order_status', ['order_number' => '900'])->reply('Aquí lo pagas: https://tienda.co/pagar/901');
+    expect((string) agentRun($this, 'Y el 900')->tool_calls[0]['output'])->toContain('pagar/901');
 });

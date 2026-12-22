@@ -77,6 +77,14 @@ final class FakeAiGateway implements AiGateway
         return $this;
     }
 
+    /** El modelo se queda a mitad de la respuesta (`max_tokens`) o sin consultas (`max_steps`). */
+    public function cut(string $text, string $reason = 'max_tokens'): self
+    {
+        $this->script[] = ['kind' => 'cut', 'text' => $text, 'reason' => $reason];
+
+        return $this;
+    }
+
     public function refuse(): self
     {
         $this->script[] = ['kind' => 'refusal'];
@@ -141,7 +149,13 @@ final class FakeAiGateway implements AiGateway
                     return new AiResult((string) json_encode($json, JSON_UNESCAPED_UNICODE), $json, $model, 'end_turn', $usage, $calls);
                 case 'text':
                     return new AiResult((string) ($next['text'] ?? ''), null, $model, 'end_turn', $usage, $calls);
+                case 'cut':
+                    return new AiResult((string) ($next['text'] ?? ''), null, $model, (string) ($next['reason'] ?? 'max_tokens'), $usage, $calls);
                 case 'tool':
+                    // Después de las consultas permitidas queda una vuelta sin herramientas, como en el gateway real.
+                    if ($step >= max(1, $maxSteps)) {
+                        return new AiResult('', null, $model, 'max_steps', $usage, $calls);
+                    }
                     $name = (string) ($next['name'] ?? '');
                     $input = (array) ($next['input'] ?? []);
                     $tool = $byName[$name] ?? throw new RuntimeException("El guion pide la herramienta {$name}, que no se ofreció.");
@@ -149,9 +163,6 @@ final class FakeAiGateway implements AiGateway
                         $calls[] = ['name' => $name, 'input' => $input, 'output' => ($tool->handler)($input), 'error' => null];
                     } catch (\Throwable $e) {
                         $calls[] = ['name' => $name, 'input' => $input, 'output' => null, 'error' => $e->getMessage()];
-                    }
-                    if ($step + 1 >= $maxSteps) {
-                        return new AiResult('', null, $model, 'max_steps', $usage, $calls);
                     }
                     break;
             }

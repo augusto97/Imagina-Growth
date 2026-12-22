@@ -6,9 +6,9 @@
  * 0.77.0: sin saldo, revocada o sin permiso), a Ajustes → IA. Lógica pura con pruebas.
  */
 
-export type AiUnavailable = 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error';
+export type AiUnavailable = 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | 'own_budget';
 
-export const AI_UNAVAILABLE: readonly AiUnavailable[] = ['disabled', 'plan', 'budget', 'own_key', 'own_models', 'own_error'];
+export const AI_UNAVAILABLE: readonly AiUnavailable[] = ['disabled', 'plan', 'budget', 'own_key', 'own_models', 'own_error', 'own_budget'];
 
 /** Adónde se arregla lo de la clave propia del negocio (relativo a /w/:ws). */
 export const AI_SETTINGS_PATH = 'ia';
@@ -32,7 +32,7 @@ export function aiUnavailableNotice(raw: unknown, platformAdmin: boolean): AiUna
             ? { body: 'agent.aiUnavailable.disabledAdmin', action: { to: 'plataforma?pestana=ajustes&seccion=ai', label: 'agent.aiUnavailable.goSettings' } }
             : { body: 'agent.aiUnavailable.disabled', action: null };
     }
-    if (reason === 'own_key' || reason === 'own_models' || reason === 'own_error') {
+    if (reason === 'own_key' || reason === 'own_models' || reason === 'own_error' || reason === 'own_budget') {
         return { body: `agent.aiUnavailable.${reason}`, action: { to: AI_SETTINGS_PATH, label: 'agent.aiUnavailable.goAiSettings' } };
     }
     return { body: `agent.aiUnavailable.${reason}`, action: { to: 'facturacion', label: 'agent.aiUnavailable.goPlan' } };

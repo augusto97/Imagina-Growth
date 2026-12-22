@@ -17,14 +17,15 @@ use App\Support\Cache\RequestMemo;
  * - `own_models` (0.70.0): conectó una clave, pero falta elegir qué modelo usa esa función (Ajustes → IA).
  * - `own_error` (0.77.0): la clave del negocio dejó de servir (sin saldo, revocada, sin permiso o sin el modelo que usa el
  *   agente; Ajustes → IA). No impide intentarlo: es como se sabe que volvió (`blocked`).
+ * - `own_budget` (0.78.0): se llegó al tope mensual que el propio negocio le puso a su clave (Ajustes → IA).
  * - `plan`: el plan no incluye IA (tope del mes en 0, o sin el módulo).
- * - `budget`: ya se usó el cupo de IA del mes (solo lo que paga la plataforma; con la clave del negocio no hay cupo).
+ * - `budget`: ya se usó el cupo de IA del mes (solo lo que paga la plataforma).
  *
  * `null` = disponible. La misma regla de `AiGateway::available` y de `AiRouter`.
  */
 final class AiAvailability
 {
-    public const REASONS = ['disabled', 'own_key', 'own_models', 'own_error', 'plan', 'budget'];
+    public const REASONS = ['disabled', 'own_key', 'own_models', 'own_error', 'own_budget', 'plan', 'budget'];
 
     /** Lo que guarda `RequestMemo` en una petición de lectura; `AiMeter::record` lo olvida al gastar. */
     public const MEMO_BUCKET = 'ai.availability';
@@ -66,6 +67,7 @@ final class AiAvailability
         // Con la clave del negocio no hay cupo de la plataforma que revisar.
         if ($route !== null && $route->own) {
             return match (true) {
+                ! $this->meter->withinOwnBudget($workspaceId) => 'own_budget',
                 ! $available => 'disabled',
                 $this->router->failing($workspaceId, $route) => 'own_error',
                 default => null,

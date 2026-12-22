@@ -9,7 +9,7 @@ export type AiSource = 'ai' | 'fallback';
 export interface AiUsage {
     available: boolean;
     /** Por qué no está disponible (AiAvailability): apagada, fuera del plan o sin cupo; null si lo está. */
-    reason?: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | null;
+    reason?: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | 'own_budget' | null;
     configured: boolean;
     spent_usd: number;
     budget_usd: number;
@@ -56,6 +56,8 @@ export interface AskResult {
     compare_totals?: Record<string, number> | null;
     segment_available?: boolean;
     source?: AiSource;
+    /** Las fechas de las cifras, solo al volver a correr una consulta fijada (0.78.0). */
+    period?: { from: string; to: string; label: string };
 }
 
 export interface AskQuery {
@@ -76,6 +78,8 @@ export interface AskAnswer {
     result: AskResult | null;
     source: AiSource;
     saved_as: 'segment' | 'dashboard' | null;
+    /** La IA no respondió esta vez (0.78.0): se puede volver a preguntar lo mismo. */
+    retryable?: boolean;
     created_at: string | null;
 }
 

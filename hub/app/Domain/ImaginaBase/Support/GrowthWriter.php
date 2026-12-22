@@ -9,6 +9,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Identity\IdentityResolver;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
@@ -107,6 +108,7 @@ final class GrowthWriter
         if ($dirty !== []) {
             $contact->save();
             $this->audit->handle('contact.updated', $contact, ['fields' => $dirty, 'via' => self::ACTOR], $contact->workspace_id);
+            SegmentSignals::profileChanged($contact->workspace_id, $contact->id);
         }
 
         return ['applied' => $applied, 'rejected' => $rejected];

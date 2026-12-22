@@ -5,6 +5,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Features\AskData\AskYourData;
 use App\Domain\Intelligence\Ai\Features\AskData\MetricQueryTool;
 use App\Domain\Intelligence\Ai\Features\AskData\QuickQuestions;
+use App\Domain\Intelligence\Ai\Features\AskData\SavedPeriod;
 use App\Domain\Intelligence\Ai\Features\Models\AskDataQuery;
 use App\Domain\Intelligence\Ai\Features\Summaries\ProfileSummary;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
@@ -14,6 +15,7 @@ use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 
 beforeEach(function () {
     $this->useIngestInfrastructure();
@@ -181,4 +183,41 @@ it('la respuesta sin IA dice el periodo en palabras, no en fechas de sistema (0.
     FakeAiGateway::install()->enabled = false;
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'sales_30d'])->assertCreated();
     expect($res->json('answer'))->toStartWith('Esto es lo que encontré del ')->not->toMatch('/\d{4}-\d{2}-\d{2}/');
+});
+
+it('una consulta fijada sigue al calendario: «este mes» es el mes de hoy y se ven las fechas (0.78.0)', function () {
+    $day = fn (string $d) => CarbonImmutable::parse($d, 'America/Bogota');
+    $dates = fn (string $from, string $to, string $q, string $asked, string $today) => implode(' ', SavedPeriod::dates($from, $to, $q, $day($asked), $day($today)));
+
+    expect($dates('2026-12-01', '2026-12-15', '¿Cuánto vendí por los chats este mes?', '2026-12-15', '2027-01-09'))->toBe('2027-01-01 2027-01-09')
+        ->and($dates('2026-11-16', '2026-12-15', 'Ventas de los últimos 30 días', '2026-12-15', '2027-01-09'))->toBe('2026-12-11 2027-01-09')
+        // El día 30, «este mes» y «los últimos 30 días» tienen las mismas fechas: manda lo que dice la pregunta.
+        ->and($dates('2026-11-01', '2026-11-30', 'Ventas de los últimos 30 días', '2026-11-30', '2027-01-09'))->toBe('2026-12-11 2027-01-09')
+        ->and($dates('2026-11-01', '2026-11-30', '¿Cuánto vendí el mes pasado?', '2026-12-01', '2027-03-09'))->toBe('2027-02-01 2027-02-28')
+        ->and($dates('2026-12-07', '2026-12-13', '¿Cuánto vendí la semana pasada por canal?', '2026-12-15', '2027-01-09'))->toBe('2026-12-28 2027-01-03')
+        ->and($dates('2026-12-01', '2026-12-01', '¿Cuánto llevo este mes?', '2026-12-01', '2027-01-09'))->toBe('2027-01-01 2027-01-09')
+        ->and($dates('2026-12-14', '2026-12-14', '¿Cuánto vendí ayer?', '2026-12-15', '2027-01-09'))->toBe('2027-01-08 2027-01-08')
+        ->and($dates('2026-01-01', '2026-12-15', '¿Cuál fue mi mejor canal?', '2026-12-15', '2027-01-09'))->toBe('2027-01-01 2027-01-09')
+        // Lo que nombra una fecha no se mueve.
+        ->and($dates('2026-12-01', '2026-12-15', '¿Cuánto vendí en diciembre?', '2026-12-15', '2027-01-09'))->toBe('2026-12-01 2026-12-15')
+        ->and($dates('2026-10-05', '2026-10-20', '¿Cómo nos fue en la feria?', '2026-12-15', '2027-01-09'))->toBe('2026-10-05 2026-10-20');
+
+    $this->travelTo($day('2026-12-15 10:00'));
+    $id = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'sales_by_channel'])->assertCreated()->json('id');
+    $this->travelTo($day('2027-01-09 10:00'));
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/ask/{$id}/run")->assertOk()
+        ->assertJsonPath('result.period', ['from' => '2027-01-01', 'to' => '2027-01-09', 'label' => 'Del 1 al 9 de enero de 2027'])
+        ->assertJsonPath('result.totals.orders', 0);
+});
+
+it('si la IA no respondió, lo dice y deja preguntar otra vez en lugar de culpar a la pregunta (0.78.0)', function () {
+    FakeAiGateway::install()->failWith('provider');
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask", ['question' => '¿Cuánto vendí?'])->assertCreated();
+    expect($res->json('status'))->toBe('failed')->and($res->json('retryable'))->toBeTrue()
+        ->and($res->json('answer'))->toStartWith('Tu pregunta está bien. La IA no respondió')->not->toContain('No pude responder eso con tus datos');
+
+    // Si lo que no se pudo fue la pregunta, se sigue diciendo eso.
+    FakeAiGateway::install()->refuse();
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask", ['question' => 'Otra cosa'])->assertCreated();
+    expect($res->json('retryable'))->toBeFalse()->and($res->json('answer'))->toContain('No pude responder eso con tus datos');
 });

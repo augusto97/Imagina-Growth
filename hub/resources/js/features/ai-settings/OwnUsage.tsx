@@ -22,6 +22,7 @@ import { formatDateTime, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useAiPrices, useRemoveAiPrice, useSaveAiPrice } from './api';
 import type { AiSettingsData } from './logic';
+import { OwnBudget } from './OwnBudget';
 import {
     ALL_SCOPE,
     type AiPricesData,
@@ -188,6 +189,7 @@ export function OwnUsageCard({ data }: { data: AiSettingsData }) {
                         ))}
                     </>
                 )}
+                <OwnBudget key={data.own_budget_usd ?? 'none'} data={data} />
                 <p className="igr:text-xs igr:text-muted-foreground">{t('aiSettings.usage.how')}</p>
                 <Button asChild variant="outline" size="sm" className="igr:justify-self-start">
                     <Link to={`/w/${workspace.id}/consumo`}>

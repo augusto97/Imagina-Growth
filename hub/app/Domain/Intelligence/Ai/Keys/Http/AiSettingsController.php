@@ -156,6 +156,24 @@ final class AiSettingsController
         return response()->json($this->data($availability, $meter, $entitlements));
     }
 
+    /** PUT ai/budget {monthly_usd: número|null}: el tope mensual opcional de la clave propia (0.78.0); null lo quita. */
+    public function budget(Request $request, RecordAuditLog $audit, AiAvailability $availability, AiMeter $meter, Entitlements $entitlements): JsonResponse
+    {
+        Gate::authorize('ws.manageWorkspace');
+        $data = $request->validate(['monthly_usd' => ['present', 'nullable', 'numeric', 'min:1', 'max:100000']]);
+        $workspace = $this->current->get();
+        $limit = $data['monthly_usd'] === null ? null : round((float) $data['monthly_usd'], 2);
+        $before = $meter->ownBudget($workspace);
+        $settings = $workspace->settings ?? [];
+        data_set($settings, AiMeter::OWN_BUDGET, $limit);
+        $workspace->settings = $settings;
+        $workspace->save();
+        AiRouter::forget($workspace->id);
+        $audit->handle('ai.own_budget_updated', $workspace, ['before_usd' => $before, 'after_usd' => $limit], $workspace->id, null, (string) $request->user()?->getAuthIdentifier());
+
+        return response()->json($this->data($availability, $meter, $entitlements));
+    }
+
     /**
      * @param  array<string, array{status: string, hint: string|null, last_error: string|null, models: list<string>}>  $keys
      * @return array{provider: string, model: string, effort: string|null}|null
@@ -263,8 +281,6 @@ final class AiSettingsController
                 'effective' => $route === null ? null : ['provider' => $route->own ? $route->provider : AiRouting::PLATFORM, 'model' => $route->model, 'effort' => $route->effort, 'own' => $route->own],
             ];
         }
-        $own = (float) DB::table('ai_usage')->where('workspace_id', $workspace->id)->where('source', 'own')
-            ->where('date', '>=', now()->startOfMonth()->toDateString())->sum('cost_usd');
         $models = [];
         foreach (AiModels::catalog() as $id => $entry) {
             $price = (array) config("igr-ai.pricing.{$id}", []);
@@ -284,7 +300,8 @@ final class AiSettingsController
                 'budget_usd' => round($meter->budget($workspace->id), 2),
                 'spent_usd' => round($meter->spentThisMonth($workspace->id), 4),
             ],
-            'own_spent_usd' => round($own, 4),
+            'own_spent_usd' => round($meter->ownSpentThisMonth($workspace->id), 4),
+            'own_budget_usd' => $meter->ownBudget($workspace->fresh()),
             'reason' => $availability->reason($workspace->id),
             'providers' => $providers,
             'choices' => AiRouting::read($workspace->fresh()?->settings),

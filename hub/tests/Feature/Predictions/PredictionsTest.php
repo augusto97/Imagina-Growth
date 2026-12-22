@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Predictions\Actions\TrainLifetimeModels;
 use App\Domain\Intelligence\Predictions\Jobs\RunPredictionsJob;
 use App\Domain\Intelligence\Predictions\Models\PredictionRun;
 use App\Domain\Intelligence\Predictions\Support\BestHour;
+use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -268,8 +269,22 @@ it('API: ver con viewDashboards, recalcular y crear segmentos con manageMarketin
     Queue::fake();
     $this->actingAs($this->owner)->postJson("{$this->api}/run", ['train' => true])->assertStatus(202);
     Queue::assertPushed(RunPredictionsJob::class, fn ($j) => $j->train && $j->workspaceIdValue === $this->ws->id);
-    foreach (['high_value_at_risk', 'buying_soon', 'disengaged'] as $preset) {
-        $this->actingAs($this->owner)->postJson("{$this->api}/segments", ['preset' => $preset])->assertCreated()->assertJsonStructure(['id', 'name']);
+    // Sin predicciones el grupo nacería vacío: no se crea (0.78.0). Tampoco cuentan las de otro negocio.
+    $values = ['churn_band' => 'high', 'predicted_clv_12m_ws' => 300000, 'expected_next_order_at' => now()->addDays(5), 'engagement_score' => 4];
+    DB::table('contacts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $other->id, 'created_at' => now(), 'updated_at' => now()] + $values);
+    $presets = ['high_value_at_risk', 'buying_soon', 'disengaged'];
+    foreach ($presets as $preset) {
+        $this->actingAs($this->owner)->postJson("{$this->api}/segments", ['preset' => $preset])->assertUnprocessable();
+    }
+    $this->actingAs($viewer)->getJson($this->api)->assertJsonPath('presets.high_value_at_risk', ['ready' => false, 'segment' => null]);
+    DB::table('contacts')->where('id', predictContact($this)->id)->update($values);
+    foreach ($presets as $preset) {
+        $id = $this->actingAs($this->owner)->postJson("{$this->api}/segments", ['preset' => $preset])->assertCreated()->assertJsonStructure(['id', 'name'])->json('id');
+        // Otro clic abre el mismo, aunque le hayan cambiado el nombre y el valor a futuro ya sea otro.
+        app(CurrentWorkspace::class)->run($this->ws, fn () => Segment::findByPublicId($id)->forceFill(['name' => 'Mi grupo '.$preset])->save());
+        DB::table('contacts')->where('workspace_id', $this->ws->id)->update(['predicted_clv_12m_ws' => 450000]);
+        $this->actingAs($this->owner)->postJson("{$this->api}/segments", ['preset' => $preset])->assertOk()->assertJsonPath('id', $id)->assertJsonPath('existing', true);
+        $this->actingAs($viewer)->getJson($this->api)->assertJsonPath("presets.{$preset}", ['ready' => true, 'segment' => $id]);
     }
     $this->actingAs($this->owner)->postJson("{$this->api}/segments", ['preset' => 'otro'])->assertUnprocessable();
 });

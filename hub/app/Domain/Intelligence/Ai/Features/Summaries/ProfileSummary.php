@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Dates\CalendarDays;
+use App\Support\Money\NumberStyle;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
@@ -46,7 +47,7 @@ final class ProfileSummary
     {
         return 'Eres un asesor comercial de una tienda en línea de Latinoamérica. Con los datos agregados de un cliente, escribe en español neutro 2 o 3 frases: '
             .'quién es (cuánto y cada cuánto compra, hace cuánto no compra) y qué conviene hacer con él. Usa solo cifras de los datos, tal como están o redondeadas; '
-            .'si un dato falta, no lo menciones. Dinero con $ y puntos de miles. Sin listas ni títulos.';
+            .'si un dato falta, no lo menciones. '.NumberStyle::reportRule().' Sin listas ni títulos.';
     }
 
     /** @return array<string, mixed> */

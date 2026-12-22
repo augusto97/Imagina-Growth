@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleHelp, CopyCheck, GraduationCap, ListChecks, MessageSquareWarning, MoveRight, PartyPopper, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, CircleHelp, CopyCheck, Globe, GraduationCap, ListChecks, MessageSquareWarning, MoveRight, PartyPopper, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -190,6 +190,7 @@ const KIND_ICON: Record<ProposalKind, LucideIcon> = {
     move: MoveRight,
     clarify: CircleHelp,
     taught: GraduationCap,
+    page: Globe,
 };
 
 function ProposalsPart() {
@@ -296,10 +297,10 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
             </div>
 
             {p.items.length > 0 ? (
-                <details className="igr:rounded-lg igr:bg-muted/40 igr:px-3 igr:py-2" open={p.kind === 'conflict'}>
+                <details className="igr:rounded-lg igr:bg-muted/40 igr:px-3 igr:py-2" open={p.kind === 'conflict' || p.kind === 'page'}>
                     <summary className="igr:flex igr:cursor-pointer igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground igr:select-none">
                         <Search className="igr:size-3.5" aria-hidden />
-                        {t('agent.proposals.found', { count: p.items.length })}
+                        {t(p.kind === 'page' ? 'agent.proposals.stillOld' : 'agent.proposals.found', { count: p.items.length })}
                     </summary>
                     <ul className="igr:mt-2 igr:space-y-2">
                         {p.items.map((it) => (
@@ -348,7 +349,7 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
 
             {chosen && chosen.changes.length > 0 ? (
                 <div className="igr:space-y-2">
-                    <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.proposals.wouldChange', { count: chosen.changes.length })}</p>
+                    <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{p.kind === 'page' ? t('agent.proposals.pageChanged') : t('agent.proposals.wouldChange', { count: chosen.changes.length })}</p>
                     {chosen.changes.map((c, i) => (
                         <ChangeRow key={`${option}-${i}`} change={c} />
                     ))}
@@ -363,18 +364,20 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
                     loading={dismiss.isPending}
                     onClick={() =>
                         dismiss.mutate(p.id, {
-                            onSuccess: () => toast.success(t('agent.proposals.dismissed')),
+                            onSuccess: () => (p.kind === 'page' ? undefined : toast.success(t('agent.proposals.dismissed'))),
                             onError: (e) => toast.error(errorMessage(e, t)),
                         })
                     }
                 >
                     <ThumbsUp aria-hidden />
-                    {t('agent.proposals.dismiss')}
+                    {t(p.kind === 'page' ? 'agent.proposals.seen' : 'agent.proposals.dismiss')}
                 </Button>
-                <Button type="button" size="sm" loading={apply.isPending} disabled={!chosen} onClick={run}>
-                    <Check aria-hidden />
-                    {t(p.options.length > 1 ? 'agent.proposals.applyChosen' : 'agent.proposals.apply')}
-                </Button>
+                {p.kind === 'page' ? null : (
+                    <Button type="button" size="sm" loading={apply.isPending} disabled={!chosen} onClick={run}>
+                        <Check aria-hidden />
+                        {t(p.options.length > 1 ? 'agent.proposals.applyChosen' : 'agent.proposals.apply')}
+                    </Button>
+                )}
             </div>
         </li>
     );

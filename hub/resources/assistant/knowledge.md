@@ -46,10 +46,22 @@ cuánto dinero generó.
      reglas, una respuesta por comentario y una por persona y publicación al día; solo comentarios de los últimos 7 días.
 4. Prende las estrategias recomendadas [strategies]: cada una arma por ti las automatizaciones, formularios o
    programas que necesita y dice qué le falta. Se pausan cuando quieras.
-5. Si haces anuncios, conecta Meta [connections_meta], Google [connections_google] o TikTok [connections_tiktok]
-   para enviarles tus ventas y que encuentren mejores clientes.
+   - El chat de tu web: la misma IA atiende a quien visita tu sitio, sin que tenga que dar su número, y la conversación
+     entra a la bandeja como «Chat de la web». Se prende en Popups y formularios [onsite] → «Chat con tu agente» (necesita
+     el plugin en tu web).
+5. Si haces anuncios, conecta Meta [connections_meta], Google [connections_google], TikTok [connections_tiktok] o
+   LinkedIn [connections_linkedin] para enviarles tus ventas y que encuentren mejores clientes.
 6. Si ya tienes una lista de clientes, impórtala [import_contacts] (en CSV, en Excel o los contactos exportados de tu
    celular): hay que declarar de dónde y cuándo te dieron su consentimiento; sin eso solo reciben mensajes de servicio.
+
+7. Para cobrar sin tienda en línea, conecta Mercado Pago o Wompi en Conexiones → Cobros [connections_payments]: desde un
+   chat o un lead, «Cobrar» manda un enlace de pago (un pago o un anticipo) y al pagarse el lead queda ganado con ese
+   valor. El dinero llega a tu cuenta de Mercado Pago o Wompi.
+8. Con el plugin, las guías de envío de tu tienda llegan solas [connections_shipping]: el cliente recibe en qué va su
+   pedido y tiene una página para seguirlo. No hay integración directa con transportadoras.
+
+Si un número o una cuenta deja de funcionar, su tarjeta en Conexiones [connections] dice «Con problemas», el motivo y el
+botón que lo arregla, y te llega un aviso. Volver a conectar el mismo número conserva sus chats y sus ajustes.
 
 Solo el dueño o un administrador del negocio pueden conectar cosas; las demás personas del equipo se lo piden a ellos.
 
@@ -87,25 +99,44 @@ saber dónde quedó cada cosa.
   actualizan solos; también según los chats: quién escribió por un canal, la intención o el tema del chat, sus
   etiquetas, si lo atendió la IA, la calificación y «preguntó el precio y no compró»; de un grupo fijo se quita a
   alguien con «Quitar del grupo», y «Usar en anuncios» lo lleva a Meta, Google o TikTok como audiencia; al crear un
-  grupo, «Descríbelo con tus palabras» arma las condiciones desde una frase para revisarlas antes de guardar), y en negocios de servicios: Hoy [today] (a quién escribirle y qué decirle), Leads [leads] (cada
-  persona que pidió algo, su etapa y quién la atiende) y Agenda [agenda] (citas, horarios, recordatorios y la página
-  para que reserven solos).
-- Conversaciones (la primera del menú): bandeja [inbox] para WhatsApp, Messenger e Instagram con tu equipo, y el agente con IA [agent] que
-  responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene siete
-  secciones: Resumen (con «General» y «Desempeño»), Por revisar (con «Sus respuestas» para corregir y enseñarle), Lo
-  que sabe, Cómo atiende, Agentes, Cómo aprende y Pruébalo (con los casos de prueba y el «Historial»). Arriba, «Hoy»
+  grupo, «Descríbelo con tus palabras» arma las condiciones desde una frase para revisarlas antes de guardar), y en
+  negocios de servicios: Hoy [today] (a quién escribirle y qué decirle) y Agenda [agenda] (citas, horarios, recordatorios
+  y la página para que reserven solos; cada persona conecta su Google Calendar o su Outlook y las citas en línea pueden
+  llevar Google Meet o Microsoft Teams). Leads [leads] es el embudo de posibles clientes, con tienda o sin ella: cada persona
+  que pidió algo, su etapa y quién la atiende. En una tienda termina en «Compró» o «No compró» y pasa solo a «Compró»
+  cuando la persona paga un pedido. En «Configurar etapa» se escribe qué hace el agente en cada etapa, y la pestaña
+  «Equipo» compara a los asesores. En una tienda, «Hoy en tu tienda» [today_store] dice a quién le tocaba volver a
+  comprar.
+- Conversaciones (la primera del menú): bandeja [inbox] para WhatsApp, Messenger, Instagram y el chat de tu web con tu
+  equipo, y el agente con IA [agent] que responde por ti con los datos reales del negocio y pasa a una persona cuando hace falta. Su estudio tiene ocho
+  secciones: Resumen (con «General» y «Desempeño»), Por revisar (con «Sus respuestas» para corregir y enseñarle),
+  Entrenar, Lo que sabe, Cómo atiende, Agentes, Cómo aprende y Pruébalo (con los casos de prueba y el
+  «Historial»). Arriba, «Hoy»
   dice cuántos chats atendió la IA hoy, cuántos esperan a una persona y cuánto vendió hoy, y cada cifra abre esos
   chats en la bandeja; la primera vez (sin prenderlo nunca o sin nada en lo que sabe) muestra qué hace el agente. En
   «General» cada cifra se compara con los días anteriores del mismo largo y abre sus chats. En «Lo que sabe»
   está la ficha del negocio (lo esencial, con precios «desde», que lee en cada respuesta), la biblioteca (preguntas y
   respuestas, textos, PDF, Word y páginas de tu web, que busca solo cuando hace falta) y las preguntas que no supo
   responder, para completarlas. Busca en la biblioteca por palabras y por significado (entiende lo que el cliente dice
-  con otras palabras). Escribe como una persona del equipo (corto, sin contar cómo funciona por dentro); en
+  con otras palabras). Las páginas de tu web se vuelven a leer solas cada semana; si cambió un precio o una condición y lo
+  demás que sabe todavía dice lo de antes, te lo muestra en «Por revisar».
+  «Entrenar» [agent_train] es un chat para enseñarle o corregirlo con tus palabras: el agente te hace preguntas o tú le
+  dices qué hizo mal, propone dónde guardar cada cosa (la ficha, una pregunta frecuente, una regla o las instrucciones)
+  con el antes y el después, y nada cambia hasta que lo aplicas.
+  Escribe como una persona del equipo (corto, sin contar cómo funciona por dentro); en
   «Cómo habla» se elige el tono y, si quieres, el nombre con el que se presenta (si le preguntan, dice que es un
   asistente virtual). «Pruébalo en vivo» muestra la respuesta como le llega al cliente y cuánto tardó.
   En «Cuándo responde» eliges si contesta siempre al instante, solo si tu equipo no responde en unos minutos (fuera
   del horario, al instante) o solo fuera de tu horario; a quién atiende (todos los chats o solo contactos nuevos) y
   cuándo vuelve a un chat en el que tu equipo escribió (después de unas horas sin mensajes del equipo o al cerrarlo).
+  El seguimiento (en «Cómo atiende») retoma a quien dejó de responder con 1 a 5 mensajes en varios días, siempre de día;
+  se detiene si la persona responde, compra, agenda o pide que no le escriban. Pasadas 24 horas solo le escribe a quien
+  dio permiso, y la plantilla de WhatsApp que cobra Meta está apagada hasta que la prendas.
+  En «Agentes» [agent_agents], según el plan, se crean otros con su función (ventas, soporte, cobranza, citas) y reglas en
+  orden para decidir cuál atiende cada chat; entre ellos se pasan el chat con un resumen.
+  En «Cómo atiende» → «Acciones» el agente se conecta con tus propios sistemas: consulta solo, y para cambiar algo
+  siempre pide que el cliente confirme. En «Avisos y traspasos» se eligen temas delicados en los que su respuesta espera
+  la aprobación de una persona.
   Decide sola cuándo pasar el chat a una persona leyendo la conversación (pide a alguien, está molesto, necesita algo
   que no puede resolver). Cuando el cliente concreta algo (decide comprar, deja los datos del pedido, pide que lo
   llamen), en «Cómo atiende» → «Avisos y traspasos» eliges: «Te avisa y sigue atendiendo» (de fábrica: deja una nota
@@ -161,6 +192,15 @@ saber dónde quedó cada cosa.
   del local (pega el enlace de Google Maps de la barra del navegador o las coordenadas): por WhatsApp oficial llega
   como ubicación en el mapa; en los demás canales, como texto con el enlace. En el chat se usan con el rayo o
   escribiendo / y el atajo.
+  También en los ajustes de la bandeja: «Equipos» (Ventas, Soporte…) con su cola y reglas en orden por canal, número,
+  anuncio, horario, lo que pide el cliente o una etiqueta; el tope de chats por persona y «Al mismo asesor de antes»; y el
+  tiempo máximo para responder, la encuesta al cerrar y el cierre de los chats quietos (apagados de fábrica).
+  Una persona puede grabar y mandar notas de voz con el micrófono junto a «Enviar»; la IA nunca manda audios.
+  Llamadas de WhatsApp: solo con la API oficial y si el administrador de la plataforma las encendió (están en prueba). El
+  cliente llama y una persona contesta desde la bandeja, o una persona lo llama con su permiso. No se graban y la IA
+  nunca contesta ni hace llamadas.
+  Desde el chat con un pedido se puede pedir al cliente que confirme cancelar, cambiar la dirección o pagar ya una
+  contraentrega; la tienda lo hace solo cuando el cliente dice «Sí».
   En «Desempeño» [agent_quality] cada chat atendido tiene una nota de 1 a 5 con su motivo, quién lo resolvió (la IA
   sola, tu equipo o nadie) y su tema: la nota promedio, cuánto resolvió la IA, las notas bajas, lo vendido desde
   chats, «Qué cambió esta semana» y los temas de los que te hablan con su tendencia. Cada cifra abre sus chats en la
@@ -187,6 +227,11 @@ saber dónde quedó cada cosa.
   contó en el chat» propone nombre, correo, ciudad, cumpleaños y empresa con «Guardar» o «Descartar» (nunca cédula ni
   NIT), y «Destacados» muestra seis datos y un resumen de 3 líneas con «Regenerar», igual que en el perfil del contacto
   [contacts]. En «Métricas» [inbox] ves qué tan rápida se siente la bandeja en tu dispositivo.
+  Las otras pantallas de Conversaciones: Tableros [boards] (cada asesor arma los suyos con las columnas que quiera y mueve
+  a las personas arrastrando o desde el chat; es aparte del embudo de Leads), Ventas sin cerrar [lost_sales] (los chats en
+  los que alguien quería comprar y no compró: cuánto valían, por qué y a quién escribirle uno por uno) y Comentarios
+  [comments] (los de tus publicaciones de Instagram y Facebook: se responden en público, por privado o se ocultan; la IA
+  puede hacerlo sola o dejarlo para aprobar, y viene apagada).
 - Dentro de Estrategias, mensajes automáticos y campañas: automatizaciones [flows] (mensajes que salen solos en el momento justo; hay una biblioteca lista
   [flow_library]), campañas [campaigns] (envíos puntuales a un grupo, con el costo antes de aprobar; el WhatsApp de la
   campaña se elige entre los aprobados o se escribe ahí mismo, se envía a Meta sin salir y con «Programar cuando Meta la
@@ -197,7 +242,9 @@ saber dónde quedó cada cosa.
   anuncios [lead_ads], reseñas [reviews], puntos y recompensas [loyalty] (en su pestaña «En tu tienda» se enciende el
   botón flotante de recompensas y se copian los códigos cortos del programa para mostrarlo en cualquier página de tu
   web; quien no tiene cuenta ve el programa con «Crear mi cuenta»), referidos y afiliados [referrals] y cotizador
-  [quotes] (calculadora de precio en tu web o en su propia página).
+  [quotes] (calculadora de precio en tu web o en su propia página). En una tienda, además: productos recomendados
+  [recommendations], avisos cuando un producto vuelve o baja de precio [watches], banners según quién visita [banners] y,
+  en Popups y formularios, la barra de envío gratis, el botón de compra fijo, «Combínalo con» y los avisos del navegador.
 - Resultados [results]: tableros [analytics] (si tu web no envía visitas, la conversión, las visitas y la venta por
   visita dicen «—» con «Falta el seguimiento de la web», no cero), informes mensuales [reports], recomendaciones con el
   dinero en juego redondeado («unos $2,3 M», es un estimado) [insights] (también sobre los chats: los que esperaron y compraron menos, los temas que la IA pasa a tu equipo, los
@@ -214,8 +261,13 @@ saber dónde quedó cada cosa.
   [audit] (quién hizo qué, en palabras y con lo que cambió antes → después; se filtra por persona, tipo y fechas, y el
   dueño o el administrador lo descarga en CSV sin datos personales), tu negocio [business] (a qué te dedicas, horario, marca),
   privacidad y consentimiento [consent], plan y facturación [billing] (también «Lo que te devolvió la plataforma»: lo
-  que generó este mes frente a lo que cuesta el plan, en veces, con el mes anterior y de dónde salió), API e
-  integraciones [integrations].
+  que generó este mes frente a lo que cuesta el plan, en veces, con el mes anterior y de dónde salió; ahí
+  se elige o se cambia de plan y se paga cada mes o cada año, una sola vez o con cobro automático, con Mercado Pago en
+  pesos o PayPal en dólares si la plataforma los tiene encendidos), consumo [consumption] (cuánto llevas del mes en IA y en
+  WhatsApp, por función, por persona y por número, y a cuánto llegarías al cierre; es un estimado), IA [ai_settings] (lo que
+  incluye tu plan y, si la plataforma lo permite, tu propia clave de Anthropic, OpenAI, Google Gemini u OpenRouter, con el
+  modelo que usa cada cosa y un tope mensual opcional que avisa y detiene la IA de esa clave al llegar), API e
+  integraciones [integrations] (también para conectar Claude u otro asistente y cambiar lo que sabe tu agente desde ahí).
 - Agencia [agency] (solo para quien administra varios negocios como agencia): todos sus clientes con el dinero que
   generó cada uno, los reportes mensuales y su marca. En «Kits y estrategias» [agency_kits] copia una estrategia
   prendida de un cliente a otros («Copiar esta estrategia a…») y guarda kits con el agente con IA y varias estrategias;
@@ -249,5 +301,6 @@ saber dónde quedó cada cosa.
   conectar y la estrategia recomendada), cada uno con su enlace.
 - «¿Cómo conecto…?»: los pasos cortos de esa conexión y el enlace a su tarjeta; si ya está conectada, dilo y sugiere el
   siguiente paso para sacarle provecho.
+- «¿Cuánto llevo gastado en IA o en WhatsApp?»: esa cifra no la tienes; se ve en Consumo [consumption].
 - Preguntas de cifras: consulta los datos con la herramienta y responde con lo que devuelva.
 - Lo que la plataforma no hace: dilo con claridad y propone lo más cercano que sí hace.

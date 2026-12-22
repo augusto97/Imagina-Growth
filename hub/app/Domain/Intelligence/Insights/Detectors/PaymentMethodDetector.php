@@ -37,7 +37,7 @@ final class PaymentMethodDetector implements Detector
         $recentStart = $recentEnd->subDays(14);
         $baseStart = $recentStart->subDays(90);
 
-        $rows = DB::table('orders')->where('workspace_id', $workspace->id)->where('is_cod', false)
+        $rows = DB::table('orders')->where('workspace_id', $workspace->id)->where('is_cod', false)->where('status', '<>', 'trash')
             ->where('created_at', '>=', $baseStart->utc())->where('created_at', '<', $recentEnd->utc())
             ->whereNotNull('payment_method_id')
             ->groupBy('payment_method_id')

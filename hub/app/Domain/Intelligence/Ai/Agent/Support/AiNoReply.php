@@ -27,7 +27,7 @@ use Carbon\CarbonInterface;
  */
 final class AiNoReply
 {
-    public const REASONS = ['team_hours', 'no_balance', 'ai_disabled', 'provider', 'understanding', 'unreadable', 'window_closed', 'not_customer', 'blocked', 'reconnecting', 'channel_off', 'unknown'];
+    public const REASONS = ['team_hours', 'no_balance', 'own_budget', 'ai_disabled', 'provider', 'understanding', 'unreadable', 'window_closed', 'not_customer', 'blocked', 'reconnecting', 'channel_off', 'unknown'];
 
     /** @return array{reason: string, since: string}|null */
     public static function for(Conversation $c, AgentSettings $settings, Workspace $workspace, ?CarbonInterface $now = null): ?array
@@ -79,6 +79,7 @@ final class AiNoReply
         if ($turnStatus === 'failed') {
             return match ($error) {
                 'budget' => 'no_balance',
+                'own_budget' => 'own_budget',
                 'disabled' => 'ai_disabled',
                 default => 'provider',
             };

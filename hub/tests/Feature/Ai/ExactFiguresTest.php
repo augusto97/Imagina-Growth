@@ -3,12 +3,20 @@
 declare(strict_types=1);
 
 use App\Domain\Inbox\Premium\ComposerRewrite;
+use App\Domain\Inbox\Support\ProductPhotos;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
+use App\Domain\Intelligence\Ai\Agent\Support\PromptBuilder;
 use App\Domain\Intelligence\Ai\Agent\Support\ReplyGuard;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
+use App\Domain\Intelligence\Ai\Features\Analyst\WeeklyAnalyst;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Messaging\Comments\CommentDraft;
+use App\Domain\Services\Leads\Qualification\Qualification;
+use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\WorkspaceLocale;
 
 /*
  * Cifras exactas en todo lo que lee un cliente (0.75.0): ni precios redondeados, ni porcentajes que salen de un stock, ni
@@ -88,4 +96,31 @@ it('la respuesta a un comentario y la ayuda para redactar tampoco cambian el pre
     $rewrite = app(ComposerRewrite::class);
     expect($rewrite->problems('Te sale en 239 mil', 'Te sale en $240.000'))->not->toBe([])
         ->and($rewrite->problems('sale en 239.000', 'El valor es de $239.000.'))->toBe([]);
+});
+
+it('en México la IA escribe y lee los precios como allá: miles con coma y centavos con punto (0.78.0)', function () {
+    $user = $this->userWith2fa();
+    $ws = $this->workspaceFor($user);
+    $ws->forceFill(['country' => 'MX', 'currency' => 'MXN', 'locale' => 'es-MX'])->save();
+    app(CurrentWorkspace::class)->run($ws, fn () => WorkspaceLocale::run($ws, function () use ($ws) {
+        $prompt = app(PromptBuilder::class)->system($ws, AgentSettings::current($ws->id));
+        expect($prompt)->toContain('$1,250.50')->not->toContain('$17.000')
+            ->and(WeeklyAnalyst::system())->toContain('$1,234,567')->toContain('12.5 %')->not->toContain('$1.234.567')
+            ->and(Money::format('1250.5', 'MXN'))->toBe('$1,250.50')->and(ProductPhotos::money('1250', 'MXN'))->toBe('$1,250.00 MXN');
+
+        $v = app(NumberValidator::class);
+        $facts = [['price' => '1250', 'stock' => 4, 'ficha' => 'Envío: $1.500 a toda la República. Taller: $2,400.']];
+        foreach (['Cuesta $1,250.', 'Cuesta $1,250.00.', 'Son $1,250 MXN.', 'El envío cuesta $1,500.', 'El taller vale $2,400.00.'] as $ok) {
+            expect($v->exact($ok, $facts)->unknown)->toBe([], $ok)->and($v->validate($ok, $facts)->unknown)->toBe([], $ok);
+        }
+        // «$1.250» allá es un peso con veinticinco: no sale.
+        foreach (['Cuesta $1.250.', 'Cuesta $1,300.', 'Cuesta $1,250.90.'] as $bad) {
+            expect($v->exact($bad, $facts)->ok())->toBeFalse($bad);
+        }
+        expect($v->validate('Vendiste $1,232,100 (2.1× más).', ['ventas' => 1232100, 'veces' => 2.1])->unknown)->toBe([])
+            ->and(NumberValidator::parse('1,232,100.50'))->toBe([1232100.5, 2])->and(Qualification::numbersIn('Tengo $20,000 o 1.5 millones'))->toBe([20000.0, 1500000.0]);
+    }));
+    // Fuera de México no cambia nada.
+    expect(app(CurrentWorkspace::class)->run($ws, fn () => app(PromptBuilder::class)->system($ws, AgentSettings::current($ws->id))))->toContain('$17.000')
+        ->and(Money::format('1250.5', 'MXN'))->toBe('$1.250,50')->and(NumberValidator::parse('2.500'))->toBe([2500.0, 0]);
 });

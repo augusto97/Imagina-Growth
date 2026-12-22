@@ -200,7 +200,7 @@ function SavedQueries() {
     );
 }
 
-function SavedQuery({ query }: { query: AskAnswer }) {
+export function SavedQuery({ query }: { query: AskAnswer }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const run = useRunSaved(workspace.id, query.id);
@@ -210,7 +210,11 @@ function SavedQuery({ query }: { query: AskAnswer }) {
     return (
         <section aria-label={query.question}>
             <div className="igr:mb-2 igr:flex igr:items-start igr:justify-between igr:gap-2">
-                <p className="igr:text-[13px] igr:font-medium">{query.question}</p>
+                <div className="igr:min-w-0">
+                    <p className="igr:text-[13px] igr:font-medium">{query.question}</p>
+                    {/* Siempre con sus fechas (0.78.0): «este mes» es el mes de hoy, no el del día en que se fijó. */}
+                    {run.data?.period ? <p className="igr:text-xs igr:text-muted-foreground">{run.data.period.label}</p> : null}
+                </div>
                 {canUse ? (
                     <Button variant="ghost" size="sm" loading={unsave.isPending} onClick={() => unsave.mutate(query.id)}>
                         <PinOff className="igr:size-3.5" aria-hidden />

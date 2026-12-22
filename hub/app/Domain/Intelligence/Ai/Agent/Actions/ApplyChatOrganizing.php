@@ -12,6 +12,7 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRun;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Notices\Support\LeadTeamNotices;
+use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
 use Illuminate\Support\Facades\DB;
@@ -72,6 +73,7 @@ final class ApplyChatOrganizing
             }
         }
         if ($saved !== []) {
+            SegmentSignals::profileChanged($conversation->workspace_id, $run->contact?->id);
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'contact_field', 'ai', ['keys' => array_keys($saved), 'labels' => array_values($saved)]);
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'contact', $conversation->assignee_id));
         }

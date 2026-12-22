@@ -1,5 +1,8 @@
 <?php
 
+use App\Domain\Billing\Mail\UsageAlertMail;
+use App\Domain\Billing\Usage\ComputeUsage;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Data\AiTool;
@@ -11,6 +14,7 @@ use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiRouter;
+use App\Domain\Notices\Models\Notice;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use GuzzleHttp\Psr7\Response;
@@ -18,6 +22,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -262,6 +267,21 @@ it('la clave de OpenAI atiende con herramientas y JSON, y su gasto no cuenta en 
     $this->actingAs($this->owner)->getJson("{$this->api}/ai/settings")->assertOk()->assertJsonPath('own_spent_usd', 0.01)->assertJsonPath('platform.spent_usd', 0);
 });
 
+it('con la clave de OpenAI, al agotar las consultas también pide una última respuesta sin herramientas (0.78.0)', function () {
+    ownAiKey($this, 'openai', OWN_OPENAI, ['gpt-5.5']);
+    ownAiChoices($this, ['main' => ['provider' => 'openai', 'model' => 'gpt-5.5', 'effort' => 'high']]);
+    Http::fake(['api.openai.com/v1/chat/completions' => Http::sequence()
+        ->push(chatReply('Déjame revisar…', [['id' => 'call_1', 'type' => 'function', 'function' => ['name' => 'noop', 'arguments' => '{}']]], 'tool_calls'))
+        ->push(chatReply('Está disponible.')),
+    ]);
+    $tool = new AiTool('noop', 'Nada.', ['type' => 'object', 'properties' => (object) [], 'additionalProperties' => false], fn (array $in): array => ['ok' => true]);
+
+    $result = app(AiGateway::class)->withTools(AiRequest::ask($this->ws->id, 'ask_data', 'Sistema.', 'Hola'), [$tool], 1);
+
+    expect($result->text)->toBe('Está disponible.')->and($result->cut())->toBeFalse();
+    Http::assertSent(fn (Request $r) => ($r->data()['tool_choice'] ?? null) === 'none' && str_contains((string) (collect($r->data()['messages'])->last()['content'] ?? ''), 'Ya no puedes consultar'));
+});
+
 it('si el modelo no acepta el esquema estricto, reintenta pidiendo JSON simple', function () {
     ownAiKey($this, 'gemini', 'AIzaPropiaGemini123', ['gemini-3-flash']);
     ownAiChoices($this, ['main' => ['provider' => 'gemini', 'model' => 'gemini-3-flash', 'effort' => 'low']]);
@@ -348,4 +368,53 @@ test('el aviso de una falla dice qué arreglar en Ajustes → IA cuando va por l
     config(['igr-ai.billing' => AiAccess::MIXED]);
     ownAiChoices($this, ['main' => null]);
     expect(AiFailureMessage::for('provider', 'auth', null, 'sales_agent', false, $this->ws->id)['fix'])->toBeNull();
+});
+
+it('la clave del negocio no tiene tope hasta que alguien lo pone; al llegar se detiene, lo dice y avisa al 80 % y al 100 % (0.78.0)', function () {
+    config(['igr-ai.billing' => AiAccess::OWN]);
+    Mail::fake();
+    ownAiKey($this, 'openai', OWN_OPENAI, ['gpt-5.5']);
+    ownAiChoices($this, ['main' => ['provider' => 'openai', 'model' => 'gpt-5.5', 'effort' => null]]);
+    ($this->in)(fn () => AgentSettings::query()->create(['workspace_id' => $this->ws->id, 'enabled' => true, 'default_mode' => 'auto', 'max_steps' => 6]));
+    Http::fake(['api.openai.com/*' => Http::response(chatReply('Hola'))]);
+    $spend = function (float $usd, ?string $workspaceId = null): void {
+        DB::table('ai_usage')->updateOrInsert(['workspace_id' => $workspaceId ?? $this->ws->id, 'date' => now()->toDateString(), 'feature' => 'sales_agent', 'model' => 'gpt-5.5',
+            'source' => 'own', 'provider' => 'openai'], ['requests' => 1, 'cost_usd' => $usd]);
+    };
+    $ask = fn () => ($this->in)(fn () => app(AiGateway::class)->generate(AiRequest::ask($this->ws->id, 'sales_agent', 'Eres un asistente.', 'Hola')));
+    $alerts = function (): array {
+        app(ComputeUsage::class)->handle($this->ws->fresh());
+
+        return ($this->in)(fn () => Notice::query()->where('kind', 'ai.budget')->where('user_id', $this->owner->id)->orderBy('id')->pluck('title')->all());
+    };
+
+    // Sin tope: por mucho que gaste, sigue.
+    $spend(900);
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/settings")->assertOk()->assertJsonPath('own_budget_usd', null)->assertJsonPath('reason', null);
+    expect($ask()->text)->toBe('Hola')->and($alerts())->toBe([]);
+
+    $viewer = $this->addMember($this->ws, WorkspaceRole::Viewer);
+    $this->actingAs($viewer)->putJson("{$this->api}/ai/budget", ['monthly_usd' => 50])->assertForbidden();
+    $this->actingAs($this->owner)->putJson("{$this->api}/ai/budget", ['monthly_usd' => 0])->assertUnprocessable();
+    $spend(41);
+    $this->actingAs($this->owner)->putJson("{$this->api}/ai/budget", ['monthly_usd' => 50])->assertOk()->assertJsonPath('own_budget_usd', 50)->assertJsonPath('reason', null)
+        ->assertJsonPath('choices.main.model', 'gpt-5.5');
+    expect(DB::table('audit_logs')->where('workspace_id', $this->ws->id)->where('action', 'ai.own_budget_updated')->count())->toBe(1);
+    // Lo que gasta otro negocio no cuenta.
+    $spend(500, $this->workspaceFor($this->userWith2fa())->id);
+    expect($ask()->text)->toBe('Hola')->and($alerts())->toBe(['Tu clave de IA ya pasó el 80 % de tu tope del mes']);
+    Mail::assertSent(UsageAlertMail::class, fn (UsageAlertMail $m) => $m->threshold === 80 && str_contains($m->url, '/ia') && str_contains($m->render(), 'deja de contestar'));
+
+    $spend(50);
+    Http::fake(fn () => throw new RuntimeException('no debía llamar al proveedor'));
+    expect(fn () => $ask())->toThrow(AiUnavailable::class)
+        ->and(app(AiGateway::class)->available($this->ws->id))->toBeFalse()
+        ->and(app(AiAvailability::class)->reason($this->ws->id))->toBe('own_budget')
+        ->and($alerts())->toHaveCount(2)
+        ->and($alerts()[1])->toBe('Tu clave de IA llegó al tope de este mes')
+        ->and(AiFailureMessage::for('own_budget', null, null, 'sales_agent', false, $this->ws->id))->toMatchArray(['fix' => 'own_ai']);
+
+    // Quitarlo vale al momento.
+    $this->actingAs($this->owner)->putJson("{$this->api}/ai/budget", ['monthly_usd' => null])->assertOk()->assertJsonPath('own_budget_usd', null)->assertJsonPath('reason', null);
+    expect(app(AiGateway::class)->available($this->ws->id))->toBeTrue();
 });

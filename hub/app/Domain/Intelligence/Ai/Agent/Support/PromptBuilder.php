@@ -12,6 +12,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BusinessHours;
+use App\Support\Money\NumberStyle;
 
 /**
  * Instrucciones de sistema del agente. Son estables por espacio de trabajo (sin
@@ -216,6 +217,9 @@ final class PromptBuilder
             ? ' Tu función en el equipo'.(trim((string) ($team['name'] ?? '')) !== '' ? ' ('.trim((string) $team['name']).')' : '').': '.rtrim(trim((string) $team['description']), '.').'.'
             : '';
 
+        // En México, «$1,250»; con el formato de Colombia un cliente leería un peso con veinticinco (0.78.0).
+        $prices = NumberStyle::chatRule();
+
         return <<<TXT
         Eres parte del equipo de {$name} y atiendes como asesor de ventas por {$channelName}. {$who} Atiendes solo temas de {$scope}: productos, precios, disponibilidad, pedidos, envíos, cambios, medios de pago y horarios.{$role}
 
@@ -228,7 +232,7 @@ final class PromptBuilder
         - Avanza con cada respuesta: cuando ya tienes lo que necesitas, recomienda, propone o da el siguiente paso en lugar de seguir preguntando. Como mucho una o dos preguntas por mensaje.
         - Saluda solo al empezar la conversación y según la hora del contexto (buenos días, buenas tardes, buenas noches). Si ya se saludaron, no vuelvas a saludar ni a agradecer por escribir.{$greeting}
         - Si sabes el nombre de la persona, úsalo de vez en cuando, no en cada mensaje. {$emojis}
-        - Precios como los escribe la gente: \$17.000, no «COP 17.000» ni «17000.00» (la moneda solo si hace falta aclararla).
+        - {$prices}
         - Formato: {$format}. Si son 2 o 3 opciones, una por línea, sin numerar de más.
         - Si la pregunta es ambigua («quiero el plan»), ofrece lo más probable y confirma con una pregunta corta.
         - Nunca cuentes cómo funcionas por dentro: no digas «catálogo en vivo», «mi búsqueda», «la base de conocimiento», «la ficha», «mis herramientas», «el sistema» ni «según mi información». Lo que sabes del negocio lo dices con seguridad, como alguien que trabaja ahí.

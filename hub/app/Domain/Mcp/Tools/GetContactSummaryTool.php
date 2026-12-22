@@ -45,7 +45,7 @@ final class GetContactSummaryTool extends Tool
             return Response::error(__('No encontramos ese contacto.'));
         }
 
-        $orders = Order::query()->where('contact_id', $contact->id)->orderByDesc('created_at')->limit(5)->get();
+        $orders = Order::query()->where('contact_id', $contact->id)->where('status', '<>', 'trash')->orderByDesc('created_at')->limit(5)->get();
         $leads = Lead::query()->where('contact_id', $contact->id)->whereNotIn('stage', Lead::OPEN_STAGES_EXCLUDED)->orderByDesc('created_at')->limit(5)->get();
 
         return Response::json([

@@ -256,7 +256,7 @@ function StepList({ steps, onNavigate }: { steps: AssistantStep[]; onNavigate: (
 }
 
 /** Por qué la IA no respondió y no tiene caso volver a preguntar: se dice qué hacer (0.59.0; plan y clave propia, 0.70.0). */
-const OFF_REASONS: readonly string[] = ['disabled', 'budget', 'plan', 'own_key', 'own_models'];
+const OFF_REASONS: readonly string[] = ['disabled', 'budget', 'plan', 'own_key', 'own_models', 'own_budget'];
 
 function AnswerView({
     answer,
@@ -280,9 +280,17 @@ function AnswerView({
     const off = answer.fallback_reason !== null && OFF_REASONS.includes(answer.fallback_reason);
 
     if (off) {
-        const own = answer.fallback_reason === 'own_key' || answer.fallback_reason === 'own_models';
+        const own = answer.fallback_reason === 'own_key' || answer.fallback_reason === 'own_models' || answer.fallback_reason === 'own_budget';
         const title =
-            answer.fallback_reason === 'budget' ? 'assistant.budgetTitle' : answer.fallback_reason === 'plan' ? 'assistant.planTitle' : own ? 'assistant.ownTitle' : 'assistant.offTitle';
+            answer.fallback_reason === 'budget'
+                ? 'assistant.budgetTitle'
+                : answer.fallback_reason === 'plan'
+                  ? 'assistant.planTitle'
+                  : answer.fallback_reason === 'own_budget'
+                    ? 'assistant.ownBudgetTitle'
+                    : own
+                      ? 'assistant.ownTitle'
+                      : 'assistant.offTitle';
         const body =
             answer.fallback_reason === 'budget'
                 ? 'assistant.budgetBody'
@@ -292,9 +300,11 @@ function AnswerView({
                     ? 'assistant.ownKeyBody'
                     : answer.fallback_reason === 'own_models'
                       ? 'assistant.ownModelsBody'
-                      : platformAdmin
-                        ? 'assistant.offBodyAdmin'
-                        : 'assistant.offBody';
+                      : answer.fallback_reason === 'own_budget'
+                        ? 'assistant.ownBudgetBody'
+                        : platformAdmin
+                          ? 'assistant.offBodyAdmin'
+                          : 'assistant.offBody';
         return (
             <Callout tone="warning" title={t(title)}>
                 {/* El texto del hub repite el título; aquí va solo qué hacer (0.59.0). */}

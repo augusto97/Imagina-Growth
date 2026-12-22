@@ -16,7 +16,9 @@ use Illuminate\Support\Carbon;
  * - `kind`: `conflict` (dos o más partes dicen cosas distintas: el dueño decide cuál vale), `duplicate` (lo mismo en
  *   varias partes: queda una), `move` (algo está en el lugar equivocado, como un dato guardado como regla) o `clarify`
  *   (una regla o una respuesta que se puede entender de dos formas). Desde la 0.38.0 también `taught`: lo que alguien del
- *   equipo que no administra la bandeja enseñó en «Entrenar» (`origin` = `training`, una sola opción).
+ *   equipo que no administra la bandeja enseñó en «Entrenar» (`origin` = `training`, una sola opción). Y desde la 0.78.0
+ *   `page`: una página web cambió un precio o una política y el agente la releyó solo (ReportPageChange): es un aviso con
+ *   el antes y el después (`options.0.page`), no cambia nada.
  * - `refs`: lo que toca (`profile:<clave>`, `kns_…` pregunta frecuente o texto, `agl_…` regla, `instructions`, `chk_…`
  *   trozo de un documento o de una página, que no se cambia desde aquí). `versions` guarda la huella de cada una al
  *   proponer: si algo cambió después, la propuesta ya no aplica (`stale`).
@@ -49,7 +51,7 @@ class AgentProposal extends Model
     public const ID_PREFIX = 'akp';
 
     /** `taught` (0.38.0): lo que enseñó en «Entrenar» alguien que no administra la bandeja, para que lo apruebe quien sí. */
-    public const KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught'];
+    public const KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught', 'page'];
 
     public const IMPACTS = ['high', 'medium', 'low'];
 

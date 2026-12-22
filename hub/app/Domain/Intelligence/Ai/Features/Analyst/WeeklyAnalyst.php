@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Ai\Features\Models\AiReport;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\NumberStyle;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 
@@ -75,6 +76,7 @@ final class WeeklyAnalyst
     {
         $routes = implode(', ', self::ROUTES);
         $flows = implode(', ', self::libraryKeys());
+        $money = NumberStyle::reportRule();
 
         return <<<TXT
         Eres el analista de datos de un negocio de Latinoamérica: una tienda en línea, un negocio de servicios o los dos (lo dice «tipo_de_negocio» en los hechos: store, services o both). Escribes el resumen semanal para el dueño del negocio, en español neutro, claro y directo, de 250 palabras como máximo en total.
@@ -84,7 +86,7 @@ final class WeeklyAnalyst
         2. «resumen»: qué pasó en la semana, con las 2 o 3 cifras más importantes.
         3. «por_que»: las causas solo si los hechos las respaldan (los hallazgos). Si no hay datos para saberlo, dilo sin especular.
         4. «acciones»: exactamente 3, concretas y ordenadas por impacto. Cada una con un botón: tipo «ruta» con una de estas rutas del panel ({$routes}), o tipo «flujo» con la clave de un flujo listo de la biblioteca ({$flows}).
-        5. Dinero con el signo $ y puntos de miles ($1.234.567); porcentajes con coma decimal (12,5 %). No incluyas datos personales.
+        5. {$money} No incluyas datos personales.
         6. Un negocio de servicios no vende en línea: no hables de ventas en la tienda, pedidos ni carritos; sus cifras son personas nuevas, contactos, citas y ganados.
         7. Si los hechos traen «conversaciones», empieza el resumen por lo vendido desde los chats (vendido, por la IA y por el equipo) y su cambio frente a la semana anterior; puedes citar los chats atendidos y resueltos por la IA y el tiempo ahorrado (minutos_ahorrados u horas_ahorradas). Sin «conversaciones», no hables de chats.
         TXT;
@@ -216,7 +218,7 @@ final class WeeklyAnalyst
                 default => Money::number((float) $k['semana']),
             };
             $change = $k['cambio_vs_anterior_pct'] === null ? '' : ' ('.($k['cambio_vs_anterior_pct'] >= 0 ? '▲ ' : '▼ ')
-                .number_format(abs((float) $k['cambio_vs_anterior_pct']), 1, ',', '.').' % '.__('frente a la semana anterior').')';
+                .NumberStyle::format(abs((float) $k['cambio_vs_anterior_pct']), 1).' % '.__('frente a la semana anterior').')';
             $lines[] = '- **'.$k['nombre'].'**: '.$value.$change;
         }
         $chats = $facts['conversaciones']['semana'] ?? null;
@@ -224,7 +226,7 @@ final class WeeklyAnalyst
             // La métrica que guía primero (0.29.0, R3): lo vendido desde los chats.
             $change = $facts['conversaciones']['cambio_vendido_pct'] ?? null;
             array_unshift($lines, '- **'.__('Vendido desde tus chats').'**: '.Money::format((float) $chats['vendido'], $currency)
-                .($change === null ? '' : ' ('.($change >= 0 ? '▲ ' : '▼ ').number_format(abs((float) $change), 1, ',', '.').' % '.__('frente a la semana anterior').')')
+                .($change === null ? '' : ' ('.($change >= 0 ? '▲ ' : '▼ ').NumberStyle::format(abs((float) $change), 1).' % '.__('frente a la semana anterior').')')
                 .' · '.__(':n chats atendidos por la IA, :m resueltos sola', ['n' => Money::number((int) $chats['atendidos_por_la_ia']), 'm' => Money::number((int) $chats['resueltos_por_la_ia'])]));
         }
         $insights = array_values(array_filter(array_map(fn ($i) => is_array($i) ? ($i['titulo'] ?? null) : null, (array) ($facts['hallazgos'] ?? []))));

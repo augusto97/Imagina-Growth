@@ -164,15 +164,50 @@ it('solo fuera del horario: en horario atiende el equipo y la IA no responde; de
     attentionSettings($this, ['when' => 'out_of_hours']);
     Queue::fake([RunConversationAgent::class]);
     attentionSays($this, 'Hola');
-    Queue::assertNotPushed(RunConversationAgent::class);
+    // En horario no responde: queda para la hora de cierre (0.78.0), por si nadie del equipo contesta.
+    expect(attentionJobs())->toHaveCount(1)->and(attentionJobs()[0]->atClosing)->toBeTrue()
+        ->and(CarbonImmutable::instance(attentionJobs()[0]->delay)->equalTo(CarbonImmutable::parse('2026-11-18 18:00:00', 'America/Bogota')))->toBeTrue();
     $chat = attentionChat($this);
     expect($chat->ai_mode)->toBe('auto')->and($chat->ai_hold)->toBeNull();
     $this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$chat->publicId()}")->assertOk()->assertJsonPath('ai_status.team_hours', true);
 
     $this->travelTo(CarbonImmutable::parse('2026-11-18 19:30:00', 'America/Bogota'));
     attentionSays($this, '¿Mañana abren?');
-    expect(attentionJobs()[0]->delay)->toBe(5);
+    expect(attentionJobs()[1]->delay)->toBe(5)->and(attentionJobs()[1]->atClosing)->toBeFalse();
 });
+
+it('solo fuera del horario: al cerrar, la IA responde lo que el equipo dejó sin contestar y nada más (0.78.0)', function () {
+    attentionSettings($this, ['when' => 'out_of_hours']);
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 17:55:00', 'America/Bogota'));
+    Queue::fake([RunConversationAgent::class]);
+    attentionSays($this, 'Hola');
+    $this->travel(1)->minutes();
+    attentionSays($this, '¿Tienen la talla M?');
+    [$first, $second] = attentionJobs();
+
+    // Antes del cierre todavía no le toca (el horario se alargó): vuelve a esperar.
+    ($this->in)(fn () => $second->handle($this->agentDouble));
+    expect($this->agentDouble->handled)->toBe([])->and(attentionJobs())->toHaveCount(3)->and(attentionJobs()[2]->waited)->toBe(1);
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 18:00:01', 'America/Bogota'));
+    ($this->in)(fn () => $first->handle($this->agentDouble));
+    expect($this->agentDouble->handled)->toBe([]);
+    ($this->in)(fn () => $second->handle($this->agentDouble));
+    ($this->in)(fn () => attentionJobs()[2]->handle($this->agentDouble));
+    expect($this->agentDouble->handled)->toBe(['¿Tienen la talla M?']);
+});
+
+it('solo fuera del horario: si el equipo respondió o cerró el chat, al cerrar la IA no escribe (0.78.0)', function (string $what) {
+    attentionSettings($this, ['when' => 'out_of_hours']);
+    Queue::fake([RunConversationAgent::class]);
+    attentionSays($this, 'Hola');
+    $what === 'reply' ? attentionTeamReplies($this)
+        : $this->actingAs($this->owner)->patchJson("{$this->api}/conversations/".attentionChat($this)->publicId(), ['status' => 'closed'])->assertOk();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 18:00:01', 'America/Bogota'));
+    ($this->in)(fn () => attentionJobs()[0]->handle($this->agentDouble));
+    expect($this->agentDouble->handled)->toBe([]);
+})->with(['reply', 'close']);
 
 it('solo fuera del horario: un lunes festivo a las 10:00 la IA responde (todo el día es fuera de horario)', function () {
     attentionSettings($this, ['when' => 'out_of_hours']);

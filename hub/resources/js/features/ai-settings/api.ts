@@ -49,6 +49,11 @@ export function useSaveAiModels(ws: string) {
     return useSettingsMutation(ws, (draft: ModelsDraft) => api.put<AiSettingsData>(`${wsPath(ws)}/ai/models`, modelsBody(draft)));
 }
 
+/** El tope mensual de la clave propia (0.78.0); null lo quita. */
+export function useSaveOwnBudget(ws: string) {
+    return useSettingsMutation(ws, (monthly_usd: number | null) => api.put<AiSettingsData>(`${wsPath(ws)}/ai/budget`, { monthly_usd }));
+}
+
 /*
  * Precios de los modelos (0.71.0): `GET ai/prices` (la lista para la calculadora y los precios propios), `PUT ai/prices`
  * y `DELETE ai/prices?provider=&model=` (`AiPricesController`). Guardar o quitar un precio recalcula lo del mes de ese

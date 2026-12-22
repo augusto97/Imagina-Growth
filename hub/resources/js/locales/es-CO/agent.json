@@ -16,6 +16,7 @@
             "own_key": "La plataforma no incluye IA: conecta tu propia clave de IA para que el agente responda. Mientras tanto, tu equipo responde todos los chats.",
             "own_models": "Falta elegir qué modelo de tu clave usa el agente. Mientras tanto, tu equipo responde todos los chats.",
             "own_error": "Tu clave de IA dejó de funcionar (sin saldo, vencida o sin permiso) y el agente no puede responder. Mientras tanto, tu equipo responde los chats.",
+            "own_budget": "Tu clave de IA llegó al tope que le pusiste para este mes. Tu equipo responde todos los chats hasta que lo subas o empiece el mes siguiente.",
             "goSettings": "Ir a Plataforma → Ajustes → IA",
             "goPlan": "Ver tu plan",
             "goAiSettings": "Ir a Ajustes → IA"
@@ -534,7 +535,7 @@
             },
             "library": {
                 "title": "Biblioteca",
-                "description": "Documentos, preguntas frecuentes y páginas de tu web. El agente busca aquí solo cuando le preguntan algo que no está en la ficha.",
+                "description": "Documentos, preguntas frecuentes y páginas de tu web. El agente busca aquí solo cuando le preguntan algo que no está en la ficha. Las páginas web se vuelven a leer solas cada semana.",
                 "usage": "{{sources}} de {{max}} fuentes · ~{{words}} palabras",
                 "importWeb": "Importar de mi web",
                 "full": "Llegaste al tope de fuentes de tu plan. Borra las que no uses o junta varias en un solo documento.",
@@ -640,7 +641,7 @@
             "whenHelp": {
                 "always": "Contesta cada mensaje en segundos, a cualquier hora.",
                 "no_reply": "Espera unos minutos a que alguien del equipo conteste; si nadie lo hace, responde ella.",
-                "out_of_hours": "En tu horario atiende tu equipo; de noche, fines de semana y festivos, la IA."
+                "out_of_hours": "En tu horario atiende tu equipo; de noche, fines de semana y festivos, la IA. Al cerrar, responde lo que quedó sin contestar."
             },
             "waitLabel": "Esperar a mi equipo",
             "minutes_one": "{{count}} minuto",
@@ -665,7 +666,7 @@
                 "always": "Responde al instante, a cualquier hora.",
                 "no_reply": "Espera {{minutes}} min a que alguien de tu equipo responda; si nadie lo hace, responde ella.",
                 "no_replyInstant": "Espera {{minutes}} min a que alguien de tu equipo responda; si nadie lo hace, responde ella. Fuera de tu horario, al instante.",
-                "out_of_hours": "Solo responde fuera de tu horario; en horario atiende tu equipo.",
+                "out_of_hours": "Solo responde fuera de tu horario; en horario atiende tu equipo. Al cerrar, responde lo que quedó sin contestar.",
                 "newContacts": "Solo a contactos nuevos.",
                 "assist": "Te deja cada respuesta lista en la bandeja; tú decides si la envías."
             }
@@ -1311,11 +1312,16 @@
                 "duplicate": "Repetido",
                 "move": "En el lugar equivocado",
                 "clarify": "Poco claro",
-                "taught": "Enseñado en el chat"
+                "taught": "Enseñado en el chat",
+                "page": "Cambió en tu web"
             },
             "important": "Importante",
             "found_one": "Lo que encontró ({{count}})",
             "found_other": "Lo que encontró ({{count}})",
+            "stillOld_one": "Todavía dice lo de antes ({{count}})",
+            "stillOld_other": "Todavía dicen lo de antes ({{count}})",
+            "pageChanged": "Esto cambió en la página:",
+            "seen": "Entendido",
             "gone": "Ya no está: lo cambiaron o lo borraron.",
             "chooseTitle": "¿Qué hacemos?",
             "wouldChange_one": "Esto cambiaría:",
@@ -1707,6 +1713,7 @@
             "testAndPublish": "Probar y publicar",
             "regressions_one": "{{count}} caso que pasaba con lo publicado falla con el borrador. Revísalo antes de publicar.",
             "regressions_other": "{{count}} casos que pasaban con lo publicado fallan con el borrador. Revísalos antes de publicar.",
+            "partial": "Se probaron {{run}} de {{total}} casos. Los demás se prueban en la próxima corrida.",
             "someFail": "Algunos casos fallan, pero ya fallaban con lo publicado: no empeoró nada.",
             "keepEditing": "Seguir editando",
             "publishAnyway": "Publicar de todos modos",
@@ -1836,6 +1843,8 @@
             "listLabel": "Casos de prueba",
             "runAll_one": "Correr {{count}} caso",
             "runAll_other": "Correr los {{count}} casos",
+            "runSome": "Correr {{run}} de {{total}} casos",
+            "runSomeHelp": "Cada vez corren {{run}}: primero los que nunca se probaron y los que llevan más tiempo sin probarse.",
             "compare": "Comparar con lo publicado",
             "new": "Nuevo caso",
             "suggest": "Sugerir casos",
@@ -1890,6 +1899,7 @@
             "errors": {
                 "generic": "No se pudo probar este caso. Vuelve a intentarlo en un momento.",
                 "ai_budget": "Se llegó al tope de IA del mes: este caso no se probó.",
+                "ai_own_budget": "Tu clave de IA llegó a su tope del mes: este caso no se probó.",
                 "ai_disabled": "La IA está apagada: este caso no se probó.",
                 "judge_unavailable": "El agente respondió, pero no se pudo revisar si cumplió. Vuelve a intentarlo."
             },

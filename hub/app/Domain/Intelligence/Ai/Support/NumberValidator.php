@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Support;
 
 use App\Domain\Intelligence\Ai\Data\NumberValidation;
+use App\Support\Money\NumberStyle;
 
 /**
  * «La IA no inventa números» (CLAUDE.md §3.6, inteligencia.md §6.1): toda cifra de
  * un texto generado debe existir en los hechos que se le pasaron, con tolerancia
  * por redondeo.
  *
- * - Lee cifras en formato de Colombia y México: miles con punto (`1.232.100`),
- *   decimales con coma (`2,1`), dinero (`$185.000`), porcentajes (`18 %`),
- *   multiplicadores (`2,1×`) y escalas (`1,2 millones`, `37 mil`).
+ * - Lee cifras en el formato del país del negocio (0.78.0, `NumberStyle`): en Colombia y Venezuela, miles con punto
+ *   (`1.232.100`) y decimales con coma (`2,1`); en México, `1,232,100` y `2.1`. Y dinero (`$185.000`), porcentajes
+ *   (`18 %`), multiplicadores (`2,1×`) y escalas (`1,2 millones`, `37 mil`).
  * - No revisa enlaces, fechas («10 de noviembre», «del 3 al 9»), años sueltos, horas
  *   (`7:00`), viñetas al inicio de línea ni los enteros de
  *   `igr-ai.validator.free_integers` («3 acciones»). Tampoco lo que va pegado a
@@ -30,7 +31,7 @@ final class NumberValidator
 {
     private const MONTHS = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic';
 
-    private const NUMBER = '/(?<![\p{L}\d_.,])(?:US)?\$?\s?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)(\s?(?:%|por\s?ciento|x|×|veces)|\s(?:mil\s+millones|millones|millón|mil|M)\b)?(?![\p{L}\d_])/u';
+    private const NUMBER = '/(?<![\p{L}\d_.,])(?:US)?\$?\s?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)(\s?(?:%|por\s?ciento|x|×|veces)|\s(?:mil\s+millones|millones|millón|mil|M)\b)?(?![\p{L}\d_])/u';
 
     /**
      * @param  array<mixed>  $facts
@@ -127,10 +128,31 @@ final class NumberValidator
     }
 
     /**
+     * Las lecturas de una cifra escrita en un hecho. En México, «1.250» es 1.25, pero también puede ser un millar que el
+     * negocio copió con el otro formato: valen las dos.
+     *
+     * @return list<float>
+     */
+    public static function readings(string $s): array
+    {
+        $value = self::parse($s)[0];
+
+        return NumberStyle::mexican() && preg_match('/^[1-9]\d{0,2}\.\d{3}$/', $s) === 1 ? [$value, (float) str_replace('.', '', $s)] : [$value];
+    }
+
+    /**
      * @return array{0: float, 1: int} valor y decimales con que se escribió
      */
     public static function parse(string $s): array
     {
+        if (NumberStyle::mexican()) {
+            if (preg_match('/^\d{1,3}(?:,\d{3})+(?:\.(\d+))?$/', $s, $m) === 1) {
+                return [(float) str_replace(',', '', $s), strlen($m[1] ?? '')];
+            }
+            if (preg_match('/^\d+\.(\d+)$/', $s, $m) === 1) {
+                return [(float) $s, strlen($m[1])];
+            }
+        }
         if (preg_match('/^\d{1,3}(\.\d{3})+(,\d+)?$/', $s) === 1) {
             [$int, $dec] = array_pad(explode(',', $s), 2, '');
 
@@ -193,7 +215,7 @@ final class NumberValidator
                 $out[] = (float) $v;
             } elseif (is_string($v) && preg_match_all(self::NUMBER, $v, $m) > 0) {
                 foreach ($m[1] as $n) {
-                    $out[] = self::parse($n)[0];
+                    array_push($out, ...self::readings($n));
                 }
             }
         });

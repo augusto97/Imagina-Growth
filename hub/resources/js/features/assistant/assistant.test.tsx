@@ -14,6 +14,7 @@ import { AssistantPanel } from './AssistantPanel';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { SUGGESTION_KEYS, historyFor, pageFromPath, useAssistant } from './model';
+import { SECTIONS } from '@/components/layout/nav';
 import { ASSISTANT_PAGES, pagePath } from './pages';
 import { suggestionKey } from './suggestions';
 
@@ -147,6 +148,22 @@ describe('Pregúntale a la IA: lógica', () => {
         expect(pagePath('connections_web')).toBe('conexiones?tarjeta=web');
         expect(pagePath('strategy')).toBeNull();
         expect(pagePath('no_existe')).toBeNull();
+    });
+
+    // Una pantalla nueva del menú sin esto dejaba al asistente sin saber que existe (0.78.0).
+    it('cada pantalla del menú está en la lista y en lo que sabe el asistente', () => {
+        const knowledge = readFileSync(resolve(__dirname, '../../../assistant/knowledge.md'), 'utf8');
+        // El menú lleva a la portada de «Tus datos con IA»; el asistente, directo a la pregunta.
+        const alias: Record<string, string> = { inteligencia: 'inteligencia/preguntale' };
+        const byPath = new Map(Object.entries(ASSISTANT_PAGES).map(([key, path]) => [path, key]));
+        // Plataforma es solo del equipo que administra la instalación.
+        const menu = SECTIONS.filter((s) => s.key !== 'platform').flatMap((s) => (s.items.length > 0 ? s.items.map((i) => i.to) : [s.to]));
+        expect(menu.length).toBeGreaterThan(30);
+        for (const to of menu) {
+            const key = byPath.get(alias[to] ?? to);
+            expect(key, `falta «${to}» en resources/assistant/pages.json`).toBeTypeOf('string');
+            expect(knowledge.includes(`[${key}]`), `falta explicar [${key}] en resources/assistant/knowledge.md`).toBe(true);
+        }
     });
 
     it('tiene texto para cada pantalla, cada pregunta sugerida y cada destino', () => {

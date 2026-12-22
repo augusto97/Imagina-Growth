@@ -246,7 +246,7 @@ describe('borrador y publicar', () => {
         };
         // Sin casos de prueba (0.18.0): «Publicar» publica directo.
         vi.spyOn(api, 'get').mockImplementation((path: string) =>
-            Promise.resolve(path.includes('/agent/tests') ? { cases: [], suggestions: [], last_run: null, settings: { score_chats: true, test_before_publish: false }, ai_available: true } : config),
+            Promise.resolve(path.includes('/agent/tests') ? { cases: [], suggestions: [], last_run: null, limits: { max_cases: 25, daily_runs: 20, runs_today: 0, max_saved: 50 }, settings: { score_chats: true, test_before_publish: false }, ai_available: true } : config),
         );
         const post = vi.spyOn(api, 'post').mockResolvedValue({ discarded: 1, draft: { pending: 0 } });
         const user = userEvent.setup();

@@ -133,6 +133,6 @@ describe('cómo atiende, en una frase (0.8.0)', () => {
         expect(attentionSummary(t, a)).toBe('Responde al instante, a cualquier hora.');
         expect(attentionSummary(t, { ...a, when: 'no_reply', wait_minutes: 10 })).toBe('Espera 10 min a que alguien de tu equipo responda; si nadie lo hace, responde ella. Fuera de tu horario, al instante.');
         expect(attentionSummary(t, { ...a, when: 'no_reply', instant_out_of_hours: false })).toBe('Espera 5 min a que alguien de tu equipo responda; si nadie lo hace, responde ella.');
-        expect(attentionSummary(t, { ...a, when: 'out_of_hours', who: 'new_contacts' })).toBe('Solo responde fuera de tu horario; en horario atiende tu equipo. Solo a contactos nuevos.');
+        expect(attentionSummary(t, { ...a, when: 'out_of_hours', who: 'new_contacts' })).toBe('Solo responde fuera de tu horario; en horario atiende tu equipo. Al cerrar, responde lo que quedó sin contestar. Solo a contactos nuevos.');
     });
 });

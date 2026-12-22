@@ -8,7 +8,8 @@ use RuntimeException;
 
 /**
  * La IA no está disponible para este pedido. `reason`: disabled (sin clave o
- * apagada), budget (tope mensual), provider (error o caída del proveedor),
+ * apagada), budget (tope mensual), own_budget (el tope que el
+ * negocio le puso a su clave, 0.78.0), provider (error o caída del proveedor),
  * refusal (el modelo se negó), invalid (la respuesta no cumplió el esquema).
  *
  * Con `provider`, `errorCode` dice qué contestó Anthropic (las claves de `AiProviderError::CODES`: auth, billing, model,

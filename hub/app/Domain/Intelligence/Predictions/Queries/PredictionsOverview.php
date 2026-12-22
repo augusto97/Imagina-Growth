@@ -9,6 +9,7 @@ use App\Domain\Home\Queries\HomeConversations;
 use App\Domain\Intelligence\Predictions\Models\PredictionRun;
 use App\Domain\Intelligence\Predictions\Support\MlClient;
 use App\Domain\Intelligence\Predictions\Support\PredictionSchedule;
+use App\Domain\Intelligence\Predictions\Support\PresetSegments;
 use App\Domain\Intelligence\Predictions\Support\Reliability;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Strategies\Queries\StrategyCatalog;
@@ -77,6 +78,9 @@ final class PredictionsOverview
                 'next_training_at' => PredictionSchedule::nextTraining()->toIso8601String(),
             ],
             'strategies' => (object) $this->strategies($workspace),
+            'presets' => array_combine(PresetSegments::KEYS, array_map(fn (string $k): array => [
+                'ready' => PresetSegments::ready($workspace, $k), 'segment' => PresetSegments::existing($workspace, $k)?->publicId(),
+            ], PresetSegments::KEYS)),
             'coverage' => [
                 'contacts' => $base()->count(),
                 'customers' => DB::table('orders')->where('workspace_id', $workspace->id)->where('is_paid', true)->whereNotNull('contact_id')->distinct()->count('contact_id'),

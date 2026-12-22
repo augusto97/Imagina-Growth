@@ -143,7 +143,10 @@ final class SalesAgent implements ConversationAgent
      * Fallas de la IA en una respuesta (0.24.1): pasa el chat, pero sigue respondiendo lo que puede mientras nadie del
      * equipo lo atiende (`handoff`).
      */
-    public const OWN_FAILURES = ['unverified_numbers', 'empty_reply', 'refusal'];
+    public const OWN_FAILURES = ['unverified_numbers', 'empty_reply', 'refusal', self::UNFINISHED];
+
+    /** La respuesta quedó a medias o en un «déjame revisar…» y la corrección tampoco la terminó (0.78.0). */
+    private const UNFINISHED = 'ai_failed';
 
     /** La IA no estaba (caída, sin cupo o apagada, 0.77.0): el chat espera a una persona o a que la IA vuelva (`RecoverAiChats`). */
     public const UNAVAILABLE = 'ai_unavailable';
@@ -486,23 +489,26 @@ final class SalesAgent implements ConversationAgent
             $style = self::styleIssues($reply, $maxChars, $history);
             // Ningún pago dado por bueno, haya o no comprobante (0.42.0): un «ya te pagué» escrito no lo vuelve cierto.
             $claims = PaymentClaims::confirms($reply);
-            $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : [])];
+            // Se cortó o solo promete revisar (0.78.0): nadie va a volver a escribirle, así que eso no es una respuesta.
+            $unfinished = self::unfinished($run, $result, $reply);
+            $attempts = [$check + ['style' => $style] + ($claims ? ['payment_claim' => true] : []) + ($unfinished ? ['unfinished' => true] : [])];
             // Una sola corrección: cifras sin respaldo o un precio sin consultar (lo que importa), un pago dado por bueno y,
             // de paso, cómo suena.
-            if ($run->handoffReason === null && ! $result->refused() && $reply !== '' && (! $check['ok'] || $style !== [] || $claims)) {
-                $correction = ! $check['ok'] ? self::correction($check) : '';
+            if ($run->handoffReason === null && ! $result->refused() && ($unfinished || ($reply !== '' && (! $check['ok'] || $style !== [] || $claims)))) {
+                $correction = trim(($unfinished ? ReplyStyle::UNFINISHED : '').' '.(! $check['ok'] ? self::correction($check) : ''));
                 $correction = trim($correction.' '.($claims ? PaymentClaims::correction($run->hasReceipt) : '').' '.($style !== [] ? ReplyStyle::correction($style) : ''));
-                $retry = $this->ai->withTools($request->followUp($reply, $correction), $tools, $steps);
+                $retry = $this->ai->withTools($request->followUp($reply !== '' ? $reply : '…', $correction), $tools, $steps);
                 $calls = [...$calls, ...$retry->toolCalls];
                 $usage = self::add($usage, $retry);
                 $retried = ReplyStyle::format(trim($retry->text), $channel);
                 $retriedCheck = $this->guard->check($retried, [...$prior, ...$calls], $facts, $customerTexts, $said, $own);
                 $retriedStyle = self::styleIssues($retried, $maxChars, $history);
                 // Si la reescritura sale vacía o con cifras sin respaldo y la primera estaba bien de cifras, queda la primera.
-                if ($retried !== '' && ($retriedCheck['ok'] || ! $check['ok'])) {
-                    [$result, $reply, $check, $style] = [$retry, $retried, $retriedCheck, $retriedStyle];
+                $stillUnfinished = self::unfinished($run, $retry, $retried);
+                if ($retried !== '' && ($unfinished || (! $stillUnfinished && ($retriedCheck['ok'] || ! $check['ok'])))) {
+                    [$result, $reply, $check, $style, $unfinished] = [$retry, $retried, $retriedCheck, $retriedStyle, $stillUnfinished];
                 }
-                $attempts[] = $retriedCheck + ['style' => $retriedStyle];
+                $attempts[] = $retriedCheck + ['style' => $retriedStyle] + ($stillUnfinished ? ['unfinished' => true] : []);
             }
             // Un enlace que no es del negocio no sale nunca (0.67.0, E3): si la corrección no lo quitó, se quita del texto.
             // El log no lleva el texto ni los enlaces.
@@ -520,14 +526,14 @@ final class SalesAgent implements ConversationAgent
                 $usage = self::add($usage, $final);
                 $bare = ReplyStyle::format(trim($final->text), $channel);
                 $bareCheck = $this->guard->check($bare, [...$prior, ...$calls], $facts, $customerTexts, $said, $own);
-                if ($bare !== '' && $bareCheck['ok']) {
-                    [$result, $reply, $check, $style] = [$final, $bare, $bareCheck, self::styleIssues($bare, $maxChars, $history)];
+                if ($bare !== '' && $bareCheck['ok'] && ! self::unfinished($run, $final, $bare)) {
+                    [$result, $reply, $check, $style, $unfinished] = [$final, $bare, $bareCheck, self::styleIssues($bare, $maxChars, $history), false];
                 }
                 $attempts[] = $bareCheck + ['without_numbers' => true];
             }
             // Nunca un pago dado por bueno: si la corrección también lo confirma, sale el texto fijo.
             if ($reply !== '' && PaymentClaims::confirms($reply)) {
-                $reply = PaymentClaims::safeReply($run->hasReceipt);
+                [$reply, $unfinished] = [PaymentClaims::safeReply($run->hasReceipt), false];
                 $attempts[] = ['payment_claim' => 'replaced'];
             }
             $sources = array_map(fn (string $id, string $title) => ['id' => $id, 'title' => $title], array_keys($run->knowledgeSources), array_values($run->knowledgeSources));
@@ -546,7 +552,7 @@ final class SalesAgent implements ConversationAgent
             }
 
             if ($run->handoffReason !== null && ! $followUp) {
-                $status = $this->handoff($run, $turn, $mode, $run->handoffReason, $reply !== '' && $check['ok'] ? $reply : null);
+                $status = $this->handoff($run, $turn, $mode, $run->handoffReason, $reply !== '' && $check['ok'] && ! $result->cut() ? $reply : null);
                 $this->organized($run, $turn, false);
 
                 return $this->finish($turn, $started, $status);
@@ -560,21 +566,21 @@ final class SalesAgent implements ConversationAgent
             if ($result->refused() || $reply === '') {
                 return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, $result->refused() ? 'refusal' : 'empty_reply'));
             }
-            if (! $check['ok'] && $followUp) {
-                // Un seguimiento con cifras sin respaldo no sale ni pasa el chat: el cliente no preguntó nada.
+            if ((! $check['ok'] || $unfinished) && $followUp) {
+                // Un seguimiento con cifras sin respaldo o a medias no sale ni pasa el chat: el cliente no preguntó nada.
                 $turn->forceFill(['handoff_reason' => 'follow_up_unverified', 'flagged' => true]);
                 self::stopFollowUps($run, 'unverified');
 
                 return $this->finish($turn, $started, 'skipped');
             }
-            if (! $check['ok']) {
+            if (! $check['ok'] || $unfinished) {
                 if ($mode === 'assist') {
                     $turn->forceFill(['status' => 'suggested', 'suggestion' => $reply, 'flagged' => true, 'review_status' => 'needs_fix']);
 
                     return $this->finish($turn, $started, null);
                 }
 
-                return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, 'unverified_numbers'));
+                return $this->finish($turn, $started, $this->handoff($run, $turn, $mode, $check['ok'] ? self::UNFINISHED : 'unverified_numbers'));
             }
         } catch (AiUnavailable $e) {
             // Qué contestó Anthropic (clave estable y detalle sin secretos): el chat de prueba y la revisión de un turno lo muestran.
@@ -807,6 +813,14 @@ final class SalesAgent implements ConversationAgent
         return $text === '' ? null : ['from' => $quoted->direction === 'out' ? 'business' : 'customer', 'text' => mb_substr($text, 0, 400)];
     }
 
+    /** ¿El modelo no terminó? Si ya avisó a una persona, un «déjame confirmarlo con el equipo» sí es una respuesta. */
+    private static function unfinished(AgentRun $run, AiResult $result, string $reply): bool
+    {
+        $someoneWillReply = $run->teamNotified !== null || $run->reviewRequest !== null || $run->interactive !== null;
+
+        return $run->handoffReason === null && ! $result->refused() && ($result->cut() || (! $someoneWillReply && ReplyStyle::onlyPromises($reply)));
+    }
+
     /**
      * Lo que se le pide corregir: un precio o una disponibilidad sin consultar, cifras sin respaldo y enlaces que no son
      * del negocio (0.67.0, E3).
@@ -847,8 +861,8 @@ final class SalesAgent implements ConversationAgent
      * traspaso de la bandeja (`UpdateConversation::handoff`): la IA se apaga en el chat, queda el motivo y el resumen para
      * el equipo, se asigna y se avisa.
      *
-     * Por una falla suya (0.24.1, `OWN_FAILURES`: una cifra que no pudo respaldar, una respuesta vacía o un rechazo del
-     * modelo) en automático, la IA no se apaga: avisa y asigna igual, pero sigue respondiendo lo que puede mientras nadie
+     * Por una falla suya (0.24.1, `OWN_FAILURES`: una cifra que no pudo respaldar, una respuesta vacía o a medias, o un rechazo
+     * del modelo) en automático, la IA no se apaga: avisa y asigna igual, pero sigue respondiendo lo que puede mientras nadie
      * del equipo escribe o toma el chat (`UpdateConversation::pauseForTeam`). Si vuelve a fallar en ese mismo traspaso,
      * lo pasa del todo. Que la IA no estuviera (0.77.0, `unavailable`) nunca la apaga ni cuenta como una falla suya.
      */

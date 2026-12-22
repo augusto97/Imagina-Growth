@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class AiMeter
 {
+    /** Dónde guarda el negocio el tope de su propia clave (`workspaces.settings`, USD al mes). */
+    public const OWN_BUDGET = 'ai.own_budget_usd';
+
     /**
      * Costo en USD. `cacheWrite` es lo escrito en la caché en total; `cacheWrite1h`, la parte con TTL de una hora (se
      * cobra al doble de la entrada en lugar de 1,25×; 0.6.0).
@@ -80,6 +83,28 @@ final class AiMeter
     {
         return (float) DB::table('ai_usage')->where('workspace_id', $workspaceId)->where('source', 'platform')
             ->where('date', '>=', now()->startOfMonth()->toDateString())->sum('cost_usd');
+    }
+
+    /** Gasto del mes en curso con la clave del negocio (USD): estimado con los precios que conocemos. */
+    public function ownSpentThisMonth(string $workspaceId): float
+    {
+        return (float) DB::table('ai_usage')->where('workspace_id', $workspaceId)->where('source', 'own')
+            ->where('date', '>=', now()->startOfMonth()->toDateString())->sum('cost_usd');
+    }
+
+    /** El tope mensual que el negocio le puso a su propia clave (0.78.0); null = sin tope, como nace. */
+    public function ownBudget(?Workspace $workspace): ?float
+    {
+        $limit = data_get($workspace->settings ?? [], self::OWN_BUDGET);
+
+        return is_numeric($limit) && (float) $limit > 0 ? (float) $limit : null;
+    }
+
+    public function withinOwnBudget(string $workspaceId): bool
+    {
+        $limit = $this->ownBudget(Workspace::query()->find($workspaceId));
+
+        return $limit === null || $this->ownSpentThisMonth($workspaceId) < $limit;
     }
 
     /** Si el plan incluye el módulo de IA (también para usarla con la clave del negocio, 0.70.0). */

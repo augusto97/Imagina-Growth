@@ -16,6 +16,7 @@ use App\Domain\Intelligence\Ai\Agent\Console\AgentScoreCommand;
 use App\Domain\Intelligence\Ai\Agent\Listeners\ActionConfirmationReply;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Knowledge\Console\EmbedKnowledgeCommand;
+use App\Domain\Knowledge\Console\RefreshWebPagesCommand;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Support\HybridRetriever;
@@ -49,7 +50,7 @@ final class ModuleServiceProvider extends ServiceProvider
         Event::listen(InboundMessageReceived::class, ActionConfirmationReply::class);
         if ($this->app->runningInConsole()) {
             $this->commands([AgentEvalCommand::class, AgentFollowUpsCommand::class, AgentQuestionsCommand::class, AgentOrganizeCommand::class, AgentScoreCommand::class, EmbedKnowledgeCommand::class,
-                AgentReviewsCommand::class, AgentActionsExpireCommand::class]);
+                AgentReviewsCommand::class, AgentActionsExpireCommand::class, RefreshWebPagesCommand::class]);
             // Seguimiento automático del agente (0.10.0).
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
                 $schedule->command('igr:agent:follow-ups')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
@@ -57,6 +58,8 @@ final class ModuleServiceProvider extends ServiceProvider
                 $schedule->command('igr:agent:questions')->hourlyAt(17)->withoutOverlapping()->onOneServer();
                 // «Ordena lo que sabe» (0.14.0): una vez al día como mucho y solo si algo de lo que sabe cambió.
                 $schedule->command('igr:agent:organize')->hourlyAt(37)->withoutOverlapping()->onOneServer();
+                // Las páginas web de la biblioteca (0.78.0): cada una se relee una vez a la semana, a las 9 de cada negocio.
+                $schedule->command('igr:knowledge:refresh-web')->hourlyAt(27)->withoutOverlapping()->onOneServer();
                 // «Calidad medible» (0.18.0): califica los chats que se cerraron o quedaron en calma.
                 $schedule->command('igr:agent:score')->everyFifteenMinutes()->withoutOverlapping()->onOneServer();
                 // «Acciones y revisor» (0.22.0): las revisiones vencidas y las confirmaciones sin respuesta.

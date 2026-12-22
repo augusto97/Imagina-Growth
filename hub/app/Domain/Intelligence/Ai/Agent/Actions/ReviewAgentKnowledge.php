@@ -67,7 +67,7 @@ final class ReviewAgentKnowledge
         if (count(array_filter($items, fn (array $i) => $i['type'] !== 'doc')) < 2) {
             return [];
         }
-        $pending = AgentProposal::query()->where('workspace_id', $workspace->id)->where('status', 'pending')->count();
+        $pending = self::waiting($workspace->id);
         $room = min(self::MAX_NEW, AgentProposal::MAX_PENDING - $pending);
         if ($room <= 0) {
             return [];
@@ -407,19 +407,31 @@ final class ReviewAgentKnowledge
      */
     private static function notify(Workspace $workspace, array $created): void
     {
-        $admins = DB::table('workspace_user')->where('workspace_id', $workspace->id)->get(['user_id', 'role'])
-            ->filter(fn ($r) => WorkspaceRole::tryFrom((string) $r->role)?->can('manageInbox') === true)
-            ->pluck('user_id')->map(fn ($v) => (string) $v)->values()->all();
+        $admins = self::reviewers($workspace->id);
         if ($admins === []) {
             return;
         }
-        $count = AgentProposal::query()->where('workspace_id', $workspace->id)->where('status', 'pending')->count();
+        $count = self::waiting($workspace->id);
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'agent.knowledge', group: 'conversations',
             title: trans_choice('{1} Tu agente con IA ordenó lo que sabe: 1 cambio para revisar|[2,*] Tu agente con IA ordenó lo que sabe: :count cambios para revisar', $count, ['count' => $count]),
             body: $created[0]->title, path: 'bandeja/agente?seccion=revisar&parte=orden',
-            dedupe: 'agent-knowledge:'.$workspace->id.':'.now()->format('YmdH'), userIds: array_values($admins),
+            dedupe: 'agent-knowledge:'.$workspace->id.':'.now()->format('YmdH'), userIds: $admins,
         ));
+    }
+
+    /** Las propuestas por ordenar, sin los avisos de páginas que cambiaron (0.78.0). */
+    private static function waiting(string $workspaceId): int
+    {
+        return AgentProposal::query()->where('workspace_id', $workspaceId)->where('status', 'pending')->where('kind', '!=', 'page')->count();
+    }
+
+    /** @return list<string> quien administra la bandeja */
+    public static function reviewers(string $workspaceId): array
+    {
+        return array_values(DB::table('workspace_user')->where('workspace_id', $workspaceId)->get(['user_id', 'role'])
+            ->filter(fn ($r) => WorkspaceRole::tryFrom((string) $r->role)?->can('manageInbox') === true)
+            ->pluck('user_id')->map(fn ($v) => (string) $v)->all());
     }
 
     /**

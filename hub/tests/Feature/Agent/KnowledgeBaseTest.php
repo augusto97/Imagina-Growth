@@ -4,8 +4,10 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
+use App\Domain\Intelligence\Ai\Agent\Actions\ReviewAgentKnowledge;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
+use App\Domain\Intelligence\Ai\Agent\Support\KnowledgeInventory;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
 use App\Domain\Knowledge\Contracts\KnowledgeRetriever;
@@ -27,6 +29,7 @@ use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -223,6 +226,66 @@ it('las fuentes se leen en la cola, se pueden ver, cambiar, re-sincronizar y bor
     $this->actingAs($agent)->getJson("{$this->api}/agent/knowledge")->assertOk()->assertJsonPath('can_manage', false);
     $this->actingAs($agent)->postJson("{$this->api}/agent/knowledge/sources", ['kind' => 'faq', 'question' => 'x', 'body' => 'y'])->assertForbidden();
     $this->actingAs($agent)->deleteJson("{$this->api}/agent/knowledge/sources/{$faq['id']}")->assertForbidden();
+});
+
+it('relee solas las páginas cada semana y deja en «Por revisar» lo que cambió de precio, sin gastar IA (0.78.0)', function () {
+    $page = fn (string $body) => Http::response('<html><body><main><h2>Envíos</h2>'.$body.'</main></body></html>', 200, ['Content-Type' => 'text/html']);
+    $web = ['<p>El domicilio en Bogotá cuesta $12.000 y llega en 2 días.</p><p>Somos una tienda familiar.</p>'];
+    Http::fake(['spa.co/envios' => function () use (&$web, $page) {
+        return $web[0] instanceof Closure ? ($web[0])() : $page($web[0]);
+    }]);
+    $source = kbSource($this, ['kind' => 'web', 'title' => 'Envíos', 'url' => 'https://spa.co/envios']);
+    $faq = kbSource($this, ['kind' => 'faq', 'question' => '¿Cuánto vale el domicilio?', 'body' => 'Cuesta $12.000 en Bogotá.']);
+    kbSource($this, ['kind' => 'faq', 'question' => '¿Atienden domingos?', 'body' => 'No, de lunes a sábado.']);
+    ($this->in)(fn () => AgentSettings::current($this->ws->id)->forceFill(['enabled' => true, 'learning' => ['organize' => true]])->save());
+    ($this->in)(fn () => Cache::forever(ReviewAgentKnowledge::fingerprintKey($this->ws->id), KnowledgeInventory::fingerprint($this->ws)));
+    $ai = FakeAiGateway::install();
+    $read = fn () => ($this->in)(fn () => KnowledgeSource::findByPublicId($source['id']));
+    $chunk = fn () => ($this->in)(fn () => KnowledgeChunk::query()->where('source_id', $read()->id)->value('text'));
+    $cards = fn () => $this->actingAs($this->owner)->getJson("{$this->api}/agent/proposals")->assertOk()->json('data');
+    $web = ['<p>El domicilio en Bogotá cuesta $15.000 y llega en 2 días.</p><p>Somos una tienda familiar desde siempre.</p>'];
+
+    // A los 3 días todavía no; a los 7, a las 9 de la mañana del negocio.
+    $this->travelTo(now('America/Bogota')->addDays(3)->setTime(9, 27));
+    $this->artisan('igr:knowledge:refresh-web')->assertSuccessful();
+    $this->travelTo(now('America/Bogota')->addDays(5)->setTime(4, 27));
+    $this->artisan('igr:knowledge:refresh-web')->assertSuccessful();
+    expect($chunk())->toContain('$12.000');
+    $this->travelTo(now('America/Bogota')->setTime(9, 27));
+    $this->artisan('igr:knowledge:refresh-web')->assertSuccessful();
+
+    expect($chunk())->toContain('$15.000')->not->toContain('$12.000')->and($read()->status)->toBe('ready')->and($cards())->toHaveCount(1);
+    $card = $cards()[0];
+    expect($card['kind'])->toBe('page')->and($card['title'])->toBe('Cambió tu página «Envíos»')->and($card['impact'])->toBe('high')
+        // Solo el precio: que sean una tienda familiar «desde siempre» no le importa a un cliente.
+        ->and($card['options'][0]['changes'])->toHaveCount(1)
+        ->and($card['options'][0]['changes'][0]['before'])->toBe('El domicilio en Bogotá cuesta $12.000 y llega en 2 días.')
+        ->and($card['options'][0]['changes'][0]['after'])->toBe('El domicilio en Bogotá cuesta $15.000 y llega en 2 días.')
+        ->and(array_column($card['items'], 'ref'))->toBe([$faq['id']])
+        ->and($ai->requests)->toBe([])
+        // «Ordena lo que sabe» usa IA: que la página cambie sola no la dispara.
+        ->and(($this->in)(fn () => ReviewAgentKnowledge::due($this->ws)))->toBeFalse();
+    $this->actingAs($this->owner)->postJson("{$this->api}/agent/proposals/{$card['id']}/dismiss")->assertOk();
+    expect($cards())->toBe([]);
+
+    // Una caída o una página en mantenimiento no le borran lo que sabía, y se intenta al otro día.
+    foreach ([[fn () => Http::response('', 503), 'http_error'], ['<p>Volvemos pronto.</p>', 'shrunk']] as [$answer, $error]) {
+        $web = [$answer];
+        $this->travelTo(now('America/Bogota')->addDays($error === 'shrunk' ? 1 : 7)->setTime(9, 27));
+        $this->artisan('igr:knowledge:refresh-web')->assertSuccessful();
+        expect($read()->error)->toBe($error)->and($chunk())->toContain('$15.000')->and($cards())->toBe([]);
+    }
+    $web = ['<p>El domicilio en Bogotá es gratis y llega en 2 días.</p><p>Somos una tienda familiar.</p>'];
+    $this->travelTo(now('America/Bogota')->addDay()->setTime(9, 27));
+    $this->artisan('igr:knowledge:refresh-web')->assertSuccessful();
+    expect($read()->status)->toBe('ready')->and($read()->error)->toBeNull()->and($chunk())->toContain('gratis')->and($cards())->toHaveCount(1);
+
+    // Con el agente apagado no se lee nada.
+    ($this->in)(fn () => AgentSettings::current($this->ws->id)->forceFill(['enabled' => false])->save());
+    $web = ['<p>El domicilio en Bogotá cuesta $20.000 y llega en 2 días.</p>'];
+    $this->travelTo(now('America/Bogota')->addDays(8)->setTime(9, 27));
+    $this->artisan('igr:knowledge:refresh-web')->assertSuccessful();
+    expect($chunk())->toContain('gratis');
 });
 
 it('dice en palabras por qué una fuente no se pudo leer', function () {

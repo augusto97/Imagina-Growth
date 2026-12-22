@@ -35,6 +35,7 @@ use App\Domain\Quotes\Chat\QuoteAgentTools;
 use App\Domain\Reviews\Support\ProductQa;
 use App\Domain\Services\Leads\Qualification\QualificationAgentTools;
 use App\Domain\Sites\Actions\SendSiteCommand;
+use App\Domain\Sites\Support\SiteCommandRejected;
 use App\Support\Money\Decimal;
 use App\Support\Phone\Phone;
 use Illuminate\Support\Str;
@@ -396,8 +397,8 @@ final class AgentToolbox
                     }
                     try {
                         $data = $this->command->handle($site, 'order.status', array_filter(['number' => $number, 'email' => $email, 'phone' => $phone]), timeout: self::LOOKUP_TIMEOUT);
-                    } catch (RuntimeException) {
-                        return ['found' => false, 'order_number' => $number, 'message' => 'No encontré ese pedido con esos datos.'];
+                    } catch (RuntimeException $e) {
+                        return self::orderNotRead($run, $number, $e, 'No encontré ese pedido con esos datos.');
                     }
 
                     return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']))
@@ -421,13 +422,30 @@ final class AgentToolbox
                 try {
                     $data = $this->command->handle($site, 'order.status', ['number' => $number, 'phone' => $phone], timeout: self::LOOKUP_TIMEOUT);
                 } catch (RuntimeException $e) {
-                    // Un número que no coincide responde igual que un pedido inexistente (api-connector.md §6).
-                    return ['found' => false, 'order_number' => $number, 'message' => 'No encontré ese pedido con el número de este chat.'];
+                    return self::orderNotRead($run, $number, $e, 'No encontré ese pedido con el número de este chat.');
                 }
 
                 return ['found' => true, 'order_number' => $number] + array_intersect_key($data, array_flip(['status', 'status_label', 'total', 'currency', 'created_at', 'tracking']))
                     + self::payUrl($run, $site->id, $number) + self::shipment($run, $site->id, $number);
             });
+    }
+
+    /**
+     * El pedido no llegó. Solo la tienda puede decir que no existe (`not_found`: también si el teléfono o el correo no
+     * coinciden, api-connector.md §6). Si no contestó o falló (0.78.0), decirle eso a quien ya pagó sería falso: no se pudo
+     * revisar y sigue una persona.
+     *
+     * @return array<string, mixed>
+     */
+    private static function orderNotRead(AgentRun $run, string $number, RuntimeException $e, string $notFound): array
+    {
+        if ($e instanceof SiteCommandRejected && $e->errorCode === 'not_found') {
+            return ['found' => false, 'order_number' => $number, 'message' => $notFound];
+        }
+        $run->handoffReason ??= 'needs_person';
+        $run->handoffSummary ??= __('Pregunta por su pedido :number. La tienda no respondió y la IA no pudo revisarlo.', ['number' => $number]);
+
+        return ['checked' => false, 'order_number' => $number, 'message' => 'La tienda no respondió: no se sabe si el pedido existe ni cómo va. Nunca digas que no lo encontraste. Di que en este momento no pudiste revisar el pedido y que una persona del equipo sigue con la conversación.'];
     }
 
     /**
@@ -462,7 +480,7 @@ final class AgentToolbox
                 if ($run->contact === null || $run->conversation === null) {
                     return ['asked' => false, 'message' => OrderActions::blockedMessage('no_chat')];
                 }
-                $order = Order::query()->whereIn('contact_id', ExportContactData::contactIds($run->contact))
+                $order = Order::query()->whereIn('contact_id', ExportContactData::contactIds($run->contact))->where('status', '<>', 'trash')
                     ->where(fn ($q) => $q->where('number', $number)->orWhere('external_id', $number))
                     ->latest('created_at')->first();
                 if ($order === null) {
@@ -504,7 +522,8 @@ final class AgentToolbox
 
     /**
      * El enlace para pagar un pedido de ese contacto que espera pago (0.23.0, Cobranza; `orders.pay_url` de la 0.16.0):
-     * solo del contacto del chat, nunca de otro.
+     * solo del contacto del chat, nunca de otro. Primero por el número que ve el cliente (con un plugin de numeración no es
+     * el ID de la tienda, 0.78.0).
      *
      * @return array{pay_url?: string}
      */
@@ -513,7 +532,9 @@ final class AgentToolbox
         if ($run->contact === null) {
             return [];
         }
-        $order = Order::query()->where('site_id', $siteId)->where('external_id', $number)->where('contact_id', $run->contact->id)->first(['id', 'is_paid', 'pay_url']);
+        $order = Order::query()->where('site_id', $siteId)->where('contact_id', $run->contact->id)
+            ->where(fn ($q) => $q->where('number', $number)->orWhere('external_id', $number))
+            ->orderByRaw('number = ? desc', [$number])->first(['id', 'is_paid', 'pay_url']);
 
         return $order !== null && ! $order->is_paid && is_string($order->pay_url) && $order->pay_url !== '' ? ['pay_url' => $order->pay_url] : [];
     }

@@ -12,10 +12,12 @@ use App\Domain\Intelligence\Ai\Data\AiResult;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Features\Models\AskDataQuery;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\NumberStyle;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use InvalidArgumentException;
@@ -52,6 +54,7 @@ final class AskYourData
 
                 return $this->save($record, 'failed', match ($reason) {
                     'plan' => __('Tu plan no incluye la IA, así que esta pregunta no se respondió. Tus cifras están en Resultados → Tableros.'),
+                    'own_budget' => __('Se llegó al tope de este mes de tu clave de IA, así que esta pregunta no se respondió. Súbelo en Ajustes → IA. Tus cifras están en Resultados → Tableros.'),
                     'budget' => __('Este mes ya se usó todo el cupo de IA de tu plan, así que esta pregunta no se respondió. Tus cifras están en Resultados → Tableros.'),
                     default => __('La IA está apagada, así que esta pregunta no se respondió. Tus cifras están en Resultados → Tableros.'),
                 }, $tool, null, ['fallback_reason' => $reason === 'disabled' ? 'disabled' : 'budget']);
@@ -64,6 +67,7 @@ final class AskYourData
             $facts = [self::numbersOf($question)];
             $attempts = [];
             $result = null;
+            $failed = null;
             try {
                 for ($try = 1; $try <= 2; $try++) {
                     $result = $this->ai->withTools($request, [$tool->tool()], 4);
@@ -84,9 +88,14 @@ final class AskYourData
                 $reason = 'numbers';
             } catch (AiUnavailable $e) {
                 $reason = $e->reason;
+                if (in_array($reason, ['provider', 'invalid'], true)) {
+                    // La IA no respondió (0.78.0): que nadie cambie su pregunta sin necesidad; la pantalla ofrece reintentar.
+                    $failed = __('Tu pregunta está bien. :why', ['why' => AiFailureMessage::for($reason, $e->errorCode, $e->detail, 'ask_data', (bool) ($user?->getAttributes()['is_platform_admin'] ?? false), $workspace->id)['message']]);
+                }
             }
 
-            $answer = $tool->lastResult !== null ? $this->template($workspace, $tool) : __('No pude responder eso con tus datos. Prueba con una pregunta sobre ventas, pedidos, clientes o tráfico en un rango de fechas.');
+            $answer = $tool->lastResult !== null ? $this->template($workspace, $tool)
+                : ($failed ?? __('No pude responder eso con tus datos. Prueba con una pregunta sobre ventas, pedidos, clientes o tráfico en un rango de fechas.'));
 
             return $this->save($record, $tool->lastResult !== null ? 'answered' : 'failed', $answer, $tool, $result, ['attempts' => $attempts, 'ok' => true, 'fallback_reason' => $reason]);
         });
@@ -114,16 +123,19 @@ final class AskYourData
     }
 
     /**
-     * Vuelve a correr una consulta guardada, sin IA (cifras al día).
+     * Vuelve a correr una consulta guardada, sin IA (cifras al día, con las fechas de hoy: `SavedPeriod`).
      *
      * @return array<string, mixed>
      */
     public function rerun(Workspace $workspace, AskDataQuery $record): array
     {
         $query = MetricQueryTool::normalize((array) $record->query);
+        $zone = (string) ($workspace->timezone ?: 'UTC');
+        [$query['from'], $query['to']] = SavedPeriod::dates($query['from'], $query['to'], $record->question,
+            CarbonImmutable::parse($record->created_at ?? now())->setTimezone($zone), CarbonImmutable::now($zone));
         $result = $this->runner->run($workspace, MetricQueryTool::toMetricQuery($workspace, $query));
 
-        return self::meta($query, $result, null);
+        return self::meta($query, $result, null) + ['period' => ['from' => $query['from'], 'to' => $query['to'], 'label' => ucfirst(self::span($query['from'], $query['to']))]];
     }
 
     public static function system(): string
@@ -142,7 +154,8 @@ final class AskYourData
             ."«Este mes» va del día 1 a hoy y se compara con los mismos días del mes pasado (compare month), igual que en el Inicio y en Resultados. «Ventas» (revenue) ya suma los pedidos, los cobros por enlace y los clientes ganados sin pedido: si preguntan de dónde salió, pide orders_revenue, links_revenue y won_revenue; no le sumes chat_sales ni leads_won_value, que son otra forma de partir lo mismo.\n\n"
             ."Para los chats y lo que se vendió desde ellos, los leads y las citas usa sus métricas (chats, chat_sales, ai_chat_sales, team_chat_sales, chat_orders, leads_new, leads_won, leads_won_value, appointments_*): solo se parten por fecha (dimensión date o ninguna) y no llevan filtros de canal, dispositivo ni ciudad. Puedes pedirlas junto con las de ventas en la misma consulta.\n\n"
             ."Métricas:\n".implode("\n", $metrics)."\n\nDimensiones (máximo 2):\n".implode("\n", $dims)."\n\n"
-            .'Responde en 2 o 3 líneas, sin tablas (el panel muestra la tabla y el gráfico). Usa solo cifras que vengan en los resultados, tal como están o redondeadas. Dinero con $ y puntos de miles ($1.234.567); porcentajes con coma decimal. La conversión viene como proporción (0,0183 = 1,83 %).';
+            .'Responde en 2 o 3 líneas, sin tablas (el panel muestra la tabla y el gráfico). Usa solo cifras que vengan en los resultados, tal como están o redondeadas. '
+            .NumberStyle::reportRule().' La conversión viene como proporción (0.0183 = '.NumberStyle::format(1.83, 2).' %).';
     }
 
     private static function context(Workspace $workspace): string

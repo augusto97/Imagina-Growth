@@ -139,4 +139,17 @@ describe('la pantalla', () => {
         expect(screen.getByRole('button', { name: 'Prender «Recupera a quien dejó de comprar»' })).toBeTruthy();
         expect(screen.getByRole('link', { name: /«Recuérdales reponer» ya la usa/ }).getAttribute('href')).toBe('/w/ws_1/estrategias/replenishment');
     });
+
+    it('un grupo sin predicciones no se puede crear y dice por qué; el que ya existe se abre (0.78.0)', async () => {
+        await i18n.loadNamespaces('predictions');
+        show(
+            overview({
+                presets: { high_value_at_risk: { ready: false, segment: null }, buying_soon: { ready: true, segment: 'sg_1' }, disengaged: { ready: true, segment: null } },
+            }),
+        );
+        const buttons = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Crear el grupo de clientes' });
+        expect(buttons.map((b) => b.disabled)).toEqual([true, false]);
+        expect(screen.getAllByText(/Todavía no hay predicciones para armar este grupo/)).toHaveLength(1);
+        expect(screen.getByRole('link', { name: 'Abrir el grupo' }).getAttribute('href')).toBe('/w/ws_1/segmentos/sg_1');
+    });
 });

@@ -19,6 +19,10 @@
                 "title": "Tu clave de IA dejó de funcionar y el agente no responde",
                 "body": "Abajo, en tu proveedor, dice qué pasó. Al arreglarlo, toca «Probar»: la IA retoma los chats recientes que nadie haya tomado."
             },
+            "ownBudget": {
+                "title": "Tu clave de IA llegó al tope de este mes",
+                "body": "El agente y lo demás que usa tu clave esperan hasta el 1 del mes. Sube o quita el tope abajo y vuelven al momento."
+            },
             "plan": {
                 "title": "Tu plan no incluye la IA",
                 "body": "Mejora tu plan para usarla, incluso con tu propia clave."
@@ -148,6 +152,19 @@
             "billing": "El asistente usa tu propia cuenta (Claude, ChatGPT…): ese consumo no lo paga la plataforma ni cuenta para tu cupo.",
             "howTo": "Ver cómo conectarlo",
             "askAdmin": "Pídele a quien administra el negocio que lo conecte en API e integraciones."
+        },
+        "ownBudget": {
+            "label": "Tope del mes",
+            "none": "Sin tope: la IA sigue contestando sin importar cuánto gaste tu clave.",
+            "spent": "{{spent}} de {{budget}}",
+            "add": "Poner un tope",
+            "change": "Cambiar el tope",
+            "remove": "Quitar el tope",
+            "field": "Tope al mes (dólares)",
+            "help": "Te avisamos al 80 % y al 100 %. Al llegar, el agente deja de contestar con tu clave hasta el 1 del mes. Es un estimado: un modelo sin precio no suma.",
+            "invalid": "Escribe un valor entre 1 y 100.000 dólares.",
+            "saved": "Tope guardado.",
+            "removed": "Se quitó el tope."
         },
         "usage": {
             "title": "Lo que va del mes con tu clave",

@@ -49,7 +49,9 @@ final class StartAgentTestRun
             $query->where('status', 'active');
         }
         $max = (int) config('igr-ai.tests.max_cases', 25);
-        $cases = $query->orderBy('created_at')->orderBy('id')->limit($max)->pluck('id')->map(fn ($id) => (string) $id)->values()->all();
+        // Con más casos que el tope, primero los que nunca corrieron y los que llevan más sin probarse (0.78.0): antes corrían
+        // siempre los más viejos y los nuevos nunca. Así, corrida a corrida, se prueban todos sin gastar más en cada una.
+        $cases = $query->orderByRaw('last_run_at is null desc')->orderBy('last_run_at')->orderBy('created_at')->orderBy('id')->limit($max)->pluck('id')->map(fn ($id) => (string) $id)->values()->all();
         if ($cases === []) {
             throw ValidationException::withMessages(['cases' => __('No hay casos de prueba activos para correr. Crea uno o acepta uno sugerido.')]);
         }

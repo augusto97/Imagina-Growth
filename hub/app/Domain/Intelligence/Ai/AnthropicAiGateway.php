@@ -74,7 +74,7 @@ final class AnthropicAiGateway implements AiGateway
             return false;
         }
 
-        return $route->own ? $this->meter->planAllows($workspaceId) : $this->meter->withinBudget($workspaceId);
+        return $route->own ? $this->meter->planAllows($workspaceId) && $this->meter->withinOwnBudget($workspaceId) : $this->meter->withinBudget($workspaceId);
     }
 
     public function generate(AiRequest $request): AiResult
@@ -103,9 +103,13 @@ final class AnthropicAiGateway implements AiGateway
         // El último texto no vacío de una vuelta anterior: si la respuesta final llega sin texto (el modelo escribió
         // antes de llamar una herramienta y terminó después sin más), no se pierde.
         $earlierText = '';
-        for ($step = 0; $step < max(1, $maxSteps); $step++) {
+        $limit = max(1, $maxSteps);
+        for ($step = 0; $step <= $limit; $step++) {
+            // Se acabaron las consultas (0.78.0): una vuelta más sin herramientas, para que conteste con lo que ya encontró
+            // en lugar de quedar en un «déjame revisar…».
+            $closing = $step === $limit;
             $this->guard($request->workspaceId, $route);
-            $response = $this->call($request, $route, $messages, $tools);
+            $response = $this->call($request, $route, $messages, $tools, $closing);
             $u = $response->usage;
             // Lo escrito con TTL de una hora se cobra distinto (0.6.0): la API lo separa en `cache_creation`.
             $write1h = (int) ($u->cacheCreation->ephemeral1hInputTokens ?? 0);
@@ -118,7 +122,7 @@ final class AnthropicAiGateway implements AiGateway
                 (int) ($u->cacheCreationInputTokens ?? 0), $cost, 1);
             $usage = $usage->plus($callUsage);
             $this->meter->record($request->workspaceId, $request->feature, $model, $callUsage, $route->own, $route->provider);
-            if ($response->stopReason !== 'tool_use' || $byName === []) {
+            if ($closing || $response->stopReason !== 'tool_use' || $byName === []) {
                 break;
             }
             $results = [];
@@ -144,6 +148,9 @@ final class AnthropicAiGateway implements AiGateway
             if (trim($turnText) !== '') {
                 $earlierText = $turnText;
             }
+            if ($step + 1 === $limit) {
+                $results[] = ['type' => 'text', 'text' => AiResult::LAST_STEP];
+            }
             $messages[] = ['role' => 'assistant', 'content' => $response->content];
             $messages[] = ['role' => 'user', 'content' => $results];
         }
@@ -160,7 +167,7 @@ final class AnthropicAiGateway implements AiGateway
                 throw new AiUnavailable('invalid', 'La respuesta no es el JSON pedido.');
             }
         }
-        $stop = $response->stopReason === 'tool_use' ? 'max_steps' : $response->stopReason;
+        $stop = $response->stopReason === 'tool_use' || ($closing && trim(self::textOf($response)) === '' && $response->stopReason === 'end_turn') ? 'max_steps' : $response->stopReason;
 
         return new AiResult($text, $json, (string) $response->model, $stop, $usage, $calls);
     }
@@ -181,8 +188,9 @@ final class AnthropicAiGateway implements AiGateway
     /**
      * @param  list<array<string, mixed>>  $messages
      * @param  list<AiTool>  $tools
+     * @param  bool  $closing  la última vuelta: las herramientas siguen en el pedido (la caché y las vueltas anteriores las necesitan), pero no puede llamarlas
      */
-    private function call(AiRequest $request, AiRoute $route, array $messages, array $tools): BetaMessage|Message
+    private function call(AiRequest $request, AiRoute $route, array $messages, array $tools, bool $closing = false): BetaMessage|Message
     {
         $model = $route->model;
         $effort = $request->effort !== null && AiModels::supportsEffort($model, $request->effort) ? $request->effort : $route->effort;
@@ -200,6 +208,9 @@ final class AnthropicAiGateway implements AiGateway
         ];
         if ($outputConfig !== []) {
             $params['outputConfig'] = $outputConfig;
+        }
+        if ($closing) {
+            $params['toolChoice'] = ['type' => 'none'];
         }
         $optional = $tools !== [] || AiModels::serverFallbacks($model);
         // Anthropic ya rechazó lo opcional con esta clave y este modelo: se llama sin eso un rato (AiHealth).
@@ -256,7 +267,7 @@ final class AnthropicAiGateway implements AiGateway
      * automática de la conversación (sigue por el endpoint beta si el modelo lo usa, para que los bloques de vueltas
      * anteriores sean del mismo tipo).
      *
-     * @param  array{model: string, maxTokens: int, system: list<array<string, mixed>>, messages: list<array<string, mixed>>, outputConfig?: array<string, mixed>}  $params
+     * @param  array{model: string, maxTokens: int, system: list<array<string, mixed>>, messages: list<array<string, mixed>>, outputConfig?: array<string, mixed>, toolChoice?: array{type: 'none'}}  $params
      * @param  list<AiTool>  $tools
      */
     private function send(AiRoute $route, array $params, string $model, array $tools, bool $relaxed): BetaMessage|Message
@@ -278,6 +289,7 @@ final class AnthropicAiGateway implements AiGateway
                 outputConfig: $outputConfig,
                 // @phpstan-ignore argument.type
                 tools: $definitions,
+                toolChoice: $params['toolChoice'] ?? null,
                 cacheControl: $tail,
                 fallbacks: $relaxed ? null : 'default',
                 betas: $relaxed ? null : [self::FALLBACK_BETA],
@@ -294,6 +306,7 @@ final class AnthropicAiGateway implements AiGateway
             outputConfig: $outputConfig,
             // @phpstan-ignore argument.type
             tools: $definitions,
+            toolChoice: $params['toolChoice'] ?? null,
             cacheControl: $tail,
         );
     }
@@ -304,6 +317,9 @@ final class AnthropicAiGateway implements AiGateway
         if ($route->own) {
             if (! $this->meter->planAllows($workspaceId)) {
                 throw new AiUnavailable('budget', 'El plan no incluye IA.');
+            }
+            if (! $this->meter->withinOwnBudget($workspaceId)) {
+                throw new AiUnavailable('own_budget', (string) __('Se llegó al tope de este mes de tu clave de IA. Súbelo en Ajustes → IA.'));
             }
 
             return;

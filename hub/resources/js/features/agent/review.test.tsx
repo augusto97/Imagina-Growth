@@ -83,7 +83,7 @@ function proposals(data: AgentProposal[], patch: Partial<ProposalsResponse> = {}
         changed_since_review: false,
         max_pending: 10,
         counts: { pending: data.length, applied: 0, dismissed: 0, stale: 0 },
-        pending_by_kind: { conflict: data.filter((p) => p.kind === 'conflict').length, duplicate: 0, move: 0, clarify: 0, taught: 0 },
+        pending_by_kind: { conflict: data.filter((p) => p.kind === 'conflict').length, duplicate: 0, move: 0, clarify: 0, taught: 0, page: 0 },
         data,
         ...patch,
     };
@@ -231,6 +231,29 @@ describe('«Por revisar»: lo que propone ordenar', () => {
         expect(within(card).queryByRole('radio')).toBeNull();
         expect(within(card).getByRole('button', { name: 'Aplicar' })).toBeTruthy();
         await user.click(within(card).getByRole('button', { name: 'Así está bien' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/proposals/agp_1/dismiss'));
+    });
+
+    it('una página que cambió se muestra con el antes y el después, y solo hay que decir «Entendido» (0.78.0)', async () => {
+        mockGet({
+            list: [
+                proposal({
+                    kind: 'page',
+                    title: 'Cambió tu página «Envíos»',
+                    question: null,
+                    options: [{ label: 'Entendido', note: null, changes: [{ op: 'edit', ref: null, type: 'doc', label: '', question: null, before: 'Cuesta $12.000', after: 'Cuesta $15.000' }] }],
+                }),
+            ],
+        });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ data: proposal({ status: 'dismissed' }) });
+        const user = userEvent.setup();
+        render(wrap(<Harness initial="orden" />));
+
+        const card = (await screen.findByText('Cambió tu página «Envíos»')).closest('li') as HTMLElement;
+        expect(within(card).getByText('Esto cambió en la página:')).toBeTruthy();
+        expect(within(card).getByText('Cuesta $15.000')).toBeTruthy();
+        expect(within(card).queryByRole('button', { name: /Aplicar/ })).toBeNull();
+        await user.click(within(card).getByRole('button', { name: 'Entendido' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/proposals/agp_1/dismiss'));
     });
 

@@ -73,6 +73,7 @@ function sample(patch: Partial<AiSettingsData> = {}): AiSettingsData {
         access: { enabled: true, billing: 'mixed', platform_pays: true, own_keys: true },
         platform: { main: { model: 'claude-haiku-5-5', effort: 'low' }, fast: { model: 'claude-haiku-5-5', effort: 'low' }, budget_usd: 20, spent_usd: 5 },
         own_spent_usd: 0,
+        own_budget_usd: null,
         reason: null,
         providers: [provider('anthropic'), provider('openai'), provider('gemini'), provider('openrouter')],
         choices: { main: null, fast: null, features: {} },
@@ -188,6 +189,7 @@ describe('lógica de Ajustes → IA', () => {
         expect(statusNotice(sample({ reason: 'own_key' }))?.key).toBe('ownKey');
         expect(statusNotice(sample({ reason: 'own_models' }))?.key).toBe('ownModels');
         expect(statusNotice(sample({ reason: 'own_error' }))?.key).toBe('ownError');
+        expect(statusNotice(sample({ reason: 'own_budget' }))?.key).toBe('ownBudget');
         expect(i18n.exists('aiSettings.status.ownError.title')).toBe(true);
         expect(statusNotice(sample({ reason: 'budget' }))?.key).toBe('budgetOwn');
         expect(statusNotice(sample({ reason: 'budget', access: { enabled: true, billing: 'platform', platform_pays: true, own_keys: false } }))?.key).toBe('budget');
@@ -256,7 +258,7 @@ describe('lógica de Ajustes → IA', () => {
         expect(aiUnavailableNotice('own_models', true).action?.to).toBe('ia');
         expect(askOffNotice({ available: false, reason: 'own_key' }, false)?.action?.to).toBe('ia');
         expect(aiUnavailableNotice('own_error', false).action?.to).toBe('ia');
-        for (const key of ['own_key', 'own_models', 'own_error']) {
+        for (const key of ['own_key', 'own_models', 'own_error', 'own_budget']) {
             expect(i18n.exists(`agent.aiUnavailable.${key}`)).toBe(true);
             expect(i18n.exists(`intelligence.ask.off.title_${key}`)).toBe(true);
             expect(i18n.exists(`intelligence.ask.off.body_${key}`)).toBe(true);
@@ -321,6 +323,28 @@ describe('pantalla Ajustes → IA', () => {
         fireEvent.change(main, { target: { value: 'openai::gpt-5' } });
         fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
         await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/ai/models', { main: { provider: 'openai', model: 'gpt-5', effort: null }, fast: null, features: {} }));
+    });
+
+    it('el tope de la clave propia nace sin poner, se escribe en dólares y se puede quitar (0.78.0)', async () => {
+        const data = sample({
+            own_spent_usd: 12,
+            providers: [provider('anthropic'), provider('openai', { connected: true, hint: 'abcd', status: 'active', models: ['gpt-5'] }), provider('gemini'), provider('openrouter')],
+        });
+        mockGet(data);
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ ...data, own_budget_usd: 1500 });
+        render(wrap(<AiSettingsPage />));
+        expect(await screen.findByText('Sin tope: la IA sigue contestando sin importar cuánto gaste tu clave.')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Poner un tope' }));
+        const input = screen.getByLabelText('Tope al mes (dólares)');
+        fireEvent.change(input, { target: { value: '0' } });
+        fireEvent.submit(input);
+        expect(await screen.findByText('Escribe un valor entre 1 y 100.000 dólares.')).toBeTruthy();
+        expect(put).not.toHaveBeenCalled();
+        fireEvent.change(input, { target: { value: '1.500' } });
+        fireEvent.submit(input);
+        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/ai/budget', { monthly_usd: 1500 }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Quitar el tope' }));
+        await waitFor(() => expect(put).toHaveBeenLastCalledWith('/api/w/ws_1/ai/budget', { monthly_usd: null }));
     });
 
     it('quien no administra ve los modelos sin poder cambiarlos', async () => {

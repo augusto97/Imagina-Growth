@@ -361,3 +361,19 @@ it('solo quien administra la bandeja crea y corre casos; cada negocio ve los suy
     $this->actingAs($this->owner)->putJson("{$this->api}/agent/quality/settings", ['score_chats' => false])->assertOk()->assertJsonPath('settings.score_chats', false);
     expect(DB::table('audit_logs')->where('action', 'agent.quality_settings_changed')->count())->toBe(1);
 });
+
+it('con más casos que el tope, los nuevos también se prueban: en dos corridas pasan todos (0.78.0)', function () {
+    config(['igr-ai.tests.max_cases' => 2]);
+    $names = fn (array $run) => ($this->in)(fn () => AgentTestCase::query()->whereIn('id', (array) AgentTestRun::findByPublicId($run['id'])->case_ids)->orderBy('id')->pluck('name')->all());
+    Queue::fake();
+    foreach (['Uno', 'Dos', 'Tres'] as $i => $name) {
+        $this->travel(1)->minutes();
+        $case = qaStore($this, ['name' => $name]);
+        if ($i < 2) {
+            ($this->in)(fn () => AgentTestCase::findByPublicId($case['id'])->forceFill(['last_run_at' => now(), 'last_result' => 'pass'])->save());
+        }
+    }
+    expect($names(qaRun($this)))->toBe(['Uno', 'Tres']);
+    ($this->in)(fn () => AgentTestCase::query()->whereIn('name', ['Uno', 'Tres'])->update(['last_run_at' => now()->addMinute()]));
+    expect($names(qaRun($this)))->toBe(['Uno', 'Dos']);
+});

@@ -307,7 +307,7 @@ final class CopilotController
     {
         return match ($e->reason) {
             'disabled' => __('La IA no está configurada en este espacio de trabajo. Puedes crear la campaña o el flujo a mano.'),
-            'budget' => __('Se alcanzó el tope de gasto en IA de este mes. Puedes seguir a mano.'),
+            'budget', 'own_budget' => __('Se alcanzó el tope de gasto en IA de este mes. Puedes seguir a mano.'),
             'refusal' => __('El modelo no quiso responder este pedido. Reformúlalo o hazlo a mano.'),
             'invalid' => $e->getMessage() !== 'invalid' ? $e->getMessage() : __('La respuesta de la IA no tenía el formato esperado. Intenta de nuevo.'),
             default => __('La IA no respondió. Intenta de nuevo en unos minutos o sigue a mano.'),

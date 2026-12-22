@@ -60,3 +60,42 @@ it('con salida estructurada usa solo la última vuelta (el JSON)', function () {
 
     expect($result->json)->toBe(['answer' => 'Listo']);
 });
+
+it('al agotar las consultas pide una última respuesta sin herramientas, con lo que ya encontró (0.78.0)', function () {
+    $sent = [];
+    $http = gatewayHttp([
+        ['content' => [['type' => 'text', 'text' => 'Déjame revisar…'], ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'noop', 'input' => (object) []]], 'stop_reason' => 'tool_use'],
+        ['content' => [['type' => 'tool_use', 'id' => 'toolu_2', 'name' => 'noop', 'input' => (object) []]], 'stop_reason' => 'tool_use'],
+        ['content' => [['type' => 'text', 'text' => 'Está disponible.']], 'stop_reason' => 'end_turn'],
+    ]);
+    app()->instance('igr.ai.transporter', new class($http, $sent) implements ClientInterface
+    {
+        public function __construct(private ClientInterface $http, private array &$sent) {}
+
+        public function sendRequest(RequestInterface $request): ResponseInterface
+        {
+            $this->sent[] = json_decode((string) $request->getBody(), true);
+
+            return $this->http->sendRequest($request);
+        }
+    });
+    $tool = new AiTool('noop', 'Nada.', ['type' => 'object', 'properties' => (object) [], 'additionalProperties' => false], fn (array $in): array => ['ok' => true]);
+
+    $result = app(AiGateway::class)->withTools(AiRequest::ask($this->ws->id, 'ask_data', 'Sistema.', 'Hola'), [$tool], 2);
+
+    expect($result->text)->toBe('Está disponible.')->and($result->cut())->toBeFalse()->and($result->toolCalls)->toHaveCount(2)
+        ->and($sent)->toHaveCount(3)->and($sent[1]['tool_choice'] ?? null)->toBeNull()
+        ->and($sent[2]['tool_choice'])->toBe(['type' => 'none'])->and($sent[2]['tools'])->toHaveCount(1)
+        ->and($sent[2]['messages'][4]['content'][0]['type'])->toBe('tool_result')
+        ->and($sent[2]['messages'][4]['content'][1]['text'])->toContain('Ya no puedes consultar');
+});
+
+it('si tampoco escribe en la última vuelta, queda como respuesta sin terminar (0.78.0)', function () {
+    app()->instance('igr.ai.transporter', gatewayHttp([
+        ['content' => [['type' => 'text', 'text' => 'Déjame revisar…'], ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'noop', 'input' => (object) []]], 'stop_reason' => 'tool_use'],
+        ['content' => [], 'stop_reason' => 'end_turn'],
+    ]));
+    $tool = new AiTool('noop', 'Nada.', ['type' => 'object', 'properties' => (object) [], 'additionalProperties' => false], fn (array $in): array => ['ok' => true]);
+
+    expect(app(AiGateway::class)->withTools(AiRequest::ask($this->ws->id, 'ask_data', 'Sistema.', 'Hola'), [$tool], 1)->cut())->toBeTrue();
+});

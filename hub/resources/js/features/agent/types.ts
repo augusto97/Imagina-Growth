@@ -270,9 +270,10 @@ export interface ReviewSettings {
 
 /**
  * `conflict`: dos cosas dicen algo distinto; `duplicate`: lo mismo dos veces; `move`: está en el lugar equivocado;
- * `clarify`: algo confuso; `taught` (0.38.0): lo que alguien del equipo le enseñó en «Entrenar» y espera aprobación.
+ * `clarify`: algo confuso; `taught` (0.38.0): lo que alguien del equipo le enseñó en «Entrenar» y espera aprobación;
+ * `page` (0.78.0): una página web cambió un precio o una política y el agente la releyó solo (es un aviso, no hay qué aplicar).
  */
-export const PROPOSAL_KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught'] as const;
+export const PROPOSAL_KINDS = ['conflict', 'duplicate', 'move', 'clarify', 'taught', 'page'] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 export type ProposalStatus = 'pending' | 'applied' | 'dismissed' | 'stale';
 

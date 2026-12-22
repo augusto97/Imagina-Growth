@@ -226,7 +226,7 @@ final class ScoreConversation
     {
         $carts = DB::table('ai_agent_turns')->where('conversation_id', $conversation->id)->where('is_test', false)->whereNotNull('cart_id')
             ->where('created_at', '>=', $from)->pluck('cart_id')->all();
-        $orders = DB::table('orders')->where('workspace_id', $conversation->workspace_id)->whereNotNull('paid_at')
+        $orders = DB::table('orders')->where('workspace_id', $conversation->workspace_id)->whereNotNull('paid_at')->where('status', '<>', 'trash')
             ->where(function ($q) use ($conversation, $outIds, $carts, $from): void {
                 $q->whereIn('id', DB::table('carts')->whereIn('id', $carts !== [] ? $carts : ['-'])->whereNotNull('recovered_order_id')->select('recovered_order_id'))
                     ->orWhereIn('attributed_message_id', $outIds !== [] ? $outIds : ['-']);

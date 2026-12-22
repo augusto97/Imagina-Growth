@@ -101,6 +101,8 @@ export interface PredictionsOverview {
     schedule?: { importing: boolean; imported_at: string | null; next_nightly_at: string; next_training_at: string };
     /** Por predicción (`churn`, `edno`, `next_product`) o atajo (`high_value_at_risk`, `buying_soon`). */
     strategies?: Partial<Record<ModelKey | Preset, PredictionStrategy>>;
+    /** Por atajo (0.78.0): si ya hay predicciones para armar el grupo y el que ya existe. */
+    presets?: Record<Preset, { ready: boolean; segment: string | null }>;
 }
 
 export const PRESETS = ['high_value_at_risk', 'buying_soon', 'disengaged'] as const;
@@ -126,8 +128,11 @@ export function useRunPredictions(ws: string) {
 export function useCreatePresetSegment(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (preset: Preset) => api.post<{ id: string; name: string }>(`${base(ws)}/segments`, { preset }),
-        onSuccess: () => qc.invalidateQueries({ queryKey: ['ws', ws, 'segments'] }),
+        mutationFn: (preset: Preset) => api.post<{ id: string; name: string; existing?: boolean }>(`${base(ws)}/segments`, { preset }),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: predictionsKey(ws) });
+            return qc.invalidateQueries({ queryKey: ['ws', ws, 'segments'] });
+        },
     });
 }
 

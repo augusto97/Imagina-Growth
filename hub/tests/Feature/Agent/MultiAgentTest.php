@@ -280,10 +280,10 @@ it('un agente pasa el chat a otro: solo responde el nuevo, se presenta y el tras
     $ai = FakeAiGateway::install()
         ->callTool('transfer_to_agent', ['agent' => 'soporte', 'reason' => 'Pregunta por un pedido', 'summary' => 'Ana espera su pedido de pintura.'])
         ->reply('Te paso con soporte.')
-        ->reply('Hola, soy Mateo, de soporte. Ya reviso tu pedido.');
+        ->reply('Hola, soy Mateo, de soporte. ¿Me das el número de tu pedido?');
     maSays($this, '¿Dónde está mi pedido?');
 
-    expect(maSent($this))->toBe(['Hola, soy Mateo, de soporte. Ya reviso tu pedido.']);
+    expect(maSent($this))->toBe(['Hola, soy Mateo, de soporte. ¿Me das el número de tu pedido?']);
     $turns = ($this->in)(fn () => AgentTurn::query()->orderBy('id')->get());
     expect($turns)->toHaveCount(2)
         ->and($turns[0]->ai_agent_id)->toBe($ventas->id)->and($turns[0]->status)->toBe('transferred')->and($turns[0]->handoff_reason)->toBe('agent:soporte')

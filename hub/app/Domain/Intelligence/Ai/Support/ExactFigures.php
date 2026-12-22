@@ -63,6 +63,9 @@ final class ExactFigures
             $suffix = mb_strtolower(trim((string) ($m[3][0] ?? '')));
             [$value, $decimals] = NumberValidator::parse($m[2][0]);
             $values = [$value];
+            if ($isFact) {
+                $values = NumberValidator::readings($m[2][0]);
+            }
             // «1,299» es mil doscientos noventa y nueve en México y 1,299 con decimales en Colombia: valen las dos lecturas.
             if (preg_match('/^\d{1,3}(?:,\d{3})+(\.\d+)?$/', $m[2][0], $d) === 1) {
                 $values[] = (float) str_replace(',', '', $m[2][0]);

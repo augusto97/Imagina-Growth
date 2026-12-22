@@ -47,6 +47,8 @@ export interface AiSettingsData {
     access: { enabled: boolean; billing: AiBilling; platform_pays: boolean; own_keys: boolean };
     platform: { main: { model: string; effort: string | null }; fast: { model: string; effort: string | null }; budget_usd: number; spent_usd: number };
     own_spent_usd: number;
+    /** El tope mensual de la clave propia (0.78.0); null = sin tope. */
+    own_budget_usd: number | null;
     reason: string | null;
     providers: AiProviderState[];
     choices: { main: AiChoice | null; fast: AiChoice | null; features: Record<string, AiChoice> };
@@ -77,6 +79,8 @@ export function statusNotice(data: Pick<AiSettingsData, 'access' | 'reason' | 'p
             return { key: 'ownModels', tone: 'warning' };
         case 'own_error':
             return { key: 'ownError', tone: 'warning' };
+        case 'own_budget':
+            return { key: 'ownBudget', tone: 'warning' };
         case 'plan':
             return { key: 'plan', tone: 'warning' };
         case 'budget':

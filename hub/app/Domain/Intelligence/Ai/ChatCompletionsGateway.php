@@ -63,9 +63,12 @@ final class ChatCompletionsGateway
         // 0.71.0: OpenAI y Gemini no dicen cuánto costó; se estima con el precio del negocio o el de la lista pública.
         $price = $route->provider === AiProviders::OPENROUTER ? null
             : AiPrices::for($route->provider, $route->model, Workspace::query()->find($request->workspaceId)?->settings);
-        for ($step = 0; $step < max(1, $maxSteps); $step++) {
+        $limit = max(1, $maxSteps);
+        for ($step = 0; $step <= $limit; $step++) {
+            // Se acabaron las consultas (0.78.0): una vuelta más sin herramientas, igual que `AnthropicAiGateway`.
+            $closing = $step === $limit;
             $guard();
-            $response = $this->call($request, $route, $messages, $tools);
+            $response = $this->call($request, $route, $messages, $tools, $closing);
             $served = is_string($response['model'] ?? null) && $response['model'] !== '' ? (string) $response['model'] : $route->model;
             $callUsage = self::usage($response, $price);
             $usage = $usage->plus($callUsage);
@@ -74,7 +77,8 @@ final class ChatCompletionsGateway
             $message = (array) ($choice['message'] ?? []);
             $finish = is_string($choice['finish_reason'] ?? null) ? $choice['finish_reason'] : null;
             $toolCalls = array_values(array_filter((array) ($message['tool_calls'] ?? []), 'is_array'));
-            if ($toolCalls === [] || $byName === []) {
+            if ($closing || $toolCalls === [] || $byName === []) {
+                $finish = $closing && trim(self::text($message)) === '' && $finish === 'stop' ? 'max_steps' : $finish;
                 break;
             }
             $results = [];
@@ -102,6 +106,9 @@ final class ChatCompletionsGateway
             }
             $messages[] = ['role' => 'assistant', 'content' => $turnText !== '' ? $turnText : null, 'tool_calls' => $toolCalls];
             array_push($messages, ...$results);
+            if ($step + 1 === $limit) {
+                $messages[] = ['role' => 'user', 'content' => AiResult::LAST_STEP];
+            }
             $finish = 'max_steps';
         }
 
@@ -132,18 +139,19 @@ final class ChatCompletionsGateway
      *
      * @param  list<array<string, mixed>>  $messages
      * @param  list<AiTool>  $tools
+     * @param  bool  $closing  la última vuelta: no puede llamar herramientas
      * @return array<string, mixed>
      */
-    private function call(AiRequest $request, AiRoute $route, array $messages, array $tools): array
+    private function call(AiRequest $request, AiRoute $route, array $messages, array $tools, bool $closing = false): array
     {
         try {
-            $response = $this->send($request->workspaceId, $route, self::body($request, $route, $messages, $tools, false));
+            $response = $this->send($request->workspaceId, $route, self::body($request, $route, $messages, $tools, false, $closing));
         } catch (AiUnavailable $e) {
             if (! in_array($e->errorCode, ['schema', 'bad_request'], true)) {
                 throw $e;
             }
             Log::warning('igr.ai.own_relaxed_retry', ['feature' => $request->feature, 'provider' => $route->provider, 'model' => $route->model, 'code' => $e->errorCode]);
-            $response = $this->send($request->workspaceId, $route, self::body($request, $route, $messages, $tools, true));
+            $response = $this->send($request->workspaceId, $route, self::body($request, $route, $messages, $tools, true, $closing));
         }
         AiKeyStatus::success($request->workspaceId, $route->provider, $route->model);
 
@@ -192,7 +200,7 @@ final class ChatCompletionsGateway
      * @param  list<AiTool>  $tools
      * @return array<string, mixed>
      */
-    private static function body(AiRequest $request, AiRoute $route, array $messages, array $tools, bool $relaxed): array
+    private static function body(AiRequest $request, AiRoute $route, array $messages, array $tools, bool $relaxed, bool $closing = false): array
     {
         $system = $request->system;
         if ($relaxed && $request->outputSchema !== null) {
@@ -217,6 +225,9 @@ final class ChatCompletionsGateway
             $body['tools'] = array_map(fn (AiTool $t) => ['type' => 'function', 'function' => array_filter([
                 'name' => $t->name, 'description' => $t->description, 'parameters' => $t->inputSchema, 'strict' => $relaxed ? null : true,
             ], fn ($v) => $v !== null)], $tools);
+            if ($closing) {
+                $body['tool_choice'] = 'none';
+            }
         }
 
         return $body;

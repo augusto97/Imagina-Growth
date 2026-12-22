@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Knowledge\Jobs;
 
+use App\Domain\Intelligence\Ai\Agent\Actions\ReportPageChange;
+use App\Domain\Intelligence\Ai\Agent\Actions\ReviewAgentKnowledge;
+use App\Domain\Intelligence\Ai\Agent\Support\KnowledgeInventory;
 use App\Domain\Knowledge\Actions\IndexKnowledgeSource;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Models\KnowledgeSource;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
@@ -14,6 +18,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -30,9 +35,20 @@ final class ProcessKnowledgeSource implements ShouldBeUnique, ShouldQueue, Works
 
     public int $uniqueFor = 600;
 
+    /** La relee el programador (0.78.0), no una persona: avisa si cambió un precio o una política. */
+    public bool $again = false;
+
     public function __construct(public string $workspaceIdValue, public string $sourceId)
     {
         $this->onQueue('default');
+    }
+
+    public static function again(string $workspaceId, string $sourceId): self
+    {
+        $job = new self($workspaceId, $sourceId);
+        $job->again = true;
+
+        return $job;
     }
 
     public function workspaceId(): string
@@ -42,7 +58,8 @@ final class ProcessKnowledgeSource implements ShouldBeUnique, ShouldQueue, Works
 
     public function uniqueId(): string
     {
-        return $this->sourceId;
+        // Una relectura programada no le quita el turno a «Volver a leer».
+        return $this->sourceId.($this->again ? ':again' : '');
     }
 
     /** @return list<object> */
@@ -57,16 +74,30 @@ final class ProcessKnowledgeSource implements ShouldBeUnique, ShouldQueue, Works
         return [30, 120];
     }
 
-    public function handle(IndexKnowledgeSource $index): void
+    public function handle(IndexKnowledgeSource $index, ReportPageChange $report): void
     {
         $source = KnowledgeSource::query()->where('workspace_id', $this->workspaceIdValue)->find($this->sourceId);
         if ($source !== null) {
-            $index->handle($source);
+            $this->again ? $this->readAgain($source, $index, $report) : $index->handle($source);
             // Los vectores de los trozos nuevos (búsqueda por significado, 0.7.0), aparte: si el servicio de ML no
             // responde, la fuente queda lista igual y se busca por palabras hasta que lleguen.
             if (app(TextEmbedder::class)->enabled() && $source->fresh()?->status === KnowledgeSource::STATUS_READY) {
                 EmbedKnowledgeSourceChunks::dispatch($this->workspaceIdValue);
             }
+        }
+    }
+
+    private function readAgain(KnowledgeSource $source, IndexKnowledgeSource $index, ReportPageChange $report): void
+    {
+        $workspace = Workspace::query()->findOrFail($source->workspace_id);
+        $before = KnowledgeInventory::fingerprint($workspace);
+        $changes = $index->handle($source, true);
+        // «Ordena lo que sabe» usa IA y corre cuando algo cambia: que una página cambie sola no gasta en eso.
+        if (Cache::get(ReviewAgentKnowledge::fingerprintKey($workspace->id)) === $before) {
+            Cache::forever(ReviewAgentKnowledge::fingerprintKey($workspace->id), KnowledgeInventory::fingerprint($workspace));
+        }
+        if ($changes !== []) {
+            $report->handle($workspace, $source, $changes);
         }
     }
 

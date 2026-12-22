@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Features\Assistant;
 use App\Analytics\Semantic\Catalog;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Strategies\StrategyRegistry;
+use App\Support\Money\NumberStyle;
 use Illuminate\Support\Facades\App;
 
 /**
@@ -83,7 +84,7 @@ final class AssistantKnowledge
     {
         if (self::$numbers === null) {
             preg_match_all('/\d+(?:[.,]\d+)*/', self::knowledge(), $m);
-            self::$numbers = array_values(array_unique(array_map(fn (string $n) => NumberValidator::parse($n)[0], $m[0])));
+            self::$numbers = array_values(array_unique(array_merge(...array_map(NumberValidator::readings(...), $m[0]))));
         }
 
         return self::$numbers;
@@ -142,7 +143,7 @@ final class AssistantKnowledge
             "Estrategias (clave: nombre — para qué sirve):\n".implode("\n", $strategies),
             "Pantallas a las que puedes llevar (clave: ruta). En «steps» usa solo estas claves; con «strategy», «ref» es la clave de una estrategia:\n".implode("\n", $pages),
             "Métricas de run_metric_query:\n".implode("\n", $metrics)."\n\nDimensiones (máximo 2):\n".implode("\n", $dims)."\n"
-            .'Dinero con $ y puntos de miles ($1.234.567); porcentajes con coma decimal; la conversión viene como proporción (0,0183 = 1,83 %). No hagas tablas: el panel muestra la tabla y el gráfico de la consulta.',
+            .NumberStyle::reportRule().' La conversión viene como proporción (0.0183 = '.NumberStyle::format(1.83, 2).' %). No hagas tablas: el panel muestra la tabla y el gráfico de la consulta.',
         ]);
     }
 }

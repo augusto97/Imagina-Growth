@@ -127,7 +127,7 @@ final class AgentProposalController
         $options = [];
         foreach ((array) $p->options as $o) {
             $options[] = ['label' => (string) ($o['label'] ?? ''), 'note' => isset($o['note']) && $o['note'] !== '' ? (string) $o['note'] : null,
-                'changes' => self::changeRows($workspace, (array) ($o['changes'] ?? []))];
+                'changes' => isset($o['page']) ? self::pageRows((array) $o['page']) : self::changeRows($workspace, (array) ($o['changes'] ?? []))];
         }
 
         return [
@@ -135,6 +135,20 @@ final class AgentProposalController
             'options' => $options, 'items' => $items, 'status' => $p->status, 'chosen' => $p->chosen, 'origin' => $p->origin,
             'created_at' => $p->created_at?->toIso8601String(), 'resolved_at' => $p->resolved_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Lo que cambió en una página del negocio (0.78.0), con la misma forma que un cambio.
+     *
+     * @param  array<int, array<string, mixed>>  $changes
+     * @return list<array{op: string, ref: string|null, type: string, label: string, question: string|null, before: string|null, after: string|null}>
+     */
+    private static function pageRows(array $changes): array
+    {
+        return array_values(array_map(fn (array $c) => [
+            'op' => ($c['before'] ?? null) === null ? 'create' : (($c['after'] ?? null) === null ? 'delete' : 'edit'), 'ref' => null, 'type' => 'doc', 'label' => '', 'question' => null,
+            'before' => $c['before'] ?? null, 'after' => $c['after'] ?? null,
+        ], $changes));
     }
 
     /**

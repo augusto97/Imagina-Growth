@@ -19,6 +19,7 @@ return [
         'http_error' => 'La página no respondió bien (puede que ya no exista o pida iniciar sesión).',
         'not_html' => 'Esa dirección no es una página web. Si es un PDF, súbelo como archivo.',
         'timeout' => 'La página tardó demasiado en responder. Intenta de nuevo en un rato.',
+        'shrunk' => 'La página vino casi vacía (¿estaba en mantenimiento?). El agente sigue con lo que leyó antes. Si el cambio es correcto, toca «Volver a leer».',
         'word_limit' => 'Con esta fuente pasarías el tope de palabras de tu plan. Borra fuentes que no uses o mejora tu plan.',
     ],
 ];

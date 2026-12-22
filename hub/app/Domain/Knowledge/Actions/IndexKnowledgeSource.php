@@ -15,6 +15,7 @@ use App\Domain\Knowledge\Support\KnowledgeChunker;
 use App\Domain\Knowledge\Support\KnowledgeFailure;
 use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Knowledge\Support\KnowledgeText;
+use App\Domain\Knowledge\Support\PageChanges;
 use App\Domain\Knowledge\Support\WebFetcher;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,9 @@ use Illuminate\Support\Facades\Storage;
  * tope de palabras del plan y **reemplaza** sus trozos en una transacción (re-sincronizar o editar nunca duplica).
  * Si no se puede leer, la fuente queda `failed` con el motivo; los trozos de la última lectura buena se conservan
  * (una página caída un rato no le borra lo que sabía al agente). Corre en `ProcessKnowledgeSource`.
+ *
+ * Con `$again` (0.78.0) la relee sola el programador, sin nadie mirando: si la página viene casi vacía (en mantenimiento)
+ * se queda con lo de antes. Devuelve los precios y las políticas que cambiaron.
  */
 final class IndexKnowledgeSource
 {
@@ -36,8 +40,13 @@ final class IndexKnowledgeSource
         private readonly WebFetcher $fetcher,
     ) {}
 
-    public function handle(KnowledgeSource $source): void
+    /** Una relectura con menos de esta parte de las palabras de antes no reemplaza nada. */
+    private const SHRUNK = 0.3;
+
+    /** @return list<array{before: string|null, after: string|null}> lo que cambió, solo con `$again` */
+    public function handle(KnowledgeSource $source, bool $again = false): array
     {
+        $changes = [];
         $workspace = Workspace::query()->findOrFail($source->workspace_id);
         try {
             $doc = $this->extract($source);
@@ -55,7 +64,15 @@ final class IndexKnowledgeSource
             if (! $this->limits->fitsWords($workspace, $words, $source->id)) {
                 throw new KnowledgeFailure('word_limit');
             }
+            if ($again && $words < $source->words * self::SHRUNK) {
+                throw new KnowledgeFailure('shrunk');
+            }
             $hash = sha1((string) json_encode($chunks));
+            if ($again && $hash !== $source->content_hash) {
+                $old = $source->chunks()->orderBy('position')->get(['heading', 'text']);
+                $changes = PageChanges::between(array_values($old->map(fn (KnowledgeChunk $c): string => $c->heading."\n".$c->text)->all()),
+                    array_map(fn (array $c): string => $c['heading']."\n".$c['text'], $chunks));
+            }
             DB::transaction(function () use ($source, $chunks, $words, $hash) {
                 if ($hash !== $source->content_hash || ! $source->chunks()->exists()) {
                     KnowledgeChunk::query()->where('workspace_id', $source->workspace_id)->where('source_id', $source->id)->delete();
@@ -80,7 +97,11 @@ final class IndexKnowledgeSource
             });
         } catch (KnowledgeFailure $e) {
             $source->forceFill(['status' => KnowledgeSource::STATUS_FAILED, 'error' => $e->reason])->save();
+
+            return [];
         }
+
+        return $changes;
     }
 
     private function extract(KnowledgeSource $source): ExtractedText

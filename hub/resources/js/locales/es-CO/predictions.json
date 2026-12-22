@@ -141,6 +141,8 @@
             "title": "Úsalas con un clic",
             "create": "Crear el grupo de clientes",
             "see": "Ver grupos de clientes",
+            "open": "Abrir el grupo",
+            "notReady": "Todavía no hay predicciones para armar este grupo. El botón se activa cuando estén listas.",
             "created": "Se creó «{{name}}»",
             "high_value_at_risk": {
                 "title": "Alto valor y en riesgo",

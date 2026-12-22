@@ -28,7 +28,7 @@ use Carbon\CarbonInterface;
  *   no responde en el chat hasta que se apruebe, se descarte o venza (`ResolveAgentReview`).
  *
  * **Cuándo responde** (`delay`): siempre al instante; si nadie del equipo responde en `wait_minutes` (fuera del
- * horario, al instante); o solo fuera del horario. «Al instante» son unos segundos (`igr-ai.agent.debounce_seconds`):
+ * horario, al instante); o solo fuera del horario, y al cerrar lo que quedó sin responder (0.78.0). «Al instante» son unos segundos (`igr-ai.agent.debounce_seconds`):
  * si la persona manda varios mensajes seguidos, la IA contesta una vez a todos. Si la IA ya está conversando en este
  * ciclo, sigue al instante (la persona no espera de nuevo los minutos en cada mensaje).
  */
@@ -99,6 +99,19 @@ final class AgentAttention
             'out_of_hours' => $outOfHours ? $debounce : null,
             default => $debounce,
         };
+    }
+
+    /**
+     * Con «solo fuera de tu horario», a qué hora le toca a la IA un mensaje que llegó en horario (0.78.0): cuando cierra el
+     * negocio, si nadie del equipo lo respondió. null si la IA no espera el cierre en este chat.
+     */
+    public static function atClosing(Conversation $conversation, AgentSettings $settings, Workspace $workspace, ?CarbonInterface $now = null): ?CarbonImmutable
+    {
+        if (! $settings->enabled || $conversation->ai_mode !== 'auto' || $conversation->ai_hold !== null || $settings->attentionRules()['when'] !== 'out_of_hours') {
+            return null;
+        }
+
+        return BusinessHours::closing($workspace, self::teamHours($workspace, $settings), $now);
     }
 
     /**

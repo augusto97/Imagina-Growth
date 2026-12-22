@@ -170,7 +170,7 @@ function Overview({ data, onRun, running, canRun }: { data: PredictionsOverview;
                     <AliveHistogram data={data} />
                 </div>
             )}
-            <SegmentShortcuts strategies={data.strategies} />
+            <SegmentShortcuts strategies={data.strategies} presets={data.presets} />
             <section>
                 <h2 className="igr:mb-2 igr:text-[13px] igr:font-semibold">{t('predictions.others')}</h2>
                 <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
@@ -433,7 +433,7 @@ function StrategyButton({ strategy }: { strategy: PredictionStrategy }) {
     );
 }
 
-function SegmentShortcuts({ strategies }: { strategies?: PredictionsOverview['strategies'] }) {
+export function SegmentShortcuts({ strategies, presets }: { strategies?: PredictionsOverview['strategies']; presets?: PredictionsOverview['presets'] }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
@@ -442,11 +442,13 @@ function SegmentShortcuts({ strategies }: { strategies?: PredictionsOverview['st
     const go = (preset: Preset) =>
         create.mutate(preset, {
             onSuccess: (s) => {
-                toast.success(t('predictions.presets.created', { name: s.name }));
+                if (!s.existing) toast.success(t('predictions.presets.created', { name: s.name }));
                 void navigate(`/w/${workspace.id}/segmentos/${s.id}`);
             },
             onError: (e) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined),
         });
+    // Sin predicciones el grupo nacería vacío (0.78.0).
+    const missing = (p: Preset) => presets?.[p] !== undefined && !presets[p].ready && presets[p].segment === null;
     return (
         <section>
             <h2 className="igr:mb-2 igr:text-[13px] igr:font-semibold">{t('predictions.presets.title')}</h2>
@@ -456,10 +458,15 @@ function SegmentShortcuts({ strategies }: { strategies?: PredictionsOverview['st
                         <CardContent className="igr:flex igr:h-full igr:flex-col igr:gap-2 igr:pt-4">
                             <h3 className="igr:text-[13px] igr:font-semibold">{t(`predictions.presets.${p}.title`)}</h3>
                             <p className="igr:text-xs igr:text-muted-foreground">{t(`predictions.presets.${p}.help`)}</p>
+                            {missing(p) ? <p className="igr:text-xs igr:font-medium">{t('predictions.presets.notReady')}</p> : null}
                             <div className="igr:mt-auto igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:pt-1">
                                 {strategies?.[p] ? <StrategyButton strategy={strategies[p]} /> : null}
-                                {canManage ? (
-                                    <Button size="sm" variant="outline" loading={create.isPending && create.variables === p} onClick={() => go(p)}>
+                                {presets?.[p].segment ? (
+                                    <Button asChild size="sm" variant="outline">
+                                        <Link to={`/w/${workspace.id}/segmentos/${presets[p].segment}`}>{t('predictions.presets.open')}</Link>
+                                    </Button>
+                                ) : canManage ? (
+                                    <Button size="sm" variant="outline" disabled={missing(p)} loading={create.isPending && create.variables === p} onClick={() => go(p)}>
                                         {t('predictions.presets.create')}
                                     </Button>
                                 ) : (

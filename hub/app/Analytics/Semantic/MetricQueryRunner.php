@@ -206,7 +206,7 @@ final class MetricQueryRunner
             }
         }
         $query = $paid ? MoneyGenerated::paidOrders($workspace->id, $period->from, $period->to)
-            : DB::table('orders')->where('workspace_id', $workspace->id)->where('created_at', '>=', $period->fromUtc())->where('created_at', '<', $period->toUtc());
+            : DB::table('orders')->where('workspace_id', $workspace->id)->where('status', '<>', 'trash')->where('created_at', '>=', $period->fromUtc())->where('created_at', '<', $period->toUtc());
         $q->filters->applyToOrders($query, $workspace);
         $selectSql = implode(', ', $select);
         $query->selectRaw($selectSql, array_fill(0, substr_count($selectSql, '?'), $period->offsetSeconds()));

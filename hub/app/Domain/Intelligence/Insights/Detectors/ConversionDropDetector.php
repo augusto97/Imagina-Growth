@@ -81,7 +81,7 @@ final class ConversionDropDetector implements Detector
         }
         // Método de pago: pedidos creados que terminan pagados.
         $tz = $workspace->timezone;
-        $byMethod = DB::table('orders')->where('workspace_id', $workspace->id)->where('is_cod', false)
+        $byMethod = DB::table('orders')->where('workspace_id', $workspace->id)->where('is_cod', false)->where('status', '<>', 'trash')
             ->where('created_at', '>=', $baseStart->utc())->where('created_at', '<', $recentEnd->utc())
             ->groupBy('payment_method_id')
             ->selectRaw('payment_method_id AS m, SUM(created_at < ?) AS b_n, SUM(created_at < ? AND is_paid = 1) AS b_paid, SUM(created_at >= ?) AS r_n, SUM(created_at >= ? AND is_paid = 1) AS r_paid', array_fill(0, 4, $recentStart->utc()))

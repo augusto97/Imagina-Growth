@@ -14,7 +14,7 @@ final class KnowledgeFailure extends RuntimeException
 {
     public const REASONS = [
         'empty', 'unsupported_type', 'too_large', 'file_missing', 'pdf_no_text', 'pdf_protected', 'unreadable',
-        'invalid_url', 'unsafe_url', 'http_error', 'not_html', 'timeout', 'word_limit',
+        'invalid_url', 'unsafe_url', 'http_error', 'not_html', 'timeout', 'word_limit', 'shrunk',
     ];
 
     public function __construct(public readonly string $reason)

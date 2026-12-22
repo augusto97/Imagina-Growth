@@ -81,6 +81,7 @@ final class AiAssistant
                     'plan' => __('Tu plan no incluye IA. Mejóralo en Facturación para usarla.'),
                     'own_key' => __('La plataforma no incluye IA: conecta tu propia clave de IA en Ajustes → IA (o pídeselo a quien administra el negocio).'),
                     'own_models' => __('Falta elegir qué modelo de tu clave usa la IA: hazlo en Ajustes → IA.'),
+                    'own_budget' => self::unavailableMessage('own_budget'),
                     default => $admin
                         ? __('La IA está apagada. Enciéndela en Plataforma → Ajustes → IA: pega la clave de Anthropic y guarda.')
                         : __('La IA todavía no está encendida en la plataforma. Pídele a quien la administra que la active.'),
@@ -173,6 +174,7 @@ final class AiAssistant
         return match ($reason) {
             'refusal' => __('La IA no pudo responder esa pregunta. Pregúntalo de otra forma.'),
             'budget' => __('Este mes ya se usó todo el cupo de IA de tu plan. Vuelve el mes que viene o mejora tu plan.'),
+            'own_budget' => __('Se llegó al tope de este mes de tu clave de IA. Súbelo en Ajustes → IA o espera al 1 del mes.'),
             'disabled' => __('La IA está apagada en la plataforma.'),
             default => __('La IA no respondió esta vez (puede estar ocupada o sin conexión). Inténtalo de nuevo en un momento.'),
         };

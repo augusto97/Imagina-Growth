@@ -35,7 +35,7 @@ import {
     topicTrend,
     undoMinutesLeft,
 } from './quality';
-import { TestCaseDialog, expectedText } from './TestCases';
+import { TestCaseDialog, TestCasesPart, expectedText } from './TestCases';
 
 /* Calidad medible (0.18.0): la lógica pura, «Desempeño», «Experiencia», el editor de casos y «Probar antes de publicar». */
 
@@ -329,6 +329,23 @@ describe('casos de prueba', () => {
         await waitFor(() =>
             expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/tests', expect.objectContaining({ name: 'Envío a Medellín', messages: ['¿Envían a Medellín?'], criteria: [{ kind: 'must', text: 'Decir el costo' }] })),
         );
+    });
+
+    it('con más casos que el tope, el botón y el resultado dicen cuántos corren de verdad (0.78.0)', async () => {
+        const many = tests({
+            cases: ['a', 'b', 'c'].flatMap((id) => tests().cases.slice(0, 1).map((one) => ({ ...one, id: `atc_${id}`, name: `Caso ${id}` }))),
+            limits: { ...tests().limits, max_cases: 2 },
+            settings: { score_chats: true, test_before_publish: false },
+        });
+        const detail: RunDetail = { run: run({ regressions: 0, failed: 0, errors: 0, cases_total: 2 }), cases: [] };
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/runs/') ? detail : many));
+        vi.spyOn(api, 'post').mockResolvedValue({ run: run({ status: 'queued' }) });
+        render(wrap(<TestCasesPart />));
+        expect(await screen.findByRole('button', { name: 'Correr 2 de 3 casos' })).toBeInTheDocument();
+        cleanup();
+        render(wrap(<PublishBar draft={{ pending: 1, updated_at: '2026-12-05T14:00:00Z', published_at: null, version: 4 }} dirty={false} />));
+        await userEvent.click(await screen.findByRole('button', { name: 'Correr 2 de 3 casos' }));
+        expect(await screen.findByText(/Se probaron 2 de 3 casos/)).toBeInTheDocument();
     });
 
     it('con «Probar siempre antes de publicar», publicar corre los casos y avisa lo que dejó de funcionar', async () => {

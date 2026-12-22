@@ -45,7 +45,7 @@ final class ProcedureStats
         $sales = [];
         $rows = DB::table('ai_agent_turns as t')->join('carts as c', 'c.id', '=', 't.cart_id')->join('orders as o', 'o.id', '=', 'c.recovered_order_id')
             ->where('t.workspace_id', $workspaceId)->where('t.is_test', false)->where('t.created_at', '>=', $from)->whereIn('t.conversation_id', $conversations)
-            ->select('t.conversation_id', 'o.id as order_id', 'o.total_ws')->distinct()->get();
+            ->where('o.status', '<>', 'trash')->select('t.conversation_id', 'o.id as order_id', 'o.total_ws')->distinct()->get();
         foreach ($rows as $row) {
             $id = (string) $row->conversation_id;
             $sales[$id]['orders'] = ($sales[$id]['orders'] ?? 0) + 1;

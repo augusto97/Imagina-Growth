@@ -1,4 +1,4 @@
-import { BarChart3, MessageSquareText, Pin, Send, Settings, TriangleAlert, Users } from 'lucide-react';
+import { BarChart3, MessageSquareText, Pin, RefreshCw, Send, Settings, TriangleAlert, Users } from 'lucide-react';
 import { useIsMutating } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -181,10 +181,11 @@ export function AskPage() {
     );
 }
 
-function AnswerCard({ answer }: { answer: AskAnswer }) {
+export function AnswerCard({ answer }: { answer: AskAnswer }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveAnswer(workspace.id);
+    const ask = useAsk(workspace.id);
     const canSegment = workspace.abilities.includes('manageMarketing') && answer.result?.segment_available === true && answer.saved_as !== 'segment';
 
     const doSave = (as: 'segment' | 'dashboard') =>
@@ -206,6 +207,12 @@ function AnswerCard({ answer }: { answer: AskAnswer }) {
                         <p className={answer.status === 'failed' ? 'igr:flex-1 igr:text-[13px] igr:leading-relaxed igr:text-muted-foreground' : 'igr:flex-1 igr:text-[13px] igr:leading-relaxed'}>{answer.answer}</p>
                         {answer.status !== 'failed' ? <SourceBadge source={answer.source} reason={answer.source === 'fallback' ? 'quick' : undefined} /> : null}
                     </div>
+                ) : null}
+                {answer.retryable && workspace.abilities.includes('useAi') ? (
+                    <Button variant="outline" size="sm" loading={ask.isPending} onClick={() => ask.mutate(answer.question, { onError: (err) => toast.error(isApiError(err) ? err.message : t('intelligence.ask.failed')) })}>
+                        <RefreshCw className="igr:size-3.5" aria-hidden />
+                        {t('intelligence.ask.retry')}
+                    </Button>
                 ) : null}
                 {answer.result ? <AnswerResult result={answer.result} granularity={answer.query?.granularity} /> : null}
                 {answer.result && workspace.abilities.includes('useAi') ? (

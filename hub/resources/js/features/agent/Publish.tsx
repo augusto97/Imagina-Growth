@@ -55,6 +55,7 @@ export function PublishBar({ draft, dirty, onDiscarded }: { draft: DraftSummary 
             onError: (e) => toast.error(errorMessage(e, t)),
         });
     const cases = tests.data ? tests.data.cases.filter((c) => c.status === 'active').length : 0;
+    const maxCases = tests.data?.limits.max_cases ?? cases;
     const canTest = cases > 0 && Boolean(tests.data?.ai_available) && !runActive(tests.data?.last_run);
     const testFirst = canTest && Boolean(tests.data?.settings.test_before_publish);
     const startTests = (purpose: 'manual' | 'before_publish') =>
@@ -88,7 +89,7 @@ export function PublishBar({ draft, dirty, onDiscarded }: { draft: DraftSummary 
                 {canTest && !testFirst ? (
                     <Button type="button" size="sm" variant="outline" onClick={() => startTests('manual')} loading={run.isPending} disabled={dirty || run.isPending}>
                         <FlaskConical aria-hidden />
-                        {t('agent.publish.test', { count: cases })}
+                        {cases > maxCases ? t('agent.tests.runSome', { run: maxCases, total: cases }) : t('agent.publish.test', { count: cases })}
                     </Button>
                 ) : null}
                 <Button type="button" size="sm" onClick={onPublish} loading={publish.isPending || run.isPending} disabled={dirty || publish.isPending || run.isPending}>
@@ -105,6 +106,8 @@ export function PublishBar({ draft, dirty, onDiscarded }: { draft: DraftSummary 
                         <div className="igr:space-y-3 igr:border-t igr:pt-3">
                             {d.run.regressions > 0 ? <Callout tone="danger">{t('agent.publish.regressions', { count: d.run.regressions })}</Callout> : null}
                             {d.run.regressions === 0 && d.run.failed + d.run.errors > 0 ? <Callout tone="warning">{t('agent.publish.someFail')}</Callout> : null}
+                            {/* Que nadie publique creyendo que se probó todo (0.78.0). */}
+                            {d.run.cases_total < cases ? <p className="igr:text-support igr:text-muted-foreground">{t('agent.publish.partial', { run: d.run.cases_total, total: cases })}</p> : null}
                             <div className="igr:flex igr:flex-wrap igr:justify-end igr:gap-2">
                                 <Button type="button" variant="ghost" onClick={() => setRunId(null)}>
                                     {t('agent.publish.keepEditing')}
