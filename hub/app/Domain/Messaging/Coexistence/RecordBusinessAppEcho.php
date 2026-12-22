@@ -67,7 +67,7 @@ final class RecordBusinessAppEcho
 
         return $this->current->run($workspace, function () use ($workspace, $account, $m, $onlyExisting, $waited): ?Message {
             if ($m->type === 'edit' || $m->type === 'revoke') {
-                BusinessAppMessages::amend($m);
+                BusinessAppMessages::amend($account, $m, $account->channel->isSocial() ? null : $this->contacts->find($workspace, $m->phone, $m->userId)?->id);
 
                 return null;
             }

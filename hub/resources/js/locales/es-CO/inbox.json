@@ -280,6 +280,7 @@
             "problems": {
                 "not_ready": "Imagina Whats todavía no tenía el archivo listo.",
                 "not_found": "El servidor del archivo respondió que ya no lo tiene.",
+                "expired": "WhatsApp ya no tiene este archivo: solo lo guarda unos días. Míralo en el celular.",
                 "not_found_host": "{{host}} respondió que ya no tiene el archivo.",
                 "locked": "Imagina Whats ocultó este mensaje: revisa allá tu plan, tus créditos y que la bandeja del número esté encendida.",
                 "key_permission": "A la clave de API de Imagina Whats le falta el permiso de leer mensajes (wa.read). Agrégalo en Imagina Whats → Claves de API y vuelve a intentar.",
@@ -313,7 +314,7 @@
             "deferredShort": "Aplazado",
             "notSent": "No salió",
             "notSentBecause": "No salió: {{reason}}",
-            "deferred": "Saldrá a las {{time}}",
+            "deferred": "Saldrá {{when}}",
             "deferredReason": {
                 "account_cap": "Este número no oficial llegó a su tope de mensajes automáticos por hora o por día.",
                 "provider_cap": "El proveedor de WhatsApp llegó a su tope del día.",
@@ -772,6 +773,11 @@
             "skipped_one": "{{count}} se quedó como estaba: ya lo atiende la IA, está cerrado, espera tu aprobación o no es un cliente.",
             "skipped_other": "{{count}} se quedaron como estaban: ya los atiende la IA, están cerrados, esperan tu aprobación o no son clientes."
         },
+        "when": {
+            "today": "a las {{time}}",
+            "tomorrow": "mañana a las {{time}}",
+            "date": "el {{date}} a las {{time}}"
+        },
         "aiBar": {
             "handoff": "La IA te pasó este chat",
             "handoffKeeps": "La IA sigue respondiendo lo que puede hasta que alguien de tu equipo escriba o tome el chat.",
@@ -782,9 +788,9 @@
             "off": "La IA no atiende este chat",
             "agentOff": "El agente con IA está apagado.",
             "turnOn": "Prenderlo",
-            "teamBack": "Vuelve sola a las {{time}} si nadie del equipo escribe antes.",
+            "teamBack": "Vuelve sola {{when}} si nadie del equipo escribe antes.",
             "teamBackOnClose": "Vuelve cuando cierres el chat.",
-            "autoWaits": "Le da tiempo a tu equipo: responde a las {{time}} si nadie lo hace antes.",
+            "autoWaits": "Le da tiempo a tu equipo: responde {{when}} si nadie lo hace antes.",
             "autoTeamHours": "Ahora es tu horario: atiende tu equipo. Si nadie contesta, la IA responde cuando cierres.",
             "autoHelp": "Responde con tus datos reales y te pasa el chat cuando haga falta una persona.",
             "assistHelp": "Te deja la respuesta lista sobre el editor para enviarla con un toque.",
@@ -812,10 +818,10 @@
             "line": {
                 "handoffKeeps": "La IA pidió ayuda y sigue respondiendo",
                 "outage": "La IA no está respondiendo ahora",
-                "teamBack": "IA en pausa · vuelve {{time}}",
+                "teamBack": "IA en pausa · vuelve {{when}}",
                 "teamBackOnClose": "IA en pausa hasta que cierres el chat",
                 "auto": "La IA atiende este chat",
-                "autoWaits": "La IA responde a las {{time}} si nadie lo hace",
+                "autoWaits": "La IA responde {{when}} si nadie lo hace",
                 "autoTeamHours": "Atiende tu equipo; la IA, fuera de horario",
                 "assist": "La IA te sugiere respuestas"
             }
@@ -1377,7 +1383,10 @@
             "noQuoteHere": "Este canal no muestra la cita: al cliente le llega solo tu respuesta.",
             "quotedCustomer": "Cliente",
             "quotedYou": "Tu negocio",
-            "quotedMissing": "Responde a un mensaje anterior",
+            "quotedUnknown": "Mensaje citado",
+            "quotedGone": "No está en este chat: puede ser un estado o un mensaje de antes de conectar el número. En WhatsApp sí se ve.",
+            "quotedGoneCustomer": "No está en este chat: es de antes de conectar el número. En WhatsApp sí se ve.",
+            "quotedNotLoaded": "No encontramos ese mensaje en este chat",
             "quotedEmpty": "Archivo o mensaje sin texto",
             "goToQuoted": "Ir al mensaje citado",
             "outOfStock": "Agotado",

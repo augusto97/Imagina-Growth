@@ -82,17 +82,25 @@ it('sin copias, o con la última buena de hace más de 48 horas, avisa una vez y
     expect(($this->mails)(true))->toBe(1)->and(($this->mails)(false))->toBe(1)->and(DB::table('platform_alerts')->count())->toBe(0)->and(($this->alerts)())->toBe([]);
 });
 
-it('un servidor sin copias configuradas no se ve sano, y una que falló anoche es una advertencia sin correo', function () {
+it('sin copias configuradas lo dice como algo por hacer, no como una falla, y una que falló anoche es una advertencia sin correo', function () {
     ($this->backup)(false);
     ($this->minutes)(2);
-    expect(($this->mails)(false))->toBe(1)->and(($this->doctor)())->toMatchArray(['status' => 'error', 'title' => 'Este servidor no tiene copias de seguridad']);
+    expect(($this->mails)(false))->toBe(0)->and(($this->alerts)())->toBe([])
+        ->and(($this->doctor)())->toMatchArray(['status' => 'info', 'title' => 'Configura las copias de seguridad', 'link' => 'pestana=backups']);
     ($this->backup)(true, '-20 hours', 'failed');
     ($this->minutes)(1);
-    expect(($this->doctor)()['status'])->toBe('warning')->and(($this->mails)(false))->toBe(1);
+    expect(($this->doctor)()['status'])->toBe('warning')->and(($this->mails)(false))->toBe(0);
 });
 
-it('un servidor recién instalado se ve rojo, pero el correo espera dos días', function () {
+it('la alerta que quedó abierta por no tener copias se cierra sin mandar un correo', function () {
     ($this->backup)(false);
+    DB::table('platform_alerts')->insert(['key' => 'backups', 'reason' => 'missing', 'since' => now()->subDays(3), 'notified_at' => now()->subDays(3)]);
+    ($this->minutes)(1);
+    expect(DB::table('platform_alerts')->count())->toBe(0)->and(($this->mails)(true))->toBe(0)->and(($this->mails)(false))->toBe(0);
+});
+
+it('recién configuradas y sin una copia buena se ve rojo, pero el correo espera dos días', function () {
+    ($this->backup)(true);
     DB::table('users')->update(['created_at' => now()]);
     ($this->minutes)(2);
     expect(($this->mails)(false))->toBe(0)->and(($this->alerts)())->toHaveCount(1);

@@ -22,6 +22,7 @@ import {
     attachmentView,
     BUBBLE_CLASS,
     chatTime,
+    chatWhen,
     dayKey,
     emptyBubbleLabel,
     eventLine,
@@ -60,6 +61,9 @@ function authorKey(m: ChatMessage): string {
 }
 
 type Zoom = { src: string; download: string };
+
+/** Cuántas páginas de mensajes anteriores se cargan, como mucho, para llegar al mensaje de una cita. */
+const SEEK_PAGES = 15;
 
 /**
  * Los mensajes con la historia del chat (traspasos, pausas de la IA, quién lo tomó, cierres) y las notas internas del
@@ -151,6 +155,40 @@ export function ChatMessages({
     useEffect(() => {
         if (older.error) toast.error(t('inbox.chat.olderFailed'), errorMessage(older.error, t));
     }, [older.error, t]);
+    // Tocar una cita lleva a ese mensaje (0.79.0): si es de más arriba, se cargan los anteriores hasta encontrarlo.
+    const [seeking, setSeeking] = useState<string | null>(null);
+    /** La página que ya se pidió para esta búsqueda y cuántas van. */
+    const asked = useRef<{ cursor: string | null; pages: number }>({ cursor: null, pages: 0 });
+    const [found, setFound] = useState<string | null>(null);
+    const openQuoted = useCallback((id: string) => {
+        asked.current = { cursor: null, pages: 0 };
+        setSeeking(id);
+    }, []);
+    useEffect(() => {
+        if (seeking === null || older.loading) return undefined;
+        const timer = window.setTimeout(() => {
+            const el = document.getElementById(`msg-${seeking}`);
+            if (el !== null) {
+                atBottom.current = false;
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                setFound(seeking);
+                setSeeking(null);
+            } else if (older.canLoad && asked.current.cursor !== older.cursor && asked.current.pages < SEEK_PAGES) {
+                asked.current = { cursor: older.cursor, pages: asked.current.pages + 1 };
+                loadOlder();
+            } else if (!older.canLoad || older.error || asked.current.pages >= SEEK_PAGES) {
+                setSeeking(null);
+                if (!older.error) toast.info(t('inbox.bubble.quotedNotLoaded'));
+            }
+        }, 0);
+        return () => window.clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando se busca o termina de cargar una página
+    }, [seeking, older.loading, older.cursor, older.error]);
+    useEffect(() => {
+        if (found === null) return undefined;
+        const timer = window.setTimeout(() => setFound(null), 1800);
+        return () => window.clearTimeout(timer);
+    }, [found]);
     useEffect(() => {
         const el = content.current;
         if (!el || typeof ResizeObserver === 'undefined') return undefined;
@@ -162,6 +200,7 @@ export function ChatMessages({
     }, []);
     // El formateador de la hora se reutiliza (`chatTime`): antes se creaba uno por burbuja en cada pintada.
     const time = useCallback((iso: string | null) => chatTime(iso, locale, timezone), [locale, timezone]);
+    const when = useCallback((iso: string) => chatWhen(iso, locale, timezone, new Date(), t), [locale, timezone, t]);
     const bubbleClass = BUBBLE_CLASS[prefs.bubble];
     const suggestBusy = Boolean(suggestingId);
     // «Guardar como pregunta de un producto» (0.56.0): en una tienda con el módulo de reseñas, para quien atiende o maneja
@@ -254,11 +293,14 @@ export function ChatMessages({
                                 bubbleClass={bubbleClass}
                                 textStyle={textStyle}
                                 time={time}
+                                when={when}
                                 onSuggest={suggestable ? onSuggest : undefined}
                                 suggestBusy={suggestable && suggestBusy}
                                 suggesting={suggestable && suggestingId === m.id}
                                 onSaveQuestion={qaOn && m.direction === 'in' && m.text ? saveQuestion : undefined}
                                 onZoom={setZoom}
+                                onOpenQuoted={openQuoted}
+                                found={found === m.id}
                             />
                         </Fragment>
                     );
@@ -308,11 +350,14 @@ const MessageRow = memo(function MessageRow({
     bubbleClass,
     textStyle,
     time,
+    when,
     onSuggest,
     suggestBusy,
     suggesting,
     onSaveQuestion,
     onZoom,
+    onOpenQuoted,
+    found,
 }: {
     m: ChatMessage;
     conversationId: string;
@@ -322,6 +367,8 @@ const MessageRow = memo(function MessageRow({
     bubbleClass: string;
     textStyle: CSSProperties;
     time: (iso: string | null) => string;
+    /** Un momento próximo con su día. */
+    when: (iso: string) => string;
     /** Solo en los mensajes del cliente con «Sugerir respuesta» disponible. */
     onSuggest?: (messageId: string) => void;
     suggestBusy: boolean;
@@ -329,6 +376,10 @@ const MessageRow = memo(function MessageRow({
     /** Solo en los mensajes de texto del cliente de una tienda con reseñas (0.56.0). */
     onSaveQuestion?: ((messageId: string) => void) | undefined;
     onZoom: (z: Zoom) => void;
+    /** Tocar la cita: ir a ese mensaje. */
+    onOpenQuoted: (messageId: string) => void;
+    /** Acaba de encontrarse al tocar una cita: se resalta un momento. */
+    found: boolean;
 }) {
     const { t } = useTranslation();
     const ai = m.author?.kind === 'ai';
@@ -356,6 +407,7 @@ const MessageRow = memo(function MessageRow({
                     m.direction === 'out' && !ai && cn('igr:rounded-br-md', bubbleClass),
                     ai && 'igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:text-foreground igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10',
                     m.status === 'failed' && 'igr:ring-1 igr:ring-destructive/50',
+                    found && 'igr:ring-2 igr:ring-primary/60',
                 )}
             >
                 {showAuthor && m.author ? (
@@ -372,7 +424,7 @@ const MessageRow = memo(function MessageRow({
                         {m.author.kind === 'auto' ? t('inbox.chat.fromAuto') : ai ? t('inbox.chat.fromAi') : m.author.name}
                     </p>
                 ) : null}
-                {m.quoted ? <QuotedBlock quoted={m.quoted} /> : null}
+                {m.quoted ? <QuotedBlock quoted={m.quoted} onOpen={onOpenQuoted} /> : null}
                 {m.attachments.map((a, k) => (
                     <Attachment key={a.id ?? k} a={a} at={m.at} onZoom={onZoom} conversationId={conversationId} />
                 ))}
@@ -419,7 +471,7 @@ const MessageRow = memo(function MessageRow({
                     ) : null}
                     {m.status === 'deferred' && m.deferred_until ? (
                         <p className="igr:text-[11px] igr:opacity-80">
-                            {t('inbox.delivery.deferred', { time: time(m.deferred_until) })}
+                            {t('inbox.delivery.deferred', { when: when(m.deferred_until) })}
                             {m.deferred_reason && t(`inbox.delivery.deferredReason.${m.deferred_reason}`, { defaultValue: '' }) !== ''
                                 ? ` · ${t(`inbox.delivery.deferredReason.${m.deferred_reason}`)}`
                                 : ''}

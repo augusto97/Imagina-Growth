@@ -15,6 +15,7 @@ use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -116,9 +117,8 @@ final class OrderActionReply implements ShouldQueue
     {
         $context = ((array) $inbound->payload)['context_id'] ?? null;
         if (is_string($context) && $context !== '') {
-            $sent = Message::query()->where('direction', 'out')->where('channel_account_id', $inbound->channel_account_id)
-                ->where('provider_message_id', $context)->first(['id', 'idempotency_key']);
-            $key = (string) ($sent->idempotency_key ?? '');
+            $sent = ProviderMessages::find((string) $inbound->channel_account_id, $context, $inbound->contact_id, ['direction', 'idempotency_key']);
+            $key = $sent?->direction === 'out' ? (string) $sent->idempotency_key : '';
             if (preg_match('/^run:([0-9A-Za-z]+):/', $key, $m) === 1) {
                 $run = FlowRun::query()->find($m[1]);
                 $props = (array) (((array) ($run->context ?? []))['props'] ?? []);

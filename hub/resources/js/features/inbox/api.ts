@@ -216,6 +216,8 @@ export function useChatHistory(ws: string, chat: ConversationDetail) {
         canLoad: (history ? history.hasMore : chat.has_more) && cursor !== null,
         loading: load.isPending,
         error: load.error,
+        /** Desde dónde se carga la página siguiente. */
+        cursor,
         loadOlder: () => {
             if (cursor !== null && !load.isPending) load.mutate({ before: cursor, shown: chat });
         },

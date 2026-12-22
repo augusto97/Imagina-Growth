@@ -231,7 +231,11 @@ final class ImaginaWhatsDriver implements ChannelDriver
             type: $message->type,
             at: $message->at,
             text: $message->text,
+            mediaId: $message->mediaId,
             mediaMime: $message->mediaMime,
+            mediaUrl: $message->mediaUrl,
+            contextMessageId: $message->contextMessageId,
+            contextFrom: $message->contextFrom,
         );
     }
 
@@ -334,6 +338,29 @@ final class ImaginaWhatsDriver implements ChannelDriver
         }
 
         return self::inbound($payload, $from, $id, $at);
+    }
+
+    /**
+     * Lo que decía un mensaje citado, leído por la API (0.79.0, `FetchQuotedMessage`). Vacío si no es de esta persona, si
+     * Imagina Whats lo tiene oculto o si no trae nada que mostrar.
+     *
+     * @param  array<string, mixed>  $payload  el `Message` de `GET /messages/{id}`
+     * @return array{}|array{direction: 'in'|'out', type: string, text: string|null}
+     */
+    public static function quoted(array $payload, ?string $contactPhone): array
+    {
+        $direction = $payload['direction'] ?? null;
+        if (! in_array($direction, ['in', 'out'], true) || ! empty($payload['locked_at']) || ($payload['channel'] ?? 'wa') !== 'wa') {
+            return [];
+        }
+        $customer = self::phone($payload[$direction === 'in' ? 'from' : 'to'] ?? null);
+        if ($customer === null || $contactPhone === null || $customer !== self::phone($contactPhone)) {
+            return [];
+        }
+        $message = self::inbound($payload, $customer, '0', CarbonImmutable::now());
+        $text = trim((string) ($message->text ?? ''));
+
+        return $text === '' && $message->type === 'text' ? [] : ['direction' => $direction, 'type' => $message->type, 'text' => $text === '' ? null : mb_substr($text, 0, 400)];
     }
 
     /** @param array<string, mixed> $payload */

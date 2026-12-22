@@ -46,7 +46,7 @@ final class ImportBusinessAppHistory
             $people = [];
             foreach ($chunk['messages'] as $m) {
                 if ($m->type === 'edit' || $m->type === 'revoke') {
-                    BusinessAppMessages::amend($m);
+                    BusinessAppMessages::amend($account, $m, $this->contacts->find($workspace, $m->phone, $m->userId)?->id);
 
                     continue;
                 }

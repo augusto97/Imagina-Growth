@@ -27,6 +27,7 @@ use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\MetaHeaderSample;
 use App\Domain\Messaging\Support\SharedContent;
+use App\Domain\Messaging\Support\WaMessageId;
 use App\Domain\Messaging\Support\WaRates;
 use App\Domain\Messaging\Support\WhatsAppRestriction;
 use App\Domain\Messaging\Support\WhatsAppUserId;
@@ -412,6 +413,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             $userId = WhatsAppUserId::valid($m['from_user_id'] ?? null) ? (string) $m['from_user_id'] : null;
             $referral = is_array($m['referral'] ?? null) ? $m['referral'] : [];
             $media = in_array($type, ['image', 'audio', 'video', 'document', 'sticker'], true) && is_array($m[$type] ?? null) ? $m[$type] : [];
+            [$quoted, $quotedFrom] = self::quoted($m['context'] ?? null, $value['metadata']['display_phone_number'] ?? null, $m['from'] ?? null);
             $batch->inbound[] = ['account' => $phoneId, 'message' => new InboundMessage(
                 $from !== '' ? '+'.ltrim($from, '+') : '',
                 (string) ($m['id'] ?? ''),
@@ -419,7 +421,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 CarbonImmutable::createFromTimestamp((int) ($m['timestamp'] ?? time())),
                 is_string($text) ? $text : null,
                 is_string($payload) ? $payload : null,
-                $type === 'reaction' ? (isset($m['reaction']['message_id']) ? (string) $m['reaction']['message_id'] : null) : (isset($m['context']['id']) ? (string) $m['context']['id'] : null),
+                $type === 'reaction' ? (isset($m['reaction']['message_id']) ? (string) $m['reaction']['message_id'] : null) : $quoted,
                 isset($referral['ctwa_clid']) ? (string) $referral['ctwa_clid'] : null,
                 isset($referral['source_type']) ? (string) $referral['source_type'] : null,
                 isset($referral['source_id']) ? (string) $referral['source_id'] : null,
@@ -433,8 +435,33 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                 formReply: $form,
                 userId: $userId,
                 mediaName: is_string($media['filename'] ?? null) ? $media['filename'] : null,
+                contextFrom: $type === 'reaction' ? null : $quotedFrom,
             )];
         }
+    }
+
+    /**
+     * El mensaje que se cita (`context.id`) y de quién es (0.79.0). Al tocar «Enviar mensaje» en un producto del catálogo Meta
+     * también manda `context`, con el producto en lugar de un mensaje: eso no es una cita. Los reenviados no traen `id`.
+     * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/text
+     *
+     * @return array{0: string|null, 1: 'business'|'customer'|null}
+     */
+    private static function quoted(mixed $context, mixed $business, mixed $customer): array
+    {
+        $id = is_array($context) && is_scalar($context['id'] ?? null) ? mb_substr((string) $context['id'], 0, 190) : '';
+        if ($id === '' || isset($context['referred_product']) || WaMessageId::isProduct($id)) {
+            return [null, null];
+        }
+        $from = self::digits($context['from'] ?? null);
+
+        return [$id, match (true) {
+            is_scalar($context['from_user_id'] ?? null) && (string) $context['from_user_id'] !== '' => 'customer',
+            $from === null => null,
+            $from === self::digits($business) => 'business',
+            $from === self::digits($customer) => 'customer',
+            default => null,
+        }];
     }
 
     /**
@@ -624,7 +651,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
     private function parseEchoes(WebhookBatch $batch, array $value, ?string $phoneId): void
     {
         foreach ((array) ($value['message_echoes'] ?? []) as $m) {
-            $message = is_array($m) ? self::appMessage($m, true, $m['to'] ?? null, $m['to_user_id'] ?? null) : null;
+            $message = is_array($m) ? self::appMessage($m, true, $m['to'] ?? null, $m['to_user_id'] ?? null, business: $m['from'] ?? null) : null;
             if ($message !== null) {
                 $batch->echoes[] = ['account' => $phoneId, 'message' => $message];
             }
@@ -645,7 +672,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
     {
         $business = self::digits($value['metadata']['display_phone_number'] ?? null);
         foreach ((array) ($value['messages'] ?? []) as $m) {
-            $message = is_array($m) ? self::appMessage($m, $business !== null && self::digits($m['from'] ?? null) === $business, $m['from'] ?? null, $m['from_user_id'] ?? null) : null;
+            $message = is_array($m) ? self::appMessage($m, $business !== null && self::digits($m['from'] ?? null) === $business, $m['from'] ?? null, $m['from_user_id'] ?? null, business: $business) : null;
             if ($message !== null) {
                 $batch->historyMedia[] = ['account' => $phoneId, 'message' => $message];
             }
@@ -672,7 +699,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
                     }
                     $from = self::digits($m['from'] ?? null);
                     $outbound = ! isset($m['from_user_id']) && ($business !== null ? $from === $business : $from !== $phone);
-                    $message = self::appMessage($m, $outbound, $phone, $context['user_id'] ?? null, $username);
+                    $message = self::appMessage($m, $outbound, $phone, $context['user_id'] ?? null, $username, $business);
                     if ($message !== null) {
                         $messages[] = $message;
                     }
@@ -713,7 +740,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
     }
 
     /** @param array<string, mixed> $m */
-    private static function appMessage(array $m, bool $outbound, mixed $phone, mixed $userId, ?string $profileName = null): ?BusinessAppMessage
+    private static function appMessage(array $m, bool $outbound, mixed $phone, mixed $userId, ?string $profileName = null, mixed $business = null): ?BusinessAppMessage
     {
         $id = is_scalar($m['id'] ?? null) ? (string) $m['id'] : '';
         if ($id === '' || strlen($id) > 180) {
@@ -737,6 +764,7 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             default => $content['caption'] ?? null,
         };
         $media = in_array($kind, ['image', 'audio', 'video', 'document', 'sticker'], true);
+        [$quoted, $quotedFrom] = self::quoted($m['context'] ?? null, $business, $phone);
 
         return new BusinessAppMessage(
             $id,
@@ -750,6 +778,8 @@ final class MetaCloudDriver implements ChannelDriver, ShowsTyping
             $media && is_scalar($content['mime_type'] ?? null) ? mb_substr((string) $content['mime_type'], 0, 100) : null,
             $target,
             $profileName,
+            contextMessageId: $quoted,
+            contextFrom: $quotedFrom,
         );
     }
 

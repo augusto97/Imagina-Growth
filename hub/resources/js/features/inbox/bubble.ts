@@ -22,10 +22,17 @@ export function quotePreview(q: Pick<ChatQuoted, 'text'> | Pick<ComposerQuote, '
     return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-/** De quién es lo citado: del cliente, del negocio o, si no está en la bandeja, de un mensaje anterior. */
-export function quoteAuthor(q: Pick<ChatQuoted, 'id' | 'direction'>): 'customer' | 'business' | 'missing' {
-    if (q.id === null || q.direction === null) return 'missing';
+/** De quién es lo citado: del cliente, del negocio o no se sabe (un mensaje que no está en la bandeja). */
+export function quoteAuthor(q: Pick<ChatQuoted, 'direction'>): 'customer' | 'business' | 'unknown' {
+    if (q.direction === null) return 'unknown';
     return q.direction === 'in' ? 'customer' : 'business';
+}
+
+/** Lo que se cita sin texto se nombra por lo que es («Imagen», «Nota de voz»); null: un mensaje sin texto que nombrar. */
+const QUOTED_KINDS = new Set(['image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts']);
+
+export function quoteKind(q: Pick<ChatQuoted, 'type'>): string | null {
+    return q.type !== null && QUOTED_KINDS.has(q.type) ? q.type : null;
 }
 
 /** Solo enlaces http y https (nunca `javascript:` ni `data:`): lo demás no se pinta como enlace. */

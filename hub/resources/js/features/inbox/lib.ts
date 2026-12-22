@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { itemVisible, navContext } from '@/components/layout/nav';
 import { isApiError } from '@/lib/api';
 import { formatMoney, parseApiDate } from '@/lib/format';
@@ -215,6 +216,19 @@ export function chatTime(iso: string | null, locale: string, timeZone?: string):
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
     return dateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(d);
+}
+
+/**
+ * Un momento próximo con su día (0.79.0): «a las 2:17 p. m.» si es hoy, «mañana a las 2:17 p. m.» o «el jue 24 dic a las
+ * 2:17 p. m.». Solo la hora confunde cuando ya pasó y es la de mañana.
+ */
+export function chatWhen(iso: string, locale: string, timeZone: string | undefined, now: Date, t: TFunction): string {
+    const time = chatTime(iso, locale, timeZone);
+    const day = dayKey(iso, timeZone);
+    if (day === dayKey(now.toISOString(), timeZone)) return t('inbox.when.today', { time });
+    if (day === dayKey(new Date(now.getTime() + 86_400_000).toISOString(), timeZone)) return t('inbox.when.tomorrow', { time });
+    const date = dateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone }).format(new Date(iso));
+    return t('inbox.when.date', { date, time });
 }
 
 /**

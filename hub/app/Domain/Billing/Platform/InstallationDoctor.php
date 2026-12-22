@@ -164,7 +164,7 @@ final class InstallationDoctor
         return [...$checks, $this->backups(), ...self::capacity()];
     }
 
-    /** Las copias de seguridad (0.77.0): sin ellas, o con la última buena de hace más de 48 horas, el servidor no está sano. */
+    /** Las copias de seguridad (0.77.0): con la última buena de hace más de 48 horas hay un problema; sin configurar es algo por hacer (0.79.0). */
     private function backups(): DoctorCheck
     {
         $link = 'pestana=backups';
@@ -172,7 +172,7 @@ final class InstallationDoctor
         if ($problem !== null) {
             $text = PlatformAlerts::backups($problem, $this->backups->lastGood());
 
-            return new DoctorCheck('services.backups', 'services', DoctorCheck::ERROR, $text['title'], $text['detail'], [], $link);
+            return new DoctorCheck('services.backups', 'services', $problem === BackupHealth::MISSING ? DoctorCheck::INFO : DoctorCheck::ERROR, $text['title'], $text['detail'], [], $link);
         }
         if (! $this->backups->configured()) {
             return new DoctorCheck('services.backups', 'services', DoctorCheck::INFO, __('Aquí no se hacen copias de seguridad'), __('Es un entorno de desarrollo.'), [], $link);

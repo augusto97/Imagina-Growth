@@ -10,7 +10,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { QuoteBar, ReplyButton, useComposerQuote } from './Bubble';
-import { quoteAuthor, quotePreview, safeHref, toComposerQuote, visibleCards } from './bubble';
+import { quoteAuthor, quoteKind, quotePreview, safeHref, toComposerQuote, visibleCards } from './bubble';
 import { ChatMessages } from './ChatMessages';
 import type { ChatMessage, ConversationDetail } from './types';
 
@@ -154,9 +154,58 @@ describe('lógica de la burbuja', () => {
         expect(quotePreview({ text: '  Hola\n\nmundo ' })).toBe('Hola mundo');
         expect(quotePreview({ text: 'a'.repeat(200) }, 10)).toBe(`${'a'.repeat(9)}…`);
         expect(quotePreview({ text: null })).toBeNull();
-        expect(quoteAuthor({ id: 'msg_1', direction: 'in' })).toBe('customer');
-        expect(quoteAuthor({ id: 'msg_1', direction: 'out' })).toBe('business');
-        expect(quoteAuthor({ id: null, direction: null })).toBe('missing');
+        expect(quoteAuthor({ direction: 'in' })).toBe('customer');
+        expect(quoteAuthor({ direction: 'out' })).toBe('business');
+        expect(quoteAuthor({ direction: null })).toBe('unknown');
+        expect([quoteKind({ type: 'image' }), quoteKind({ type: 'audio' }), quoteKind({ type: 'text' }), quoteKind({ type: null })]).toEqual(['image', 'audio', null, null]);
+    });
+});
+
+describe('a qué mensaje responde (0.79.0)', () => {
+    const quoting = (quoted: ChatMessage['quoted'], id = 'msg_2') => message({ id, text: 'Listo', quoted });
+    const show = (messages: ChatMessage[], extra: Partial<ConversationDetail> = {}) => render(wrap(<ChatMessages c={{ ...chat(messages), ...extra }} />));
+
+    it('una foto sin texto se nombra y se ve en miniatura; un audio se nombra', () => {
+        const { container } = show([
+            quoting({ id: 'msg_1', direction: 'out', type: 'image', text: null, image: 'att_9' }),
+            quoting({ id: 'msg_0', direction: 'in', type: 'audio', text: null, image: null }, 'msg_3'),
+            quoting({ id: 'msg_5', direction: 'out', type: 'revoked', text: null, image: null }, 'msg_4'),
+        ]);
+        expect(screen.getByRole('button', { name: 'Ir al mensaje citado: Imagen' }).textContent).toContain('Tu negocio');
+        expect(container.querySelector('img')?.getAttribute('src')).toContain('att_9');
+        expect(screen.getByRole('button', { name: 'Ir al mensaje citado: Nota de voz' }).textContent).toContain('Cliente');
+        expect(screen.getByRole('button', { name: /Ir al mensaje citado: .*borr|eliminó/i })).toBeTruthy();
+    });
+
+    it('si no está en el chat dice por qué y de quién era, sin botón que no lleva a nada', () => {
+        show([
+            quoting({ id: null, direction: 'out', type: null, text: null, image: null }),
+            quoting({ id: null, direction: 'in', type: null, text: null, image: null }, 'msg_3'),
+            quoting({ id: null, direction: null, type: null, text: null, image: null }, 'msg_4'),
+        ]);
+        expect(screen.getAllByText(/No está en este chat: puede ser un estado/)).toHaveLength(2);
+        expect(screen.getByText(/No está en este chat: es de antes de conectar el número/)).toBeTruthy();
+        expect(screen.getByText('Mensaje citado')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Ir al mensaje citado/ })).toBeNull();
+    });
+
+    it('uno que no pasó por la bandeja muestra lo que decía, sin botón', () => {
+        show([quoting({ id: null, direction: 'out', type: 'text', text: 'Este mes, 20 % en tu plan', image: null })]);
+        expect(screen.getByText('Este mes, 20 % en tu plan')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Ir al mensaje citado/ })).toBeNull();
+    });
+
+    it('tocarla lleva al mensaje aunque haya que cargar los anteriores', async () => {
+        const scroll = vi.fn();
+        Element.prototype.scrollIntoView = scroll;
+        const page = (id: string, next: string | null) => ({ messages: [message({ id, text: 'La cotización de mayo' })], events: [], notes: [], has_more: next !== null, next_before: next });
+        const get = vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve((url.includes('p2') ? page('msg_viejo', null) : page('msg_medio', 'p2')) as never));
+        show([quoting({ id: 'msg_viejo', direction: 'out', type: 'text', text: 'La cotización de mayo', image: null })], { has_more: true, next_before: 'p1' });
+        scroll.mockClear();
+        await userEvent.click(screen.getByRole('button', { name: 'Ir al mensaje citado: La cotización de mayo' }));
+        await vi.waitFor(() => expect(document.getElementById('msg-msg_viejo')).not.toBeNull());
+        await vi.waitFor(() => expect(scroll.mock.contexts).toContain(document.getElementById('msg-msg_viejo')));
+        expect(get.mock.calls.filter(([url]) => url.includes('/history?before='))).toHaveLength(2);
     });
 });
 
@@ -196,7 +245,7 @@ describe('la burbuja como la ve el cliente', () => {
         expect(card.textContent).toContain('$89.000');
         expect(card.textContent).toContain('$120.000');
         expect(card.textContent).toContain('Agotado');
-        expect(screen.getByText('Responde a un mensaje anterior')).toBeTruthy();
+        expect(screen.getByText(/No está en este chat: puede ser un estado/)).toBeTruthy();
     });
 
     it('«Responder a este mensaje» lleva la cita al editor, que avisa si el canal no la muestra', async () => {

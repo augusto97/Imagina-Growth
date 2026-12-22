@@ -295,7 +295,7 @@ export interface ChatMessage {
     sell?: SellInfo | null;
     /** Lo que ve el cliente (0.27.0): las tarjetas de producto, carrito o pago, las mismas del chat de la web. */
     cards?: ChatCard[];
-    /** El mensaje que cita (0.27.0); `id` null: no está en la bandeja (anterior o borrado). */
+    /** El mensaje que cita (0.27.0); `id` null: no está en la bandeja (un estado o uno de antes de conectar el número). */
     quoted?: ChatQuoted | null;
     /** El turno del agente que escribió esta respuesta (0.38.0): «Corregir» abre «Entrenar» con ella. */
     ai_turn?: string | null;
@@ -353,9 +353,12 @@ export type ChatCard =
 
 export interface ChatQuoted {
     id: string | null;
+    /** De quién es; sin `id` puede venir igual si WhatsApp lo dijo (0.79.0), o null si no se sabe. */
     direction: 'in' | 'out' | null;
     type: string | null;
     text: string | null;
+    /** El adjunto (`att_…`) de una foto citada que ya está guardada, para la miniatura (0.79.0). */
+    image?: string | null;
 }
 
 export interface SellInfo {

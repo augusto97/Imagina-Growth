@@ -119,8 +119,12 @@ export function channelStatus(accounts: readonly ChannelAccount[] | undefined, k
     if (failing) return { tone: 'attention', label: failing.problem ? 'problem' : 'restricted', detail: failing.identity ?? failing.display_name };
     if (active.length > 0) {
         const first = active.find((a) => a.is_default) ?? active[0];
-        const unofficial = active.some((a) => UNOFFICIAL_PROVIDERS.includes(a.provider));
-        return { tone: unofficial ? 'attention' : 'on', label: unofficial ? 'unofficial' : 'connected', params: { count: active.length }, detail: first?.identity ?? first?.display_name ?? null };
+        // Por Imagina Whats o Zender está bien conectado (0.79.0): se dice por dónde, no se marca como algo por revisar. Sus
+        // límites están en la tarjeta.
+        const via = active.every((a) => UNOFFICIAL_PROVIDERS.includes(a.provider)) ? active[0]?.provider : undefined;
+        const detail = first?.identity ?? first?.display_name ?? null;
+        if (via && active.length === 1) return { tone: 'on', label: via === 'zender' ? 'viaZender' : 'viaImaginaWhats', detail };
+        return { tone: 'on', label: 'connected', params: { count: active.length }, detail };
     }
     const problem = list.find((a) => a.status === 'error') ?? list.find((a) => a.status === 'paused') ?? list.find((a) => a.status === 'pending');
     if (problem) return { tone: 'attention', label: problem.status === 'error' ? 'error' : problem.status === 'paused' ? 'channelPaused' : 'pending', detail: problem.identity ?? problem.display_name };

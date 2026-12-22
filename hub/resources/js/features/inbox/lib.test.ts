@@ -1,9 +1,11 @@
+import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import {
     accountsNeedingAttention,
     aiChatState,
     aiKeepsAfterHandoff,
     applyQuickReply,
+    chatWhen,
     composerMode,
     dayKey,
     draftFor,
@@ -67,6 +69,20 @@ describe('bandeja', () => {
 
     it('etiquetas sin vacías ni repetidas', () => {
         expect(parseLabels(' vip, mayorista,,vip ')).toEqual(['vip', 'mayorista']);
+    });
+});
+
+describe('chatWhen (0.79.0): la hora de la pausa dice el día', () => {
+    const words: Record<string, string> = { 'inbox.when.today': 'a las {{time}}', 'inbox.when.tomorrow': 'mañana a las {{time}}', 'inbox.when.date': 'el {{date}} a las {{time}}' };
+    const t = ((key: string, o: Record<string, string>) => (words[key] ?? key).replace('{{time}}', o.time ?? '').replace('{{date}}', o.date ?? '')) as unknown as TFunction;
+    const now = new Date('2026-12-22T19:20:00Z'); // 2:20 p. m. en Bogotá
+    const when = (iso: string) => chatWhen(iso, 'es-CO', 'America/Bogota', now, t).replace(/\u00a0|\u202f/g, ' ');
+
+    it('hoy, mañana (también a la misma hora) y otro día, en la zona del negocio', () => {
+        expect(when('2026-12-22T21:17:00Z')).toBe('a las 4:17 p. m.');
+        expect(when('2026-12-23T19:17:00Z')).toBe('mañana a las 2:17 p. m.');
+        expect(when('2026-12-23T03:00:00Z')).toBe('a las 10:00 p. m.'); // en UTC ya es mañana
+        expect(when('2026-12-24T19:17:00Z')).toMatch(/^el jue.* 24.*dic.* a las 2:17 p\. m\.$/);
     });
 });
 

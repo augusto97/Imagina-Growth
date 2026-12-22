@@ -64,11 +64,11 @@ export function mediaLost(m: Pick<ChatMessage, 'attachments' | 'at'>, now: numbe
 
 /** Los motivos de un archivo que no se pudo bajar que tienen texto propio (`inbox.attachment.problems`). */
 export const MEDIA_PROBLEMS = [
-    'not_ready', 'not_found', 'locked', 'key_permission', 'key_invalid', 'login_page', 'unsafe_url', 'connection', 'http', 'empty', 'too_large', 'unsupported', 'crashed', 'download',
+    'not_ready', 'not_found', 'expired', 'locked', 'key_permission', 'key_invalid', 'login_page', 'unsafe_url', 'connection', 'http', 'empty', 'too_large', 'unsupported', 'crashed', 'download',
 ] as const;
 
-/** Lo que no sirve volver a intentar con el mismo archivo: pesa demasiado o no es un tipo que se guarde. */
-const FINAL_PROBLEMS = ['too_large', 'unsupported'];
+/** Lo que no sirve volver a intentar con el mismo archivo: pesa demasiado, no es un tipo que se guarde o WhatsApp ya no lo tiene. */
+const FINAL_PROBLEMS = ['too_large', 'unsupported', 'expired'];
 
 /** Los motivos que nombran al servidor que respondió («whats.imagina.cloud respondió 403»), si se sabe cuál. */
 const WITH_HOST = ['not_found', 'login_page', 'unsafe_url', 'connection', 'http'];

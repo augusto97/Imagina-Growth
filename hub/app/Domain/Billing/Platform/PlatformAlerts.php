@@ -61,7 +61,9 @@ final class PlatformAlerts
                 continue; // no se pudo saber: ni abre ni cierra
             }
             if ($reason === null) {
-                if ($row !== null && ! $this->stillHigh($key) && ($row->notified_at === null || $this->send($row, solved: true, now: $now))) {
+                // Una alerta de antes por «sin configurar» se cierra sin escribir que ya quedó.
+                $quiet = $row !== null && ($row->notified_at === null || $row->reason === BackupHealth::MISSING);
+                if ($row !== null && ! $this->stillHigh($key) && ($quiet || $this->send($row, solved: true, now: $now))) {
                     DB::table('platform_alerts')->where('key', $key)->delete();
                 }
 
@@ -87,7 +89,8 @@ final class PlatformAlerts
         $queued = $this->queued();
 
         return [
-            self::BACKUPS => $this->backups->problem(),
+            // Sin configurar no es una falla sino algo por hacer (0.79.0): lo dice «Instalación», sin punto rojo ni correo.
+            self::BACKUPS => $this->backups->configured() ? $this->backups->problem() : null,
             self::HORIZON => $horizon === 'running' ? null : $horizon,
             self::QUEUES => $queued === null ? '' : ($queued >= self::maxBacklog() ? 'late' : null),
         ];
@@ -163,8 +166,8 @@ final class PlatformAlerts
     public static function backups(string $reason, ?CarbonImmutable $lastGood): array
     {
         return ['tab' => 'backups'] + match ($reason) {
-            BackupHealth::MISSING => ['title' => __('Este servidor no tiene copias de seguridad'),
-                'detail' => __('Si el servidor falla, se pierden los datos de todos tus clientes. Configura el destino en Plataforma → Copias de seguridad.')],
+            BackupHealth::MISSING => ['title' => __('Configura las copias de seguridad'),
+                'detail' => __('Todavía no se guarda una copia fuera de este servidor. Elige dónde guardarla en Plataforma → Copias de seguridad: así, si el servidor falla, tienes de dónde recuperar los datos.')],
             BackupHealth::NEVER => ['title' => __('Todavía no hay una copia de seguridad buena'),
                 'detail' => __('El destino está configurado, pero ninguna copia ha terminado bien. En Plataforma → Copias de seguridad toca «Hacer una copia ahora» y mira el resultado.')],
             default => ['title' => __('La última copia de seguridad buena es del :date', ['date' => $lastGood === null ? '—' : $lastGood->settings(['locale' => 'es'])->isoFormat('D [de] MMMM')]),

@@ -49,12 +49,14 @@ use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Comments\Queries\CommentInbox;
 use App\Domain\Messaging\Comments\ReplyToComment;
 use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Jobs\FetchQuotedMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\AdFreeWindow;
 use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\ConversationWindow;
+use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Messaging\WebChat\WebChatPresence;
 use App\Domain\Messaging\WebChat\WebChatRich;
 use App\Domain\Privacy\Actions\ExportContactData;
@@ -454,7 +456,7 @@ final class InboxQuery
                 'quoted' => $quotes[$m->id] ?? null,
                 'ai_turn' => $turns[$m->id] ?? null,
                 // El archivo se ve en el chat por `GET inbox/attachments/{id}` cuando ya está guardado (`ready`, 0.9.0).
-                'attachments' => ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
+                'attachments' => ! empty($payload['revoked']) ? [] : ($attachments->get($m->id) ?? collect())->map(fn (MessageAttachment $a) => [
                     'id' => $a->publicId(), 'kind' => $a->kind, 'mime' => $a->mime, 'caption' => $a->caption,
                     'size' => $a->getAttribute('size') !== null ? (int) $a->getAttribute('size') : null, 'ready' => $a->getAttribute('disk_path') !== null,
                     // Por qué no se pudo bajar (0.23.4, `InboxMedia::recordProblem`): la burbuja lo dice y deja reintentar.
@@ -499,11 +501,14 @@ final class InboxQuery
 
     /**
      * El mensaje citado de cada burbuja (0.27.0), en lote: el saliente guarda el `msg_…` que se citó (`payload.reply_to`)
-     * y el entrante el ID del proveedor (`payload.context_id`, `InboundHandler`), que se busca en la misma cuenta. Si no
-     * está (anterior a la copia, borrado), la cita va sin texto y la burbuja dice «Responde a un mensaje anterior».
+     * y el entrante el ID del proveedor (`payload.context_id`, `InboundHandler`), que se busca en la misma cuenta
+     * (`ProviderMessages`). Si no está (un estado de WhatsApp, un mensaje de antes de conectar el número), la cita va sin `id` y
+     * con `direction` si WhatsApp dijo de quién es (`payload.context_from`, 0.79.0): la burbuja lo dice y explica por qué no se
+     * ve. En Imagina Whats se le pregunta qué decía
+     * (`FetchQuotedMessage`). `image` es el adjunto guardado de una foto citada, para la miniatura.
      *
      * @param  Collection<int, Message>  $messages
-     * @return array<string, array{id: string|null, direction: string|null, type: string|null, text: string|null}>
+     * @return array<string, array{id: string|null, direction: string|null, type: string|null, text: string|null, image: string|null}>
      */
     private function quotes(Conversation $c, $messages): array
     {
@@ -519,43 +524,76 @@ final class InboxQuery
             if ($own === null && ($provider === null || ! empty($payload['button_payload']) || ! empty($payload['option_reply']))) {
                 continue;
             }
-            $wanted[$m->id] = [$own, $provider];
+            $wanted[$m->id] = [$own, $provider, match ($payload['context_from'] ?? null) {
+                'business' => 'out',
+                'customer' => 'in',
+                default => null,
+            }, is_array($payload['quoted'] ?? null) ? $payload['quoted'] : []];
         }
         if ($wanted === []) {
             return [];
         }
         $own = array_values(array_filter(array_column($wanted, 0)));
         $provider = array_values(array_filter(array_column($wanted, 1)));
-        $found = collect();
-        if ($own !== []) {
-            $found = $found->merge(Message::query()->where('conversation_id', $c->id)->whereIn('id', $own)->get(['id', 'direction', 'payload', 'provider_message_id']));
-        }
-        if ($provider !== [] && $c->channel_account_id !== null) {
-            $found = $found->merge(Message::query()->where('channel_account_id', $c->channel_account_id)->whereIn('provider_message_id', $provider)
-                ->where('contact_id', $c->contact_id)->get(['id', 'direction', 'payload', 'provider_message_id']));
-        }
-        $byId = $found->keyBy('id');
-        $byProvider = $found->filter(fn (Message $q) => $q->provider_message_id !== null)->keyBy('provider_message_id');
+        $byId = $own === [] ? collect() : Message::query()->where('conversation_id', $c->id)->whereIn('id', $own)->get(['id', 'direction', 'payload'])->keyBy('id');
+        $byProvider = $provider === [] || $c->channel_account_id === null ? collect()
+            : ProviderMessages::many($c->channel_account_id, $provider, $c->contact_id, ['direction', 'payload']);
+        $images = $this->quotedImages($byId->values()->concat($byProvider->values())->all());
 
+        $account = null;
         $out = [];
-        foreach ($wanted as $messageId => [$ownId, $providerId]) {
+        foreach ($wanted as $messageId => [$ownId, $providerId, $from, $asked]) {
             $q = ($ownId !== null ? $byId->get($ownId) : null) ?? ($providerId !== null ? $byProvider->get($providerId) : null);
             if ($q === null) {
-                $out[$messageId] = ['id' => null, 'direction' => null, 'type' => null, 'text' => null];
+                // Lo que respondió Imagina Whats de un mensaje que no pasó por la bandeja; si no se le ha preguntado, se pide.
+                $out[$messageId] = ['id' => null, 'direction' => $asked['direction'] ?? $from, 'type' => $asked['type'] ?? null, 'text' => $asked['text'] ?? null, 'image' => null];
+                $account ??= $c->channel_account_id === null ? false : (ChannelAccount::query()->find($c->channel_account_id) ?? false);
+                $message = $messages->firstWhere('id', $messageId);
+                if ($account !== false && $message !== null) {
+                    FetchQuotedMessage::whenMissing($account, $message);
+                }
 
                 continue;
             }
             $qp = (array) $q->payload;
+            if (! empty($qp['revoked'])) {
+                $out[$messageId] = ['id' => $q->publicId(), 'direction' => $q->direction, 'type' => 'revoked', 'text' => null, 'image' => null];
+
+                continue;
+            }
             $text = is_string($qp['text'] ?? null) ? trim($qp['text']) : '';
             $out[$messageId] = [
                 'id' => $q->publicId(),
                 'direction' => $q->direction,
                 'type' => (string) ($qp['type'] ?? (is_array($qp['wa'] ?? null) ? 'template' : 'text')),
                 'text' => $text === '' ? null : mb_substr($text, 0, 280),
+                'image' => $images[$q->id] ?? null,
             ];
         }
 
         return $out;
+    }
+
+    /**
+     * La foto ya guardada de cada mensaje citado.
+     *
+     * @param  array<int, Message>  $messages
+     * @return array<string, string> por el ID del mensaje
+     */
+    private function quotedImages(array $messages): array
+    {
+        $ids = [];
+        foreach ($messages as $m) {
+            if ((((array) $m->payload)['type'] ?? null) === 'image') {
+                $ids[] = $m->id;
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+
+        return MessageAttachment::query()->whereIn('message_id', array_values(array_unique($ids)))->where('kind', 'image')->whereNotNull('disk_path')
+            ->get(['id', 'message_id'])->mapWithKeys(fn (MessageAttachment $a): array => [(string) $a->message_id => $a->publicId()])->all();
     }
 
     /**

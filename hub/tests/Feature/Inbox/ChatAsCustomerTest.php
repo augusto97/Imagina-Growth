@@ -43,7 +43,7 @@ beforeEach(function () {
 function c2MetaInbound($test, array $message)
 {
     $body = json_encode(['object' => 'whatsapp_business_account', 'entry' => [['id' => '2222', 'changes' => [['field' => 'messages', 'value' => [
-        'messaging_product' => 'whatsapp', 'metadata' => ['phone_number_id' => '1111'],
+        'messaging_product' => 'whatsapp', 'metadata' => ['display_phone_number' => '573000000000', 'phone_number_id' => '1111'],
         'contacts' => [['wa_id' => '573001234567', 'profile' => ['name' => 'Ana']]],
         'messages' => [$message + ['from' => '573001234567', 'timestamp' => (string) now()->getTimestamp()]],
     ]]]]]]);
@@ -96,7 +96,7 @@ it('Meta Cloud: «Responder a este mensaje» manda context.message_id y la bande
 
     $detail = c2Detail($this, $c);
     $row = collect($detail['messages'])->firstWhere('id', $reply->publicId());
-    expect($row['quoted'])->toBe(['id' => $quoted->publicId(), 'direction' => 'in', 'type' => 'text', 'text' => '¿Tienen la camisa azul en talla M?'])
+    expect($row['quoted'])->toBe(['id' => $quoted->publicId(), 'direction' => 'in', 'type' => 'text', 'text' => '¿Tienen la camisa azul en talla M?', 'image' => null])
         ->and(collect($detail['messages'])->firstWhere('id', $quoted->publicId())['quoted'])->toBeNull()
         ->and($detail['account']['replies'])->toBeTrue();
 });
@@ -120,10 +120,21 @@ it('lo que cita el cliente sale arriba de su burbuja: nuestro mensaje, uno suyo 
     c2MetaInbound($this, ['id' => 'wamid.A4', 'type' => 'text', 'text' => ['body' => '¿Y esto?'], 'context' => ['from' => '1111', 'id' => 'wamid.VIEJO']])->assertOk();
 
     $rows = collect(c2Detail($this, $c)['messages'])->keyBy('id');
-    expect($rows[c2Message($this, 'wamid.A2')->publicId()]['quoted'])->toBe(['id' => $ours->publicId(), 'direction' => 'out', 'type' => 'text', 'text' => 'La camisa azul vale $89.000'])
+    expect($rows[c2Message($this, 'wamid.A2')->publicId()]['quoted'])->toBe(['id' => $ours->publicId(), 'direction' => 'out', 'type' => 'text', 'text' => 'La camisa azul vale $89.000', 'image' => null])
         ->and($rows[c2Message($this, 'wamid.A3')->publicId()]['quoted']['direction'])->toBe('in')
         ->and($rows[c2Message($this, 'wamid.A3')->publicId()]['quoted']['text'])->toBe('Hola')
-        ->and($rows[c2Message($this, 'wamid.A4')->publicId()]['quoted'])->toBe(['id' => null, 'direction' => null, 'type' => null, 'text' => null]);
+        ->and($rows[c2Message($this, 'wamid.A4')->publicId()]['quoted'])->toBe(['id' => null, 'direction' => null, 'type' => null, 'text' => null, 'image' => null]);
+
+    // Un estado de WhatsApp o un mensaje de antes de conectar el número (0.79.0): no está, pero se sabe de quién era.
+    c2MetaInbound($this, ['id' => 'wamid.A5', 'type' => 'text', 'text' => ['body' => 'Precio?'], 'context' => ['from' => '573000000000', 'id' => 'wamid.ESTADO']])->assertOk();
+    c2MetaInbound($this, ['id' => 'wamid.A6', 'type' => 'text', 'text' => ['body' => 'Esto'], 'context' => ['from' => '573001234567', 'id' => 'wamid.SUYO']])->assertOk();
+    // «Enviar mensaje» en un producto del catálogo manda un contexto que no es una cita.
+    c2MetaInbound($this, ['id' => 'wamid.A7', 'type' => 'text', 'text' => ['body' => '¿Está disponible?'],
+        'context' => ['from' => '573000000000', 'id' => 'wamid.HBgLMTY1MDM4Nzk0MzkVAgARGA9wcm9kdWN0X2lucXVpcnkA', 'referred_product' => ['catalog_id' => '1', 'product_retailer_id' => '2']]])->assertOk();
+    $rows = collect(c2Detail($this, $c)['messages'])->keyBy('id');
+    expect($rows[c2Message($this, 'wamid.A5')->publicId()]['quoted'])->toBe(['id' => null, 'direction' => 'out', 'type' => null, 'text' => null, 'image' => null])
+        ->and($rows[c2Message($this, 'wamid.A6')->publicId()]['quoted']['direction'])->toBe('in')
+        ->and($rows[c2Message($this, 'wamid.A7')->publicId()]['quoted'])->toBeNull();
 });
 
 it('no deja citar un mensaje de otro chat y sin cita el envío sale igual que antes', function () {

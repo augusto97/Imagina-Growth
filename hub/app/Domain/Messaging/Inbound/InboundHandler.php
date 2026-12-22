@@ -21,11 +21,13 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Channels\ImaginaWhats\ImaginaWhatsContactNames;
+use App\Domain\Messaging\Coexistence\BusinessAppContacts;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Forms\Support\ChatFormReplies;
+use App\Domain\Messaging\Jobs\FetchQuotedMessage;
 use App\Domain\Messaging\Jobs\FetchSocialProfile;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -36,6 +38,7 @@ use App\Domain\Messaging\Support\MessageEvents;
 use App\Domain\Messaging\Support\NumberedOptions;
 use App\Domain\Messaging\Support\OpenChat;
 use App\Domain\Messaging\Support\OptOutWords;
+use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Messaging\Support\SocialIdentity;
 use App\Domain\Messaging\Support\WhatsAppUserId;
 use App\Domain\Workspaces\Models\Workspace;
@@ -167,7 +170,7 @@ final class InboundHandler
                 'workspace_id' => $workspace->id, 'contact_id' => $contact->id, 'conversation_id' => $chat->id, 'channel_account_id' => $account->id,
                 'channel' => $account->channel, 'provider' => $account->provider, 'provider_message_id' => $in->providerMessageId,
                 'direction' => 'in', 'kind' => MessageKind::Service, 'source_type' => 'inbox', 'status' => 'received', 'queued_at' => $in->at,
-                'payload' => array_filter(['type' => $in->type, 'text' => $text, 'context_id' => $in->contextMessageId,
+                'payload' => array_filter(['type' => $in->type, 'text' => $text, 'context_id' => $in->contextMessageId, 'context_from' => $in->contextFrom,
                     'media' => self::media($in),
                     'location' => $in->location, 'contacts' => $in->contacts, 'no_ai' => true, 'quiet' => true, 'late' => true,
                     'transcript' => $in->transcript !== null && trim($in->transcript) !== ''
@@ -213,7 +216,7 @@ final class InboundHandler
     {
         return $this->current->run($workspace, function () use ($workspace, $account, $in, $old): ?Message {
             if ($in->type === 'reaction') {
-                $this->react($account, $in);
+                $this->react($workspace, $account, $in);
 
                 return null; // una reacción no es un mensaje nuevo: no abre la ventana ni despierta al agente
             }
@@ -285,7 +288,7 @@ final class InboundHandler
                 'source_type' => 'inbox',
                 'status' => 'received',
                 'payload' => array_filter(['type' => $in->type, 'text' => $in->text ?? $in->caption, 'button_payload' => $in->buttonPayload,
-                    'option_reply' => $chosen !== null ? true : null, 'context_id' => $in->contextMessageId,
+                    'option_reply' => $chosen !== null ? true : null, 'context_id' => $in->contextMessageId, 'context_from' => $in->contextFrom,
                     'media' => self::media($in),
                     'location' => $in->location, 'contacts' => $in->contacts, 'form' => $form['form'] ?? null,
                     'transcript' => $in->transcript !== null && trim($in->transcript) !== ''
@@ -309,7 +312,7 @@ final class InboundHandler
 
             // En `standby` no se toman palabras de baja (la confirmación no saldría) ni se despiertan flujos.
             $keyword = $in->standby ? null : OptOutWords::clear($in->text);
-            $this->markReplied($workspace, $contact, $in, $keyword);
+            $this->markReplied($workspace, $account, $contact, $in, $keyword);
             $waRef = self::waRef($in->text);
             if ($waRef !== null) {
                 $this->linkVisitor($workspace, $contact, $waRef);
@@ -332,6 +335,7 @@ final class InboundHandler
                 $this->emitSocial($workspace, $account, $contact, $message, $in);
             }
             // Bandeja, clasificador y agente de IA (Fase 4); se despacha después del commit.
+            FetchQuotedMessage::whenMissing($account, $message);
             event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, $keyword !== null,
                 InboundHints::of($account->channel, $in->text ?? $in->caption, $in->buttonPayload)));
 
@@ -388,12 +392,15 @@ final class InboundHandler
         });
     }
 
-    private function react(ChannelAccount $account, InboundMessage $in): void
+    private function react(Workspace $workspace, ChannelAccount $account, InboundMessage $in): void
     {
         if ($in->contextMessageId === null || $in->contextMessageId === '') {
             return;
         }
-        $target = Message::query()->where('channel_account_id', $account->id)->where('provider_message_id', $in->contextMessageId)->first();
+        // De quién es el chat solo hace falta para buscar por el número interno de WhatsApp (0.79.0); no se crea a nadie.
+        $contact = $account->channel === Channel::WhatsApp
+            ? app(BusinessAppContacts::class)->find($workspace, $in->from !== '' ? ltrim($in->from, '+') : null, $in->userId) : null;
+        $target = ProviderMessages::find($account->id, $in->contextMessageId, null) ?? ($contact !== null ? ProviderMessages::find($account->id, $in->contextMessageId, $contact->id) : null);
         if ($target === null) {
             return;
         }
@@ -545,10 +552,10 @@ final class InboundHandler
         return $last !== null ? NumberedOptions::match($in->text, NumberedOptions::fromPayload($last->payload)) : null;
     }
 
-    private function markReplied(Workspace $workspace, Contact $contact, InboundMessage $in, ?string $keyword): void
+    private function markReplied(Workspace $workspace, ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $keyword): void
     {
         $original = $in->contextMessageId !== null
-            ? Message::query()->where('provider_message_id', $in->contextMessageId)->where('direction', 'out')->first()
+            ? self::outbound(ProviderMessages::find($account->id, $in->contextMessageId, $contact->id))
             : Message::query()->where('contact_id', $contact->id)->where('direction', 'out')->whereNotNull('sent_at')
                 ->where('sent_at', '>=', now()->subDays(3))->latest('sent_at')->first();
         if ($original === null) {
@@ -561,6 +568,11 @@ final class InboundHandler
             'button_payload' => $in->buttonPayload !== null ? mb_substr($in->buttonPayload, 0, 200) : null,
             'keyword' => $keyword,
         ], $in->at);
+    }
+
+    private static function outbound(?Message $message): ?Message
+    {
+        return $message?->direction === 'out' ? $message : null;
     }
 
     /** Vincula el número con el visitante anónimo que hizo clic al botón de WhatsApp (eventos.md §6.3). */

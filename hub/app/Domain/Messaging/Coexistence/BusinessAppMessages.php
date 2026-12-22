@@ -10,9 +10,11 @@ use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Messaging\Channels\Data\BusinessAppMessage;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Jobs\FetchQuotedMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -64,8 +66,8 @@ final class BusinessAppMessages
     public static function store(Workspace $workspace, ChannelAccount $account, Contact $contact, Conversation $conversation, BusinessAppMessage $m, string $source, bool $automatic = false): ?Message
     {
         $social = $account->channel->isSocial();
-        // Con Imagina Whats el archivo llega por URL que caduca: queda el tipo (imagen, audio…) sin el archivo. El de Instagram
-        // y Messenger se baja enseguida, como los que manda el cliente.
+        // El archivo se baja enseguida, como los que manda el cliente (0.79.0; antes solo el de Instagram y Messenger): Meta lo
+        // guarda unos días y la URL de Imagina Whats dura 30 minutos.
         $media = $m->mediaId !== null || $m->mediaUrl !== null || ($m->mediaMime !== null && $m->type !== 'text')
             ? array_filter(['id' => $m->mediaId, 'url' => $m->mediaUrl, 'mime' => $m->mediaMime]) : null;
         $message = new Message([
@@ -80,7 +82,8 @@ final class BusinessAppMessages
             'source_type' => $source,
             'idempotency_key' => $social ? ($automatic ? AutoReply::KEY_PREFIX : '').'meta:'.hash('sha256', $m->providerMessageId) : self::key($m->providerMessageId),
             'status' => $m->outbound ? 'sent' : 'received',
-            'payload' => array_filter(['type' => $m->type, 'text' => $m->text, 'media' => $media, 'via' => $social ? 'meta' : BusinessAppContacts::ORIGIN], fn ($v) => $v !== null),
+            'payload' => array_filter(['type' => $m->type, 'text' => $m->text, 'media' => $media,
+                'context_id' => $m->contextMessageId, 'context_from' => $m->contextFrom, 'via' => $social ? 'meta' : BusinessAppContacts::ORIGIN], fn ($v) => $v !== null),
             'queued_at' => $m->at,
             'conversation_id' => $conversation->id,
         ]);
@@ -91,22 +94,20 @@ final class BusinessAppMessages
             return null;  // otro proceso guardó el mismo mensaje a la vez
         }
         if ($media !== null && (! $social || in_array($m->type, ['image', 'audio', 'video', 'document', 'sticker', ...StoreInboundMedia::SHARED], true))) {
-            $attachment = self::attach($workspace, $message, $m);
-            if ($m->mediaUrl !== null) {
-                StoreInboundMedia::dispatch($workspace->id, $attachment->id);
-            }
+            StoreInboundMedia::dispatch($workspace->id, self::attach($workspace, $message, $m)->id);
         }
+        FetchQuotedMessage::whenMissing($account, $message);
 
         return $message;
     }
 
     /** Un mensaje editado o eliminado desde la app: cambia el texto guardado (cifrado) o lo borra. */
-    public static function amend(BusinessAppMessage $m): void
+    public static function amend(ChannelAccount $account, BusinessAppMessage $m, ?string $contactId): void
     {
         if ($m->targetMessageId === null) {
             return;
         }
-        $original = Message::query()->where('provider_message_id', $m->targetMessageId)->first();
+        $original = ProviderMessages::find($account->id, $m->targetMessageId, null) ?? ($contactId !== null ? ProviderMessages::find($account->id, $m->targetMessageId, $contactId) : null);
         if ($original === null) {
             return;
         }
@@ -136,7 +137,7 @@ final class BusinessAppMessages
         }
         $message->forceFill(['payload' => $payload])->save();
         if (! MessageAttachment::query()->where('message_id', $message->id)->exists()) {
-            self::attach($workspace, $message, $m);
+            StoreInboundMedia::dispatch($workspace->id, self::attach($workspace, $message, $m)->id);
         }
     }
 

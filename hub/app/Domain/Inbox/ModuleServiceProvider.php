@@ -6,6 +6,7 @@ namespace App\Domain\Inbox;
 
 use App\Domain\Inbox\Console\InboxIdleCommand;
 use App\Domain\Inbox\Console\InboxLaterCommand;
+use App\Domain\Inbox\Console\InboxRecoverMediaCommand;
 use App\Domain\Inbox\Console\VapidKeysCommand;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
@@ -46,7 +47,7 @@ final class ModuleServiceProvider extends ServiceProvider
         // Acciones del chat (0.79.0): lo que responde la persona mientras corre una.
         Event::listen(InboundMessageReceived::class, ChatTaskInbound::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class]);
+            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class]);
         }
         // «Recuérdame» y «Enviar más tarde» (0.32.0, C7).
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -55,6 +56,8 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:inbox:idle')->everyTenMinutes()->withoutOverlapping()->onOneServer();
             // Acciones del chat sin respuesta (0.79.0).
             $schedule->command('igr:inbox:tasks')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+            // Archivos que nunca se bajaron, como los enviados desde la app del celular antes de la 0.79.0 (`RecoverMissingMedia`).
+            $schedule->command('igr:inbox:recover-media')->hourlyAt(27)->withoutOverlapping()->onOneServer();
         });
     }
 }

@@ -326,6 +326,10 @@ la última; 409 si ya hay un pedido o una actualización en curso).
   heartbeats: salud, streams y colas (cada minuto), copia de MariaDB y de ClickHouse (diarias) y verificación
   (semanal). Pasos en `infra/backup/README.md`.
 
+**Avisos (0.77.0 y 0.79.0):** con el destino guardado, la última copia buena de hace más de 48 horas sale en rojo en Plataforma →
+Instalación y manda un correo. Sin destino no es una falla: aparece ahí como «Configura las copias de seguridad», sin punto rojo ni
+correo.
+
 ### 6.1 Copias desde el panel (Plataforma → Copias de seguridad, F18)
 
 Nada se configura por consola: el superadmin (con 2FA) guarda el destino, prueba la conexión, lanza una copia y ve

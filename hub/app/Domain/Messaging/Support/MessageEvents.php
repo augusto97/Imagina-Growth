@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Support;
 
+use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\Workspace;
@@ -43,6 +44,11 @@ final class MessageEvents
         // El chat de la web y los avisos del navegador (0.57.0) no están en el contrato de eventos: su atribución sale de
         // MariaDB (enlaces rastreados), sin `message.*`.
         if ($message->channel === Channel::Web || $message->channel === Channel::Push) {
+            return;
+        }
+        // Lo escrito desde la app del celular y el historial copiado no pasaron por la plataforma: tampoco cuando los citan
+        // (0.79.0; antes quedaba un error en el registro por cada respuesta).
+        if (in_array($message->source_type, BusinessAppMessages::SOURCES, true)) {
             return;
         }
         try {

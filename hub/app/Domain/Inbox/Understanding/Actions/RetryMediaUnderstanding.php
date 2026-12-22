@@ -24,10 +24,15 @@ final class RetryMediaUnderstanding
     public function handle(MessageAttachment $attachment): string
     {
         $message = Message::query()->find($attachment->message_id) ?? throw new InvalidArgumentException(__('El mensaje ya no está.'));
-        if ($message->direction !== 'in') {
-            throw new InvalidArgumentException(__('Solo se entiende lo que mandó el cliente.'));
-        }
         $stored = $attachment->getAttribute('disk_path') !== null;
+        if ($message->direction !== 'in') {
+            if ($stored) {
+                throw new InvalidArgumentException(__('Solo se entiende lo que mandó el cliente.'));
+            }
+
+            // Lo que el equipo envió desde la app del celular (0.79.0): se vuelve a bajar para verlo, sin pasar por la IA.
+            return $this->download($message, $attachment);
+        }
         $key = MediaUnderstanding::wants($attachment->kind, $attachment->mime, $message->workspace_id);
         if ($key === null) {
             if ($stored) {
@@ -35,11 +40,9 @@ final class RetryMediaUnderstanding
                     ? __('La transcripción de notas de voz está apagada en la plataforma.')
                     : __('Este tipo de archivo no se puede leer, o la visión de la IA está apagada.'));
             }
-            // «Volver a intentar» en un archivo que no se pudo bajar (0.23.4): se baja otra vez, aunque la IA no lo lea.
-            InboxMedia::recordProblem($message, null);
-            StoreInboundMedia::dispatch($message->workspace_id, $attachment->id);
 
-            return 'download';
+            // «Volver a intentar» en un archivo que no se pudo bajar (0.23.4): se baja otra vez, aunque la IA no lo lea.
+            return $this->download($message, $attachment);
         }
         if ((MediaUnderstanding::state($message, $key)['status'] ?? null) === 'done') {
             return $key;
@@ -53,5 +56,13 @@ final class RetryMediaUnderstanding
         }
 
         return $key;
+    }
+
+    private function download(Message $message, MessageAttachment $attachment): string
+    {
+        InboxMedia::recordProblem($message, null);
+        StoreInboundMedia::dispatch($message->workspace_id, $attachment->id);
+
+        return 'download';
     }
 }

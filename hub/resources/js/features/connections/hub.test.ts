@@ -53,11 +53,14 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
         expect(webStatus([site()])).toMatchObject({ tone: 'on', label: 'webOk', detail: 'tienda.co' });
     });
 
-    it('canales: la cuenta activa y su número; lo no oficial y los problemas piden atención', () => {
+    it('canales: la cuenta activa y su número; solo los problemas piden atención', () => {
         expect(channelStatus([], 'whatsapp')).toMatchObject({ tone: 'off', label: 'notConnected' });
         expect(channelStatus([account({})], 'whatsapp')).toMatchObject({ tone: 'on', label: 'connected', detail: '+57 300 000 0000' });
-        expect(channelStatus([account({ provider: 'zender' })], 'whatsapp').label).toBe('unofficial');
-        expect(channelStatus([account({ provider: 'imagina_whats' })], 'whatsapp')).toMatchObject({ tone: 'attention', label: 'unofficial' });
+        // Por Imagina Whats o Zender también está bien conectado: dice por dónde, sin pedir atención (0.79.0).
+        expect(channelStatus([account({ provider: 'zender' })], 'whatsapp')).toMatchObject({ tone: 'on', label: 'viaZender' });
+        expect(channelStatus([account({ provider: 'imagina_whats' })], 'whatsapp')).toMatchObject({ tone: 'on', label: 'viaImaginaWhats', detail: '+57 300 000 0000' });
+        expect(channelStatus([account({ provider: 'imagina_whats' }), account({})], 'whatsapp')).toMatchObject({ tone: 'on', label: 'connected', params: { count: 2 } });
+        expect(channelStatus([account({ provider: 'imagina_whats', problem: 'x' } as never)], 'whatsapp')).toMatchObject({ tone: 'attention', label: 'problem' });
         expect(channelStatus([account({ status: 'error' })], 'whatsapp').label).toBe('error');
         // En pausa sigue recibiendo, y reconectándose con Meta no está ni desconectado ni listo (0.75.0).
         expect(channelStatus([account({ status: 'paused' })], 'whatsapp')).toMatchObject({ tone: 'attention', label: 'channelPaused' });
@@ -177,7 +180,7 @@ describe('Conexiones: el estado de cada tarjeta en palabras', () => {
             expect(hub.cards[key]?.allows, key).toBeTruthy();
         }
         for (const g of GROUPS) expect(hub.groups[g.key]?.title, g.key).toBeTruthy();
-        const labels = ['webNone', 'webPending', 'webDisconnected', 'webNoData', 'webLagging', 'notConnected', 'disconnected', 'connected_one', 'unofficial', 'error', 'paused', 'channelPaused', 'reconnecting', 'problem', 'restricted', 'pending', 'emailDomain', 'emailSmtp', 'emailDns', 'reconnect', 'pickAccounts', 'deliveryError', 'sending', 'sendingManual', 'calendarOn_one', 'calendarReconnect_one', 'calendarReconnect_other', 'spendOnly', 'webOk_one', 'linkedinOn', 'linkedinMissing_one', 'linkedinMissing_other'];
+        const labels = ['webNone', 'webPending', 'webDisconnected', 'webNoData', 'webLagging', 'notConnected', 'disconnected', 'connected_one', 'viaImaginaWhats', 'viaZender', 'error', 'paused', 'channelPaused', 'reconnecting', 'problem', 'restricted', 'pending', 'emailDomain', 'emailSmtp', 'emailDns', 'reconnect', 'pickAccounts', 'deliveryError', 'sending', 'sendingManual', 'calendarOn_one', 'calendarReconnect_one', 'calendarReconnect_other', 'spendOnly', 'webOk_one', 'linkedinOn', 'linkedinMissing_one', 'linkedinMissing_other'];
         for (const label of labels) expect(hub.status[label], label).toBeTruthy();
     });
 });

@@ -66,7 +66,7 @@ import { FollowUpBar } from './FollowUpBar';
 import { HoldCard } from './HoldCard';
 import { LaterBar, useRemindDialog } from './Later';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
-import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatTime, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
+import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, parseLabels, sellsOnline, windowLeft } from './lib';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
@@ -678,7 +678,7 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
     const mac = isMacPlatform();
     const keyHint = (action: 'take' | 'giveBack') => ({ title: shortcutText(shortcutOf(action), mac), 'aria-keyshortcuts': ariaShortcut(shortcutOf(action), mac) });
     const state = aiChatState(c, agentOn);
-    const time = (iso: string) => chatTime(iso, workspace.locale, workspace.timezone);
+    const when = (iso: string) => chatWhen(iso, workspace.locale, workspace.timezone, new Date(), t);
     const busy = undoable.busy || actions.take.isPending;
     const [open, setOpen] = useState(false);
 
@@ -704,9 +704,9 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
             case 'handoff':
                 return t(outage ? 'inbox.aiBar.line.outage' : keeps ? 'inbox.aiBar.line.handoffKeeps' : 'inbox.aiBar.handoff');
             case 'team':
-                return c.ai_resume_at ? t('inbox.aiBar.line.teamBack', { time: time(c.ai_resume_at) }) : t('inbox.aiBar.line.teamBackOnClose');
+                return c.ai_resume_at ? t('inbox.aiBar.line.teamBack', { when: when(c.ai_resume_at) }) : t('inbox.aiBar.line.teamBackOnClose');
             case 'auto':
-                if (c.ai_status?.reply_at) return t('inbox.aiBar.line.autoWaits', { time: time(c.ai_status.reply_at) });
+                if (c.ai_status?.reply_at) return t('inbox.aiBar.line.autoWaits', { when: when(c.ai_status.reply_at) });
                 return t(c.ai_status?.team_hours ? 'inbox.aiBar.line.autoTeamHours' : 'inbox.aiBar.line.auto');
             case 'assist':
                 return t('inbox.aiBar.line.assist');
@@ -723,9 +723,9 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                 if (outage) return t('inbox.aiBar.outage');
                 return keeps ? `${sentence(why)}. ${t('inbox.aiBar.handoffKeeps')}` : sentence(why);
             case 'team':
-                return c.ai_resume_at ? t('inbox.aiBar.teamBack', { time: time(c.ai_resume_at) }) : t('inbox.aiBar.teamBackOnClose');
+                return c.ai_resume_at ? t('inbox.aiBar.teamBack', { when: when(c.ai_resume_at) }) : t('inbox.aiBar.teamBackOnClose');
             case 'auto':
-                if (c.ai_status?.reply_at) return t('inbox.aiBar.autoWaits', { time: time(c.ai_status.reply_at) });
+                if (c.ai_status?.reply_at) return t('inbox.aiBar.autoWaits', { when: when(c.ai_status.reply_at) });
                 return c.ai_status?.team_hours ? t('inbox.aiBar.autoTeamHours') : t('inbox.aiBar.autoHelp');
             case 'assist':
                 return t('inbox.aiBar.assistHelp');

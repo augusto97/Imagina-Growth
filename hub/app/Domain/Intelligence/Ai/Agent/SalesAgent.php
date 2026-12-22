@@ -74,6 +74,7 @@ use App\Domain\Messaging\Forms\Support\ChatFormReplies;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Sites\Models\Site;
@@ -802,15 +803,14 @@ final class SalesAgent implements ConversationAgent
         if (! is_string($context) || $context === '' || ! empty($payload['button_payload']) || ! empty($payload['option_reply']) || $conversation->channel_account_id === null) {
             return null;
         }
-        $quoted = Message::query()->where('channel_account_id', $conversation->channel_account_id)->where('provider_message_id', $context)
-            ->where('contact_id', $conversation->contact_id)->first(['id', 'direction', 'payload']);
-        if ($quoted === null) {
-            return null;
-        }
-        $text = SharedContent::describe((array) $quoted->payload);
+        $quoted = ProviderMessages::find($conversation->channel_account_id, $context, $conversation->contact_id, ['direction', 'payload']);
+        // Uno que no pasó por la bandeja, con lo que respondió Imagina Whats (0.79.0, `FetchQuotedMessage`).
+        $asked = $quoted === null && is_array($payload['quoted'] ?? null) ? $payload['quoted'] : null;
+        $from = $quoted === null ? ($asked['direction'] ?? null) : $quoted->direction;
+        $text = $quoted === null ? (string) ($asked['text'] ?? '') : SharedContent::describe((array) $quoted->payload);
         $text = trim((string) preg_replace('/\s+/u', ' ', $text));
 
-        return $text === '' ? null : ['from' => $quoted->direction === 'out' ? 'business' : 'customer', 'text' => mb_substr($text, 0, 400)];
+        return $text === '' ? null : ['from' => $from === 'out' ? 'business' : 'customer', 'text' => mb_substr($text, 0, 400)];
     }
 
     /** ¿El modelo no terminó? Si ya avisó a una persona, un «déjame confirmarlo con el equipo» sí es una respuesta. */

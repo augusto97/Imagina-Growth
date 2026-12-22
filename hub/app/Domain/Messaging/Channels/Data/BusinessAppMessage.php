@@ -32,7 +32,9 @@ final class BusinessAppMessage
         public readonly ?string $mediaMime = null,
         public readonly ?string $targetMessageId = null,  // edit y revoke: el mensaje original
         public readonly ?string $profileName = null,
-        public readonly ?string $mediaUrl = null,         // Instagram y Messenger; la URL caduca
+        public readonly ?string $mediaUrl = null,         // Instagram, Messenger e Imagina Whats; la URL caduca
         public readonly bool $otherApp = false,           // lo envió otra app conectada a la página, no las bandejas de Meta
+        public readonly ?string $contextMessageId = null, // el mensaje que cita, si el aviso lo trae (0.79.0)
+        public readonly ?string $contextFrom = null,      // de quién es el citado: business | customer
     ) {}
 }

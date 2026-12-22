@@ -21,6 +21,7 @@ use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Http;
@@ -31,7 +32,7 @@ use Throwable;
 
 /**
  * Descarga el archivo que mandó el cliente (foto, audio, video, documento) apenas llega, para verlo dentro del chat
- * (0.9.0): Imagina Whats, Messenger e Instagram dan una URL que caduca (`payload.media.url`, revisada con `SafeHttp`);
+ * (0.9.0), y desde la 0.79.0 también el que el equipo envía desde la app del celular y los del historial copiado al conectar: Imagina Whats, Messenger e Instagram dan una URL que caduca (`payload.media.url`, revisada con `SafeHttp`);
  * WhatsApp oficial da el ID del archivo, que se cambia por su URL con el token del número. Imagina Whats (0.22.1) va por
  * `ImaginaWhatsMedia`: sigue redirecciones revisadas, pide una URL nueva por la API si la del webhook no sirve o no vino
  * y, si el archivo aún no está, el job se reintenta (`backoff`). El tipo del archivo lo dice `InboxMedia::detect`
@@ -102,7 +103,11 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
             return;
         }
         $account = $message->channel_account_id !== null ? ChannelAccount::query()->find($message->channel_account_id) : null;
-        $media = (array) (((array) $message->payload)['media'] ?? []);
+        $payload = (array) $message->payload;
+        if (! empty($payload['revoked'])) {
+            return; // lo eliminaron antes de bajarlo
+        }
+        $media = (array) ($payload['media'] ?? []);
         $response = $this->download($account, $media, $attachment->provider_media_id, $message);
         if ($response === null) {
             // Imagina Whats avisa a veces antes de tener el archivo, o su servidor no respondió: se intenta otra vez.
@@ -249,21 +254,45 @@ final class StoreInboundMedia implements ShouldQueue, WorkspaceAware
             $info = Http::withToken($token)->timeout(15)->acceptJson()->get($base.rawurlencode($mediaId));
             $url = $info->json('url');
             $this->tooLarge = (int) $info->json('file_size', 0) > InboxMedia::MAX_BYTES;
-            if (! $info->successful() || ! is_string($url) || ! str_starts_with($url, 'https://') || $this->tooLarge) {
+            if (! $info->successful()) {
+                $this->metaFailed($info, asking: true);
+
+                return null;
+            }
+            if (! is_string($url) || ! str_starts_with($url, 'https://') || $this->tooLarge) {
                 return null;
             }
             // Tope real de bytes mientras baja (0.67.0, seguridad E4): Content-Length no basta.
             $response = ResponseCap::apply(Http::withToken($token), InboxMedia::MAX_BYTES)->withOptions(['on_headers' => self::sizeGuard(...)])->timeout(30)->get($url);
+            if (! $response->successful()) {
+                $this->metaFailed($response, asking: false);
 
-            return $response->successful() ? $response : null;
+                return null;
+            }
+
+            return $response;
         } catch (Throwable $e) {
             for ($cause = $e; $cause !== null; $cause = $cause->getPrevious()) {
                 $this->tooLarge = $this->tooLarge || $cause->getMessage() === 'too_large';
             }
             Log::info('igr.inbox.media_download_failed', ['attachment' => $this->attachmentId, 'error' => class_basename($e)]);
             $this->problem = ['code' => $this->tooLarge ? 'too_large' : 'connection'];
+            $this->retry = ! $this->tooLarge && $e instanceof ConnectionException;
 
             return null;
         }
+    }
+
+    /**
+     * Por qué Meta no entregó el archivo (0.79.0), para decirlo en el chat. Los guarda unos días: después responde que el ID no
+     * existe (código 100). Un tope de uso o un error de su servidor se intenta otra vez.
+     */
+    private function metaFailed(Response $response, bool $asking): void
+    {
+        $error = is_numeric($response->json('error.code')) ? (int) $response->json('error.code') : null;
+        $this->retry = $response->serverError() || $response->status() === 429 || in_array($error, [4, 80007, 130429, 131000, 131016], true);
+        $gone = $response->status() === 404 || $response->status() === 410 || ($asking && $error === 100);
+        $this->problem = $gone && ! $this->retry ? ['code' => 'expired'] : ['code' => 'http', 'status' => $response->status()];
+        Log::info('igr.inbox.meta_media_failed', ['attachment' => $this->attachmentId, 'status' => $response->status(), 'error' => $error, 'asking' => $asking]);
     }
 }

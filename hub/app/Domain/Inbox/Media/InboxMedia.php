@@ -92,7 +92,7 @@ final class InboxMedia
      * dice en palabras junto a «Volver a intentar». Los de Imagina Whats (`ImaginaWhatsDownload::PROBLEMS`) y los de
      * cualquier canal: `too_large`, `unsupported`, `crashed` (el job se cayó) y `download` (sin más detalle).
      */
-    public const PROBLEMS = ['not_ready', 'not_found', 'locked', 'key_permission', 'key_invalid', 'login_page', 'unsafe_url', 'connection', 'http', 'empty', 'too_large', 'unsupported', 'crashed', 'download'];
+    public const PROBLEMS = ['not_ready', 'not_found', 'expired', 'locked', 'key_permission', 'key_invalid', 'login_page', 'unsafe_url', 'connection', 'http', 'empty', 'too_large', 'unsupported', 'crashed', 'download'];
 
     /**
      * Guarda (o con null, quita) por qué no se pudo bajar el archivo. Nunca la URL ni la clave: el código, el HTTP y el

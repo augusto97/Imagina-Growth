@@ -23,6 +23,10 @@ servicios siguen abiertos y sin cobro, y no trae etiquetas, servicios ni precios
 - **Cancelar dice antes si se devuelve el dinero,** según las horas de anticipación que pongas. La devolución la haces tú en tu
   cuenta de pagos y la marcas aquí: la plataforma nunca devuelve dinero sola.
 - **La venta queda en tus cifras** con el servicio, el canal y la conversación de donde salió.
+- **Si alguien paga dos veces lo mismo,** te avisamos con el número del pago para que lo devuelvas, y la venta se cuenta una sola
+  vez. Sirve en todos los enlaces de pago, no solo en los de citas.
+- **En la agenda** ves quién pagó y cuánto, las horas que esperan un pago y lo que está por devolver. El equipo también puede
+  apartar una hora y mandar el enlace, o agendar sin cobrar diciendo por qué.
 
 **Enlace personal**
 - **Tus clientes agendan con un enlace solo para ellos,** sin escribir sus datos y sin pagar lo que tienen gratis. Se envía
@@ -44,6 +48,20 @@ servicios siguen abiertos y sin cobro, y no trae etiquetas, servicios ni precios
 **El agente con IA**
 - **Ofrece solo lo que cada persona puede agendar,** dice el precio antes de apartar la hora y manda el enlace de pago.
 - **«Ver otros días»** en los horarios, y las citas quedan con el canal por el que llegaron.
+
+**En el chat ya se entiende a qué responden**
+- **La cita muestra el mensaje:** de quién es, qué decía y la foto en miniatura. Al tocarla llega a ese mensaje, aunque esté más
+  arriba. Antes, al responder algo escrito desde el celular, solo decía «Responde a un mensaje anterior».
+- **Si ese mensaje no pasó por la bandeja,** el chat lo dice: un estado de WhatsApp o algo de antes de conectar el número. Con
+  Imagina Whats se le pregunta qué decía, por ejemplo cuando citan una campaña enviada desde allá.
+- **Las fotos, audios y documentos que envías desde el celular se ven en el chat.** Antes nunca se bajaban y «Volver a intentar» no
+  servía. Los de las últimas dos semanas se piden solos en la hora siguiente a actualizar; si WhatsApp ya no los tiene, lo dice.
+- **La pausa de la IA dice el día:** «vuelve mañana a las 2:17 p. m.».
+
+**Avisos que asustaban sin motivo**
+- **Un número conectado por Imagina Whats o Zender** sale en verde en Conexiones y dice por dónde entra. Antes salía en ámbar, como
+  si algo fallara.
+- **Las copias de seguridad sin configurar** salen como algo por hacer, no como un error. Si ya las configuraste y fallan, sí avisa.
 
 **Para quien administra el servidor:** si cambiaste a mano el archivo de Caddy, agrega `reservar/mi` a la regla que oculta los
 enlaces privados en los registros (`infra/caddy/Caddyfile`). Si nunca lo tocaste, se actualiza solo.

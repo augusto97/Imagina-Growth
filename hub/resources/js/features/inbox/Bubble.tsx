@@ -5,7 +5,8 @@ import { chatPieces } from '@/features/agent/chatText';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
-import { quoteAuthor, quotePreview, safeHref, toComposerQuote, visibleCards } from './bubble';
+import { attachmentUrl } from './api';
+import { quoteAuthor, quoteKind, quotePreview, safeHref, toComposerQuote, visibleCards } from './bubble';
 import { type ComposerQuote, sendQuoteToComposer, useComposerQuoteListener } from './chatBus';
 import type { ChatCard, ChatMessage, ChatQuoted } from './types';
 
@@ -50,28 +51,47 @@ export function BubbleText({ text }: { text: string }) {
     );
 }
 
-/** El mensaje citado arriba de la burbuja; tocarlo lleva a ese mensaje si está cargado. */
-export function QuotedBlock({ quoted, emptyLabel }: { quoted: ChatQuoted; emptyLabel?: string }) {
+/**
+ * El mensaje citado arriba de la burbuja: de quién es y qué decía, con la miniatura si es una foto (0.79.0). Tocarlo lleva a
+ * ese mensaje (`onOpen` carga los anteriores si hace falta). Si no está en la bandeja (un estado de WhatsApp, algo de antes de
+ * conectar el número) lo dice.
+ */
+export function QuotedBlock({ quoted, onOpen }: { quoted: ChatQuoted; onOpen: (id: string) => void }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const who = quoteAuthor(quoted);
-    const preview = quotePreview(quoted);
+    const id = quoted.id;
+    const kind = quoteKind(quoted);
+    // Sin `id` puede venir igual lo que decía: el proveedor lo tiene aunque no haya pasado por la bandeja.
+    const known = quotePreview(quoted) ?? (kind !== null ? t(`inbox.attachment.${kind}`) : null);
+    const gone = id === null && known === null;
+    const preview = gone
+        ? t(who === 'customer' ? 'inbox.bubble.quotedGoneCustomer' : 'inbox.bubble.quotedGone')
+        : quoted.type === 'revoked'
+          ? t('inbox.chat.revoked')
+          : (known ?? t('inbox.bubble.quotedEmpty'));
     const body = (
         <>
-            <span className="igr:block igr:text-[11px] igr:font-semibold">
-                {who === 'missing' ? t('inbox.bubble.quotedMissing') : t(who === 'customer' ? 'inbox.bubble.quotedCustomer' : 'inbox.bubble.quotedYou')}
+            <span className="igr:min-w-0 igr:flex-1">
+                <span className="igr:block igr:text-[11px] igr:font-semibold">
+                    {t(who === 'unknown' ? 'inbox.bubble.quotedUnknown' : who === 'customer' ? 'inbox.bubble.quotedCustomer' : 'inbox.bubble.quotedYou')}
+                </span>
+                <span className={cn('igr:text-[12px] igr:break-words igr:opacity-80', gone ? 'igr:block igr:italic' : 'igr:line-clamp-2')}>{preview}</span>
             </span>
-            {who !== 'missing' ? <span className="igr:line-clamp-2 igr:text-[12px] igr:break-words igr:opacity-80">{preview ?? emptyLabel ?? t('inbox.bubble.quotedEmpty')}</span> : null}
+            {quoted.image ? (
+                <img src={attachmentUrl(workspace.id, quoted.image)} alt="" loading="lazy" className="igr:size-10 igr:shrink-0 igr:rounded-md igr:object-cover" />
+            ) : null}
         </>
     );
-    const className = 'igr:mb-1 igr:block igr:w-full igr:rounded-lg igr:border-l-[3px] igr:border-black/20 igr:bg-black/5 igr:dark:border-white/30 igr:px-2 igr:py-1 igr:text-left igr:dark:bg-white/10';
-    if (quoted.id === null) return <div className={className}>{body}</div>;
-    const target = `msg-${quoted.id}`;
+    const className =
+        'igr:mb-1 igr:flex igr:w-full igr:items-start igr:gap-2 igr:rounded-lg igr:border-l-[3px] igr:border-black/20 igr:bg-black/5 igr:px-2 igr:py-1 igr:text-left igr:dark:border-white/30 igr:dark:bg-white/10';
+    if (id === null) return <div className={className}>{body}</div>;
     return (
         <button
             type="button"
             className={cn(className, 'igr:outline-none igr:hover:bg-black/10 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:dark:hover:bg-white/15')}
-            aria-label={`${t('inbox.bubble.goToQuoted')}: ${preview ?? ''}`.trim()}
-            onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+            aria-label={`${t('inbox.bubble.goToQuoted')}: ${preview}`}
+            onClick={() => onOpen(id)}
         >
             {body}
         </button>
