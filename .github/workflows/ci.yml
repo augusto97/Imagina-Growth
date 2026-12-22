@@ -238,6 +238,11 @@ jobs:
         run: vendor/bin/phpunit -c phpunit-wp.xml.dist
       - name: WordPress sin WooCommerce (sitio corporativo o de servicios, con restos de una tienda)
         run: vendor/bin/phpunit -c phpunit-wp-nowc.xml.dist
+      - name: Actualizar desde cada versión publicada del plugin
+        run: |
+          # Solo las etiquetas de la lista, sin el historial: de cada una se saca el plugin como se publicó.
+          awk '!/^#/ { print "+refs/tags/" $2 ":refs/tags/" $2 }' tests/fixtures/upgrade/versions.txt | xargs git fetch --quiet --depth=1 origin
+          vendor/bin/phpunit -c phpunit-upgrade.xml.dist
 
   ml:
     name: ML · pytest (uv)

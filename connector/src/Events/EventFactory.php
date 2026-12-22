@@ -14,6 +14,7 @@ use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Json;
 use ImaginaGrowth\Connector\Support\Uuid;
+use ImaginaGrowth\Connector\Updating;
 
 /**
  * Fábrica de sobres para un sitio.
@@ -43,9 +44,13 @@ final class EventFactory {
 	) {}
 
 	/**
-	 * Fábrica para el sitio conectado.
+	 * Fábrica para el sitio conectado. `null` sin conexión y también en la petición que cambia el plugin de versión (0.1.26): va lo
+	 * primero, antes de tocar otra clase del plugin, que puede ser la de la versión anterior.
 	 */
 	public static function current(): ?self {
+		if ( Updating::active() ) {
+			return null;
+		}
 		$site_id = \ImaginaGrowth\Connector\Connection\Connection::site_id();
 		if ( '' === $site_id ) {
 			return null;

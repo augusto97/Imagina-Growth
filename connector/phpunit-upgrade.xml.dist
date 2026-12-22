@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!--
+  Actualizar el plugin desde cada versión publicada, en un WordPress con WooCommerce de verdad: cada paso es un proceso aparte, como
+  las peticiones del admin. Las versiones salen de las etiquetas del repositorio (tests/fixtures/upgrade/versions.txt), así que hacen
+  falta en la copia local (con git fetch y sus etiquetas). Las mismas variables de entorno que phpunit-wp.xml.dist:
+    vendor/bin/phpunit -c phpunit-upgrade.xml.dist
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap-unit.php"
+         colors="true"
+         failOnRisky="true"
+         failOnWarning="true">
+    <testsuites>
+        <testsuite name="upgrade">
+            <directory>tests/Upgrade</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

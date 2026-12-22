@@ -127,7 +127,7 @@ imagina-growth-connector/
 | `shipment.updated` | `woocommerce_after_order_object_save` (también HPOS) y `added_post_meta` / `updated_post_meta` de las metas de seguimiento (`Shipping::TRACKING_META`, filtro `igr_tracking_meta_keys`) | **0.1.17** (`Collectors\ShipmentCollector`, `Events\ShipmentEvents`, v13): anota el pedido y lo revisa una sola vez en `shutdown`, sin HTTP. `Shipping::trackings()` lee WooCommerce Shipment Tracking y Advanced Shipment Tracking (`_wc_shipment_tracking_items`), AfterShip, YITH Order Tracking, las metas genéricas (`_tracking_number`, `_tracking_provider`, `_tracking_url`) y el filtro `igr_shipment_trackings` (`[{number, carrier?, url?, status?, detail?}]`); el estado sale de TrackShip (`shipment_status`) o es `shipped`. Cada guía con su estado sale una vez (meta `_igr_shipments_sent`, 20 huellas), hasta 5 guías por pedido, solo de pedidos de los últimos 60 días (`MAX_AGE_DAYS`) y nunca de pedidos en borrador, cancelados o fallidos. Identidad como en los pedidos. Pruebas: `tests/Wp/ShipmentCollectorTest.php` |
 | `catalog.*` | §7 | |
 | `form.submitted` | ver la tabla de formularios | |
-| `site.changed` | `activated_plugin`, `deactivated_plugin`, `upgrader_process_complete`, `switch_theme`, cambio de versión de WP o WC detectado en `admin_init` | |
+| `site.changed` | `activated_plugin`, `deactivated_plugin`, `upgrader_process_complete`, `switch_theme`, cambio de versión de WP o WC detectado en `admin_init` y en la tarea del latido | desde la 0.1.26 no sale en la petición que actualiza este plugin (§15.1) |
 | `site.heartbeat` | acción horaria de Action Scheduler | |
 
 **Formularios** (un adaptador por plugin en `Collectors/Forms/`, con la interfaz `FormAdapter::register()` y `normalize(): FormSubmission`):
@@ -409,6 +409,7 @@ Menú «Imagina Growth» con estas pestañas:
   vendor/bin/phpunit -c phpunit-wp.xml.dist
   ```
 - **Sin WooCommerce** (un sitio corporativo con restos de una tienda que se quitó: importación, conciliación, reintento al actualizar y textos de la página): las mismas variables con `vendor/bin/phpunit -c phpunit-wp-nowc.xml.dist`. Pone `IGR_TESTS_NO_WC=1`, así que el arranque no carga WooCommerce y solo corre `tests/WpNoWc`. La CI corre las dos suites.
+- **Actualizar desde cada versión publicada** (0.1.26): `vendor/bin/phpunit -c phpunit-upgrade.xml.dist` con las mismas variables. Instala cada versión en un WordPress con WooCommerce, sube encima el zip de este código con el instalador de WordPress y comprueba que la petición termina bien y que el cambio de versión queda anotado después. Las versiones salen de las etiquetas de `tests/fixtures/upgrade/versions.txt` (`git fetch --tags`); al publicar una versión nueva del plugin se agrega la anterior.
 - **PHPCS:** `vendor/bin/phpcs` (WordPress-Extra, `phpcs.xml.dist`; los avisos se muestran y solo los errores cortan la CI). Cuidado con `phpcbf`: `CapitalPDangit` cambia el valor del contrato `'wordpress'` por `'WordPress'`; esas líneas llevan `phpcs:ignore`.
 - **Plugins de formularios en la suite de WordPress:** si `contact-form-7` y `wpforms-lite` están instalados junto a WooCommerce (`WC_PLUGIN_DIR/..`), el arranque los carga y `FormsTest` hace envíos reales con cada uno; si faltan, esas pruebas se saltan (`IGR_TESTS_NO_FORMS=1` los ignora).
 - **Navegador de punta a punta (Playwright):** desde `tracker/`, `IGR_E2E_WP_DIR=/ruta/wordpress IGR_E2E_WP_CLI="wp --allow-root" npm run e2e -- --trace off`. Levanta la tienda (8080) y el hub simulado (8090), conecta el sitio, prueba vistas, `_igr`, WhatsApp, banner, encuesta, `identify` y el píxel de compra, y al final lo desconecta. La tienda necesita enlaces permanentes `/%postname%/`, el connector con las dependencias de desarrollo (el hub simulado valida con `opis/json-schema`) y en `wp-config.php` `if ( getenv( 'IGR_HUB_URL' ) ) { define( 'IGR_HUB_URL', getenv( 'IGR_HUB_URL' ) ); }`: el plugin no lee variables de entorno, y así la prueba lo apunta al hub simulado (así la arma la CI).
@@ -433,3 +434,20 @@ Menú «Imagina Growth» con estas pestañas:
   Escritorio, en Plugins y en la página del plugin, que se puede ocultar hasta la siguiente versión (meta del usuario
   `igr_dismissed_update`). Un enlace que no sea http(s) se cambia por el del hub conectado. `config/igr.php`
   (`plugin.latest_version`) sube junto con la cabecera del plugin: lo revisa `tests/Unit/Config/PluginReleaseTest.php`.
+
+### 15.1 La petición que actualiza
+
+Cuando WordPress reemplaza la carpeta del plugin, esa petición sigue con las clases que ya tenía en memoria y toma del disco, ya
+nuevo, las que falten. De la 0.1.2 a la 0.1.25, en las tiendas con WooCommerce, terminaba en un error fatal: `EventFactory` nuevo
+llamaba a `RemoteConfig::schema_version()` y `RemoteConfig` era el de antes. Desde la 0.1.26 (`Updating`):
+
+- **En esa petición no se genera ningún evento:** `EventFactory::current()` devuelve `null` y `Recorder::record()` no guarda nada.
+  La foto de versiones (`igr_versions`) tampoco se toca, así que la versión nueva anota el cambio, también el de otros plugins
+  actualizados a la vez, en la siguiente revisión: `admin_init` (cada 5 minutos como mucho) o la tarea del latido.
+- **Se sabe de dos formas:** por el instalador de WordPress (`upgrader_source_selection` y `upgrader_post_install`) y, desde una
+  versión que no tenía `Updating`, porque `Updating::VERSION` (los archivos) no es `IGR_VERSION` (la memoria). La segunda cubre
+  también a un visitante cuya petición iba a mitad de camino.
+- **Al publicar, `Updating::VERSION` sube con la cabecera, `IGR_VERSION` y el `Stable tag`:** `bin/build-zip.sh` no arma el zip si
+  no coinciden.
+- `EventFactory::current()` pregunta por `Updating::active()` antes de usar otra clase del plugin. Un código nuevo que corra en
+  `upgrader_process_complete`, `admin_footer` o `shutdown` debe poder convivir con clases de versiones anteriores.

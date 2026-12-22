@@ -91,6 +91,7 @@ final class Plugin {
 
 		add_action( 'init', array( $this, 'load_textdomain' ), 0 );
 		add_action( 'plugins_loaded', array( Installer::class, 'maybe_upgrade' ), 5 );
+		Updating::register();
 		add_filter( 'cron_schedules', array( Scheduler::class, 'cron_schedules' ) ); // phpcs:ignore WordPress.WP.CronInterval.CronSchedulesInterval
 
 		// Tareas programadas (se registran siempre: son baratas y solo corren en los jobs).

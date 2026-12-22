@@ -11,6 +11,7 @@ namespace ImaginaGrowth\Connector\Events;
 
 use ImaginaGrowth\Connector\Outbox\Outbox;
 use ImaginaGrowth\Connector\Support\Logger;
+use ImaginaGrowth\Connector\Updating;
 
 /**
  * Guarda el sobre en el outbox (un INSERT). Nunca hace HTTP.
@@ -31,7 +32,7 @@ final class Recorder {
 	 * @param int                  $delay    Segundos antes de que pueda salir (debounce de la captura temprana).
 	 */
 	public static function record( array $envelope, int $delay = 0 ): bool {
-		if ( self::$suppressed > 0 ) {
+		if ( self::$suppressed > 0 || Updating::active() ) {
 			return false;
 		}
 		/**

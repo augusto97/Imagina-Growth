@@ -15,6 +15,9 @@ VERSION=$(sed -n 's/^ \* Version:[[:space:]]*\([0-9][0-9.]*\)[[:space:]]*$/\1/p'
 [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "No se encontró la versión en la cabecera del plugin" >&2; exit 1; }
 CONST=$(sed -n "s/^define( 'IGR_VERSION', '\([0-9.]*\)' );$/\1/p" "$HERE/imagina-growth-connector.php")
 [ "$CONST" = "$VERSION" ] || { echo "IGR_VERSION ($CONST) no coincide con la cabecera ($VERSION)" >&2; exit 1; }
+# La versión de los archivos (`Updating`): con ella el código de antes sabe que lo están reemplazando (0.1.26).
+FILES=$(sed -n "s/^	public const VERSION = '\([0-9.]*\)';$/\1/p" "$HERE/src/Updating.php")
+[ "$FILES" = "$VERSION" ] || { echo "Updating::VERSION ($FILES) no coincide con la cabecera ($VERSION)" >&2; exit 1; }
 [ -s "$HERE/assets/tracker.min.js" ] || { echo "Falta assets/tracker.min.js (compila el tracker: cd tracker && npm run build)" >&2; exit 1; }
 # El `Stable tag` del readme.txt (lo que lee WordPress) va con la versión (0.1.23).
 STABLE=$(sed -n 's/^Stable tag:[[:space:]]*\([0-9.]*\)[[:space:]]*$/\1/p' "$HERE/readme.txt")

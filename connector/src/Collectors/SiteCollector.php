@@ -15,6 +15,7 @@ use ImaginaGrowth\Connector\Events\Recorder;
 use ImaginaGrowth\Connector\Outbox\Outbox;
 use ImaginaGrowth\Connector\Support\Dates;
 use ImaginaGrowth\Connector\Support\Logger;
+use ImaginaGrowth\Connector\Updating;
 
 /**
  * Cambios del sitio (para cruzarlos con caídas de conversión) y latido horario.
@@ -82,6 +83,9 @@ final class SiteCollector {
 	 * Compara las versiones actuales con la última foto y emite `site.changed`.
 	 */
 	public static function detect_changes(): void {
+		if ( Updating::active() ) {
+			return; // La versión nueva los anota: aquí el código está a medio cambiar (0.1.26).
+		}
 		$before = get_option( self::VERSIONS_OPTION, array() );
 		$now    = self::versions();
 		if ( ! is_array( $before ) || ! isset( $before['plugins'] ) ) {
@@ -104,9 +108,11 @@ final class SiteCollector {
 	}
 
 	/**
-	 * Latido horario (`site.heartbeat`).
+	 * Latido horario (`site.heartbeat`). Antes revisa las versiones: un cambio hecho sin nadie en el admin (actualización automática,
+	 * WP-CLI, archivos copiados) no espera a la siguiente visita (0.1.26).
 	 */
 	public static function heartbeat(): void {
+		self::maybe_detect_changes();
 		$factory = EventFactory::current();
 		if ( null === $factory ) {
 			return;
