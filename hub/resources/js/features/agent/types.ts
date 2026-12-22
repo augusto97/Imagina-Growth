@@ -156,13 +156,13 @@ export type OrganizeOp =
     | { kind: 'stage'; from: string; to: string; label?: string; reason?: string; skipped?: 'moved' | 'no_lead' };
 
 /** Lo que se guarda desde «Configurar»: sin los temas ni las políticas (son de la ficha, en «Lo que sabe»). */
-export type SettingsPayload = Omit<AgentSettings, 'scope' | 'policies' | 'updated_at'> & {
-    /** Se guarda en el borrador (0.17.0): el agente sigue con lo publicado hasta «Publicar». Encender y el modo, al instante. */
-    draft?: boolean;
-};
+export type SettingsPayload = Omit<AgentSettings, 'scope' | 'policies' | 'updated_at' | 'instructions'> & { instructions?: string | null };
 
 export interface AgentSettingsResponse {
+    /** En el estudio, el borrador (`?view=draft`); en la bandeja, lo publicado. */
     settings: AgentSettings;
+    /** Cómo atiende hoy, aunque haya cambios sin publicar (0.77.0). */
+    live?: { attention: AgentAttention };
     ai_available: boolean;
     /** Por qué no está disponible (0.26.1): null o ausente si lo está. */
     ai_unavailable?: AiUnavailable | null;

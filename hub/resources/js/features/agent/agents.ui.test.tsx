@@ -10,8 +10,9 @@ import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
 import { AgentPart, AgentSaveBar, AgentSelector, useAgentEditor } from './AgentParts';
-import { type AgentLookup, type AgentRow, type AgentsResponse, emptyConditions, normalizeAgents } from './agents';
+import { type AgentLookup, type AgentRow, type AgentsResponse, agentUpdateBase, agentUpdatePayload, draftOfAgent, emptyConditions, normalizeAgents } from './agents';
 import { AgentsSection } from './Agents';
+import { ConflictDialog } from './ConflictDialog';
 import { RoutingCard } from './Routing';
 import type { AgentSettings } from './types';
 
@@ -137,6 +138,7 @@ function Editor() {
     return (
         <>
             <AgentPart editor={editor} part="personalidad" ctx={{ principal, store: true, services: false, bookings: false }} />
+            <ConflictDialog fields={editor.conflict ? [editor.name] : null} whole saving={editor.saving} onClose={editor.closeConflict} onKeepMine={() => editor.save(true)} onTakeTheirs={editor.takeTheirs} />
             <AgentSaveBar editor={editor} raised={false} />
         </>
     );
@@ -162,7 +164,7 @@ describe('lo que hereda un agente y lo que personaliza', () => {
         await user.type(within(block).getByRole('textbox'), 'Tomás');
         expect(screen.getByText('Tienes cambios sin guardar en 🧰 Soporte')).toBeTruthy();
         await user.click(screen.getByRole('button', { name: 'Guardar' }));
-        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/agents/soporte', { own: { persona_name: 'Tomás' } }));
+        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/agents/soporte', { own: { persona_name: 'Tomás' }, base: { own: { persona_name: null } } }));
         await waitFor(() => expect(toastTitles()).toContain('Se guardaron los cambios de 🧰 Soporte en el borrador'));
     });
 
@@ -178,7 +180,38 @@ describe('lo que hereda un agente y lo que personaliza', () => {
         await user.click(within(block).getByRole('button', { name: 'Volver a usar lo del principal' }));
         expect(within(block).getByRole<HTMLInputElement>('textbox').value).toBe('Sofía');
         await user.click(screen.getByRole('button', { name: 'Guardar' }));
-        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/agents/soporte', { own: { persona_name: null } }));
+        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/agents/soporte', { own: { persona_name: null }, base: { own: { persona_name: 'Tomás' } } }));
+    });
+});
+
+describe('dos personas en el mismo agente', () => {
+    it('lo que la otra guardó entre tanto no se devuelve a como estaba', () => {
+        const loaded = row();
+        const draft = { ...draftOfAgent(loaded), name: 'Soporte técnico' };
+        // Solo va el nombre, con el de antes: la descripción que la otra persona cambió no se toca.
+        const payload = agentUpdatePayload(loaded, draft);
+        expect(payload).toEqual({ name: 'Soporte técnico' });
+        expect(agentUpdateBase(loaded, payload)).toEqual({ name: 'Soporte' });
+    });
+
+    it('si cambió lo mismo, el guardado queda esperando con cuál quedarse', async () => {
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/agent/agents/soporte') ? { agent: row(), effective: {} } : {}));
+        const put = vi
+            .spyOn(api, 'put')
+            .mockRejectedValueOnce(new ApiError(409, 'draft_conflict', 'Alguien más cambió lo mismo mientras lo editabas.', {}, { conflicts: ['own.persona_name'] }))
+            .mockResolvedValue({ agent: row({ own: { ...row().own, persona_name: 'Laura' } }) });
+        const user = userEvent.setup();
+        render(wrap(<Editor />));
+
+        const block = await screen.findByRole('region', { name: 'Nombre con el que se presenta (opcional)' });
+        await user.click(within(block).getByRole('button', { name: 'Personalizar' }));
+        await user.clear(within(block).getByRole('textbox'));
+        await user.type(within(block).getByRole('textbox'), 'Laura');
+        await user.click(screen.getByRole('button', { name: 'Guardar' }));
+        const ask = await screen.findByRole('alertdialog');
+        await user.click(within(ask).getByRole('button', { name: 'Dejar lo mío' }));
+        await waitFor(() => expect(put.mock.calls[1]?.[1]).toMatchObject({ own: { persona_name: 'Laura' }, overwrite: true }));
+        await waitFor(() => expect(toastTitles()).toContain('Se guardaron los cambios de 🧰 Soporte en el borrador'));
     });
 });
 
@@ -268,6 +301,7 @@ describe('«A quién va cada chat»', () => {
         await waitFor(() =>
             expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/routing', {
                 rules: [{ agent: 'cobranza', conditions: { ...emptyConditions(), channels: ['whatsapp'], topic: 'payment' } }],
+                base: [],
             }),
         );
         await waitFor(() => expect(toastTitles()).toContain('Se guardaron las reglas en el borrador'));
@@ -297,9 +331,9 @@ describe('«A quién va cada chat»', () => {
         const list = screen.getByRole('list', { name: 'A quién va cada chat' });
         expect(within(list).getAllByRole('listitem')).toHaveLength(2);
         await user.click(screen.getByRole('button', { name: 'Bajar la regla 1' }));
-        await waitFor(() => expect(put).toHaveBeenLastCalledWith('/api/w/ws_1/agent/routing', { rules: [rules[1], rules[0]] }));
+        await waitFor(() => expect(put).toHaveBeenLastCalledWith('/api/w/ws_1/agent/routing', { rules: [rules[1], rules[0]], base: rules }));
         await user.click(screen.getByRole('button', { name: 'Quitar la regla 2' }));
-        await waitFor(() => expect(put).toHaveBeenLastCalledWith('/api/w/ws_1/agent/routing', { rules: [rules[0]] }));
+        await waitFor(() => expect(put).toHaveBeenLastCalledWith('/api/w/ws_1/agent/routing', { rules: [rules[0]], base: rules }));
         await waitFor(() => expect(toastTitles()).toContain('Se quitó la regla'));
     });
 

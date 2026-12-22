@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
@@ -34,6 +35,9 @@ export function LearningSection({ s, set, onGo }: { s: AgentSettings; set: (patc
     return (
         <>
             <SectionHeader section="aprendizaje" />
+            <Callout tone="info" className="igr:mb-4">
+                {t('agent.studio.learning.instant')}
+            </Callout>
             <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="igr:min-w-0 igr:space-y-4">
                     <StudioCard title={t('agent.studio.learning.loopTitle')} description={t('agent.studio.learning.loopHelp')}>

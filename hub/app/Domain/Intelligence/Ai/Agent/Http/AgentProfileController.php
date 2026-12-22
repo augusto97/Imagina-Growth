@@ -16,11 +16,13 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfigView;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentDraftPatch;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLimitReached;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLimits;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRoleTemplates;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRouter;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRouting;
+use App\Domain\Intelligence\Ai\Agent\Support\DraftConflict;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -109,6 +111,9 @@ final class AgentProfileController
             'name' => ['sometimes', 'string', 'max:'.AgentProfile::NAME_MAX],
             'avatar' => ['sometimes', 'nullable', 'string', 'max:16', 'regex:/^[^\pL\pN\s<>"\'\/]{1,16}$/u'],
             'description' => ['sometimes', 'nullable', 'string', 'max:'.AgentProfile::DESCRIPTION_MAX],
+            // Cómo estaba lo que se cambió (0.77.0): si otra persona cambió lo mismo, se pregunta en lugar de pisarlo.
+            'base' => ['sometimes', 'array'],
+            'overwrite' => ['sometimes', 'boolean'],
             'own' => ['sometimes', 'array'],
             'own.persona_name' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[\pL\pM .\'-]+$/u'],
             'own.personality' => ['sometimes', 'nullable', 'array'],
@@ -137,7 +142,12 @@ final class AgentProfileController
         ], [
             'own.persona_name.regex' => __('Usa solo letras y espacios para el nombre del asesor.'),
         ]);
-        $model = $save->update($ws, self::draftRow($ws->id, $agent), $data, self::user($request));
+        $row = self::draftRow($ws->id, $agent);
+        $conflicts = $request->boolean('overwrite') ? [] : AgentDraftPatch::conflicts($data, self::row($row, []), ['own']);
+        if ($conflicts !== []) {
+            return response()->json((new DraftConflict($conflicts))->body() + ['agent' => self::row($row, self::stats($ws, $breakdown))], 409);
+        }
+        $model = $save->update($ws, $row, array_diff_key($data, ['base' => 1, 'overwrite' => 1]), self::user($request));
 
         return response()->json(['agent' => self::row($model, self::stats($ws, $breakdown))]);
     }
@@ -191,6 +201,8 @@ final class AgentProfileController
         Gate::authorize('ws.manageInbox');
         $data = $request->validate([
             'rules' => ['present', 'array', 'max:'.AgentRouting::MAX_RULES],
+            // Las reglas como estaban al abrir la pantalla (0.77.0).
+            'base' => ['sometimes', 'array', 'max:'.AgentRouting::MAX_RULES],
             'rules.*.agent' => ['required', 'string', 'regex:'.AgentProfile::KEY],
             'rules.*.conditions' => ['sometimes', 'array'],
             'rules.*.conditions.channels' => ['sometimes', 'array'],
@@ -207,7 +219,12 @@ final class AgentProfileController
             'rules.*.conditions.topic_text.required_if' => __('Describe el tema propio en pocas palabras.'),
         ]);
 
-        return response()->json(['routing' => $save->handle($this->current->get(), array_values((array) $data['rules']), self::user($request))]);
+        $base = array_key_exists('base', $data) ? array_values((array) $data['base']) : null;
+        try {
+            return response()->json(['routing' => $save->handle($this->current->get(), array_values((array) $data['rules']), self::user($request), $base)]);
+        } catch (DraftConflict $e) {
+            return response()->json($e->body() + ['routing' => SaveAgentRouting::draft($this->current->get()->id)], 409);
+        }
     }
 
     public function simulate(Request $request, AgentRouter $router): JsonResponse

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/lib/i18n';
-import { appendSandboxReply, attentionSummary, chatPieces, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, secondsLabel, settingsPayload, statusTone } from './logic';
+import { appendSandboxReply, attentionSummary, chatPieces, handoffReasons, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, secondsLabel, settingsPayload, statusTone } from './logic';
 import type { AgentSettings } from './types';
 
 const base: AgentSettings = {
@@ -102,6 +102,18 @@ describe('agente de ventas', () => {
         // Los motivos que elige la IA al pasar el chat (0.8.0).
         expect(reasonKey('ready_to_buy')).toBe('ready_to_buy');
         expect(reasonKey('upset')).toBe('upset');
+    });
+
+    it('los motivos con el mismo nombre se suman en una fila', () => {
+        const rows = [
+            { reason: 'upset', count: 2 },
+            { reason: 'queja por pedido', count: 2 },
+            { reason: 'pregunta rara', count: 1 },
+        ];
+        expect(handoffReasons(rows)).toEqual([
+            { key: 'other', count: 3 },
+            { key: 'upset', count: 2 },
+        ]);
     });
 });
 

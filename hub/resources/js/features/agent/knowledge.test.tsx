@@ -169,7 +169,7 @@ describe('lo que sabe el agente: pantalla', () => {
 
     it('el medidor sube al escribir, avisa al pasarse y guarda la ficha', async () => {
         mockGet(response({ profile: { scope: null, sections: emptyProfile(), words: 0, max_words: 10 } }));
-        const put = vi.spyOn(api, 'put').mockResolvedValue({ profile: {} });
+        const put = vi.spyOn(api, 'put').mockResolvedValue({ profile: { scope: null, sections: { ...emptyProfile(), offer: 'Pinturas desde $45.000' }, words: 3, max_words: 10 } });
         render(wrap(<KnowledgeTab store />));
 
         const offer = await screen.findByLabelText('Productos o líneas principales');
@@ -187,7 +187,9 @@ describe('lo que sabe el agente: pantalla', () => {
         await userEvent.click(save);
         await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
         expect(put.mock.calls[0]?.[0]).toBe('/api/w/ws_1/agent/knowledge/profile');
-        expect(put.mock.calls[0]?.[1]).toMatchObject({ scope: null, profile: { offer: 'Pinturas desde $45.000', about: '' } });
+        // Solo la parte que cambió, con cómo estaba (0.77.0): lo que otra persona escribió en las demás se queda.
+        expect(put.mock.calls[0]?.[1]).toEqual({ draft: true, profile: { offer: 'Pinturas desde $45.000' }, base: { profile: { offer: '' } } });
+        await waitFor(() => expect(save).toBeDisabled());
     });
 
     it('las preguntas sin responder: cuántas veces y responder una la deja como pregunta y respuesta (revisando que no choque)', async () => {

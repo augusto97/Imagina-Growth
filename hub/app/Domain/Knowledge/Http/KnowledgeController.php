@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Agent\Http\AgentConfigController;
 use App\Domain\Intelligence\Ai\Agent\Http\AgentLessonController;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\DraftConflict;
 use App\Domain\Knowledge\Actions\SaveAgentProfile;
 use App\Domain\Knowledge\Actions\SaveKnowledgeSource;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
@@ -94,10 +95,21 @@ final class KnowledgeController
             'scope' => ['nullable', 'string', 'max:500'],
             'profile' => ['present', 'array'],
             'profile.*' => ['nullable', 'string', 'max:30000'],
+            // Solo lo que cambió y cómo estaba (0.77.0); `overwrite`: la persona ya eligió dejar lo suyo.
+            'base' => ['sometimes', 'array'],
+            'base.scope' => ['nullable', 'string'],
+            'base.profile' => ['sometimes', 'array'],
+            'base.profile.*' => ['nullable', 'string'],
+            'overwrite' => ['sometimes', 'boolean'],
         ], ['profile.*.max' => __('Cada parte de la ficha puede tener hasta 30.000 caracteres.')]);
         $draft = (bool) ($data['draft'] ?? false);
-        $settings = $save->handle($ws, (array) $data['profile'], (string) $request->user()?->getAuthIdentifier(),
-            scope: isset($data['scope']) ? (string) $data['scope'] : null, scopeGiven: array_key_exists('scope', $data), draft: $draft);
+        $base = array_key_exists('base', $data) ? ($request->boolean('overwrite') ? [] : (array) $data['base']) : null;
+        try {
+            $settings = $save->handle($ws, (array) $data['profile'], (string) $request->user()?->getAuthIdentifier(),
+                scope: isset($data['scope']) ? (string) $data['scope'] : null, scopeGiven: array_key_exists('scope', $data), draft: $draft, base: $base);
+        } catch (DraftConflict $e) {
+            return response()->json($e->body() + ['profile' => self::profile(AgentConfig::draft($ws->id)->settings)], 409);
+        }
         $published = $draft ? AgentSettings::current($ws->id) : $settings;
 
         return response()->json(['profile' => self::profile($settings), 'draft' => AgentConfigController::summary($ws->id, $published)]);

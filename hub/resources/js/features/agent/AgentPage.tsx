@@ -22,7 +22,7 @@ import {
     Wrench,
 } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import { Fragment, lazy, type ReactNode, Suspense, type SyntheticEvent, useState } from 'react';
+import { Fragment, lazy, type ReactNode, Suspense, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -51,7 +51,7 @@ import { formatDateTime, formatMoney, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { DEFAULT_HOURS, normalizeHours } from '@/features/settings/hours';
-import { agentKeys, useAgentReview, useAgentSettings, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
+import { agentKeys, useAgentReview, useAgentStudio, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
 import { LearningSection, RulesPanel } from './Learning';
 import { AgentIntro, SummarySection, TodayOrIntro, TodayStrip } from './Summary';
 import { useReviewCounts } from './reviewCounts';
@@ -64,6 +64,7 @@ import {
     attentionSummary,
     chatPieces,
     hoursSummary,
+    INSTANT_SETTINGS,
     parseKeywords,
     ATTEND_PARTS,
     KNOW_PARTS,
@@ -74,6 +75,8 @@ import {
     saleChoice,
     saleChoicePatch,
     sandboxFallbackText,
+    savedText,
+    SETTING_PARTS,
     settingsPayload,
     statusBadge,
     STUDIO_SECTIONS,
@@ -90,7 +93,9 @@ import { OrganizePart } from './Organize';
 import { SandboxInspector } from './SandboxInspector';
 import { ProceduresPart } from './Procedures';
 import { useProcedures } from './proceduresApi';
-import { PublishBar } from './Publish';
+import { PublishBar, settingName } from './Publish';
+import { ConflictDialog } from './ConflictDialog';
+import { type DraftConflict, draftConflict, same, useDraftForm } from './draftForm';
 import { ReviewerSection } from './Reviewer';
 import { SectionsEditor } from './Sections';
 import { FollowUpSection } from './FollowUp';
@@ -138,7 +143,7 @@ function Deferred({ children }: { children: ReactNode }) {
 export function AgentPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const settings = useAgentSettings(workspace.id);
+    const settings = useAgentStudio(workspace.id);
     const [params, setParams] = useSearchParams();
     const canManage = settings.data?.can_manage ?? false;
     const allowed = canManage ? STUDIO_SECTIONS : VIEWER_SECTIONS;
@@ -193,8 +198,8 @@ export function AgentPage() {
             ) : null}
             {settings.data && canManage ? (
                 <SettingsStudio
-                    // Publicar o descartar cambia lo que se edita: se vuelve a montar con lo que manda el hub.
-                    key={`${settings.data.settings.updated_at ?? 'nuevo'}|${settings.data.draft?.version ?? 0}`}
+                    // Uno por negocio: lo que llega nuevo del hub entra debajo de lo que se está editando (`draftForm.ts`).
+                    key={workspace.id}
                     data={settings.data}
                     section={section}
                     params={params}
@@ -314,14 +319,14 @@ function SettingsStudio({
     const testPart = studioPart(params, TEST_PARTS);
     const store = useSellsOnline();
     const services = useServesClients();
-    const [s, setS] = useState<AgentSettings>(data.settings);
-    const [keywords, setKeywords] = useState(data.settings.handoff_rules.keywords.join(', '));
+    const draft = useDraftForm(data.settings, settingsPayload, SETTING_PARTS);
+    const { form: s, dirty } = draft;
+    // El texto que se escribe (con comas y espacios) mientras diga las mismas palabras que el formulario.
+    const [typed, setTyped] = useState<string | null>(null);
+    const keywords = typed !== null && same(parseKeywords(typed), s.handoff_rules.keywords) ? typed : s.handoff_rules.keywords.join(', ');
     const [errors, setErrors] = useState<Record<string, string>>({});
-    const [dirty, setDirty] = useState(false);
-    const set = (patch: Partial<AgentSettings>) => {
-        setDirty(true);
-        setS((prev) => ({ ...prev, ...patch }));
-    };
+    const [conflict, setConflict] = useState<DraftConflict<AgentSettings> | null>(null);
+    const set = (patch: Partial<AgentSettings>) => draft.change((prev) => ({ ...prev, ...patch }));
     const attention = s.attention;
     const setAttention = (patch: Partial<AgentSettings['attention']>) => set({ attention: { ...attention, ...patch } });
     const setHandoff = (patch: Partial<AgentSettings['handoff_rules']>) => set({ handoff_rules: { ...s.handoff_rules, ...patch } });
@@ -344,20 +349,26 @@ function SettingsStudio({
     const forAgent = hasAgents && agentKey !== MAIN_AGENT && scope === 'agent';
     const agentCtx = { principal: s, store, services, bookings };
 
-    const submit = (e?: SyntheticEvent) => {
-        e?.preventDefault();
+    const submit = (overwrite = false) => {
         setErrors({});
-        const payload = settingsPayload({ ...s, handoff_rules: { ...s.handoff_rules, keywords: parseKeywords(keywords) } });
-        save.mutate(payload, {
-            onSuccess: () => {
-                setDirty(false);
-                toast.success(t('agent.settings.saved'));
+        const { patch } = draft;
+        save.mutate(
+            { patch, overwrite },
+            {
+                onSuccess: (r) => {
+                    setConflict(null);
+                    draft.saved(s, r.settings);
+                    toast.success(t(`agent.publish.saved.${savedText(patch.fields, r.draft.pending)}`));
+                },
+                onError: (err) => {
+                    const other = draftConflict<AgentSettings>(err, (body) => body.settings);
+                    if (other) return setConflict(other);
+                    setConflict(null);
+                    if (isApiError(err, 'validation')) setErrors(err.fieldErrors);
+                    toast.error(errorMessage(err, t));
+                },
             },
-            onError: (err) => {
-                if (isApiError(err, 'validation')) setErrors(err.fieldErrors);
-                toast.error(errorMessage(err, t));
-            },
-        });
+        );
     };
     // Prender sin modo deja al agente respondiendo solo (lo que la persona espera al prenderlo).
     const toggle = (value: boolean) => set({ enabled: value, default_mode: value && s.default_mode === 'off' ? 'auto' : s.default_mode });
@@ -366,7 +377,18 @@ function SettingsStudio({
         // No es un <form>: «Lo que sabe» tiene sus propios formularios dentro.
         <div className="igr:space-y-5 igr:pb-20">
             <Notices data={data} on={on} />
-            <PublishBar draft={data.draft} dirty={dirty || editor.dirty} />
+            <PublishBar draft={data.draft} dirty={dirty || editor.dirty} onDiscarded={draft.reset} />
+            <ConflictDialog
+                fields={conflict?.fields.map((f) => settingName(t, f)) ?? null}
+                saving={save.isPending}
+                onClose={() => setConflict(null)}
+                onKeepMine={() => submit(true)}
+                onTakeTheirs={() => {
+                    if (conflict) draft.take(conflict.current, conflict.fields);
+                    setConflict(null);
+                }}
+            />
+            <ConflictDialog fields={editor.conflict ? [editor.name] : null} whole saving={editor.saving} onClose={editor.closeConflict} onKeepMine={() => editor.save(true)} onTakeTheirs={editor.takeTheirs} />
             {section === 'resumen' ? (
                 <section className={cn('igr:overflow-hidden igr:rounded-2xl igr:border igr:shadow-sm', live ? 'igr:hero-surface igr:border-primary/15' : 'igr:bg-card')}>
                     <div className="igr:grid igr:gap-6 igr:p-5 igr:sm:p-7 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -383,7 +405,7 @@ function SettingsStudio({
                             {live ? (
                                 <p className="igr:mt-3 igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-card/70 igr:px-3 igr:py-2 igr:text-support igr:font-medium igr:text-foreground">
                                     <Clock className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
-                                    {s.default_mode === 'assist' ? t('agent.attention.summary.assist') : attentionSummary(t, attention)}
+                                    {s.default_mode === 'assist' ? t('agent.attention.summary.assist') : attentionSummary(t, data.live?.attention ?? attention)}
                                 </p>
                             ) : null}
                             {/* La primera vez, qué hace el agente; después, lo de hoy (0.32.0, C5). */}
@@ -431,7 +453,7 @@ function SettingsStudio({
                     <div className="igr:min-w-0 igr:flex-1">
                         <p className="igr:truncate igr:text-body igr:font-semibold">{s.persona_name?.trim() || t('agent.page.eyebrow')}</p>
                         <p className="igr:truncate igr:text-xs igr:text-muted-foreground">
-                            {on ? (s.default_mode === 'assist' ? t('agent.attention.summary.assist') : attentionSummary(t, attention)) : t('agent.page.state.off')}
+                            {on ? (s.default_mode === 'assist' ? t('agent.attention.summary.assist') : attentionSummary(t, data.live?.attention ?? attention)) : t('agent.page.state.off')}
                         </p>
                     </div>
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
@@ -649,8 +671,8 @@ function SettingsStudio({
                                             value={keywords}
                                             placeholder={t('agent.page.handoff.keywordsPlaceholder')}
                                             onChange={(e) => {
-                                                setKeywords(e.target.value);
-                                                setDirty(true);
+                                                setTyped(e.target.value);
+                                                setHandoff({ keywords: parseKeywords(e.target.value) });
                                             }}
                                         />
                                         <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.keywordsHelp')}</p>
@@ -738,7 +760,7 @@ function SettingsStudio({
             {/* La barra de guardar queda a la vista (y al alcance del pulgar) mientras hay cambios. */}
             <div className={cn('igr:sticky igr:bottom-3 igr:z-10 igr:flex igr:justify-end', !dirty && 'igr:pointer-events-none igr:opacity-0')} aria-hidden={!dirty}>
                 <div className="igr:flex igr:w-full igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:shadow-lg igr:sm:w-auto">
-                    <span className="igr:text-support igr:text-muted-foreground">{t('agent.publish.unsaved')}</span>
+                    <span className="igr:text-support igr:text-muted-foreground">{t(draft.patch.fields.every((f) => INSTANT_SETTINGS.includes(f)) ? 'agent.publish.unsavedNow' : 'agent.publish.unsaved')}</span>
                     <Button type="button" onClick={() => submit()} loading={save.isPending} tabIndex={dirty ? undefined : -1}>
                         {t('agent.publish.saveDraft')}
                     </Button>

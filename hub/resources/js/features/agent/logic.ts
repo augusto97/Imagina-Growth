@@ -56,6 +56,19 @@ export function parseKeywords(text: string): string[] {
     return out.slice(0, 30);
 }
 
+/** Los grupos de los ajustes que se guardan opción por opción (`draftForm.ts`; en el hub, `AgentDraftPatch::BY_KEY`). */
+export const SETTING_PARTS = ['personality', 'attention', 'handoff_rules', 'skills', 'follow_up', 'learning', 'review', 'organize'] as const;
+
+/** Lo que se aplica al guardar, sin publicar: encender, el modo y cómo aprende. Lo demás espera en el borrador. */
+export const INSTANT_SETTINGS: readonly string[] = ['enabled', 'default_mode', 'learning'];
+
+/** Qué decir al guardar: ya se aplica, espera a que publiques o las dos cosas. */
+export function savedText(fields: readonly string[], pending: number): 'now' | 'draft' | 'both' {
+    const now = fields.some((f) => INSTANT_SETTINGS.includes(f));
+    const later = pending > 0 && fields.some((f) => !INSTANT_SETTINGS.includes(f));
+    return later ? (now ? 'both' : 'draft') : 'now';
+}
+
 /** Lo que se manda al guardar: descuentos sin datos si están apagados y monto mínimo como número o null. */
 export function settingsPayload(s: AgentSettings): SettingsPayload {
     const min = s.discount_rules.min_subtotal;
@@ -70,9 +83,8 @@ export function settingsPayload(s: AgentSettings): SettingsPayload {
         persona_name: s.persona_name?.trim() || null,
         personality: { ...s.personality, greeting: s.personality.greeting?.trim() || null },
         avatar: s.avatar?.trim() || null,
-        instructions: s.instructions?.trim() || null,
-        // Por secciones (0.17.0): solo si llegaron (una pantalla sin secciones no las borra).
-        ...(s.instruction_sections ? { instruction_sections: sectionsPayload(s.instruction_sections) } : {}),
+        // Por secciones (0.17.0); el texto unido solo cuenta si el hub no manda secciones.
+        ...(s.instruction_sections ? { instruction_sections: sectionsPayload(s.instruction_sections) } : { instructions: s.instructions?.trim() || null }),
         skills: s.skills,
         // El revisor (0.22.0): solo si llegó (un hub de antes no lo conoce).
         ...(s.review ? { review: reviewPayload(normalizeReview(s.review, '')) } : {}),
@@ -127,6 +139,16 @@ export function sandboxFallbackText(result: SandboxResult, t: TFunction, reasonT
     return reasonText === '' ? t('agent.sandbox.handoffNoReason') : t('agent.sandbox.handoffReply', { reason: reasonText });
 }
 
+/** Los traspasos por motivo, como se leen en pantalla: los que comparten nombre («otro motivo») van en una sola fila. */
+export function handoffReasons(rows: { reason: string; count: number }[]): { key: string; count: number }[] {
+    const totals = new Map<string, number>();
+    for (const row of rows) {
+        const key = reasonKey(row.reason) ?? 'other';
+        totals.set(key, (totals.get(key) ?? 0) + row.count);
+    }
+    return [...totals].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count);
+}
+
 /** Motivo de traspaso como clave de i18n (los de reglas llegan como «intent:complaint»). */
 export function reasonKey(reason: string | null): string | null {
     if (reason === null || reason === '') return null;
@@ -149,6 +171,8 @@ export function reasonKey(reason: string | null): string | null {
         'refusal',
         'empty_reply',
         'ai_unavailable',
+        'ai_failed',
+        'interrupted',
         'send_denied',
     ];
     if (known.includes(reason)) return reason;

@@ -1,5 +1,5 @@
 import { BookOpen, Eye, FileText, Globe, HelpCircle, MessageCircleQuestion, NotebookPen, Pencil, PiggyBank, Plus, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
-import { type SyntheticEvent, useState } from 'react';
+import { type SyntheticEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,18 +24,24 @@ import {
     fileProblem,
     formatBytes,
     type KnowledgeGap,
+    type KnowledgeProfile,
     type KnowledgeResponse,
     type KnowledgeSource,
+    PROFILE_PARTS,
+    type ProfileForm,
+    profileForm,
     type ProfileKey,
     profileMeter,
+    profilePayload,
     profileWords,
-    type ProfileSections,
     semanticLine,
     type SourceKind,
     togglePage,
 } from './knowledge';
 import { useAnswerGap, useDeleteSource, useDismissGap, useGaps, useImportWeb, useKnowledge, useResyncSource, useSaveProfile, useSaveSource, useSourceDetail, useWebPages } from './knowledgeApi';
+import { ConflictDialog } from './ConflictDialog';
 import { useConflictGuard } from './Conflicts';
+import { type DraftConflict, draftConflict, useDraftForm } from './draftForm';
 
 /** Orden en pantalla: lo largo a todo el ancho y lo corto en pares (el agente lo lee en el orden de PROFILE_KEYS). */
 const FORM_ORDER: readonly ProfileKey[] = ['about', 'offer', 'shipping', 'hours', 'contact', 'payment_methods', 'returns', 'other', 'faq'];
@@ -73,7 +79,7 @@ export function KnowledgeTab({ store }: { store: boolean }) {
                 {t('agent.knowledge.cheap.body')}
             </Callout>
             <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-                <ProfileCard key={JSON.stringify(data.profile.sections) + (data.profile.scope ?? '')} data={data} store={store} />
+                <ProfileCard key={workspace.id} data={data} store={store} />
                 <div className="igr:min-w-0 igr:space-y-5">
                     <LibraryCard data={data} />
                 </div>
@@ -86,26 +92,31 @@ function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean 
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveProfile(workspace.id);
-    const [sections, setSections] = useState<ProfileSections>(data.profile.sections);
-    const [scope, setScope] = useState(data.profile.scope ?? '');
-    const [dirty, setDirty] = useState(false);
+    const server = useMemo(() => profileForm(data.profile), [data.profile]);
+    const draft = useDraftForm(server, profilePayload, PROFILE_PARTS);
+    const { form, dirty } = draft;
+    const sections = form.profile;
     const [error, setError] = useState<string | null>(null);
+    const [conflict, setConflict] = useState<DraftConflict<ProfileForm> | null>(null);
     const max = data.profile.max_words;
     const words = profileWords(sections);
     const meter = profileMeter(words, max);
     const variant = store ? 'store' : 'services';
 
-    const submit = (e: SyntheticEvent) => {
-        e.preventDefault();
+    const submit = (overwrite = false) => {
         setError(null);
         save.mutate(
-            { scope: scope.trim() === '' ? null : scope.trim(), profile: sections },
+            { patch: draft.patch, overwrite },
             {
-                onSuccess: () => {
-                    setDirty(false);
+                onSuccess: (r) => {
+                    setConflict(null);
+                    draft.saved(form, profileForm(r.profile));
                     toast.success(t('agent.knowledge.profile.saved'));
                 },
                 onError: (err) => {
+                    const other = draftConflict<ProfileForm>(err, (body) => profileForm(body.profile as KnowledgeProfile));
+                    if (other) return setConflict(other);
+                    setConflict(null);
                     if (isApiError(err, 'validation')) setError(err.fieldErrors.profile ?? Object.values(err.fieldErrors)[0] ?? null);
                     toast.error(errorMessage(err, t));
                 },
@@ -115,7 +126,22 @@ function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean 
 
     return (
         <Card>
-            <form onSubmit={submit}>
+            <ConflictDialog
+                fields={conflict?.fields.map((f) => (f === 'scope' ? t('agent.page.knows.scope') : t(`agent.knowledge.profile.labels.${variant}.${f.replace('profile.', '')}`))) ?? null}
+                saving={save.isPending}
+                onClose={() => setConflict(null)}
+                onKeepMine={() => submit(true)}
+                onTakeTheirs={() => {
+                    if (conflict) draft.take(conflict.current, conflict.fields);
+                    setConflict(null);
+                }}
+            />
+            <form
+                onSubmit={(e: SyntheticEvent) => {
+                    e.preventDefault();
+                    submit();
+                }}
+            >
                 <CardHeader className="igr:flex-row igr:items-start igr:gap-3">
                     <IconTile icon={BookOpen} tone="indigo" />
                     <div className="igr:min-w-0 igr:flex-1">
@@ -144,11 +170,8 @@ function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean 
                             maxLength={500}
                             disabled={!data.can_manage}
                             placeholder={t(store ? 'agent.settings.scopePlaceholder' : 'agent.page.knows.scopePlaceholderServices')}
-                            value={scope}
-                            onChange={(e) => {
-                                setScope(e.target.value);
-                                setDirty(true);
-                            }}
+                            value={form.scope ?? ''}
+                            onChange={(e) => draft.change((f) => ({ ...f, scope: e.target.value }))}
                         />
                     </div>
                     <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
@@ -162,10 +185,7 @@ function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean 
                                     disabled={!data.can_manage}
                                     placeholder={t(`agent.knowledge.profile.placeholders.${variant}.${key}`)}
                                     value={sections[key]}
-                                    onChange={(e) => {
-                                        setSections((prev) => ({ ...prev, [key]: e.target.value }));
-                                        setDirty(true);
-                                    }}
+                                    onChange={(e) => draft.change((f) => ({ ...f, profile: { ...f.profile, [key]: e.target.value } }))}
                                 />
                             </div>
                         ))}

@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Queries\ProcedureStats;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
+use App\Domain\Intelligence\Ai\Agent\Support\DraftConflict;
 use App\Domain\Intelligence\Ai\Agent\Support\ProcedureLimits;
 use App\Domain\Intelligence\Ai\Agent\Support\ProcedureTemplates;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
@@ -86,6 +87,11 @@ final class AgentProcedureController
     {
         Gate::authorize('ws.manageInbox');
         $model = self::find($procedure);
+        // El editor manda el procedimiento completo y, en `seen`, de cuándo es el que abrió (0.77.0): si cambió después, no se pisa.
+        $seen = $request->validate(['seen' => ['sometimes', 'nullable', 'string', 'max:40']])['seen'] ?? null;
+        if ($seen !== null && $seen !== $model->updated_at?->toIso8601String()) {
+            return response()->json((new DraftConflict(['procedure']))->body() + ['procedure' => self::present($model)], 409);
+        }
         $updated = $save->update($this->current->get(), $model, $this->validated($request, false), self::user($request));
 
         return response()->json(['procedure' => self::present($updated)]);

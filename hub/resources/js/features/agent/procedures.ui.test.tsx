@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { useToasts } from '@/stores/toast';
 import { ProceduresPart, SuggestionCard } from './Procedures';
@@ -177,6 +177,31 @@ describe('«Procedimientos» en «Lo que sabe»', () => {
                 expect.objectContaining({ name: 'Pedido que no llegó', trigger: 'El pedido no ha llegado', steps: 'Consulta el estado del pedido.', cautions: 'No inventes fechas.', status: 'active' }),
             ),
         );
+    });
+
+    it('si otra persona lo guardó mientras se editaba, pregunta en lugar de pisarlo', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(list([procedure()]));
+        const put = vi
+            .spyOn(api, 'put')
+            .mockRejectedValueOnce(new ApiError(409, 'draft_conflict', 'Alguien más cambió lo mismo mientras lo editabas.', {}, { conflicts: ['procedure'] }))
+            .mockResolvedValue({ procedure: procedure({ steps: 'Pide la factura.' }) });
+        const user = userEvent.setup();
+        render(wrap(<ProceduresPart onTest={vi.fn()} />));
+
+        await user.click(await screen.findByRole('button', { name: /^Devoluciones/ }));
+        const steps = await screen.findByLabelText('Haz…');
+        await user.clear(steps);
+        await user.type(steps, 'Pide la factura.');
+        await user.click(screen.getByRole('button', { name: 'Guardar' }));
+        // Va con la fecha del que se abrió.
+        await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/procedures/apr_1', expect.objectContaining({ steps: 'Pide la factura.', seen: '2026-12-05T15:00:00Z' })));
+
+        const ask = await screen.findByRole('alertdialog');
+        expect(ask.textContent).toContain('Devoluciones');
+        await user.click(within(ask).getByRole('button', { name: 'Dejar lo mío' }));
+        await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+        expect(put.mock.calls[1]?.[1]).not.toHaveProperty('seen');
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     });
 
     it('una propuesta de la IA con algo por completar no se activa; se puede aprobar apagada o descartar', async () => {

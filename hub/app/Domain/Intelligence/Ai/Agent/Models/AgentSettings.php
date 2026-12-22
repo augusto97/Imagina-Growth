@@ -330,7 +330,8 @@ class AgentSettings extends Model
             'timeout_minutes' => in_array($timeout, ReviewTopics::TIMEOUTS, true) ? $timeout : 15,
             'on_timeout' => in_array($r['on_timeout'] ?? null, ReviewTopics::ON_TIMEOUT, true) ? (string) $r['on_timeout'] : 'handoff',
             'hold_message' => (bool) ($r['hold_message'] ?? true),
-            'hold_text' => $holdText !== '' ? mb_substr($holdText, 0, ReviewTopics::HOLD_TEXT_MAX) : null,
+            // El de fábrica no es un cambio (0.77.0): la pantalla lo muestra escrito y lo devolvía al guardar cualquier cosa.
+            'hold_text' => $holdText !== '' && $holdText !== ReviewTopics::defaultHoldText() ? mb_substr($holdText, 0, ReviewTopics::HOLD_TEXT_MAX) : null,
         ];
     }
 

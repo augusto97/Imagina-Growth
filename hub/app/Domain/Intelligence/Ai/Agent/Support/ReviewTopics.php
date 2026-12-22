@@ -157,6 +157,11 @@ final class ReviewTopics
     {
         $text = $settings->reviewRules()['hold_text'];
 
-        return $text !== null && $text !== '' ? $text : __('Déjame revisarlo con el equipo y ya te respondo.');
+        return $text !== null && $text !== '' ? $text : self::defaultHoldText();
+    }
+
+    public static function defaultHoldText(): string
+    {
+        return __('Déjame revisarlo con el equipo y ya te respondo.');
     }
 }

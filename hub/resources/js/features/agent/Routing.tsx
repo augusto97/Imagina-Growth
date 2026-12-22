@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowRight, ArrowUp, FlaskConical, PencilLine, Plus, Route, Trash2, TriangleAlert } from 'lucide-react';
 import { Fragment, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,6 +10,7 @@ import { Checkbox, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
@@ -37,6 +39,7 @@ import {
     simulateSummary,
     skippedRule,
 } from './agents';
+import { agentKeys } from './api';
 import { useSaveRouting, useSimulateRouting } from './agentsApi';
 import { CHANNELS } from './procedures';
 import { StudioCard } from './Studio';
@@ -75,19 +78,29 @@ export function RuleSentence({ rule, lookup, className }: { rule: RoutingRule; l
 export function RoutingCard({ data, lookup }: { data: AgentsResponse; lookup: AgentLookup }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const qc = useQueryClient();
     const save = useSaveRouting(workspace.id);
     const [editing, setEditing] = useState<{ index: number | null; rule: RoutingRule } | null>(null);
     const [simulating, setSimulating] = useState(false);
     const rules = data.routing;
     const selectable = data.agents.filter((a) => !a.pending_delete);
 
+    const fail = (e: unknown) => {
+        // Otra persona cambió las reglas mientras tanto: se muestran las de ahora para volver a hacer el cambio sobre ellas.
+        if (isApiError(e, 'draft_conflict')) {
+            void qc.invalidateQueries({ queryKey: agentKeys.all(workspace.id) });
+            toast.error(t('agent.agents.rules.conflict'));
+            return;
+        }
+        toast.error(errorMessage(e, t));
+    };
     const store = (next: RoutingRule[], done?: string, undo?: RoutingRule[]) =>
-        save.mutate(next.map(rulePayload), {
+        save.mutate({ rules: next.map(rulePayload), base: rules.map(rulePayload) }, {
             onSuccess: () => {
-                if (done && undo) toast.undo(done, t('agent.agents.undo'), () => save.mutate(undo.map(rulePayload), { onError: (e) => toast.error(errorMessage(e, t)) }));
+                if (done && undo) toast.undo(done, t('agent.agents.undo'), () => save.mutate({ rules: undo.map(rulePayload), base: next.map(rulePayload) }, { onError: fail }));
                 else if (done) toast.success(done);
             },
-            onError: (e) => toast.error(errorMessage(e, t)),
+            onError: fail,
         });
 
     return (
@@ -184,12 +197,12 @@ export function RoutingCard({ data, lookup }: { data: AgentsResponse; lookup: Ag
                     onClose={() => setEditing(null)}
                     onSave={(rule) => {
                         const next = editing.index === null ? [...rules, rule] : rules.map((r, j) => (j === editing.index ? rule : r));
-                        save.mutate(next.map(rulePayload), {
+                        save.mutate({ rules: next.map(rulePayload), base: rules.map(rulePayload) }, {
                             onSuccess: () => {
                                 setEditing(null);
                                 toast.success(t('agent.agents.rules.saved'));
                             },
-                            onError: (e) => toast.error(errorMessage(e, t)),
+                            onError: fail,
                         });
                     }}
                 />

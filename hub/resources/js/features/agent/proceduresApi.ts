@@ -54,8 +54,9 @@ function useInvalidate(ws: string) {
 export function useSaveProcedure(ws: string) {
     const done = useInvalidate(ws);
     return useMutation({
-        mutationFn: ({ id, input }: { id?: string; input: ProcedureInput }) =>
-            id ? api.put<{ procedure: AgentProcedure }>(`${wsPath(ws)}/agent/procedures/${id}`, input) : api.post<{ procedure: AgentProcedure }>(`${wsPath(ws)}/agent/procedures`, input),
+        // `seen` (0.77.0): de cuándo es el que se abrió; si otra persona lo cambió después, el hub lo dice en lugar de pisarlo.
+        mutationFn: ({ id, input, seen }: { id?: string; input: ProcedureInput; seen?: string | null }) =>
+            id ? api.put<{ procedure: AgentProcedure }>(`${wsPath(ws)}/agent/procedures/${id}`, seen ? { ...input, seen } : input) : api.post<{ procedure: AgentProcedure }>(`${wsPath(ws)}/agent/procedures`, input),
         onSuccess: done,
     });
 }

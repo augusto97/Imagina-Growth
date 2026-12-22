@@ -14,6 +14,19 @@ export interface KnowledgeProfile {
     max_words: number;
 }
 
+/** La ficha como se edita y se guarda en el borrador, parte por parte (`draftForm.ts`). */
+export interface ProfileForm {
+    scope: string | null;
+    profile: ProfileSections;
+}
+
+export const PROFILE_PARTS = ['profile'] as const;
+
+export const profileForm = (p: KnowledgeProfile): ProfileForm => ({ scope: p.scope, profile: p.sections });
+
+/** Vacío es «sin este dato». */
+export const profilePayload = (f: ProfileForm): ProfileForm => ({ scope: f.scope?.trim() || null, profile: f.profile });
+
 export type SourceKind = 'faq' | 'text' | 'file' | 'web';
 export type SourceStatus = 'processing' | 'ready' | 'failed';
 

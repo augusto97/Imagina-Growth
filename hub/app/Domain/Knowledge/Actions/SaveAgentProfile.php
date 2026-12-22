@@ -6,10 +6,13 @@ namespace App\Domain\Knowledge\Actions;
 
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentDraftPatch;
+use App\Domain\Intelligence\Ai\Agent\Support\DraftConflict;
 use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Knowledge\Support\KnowledgeText;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -19,6 +22,9 @@ use Illuminate\Validation\ValidationException;
  *
  * Con `draft` (0.17.0, «Borrador y publicar»), la ficha queda en el borrador (`AgentConfig::storeDraft`) y el agente
  * sigue con la publicada hasta «Publicar»; sin él, se guarda en lo publicado como antes (`AgentConfig::prune`).
+ *
+ * Con `base` (0.77.0) llegan solo las partes que cambiaron y cómo estaban al abrir la pantalla: las demás quedan como estén
+ * ahora y, si otra persona cambió la misma parte entre tanto, lanza `DraftConflict` sin guardar.
  */
 final class SaveAgentProfile
 {
@@ -27,16 +33,36 @@ final class SaveAgentProfile
     /**
      * @param  array<string, string|null>  $profile  las partes de la ficha (`PROFILE_KEYS`); con `merge`, solo las que
      *                                               vienen con texto cambian y las demás se conservan
+     * @param  array{scope?: string|null, profile?: array<string, string|null>}|null  $base  cómo estaba lo que se cambió (`null`:
+     *                                                                                       la ficha llega completa)
+     *
+     * @throws DraftConflict
      */
-    public function handle(Workspace $workspace, array $profile, ?string $userId, bool $merge = false, ?string $scope = null, bool $scopeGiven = false, bool $draft = false): AgentSettings
+    public function handle(Workspace $workspace, array $profile, ?string $userId, bool $merge = false, ?string $scope = null, bool $scopeGiven = false, bool $draft = false, ?array $base = null): AgentSettings
     {
-        $published = AgentSettings::current($workspace->id);
+        return DB::transaction(fn (): AgentSettings => $this->save($workspace, $profile, $userId, $merge, $scope, $scopeGiven, $draft, $base));
+    }
+
+    /**
+     * @param  array<string, string|null>  $profile
+     * @param  array{scope?: string|null, profile?: array<string, string|null>}|null  $base
+     */
+    private function save(Workspace $workspace, array $profile, ?string $userId, bool $merge, ?string $scope, bool $scopeGiven, bool $draft, ?array $base): AgentSettings
+    {
+        $published = AgentSettings::query()->where('workspace_id', $workspace->id)->lockForUpdate()->first() ?? AgentSettings::current($workspace->id);
         $settings = $draft ? AgentConfig::overlay($published) : $published;
         $current = (array) ($settings->profile ?? $settings->policies ?? []);
+        if ($base !== null) {
+            $conflicts = AgentDraftPatch::conflicts(['base' => $base, 'profile' => $profile] + ($scopeGiven ? ['scope' => $scope] : []), ['scope' => $settings->scope, 'profile' => $current], ['profile']);
+            if ($conflicts !== []) {
+                throw new DraftConflict($conflicts);
+            }
+        }
         $next = [];
         foreach (AgentSettings::PROFILE_KEYS as $key) {
             $given = trim((string) ($profile[$key] ?? ''));
-            $next[$key] = $merge && $given === '' ? trim((string) ($current[$key] ?? '')) : $given;
+            $keep = ($merge && $given === '') || ($base !== null && ! array_key_exists($key, $profile));
+            $next[$key] = $keep ? trim((string) ($current[$key] ?? '')) : $given;
         }
         $words = KnowledgeText::wordCount(implode("\n", $next));
         if ($words > KnowledgeLimits::profileWords()) {

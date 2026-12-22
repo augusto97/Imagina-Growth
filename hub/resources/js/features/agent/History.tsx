@@ -15,7 +15,9 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { type StudioSection } from './logic';
-import { changeText } from './procedures';
+import { type AgentLookup, MAIN_AGENT } from './agents';
+import { useAgents } from './agentsApi';
+import { changeSideText } from './changeText';
 import { ChangeSide, changeName } from './Publish';
 import { type AgentVersionRow, type VersionChange, undoMinutesLeft } from './quality';
 import { useRestoreVersion, useUndoVersion, useVersion, useVersions } from './qualityApi';
@@ -125,6 +127,8 @@ function VersionSheet({ id, onClose, canManage, undoWindow, onGo }: { id: string
     const undo = useUndoVersion(workspace.id);
     const [confirm, setConfirm] = useState<'restore' | 'undo' | null>(null);
     const v = detail.data?.version;
+    const agents = useAgents(workspace.id, 'draft', id !== null);
+    const lookup: AgentLookup = { agents: agents.data?.agents ?? [], accounts: agents.data?.accounts ?? [], main: { key: MAIN_AGENT, name: t('agent.agents.main'), avatar: null } };
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
     return (
@@ -149,8 +153,8 @@ function VersionSheet({ id, onClose, canManage, undoWindow, onGo }: { id: string
                                               {changeName(t, c)}
                                           </p>
                                           <div className="igr:mt-2 igr:grid igr:gap-2 igr:sm:grid-cols-2">
-                                              <ChangeSide label={t('agent.history.now')} text={changeText(c.before, c.fields)} />
-                                              <ChangeSide label={t('agent.history.then', { number: v?.number ?? '' })} text={changeText(c.after, c.fields)} highlight />
+                                              <ChangeSide label={t('agent.history.now')} text={changeSideText(t, c, c.before, lookup)} />
+                                              <ChangeSide label={t('agent.history.then', { number: v?.number ?? '' })} text={changeSideText(t, c, c.after, lookup)} highlight />
                                           </div>
                                       </article>
                                   ))

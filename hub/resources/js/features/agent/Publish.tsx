@@ -12,8 +12,8 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { agentChangeText, type AgentLookup, MAIN_AGENT } from './agents';
-import { organizeChangeText } from './organize';
+import { type AgentLookup, MAIN_AGENT } from './agents';
+import { changeSideText } from './changeText';
 import { useAgents } from './agentsApi';
 import { type DraftSummary } from './procedures';
 import { useAgentConfig, useDiscardConfig, usePublishConfig } from './proceduresApi';
@@ -31,7 +31,7 @@ import { RunDialog } from './TestCases';
  * publicado y el borrador lado a lado; con «Probar siempre antes de publicar», «Publicar» corre los casos primero),
  * descartarlos o publicarlos. Sin cambios pendientes y recién publicado, ofrece «Deshacer».
  */
-export function PublishBar({ draft, dirty }: { draft: DraftSummary | undefined; dirty: boolean }) {
+export function PublishBar({ draft, dirty, onDiscarded }: { draft: DraftSummary | undefined; dirty: boolean; onDiscarded?: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const publish = usePublishConfig(workspace.id);
@@ -130,6 +130,7 @@ export function PublishBar({ draft, dirty }: { draft: DraftSummary | undefined; 
                     discard.mutate(undefined, {
                         onSuccess: () => {
                             setConfirm(false);
+                            onDiscarded?.();
                             toast.success(t('agent.publish.discarded'));
                         },
                         onError: (e) => toast.error(errorMessage(e, t)),
@@ -187,11 +188,17 @@ function UndoStrip({ draft }: { draft: DraftSummary }) {
     );
 }
 
+/** Una parte de los ajustes como se llama en la pantalla (`handoff_rules` o `handoff_rules.on_sale` → «Avisos y traspasos»). */
+export function settingName(t: ReturnType<typeof useTranslation>['t'], field: string): string {
+    const key = field.split('.')[0] ?? field;
+    return t(`agent.publish.fields.${key}`, { defaultValue: key });
+}
+
 /** El nombre de un cambio: el de la sección o el procedimiento, o el de la parte de «Cómo atiende» o la ficha. */
 export function changeName(t: ReturnType<typeof useTranslation>['t'], c: { kind: string; key: string; name?: string | null }): string {
     if (c.name) return c.name;
     if (c.kind === 'routing') return t('agent.agents.rules.title');
-    if (c.kind === 'setting') return t(`agent.publish.fields.${c.key}`, { defaultValue: c.key });
+    if (c.kind === 'setting') return settingName(t, c.key);
     if (c.kind === 'profile') return t(`agent.knowledge.profile.labels.store.${c.key}`, { defaultValue: c.key });
     return c.key;
 }
@@ -224,8 +231,8 @@ export function ChangesDialog({ open, onOpenChange, onPublish, publishing, dirty
                                     <Badge variant={c.change === 'removed' ? 'destructive' : c.change === 'added' ? 'success' : 'warning'}>{t(`agent.publish.change.${c.change}`)}</Badge>
                                 </p>
                                 <div className="igr:mt-2 igr:grid igr:gap-2 igr:sm:grid-cols-2">
-                                    <ChangeSide label={t('agent.publish.before')} text={c.kind === 'setting' && c.key === 'organize' ? organizeChangeText(t, c.before) : agentChangeText(t, c.kind, c.before, c.fields, lookup)} />
-                                    <ChangeSide label={t('agent.publish.after')} text={c.kind === 'setting' && c.key === 'organize' ? organizeChangeText(t, c.after) : agentChangeText(t, c.kind, c.after, c.fields, lookup)} highlight />
+                                    <ChangeSide label={t('agent.publish.before')} text={changeSideText(t, c, c.before, lookup)} />
+                                    <ChangeSide label={t('agent.publish.after')} text={changeSideText(t, c, c.after, lookup)} highlight />
                                 </div>
                             </article>
                         ))}

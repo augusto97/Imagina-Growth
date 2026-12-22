@@ -13,7 +13,9 @@ use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConditions;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentDraftPatch;
 use App\Domain\Intelligence\Ai\Agent\Support\ChatOrganizing;
+use App\Domain\Intelligence\Ai\Agent\Support\DraftConflict;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
@@ -26,6 +28,7 @@ use App\Domain\Workspaces\Support\BusinessHours;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -33,6 +36,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Ajustes del agente de ventas y «Probar el agente» (M11). Desde la 0.17.0 el estudio edita un borrador
  * (`?view=draft` al leer y `draft: true` al guardar, `AgentConfig`); sin eso, se lee y se guarda lo publicado, como antes.
+ * Desde la 0.77.0 el estudio guarda solo lo que cambió y con qué valor lo encontró (`AgentDraftPatch`).
  */
 final class AgentSettingsController
 {
@@ -48,6 +52,8 @@ final class AgentSettingsController
 
         return response()->json([
             'settings' => self::present($request->query('view') === 'draft' ? AgentConfig::overlay($published) : $published),
+            // Lo que atiende hoy (0.77.0): el resumen dice cómo responde ahora, no cómo respondería al publicar.
+            'live' => ['attention' => $published->attentionRules()],
             // Lo que falta publicar (0.17.0): cuántos cambios y desde cuándo.
             'draft' => AgentConfigController::summary($ws->id, $published),
             'ai_available' => $unavailable === null,
@@ -80,12 +86,19 @@ final class AgentSettingsController
     {
         Gate::authorize('ws.manageInbox');
         $ws = $this->current->get();
+        // En borrador llega solo lo que se cambió (0.77.0): nada es obligatorio y lo que falta queda como está.
+        $draft = $request->boolean('draft');
+        $required = $draft ? 'sometimes' : 'required';
         $data = $request->validate([
             // Borrador (0.17.0): lo de «Cómo atiende», las instrucciones y la ficha quedan sin publicar; encender, el modo y
             // cómo aprende se guardan al instante.
             'draft' => ['sometimes', 'boolean'],
-            'enabled' => ['required', 'boolean'],
-            'default_mode' => ['required', Rule::in(AgentSettings::MODES)],
+            // Cómo estaba lo que se cambió cuando se abrió la pantalla (`AgentDraftPatch`) y, si alguien más lo cambió entre
+            // tanto y la persona decidió dejar lo suyo, `overwrite`.
+            'base' => ['sometimes', 'array'],
+            'overwrite' => ['sometimes', 'boolean'],
+            'enabled' => [$required, 'boolean'],
+            'default_mode' => [$required, Rule::in(AgentSettings::MODES)],
             'scope' => ['nullable', 'string', 'max:500'],
             'tone' => ['nullable', 'string', 'max:255'],
             // El nombre con el que se presenta (0.6.0); sin él, «del equipo de …». Sin enlaces ni signos raros.
@@ -103,7 +116,7 @@ final class AgentSettingsController
             'handoff_rules.unreadable_media' => ['sometimes', Rule::in(['ask', 'handoff'])],
             // Cuándo y a quién atiende (0.8.0). Las pantallas de antes mandaban el horario dentro de handoff_rules.hours.
             'attention' => ['sometimes', 'array'],
-            'attention.when' => ['required_with:attention', Rule::in(AgentSettings::WHEN)],
+            'attention.when' => [$draft ? 'sometimes' : 'required_with:attention', Rule::in(AgentSettings::WHEN)],
             'attention.wait_minutes' => ['sometimes', 'integer', 'between:1,120'],
             'attention.instant_out_of_hours' => ['sometimes', 'boolean'],
             'attention.who' => ['sometimes', Rule::in(AgentSettings::WHO)],
@@ -119,7 +132,7 @@ final class AgentSettingsController
             'discount_rules.coupon_code' => ['nullable', 'string', 'max:40', 'required_if:discount_rules.enabled,true'],
             'discount_rules.min_subtotal' => ['nullable', 'numeric', 'min:0'],
             'discount_rules.description' => ['nullable', 'string', 'max:160', 'required_if:discount_rules.enabled,true'],
-            'max_steps' => ['required', 'integer', 'between:2,10'],
+            'max_steps' => [$required, 'integer', 'between:2,10'],
             // El estudio del agente (0.10.0): personalidad, avatar, instrucciones propias, habilidades y seguimiento.
             'personality' => ['sometimes', 'array'],
             'personality.style' => ['sometimes', Rule::in(AgentSettings::STYLES)],
@@ -221,11 +234,34 @@ final class AgentSettingsController
             }
             $sections = AgentSettings::normalizeSections($data['instruction_sections']);
         }
-        $draft = (bool) ($data['draft'] ?? false);
-        $published = AgentSettings::current($ws->id);
+        $user = $request->user()?->getAuthIdentifier();
+        $user = is_string($user) ? $user : null;
+
+        // Con la fila tomada: dos guardados a la vez se suman en vez de que el último borre lo del otro.
+        return DB::transaction(function () use ($ws, $data, $draft, $sections, $user, $audit): JsonResponse {
+            $published = AgentSettings::query()->where('workspace_id', $ws->id)->lockForUpdate()->first() ?? AgentSettings::current($ws->id);
+
+            return $this->save($ws->id, $published, $data, $draft, $sections, $user, $audit);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<array{key: string, title: string, body: string, conditions: array{hours: string, channels: list<string>, customer: string, source: string}, shared?: true}>|null  $sections
+     */
+    private function save(string $workspaceId, AgentSettings $published, array $data, bool $draft, ?array $sections, ?string $user, RecordAuditLog $audit): JsonResponse
+    {
         // En borrador se edita una copia (lo publicado con el borrador encima); lo demás, directo sobre lo publicado.
         $settings = $draft ? AgentConfig::overlay($published) : $published;
         $before = $settings->exists ? self::present($settings) : null;
+        if ($draft) {
+            $data = AgentDraftPatch::fromWholeForm($data, self::present($published));
+            $sections = array_key_exists('instruction_sections', $data) ? $sections : null;
+            $conflicts = ($data['overwrite'] ?? false) ? [] : AgentDraftPatch::conflicts($data, self::present($settings));
+            if ($conflicts !== []) {
+                return response()->json((new DraftConflict($conflicts))->body() + ['settings' => self::present($settings), 'draft' => AgentConfigController::summary($workspaceId, $published)], 409);
+            }
+        }
         // Las políticas viven ahora en la ficha del negocio (PUT agent/knowledge/profile); si una versión anterior
         // de la pantalla las manda, se guardan ahí sin borrar lo demás de la ficha.
         if (array_key_exists('policies', $data)) {
@@ -233,14 +269,15 @@ final class AgentSettingsController
             $settings->profile = array_replace(array_fill_keys(AgentSettings::PROFILE_KEYS, ''), (array) ($settings->profile ?? $settings->policies ?? []), $policies);
         }
         $settings->fill([
-            'workspace_id' => $ws->id, 'enabled' => $data['enabled'], 'default_mode' => $data['default_mode'],
-            'scope' => array_key_exists('scope', $data) ? $data['scope'] : $settings->scope, 'tone' => $data['tone'] ?? null,
+            'workspace_id' => $workspaceId, 'enabled' => $data['enabled'] ?? $settings->enabled, 'default_mode' => $data['default_mode'] ?? ($settings->default_mode ?: 'off'),
+            'scope' => array_key_exists('scope', $data) ? $data['scope'] : $settings->scope, 'tone' => $draft && ! array_key_exists('tone', $data) ? $settings->tone : ($data['tone'] ?? null),
             'persona_name' => array_key_exists('persona_name', $data) ? (trim((string) $data['persona_name']) ?: null) : $settings->persona_name,
             'handoff_rules' => self::handoffRules($settings, (array) ($data['handoff_rules'] ?? [])),
             'attention' => self::attentionRules($settings, $data),
-            'discount_rules' => ['enabled' => (bool) ($data['discount_rules']['enabled'] ?? false), 'coupon_code' => $data['discount_rules']['coupon_code'] ?? null,
-                'min_subtotal' => $data['discount_rules']['min_subtotal'] ?? null, 'description' => $data['discount_rules']['description'] ?? null],
-            'max_steps' => $data['max_steps'], 'updated_by' => $request->user()?->getAuthIdentifier(),
+            'discount_rules' => $draft && ! array_key_exists('discount_rules', $data) ? $settings->discount_rules
+                : ['enabled' => (bool) ($data['discount_rules']['enabled'] ?? false), 'coupon_code' => $data['discount_rules']['coupon_code'] ?? null,
+                    'min_subtotal' => $data['discount_rules']['min_subtotal'] ?? null, 'description' => $data['discount_rules']['description'] ?? null],
+            'max_steps' => $data['max_steps'] ?? ($settings->max_steps ?: 6), 'updated_by' => $user,
         ]);
         // El estudio (0.10.0): lo que no se manda queda como estaba.
         if (array_key_exists('personality', $data)) {
@@ -298,19 +335,18 @@ final class AgentSettingsController
             }
             $settings->organize = $organize;
         }
-        $user = $request->user()?->getAuthIdentifier();
         if ($draft) {
-            $published->fill(['workspace_id' => $ws->id, 'enabled' => $settings->enabled, 'default_mode' => $settings->default_mode,
+            $published->fill(['workspace_id' => $workspaceId, 'enabled' => $settings->enabled, 'default_mode' => $settings->default_mode,
                 'learning' => $settings->learning, 'updated_by' => $user]);
-            AgentConfig::storeDraft($published, $settings, is_string($user) ? $user : null);
+            AgentConfig::storeDraft($published, $settings, $user);
             $published->save();
         } else {
             AgentConfig::prune($settings);
             $settings->save();
         }
-        $audit->handle($draft ? 'agent.settings_drafted' : 'agent.settings_updated', null, ['before' => $before, 'after' => self::present($settings)], $ws->id, null, (string) $user);
+        $audit->handle($draft ? 'agent.settings_drafted' : 'agent.settings_updated', null, ['before' => $before, 'after' => self::present($settings)], $workspaceId, null, (string) $user);
 
-        return response()->json(['settings' => self::present($draft ? AgentConfig::overlay($published) : $settings), 'draft' => AgentConfigController::summary($ws->id, $published)]);
+        return response()->json(['settings' => self::present($draft ? AgentConfig::overlay($published) : $settings), 'draft' => AgentConfigController::summary($workspaceId, $published)]);
     }
 
     public function sandbox(Request $request, SalesAgent $agent): JsonResponse

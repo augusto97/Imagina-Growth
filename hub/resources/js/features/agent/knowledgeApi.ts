@@ -3,7 +3,8 @@ import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { postMultipart } from '@/features/contacts/api';
 import { agentKeys } from './api';
-import { hasProcessing, type KnowledgeGap, type KnowledgeProfile, type KnowledgeResponse, type KnowledgeSource, type ProfileSections, type SourceDetail, type SourceInput, type WebPagesResponse } from './knowledge';
+import type { DraftPatch } from './draftForm';
+import { hasProcessing, type KnowledgeGap, type KnowledgeProfile, type KnowledgeResponse, type KnowledgeSource, type SourceDetail, type SourceInput, type WebPagesResponse } from './knowledge';
 
 /* «Lo que sabe» el agente (0.5.0): GET/PUT agent/knowledge… del hub. */
 
@@ -30,8 +31,11 @@ export function useKnowledge(ws: string, enabled = true) {
 export function useSaveProfile(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (input: { scope: string | null; profile: ProfileSections }) => api.put<{ profile: KnowledgeProfile }>(`${wsPath(ws)}/agent/knowledge/profile`, { ...input, draft: true }),
-        onSuccess: () => {
+        // Solo las partes que cambiaron y cómo estaban (0.77.0): lo que otra persona escribió en las demás se queda.
+        mutationFn: ({ patch, overwrite }: { patch: DraftPatch; overwrite?: boolean }) =>
+            api.put<{ profile: KnowledgeProfile }>(`${wsPath(ws)}/agent/knowledge/profile`, { profile: {}, ...patch.changes, base: patch.base, draft: true, ...(overwrite ? { overwrite: true } : {}) }),
+        onSuccess: (r) => {
+            qc.setQueryData<KnowledgeResponse>(knowledgeKeys.overview(ws), (prev) => (prev ? { ...prev, profile: r.profile } : prev));
             void qc.invalidateQueries({ queryKey: [...agentKeys.all(ws), 'config'] });
             void qc.invalidateQueries({ queryKey: knowledgeKeys.overview(ws) });
             void qc.invalidateQueries({ queryKey: agentKeys.settings(ws) });

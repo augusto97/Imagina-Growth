@@ -15,6 +15,7 @@
             "budget": "Este mes ya se usó todo el cupo de IA de tu plan. Tu equipo responde todos los chats hasta el mes que viene o hasta que mejores tu plan.",
             "own_key": "La plataforma no incluye IA: conecta tu propia clave de IA para que el agente responda. Mientras tanto, tu equipo responde todos los chats.",
             "own_models": "Falta elegir qué modelo de tu clave usa el agente. Mientras tanto, tu equipo responde todos los chats.",
+            "own_error": "Tu clave de IA dejó de funcionar (sin saldo, vencida o sin permiso) y el agente no puede responder. Mientras tanto, tu equipo responde los chats.",
             "goSettings": "Ir a Plataforma → Ajustes → IA",
             "goPlan": "Ver tu plan",
             "goAiSettings": "Ir a Ajustes → IA"
@@ -56,6 +57,8 @@
             "refusal": "el modelo no respondió",
             "empty_reply": "respuesta vacía",
             "ai_unavailable": "IA no disponible",
+            "ai_failed": "la respuesta no terminó",
+            "interrupted": "se cortó a mitad",
             "send_denied": "no se pudo enviar",
             "asked_for_person": "pidió una persona",
             "upset": "molesto o con un reclamo",
@@ -271,8 +274,7 @@
             "discountText": "Cómo lo ofrece",
             "discountPlaceholder": "Ej.: 10% por comprar por WhatsApp",
             "minSubtotal": "Compra mínima",
-            "save": "Guardar ajustes",
-            "saved": "Ajustes del agente guardados"
+            "save": "Guardar ajustes"
         },
         "daysLong": {
             "1": "lunes",
@@ -1169,7 +1171,8 @@
                 },
                 "goReview": "Ver lo que espera tu respuesta",
                 "goRules": "Ver las reglas que usa",
-                "createdReplacing": "Listo: lo usa desde ya y dejó de usar lo que chocaba."
+                "createdReplacing": "Listo: lo usa desde ya y dejó de usar lo que chocaba.",
+                "instant": "Lo que cambies aquí se aplica al guardar: no pasa por «Publicar»."
             },
             "questions": {
                 "reviewNow": "Revisar ahora",
@@ -1675,15 +1678,21 @@
                 "persona_name": "Nombre",
                 "avatar": "Imagen",
                 "personality": "Personalidad",
-                "tone": "Tono",
+                "tone": "Notas de estilo",
                 "scope": "De qué habla",
-                "attention": "Horario de atención",
-                "handoff_rules": "Cuándo pasa el chat",
+                "attention": "Cuándo responde",
+                "handoff_rules": "Avisos y traspasos",
                 "skills": "Habilidades",
                 "follow_up": "Seguimiento",
                 "discount_rules": "Descuentos",
-                "max_steps": "Pasos por respuesta",
-                "organize": "Ordenar el chat"
+                "max_steps": "Consultas por respuesta",
+                "organize": "Ordenar el chat",
+                "review": "Revisión de una persona",
+                "learning": "Cómo aprende",
+                "enabled": "Prender el agente",
+                "default_mode": "Cómo trabaja",
+                "instruction_sections": "Instrucciones",
+                "instructions": "Instrucciones"
             },
             "unsaved": "Tienes cambios sin guardar.",
             "saveDraft": "Guardar",
@@ -1705,7 +1714,26 @@
             "justPublished": "Publicaste la versión {{number}}.",
             "undoLeft_one": "Puedes deshacerla durante {{count}} minuto más.",
             "undoLeft_other": "Puedes deshacerla durante {{count}} minutos más.",
-            "undo": "Deshacer"
+            "undo": "Deshacer",
+            "unsavedNow": "Tienes cambios sin guardar. Se aplican al guardar, sin publicar.",
+            "saved": {
+                "now": "Guardado. Tu agente ya funciona así.",
+                "draft": "Guardado en el borrador. Tu agente lo usa cuando publiques.",
+                "both": "Guardado. Prenderlo, su modo y cómo aprende ya se aplican; lo demás, cuando publiques."
+            },
+            "values": {
+                "yes": "Sí",
+                "no": "No",
+                "resume": "Vuelve a responder"
+            },
+            "conflict": {
+                "title": "Alguien más cambió lo mismo",
+                "body": "Mientras editabas, otra persona (u otra pestaña) guardó cambios en: {{fields}}. No guardamos nada todavía.",
+                "mine": "Dejar lo mío",
+                "theirs": "Dejar lo de la otra persona",
+                "help": "Lo demás que estás cambiando se conserva en los dos casos.",
+                "helpWhole": "Si dejas lo de la otra persona, se descartan tus cambios sin guardar."
+            }
         },
         "quality": {
             "period": "Periodo",
@@ -2566,7 +2594,8 @@
                     "topic_payment": "pagos o cobros",
                     "topic_booking": "una cita o reserva",
                     "topic_custom_empty": "(un tema sin escribir)"
-                }
+                },
+                "conflict": "Alguien más cambió las reglas mientras tanto. Te mostramos las de ahora: vuelve a hacer tu cambio."
             },
             "simulate": {
                 "open": "Probar una situación",

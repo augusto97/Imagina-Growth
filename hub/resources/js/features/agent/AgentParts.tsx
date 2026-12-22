@@ -26,6 +26,8 @@ import {
     agentLabel,
     agentSettingsView,
     agentState,
+    type AgentRow,
+    agentUpdateBase,
     agentUpdatePayload,
     applySettingsPatch,
     customizeStart,
@@ -64,9 +66,14 @@ export interface AgentEditor {
     dirty: boolean;
     problem: ReturnType<typeof agentDraftProblem>;
     errors: Record<string, string>;
-    save: () => void;
+    /** Con `overwrite`, aunque otra persona haya cambiado lo mismo. */
+    save: (overwrite?: boolean) => void;
     saving: boolean;
     discard: () => void;
+    /** Otra persona cambió lo mismo: falta elegir con cuál se queda (`ConflictDialog`). */
+    conflict: boolean;
+    closeConflict: () => void;
+    takeTheirs: () => void;
 }
 
 /** Lo del agente elegido, con sus cambios sin guardar (se conservan al moverse entre las partes del estudio). */
@@ -76,12 +83,16 @@ export function useAgentEditor(agentKey: string): AgentEditor {
     const qc = useQueryClient();
     const detail = useAgent(workspace.id, agentKey === MAIN_AGENT ? null : agentKey);
     const update = useUpdateAgent(workspace.id);
-    const [edit, setEdit] = useState<{ key: string; draft: AgentDraft } | null>(null);
+    // `from`: cómo estaba al empezar a cambiarlo; lo que otra persona guarde después no se cuenta como un cambio de esta.
+    const [edit, setEdit] = useState<{ key: string; draft: AgentDraft; from: AgentRow } | null>(null);
+    const [conflict, setConflict] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
-    const original = detail.data?.agent ?? null;
-    const draft = edit !== null && edit.key === agentKey ? edit.draft : original ? draftOfAgent(original) : null;
+    const loaded = detail.data?.agent ?? null;
+    const editing = edit !== null && edit.key === agentKey ? edit : null;
+    const original = editing?.from ?? loaded;
+    const draft = editing?.draft ?? (original ? draftOfAgent(original) : null);
     const payload = original && draft ? agentUpdatePayload(original, draft) : {};
-    const dirty = edit !== null && edit.key === agentKey && !isEmptyUpdate(payload);
+    const dirty = editing !== null && !isEmptyUpdate(payload);
     return {
         key: agentKey,
         loading: detail.isPending && agentKey !== MAIN_AGENT,
@@ -90,7 +101,7 @@ export function useAgentEditor(agentKey: string): AgentEditor {
         name: original ? agentLabel(original) : '',
         draft,
         change: (fn) => {
-            if (draft) setEdit({ key: agentKey, draft: fn(draft) });
+            if (draft && original) setEdit({ key: agentKey, draft: fn(draft), from: original });
         },
         dirty,
         problem: draft ? agentDraftProblem(draft) : null,
@@ -100,19 +111,29 @@ export function useAgentEditor(agentKey: string): AgentEditor {
             setEdit(null);
             setErrors({});
         },
-        save: () => {
+        conflict,
+        closeConflict: () => setConflict(false),
+        takeTheirs: () => {
+            setConflict(false);
+            setEdit(null);
+            void detail.refetch();
+        },
+        save: (overwrite = false) => {
             if (!original || isEmptyUpdate(payload)) return;
             setErrors({});
             update.mutate(
-                { key: agentKey, input: payload },
+                { key: agentKey, input: payload, base: agentUpdateBase(original, payload), overwrite },
                 {
                     onSuccess: (res) => {
+                        setConflict(false);
                         const saved = normalizeAgent(res?.agent);
                         if (saved) qc.setQueryData(agentsKeys.detail(workspace.id, agentKey), (old: unknown) => (old && typeof old === 'object' ? { ...old, agent: saved } : old));
                         setEdit(null);
                         toast.success(t('agent.agents.saved', { name: saved ? agentLabel(saved) : agentLabel(original) }));
                     },
                     onError: (e) => {
+                        if (isApiError(e, 'draft_conflict')) return setConflict(true);
+                        setConflict(false);
                         if (isApiError(e, 'validation')) setErrors(e.fieldErrors);
                         toast.error(errorMessage(e, t));
                     },
@@ -515,7 +536,7 @@ export function AgentSaveBar({ editor, raised }: { editor: AgentEditor; raised: 
                     <Button type="button" variant="ghost" onClick={editor.discard}>
                         {t('agent.agents.discardEdits')}
                     </Button>
-                    <Button type="button" onClick={editor.save} loading={editor.saving} disabled={editor.problem !== null}>
+                    <Button type="button" onClick={() => editor.save()} loading={editor.saving} disabled={editor.problem !== null}>
                         {t('agent.agents.save')}
                     </Button>
                 </div>

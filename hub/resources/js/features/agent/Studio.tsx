@@ -55,7 +55,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { useAgentPerformance } from './api';
-import { AVATARS, type ReviewCounts, type StudioSection, agentInboxLink, periodChange, personalityPreview, reasonKey, reviewTotal, secondsLabel, visibleSkills } from './logic';
+import { AVATARS, type ReviewCounts, type StudioSection, agentInboxLink, periodChange, personalityPreview, handoffReasons, reviewTotal, secondsLabel, visibleSkills } from './logic';
 import { type AgentPersonality, type AgentSettings, type AgentSkill } from './types';
 
 /* El estudio del agente con IA (0.10.0): navegación por secciones y las secciones nuevas. */
@@ -308,7 +308,8 @@ export function Overview({
         );
     }
     const p = perf.data;
-    const maxReason = Math.max(1, ...p.handoff_reasons.map((r) => r.count));
+    const reasons = handoffReasons(p.handoff_reasons);
+    const maxReason = Math.max(1, ...reasons.map((r) => r.count));
     const rate = p.resolved_rate === null ? '—' : `${Math.round(p.resolved_rate * 100)} %`;
     const prev = p.previous;
     return (
@@ -391,16 +392,16 @@ export function Overview({
                         count: p.handoffs,
                     })}
                 >
-                    {p.handoff_reasons.length === 0 ? (
+                    {reasons.length === 0 ? (
                         <p className="igr:text-support igr:text-muted-foreground">{t('agent.studio.overview.noHandoffs')}</p>
                     ) : (
                         <ul className="igr:space-y-2.5">
-                            {p.handoff_reasons.slice(0, 6).map((r) => (
-                                <li key={r.reason}>
+                            {reasons.slice(0, 6).map((r) => (
+                                <li key={r.key}>
                                     <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-support">
                                         <span className="igr:flex igr:items-center igr:gap-1.5">
                                             <Hand className="igr:size-3.5 igr:text-warning" aria-hidden />
-                                            {t(`agent.reasons.${reasonKey(r.reason) ?? 'other'}`, {
+                                            {t(`agent.reasons.${r.key}`, {
                                                 defaultValue: t('agent.reasons.other'),
                                             })}
                                         </span>

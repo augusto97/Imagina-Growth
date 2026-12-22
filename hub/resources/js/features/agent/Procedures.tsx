@@ -1,5 +1,6 @@
 import { Check, CircleDot, FlaskConical, Hand, LayoutTemplate, ListChecks, Plus, Search, ShoppingCart, Sparkles, Trash2, Undo2, Wand2, X } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -51,6 +52,8 @@ import {
     useSuggestProcedures,
 } from './proceduresApi';
 import { useActionTools } from './Actions';
+import { agentKeys } from './api';
+import { ConflictDialog } from './ConflictDialog';
 import { agentBadge, agentLabel, type AgentLookup, MAIN_AGENT, procedureAgentsText, procedureForAgent } from './agents';
 import { StudioCard } from './Studio';
 
@@ -486,6 +489,7 @@ function ProcedureSheet({
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const qc = useQueryClient();
     const save = useSaveProcedure(workspace.id);
     const remove = useDeleteProcedure(workspace.id);
     const restore = useRestoreProcedure(workspace.id);
@@ -496,23 +500,27 @@ function ProcedureSheet({
     });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [confirm, setConfirm] = useState(false);
+    const [conflict, setConflict] = useState<{ then?: (p: AgentProcedure) => void } | null>(null);
     const [current, setCurrent] = useState<AgentProcedure | null>(procedure);
     const problem = procedureProblem(value) ?? (Array.isArray(value.agents) && value.agents.length === 0 ? 'agents' : null);
     const placeholders = placeholdersIn(`${value.name} ${value.trigger} ${value.steps} ${value.cautions ?? ''} ${value.handoff ?? ''}`);
     const removed = current?.pending === 'removed';
 
-    const submit = (then?: (p: AgentProcedure) => void) => {
+    const submit = (then?: (p: AgentProcedure) => void, overwrite = false) => {
         setErrors({});
         save.mutate(
-            { id: current?.id, input: procedurePayload(current ? value : { ...value, status: 'active' }) },
+            { id: current?.id, input: procedurePayload(current ? value : { ...value, status: 'active' }), seen: overwrite ? null : current?.updated_at },
             {
                 onSuccess: (r) => {
+                    setConflict(null);
                     setCurrent(r.procedure);
                     toast.success(t('agent.procedures.saved'));
                     if (then) then(r.procedure);
                     else onClose();
                 },
                 onError: (e) => {
+                    if (isApiError(e, 'draft_conflict')) return setConflict({ then });
+                    setConflict(null);
                     if (isApiError(e, 'validation')) setErrors(e.fieldErrors);
                     toast.error(errorMessage(e, t));
                 },
@@ -522,6 +530,17 @@ function ProcedureSheet({
 
     return (
         <Sheet open onOpenChange={(o) => (!o ? onClose() : undefined)}>
+            <ConflictDialog
+                fields={conflict && current ? [current.name] : null}
+                whole
+                saving={save.isPending}
+                onClose={() => setConflict(null)}
+                onKeepMine={() => submit(conflict?.then, true)}
+                onTakeTheirs={() => {
+                    void qc.invalidateQueries({ queryKey: agentKeys.all(workspace.id) });
+                    onClose();
+                }}
+            />
             <SheetContent side="right" className="igr:w-full igr:sm:max-w-xl">
                 <SheetHeader>
                     <SheetTitle className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">

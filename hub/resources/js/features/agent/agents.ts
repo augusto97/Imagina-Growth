@@ -409,6 +409,14 @@ export function agentUpdatePayload(original: AgentRow, draft: AgentDraft): Agent
     return out;
 }
 
+/** Cómo estaba lo que se cambió (0.77.0): el hub avisa si otra persona cambió lo mismo entre tanto. */
+export function agentUpdateBase(original: AgentRow, payload: AgentUpdatePayload): Record<string, unknown> {
+    const { own, ...rest } = payload;
+    const base: Record<string, unknown> = Object.fromEntries(Object.keys(rest).map((k) => [k, original[k as keyof AgentRow] ?? null]));
+    if (own) base.own = Object.fromEntries(Object.keys(own).map((k) => [k, original.own[k as keyof AgentOwn] ?? null]));
+    return base;
+}
+
 export function isEmptyUpdate(p: AgentUpdatePayload): boolean {
     return Object.keys(p).length === 0;
 }

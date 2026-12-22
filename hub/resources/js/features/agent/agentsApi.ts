@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import { normalizeAgent, normalizeAgents, normalizeConditions, type AgentDetailResponse, type AgentRow, type AgentUpdatePayload, type RoutingRule, type SimulateInput, type SimulateResult } from './agents';
+import { normalizeAgent, normalizeAgents, normalizeConditions, type AgentDetailResponse, type AgentRow, type AgentsResponse, type AgentUpdatePayload, type RoutingRule, type SimulateInput, type SimulateResult } from './agents';
 import { agentKeys } from './api';
 
 /* Varios agentes por función (0.23.0, docs/diseno/varios-agentes.md §3.7): `agent/agents…` y `agent/routing…`. */
@@ -74,7 +74,8 @@ export function useCreateAgent(ws: string) {
 export function useUpdateAgent(ws: string) {
     const done = useInvalidate(ws);
     return useMutation({
-        mutationFn: ({ key, input }: { key: string; input: AgentUpdatePayload }) => api.put<{ agent?: unknown } | null>(`${wsPath(ws)}/agent/agents/${key}`, input),
+        mutationFn: ({ key, input, base, overwrite }: { key: string; input: AgentUpdatePayload; base?: Record<string, unknown>; overwrite?: boolean }) =>
+            api.put<{ agent?: unknown } | null>(`${wsPath(ws)}/agent/agents/${key}`, { ...input, ...(base ? { base } : {}), ...(overwrite ? { overwrite: true } : {}) }),
         onSuccess: done,
     });
 }
@@ -106,15 +107,21 @@ export function useReorderAgents(ws: string) {
 
 /** Las reglas se guardan enteras (en orden) en cada cambio: subir, bajar, editar o borrar una. */
 export function useSaveRouting(ws: string) {
+    const qc = useQueryClient();
     const done = useInvalidate(ws);
     return useMutation({
-        mutationFn: async (rules: RoutingRule[]) => {
-            const res = await api.put<{ routing?: unknown } | null>(`${wsPath(ws)}/agent/routing`, { rules });
+        // `base` (0.77.0): si otra persona cambió las reglas entre tanto, el hub lo dice en lugar de pisarlas.
+        mutationFn: async ({ rules, base }: { rules: RoutingRule[]; base: RoutingRule[] }) => {
+            const res = await api.put<{ routing?: unknown } | null>(`${wsPath(ws)}/agent/routing`, { rules, base });
             return Array.isArray(res?.routing)
                 ? (res.routing as { agent: string; conditions: unknown }[]).map((r) => ({ agent: r.agent, conditions: normalizeConditions(r.conditions) }))
                 : rules;
         },
-        onSuccess: done,
+        onSuccess: (routing) => {
+            // Lo guardado se ve de una vez: el siguiente cambio parte de aquí y no de lo que había antes.
+            qc.setQueryData<AgentsResponse>(agentsKeys.list(ws, 'draft'), (prev) => (prev ? { ...prev, routing } : prev));
+            done();
+        },
     });
 }
 

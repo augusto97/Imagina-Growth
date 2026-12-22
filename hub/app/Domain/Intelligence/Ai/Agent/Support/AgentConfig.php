@@ -840,6 +840,10 @@ final class AgentConfig
             $item = ['kind' => 'setting', 'key' => $field, 'name' => null, 'change' => 'changed', 'before' => $b, 'after' => $a];
             if (is_array($b) && is_array($a)) {
                 $keys = array_values(array_filter(array_unique([...array_keys($b), ...array_keys($a)]), fn ($k) => ($b[$k] ?? null) != ($a[$k] ?? null)));
+                // «Cuando un cliente decide comprar» son dos claves y una sola decisión en la pantalla: van juntas (0.77.0).
+                if ($field === 'handoff_rules' && array_intersect(['on_sale', 'notify_sale'], $keys) !== []) {
+                    $keys = array_values(array_unique([...$keys, 'on_sale', 'notify_sale']));
+                }
                 $item['fields'] = array_map('strval', $keys);
                 $item['before'] = array_intersect_key($b, array_flip($keys));
                 $item['after'] = array_intersect_key($a, array_flip($keys));

@@ -7,11 +7,14 @@ namespace App\Domain\Intelligence\Ai\Agent\Actions;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
+use App\Domain\Intelligence\Ai\Agent\Support\AgentDraftPatch;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentRouting;
+use App\Domain\Intelligence\Ai\Agent\Support\DraftConflict;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -26,9 +29,10 @@ final class SaveAgentRouting
 
     /**
      * @param  list<mixed>  $rules
+     * @param  list<mixed>|null  $base  las reglas como estaban en la pantalla (0.77.0): si otra persona las cambió, `DraftConflict`
      * @return list<array{agent: string, conditions: array<string, mixed>}>
      */
-    public function handle(Workspace $workspace, array $rules, ?string $userId): array
+    public function handle(Workspace $workspace, array $rules, ?string $userId, ?array $base = null): array
     {
         $routing = AgentRouting::normalize($rules);
         $keys = [AgentProfile::MAIN, ...array_map(fn (AgentProfile $a) => $a->key, AgentProfile::draftFor($workspace->id))];
@@ -39,7 +43,7 @@ final class SaveAgentRouting
         }
         $routing = self::ownAccounts($workspace->id, $routing);
 
-        return $this->store($workspace, $routing, $userId);
+        return $this->store($workspace, $routing, $userId, $base !== null ? self::ownAccounts($workspace->id, AgentRouting::normalize($base)) : null);
     }
 
     /**
@@ -56,13 +60,27 @@ final class SaveAgentRouting
      * Escribe las reglas en el borrador (sin validar contra los agentes: lo usan crear y borrar un agente).
      *
      * @param  list<array{agent: string, conditions: array<string, mixed>}>  $routing
+     * @param  list<array{agent: string, conditions: array<string, mixed>}>|null  $base
      * @return list<array{agent: string, conditions: array<string, mixed>}>
      */
-    public function store(Workspace $workspace, array $routing, ?string $userId): array
+    public function store(Workspace $workspace, array $routing, ?string $userId, ?array $base = null): array
     {
-        $published = AgentSettings::current($workspace->id);
+        return DB::transaction(fn (): array => $this->write($workspace, $routing, $userId, $base));
+    }
+
+    /**
+     * @param  list<array{agent: string, conditions: array<string, mixed>}>  $routing
+     * @param  list<array{agent: string, conditions: array<string, mixed>}>|null  $base
+     * @return list<array{agent: string, conditions: array<string, mixed>}>
+     */
+    private function write(Workspace $workspace, array $routing, ?string $userId, ?array $base): array
+    {
+        $published = AgentSettings::query()->where('workspace_id', $workspace->id)->lockForUpdate()->first() ?? AgentSettings::current($workspace->id);
         $edited = AgentConfig::overlay($published);
         $before = AgentRouting::normalize($edited->getAttribute('routing'));
+        if ($base !== null && ! AgentDraftPatch::same($before, $base) && ! AgentDraftPatch::same($before, $routing)) {
+            throw new DraftConflict(['routing']);
+        }
         $edited->setAttribute('routing', $routing !== [] ? $routing : null);
         AgentConfig::storeDraft($published, $edited, $userId);
         $published->save();

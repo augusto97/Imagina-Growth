@@ -20,15 +20,18 @@ import type {
     ReviewFilter,
     ReviewResponse,
     SandboxResult,
-    SettingsPayload,
     TurnDetail,
 } from './types';
+import type { DraftPatch } from './draftForm';
+import type { DraftSummary } from './procedures';
 
 /* Agente de ventas con IA (M11). */
 
 export const agentKeys = {
     all: (ws: string) => ['ws', ws, 'agent'] as const,
     settings: (ws: string) => ['ws', ws, 'agent', 'settings'] as const,
+    /** Cuelga de `settings`: quien invalida los ajustes también pone al día lo que se está editando. */
+    studio: (ws: string) => ['ws', ws, 'agent', 'settings', 'draft'] as const,
     review: (ws: string, filter: ReviewFilter, days: number, page: number) => ['ws', ws, 'agent', 'review', filter, days, page] as const,
     turn: (ws: string, id: string) => ['ws', ws, 'agent', 'turn', id] as const,
     performance: (ws: string, days: number) => ['ws', ws, 'agent', 'performance', days] as const,
@@ -75,15 +78,27 @@ export function useTeachTurn(ws: string) {
     });
 }
 
+/** Lo que usa el agente en los chats: lo publicado (la bandeja). */
 export function useAgentSettings(ws: string) {
     return useQuery({ queryKey: agentKeys.settings(ws), queryFn: ({ signal }) => api.get<AgentSettingsResponse>(`${wsPath(ws)}/agent/settings`, signal) });
 }
 
+/**
+ * Lo que se edita en el estudio: lo publicado con el borrador encima (0.77.0). Hasta la 0.76.0 esta pantalla cargaba lo
+ * publicado: después de guardar volvía a mostrar lo de antes y el siguiente guardado se llevaba lo pendiente.
+ */
+export function useAgentStudio(ws: string) {
+    return useQuery({ queryKey: agentKeys.studio(ws), queryFn: ({ signal }) => api.get<AgentSettingsResponse>(`${wsPath(ws)}/agent/settings?view=draft`, signal) });
+}
+
+/** Guarda en el borrador solo lo que cambió, con cómo estaba (`draftForm.ts`); con `overwrite`, aunque otra persona lo haya cambiado. */
 export function useSaveAgentSettings(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (settings: SettingsPayload) => api.put<{ settings: AgentSettings }>(`${wsPath(ws)}/agent/settings`, { ...settings, draft: true }),
-        onSuccess: () => {
+        mutationFn: ({ patch, overwrite }: { patch: DraftPatch; overwrite?: boolean }) =>
+            api.put<{ settings: AgentSettings; draft: DraftSummary }>(`${wsPath(ws)}/agent/settings`, { ...patch.changes, base: patch.base, draft: true, ...(overwrite ? { overwrite: true } : {}) }),
+        onSuccess: (r) => {
+            qc.setQueryData<AgentSettingsResponse>(agentKeys.studio(ws), (prev) => (prev ? { ...prev, settings: r.settings, draft: r.draft } : prev));
             void qc.invalidateQueries({ queryKey: agentKeys.settings(ws) });
             void qc.invalidateQueries({ queryKey: [...agentKeys.all(ws), 'config'] });
         },
