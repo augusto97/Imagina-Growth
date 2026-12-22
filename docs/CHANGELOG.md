@@ -1,5 +1,12 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-22 — Auditoría de módulos e integraciones
+
+No cambia la aplicación: es la lista de trabajo que sigue. Se revisó cada módulo e integración sobre la 0.74.1 y se
+recorrieron todas las pantallas en computador y celular. Resultado en `docs/auditoria-2026-12.md`: 22 fallos graves (P0),
+85 que estorban el uso diario (P1) y 102 mejoras (P2), con dónde está cada uno, cómo se arregla y el orden propuesto
+(0.75.0 a 0.80.0). Incluye, integración por integración, qué está incompleto y qué permite que todavía no usamos.
+
 ## 2026-12-22 — Versión 0.74.1: revisión de los cobros en línea
 
 Se instala con el botón de actualizar; trae una migración corta. Se revisaron los cobros de la 0.74.0 contra la guía de
