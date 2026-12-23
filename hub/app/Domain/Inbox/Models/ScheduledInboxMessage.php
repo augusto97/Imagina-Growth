@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * «Enviar más tarde» (0.32.0, revisión de módulos C7): un mensaje de la bandeja que sale solo a `send_at` por
  * `SendInboxMessage` con la clave `inbox:{conversación}:sched-{id}`. `payload` (cifrado) es lo que se le pasa: `text`,
- * `template_id` y `variables`, o el archivo (`upload`: los datos de `InboxMedia::upload`).
+ * `template_id` y `variables`, o el archivo (`upload`: los datos de `InboxMedia::upload`). Con `part` es lo que falta de uno que
+ * salió a medias (0.85.0).
  *
  * @property string $id
  * @property string $workspace_id

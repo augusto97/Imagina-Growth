@@ -670,7 +670,7 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
     // La fila no se vuelve a pintar si el chat no cambia: sin el reloj, «hace 7 minutos» y la espera se congelaban (0.84.0).
     const now = useNow();
     // Lo que se quedó en el navegador o lo que WhatsApp o Meta rechazaron después (`preview.undelivered`): nadie lo recibió.
-    const mineFailed = useUnsent(c.id).some((u) => !u.sending);
+    const mineFailed = useUnsent(c.id).length > 0;
     const failed = mineFailed || Boolean(c.preview?.undelivered);
     const unread = c.unread_count > 0;
     const types = useRelationshipTypes(workspace.id).data?.data;

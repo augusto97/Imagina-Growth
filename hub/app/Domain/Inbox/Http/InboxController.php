@@ -290,7 +290,8 @@ final class InboxController
         $data = $request->validate([
             'type' => ['required', Rule::in(['text', 'template', 'product', 'products', 'cart_link', 'payment_link', 'pending_payment', 'coupon', 'media', 'location'])],
             'client_id' => ['required', 'uuid'],
-            'text' => ['required_if:type,text', 'nullable', 'string', 'max:4096'],
+            // Sin tope aquí: cuánto cabe depende del canal, y si se pasa lo dice `SendInboxMessage` (0.85.0).
+            'text' => ['required_if:type,text', 'nullable', 'string'],
             'template_id' => ['required_if:type,template', 'nullable', 'string', 'max:40'],
             'variables' => ['nullable', 'array', 'max:20'],
             'product_id' => ['required_if:type,product', 'nullable', 'string', 'max:20'],

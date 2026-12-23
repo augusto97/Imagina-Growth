@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -16,7 +16,7 @@ import type { ChatMessage, ConversationAccount, ConversationDetail, DeliveryProb
 import { useUnsentStore } from './unsent';
 
 /* Lo que sí salió del panel pero la persona no recibió (0.84.0): WhatsApp o Meta lo rechazaron, o una regla lo detuvo. Se ve
- * como lo que no salió del navegador, con el motivo en palabras y la salida. Y el tope de letras del canal, antes de enviar. */
+ * como lo que no salió del navegador, con el motivo en palabras y la salida. */
 
 const workspace = {
     id: 'ws_1', name: 'Negocio de prueba', slug: 'prueba', account_id: 'acc_1', country: 'CO', timezone: 'America/Bogota', currency: 'COP', locale: 'es-CO', settings: {}, status: 'active',
@@ -141,39 +141,5 @@ describe('un mensaje que la persona no recibió', () => {
         expect(line.closest('[data-message]')).not.toBeNull();
         expect(within(log()).queryByRole('status')).toBeNull();
         expect(within(log()).queryByRole('button', { name: 'Editar' })).toBeNull();
-    });
-});
-
-describe('cuánto cabe en un mensaje', () => {
-    const type = (value: string) => fireEvent.change(box(), { target: { value } });
-    const send = () => screen.getByRole('button', { name: 'Enviar' });
-
-    it('avisa solo cuando falta poco y, si se pasa, no deja enviar y dice cuánto sobra', async () => {
-        chat(detail([], { max_text: 100 }));
-        type('a'.repeat(79));
-        expect(screen.queryByText(/letras?\b/)).toBeNull();
-        type('a'.repeat(85));
-        expect(screen.getByText('Quedan 15 letras')).toBeTruthy();
-        expect(box()).toHaveAccessibleDescription('Quedan 15 letras');
-        expect(send()).toBeEnabled();
-
-        type('a'.repeat(101));
-        expect(screen.getByText('Sobra 1 letra: acórtalo o mándalo en dos mensajes')).toBeTruthy();
-        expect(box()).toHaveAttribute('aria-invalid', 'true');
-        expect(send()).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Enviar más tarde' })).toBeDisabled();
-        fireEvent.keyDown(box(), { key: 'Enter' });
-        expect(box().value).toHaveLength(101);
-        await Promise.resolve();
-        expect(posts).toEqual([]);
-    });
-
-    it('en una nota interna no hay tope del canal', async () => {
-        const user = userEvent.setup();
-        chat(detail([], { max_text: 20 }));
-        await user.click(screen.getByRole('tab', { name: 'Nota interna' }));
-        fireEvent.change(screen.getByRole('textbox', { name: 'Agregar nota' }), { target: { value: 'a'.repeat(30) } });
-        expect(screen.queryByText(/letras?\b/)).toBeNull();
-        expect(screen.getByRole('button', { name: 'Agregar nota' })).toBeEnabled();
     });
 });

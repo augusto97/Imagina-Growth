@@ -26,12 +26,11 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
-use App\Support\Pii\Pii;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -51,14 +50,14 @@ use Throwable;
  *   `inbox:{conversación}:sched-{id}`: si el proceso muere a mitad, el siguiente intento recibe `duplicate` y lo da por
  *   enviado. `MAX_ATTEMPTS` intentos.
  * - **Si el cliente escribe antes** (`cancel_on_reply`, 0.84.0, desde `OnInboundMessage`): no sale y la historia del chat lo dice.
+ * - **Un texto largo** sale en varios mensajes, 5 como mucho (0.85.0, `SendTextParts`): lo que no cabe no se programa. Si salió una
+ *   parte y lo demás quedó para después, lo programado pasa a ser lo que falta (`payload.part`, con su propia clave).
  * - Si no sale (negado, la plantilla o el archivo ya no están), queda `failed` con el motivo y quien lo programó recibe
- *   el aviso `conversation.scheduled_failed`.
+ *   el aviso `conversation.scheduled_failed`; si salió una parte, dice qué texto faltó.
  */
 final class ScheduledMessages
 {
     public const MAX_PER_CHAT = 10;
-
-    public const TEXT_MAX = 4096;
 
     public const LEASE_MINUTES = 5;
 
@@ -66,6 +65,7 @@ final class ScheduledMessages
 
     public function __construct(
         private readonly SendInboxMessage $send,
+        private readonly SendTextParts $parts,
         private readonly DriverRegistry $drivers,
         private readonly RecordAuditLog $audit,
     ) {}
@@ -83,9 +83,6 @@ final class ScheduledMessages
             throw new LaterRefused('limit', __('Este chat ya tiene :count mensajes programados: cancela o envía uno antes.', ['count' => self::MAX_PER_CHAT]));
         }
         $text = trim((string) ($input['text'] ?? ''));
-        if (mb_strlen($text) > self::TEXT_MAX) {
-            throw new LaterRefused('invalid', __('El mensaje es demasiado largo.'));
-        }
         $payload = [];
         if ($type === 'template') {
             if ($channel !== Channel::WhatsApp) {
@@ -114,6 +111,7 @@ final class ScheduledMessages
             } elseif ($text === '') {
                 throw new LaterRefused('invalid', __('Escribe el mensaje.'));
             }
+            $this->checkLength($account, $text, $payload);
             $payload['text'] = $text;
         } else {
             throw new LaterRefused('invalid', __('Tipo de envío desconocido.'));
@@ -146,8 +144,8 @@ final class ScheduledMessages
             if ($row === null || $row->status !== 'scheduled') {
                 throw new LaterRefused('gone', __('Ese mensaje ya salió o se está enviando.'), 409);
             }
+            $account = ChannelAccount::query()->find($conversation->channel_account_id);
             if ($at !== null && $row->type !== 'template') {
-                $account = ChannelAccount::query()->find($conversation->channel_account_id);
                 $this->checkWindow($workspace, $conversation, $account, $account->channel ?? Channel::WhatsApp, $at);
             }
             if ($text !== null && $row->type !== 'template') {
@@ -155,6 +153,7 @@ final class ScheduledMessages
                 if ($text === '' && $row->type === 'text') {
                     throw new LaterRefused('invalid', __('Escribe el mensaje.'));
                 }
+                $this->checkLength($account, $text, (array) $row->payload);
                 $row->payload = [...(array) $row->payload, 'text' => $text];
             }
             if ($at !== null) {
@@ -239,19 +238,6 @@ final class ScheduledMessages
     }
 
     /**
-     * El texto que iba con un audio programado, justo después del audio (con su propia clave: un reintento no lo repite).
-     * Si no sale, el audio ya salió: queda en el log y no se marca como fallido.
-     */
-    private function sendAfter(Conversation $conversation, ScheduledInboxMessage $scheduled, string $text): void
-    {
-        try {
-            $this->send->handle($conversation, ['type' => 'text', 'text' => $text, 'client_id' => 'sched-'.$scheduled->id.'-text', 'keep_ai' => $scheduled->keep_ai], $scheduled->user_id);
-        } catch (InvalidArgumentException|RuntimeException $e) {
-            Log::warning('igr.inbox.scheduled_after_text_failed', ['scheduled' => $scheduled->id, 'error' => Pii::error($e)]);
-        }
-    }
-
-    /**
      * Manda uno ya tomado (`claim`). Corre con el espacio de trabajo activo.
      *
      * @return array{status: string, message_id: string|null, until: string|null, reason: string|null}
@@ -272,29 +258,21 @@ final class ScheduledMessages
             return $this->fail($workspace, $conversation, $scheduled, 'too_many_attempts', __('No se pudo enviar después de varios intentos.'));
         }
         $payload = (array) $scheduled->payload;
-        $input = ['type' => $scheduled->type, 'client_id' => 'sched-'.$scheduled->id, 'keep_ai' => $scheduled->keep_ai];
+        $clientId = 'sched-'.$scheduled->id.(isset($payload['part']) ? '-'.$payload['part'] : '');
+        $input = ['type' => $scheduled->type, 'client_id' => $clientId, 'keep_ai' => $scheduled->keep_ai];
         if ($scheduled->type === 'template') {
             $input += ['template_id' => $payload['template_id'] ?? null, 'variables' => (array) ($payload['variables'] ?? [])];
         } else {
             $input['text'] = (string) ($payload['text'] ?? '');
         }
-        $kind = null;
         if ($scheduled->type === 'media') {
             $upload = is_array($payload['upload'] ?? null) ? $payload['upload'] : null;
             // Un reintento después de un envío que sí salió no necesita el archivo: el despachador responde `duplicate`.
-            $sent = Message::query()->where('idempotency_key', 'inbox:'.$conversation->id.':sched-'.$scheduled->id)->exists();
+            $sent = Message::query()->where('idempotency_key', 'inbox:'.$conversation->id.':'.$clientId)->exists();
             if (! $sent && ($upload === null || ! InboxMedia::restore($conversation->workspace_id, $conversation->id, $upload))) {
                 return $this->fail($workspace, $conversation, $scheduled, 'file_gone', __('El archivo ya no está.'));
             }
             $input['upload_id'] = (string) ($upload['id'] ?? '');
-            $kind = $upload['kind'] ?? null;
-        }
-        // Un audio no lleva pie (0.37.0): lo escrito sale después, como un texto aparte, igual que desde el editor.
-        $after = null;
-        $text = (string) ($input['text'] ?? '');
-        if ($kind === 'audio' && trim($text) !== '') {
-            $after = $text;
-            $input['text'] = '';
         }
 
         try {
@@ -305,9 +283,6 @@ final class ScheduledMessages
 
         $out = ['status' => $result['status'], 'message_id' => $result['message_id'], 'until' => $result['until'], 'reason' => $result['reason']];
         if (in_array($result['status'], [DispatchResult::QUEUED, DispatchResult::DUPLICATE], true)) {
-            if ($after !== null) {
-                $this->sendAfter($conversation, $scheduled, $after);
-            }
             $scheduled->forceFill([
                 'status' => 'sent', 'sent_at' => now(), 'locked_until' => null, 'reason' => null,
                 'message_id' => $result['message_id'] !== null ? PrefixedId::decode(Message::ID_PREFIX, $result['message_id']) : null,
@@ -318,13 +293,17 @@ final class ScheduledMessages
         }
         if ($result['status'] === DispatchResult::DEFERRED && $result['until'] !== null) {
             // Fuera del horario legal (marketing) o un tope del proveedor: espera hasta esa hora con la misma clave.
+            if (isset($result['rest'])) {
+                // Ya salió una parte: editar o cancelar lo que falta no toca lo que el cliente recibió, ni el archivo.
+                $scheduled->forceFill(['type' => 'text', 'payload' => ['text' => $result['rest'], 'part' => (int) ($payload['part'] ?? 1) + 1]]);
+            }
             $scheduled->forceFill(['status' => 'scheduled', 'send_at' => CarbonImmutable::parse($result['until']), 'locked_until' => null, 'reason' => (string) $result['reason']])->save();
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
 
             return $out;
         }
         $reason = (string) ($result['reason'] ?? 'denied');
-        $this->fail($workspace, $conversation, $scheduled, mb_substr($reason, 0, 64), InboxController::denied($reason, ChannelAccount::query()->find($conversation->channel_account_id)?->channel));
+        $this->fail($workspace, $conversation, $scheduled, mb_substr($reason, 0, 64), InboxController::denied($reason, ChannelAccount::query()->find($conversation->channel_account_id)?->channel), $result['rest'] ?? null);
 
         return $out;
     }
@@ -338,25 +317,46 @@ final class ScheduledMessages
     }
 
     /**
+     * @param  string|null  $rest  el texto que faltó, si ya salió una parte (0.85.0)
      * @return array{status: string, message_id: null, until: null, reason: string}
      */
-    private function fail(Workspace $workspace, Conversation $conversation, ScheduledInboxMessage $scheduled, string $reason, string $words): array
+    private function fail(Workspace $workspace, Conversation $conversation, ScheduledInboxMessage $scheduled, string $reason, string $words, ?string $rest = null): array
     {
+        if ($rest !== null) {
+            $words .= ' '.__('Faltó: «:text»', ['text' => Str::limit($rest, 200, '…')]);
+        }
         $scheduled->forceFill([
             'status' => 'failed', 'locked_until' => null, 'reason' => $reason,
             'payload' => [...(array) $scheduled->payload, 'error' => mb_substr($words, 0, 500)],
         ])->save();
-        self::discardFile($scheduled);
+        if ($rest === null) {
+            self::discardFile($scheduled); // si salió una parte, el archivo ya es de su mensaje
+        }
         ConversationEvent::record($workspace->id, $conversation->id, 'scheduled_failed', 'system', ['id' => $scheduled->publicId(), 'reason' => $reason]);
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
         DeliverTeamNotice::for($workspace, new TeamNotice(
-            kind: 'conversation.scheduled_failed', group: 'conversations', title: __('No salió tu mensaje programado para :name', ['name' => ChatPreview::name($conversation)]),
+            kind: 'conversation.scheduled_failed', group: 'conversations',
+            title: __($rest === null ? 'No salió tu mensaje programado para :name' : 'Salió solo una parte de tu mensaje programado para :name', ['name' => ChatPreview::name($conversation)]),
             body: $words, path: 'bandeja/'.$conversation->publicId(),
             dedupe: 'scheduled:'.$scheduled->id.':failed', subjectType: 'conversation', subjectId: $conversation->id,
             userIds: [$scheduled->user_id], contactId: $conversation->contact_id,
         ));
 
         return ['status' => 'failed', 'message_id' => null, 'until' => null, 'reason' => $reason];
+    }
+
+    /**
+     * Lo mismo que deja enviar el editor (0.85.0).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function checkLength(?ChannelAccount $account, string $text, array $payload): void
+    {
+        $file = is_array($payload['upload'] ?? null) ? (string) ($payload['upload']['kind'] ?? 'document') : null;
+        $long = $this->parts->tooLong($account, $text, $file);
+        if ($long !== null) {
+            throw new LaterRefused('invalid', $long);
+        }
     }
 
     private function checkWindow(Workspace $workspace, Conversation $conversation, ?ChannelAccount $account, Channel $channel, CarbonImmutable $at): void

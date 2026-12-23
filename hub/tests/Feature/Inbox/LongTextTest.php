@@ -1,11 +1,15 @@
 <?php
 
+use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
 use App\Domain\Inbox\Media\InboxMedia;
 use App\Domain\Inbox\Models\ConversationEvent;
+use App\Domain\Inbox\Models\MessageAttachment;
+use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Inbox\Push\FakePushNotifier;
+use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -17,11 +21,14 @@ use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Models\TrackedLink;
 use App\Domain\Messaging\Sending\DefaultMessageDispatcher;
+use App\Domain\Notices\Models\Notice;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -31,7 +38,8 @@ use Tests\Feature\Messaging\Support\MessagingFixtures;
 /*
  * Un texto largo llega completo (0.84.0). WhatsApp deja 1.024 letras en el pie de una foto o un PDF (se cortaba ahí sin decirlo),
  * Instagram 999 bytes por mensaje y Messenger 2.000 letras (no salía nada). Lo que no cabe sale en varios mensajes seguidos, cada
- * uno con su estado, y si se corta a la mitad, reintentar manda solo lo que falta.
+ * uno con su estado, y si se corta a la mitad, reintentar manda solo lo que falta. Lo que escribe una persona sale en 5 mensajes
+ * como mucho (0.85.0): dónde se corta y cuántos son están en `tests/Unit/Messaging/LongTextTest.php`.
  */
 uses(MessagingFixtures::class);
 
@@ -94,6 +102,16 @@ beforeEach(function () {
     // 1.080 bytes: no cabe en un mensaje de Instagram.
     $this->long = trim(str_repeat('La limpieza facial profunda incluye extracción, alta frecuencia, mascarilla e hidratación según tu piel. ', 10));
     $this->plain = fn (array $parts): string => (string) preg_replace('/\s+/u', ' ', implode(' ', $parts));
+    // El segundo mensaje de un envío recibe lo que diga `$answer` (null: sale); los demás salen como siempre.
+    $this->secondStops = fn (Closure $answer) => app()->instance(MessageDispatcher::class, new class(app(DefaultMessageDispatcher::class), $answer) implements MessageDispatcher
+    {
+        public function __construct(private readonly MessageDispatcher $real, private readonly Closure $answer) {}
+
+        public function dispatch(OutboundMessage $message): DispatchResult
+        {
+            return (str_ends_with((string) $message->idempotencyKey, ':2') ? ($this->answer)() : null) ?? $this->real->dispatch($message);
+        }
+    });
 });
 
 it('un PDF con más texto del que cabe en el pie: el archivo solo y el texto completo después', function () {
@@ -141,15 +159,7 @@ it('si se corta después de la primera parte, reintentar el mismo envío manda s
     $c = ($this->social)($this->instagram, '¿Qué incluye?');
     $id = (string) Str::uuid();
     // El servidor se cae al pedir la segunda.
-    app()->instance(MessageDispatcher::class, new class(app(DefaultMessageDispatcher::class)) implements MessageDispatcher
-    {
-        public function __construct(private readonly MessageDispatcher $real) {}
-
-        public function dispatch(OutboundMessage $message): DispatchResult
-        {
-            return str_ends_with((string) $message->idempotencyKey, ':2') ? throw new RuntimeException('corte') : $this->real->dispatch($message);
-        }
-    });
+    ($this->secondStops)(fn () => throw new RuntimeException('corte'));
     ($this->write)($c, ['text' => $this->long], $id)->assertServerError();
     expect($this->sent)->toHaveCount(1);
 
@@ -187,4 +197,145 @@ it('la pantalla sabe cuánto deja cada canal', function () {
     expect($limits(($this->whatsApp)('Hola')))->toBe(['max_text' => 4096, 'text_bytes' => false, 'max_caption' => 1024])
         ->and($limits(($this->social)($this->instagram, 'Hola')))->toBe(['max_text' => 999, 'text_bytes' => true, 'max_caption' => 0])
         ->and($limits(($this->social)($this->messenger, 'Hola')))->toBe(['max_text' => 2000, 'text_bytes' => false, 'max_caption' => 0]);
+});
+
+it('en WhatsApp un texto de más de 4.096 letras sale en varios, y el chat dice de qué envío es cada uno (0.85.0)', function () {
+    $c = ($this->whatsApp)('¿Me cuentas todo?');
+    $text = trim(str_repeat("El tratamiento incluye valoración, limpieza y control.\n", 110)); // 6.049 letras
+    $id = (string) Str::uuid();
+    Event::fake([InboxUpdated::class]);
+    ($this->write)($c, ['text' => $text], $id)->assertCreated();
+
+    expect($this->sent)->toHaveCount(2)->and(max(array_map('mb_strlen', $this->sent)))->toBeLessThanOrEqual(4096)->and(implode("\n", $this->sent))->toBe($text)
+        ->and(($this->shown)($c)->pluck('client_id')->all())->toBe([$id, $id.':2']);
+    // El aviso del primero sale antes de que exista el segundo: al final va otro, y el chat y la lista vuelven a pedirse.
+    expect(Event::dispatched(InboxUpdated::class, fn (InboxUpdated $e) => $e->reason === 'outbound'))->toHaveCount(2);
+});
+
+it('de más de cinco mensajes no sale ninguno y dice cuántas letras sobran; la API y la IA siguen con su tope (0.85.0)', function () {
+    $c = ($this->whatsApp)('¿Me cuentas todo?');
+    ($this->write)($c, ['text' => str_repeat('a', 4096 * 5 + 1200)])->assertUnprocessable()
+        ->assertJsonPath('message', 'Es muy largo: sobran 1.200 letras. Salen 5 mensajes seguidos como mucho.');
+    // Con un archivo que no lleva el texto, son el archivo y cuatro más.
+    $m = ($this->social)($this->messenger, '¿Tienen catálogo?');
+    $file = ($this->pdf)($m);
+    ($this->write)($m, ['type' => 'media', 'upload_id' => $file, 'text' => str_repeat('a', 2000 * 4 + 1)])->assertUnprocessable()
+        ->assertJsonPath('message', 'Es muy largo: sobra 1 letra. Salen 5 mensajes seguidos como mucho.');
+    expect($this->sent)->toBe([])->and(($this->outs)($c))->toHaveCount(0)->and(($this->outs)($m))->toHaveCount(0);
+    // El archivo sigue ahí para enviarlo con el texto recortado.
+    ($this->write)($m, ['type' => 'media', 'upload_id' => $file, 'text' => str_repeat('a', 2000 * 4)])->assertCreated();
+    expect($this->sent)->toHaveCount(5);
+
+    $this->sent = [];
+    $i = ($this->social)($this->instagram, '¿Me cuentas todo?');
+    ($this->in)(fn () => app(SendInboxMessage::class)->handle($i, ['type' => 'text', 'client_id' => (string) Str::uuid(), 'text' => str_repeat('ñ', 3000)], SendInboxMessage::API));
+    expect($this->sent)->toHaveCount(7);
+});
+
+it('si uno no puede salir, dice qué texto faltó: lo que ya llegó no se vuelve a enviar (0.85.0)', function () {
+    $c = ($this->social)($this->instagram, '¿Qué incluye?');
+    // La cuenta queda en pausa después del primero.
+    ($this->secondStops)(fn () => DispatchResult::denied('channel_unavailable'));
+    $text = $this->long."\n\n".$this->long; // tres mensajes
+    $result = ($this->write)($c, ['text' => $text])->assertUnprocessable()->json();
+    expect($this->sent)->toHaveCount(1)->and($result['message_id'])->not->toBeNull()->and($result['message'])->toContain('en pausa')
+        ->and($text)->toBe($this->sent[0].' '.$result['rest']);
+
+    // Un archivo que salió y su texto no.
+    $this->sent = [];
+    $m = ($this->social)($this->messenger, '¿Tienen catálogo?');
+    ($this->write)($m, ['type' => 'media', 'upload_id' => ($this->pdf)($m), 'text' => 'Te comparto la lista'])->assertUnprocessable()->assertJsonPath('rest', 'Te comparto la lista');
+    expect($this->sent)->toBe([['file', null]]);
+    // El que no sale desde el primero no trae `rest`: falta todo.
+    ($this->in)(fn () => $this->messenger->forceFill(['status' => 'paused'])->save());
+    expect(($this->write)($m, ['text' => 'Hola'])->assertUnprocessable()->json())->not->toHaveKey('rest');
+});
+
+it('«Enviar más tarde» y «Editar» admiten lo mismo que el editor, y sale en varios a su hora (0.85.0)', function () {
+    $c = ($this->social)($this->instagram, '¿Qué incluye?');
+    $later = fn (array $body) => $this->actingAs($this->owner)->postJson("{$this->api}/conversations/{$c->publicId()}/scheduled", ['type' => 'text', 'at' => '2026-11-18T15:00', ...$body]);
+    $refused = 'Es muy largo: sobran 5 letras. Salen 5 mensajes seguidos como mucho.';
+    $later(['text' => str_repeat('ñ', 499 * 5 + 5)])->assertUnprocessable()->assertJsonPath('reason', 'invalid')->assertJsonPath('message', $refused);
+    $photo = $this->actingAs($this->owner)->post("{$this->api}/conversations/{$c->publicId()}/attachments", ['file' => UploadedFile::fake()->image('sala.jpg', 20, 20)])->assertCreated()->json('id');
+    $later(['type' => 'media', 'upload_id' => $photo, 'text' => str_repeat('ñ', 499 * 4 + 5)])->assertUnprocessable()->assertJsonPath('message', $refused);
+
+    $id = $later(['text' => 'Te cuento a las 3'])->assertCreated()->json('data.id');
+    $edit = fn (string $text) => $this->actingAs($this->owner)->patchJson("{$this->api}/conversations/{$c->publicId()}/scheduled/{$id}", ['text' => $text]);
+    $edit(str_repeat('ñ', 499 * 5 + 5))->assertUnprocessable()->assertJsonPath('message', $refused);
+    $edit($this->long)->assertOk();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 15:00:30', 'America/Bogota'));
+    $this->artisan('igr:inbox:later')->assertSuccessful();
+    expect($this->sent)->toHaveCount(2)->and(($this->plain)($this->sent))->toBe($this->long);
+});
+
+it('cinco mensajes llenos de emojis también se pueden programar (0.85.0)', function () {
+    $w = ($this->whatsApp)('Hola');
+    $text = str_repeat('😀 ', 2048 * 5 - 1).'😀';
+    $this->actingAs($this->owner)->postJson("{$this->api}/conversations/{$w->publicId()}/scheduled", ['type' => 'text', 'text' => $text, 'at' => '2026-11-18T15:00'])->assertCreated();
+    expect(($this->in)(fn () => ScheduledInboxMessage::query()->sole()->payload['text']))->toBe($text);
+});
+
+it('un mensaje programado que salió a medias lo dice, y el archivo que ya salió no se borra (0.85.0)', function () {
+    $c = ($this->social)($this->messenger, '¿Tienen catálogo?');
+    $this->actingAs($this->owner)->postJson("{$this->api}/conversations/{$c->publicId()}/scheduled", ['type' => 'media', 'upload_id' => ($this->pdf)($c), 'text' => 'Te comparto la lista', 'at' => '2026-11-18T15:00'])->assertCreated();
+    ($this->secondStops)(fn () => DispatchResult::denied('channel_unavailable'));
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 15:00:30', 'America/Bogota'));
+    $this->artisan('igr:inbox:later')->assertSuccessful();
+
+    $notice = ($this->in)(fn () => Notice::query()->where('kind', 'conversation.scheduled_failed')->sole());
+    expect($this->sent)->toBe([['file', null]])->and($notice->title)->toStartWith('Salió solo una parte de tu mensaje programado para')
+        ->and($notice->body)->toContain('Faltó: «Te comparto la lista»');
+    $path = ($this->in)(fn () => MessageAttachment::query()->sole()->getAttribute('disk_path'));
+    Storage::disk(InboxMedia::DISK)->assertExists($path);
+});
+
+it('si queda para después a medias, lo programado es lo que falta: editarlo o cancelarlo no toca lo que ya llegó (0.85.0)', function (string $then, array $sent) {
+    $c = ($this->social)($this->messenger, '¿Tienen catálogo?');
+    $at = "{$this->api}/conversations/{$c->publicId()}/scheduled";
+    $this->actingAs($this->owner)->postJson($at, ['type' => 'media', 'upload_id' => ($this->pdf)($c), 'text' => 'Te comparto la lista', 'at' => '2026-11-18T15:00'])->assertCreated();
+    // El número llega a su tope después del archivo y sigue a las 4.
+    $until = CarbonImmutable::parse('2026-11-18 16:00:00', 'America/Bogota')->utc();
+    ($this->secondStops)(fn () => now()->lt($until) ? DispatchResult::deferred($until, 'provider_limit') : null);
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 15:00:30', 'America/Bogota'));
+    $this->artisan('igr:inbox:later')->assertSuccessful();
+
+    $left = $this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$c->publicId()}/later")->assertOk()->json('data.scheduled');
+    expect($this->sent)->toBe([['file', null]])->and($left)->toHaveCount(1)
+        ->and($left[0])->toMatchArray(['text' => 'Te comparto la lista', 'file' => null, 'type' => 'text', 'local' => '2026-11-18T16:00']);
+    match ($then) {
+        'espera' => null,
+        'edita' => $this->actingAs($this->owner)->patchJson("{$at}/{$left[0]['id']}", ['text' => 'Te comparto la lista de este mes'])->assertOk(),
+        'cancela' => $this->actingAs($this->owner)->deleteJson("{$at}/{$left[0]['id']}")->assertOk(),
+    };
+    $this->travelTo($until->addSeconds(30));
+    $this->artisan('igr:inbox:later')->assertSuccessful();
+
+    expect($this->sent)->toBe([['file', null], ...$sent]);
+    // El archivo ya es del mensaje que salió.
+    Storage::disk(InboxMedia::DISK)->assertExists(($this->in)(fn () => MessageAttachment::query()->sole()->getAttribute('disk_path')));
+})->with([
+    'sale lo que falta' => ['espera', ['Te comparto la lista']],
+    'sale lo editado' => ['edita', ['Te comparto la lista de este mes']],
+    'no sale nada más' => ['cancela', []],
+]);
+
+it('un enlace corto rastreado no pasa el mensaje del tope: sale con el enlace original (0.85.0)', function () {
+    $c = ($this->social)($this->instagram, '¿Me pasas el enlace?');
+    $link = 'https://a.co/x';
+    $tight = str_repeat('a', 999 - strlen($link) - 1).' '.$link; // 999 bytes justos: con el enlace rastreado serían más
+    ($this->write)($c, ['text' => $tight])->assertCreated();
+    expect($this->sent)->toBe([$tight])->and(($this->in)(fn () => TrackedLink::query()->count()))->toBe(0);
+
+    // Con espacio de sobra, se rastrea como siempre.
+    $this->sent = [];
+    ($this->write)($c, ['text' => 'Míralo aquí: '.$link])->assertCreated();
+    expect($this->sent[0])->toContain('/c/')->not->toContain($link)->and(($this->in)(fn () => TrackedLink::query()->count()))->toBe(1);
+
+    // El pie de una foto en WhatsApp, igual: antes salía cortado.
+    $this->sent = [];
+    $w = ($this->whatsApp)('Hola');
+    $caption = str_repeat('a', 1024 - strlen($link) - 1).' '.$link;
+    ($this->write)($w, ['type' => 'media', 'upload_id' => ($this->pdf)($w), 'text' => $caption])->assertCreated();
+    expect($this->sent)->toBe([['document', $caption]]);
 });

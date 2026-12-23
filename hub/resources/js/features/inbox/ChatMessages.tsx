@@ -54,7 +54,7 @@ import { useChatPrefs } from './prefs';
 import type { ChatAttachment, ChatEvent, ChatMessage, ConversationDetail, ConversationNote, InboxAiAgent, MediaProblem, SharedContact, SharedLocation } from './types';
 import { MediaUnderstood, SellBadge } from './Understanding';
 import { attachmentLost, problemText } from './understanding';
-import { type UnsentAction, useUnsent, useUnsentActions, withUnsent } from './unsent';
+import { type UnsentAction, useOwnMessages, useUnsentActions } from './unsent';
 
 /** La clave de lo último del chat: cambia cuando llega algo al final, no cuando se carga lo anterior arriba. */
 function itemKey(item: TimelineItem | undefined): string {
@@ -121,15 +121,14 @@ export function ChatMessages({
     // «Ver mensajes anteriores» (0.26.1): lo cargado se junta con el chat sin repetir.
     const older = useChatHistory(workspace.id, c);
     const shown = useMemo(() => withHistory(c, older.history), [c, older.history]);
-    // Lo que no salió va con los demás, a su hora (0.84.0).
-    const unsent = useUnsent(c.id);
-    const { onUnsent, resend, resending, editText } = useUnsentActions(workspace.id, c.id, c.contact?.name ?? t('inbox.unknownContact'));
+    // Lo que está saliendo y lo que no salió van con los demás, a su hora (0.84.0).
+    const messages = useOwnMessages(c, shown.messages);
+    const { onUnsent, resend, resending, editText } = useUnsentActions(workspace.id, c, c.contact?.name ?? t('inbox.unknownContact'));
     const writing = composerMode(c);
     const block = accountBlock(c.account, writing === 'template');
     const canSend = !c.blocked && block !== 'paused' && block !== 'off';
     const canEdit = canSend && (writing === 'free' || writing === 'human');
     const connectTo = useCan('manageWorkspace') ? connectionPath(workspace.id, c.channel) : undefined;
-    const messages = useMemo(() => withUnsent(shown.messages, unsent), [shown.messages, unsent]);
     const items = useMemo(() => timeline(messages, shown.events, shown.hasMore, shown.notes), [messages, shown]);
     // El día de cada elemento, una vez: separa los días y corta los pliegues.
     const days = useMemo(() => items.map((item) => dayKey(item.at || null, timezone)), [items, timezone]);
@@ -308,7 +307,7 @@ export function ChatMessages({
             aria-label={t('inbox.chat.messages')}
             {...gestures}
         >
-            {c.messages.length === 0 && unsent.length === 0 ? <p className="igr:py-8 igr:text-center igr:text-support igr:text-muted-foreground">{t('inbox.chat.noMessages')}</p> : null}
+            {messages.length === 0 ? <p className="igr:py-8 igr:text-center igr:text-support igr:text-muted-foreground">{t('inbox.chat.noMessages')}</p> : null}
             {older.canLoad ? (
                 <div className="igr:flex igr:justify-center igr:pb-3">
                     <button

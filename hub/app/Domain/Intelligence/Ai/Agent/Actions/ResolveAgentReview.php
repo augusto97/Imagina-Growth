@@ -101,7 +101,7 @@ final class ResolveAgentReview
      * (puede que ya no conteste lo último: `status = stale` y la tarjeta ofrece «Preparar otra respuesta»); con el texto
      * cambiado sí sale, porque la persona ya vio el chat.
      *
-     * @return array{status: string, message_id: string|null, until: string|null, reason: string|null, text: string|null, approval_status: string, stale: bool}
+     * @return array{status: string, message_id: string|null, until: string|null, reason: string|null, text: string|null, approval_status: string, stale: bool, rest?: string}
      *
      * @throws ReviewConflict si ya no espera revisión
      * @throws InvalidArgumentException si no hay texto que enviar
@@ -131,15 +131,18 @@ final class ResolveAgentReview
         $stale = self::stale($turn);
         $conversation->refresh();
         try {
-            $result = $this->send->handle($conversation, ['type' => 'text', 'client_id' => 'review-'.$turn->id, 'text' => $final, 'keep_ai' => true], $userId);
+            // Cada texto con su clave (0.85.0): el mismo manda solo las partes que faltaban y uno corregido sale entero.
+            $clientId = 'review-'.$turn->id.'-'.substr(sha1($final), 0, 12);
+            $result = $this->send->handle($conversation, ['type' => 'text', 'client_id' => $clientId, 'text' => $final, 'keep_ai' => true], $userId);
         } catch (InvalidArgumentException $e) {
             $this->reopen($turn);
 
             throw $e;
         }
         if (! in_array($result['status'], [DispatchResult::QUEUED, DispatchResult::DUPLICATE], true)) {
-            // No salió (fuera de la ventana o de la hora legal): sigue esperando para que la persona decida.
-            $this->reopen($turn);
+            // No salió (fuera de la ventana o de la hora legal): sigue esperando para que la persona decida. Si salió una parte, lo
+            // que espera es lo que faltó (0.85.0).
+            $this->reopen($turn, $result['rest'] ?? null);
 
             return $result + ['approval_status' => 'pending', 'stale' => $stale];
         }
@@ -298,9 +301,9 @@ final class ResolveAgentReview
         return $turn;
     }
 
-    private function reopen(AgentTurn $turn): void
+    private function reopen(AgentTurn $turn, ?string $rest = null): void
     {
-        $turn->forceFill(['approval_status' => 'pending', 'approved_by' => null, 'approved_at' => null])->save();
+        $turn->forceFill(['approval_status' => 'pending', 'approved_by' => null, 'approved_at' => null] + ($rest !== null ? ['suggestion' => $rest] : []))->save();
     }
 
     /** El chat vuelve al motivo de antes de la revisión (si nadie lo cambió mientras tanto) y deja de esperarla. */

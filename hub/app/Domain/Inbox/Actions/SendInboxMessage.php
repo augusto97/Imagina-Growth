@@ -30,6 +30,7 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\LongText;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Privacy\Actions\ExportContactData;
@@ -76,7 +77,8 @@ use RuntimeException;
  *   la 0.32.0, Messenger, Instagram sin audio y el chat de la web con fotos y PDF); el proveedor lo baja de una URL
  *   pública firmada y queda en `message_attachments` para verlo en el chat.
  *
- * Un texto que no cabe en un mensaje del canal, o en el pie del archivo, sale en varios seguidos (0.84.0, `SendTextParts`).
+ * Un texto que no cabe en un mensaje del canal, o en el pie del archivo, sale en varios seguidos (0.84.0, `SendTextParts`). Lo
+ * que escribe una persona, en 5 como mucho (0.85.0): si son más, no sale nada y dice cuánto recortar.
  *
  * El enviado queda en la conversación (`conversation_id`), con su autor en
  * `conversation_events` (para las métricas por agente) y, si es la primera
@@ -98,8 +100,10 @@ final class SendInboxMessage
     ) {}
 
     /**
+     * `rest` (0.85.0): el texto que faltó si salieron unos mensajes y otro no; lo que ya llegó no se vuelve a enviar.
+     *
      * @param  array<string, mixed>  $input  type, client_id y lo propio de cada tipo
-     * @return array{status: string, message_id: string|null, until: string|null, reason: string|null, text: string|null, sent?: int}
+     * @return array{status: string, message_id: string|null, until: string|null, reason: string|null, text: string|null, sent?: int, rest?: string}
      */
     public function handle(Conversation $conversation, array $input, string $actor): array
     {
@@ -120,11 +124,13 @@ final class SendInboxMessage
         $existing = Message::query()->where('idempotency_key', $key)->first();
         if ($existing !== null) {
             // Si aquel envío se cortó a la mitad, faltan las partes que no cupieron en el primero (0.84.0).
-            $missing = in_array($type, ['text', 'media'], true)
-                ? $this->parts->split($account, (string) ($input['text'] ?? ''), $type === 'media' ? (string) (((array) $existing->payload)['media']['type'] ?? 'document') : null)[1] : [];
-            $stopped = $this->parts->handle($conversation, $existing->id, $missing, $actor, $human);
+            $file = $type === 'media' ? (string) (((array) $existing->payload)['media']['type'] ?? 'document') : null;
+            $text = in_array($type, ['text', 'media'], true) ? $this->written($account, $input, $file, $human) : '';
+            [$first, $more] = $this->parts->split($account, $text, $file);
+            [$stopped, $sent] = $this->parts->handle($conversation, $existing->id, $more, $actor, $human) ?? [null, 0];
 
-            return ['status' => $stopped->status ?? DispatchResult::DUPLICATE, 'message_id' => $existing->publicId(), 'until' => $stopped?->until?->toIso8601String(), 'reason' => $stopped?->reason, 'text' => null];
+            return ['status' => $stopped->status ?? DispatchResult::DUPLICATE, 'message_id' => $existing->publicId(), 'until' => $stopped?->until?->toIso8601String(), 'reason' => $stopped?->reason, 'text' => null]
+                + ($stopped !== null ? ['rest' => LongText::after($text, [$first, ...array_slice($more, 0, $sent)])] : []);
         }
         // Un cupón o un pedido con su enlace quedan creados en la tienda aunque el mensaje no salga: primero se mira si puede
         // salir (0.78.0).
@@ -132,8 +138,9 @@ final class SendInboxMessage
             return $blocked;
         }
 
+        $upload = $type === 'media' ? $this->upload($conversation, $account, (string) ($input['upload_id'] ?? '')) : null;
         [$kind, $templateId, $context, $text] = match ($type) {
-            'text' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
+            'text', 'media' => [MessageKind::Service, null, [], $this->written($account, $input, $upload['kind'] ?? null, $human)],
             'template' => $this->template($input),
             'product' => [MessageKind::Service, null, [], $this->productText($conversation, (string) ($input['product_id'] ?? ''), $input['note'] ?? null)],
             'cart_link' => [MessageKind::Service, null, [], $this->cartText($conversation, $this->withOptions($conversation, (array) ($input['items'] ?? [])), $input['coupon'] ?? null)],
@@ -142,7 +149,6 @@ final class SendInboxMessage
             // Un enlace de Mercado Pago o Wompi (0.51.0): solo desde `PaymentLinkController` (la bandeja no acepta este tipo).
             'charge' => [MessageKind::Service, null, [], $this->chargeText($conversation, (string) ($input['payment_link_id'] ?? ''))],
             'coupon' => [MessageKind::Service, null, [], $this->once($conversation, $key, fn (): string => $this->couponText($conversation, $input))],
-            'media' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             // La ubicación del local (0.32.0, C6): el texto con el enlace de mapas es lo que lee la IA y lo que sale por
             // un proveedor que no manda ubicaciones; el despachador la manda como ubicación si el proveedor puede.
             'location' => [MessageKind::Service, null, [], QuickReplyContent::locationText(self::place($input))],
@@ -152,11 +158,10 @@ final class SendInboxMessage
             'form' => [MessageKind::Service, null, [], trim((string) ($input['text'] ?? ''))],
             default => throw new InvalidArgumentException(__('Tipo de envío desconocido.')),
         };
-        $upload = $type === 'media' ? $this->upload($conversation, $account, (string) ($input['upload_id'] ?? '')) : null;
         if ($templateId === null && ($text === null || $text === '') && $upload === null) {
             throw new InvalidArgumentException(__('Escribe el mensaje.'));
         }
-        $more = [];
+        [$first, $more] = ['', []];
         if ($templateId === null) {
             [$first, $more] = in_array($type, ['call_permission', 'form'], true) ? [(string) $text, []] : $this->parts->split($account, (string) $text, $upload['kind'] ?? null);
             $context = ['text' => $first];
@@ -195,7 +200,7 @@ final class SendInboxMessage
             humanAgent: $human,
         ));
 
-        $stopped = null;
+        [$stopped, $sent] = [null, 0];
         if ($result->sent() && $result->messageId !== null) {
             if ($upload !== null) {
                 MessageAttachment::query()->create([
@@ -217,7 +222,7 @@ final class SendInboxMessage
                 self::markSell($result->messageId, $sell);
             }
             $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']));
-            $stopped = $this->parts->handle($conversation, $result->messageId, $more, $actor, $human);
+            [$stopped, $sent] = $this->parts->handle($conversation, $result->messageId, $more, $actor, $human) ?? [null, 0];
         }
 
         return [
@@ -226,7 +231,20 @@ final class SendInboxMessage
             'until' => ($stopped ?? $result)->until?->toIso8601String(),
             'reason' => ($stopped ?? $result)->reason,
             'text' => $text,
-        ];
+        ] + ($stopped !== null ? ['rest' => LongText::after((string) $text, [$first, ...array_slice($more, 0, $sent)])] : []);
+    }
+
+    /**
+     * Lo escrito, si una persona no se pasa de lo que sale en un envío.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function written(?ChannelAccount $account, array $input, ?string $file, bool $human): string
+    {
+        $text = trim((string) ($input['text'] ?? ''));
+        $long = $human ? $this->parts->tooLong($account, $text, $file) : null;
+
+        return $long === null ? $text : throw new InvalidArgumentException($long);
     }
 
     /**

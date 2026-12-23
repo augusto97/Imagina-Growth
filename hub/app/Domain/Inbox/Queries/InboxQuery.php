@@ -465,6 +465,9 @@ final class InboxQuery
 
             return [
                 'id' => $m->publicId(),
+                // De qué envío del editor es (0.85.0, `client_id` y, en los siguientes de un texto largo, `client_id:2`…): el panel lo
+                // cambia por el que puso en el chat mientras salía, sin repetirlo.
+                'client_id' => $m->direction === 'out' && preg_match('/^inbox:[0-9A-Z]{26}:(.+)$/', (string) $m->getAttribute('idempotency_key'), $sent) === 1 ? $sent[1] : null,
                 'direction' => $m->direction,
                 'kind' => $m->kind->value,
                 'source' => $m->source_type,

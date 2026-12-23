@@ -1,5 +1,5 @@
 import { Bell, Clock, Pencil, Send, X } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Checkbox, Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { TOUCH_LINE } from '@/components/ui/touch';
+import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
@@ -25,7 +26,6 @@ import {
     type LaterScheduled,
     type LaterWhen,
     REMINDER_NOTE_MAX,
-    SCHEDULE_TEXT_MAX,
     refusalOf,
     reminderBody,
     scheduleBody,
@@ -34,7 +34,9 @@ import {
     useLaterActions,
     whenBody,
 } from './later';
-import type { ConversationDetail } from './types';
+import { SendsIn, SendsInStatus } from './SendsIn';
+import { sendPlan } from './textParts';
+import type { ConversationDetail, InboxUpload } from './types';
 
 /**
  * «Recuérdame» y «Enviar más tarde» (0.32.0, C7). `LaterBar` va sobre el editor con lo programado en el chat (de todos)
@@ -192,7 +194,7 @@ export function LaterDialog({
 }: {
     c: ConversationDetail;
     mode: LaterMode;
-    draft?: { text: string; uploadId: string | null; fileName: string | null; keepAi: boolean };
+    draft?: { text: string; uploadId: string | null; fileName: string | null; fileKind: InboxUpload['kind'] | null; keepAi: boolean };
     editing?: LaterScheduled;
     onClose: () => void;
     onScheduled?: () => void;
@@ -202,6 +204,7 @@ export function LaterDialog({
     const { workspace } = useWorkspace();
     const later = useLater(workspace.id, c.id);
     const actions = useLaterActions(workspace.id, c.id);
+    const phone = useMedia(PHONE_QUERY);
     const [choice, setChoice] = useState<LaterPresetKey | 'custom'>(editing ? 'custom' : 'in_1h');
     const [custom, setCustom] = useState(editing?.local ?? '');
     const [text, setText] = useState(editing?.text ?? '');
@@ -217,7 +220,11 @@ export function LaterDialog({
     const body = mode === 'schedule' && draft && when ? scheduleBody(draft, when) : null;
     const changes = editing && when ? editBody(editing, text, when) : null;
     const pending = actions.remind.isPending || actions.schedule.isPending || actions.edit.isPending;
-    const ready = when !== null && (mode === 'remind' || body !== null || changes !== null);
+    // En cuántos mensajes saldrá a esa hora, como en el editor (0.85.0).
+    const written = draft ? draft.text : text;
+    const file = draft ? draft.fileKind : (editing?.file?.kind ?? null);
+    const plan = useMemo(() => sendPlan(written, c.account, file ? [file] : []), [written, c.account, file]);
+    const ready = when !== null && (mode === 'remind' || (plan.over === 0 && (body !== null || changes !== null)));
 
     const fail = (e: unknown) => {
         const r = refusalOf(e);
@@ -273,15 +280,34 @@ export function LaterDialog({
                     }}
                 >
                     {mode === 'schedule' && draft ? (
-                        <p className="igr:line-clamp-3 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-support">
-                            {draft.fileName ? <span className="igr:font-medium">{draft.fileName} · </span> : null}
-                            {draft.text.trim()}
-                        </p>
+                        <div className="igr:space-y-1">
+                            {/* El recorte va adentro: con el relleno en el mismo párrafo se asomaba un cuarto renglón. */}
+                            <div className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2">
+                                <p className="igr:line-clamp-3 igr:text-support">
+                                    {draft.fileName ? <span className="igr:font-medium">{draft.fileName} · </span> : null}
+                                    {draft.text.trim()}
+                                </p>
+                            </div>
+                            <SendsIn plan={plan} className="igr:block" />
+                        </div>
                     ) : null}
                     {editing && editing.type !== 'template' ? (
                         <div className="igr:space-y-1">
-                            <Label htmlFor={`later-text-${c.id}`}>{editing.file ? t('inbox.later.textWithFile', { name: editing.file.name }) : t('inbox.later.text')}</Label>
-                            <Textarea id={`later-text-${c.id}`} rows={4} value={text} maxLength={SCHEDULE_TEXT_MAX} onChange={(e) => setText(e.target.value)} />
+                            <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
+                                <Label htmlFor={`later-text-${c.id}`} className="igr:min-w-0 igr:break-words">
+                                    {editing.file ? t('inbox.later.textWithFile', { name: editing.file.name }) : t('inbox.later.text')}
+                                </Label>
+                                <SendsIn plan={plan} id={`later-sends-${c.id}`} short={phone} className="igr:shrink-0 igr:whitespace-nowrap" />
+                            </div>
+                            <Textarea
+                                id={`later-text-${c.id}`}
+                                rows={4}
+                                value={text}
+                                aria-describedby={plan.split ? `later-sends-${c.id}` : undefined}
+                                aria-invalid={plan.over > 0 || undefined}
+                                onChange={(e) => setText(e.target.value)}
+                            />
+                            <SendsInStatus plan={plan} />
                         </div>
                     ) : null}
                     <fieldset className="igr:space-y-1.5">

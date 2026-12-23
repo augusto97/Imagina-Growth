@@ -3,8 +3,9 @@ import { wsPath } from '@/api/queries';
 import { api, isApiError } from '@/lib/api';
 import { isRealtimeConnected, usePollInterval } from '@/lib/realtime';
 import { useEffect, useState } from 'react';
-import { addHistoryPage, type ChatHistory, eventTouchesList, type ListPages, mergeListPages, optimisticMessage, withFirstPage, withOptimistic } from './lib';
+import { addHistoryPage, type ChatHistory, eventTouchesList, type ListPages, mergeListPages, withFirstPage } from './lib';
 import type { StartChatBody } from './newChat';
+import { confirmSending, endSending, startSending } from './sending';
 import type { AutoReplyBody } from './autoReply';
 import type { ConfirmPaymentBody, ConfirmPaymentResult } from './chatPayment';
 import type { AccessLink } from '@/features/agenda/types';
@@ -557,22 +558,18 @@ export function useConversationActions(ws: string, id: string) {
     };
     return {
         /**
-         * Un texto se ve en el chat apenas se envía («Enviando…», 0.10.3) y se reemplaza por el del servidor al
-         * confirmarlo; si falla, se quita (el editor devuelve el texto).
+         * Un texto se ve en el chat apenas se envía («Enviando…», 0.10.3, `sending.ts`) y se cambia por el del servidor al
+         * confirmarlo; si falla, se queda como «No salió». Los de un chat van de a uno y en orden (0.85.0): dos seguidos no mezclan
+         * sus mensajes cuando uno es largo y sale en varios.
          */
         send: useMutation({
+            scope: { id: `inbox-send:${id}` },
             mutationFn: (body: SendBody) => api.post<SendResult>(`${base}/messages`, body),
-            onMutate: async (body: SendBody) => {
-                if (body.type !== 'text' || !body.text) return null;
-                const key = inboxKeys.detail(ws, id);
-                await qc.cancelQueries({ queryKey: key });
-                const message = optimisticMessage(body.client_id, body.text);
-                qc.setQueryData<ConversationDetail>(key, (old) => (old ? withOptimistic(old, message) : old));
-                return { tmp: message.id };
+            onMutate: (body: SendBody) => {
+                if (body.type === 'text' && body.text) startSending(id, { clientId: body.client_id, text: body.text, replyTo: body.reply_to ?? null });
             },
-            onError: (_e, _body, context) => {
-                if (context?.tmp) qc.setQueryData<ConversationDetail>(inboxKeys.detail(ws, id), (old) => (old ? withOptimistic(old, null, context.tmp) : old));
-            },
+            onError: (_e, body) => endSending(id, body.client_id),
+            onSuccess: (_r, body) => confirmSending(id, body.client_id, qc.getQueryData<ConversationDetail>(inboxKeys.detail(ws, id))?.messages ?? []),
             onSettled: () => {
                 chat();
                 lists();

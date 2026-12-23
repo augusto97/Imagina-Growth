@@ -20,7 +20,6 @@ import {
     previewAuthor,
     quickReplyQuery,
     sellsOnline,
-    textRoom,
     timeline,
     waitingMinutes,
     windowLeft,
@@ -159,27 +158,6 @@ describe('borradores del editor (celular: volver a la lista no pierde lo escrito
         expect(sellsOnline({ ...base, business_type: 'both' })).toBe(true);
         expect(sellsOnline({ ...base, business_type: 'services' })).toBe(false);
         expect(sellsOnline({ ...base, business_type: null })).toBe(true);
-    });
-});
-
-describe('cuánto cabe en un mensaje del canal (0.84.0)', () => {
-    it('calla mientras sobra espacio y cuenta desde el 80 %', () => {
-        expect(textRoom('a'.repeat(79), { max_text: 100 })).toBeNull();
-        expect(textRoom('a'.repeat(80), { max_text: 100 })).toBe(20);
-        expect(textRoom('a'.repeat(100), { max_text: 100 })).toBe(0);
-        expect(textRoom('a'.repeat(103), { max_text: 100 })).toBe(-3);
-        // Los espacios de los lados no se envían, y un emoji es una letra.
-        expect(textRoom(`  ${'a'.repeat(99)}😀  `, { max_text: 100 })).toBe(0);
-        expect(textRoom('a'.repeat(5000), {})).toBeNull();
-        expect(textRoom('a'.repeat(5000), null)).toBeNull();
-    });
-
-    it('en Instagram el tope es en bytes: dice cuántas letras hay que quitar', () => {
-        const instagram = { max_text: 10, text_bytes: true };
-        expect(textRoom('ñandú roj', instagram)).toBe(-1);
-        expect(textRoom('ñandú ro', instagram)).toBe(0);
-        expect(textRoom('hola 😀😀', instagram)).toBe(-1);
-        expect(textRoom('hola mía', instagram)).toBe(1);
     });
 });
 

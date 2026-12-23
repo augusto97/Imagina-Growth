@@ -11,6 +11,7 @@ import { isMacPlatform } from '@/components/layout/Sidebar';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useChatTypers, useChatViewers } from './chatPresence';
@@ -66,7 +67,7 @@ export function ImproveMenu({
                     className={cn('igr:size-8 igr:shrink-0 igr:px-0', className)}
                     disabled={disabled || value === '' || value.length > MAX_IMPROVE}
                     loading={improve.isPending}
-                    title={value === '' ? t('inbox.improve.empty') : t('inbox.improve.help')}
+                    title={value === '' ? t('inbox.improve.empty') : value.length > MAX_IMPROVE ? t('inbox.improve.tooLong', { max: formatNumber(MAX_IMPROVE, workspace.locale) }) : t('inbox.improve.help')}
                 >
                     <Wand2 aria-hidden className="igr:text-ai-icon" />
                     <span className="igr:sr-only">{t('inbox.improve.button')}</span>
