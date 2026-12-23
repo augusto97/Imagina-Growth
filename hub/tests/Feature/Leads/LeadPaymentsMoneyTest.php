@@ -223,6 +223,21 @@ it('sacarlo de ganado, devolverlo o deshacerlo no cambia lo que sumó', function
     expect($hand->refresh()->won_by_payment)->toBeFalse()->and(($this->november)())->toBe([240000.0, 2]);
 });
 
+it('si termina de pagar mientras está fuera de ganado es la misma venta; un pago que no cabe en lo que faltaba es otra', function () {
+    ($this->pay)('150000.00', 'deposit');
+    $this->travel(1)->days();
+    ($this->move)('qualified', ['leave_won' => true]);
+    ($this->pay)('350000.00');
+    expect($this->lead->refresh()->stage)->toBe('won')->and($this->lead->value_ws)->toBe('500000.00')->and($this->lead->last_win)->toBeNull()
+        ->and($this->lead->won_by_payment)->toBeTrue()->and(($this->november)())->toBe([500000.0, 1]);
+    ($this->everywhere)(500000.0);
+
+    // Ya había pagado todo: lo que pague ahora es de otra cosa. El lead vale lo nuevo y lo de antes sigue en las ventas, como un cobro.
+    ($this->move)('qualified', ['leave_won' => true]);
+    ($this->pay)('80000.00');
+    expect($this->lead->refresh()->value_ws)->toBe('80000.00')->and(($this->november)()[0])->toBe(580000.0);
+});
+
 it('un lead con pagos que el equipo pasa a ganado cuenta lo que pagó', function () {
     // Pagó un anticipo, lo devolvieron a la etapa de antes sin recuerdo de la venta (como en las versiones viejas) y se gana a mano.
     ($this->pay)('150000.00', 'deposit');
