@@ -94,6 +94,8 @@ final class SaveKnowledgeSource
                 $url = trim((string) ($data['url'] ?? $source->url));
                 if ($url !== $source->url) {
                     $source->content_hash = null;
+                    // Sin título propio todavía (era la dirección de antes): lo pone la página nueva.
+                    $source->title = $source->title === $source->url ? '' : $source->title;
                 }
                 $source->url = $url;
                 $source->title = mb_substr($title !== '' ? $title : ($source->title ?: $url), 0, 200);

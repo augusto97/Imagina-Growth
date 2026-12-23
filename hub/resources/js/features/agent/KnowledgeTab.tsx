@@ -1,24 +1,30 @@
-import { BookOpen, Eye, FileText, Globe, HelpCircle, MessageCircleQuestion, NotebookPen, Pencil, PiggyBank, Plus, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, Eye, FileText, Globe, HelpCircle, type LucideIcon, NotebookPen, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { type SyntheticEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { IconTile, type IconTone } from '@/components/ui/icon-tile';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { FileField } from '@/components/ui/file-field';
+import { HelpTip } from '@/components/ui/help-tip';
 import { Checkbox, Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton, SkeletonCard } from '@/components/ui/skeleton';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatDate, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import {
     countWords,
     fileProblem,
@@ -42,53 +48,48 @@ import { useAnswerGap, useDeleteSource, useDismissGap, useGaps, useImportWeb, us
 import { ConflictDialog } from './ConflictDialog';
 import { useConflictGuard } from './Conflicts';
 import { type DraftConflict, draftConflict, useDraftForm } from './draftForm';
+import { SaveBar } from './SaveBar';
 
 /** Orden en pantalla: lo largo a todo el ancho y lo corto en pares (el agente lo lee en el orden de PROFILE_KEYS). */
 const FORM_ORDER: readonly ProfileKey[] = ['about', 'offer', 'shipping', 'hours', 'contact', 'payment_methods', 'returns', 'other', 'faq'];
 const WIDE: readonly ProfileKey[] = ['about', 'offer', 'faq'];
 
-const KIND_ICON: Record<SourceKind, { icon: typeof BookOpen; tone: IconTone }> = {
-    faq: { icon: HelpCircle, tone: 'indigo' },
-    text: { icon: NotebookPen, tone: 'violet' },
-    file: { icon: FileText, tone: 'orange' },
-    web: { icon: Globe, tone: 'sky' },
-};
+const KIND_ICON: Record<SourceKind, LucideIcon> = { faq: HelpCircle, text: NotebookPen, file: FileText, web: Globe };
+
+/** La caja crece con lo que se escribe: antes cortaba el final del horario o de la dirección. */
+const GROWS = 'igr:max-h-96 igr:scroll-mb-32 igr:[field-sizing:content]';
 
 /**
  * «Lo que sabe» el agente (0.5.0, M11): la ficha del negocio (siempre en sus instrucciones, con el medidor de
  * palabras), la biblioteca que busca solo cuando hace falta y las preguntas que no supo responder.
  */
-export function KnowledgeTab({ store }: { store: boolean }) {
-    const { t } = useTranslation();
+export function KnowledgeTab({ store, raised = false }: { store: boolean; raised?: boolean }) {
     const { workspace } = useWorkspace();
     const knowledge = useKnowledge(workspace.id);
 
-    if (knowledge.isError) return <ErrorState error={knowledge.error} onRetry={() => void knowledge.refetch()} />;
+    if (blockedByError(knowledge)) return <ErrorState error={knowledge.error} onRetry={() => void knowledge.refetch()} />;
     if (!knowledge.data) {
         return (
-            <div className="igr:space-y-4">
-                <Skeleton className="igr:h-16 igr:rounded-xl" />
+            <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                <SkeletonCard />
                 <SkeletonCard />
             </div>
         );
     }
     const data = knowledge.data;
     return (
-        <div className="igr:space-y-5 igr:pb-10">
-            <Callout tone="brand" icon={PiggyBank} title={t('agent.knowledge.cheap.title')}>
-                {t('agent.knowledge.cheap.body')}
-            </Callout>
-            <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-                <ProfileCard key={workspace.id} data={data} store={store} />
-                <div className="igr:min-w-0 igr:space-y-5">
-                    <LibraryCard data={data} />
-                </div>
+        <>
+            <StaleLine query={knowledge} />
+            <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                <ProfileCard key={workspace.id} data={data} store={store} raised={raised} />
+                <LibraryCard data={data} />
             </div>
-        </div>
+        </>
     );
 }
 
-function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean }) {
+/** `raised`: la barra de guardar de la página también está a la vista; la de la ficha sube para no taparla. */
+function ProfileCard({ data, store, raised }: { data: KnowledgeResponse; store: boolean; raised: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveProfile(workspace.id);
@@ -124,8 +125,18 @@ function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean 
         );
     };
 
+    // La ficha se guarda aparte y vive en esta parte de la sección: cambiar de parte la cerraba y se perdía lo escrito (0.84.0).
+    const over = meter.tone === 'over';
+    useUnsaved(dirty, over ? undefined : () => submit(), { within: ['seccion', 'parte'] });
+
     return (
-        <Card>
+        <form
+            className="igr:min-w-0 igr:space-y-3"
+            onSubmit={(e: SyntheticEvent) => {
+                e.preventDefault();
+                submit();
+            }}
+        >
             <ConflictDialog
                 fields={conflict?.fields.map((f) => (f === 'scope' ? t('agent.page.knows.scope') : t(`agent.knowledge.profile.labels.${variant}.${f.replace('profile.', '')}`))) ?? null}
                 saving={save.isPending}
@@ -136,28 +147,20 @@ function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean 
                     setConflict(null);
                 }}
             />
-            <form
-                onSubmit={(e: SyntheticEvent) => {
-                    e.preventDefault();
-                    submit();
-                }}
-            >
-                <CardHeader className="igr:flex-row igr:items-start igr:gap-3">
-                    <IconTile icon={BookOpen} tone="indigo" />
-                    <div className="igr:min-w-0 igr:flex-1">
-                        <CardTitle>{t('agent.knowledge.profile.title')}</CardTitle>
-                        <CardDescription className="igr:mt-0.5">{t('agent.knowledge.profile.description')}</CardDescription>
-                    </div>
-                </CardHeader>
-                <CardContent className="igr:space-y-4 igr:pt-3">
+            <Card>
+                <CardHeading
+                    as="h3"
+                    title={t('agent.knowledge.profile.title')}
+                    description={t('agent.knowledge.profile.description')}
+                    help={<HelpTip label={t('agent.knowledge.cheap.title')} content={t('agent.knowledge.cheap.body')} />}
+                />
+                <div className="igr:space-y-4 igr:px-4 igr:pb-4 igr:sm:px-5 igr:sm:pb-5">
                     <div aria-live="polite">
-                        <div className="igr:mb-1.5 igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-support">
-                            <span className={cn(meter.tone === 'over' && 'igr:font-medium igr:text-destructive')}>
+                        <div className="igr:mb-1.5 igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-caption igr:text-muted-foreground">
+                            <span className={cn(over && 'igr:font-medium igr:text-destructive')}>
                                 {t('agent.knowledge.profile.meter', { words: formatNumber(words), max: formatNumber(max) })}
                             </span>
-                            {meter.tone !== 'ok' ? (
-                                <Badge variant={meter.tone === 'over' ? 'destructive' : 'warning'}>{t(`agent.knowledge.profile.meterTone.${meter.tone}`)}</Badge>
-                            ) : null}
+                            {meter.tone !== 'ok' ? <Badge variant={over ? 'destructive' : 'warning'}>{t(`agent.knowledge.profile.meterTone.${meter.tone}`)}</Badge> : null}
                         </div>
                         <Progress value={meter.pct / 100} tone={meter.tone === 'ok' ? 'brand' : 'warning'} label={t('agent.knowledge.profile.meterLabel')} />
                     </div>
@@ -165,7 +168,7 @@ function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean 
                         <Label htmlFor="kb-scope">{t('agent.page.knows.scope')}</Label>
                         <Textarea
                             id="kb-scope"
-                            className="igr:mt-1.5"
+                            className={cn('igr:mt-1.5', GROWS)}
                             rows={2}
                             maxLength={500}
                             disabled={!data.can_manage}
@@ -174,13 +177,16 @@ function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean 
                             onChange={(e) => draft.change((f) => ({ ...f, scope: e.target.value }))}
                         />
                     </div>
-                    <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
+                    <div className="igr:grid igr:gap-4 igr:md:grid-cols-2">
                         {FORM_ORDER.map((key) => (
-                            <div key={key} className={WIDE.includes(key) ? 'igr:md:col-span-2' : undefined}>
-                                <Label htmlFor={`kb-${key}`}>{t(`agent.knowledge.profile.labels.${variant}.${key}`)}</Label>
+                            // Dos renglones de la rejilla por campo: si un nombre ocupa dos líneas, las cajas vecinas siguen parejas.
+                            <div key={key} className={cn('igr:md:row-span-2 igr:md:grid igr:md:grid-rows-subgrid igr:md:gap-y-1.5', WIDE.includes(key) && 'igr:md:col-span-2')}>
+                                <Label htmlFor={`kb-${key}`} className="igr:md:self-end">
+                                    {t(`agent.knowledge.profile.labels.${variant}.${key}`)}
+                                </Label>
                                 <Textarea
                                     id={`kb-${key}`}
-                                    className="igr:mt-1.5"
+                                    className={cn('igr:mt-1.5 igr:md:mt-0', GROWS, (key === 'offer' || key === 'faq') && 'igr:min-h-28')}
                                     rows={key === 'offer' || key === 'faq' ? 4 : 2}
                                     disabled={!data.can_manage}
                                     placeholder={t(`agent.knowledge.profile.placeholders.${variant}.${key}`)}
@@ -191,17 +197,22 @@ function ProfileCard({ data, store }: { data: KnowledgeResponse; store: boolean 
                         ))}
                     </div>
                     <FieldError message={error ?? undefined} />
-                </CardContent>
-                {data.can_manage ? (
-                    <CardFooter className="igr:justify-between igr:gap-3 igr:border-t igr:pt-4">
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('agent.knowledge.profile.hint')}</p>
-                        <Button type="submit" loading={save.isPending} disabled={!dirty || meter.tone === 'over'}>
-                            {t('agent.knowledge.profile.save')}
-                        </Button>
-                    </CardFooter>
-                ) : null}
-            </form>
-        </Card>
+                </div>
+            </Card>
+            {dirty && data.can_manage ? (
+                <SaveBar
+                    label={t('agent.knowledge.profile.save')}
+                    saving={save.isPending}
+                    blocked={over}
+                    onSave={() => submit()}
+                    onDiscard={() => {
+                        setError(null);
+                        draft.reset();
+                    }}
+                    raised={raised}
+                />
+            ) : null}
+        </form>
     );
 }
 
@@ -218,54 +229,57 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
     const semantic = semanticLine(data.semantic);
 
     return (
-        <Card>
-            <CardHeader className="igr:flex-row igr:items-start igr:gap-3">
-                <IconTile icon={FileText} tone="orange" />
-                <div className="igr:min-w-0 igr:flex-1">
-                    <CardTitle>{t('agent.knowledge.library.title')}</CardTitle>
-                    <CardDescription className="igr:mt-0.5">{t('agent.knowledge.library.description')}</CardDescription>
-                    <p className="igr:mt-1.5 igr:text-xs igr:text-muted-foreground">
-                        {t('agent.knowledge.library.usage', {
-                            sources: formatNumber(data.usage.sources),
-                            max: formatNumber(data.usage.max_sources),
-                            words: formatNumber(data.usage.words),
-                        })}
-                    </p>
-                    {semantic ? (
-                        <p
-                            className={cn(
-                                'igr:mt-1 igr:flex igr:items-center igr:gap-1.5 igr:text-xs',
-                                semantic.tone === 'success' ? 'igr:text-success' : semantic.tone === 'warning' ? 'igr:text-warning' : 'igr:text-muted-foreground',
-                            )}
-                        >
-                            <Sparkles className="igr:size-3.5 igr:shrink-0" aria-hidden />
-                            {t(semantic.key, { ready: formatNumber(semantic.ready), total: formatNumber(semantic.total) })}
-                        </p>
-                    ) : null}
+        <Card className="igr:min-w-0 igr:overflow-hidden">
+            <CardHeading
+                as="h3"
+                title={t('agent.knowledge.library.title')}
+                description={t('agent.knowledge.library.description')}
+                help={<HelpTip label={t('agent.knowledge.library.helpLabel')} content={t(data.semantic?.state === 'off' ? 'agent.knowledge.library.helpWords' : 'agent.knowledge.library.help')} />}
+                action={
+                    data.can_manage ? (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button type="button" size="sm" variant="outline" disabled={full}>
+                                    <Plus aria-hidden />
+                                    {t('agent.knowledge.library.add')}
+                                    <ChevronDown className="igr:text-muted-foreground" aria-hidden />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                {(['faq', 'text', 'file', 'web'] as const).map((kind) => {
+                                    const Icon = KIND_ICON[kind];
+                                    return (
+                                        <DropdownMenuItem key={kind} onSelect={() => setEditing({ kind })}>
+                                            <Icon aria-hidden />
+                                            {t(`agent.knowledge.kinds.${kind}`)}
+                                        </DropdownMenuItem>
+                                    );
+                                })}
+                                {data.site_url ? (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem onSelect={() => setImporting(true)}>
+                                            <Upload aria-hidden />
+                                            {t('agent.knowledge.library.importWeb')}
+                                        </DropdownMenuItem>
+                                    </>
+                                ) : null}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    ) : undefined
+                }
+            />
+            {full || semantic ? (
+                <div className="igr:-mt-2 igr:space-y-1 igr:px-4 igr:pb-4 igr:text-caption igr:text-muted-foreground igr:sm:px-5">
+                    {full ? <p className="igr:text-warning">{t('agent.knowledge.library.full')}</p> : null}
+                    {semantic ? <p>{t(semantic.key, { ready: formatNumber(semantic.ready), total: formatNumber(semantic.total) })}</p> : null}
                 </div>
-            </CardHeader>
-            <CardContent className="igr:space-y-4 igr:pt-3">
-                {data.can_manage ? (
-                    <div className="igr:flex igr:flex-wrap igr:gap-2">
-                        {(['faq', 'text', 'file', 'web'] as const).map((kind) => (
-                            <Button key={kind} type="button" size="sm" variant="outline" disabled={full} onClick={() => setEditing({ kind })}>
-                                <Plus aria-hidden />
-                                {t(`agent.knowledge.kinds.${kind}`)}
-                            </Button>
-                        ))}
-                        {data.site_url ? (
-                            <Button type="button" size="sm" variant="outline" disabled={full} onClick={() => setImporting(true)}>
-                                <Upload aria-hidden />
-                                {t('agent.knowledge.library.importWeb')}
-                            </Button>
-                        ) : null}
-                    </div>
-                ) : null}
-                {full ? <p className="igr:text-xs igr:text-warning">{t('agent.knowledge.library.full')}</p> : null}
-                {data.sources.length === 0 ? (
-                    <p className="igr:rounded-lg igr:border igr:border-dashed igr:p-4 igr:text-center igr:text-support igr:text-muted-foreground">{t('agent.knowledge.library.empty')}</p>
-                ) : (
-                    <ul className="igr:divide-y igr:rounded-lg igr:border" aria-label={t('agent.knowledge.library.title')}>
+            ) : null}
+            {data.sources.length === 0 ? (
+                <p className="igr:border-t igr:px-4 igr:py-8 igr:text-center igr:text-support igr:text-pretty igr:text-muted-foreground igr:sm:px-5">{t('agent.knowledge.library.empty')}</p>
+            ) : (
+                <>
+                    <ul className={CARD_ROWS} aria-label={t('agent.knowledge.library.title')}>
                         {data.sources.map((s) => (
                             <SourceRow
                                 key={s.id}
@@ -278,8 +292,15 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
                             />
                         ))}
                     </ul>
-                )}
-            </CardContent>
+                    <p className="igr:border-t igr:px-4 igr:py-2.5 igr:text-caption igr:text-muted-foreground igr:sm:px-5">
+                        {t('agent.knowledge.library.usage', {
+                            sources: formatNumber(data.usage.sources),
+                            max: formatNumber(data.usage.max_sources),
+                            words: formatNumber(data.usage.words),
+                        })}
+                    </p>
+                </>
+            )}
             {editing ? <SourceDialog kind={editing.kind} source={editing.source} limits={data.limits} onClose={() => setEditing(null)} /> : null}
             <SourceDetailDialog id={viewing} onClose={() => setViewing(null)} />
             {importing ? <ImportWebDialog max={data.limits.web_import_pages} onClose={() => setImporting(false)} /> : null}
@@ -309,44 +330,49 @@ function LibraryCard({ data }: { data: KnowledgeResponse }) {
 function SourceRow({ source: s, canManage, onView, onEdit, onResync, onDelete }: { source: KnowledgeSource; canManage: boolean; onView: () => void; onEdit: () => void; onResync: () => void; onDelete: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const kind = KIND_ICON[s.kind];
+    const Icon = KIND_ICON[s.kind];
     const detail = s.kind === 'web' ? s.url : s.kind === 'file' && s.file_name ? `${s.file_name} · ${formatBytes(s.bytes)}` : null;
+    // Un archivo y una página se leen (y se vuelven a leer); lo que se escribió aquí no necesita fecha.
+    const read = s.synced_at && (s.kind === 'web' || s.kind === 'file') ? t(`agent.knowledge.library.synced_${s.kind}`, { when: formatRelative(s.synced_at, workspace.locale) }) : null;
     return (
-        <li className="igr:flex igr:flex-wrap igr:items-start igr:gap-3 igr:p-3">
-            <IconTile icon={kind.icon} tone={kind.tone} size="sm" />
+        <li className={cn(CARD_ROW, 'igr:items-start')}>
+            <Icon className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
             <div className="igr:min-w-0 igr:flex-1">
                 <p className="igr:truncate igr:text-support igr:font-medium" title={s.title}>
                     {s.title}
                 </p>
-                <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-1 igr:text-xs igr:text-muted-foreground">
-                    <span>{t(`agent.knowledge.kinds.${s.kind}`)}</span>
-                    <Badge variant={s.status === 'ready' ? 'success' : s.status === 'failed' ? 'destructive' : 'info'}>{t(`agent.knowledge.status.${s.status}`)}</Badge>
-                    {s.status === 'ready' || s.chunks > 0 ? <span>{t('agent.knowledge.library.chunks', { count: s.chunks })}</span> : null}
-                    {s.synced_at ? <span>· {t('agent.knowledge.library.synced', { date: formatDateTime(s.synced_at, workspace.locale, workspace.timezone) })}</span> : null}
+                <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
+                    <span>{[t(`agent.knowledge.kinds.${s.kind}`), read].filter(Boolean).join(' · ')}</span>
+                    {s.status !== 'ready' ? <Badge variant={s.status === 'failed' ? 'destructive' : 'info'}>{t(`agent.knowledge.status.${s.status}`)}</Badge> : null}
                 </p>
-                {detail ? <p className="igr:mt-0.5 igr:truncate igr:text-xs igr:text-muted-foreground">{detail}</p> : null}
-                {s.status === 'failed' && s.error_message ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{s.error_message}</p> : null}
+                {detail && detail !== s.title ? <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground">{detail}</p> : null}
+                {s.status === 'failed' && s.error_message ? <p className="igr:mt-1 igr:text-caption igr:text-destructive">{s.error_message}</p> : null}
             </div>
-            <div className="igr:flex igr:shrink-0 igr:gap-1">
-                <Button type="button" size="icon" variant="ghost" onClick={onView} aria-label={t('agent.knowledge.library.view', { title: s.title })} disabled={s.chunks === 0}>
+            <MoreMenu size="sm" label={t('agent.knowledge.library.options', { title: s.title })}>
+                <DropdownMenuItem onSelect={onView} disabled={s.chunks === 0}>
                     <Eye aria-hidden />
-                </Button>
+                    {t('agent.knowledge.library.view')}
+                </DropdownMenuItem>
                 {canManage ? (
                     <>
-                        <Button type="button" size="icon" variant="ghost" onClick={onEdit} aria-label={t('agent.knowledge.library.edit', { title: s.title })}>
+                        <DropdownMenuItem onSelect={onEdit}>
                             <Pencil aria-hidden />
-                        </Button>
+                            {t('agent.knowledge.library.edit')}
+                        </DropdownMenuItem>
                         {s.can_resync ? (
-                            <Button type="button" size="icon" variant="ghost" onClick={onResync} disabled={s.status === 'processing'} aria-label={t('agent.knowledge.library.resync', { title: s.title })}>
+                            <DropdownMenuItem onSelect={onResync} disabled={s.status === 'processing'}>
                                 <RefreshCw aria-hidden />
-                            </Button>
+                                {t('agent.knowledge.library.resync')}
+                            </DropdownMenuItem>
                         ) : null}
-                        <Button type="button" size="icon" variant="ghost" onClick={onDelete} aria-label={t('agent.knowledge.library.deleteLabel', { title: s.title })}>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem className="igr:text-destructive" onSelect={onDelete}>
                             <Trash2 aria-hidden />
-                        </Button>
+                            {t('agent.knowledge.library.deleteLabel')}
+                        </DropdownMenuItem>
                     </>
                 ) : null}
-            </div>
+            </MoreMenu>
         </li>
     );
 }
@@ -444,8 +470,8 @@ function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; sou
                     {kind === 'text' ? (
                         <div>
                             <Label htmlFor="kb-body">{t('agent.knowledge.dialog.body')}</Label>
-                            <Textarea id="kb-body" className="igr:mt-1.5 igr:font-mono igr:text-[13px]" rows={12} maxLength={200000} required value={body} placeholder={t('agent.knowledge.dialog.bodyPlaceholder')} onChange={(e) => setBody(e.target.value)} />
-                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.knowledge.dialog.bodyWords', { count: countWords(body) })}</p>
+                            <Textarea id="kb-body" className="igr:mt-1.5 igr:font-mono" rows={12} maxLength={200000} required value={body} placeholder={t('agent.knowledge.dialog.bodyPlaceholder')} onChange={(e) => setBody(e.target.value)} />
+                            <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('agent.knowledge.dialog.bodyWords', { count: countWords(body) })}</p>
                             <FieldError message={errors.body} />
                         </div>
                     ) : null}
@@ -459,14 +485,8 @@ function SourceDialog({ kind, source, limits, onClose }: { kind: SourceKind; sou
                     {kind === 'file' ? (
                         <div>
                             <Label htmlFor="kb-file">{t(source ? 'agent.knowledge.dialog.replaceFile' : 'agent.knowledge.dialog.file')}</Label>
-                            <Input
-                                id="kb-file"
-                                type="file"
-                                className="igr:mt-1.5"
-                                accept={limits.file_types.map((x) => `.${x}`).join(',')}
-                                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                            />
-                            {source?.file_name ? <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.knowledge.dialog.currentFile', { name: source.file_name })}</p> : null}
+                            <FileField id="kb-file" className="igr:mt-1.5" accept={limits.file_types.map((x) => `.${x}`).join(',')} file={file} onChange={setFile} />
+                            {source?.file_name ? <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('agent.knowledge.dialog.currentFile', { name: source.file_name })}</p> : null}
                             <FieldError message={errors.file} />
                         </div>
                     ) : null}
@@ -500,8 +520,8 @@ function SourceDetailDialog({ id, onClose }: { id: string | null; onClose: () =>
                 {detail.data ? (
                     <ol className="igr:max-h-[60vh] igr:space-y-3 igr:overflow-y-auto">
                         {detail.data.chunks.map((c) => (
-                            <li key={c.position} className="igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3">
-                                {c.heading ? <p className="igr:text-xs igr:font-semibold igr:text-muted-foreground">{c.heading}</p> : null}
+                            <li key={c.position} className="igr:rounded-lg igr:bg-muted/60 igr:p-3">
+                                {c.heading ? <p className="igr:text-caption igr:font-semibold igr:text-muted-foreground">{c.heading}</p> : null}
                                 <p className="igr:mt-1 igr:text-support igr:whitespace-pre-wrap">{c.text}</p>
                             </li>
                         ))}
@@ -539,13 +559,14 @@ function ImportWebDialog({ max, onClose }: { max: number; onClose: () => void })
                     <DialogDescription>{t('agent.knowledge.import.description', { max })}</DialogDescription>
                 </DialogHeader>
                 {pages.isPending ? <SkeletonCard /> : null}
-                {pages.isError ? <ErrorState error={pages.error} onRetry={() => void pages.refetch()} /> : null}
+                <StaleLine query={pages} />
+                {blockedByError(pages) ? <ErrorState error={pages.error} onRetry={() => void pages.refetch()} /> : null}
                 {pages.data && pages.data.pages.length === 0 ? (
                     <Callout tone="warning">{pages.data.error_message ?? t('agent.knowledge.import.noSitemap')}</Callout>
                 ) : null}
                 {pages.data && pages.data.pages.length > 0 ? (
                     <>
-                        <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-xs igr:text-muted-foreground">
+                        <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-caption igr:text-muted-foreground">
                             <span>{t('agent.knowledge.import.selected', { count: selected.length, max })}</span>
                             <Button type="button" size="sm" variant="ghost" onClick={() => setSelected(selected.length > 0 ? [] : available.slice(0, max).map((p) => p.url))}>
                                 {selected.length > 0 ? t('agent.knowledge.import.none') : t('agent.knowledge.import.firstN', { count: Math.min(max, available.length) })}
@@ -554,7 +575,7 @@ function ImportWebDialog({ max, onClose }: { max: number; onClose: () => void })
                         <ul className="igr:max-h-[50vh] igr:divide-y igr:overflow-y-auto igr:rounded-lg igr:border">
                             {pages.data.pages.map((p) => (
                                 <li key={p.url}>
-                                    <label className={cn('igr:flex igr:items-start igr:gap-2.5 igr:p-2.5', p.imported ? 'igr:opacity-60' : 'igr:cursor-pointer igr:hover:bg-accent/40')}>
+                                    <label className={cn('igr:flex igr:items-start igr:gap-2.5 igr:p-2.5', p.imported ? 'igr:text-muted-foreground' : 'igr:cursor-pointer igr:hover:bg-accent/60')}>
                                         <Checkbox
                                             className="igr:mt-0.5"
                                             checked={p.imported || selected.includes(p.url)}
@@ -563,7 +584,7 @@ function ImportWebDialog({ max, onClose }: { max: number; onClose: () => void })
                                         />
                                         <span className="igr:min-w-0">
                                             <span className="igr:block igr:text-support igr:font-medium">{p.title}</span>
-                                            <span className="igr:block igr:truncate igr:text-xs igr:text-muted-foreground">{p.url}</span>
+                                            <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{p.url}</span>
                                         </span>
                                         {p.imported ? <Badge variant="secondary" className="igr:ml-auto">{t('agent.knowledge.import.already')}</Badge> : null}
                                     </label>
@@ -594,45 +615,38 @@ export function GapsCard({ open, canManage }: { open: number; canManage: boolean
     const [answering, setAnswering] = useState<KnowledgeGap | null>(null);
 
     return (
-        <Card>
-            <CardHeader className="igr:flex-row igr:items-start igr:gap-3">
-                <IconTile icon={MessageCircleQuestion} tone="amber" />
-                <div className="igr:min-w-0 igr:flex-1">
-                    <CardTitle className="igr:flex igr:items-center igr:gap-2">
-                        {t('agent.knowledge.gaps.title')}
-                        {open > 0 ? <Badge variant="warning">{formatNumber(open)}</Badge> : null}
-                    </CardTitle>
-                    <CardDescription className="igr:mt-0.5">{t('agent.knowledge.gaps.description')}</CardDescription>
-                </div>
-            </CardHeader>
-            <CardContent className="igr:pt-3">
-                {open === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('agent.knowledge.gaps.empty')}</p> : null}
-                {open > 0 && gaps.isPending ? <Skeleton className="igr:h-20 igr:rounded-lg" /> : null}
-                {gaps.data && gaps.data.data.length > 0 ? (
-                    <ul className="igr:divide-y igr:rounded-lg igr:border">
-                        {gaps.data.data.map((g) => (
-                            <li key={g.id} className="igr:flex igr:flex-wrap igr:items-start igr:gap-3 igr:p-3">
-                                <div className="igr:min-w-0 igr:flex-1">
-                                    <p className="igr:text-support">«{g.question}»</p>
-                                    <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">
-                                        {t('agent.knowledge.gaps.times', { count: g.times })} · {t('agent.knowledge.gaps.last', { date: formatDateTime(g.last_asked_at, workspace.locale, workspace.timezone) })}
-                                    </p>
+        <Card className="igr:overflow-hidden">
+            <CardHeading
+                as="h3"
+                title={t('agent.knowledge.gaps.title')}
+                description={open === 0 ? t('agent.knowledge.gaps.empty') : t('agent.knowledge.gaps.description')}
+                help={open > 0 ? <Badge variant="secondary">{formatNumber(open)}</Badge> : undefined}
+            />
+            {open > 0 && gaps.isPending ? <Skeleton className="igr:mx-4 igr:mb-4 igr:h-20 igr:rounded-lg igr:sm:mx-5" /> : null}
+            {gaps.data && gaps.data.data.length > 0 ? (
+                <ul className={CARD_ROWS} aria-label={t('agent.knowledge.gaps.title')}>
+                    {gaps.data.data.map((g) => (
+                        <li key={g.id} className={cn(CARD_ROW, 'igr:flex-wrap')}>
+                            <div className="igr:min-w-0 igr:flex-1 igr:basis-56">
+                                <p className="igr:text-support">«{g.question}»</p>
+                                <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">
+                                    {t('agent.knowledge.gaps.times', { count: g.times })} · {t('agent.knowledge.gaps.last', { date: formatDate(g.last_asked_at, workspace.locale, workspace.timezone) })}
+                                </p>
+                            </div>
+                            {canManage ? (
+                                <div className="igr:flex igr:shrink-0 igr:gap-1.5">
+                                    <Button type="button" size="sm" variant="ghost" loading={dismiss.isPending && dismiss.variables === g.id} onClick={() => dismiss.mutate(g.id, { onError: (err) => toast.error(errorMessage(err, t)) })}>
+                                        {t('agent.knowledge.gaps.dismiss')}
+                                    </Button>
+                                    <Button type="button" size="sm" variant="outline" onClick={() => setAnswering(g)}>
+                                        {t('agent.knowledge.gaps.answer')}
+                                    </Button>
                                 </div>
-                                {canManage ? (
-                                    <div className="igr:flex igr:shrink-0 igr:gap-1.5">
-                                        <Button type="button" size="sm" onClick={() => setAnswering(g)}>
-                                            {t('agent.knowledge.gaps.answer')}
-                                        </Button>
-                                        <Button type="button" size="sm" variant="ghost" loading={dismiss.isPending && dismiss.variables === g.id} onClick={() => dismiss.mutate(g.id, { onError: (err) => toast.error(errorMessage(err, t)) })}>
-                                            {t('agent.knowledge.gaps.dismiss')}
-                                        </Button>
-                                    </div>
-                                ) : null}
-                            </li>
-                        ))}
-                    </ul>
-                ) : null}
-            </CardContent>
+                            ) : null}
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
             {answering ? <AnswerGapDialog gap={answering} onClose={() => setAnswering(null)} /> : null}
         </Card>
     );

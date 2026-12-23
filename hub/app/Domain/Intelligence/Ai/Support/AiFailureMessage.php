@@ -39,6 +39,7 @@ final class AiFailureMessage
             $reason === 'budget' => __('Este mes ya se usó todo el cupo de IA de tu plan. Vuelve el mes que viene o mejora tu plan.'),
             $reason === 'refusal' => __('El modelo no quiso responder ese mensaje por sus reglas de seguridad. Prueba con otro.'),
             $reason === 'invalid' => __('La IA respondió algo que no se pudo leer. Vuelve a intentarlo.'),
+            $reason === 'busy' => PanelAi::busy(),
             $reason === 'disabled' && $platformAdmin => __('La IA de la plataforma está apagada o no tiene la clave de Anthropic. Configúrala en Plataforma → Ajustes → IA.'),
             $reason === 'disabled' => __('La IA de la plataforma está apagada. Avísale al administrador de la plataforma.'),
             $platformAdmin && $code !== null && $code !== 'other' => AiProviderError::message($code, $model),

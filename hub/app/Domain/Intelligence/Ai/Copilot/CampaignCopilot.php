@@ -283,8 +283,8 @@ final class CampaignCopilot
                 }),
             new AiTool('list_templates', 'Plantillas existentes de un canal (WhatsApp con su aprobación de Meta) y, para correo, los diseños de la biblioteca con los textos que se pueden escribir.',
                 ['type' => 'object', 'additionalProperties' => false, 'required' => ['channel'], 'properties' => ['channel' => ['type' => 'string', 'enum' => ['email', 'whatsapp', 'sms']]]],
-                fn (array $in) => ['templates' => $this->catalog->templates($workspace, (string) $in['channel'])]
-                    + ($in['channel'] === 'email' ? ['library_layouts' => $this->catalog->emailLayouts()] : [])),
+                fn (array $in) => ['templates' => $this->catalog->templates($workspace, (string) $in['channel'], campaign: true)]
+                    + ($in['channel'] === 'email' ? ['library_layouts' => $this->catalog->emailLayouts(campaign: true)] : [])),
             new AiTool('estimate_cost', 'Costo estimado y destinatarios de la campaña con ese canal, segmento y horario.', $review,
                 fn (array $in) => array_intersect_key($runReview($in), array_flip(['audience', 'will_send', 'cost_usd', 'cost_local', 'currency', 'estimated']))),
             new AiTool('check_compliance', 'Revisión de cumplimiento: cuántos recibirán, quiénes quedan fuera y por qué (consentimiento, ventana legal, frecuencia) y cuándo sale el primero.', $review,
@@ -383,7 +383,7 @@ final class CampaignCopilot
 
         // Canales y textos.
         $channels = [];
-        $layouts = array_column($this->catalog->emailLayouts(), null, 'key');
+        $layouts = array_column($this->catalog->emailLayouts(campaign: true), null, 'key');
         foreach (array_values((array) ($raw['channels'] ?? [])) as $i => $ch) {
             if (! is_array($ch) || ! in_array($ch['channel'] ?? null, Campaign::CHANNELS, true)) {
                 continue;
@@ -397,7 +397,7 @@ final class CampaignCopilot
 
                 continue;
             }
-            $templates = array_column($this->catalog->templates($workspace, $channel), null, 'id');
+            $templates = array_column($this->catalog->templates($workspace, $channel, campaign: true), null, 'id');
             $templateId = is_string($ch['template_id'] ?? null) && $ch['template_id'] !== '' ? $ch['template_id'] : null;
             $libraryKey = is_string($ch['library_key'] ?? null) && $ch['library_key'] !== '' ? $ch['library_key'] : null;
             $entry = ['channel' => $channel, 'template' => ['mode' => 'existing', 'template_id' => null, 'library_key' => null, 'name' => null, 'copy' => []]];

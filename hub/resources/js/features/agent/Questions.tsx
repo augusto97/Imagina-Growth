@@ -2,17 +2,22 @@ import { BotMessageSquare, Check, CircleHelp, MessageSquareQuote, RefreshCw, Spa
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { InlineFold } from '@/components/ui/fold';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useAgentQuestions, useAnswerQuestion, useDismissQuestion, useReviewQuestions } from './api';
 import { useConflictGuard } from './Conflicts';
@@ -40,12 +45,15 @@ export function QuestionsList({ ask, status }: { ask: boolean; status: Exclude<Q
             </StudioCard>
         );
     }
-    if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    if (blockedByError(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     if (query.data.data.length === 0) return <Empty status={status} ask={ask} lastReview={query.data.last_review_at} />;
     return (
-        <ul className="igr:space-y-3">
-            {query.data.data.map((q) => (status === 'pending' ? <QuestionCard key={q.id} question={q} /> : <AnsweredItem key={q.id} question={q} />))}
-        </ul>
+        <>
+            <StaleLine query={query} />
+            <ul className="igr:space-y-3">
+                {query.data.data.map((q) => (status === 'pending' ? <QuestionCard key={q.id} question={q} /> : <AnsweredItem key={q.id} question={q} />))}
+            </ul>
+        </>
     );
 }
 
@@ -100,16 +108,13 @@ function Empty({ status, ask, lastReview }: { status: QuestionStatus; ask: boole
     const help = status !== 'pending' ? null : ask ? t('agent.studio.questions.emptyHelp') : t('agent.studio.questions.offHelp');
     return (
         <StudioCard>
-            <div className="igr:flex igr:flex-col igr:items-center igr:gap-2 igr:py-6 igr:text-center">
-                <span className="igr:flex igr:size-11 igr:items-center igr:justify-center igr:rounded-xl igr:bg-brand-soft igr:text-primary" aria-hidden>
-                    <CircleHelp className="igr:size-5" />
-                </span>
-                <p className="igr:text-body igr:font-medium">{title}</p>
-                {help ? <p className="igr:max-w-md igr:text-support igr:text-muted-foreground">{help}</p> : null}
-                {status === 'pending' && ask && lastReview ? (
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('agent.studio.questions.lastReview', { when: formatRelative(lastReview, workspace.locale) })}</p>
-                ) : null}
-            </div>
+            <EmptyState
+                size="compact"
+                bordered={false}
+                icon={CircleHelp}
+                title={title}
+                description={[help, status === 'pending' && ask && lastReview ? t('agent.studio.questions.lastReview', { when: formatRelative(lastReview, workspace.locale) }) : null].filter(Boolean).join(' ') || undefined}
+            />
         </StudioCard>
     );
 }
@@ -127,6 +132,8 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
     const [text, setText] = useState(question.proposed_answer ?? '');
     const [situation, setSituation] = useState(question.situation ?? '');
     const problem = answerProblem(saveAs, text);
+    // Una respuesta a medio escribir pregunta antes de perderse (0.84.0).
+    useUnsaved(!answer.isSuccess && text.trim() !== '' && text !== (question.proposed_answer ?? ''), undefined, { within: ['seccion', 'parte'] });
     const variant = workspace.capabilities?.store ? 'store' : 'services';
     const id = `q-${question.id}`;
     const max = saveAs === 'lesson' ? QUESTION_RULE_MAX : saveAs === 'handoff' ? QUESTION_RULE_MAX - 120 : QUESTION_ANSWER_MAX;
@@ -148,26 +155,28 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
     // «Que lo atienda mi equipo» no enseña una respuesta: no hay con qué chocar.
     const submit = () => (saveAs === 'handoff' ? save([]) : conflicts.guard({ text, question: saveAs === 'faq' ? situation || question.question : null }, save));
     return (
-        <li className={cn('igr:space-y-3 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:p-5', question.asks > 1 && 'igr:border-warning/40')}>
+        <li className="igr:space-y-3 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:p-5">
             <div className="igr:flex igr:gap-3">
-                <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-brand-soft igr:text-primary" aria-hidden>
-                    <CircleHelp className="igr:size-4" />
-                </span>
+                <CircleHelp className="igr:mt-1 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                 <div className="igr:min-w-0 igr:flex-1 igr:space-y-1">
                     <h3 className="igr:text-body igr:font-semibold igr:break-words">{question.question}</h3>
                     {question.why ? <p className="igr:text-support igr:text-muted-foreground">{question.why}</p> : null}
                     <div className="igr:flex igr:flex-wrap igr:gap-1.5">
-                        <Badge variant={question.kind === 'confirm' ? 'warning' : 'secondary'}>{t(`agent.studio.questions.kinds.${question.kind}`)}</Badge>
+                        <Badge variant="secondary">{t(`agent.studio.questions.kinds.${question.kind}`)}</Badge>
                         {question.asks > 1 ? <Badge variant="outline">{t('agent.studio.questions.asks', { count: question.asks })}</Badge> : null}
                     </div>
                 </div>
             </div>
             {question.examples.length > 0 || question.team ? (
-                <details className="igr:rounded-md igr:bg-muted/40 igr:px-2.5 igr:py-1.5 igr:text-xs">
-                    <summary className="igr:flex igr:cursor-pointer igr:items-center igr:gap-1.5 igr:font-medium igr:text-muted-foreground igr:select-none">
-                        <MessageSquareQuote className="igr:size-3.5" aria-hidden />
-                        {t('agent.studio.questions.context')}
-                    </summary>
+                <InlineFold
+                    className="igr:rounded-md igr:bg-muted/40 igr:px-2.5 igr:py-1.5 igr:text-caption"
+                    label={
+                        <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:font-medium igr:text-muted-foreground">
+                            <MessageSquareQuote className="igr:size-3.5" aria-hidden />
+                            {t('agent.studio.questions.context')}
+                        </span>
+                    }
+                >
                     <dl className="igr:mt-2 igr:space-y-1.5">
                         {question.examples.length > 0 ? (
                             <div>
@@ -186,13 +195,13 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
                             </div>
                         ) : null}
                     </dl>
-                </details>
+                </InlineFold>
             ) : null}
             <div className="igr:space-y-1.5">
                 <Label htmlFor={`${id}-answer`}>{t(saveAs === 'handoff' ? 'agent.studio.questions.handoffNote' : 'agent.studio.questions.yourAnswer')}</Label>
                 {question.proposed_answer ? (
-                    <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
-                        <Sparkles className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
+                    <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
+                        <Sparkles className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-ai-icon" aria-hidden />
                         {t('agent.studio.questions.proposedHelp')}
                     </p>
                 ) : null}
@@ -205,7 +214,7 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
                     placeholder={t(saveAs === 'handoff' ? 'agent.studio.questions.handoffPlaceholder' : 'agent.studio.questions.answerPlaceholder')}
                     aria-invalid={problem === 'tooLongRule' || problem === 'tooLong' ? true : undefined}
                 />
-                <p className={cn('igr:text-right igr:text-xs', problem === 'tooLongRule' ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
+                <p className={cn('igr:text-right igr:text-caption', problem === 'tooLongRule' ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
                     {problem === 'tooLongRule' ? t('agent.studio.questions.ruleTooLong', { max }) : t('agent.studio.learning.chars', { count: text.length, max })}
                 </p>
             </div>
@@ -219,7 +228,7 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
                             </option>
                         ))}
                     </Select>
-                    <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t(`agent.studio.questions.saveAsHelp.${saveAs}`)}</p>
+                    <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t(`agent.studio.questions.saveAsHelp.${saveAs}`)}</p>
                 </div>
                 {saveAs === 'faq' ? (
                     <div>
@@ -281,7 +290,7 @@ export function AnsweredItem({ question }: { question: AgentQuestion }) {
         <li className="igr:space-y-1.5 igr:rounded-lg igr:border igr:bg-card igr:p-3">
             <p className="igr:text-support igr:font-medium igr:break-words">{question.question}</p>
             {question.answer ? <p className="igr:text-support igr:whitespace-pre-line igr:text-muted-foreground igr:break-words">{question.answer}</p> : null}
-            <p className="igr:text-xs igr:text-muted-foreground">
+            <p className="igr:text-caption igr:text-muted-foreground">
                 {[question.saved_as ? t(`agent.studio.questions.savedAs.${question.saved_as}`) : null, question.answered_at ? formatDateTime(question.answered_at, workspace.locale) : null]
                     .filter(Boolean)
                     .join(' · ')}

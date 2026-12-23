@@ -14,6 +14,8 @@ use App\Domain\Intelligence\Ai\Copilot\Support\BrandTone;
 use App\Domain\Intelligence\Ai\Copilot\Support\CopilotFailed;
 use App\Domain\Intelligence\Ai\Copilot\Support\CopilotIdeas;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Intelligence\Ai\Support\PanelAi;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Templates\Support\VariableCatalog;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -41,13 +43,14 @@ final class CopilotController
 
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    /** GET copilot/status */
-    public function status(AiGateway $ai, BrandTone $tone): JsonResponse
+    /** GET copilot/status — `reason`: por qué no hay IA, para decir qué falta y dónde se arregla (0.84.0). */
+    public function status(AiGateway $ai, AiAvailability $availability, BrandTone $tone): JsonResponse
     {
         Gate::authorize('ws.useAi');
         $ws = $this->current->get();
+        $available = $ai->available($ws->id);
 
-        return response()->json(['available' => $ai->available($ws->id), 'tone' => $tone->cached($ws)]);
+        return response()->json(['available' => $available, 'reason' => $available ? null : ($availability->reason($ws->id) ?? 'disabled'), 'tone' => $tone->cached($ws)]);
     }
 
     /**
@@ -317,9 +320,10 @@ final class CopilotController
     public static function unavailableMessage(AiUnavailable $e): string
     {
         return match ($e->reason) {
-            'disabled' => __('La IA no está configurada en este espacio de trabajo. Puedes crear la campaña o el flujo a mano.'),
+            'disabled' => __('La IA no está configurada en este espacio de trabajo. Puedes crear la campaña o la automatización a mano.'),
             'budget', 'own_budget' => __('Se alcanzó el tope de gasto en IA de este mes. Puedes seguir a mano.'),
             'refusal' => __('El modelo no quiso responder este pedido. Reformúlalo o hazlo a mano.'),
+            'busy' => PanelAi::busy(),
             'invalid' => $e->getMessage() !== 'invalid' ? $e->getMessage() : __('La respuesta de la IA no tenía el formato esperado. Intenta de nuevo.'),
             default => __('La IA no respondió. Intenta de nuevo en unos minutos o sigue a mano.'),
         };

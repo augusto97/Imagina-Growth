@@ -1,7 +1,7 @@
 {
     "aiSettings": {
         "title": "IA",
-        "description": "Lo que incluye tu plan, tu propia clave de IA si quieres otros modelos u otro proveedor, y qué modelo usa cada cosa.",
+        "description": "Con qué IA trabaja tu negocio y cuánto va del mes.",
         "status": {
             "off": {
                 "title": "La IA está apagada en la plataforma",
@@ -9,7 +9,7 @@
             },
             "ownKey": {
                 "title": "Conecta tu clave de IA para usarla",
-                "body": "La plataforma no incluye IA. Conecta tu clave de Anthropic, OpenAI, Google Gemini u OpenRouter: ese consumo lo paga tu cuenta del proveedor."
+                "body": "La plataforma no incluye IA. Elige tu proveedor aquí abajo."
             },
             "ownModels": {
                 "title": "Falta elegir qué modelo usa tu clave",
@@ -50,47 +50,47 @@
         },
         "plan": {
             "title": "Lo que incluye tu plan",
-            "description": "La plataforma paga esta IA. Estos son los modelos y el esfuerzo que usa cada cosa.",
+            "description": "Esta IA la paga la plataforma.",
             "budget": "Cupo de IA de este mes",
-            "spent": "{{spent}} de {{budget}}",
-            "more": "¿Quieres otro modelo, otro proveedor o que piense más? Conecta tu propia clave abajo: ese consumo lo paga tu cuenta del proveedor y no cuenta para el cupo."
+            "spent": "{{spent}} de {{budget}}"
         },
         "keys": {
             "title": "Tu propia clave de IA",
-            "descriptionMixed": "Opcional. Con tu clave eliges el proveedor, el modelo y el esfuerzo de cada cosa, y el proveedor te cobra a ti.",
-            "descriptionOwn": "La plataforma no incluye IA: para usarla, conecta la clave de tu cuenta en uno de estos proveedores. El proveedor te cobra a ti.",
+            "descriptionMixed": "Opcional: con tu clave eliges el proveedor y el modelo de cada cosa. Te lo cobra tu proveedor y no gasta tu cupo.",
+            "descriptionOwn": "La plataforma no incluye IA: para usarla, conecta la clave de uno de estos proveedores. Lo que gastes te lo cobra tu proveedor.",
+            "descriptionTold": "Lo que gastes te lo cobra tu proveedor en su cuenta.",
             "statusOk": "Conectada ···{{hint}}",
             "statusError": "Con problemas",
-            "statusNone": "Sin conectar",
             "models_one": "{{count}} modelo disponible",
             "models_other": "{{count}} modelos disponibles",
             "checked": "revisada el {{at}}",
             "connect": "Conectar",
+            "connectOf": "Conectar {{provider}}",
             "change": "Cambiar la clave",
             "check": "Probar",
+            "checkOf": "Probar la clave de {{provider}}",
             "checkOk": "La clave funciona.",
             "checkFailed": "La clave no funcionó",
-            "remove": "Quitar la clave de {{provider}}",
+            "more": "Más acciones de {{provider}}",
             "removeTitle": "¿Quitar la clave de {{provider}}?",
             "removeBody": "Lo que usaba esta clave vuelve a lo que incluye tu plan o deja de responder si tu plan no incluye IA.",
             "removeConfirm": "Quitar la clave",
-            "removed": "Se quitó la clave de {{provider}}.",
-            "privacy": "La clave se guarda cifrada y nunca se vuelve a mostrar completa. Solo la usa este negocio.",
-            "ownSpent": "Este mes llevas {{amount}} con tu clave (lo cobra tu proveedor). Abajo ves el detalle por modelo.",
-            "costNote": "OpenAI y Google Gemini no informan el costo de cada llamada: lo estimamos con su precio de lista o con el que escribas abajo. La cifra exacta está en el panel de tu proveedor."
+            "removed": "Se quitó la clave de {{provider}}."
         },
         "providers": {
             "anthropic": {
                 "help": "Los modelos Claude: Haiku, Sonnet, Opus y Fable.",
                 "where": "En platform.claude.com → Settings → API keys → Create key. Recarga saldo en Billing.",
                 "placeholder": "sk-ant-…",
-                "prefix": "Las claves de Anthropic empiezan por sk-ant-. Revisa que la copiaste completa."
+                "prefix": "Las claves de Anthropic empiezan por sk-ant-. Revisa que la copiaste completa.",
+                "need": "Tu suscripción de Claude no sirve: la clave se paga aparte, según lo que uses."
             },
             "openai": {
                 "help": "Los modelos de ChatGPT (GPT y la serie o).",
                 "where": "En platform.openai.com → API keys → Create new secret key. Recarga saldo en Billing.",
                 "placeholder": "sk-…",
-                "prefix": "Las claves de OpenAI empiezan por sk-. Revisa que la copiaste completa."
+                "prefix": "Las claves de OpenAI empiezan por sk-. Revisa que la copiaste completa.",
+                "need": "Tu suscripción de ChatGPT no sirve: la clave se paga aparte, según lo que uses."
             },
             "gemini": {
                 "help": "Los modelos Gemini de Google.",
@@ -106,9 +106,10 @@
             }
         },
         "connect": {
-            "title": "Conectar tu clave de {{provider}}",
+            "title": "Conectar {{provider}}",
+            "titleChange": "Cambiar la clave de {{provider}}",
             "key": "Clave de la API",
-            "help": "Al conectarla la probamos con una consulta mínima y traemos la lista de modelos que tu cuenta puede usar.",
+            "help": "Cópiala completa: casi siempre la muestran una sola vez. La probamos al conectarla y se guarda cifrada.",
             "submit": "Probar y conectar",
             "done": "Clave de {{provider}} conectada.",
             "problem": {
@@ -120,37 +121,31 @@
         },
         "models": {
             "title": "Qué modelo usa cada cosa",
-            "description": "Elige un modelo de tu clave para el grupo principal, el rápido o una función concreta. Lo que no cambies sigue igual.",
-            "model": "Modelo",
+            "description": "Elige un modelo de tu clave. Lo que no cambies sigue igual.",
             "effort": "Esfuerzo",
-            "effortDefault": "El del modelo",
+            "effortDefault": "el del modelo",
             "effortNote": "El esfuerzo solo aplica a los modelos que razonan; si el modelo no lo admite, se usa sin él.",
             "platformOption": "Lo de tu plan ({{model}} {{effort}})",
             "asGroup": "Como su grupo",
             "none": "Sin elegir",
             "yourKey": "Tu clave de {{provider}}",
             "tierMissing": "Sin un modelo aquí, estas funciones no responden.",
-            "advanced": "Avanzado: una función con otro modelo",
-            "advancedHelp": "Por ejemplo, el agente de ventas con un modelo más capaz y lo demás igual.",
+            "advanced": "Una función con otro modelo",
+            "advancedHelp": "Por ejemplo, el agente de ventas con uno más capaz.",
             "overrides_one": "{{count}} función con su propio modelo",
             "overrides_other": "{{count}} funciones con su propio modelo",
             "nowPlatform": "Usa ahora: {{model}} (tu plan)",
             "nowOwn": "Usa ahora: {{model}} (tu clave)",
             "noRoute": "Ahora no responde: elige un modelo.",
-            "save": "Guardar",
-            "discard": "Descartar cambios",
             "saved": "Guardado. La IA ya usa estos modelos.",
-            "readOnly": "Solo quien administra el negocio puede cambiar los modelos."
+            "readOnly": "Solo quien administra el negocio puede cambiar los modelos.",
+            "effortOf": "Esfuerzo: {{effort}}"
         },
         "mcp": {
             "title": "Ajusta tu cuenta desde Claude u otro asistente",
-            "notInPlan": "No incluido en tu plan",
-            "description": "Conecta Claude, ChatGPT u otro asistente compatible con MCP a tu cuenta y pídele, con tus palabras y con el modelo que quieras, que la revise y la ajuste.",
-            "can1": "Consultar ventas, clientes, grupos y conversaciones.",
-            "can2": "Revisar lo que sabe tu agente de ventas y enseñarle o corregirle preguntas frecuentes, reglas e instrucciones.",
-            "can3": "Proponer campañas y automatizaciones que quedan en borrador para que las apruebes.",
-            "url": "Dirección del servidor MCP",
-            "billing": "El asistente usa tu propia cuenta (Claude, ChatGPT…): ese consumo no lo paga la plataforma ni cuenta para tu cupo.",
+            "description": "Pregunta por tus ventas, enséñale a tu agente o pide campañas en borrador desde Claude, ChatGPT u otro asistente.",
+            "notInPlan": "Tu plan no lo incluye.",
+            "billing": "Usa tu cuenta del asistente: no gasta tu cupo de IA.",
             "howTo": "Ver cómo conectarlo",
             "askAdmin": "Pídele a quien administra el negocio que lo conecte en API e integraciones."
         },
@@ -165,14 +160,13 @@
             "help": "Te avisamos al 80 % y al 100 %. Al llegar, el agente deja de contestar con tu clave hasta el 1 del mes. Es un estimado: un modelo sin precio no suma.",
             "invalid": "Escribe un valor entre 1 y 100.000 dólares.",
             "saved": "Tope guardado.",
-            "removed": "Se quitó el tope."
+            "removed": "Se quitó el tope.",
+            "save": "Guardar el tope"
         },
         "usage": {
             "title": "Lo que va del mes con tu clave",
-            "description": "Lo cobra tu proveedor de IA en tu cuenta. Aquí lo ves por modelo para que no te tome por sorpresa.",
+            "description": "Te lo cobra tu proveedor en su cuenta.",
             "none": "Aún no has usado tu clave este mes.",
-            "thisMonth": "este mes",
-            "estimated": "Estimado",
             "projected": "Al ritmo que va, cerrarías el mes en unos {{value}}.",
             "closing": {
                 "closed": "Este mes ya cerró.",
@@ -184,13 +178,9 @@
                 "body": "No conocemos el precio de {{list}}: su costo quedó en $0. Escribe lo que te cobra tu proveedor y recalculamos el mes.",
                 "set": "Poner precio a {{model}}"
             },
-            "model": "Modelo",
-            "calls": "Llamadas",
-            "tokens": "Tokens",
-            "cost": "Costo",
             "price": {
                 "yours": "Tu precio",
-                "platform": "Precio de Claude",
+                "platform": "Precio de lista",
                 "list": "Precio de lista",
                 "real": "Costo real",
                 "none": "Sin precio"
@@ -199,12 +189,17 @@
             "setPrice": "Poner precio",
             "changePrice": "Cambiar precio",
             "how": "OpenRouter dice el costo real de cada llamada. Claude se calcula con su precio de lista. OpenAI y Gemini se estiman con su precio de lista o con el tuyo.",
-            "goConsumption": "Ver todo el consumo"
+            "goConsumption": "Ver todo el consumo",
+            "howTitle": "Cómo se calcula",
+            "calls_one": "{{value}} vez",
+            "calls_other": "{{value}} veces",
+            "tokens": "{{value}} tokens",
+            "setPriceOf": "Poner precio a {{model}}"
         },
         "prices": {
             "title": "Precios de tus modelos",
             "description": "Si tu proveedor te cobra distinto al precio de lista (un descuento, otra región), escríbelo aquí y lo del mes se calcula con ese precio.",
-            "none": "Usas los precios de lista de cada proveedor.",
+            "none": "Usas los precios de lista.",
             "provider": {
                 "openai": "OpenAI",
                 "gemini": "Google Gemini"
@@ -227,8 +222,7 @@
                 "model": "Modelo",
                 "input": "Entrada",
                 "output": "Salida",
-                "cache_read": "Leído de caché",
-                "optional": "Opcional"
+                "cache_read": "Leído de caché"
             },
             "listHint": "Precio de lista: {{price}} por millón.",
             "noListHint": "Este modelo no está en la lista pública: escribe el precio que te cobra tu proveedor.",
@@ -239,11 +233,13 @@
             "max": "Puedes guardar hasta 40 precios. Quita uno que ya no uses.",
             "save": "Guardar el precio",
             "saved_one": "Precio guardado. Recalculamos {{count}} día del mes.",
-            "saved_other": "Precio guardado. Recalculamos {{count}} días del mes."
+            "saved_other": "Precio guardado. Recalculamos {{count}} días del mes.",
+            "count_one": "{{count}} con tu precio",
+            "count_other": "{{count}} con tu precio"
         },
         "calculator": {
-            "title": "Calculadora",
-            "description": "¿Cuánto te costaría lo de este mes con otro modelo? Elige qué parte y con qué modelo, o escribe los tokens.",
+            "title": "¿Cuánto costaría con otro modelo?",
+            "description": "Compara lo de este mes, o los tokens que escribas.",
             "modeLabel": "Calcular con",
             "mode": {
                 "month": "Lo de este mes",
@@ -251,10 +247,8 @@
             },
             "scope": "¿Qué parte?",
             "all": "Todo lo del mes",
-            "noMonth": "Aún no hay uso de IA este mes. Escribe los tokens para calcular.",
             "manualIn": "Millones de tokens de entrada al mes",
             "manualOut": "Millones de tokens de salida al mes",
-            "manualHelp": "Escribe cuántos millones de tokens de entrada y de salida esperas al mes.",
             "model": "Con el modelo",
             "provider": {
                 "anthropic": "Claude (Anthropic)",

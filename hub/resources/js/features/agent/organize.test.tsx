@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n, { loadAllTexts } from '@/lib/i18n';
@@ -45,7 +46,9 @@ function wrap(node: ReactNode) {
     return (
         <QueryClientProvider client={client}>
             <MemoryRouter>
-                <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <TooltipProvider>{node}</TooltipProvider>
+                </WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
     );

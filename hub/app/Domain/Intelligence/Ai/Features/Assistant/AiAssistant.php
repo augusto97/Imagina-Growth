@@ -17,6 +17,7 @@ use App\Domain\Intelligence\Ai\Support\AiAccess;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Intelligence\Ai\Support\NumberValidator;
+use App\Domain\Intelligence\Ai\Support\PanelAi;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -167,6 +168,10 @@ final class AiAssistant
                     ['attempts' => $attempts, 'ok' => true, 'fallback_reason' => $reason], [], []);
             }
 
+            if ($tool->down) {
+                return $this->save($record, 'failed', AskYourData::unavailable(), $tool, $result, ['attempts' => $attempts, 'fallback_reason' => 'data'], [], []);
+            }
+
             return $this->save($record, 'answered', AssistantPlan::answer($state), $tool, $result,
                 ['attempts' => $attempts, 'ok' => true, 'fallback_reason' => $reason], [], $plan);
         });
@@ -180,6 +185,7 @@ final class AiAssistant
             'budget' => __('Este mes ya se usó todo el cupo de IA de tu plan. Vuelve el mes que viene o mejora tu plan.'),
             'own_budget' => __('Se llegó al tope de este mes de tu clave de IA. Súbelo en Ajustes → IA o espera al 1 del mes.'),
             'disabled' => __('La IA está apagada en la plataforma.'),
+            'busy' => PanelAi::busy(),
             default => __('La IA no respondió esta vez (puede estar ocupada o sin conexión). Inténtalo de nuevo en un momento.'),
         };
     }

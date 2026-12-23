@@ -99,7 +99,7 @@ final class ReactivationWriter
 
         return array_filter([
             'negocio' => $workspace->name,
-            'sitio' => Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->value('url'),
+            'sitio' => Site::query()->mainSite()->value('url'),
             'cliente' => $first !== '' ? $first : null,
             'canal' => $mode === 'email' ? 'correo' : 'whatsapp',
             'ultima_conversacion' => $messages !== [] && $conversation?->last_message_at !== null ? [

@@ -27,6 +27,9 @@ use Illuminate\Support\Facades\Storage;
  * Si no se puede leer, la fuente queda `failed` con el motivo; los trozos de la última lectura buena se conservan
  * (una página caída un rato no le borra lo que sabía al agente). Corre en `ProcessKnowledgeSource`.
  *
+ * Leer una página o un PDF toma segundos: si mientras tanto la cambiaron o la borraron, lo leído se descarta (0.84.0). Quien la
+ * cambió encoló su propia lectura; antes quedaba «Lista» con lo viejo.
+ *
  * Con `$again` (0.78.0) la relee sola el programador, sin nadie mirando: si la página viene casi vacía (en mantenimiento)
  * se queda con lo de antes. Devuelve los precios y las políticas que cambiaron.
  */
@@ -47,16 +50,15 @@ final class IndexKnowledgeSource
     public function handle(KnowledgeSource $source, bool $again = false): array
     {
         $changes = [];
+        $read = self::input($source);
         $workspace = Workspace::query()->findOrFail($source->workspace_id);
         try {
             $doc = $this->extract($source);
             if ($doc->isEmpty()) {
                 throw new KnowledgeFailure('empty');
             }
-            if ($source->kind === 'web' && ($source->title === '' || $source->title === $source->url) && $doc->title !== null) {
-                $source->title = mb_substr($doc->title, 0, 200);
-            }
-            $chunks = $this->chunker->chunk($doc, $source->kind === 'faq' ? (string) $source->question : $source->title);
+            $title = self::untitled($source) && $doc->title !== null ? mb_substr($doc->title, 0, 200) : null;
+            $chunks = $this->chunker->chunk($doc, $source->kind === 'faq' ? (string) $source->question : $title ?? $source->title);
             if ($chunks === []) {
                 throw new KnowledgeFailure('empty');
             }
@@ -73,7 +75,7 @@ final class IndexKnowledgeSource
                 $changes = PageChanges::between(array_values($old->map(fn (KnowledgeChunk $c): string => $c->heading."\n".$c->text)->all()),
                     array_map(fn (array $c): string => $c['heading']."\n".$c['text'], $chunks));
             }
-            DB::transaction(function () use ($source, $chunks, $words, $hash) {
+            $kept = $this->keep($source, $read, function (KnowledgeSource $source) use ($chunks, $words, $hash, $title) {
                 if ($hash !== $source->content_hash || ! $source->chunks()->exists()) {
                     KnowledgeChunk::query()->where('workspace_id', $source->workspace_id)->where('source_id', $source->id)->delete();
                     $now = now();
@@ -93,15 +95,51 @@ final class IndexKnowledgeSource
                 $source->forceFill([
                     'status' => KnowledgeSource::STATUS_READY, 'error' => null, 'chunks_count' => count($chunks), 'words' => $words,
                     'content_hash' => $hash, 'synced_at' => now(),
-                ])->save();
+                ]);
+                if ($title !== null && self::untitled($source)) {
+                    $source->title = $title;
+                }
+                $source->save();
             });
         } catch (KnowledgeFailure $e) {
-            $source->forceFill(['status' => KnowledgeSource::STATUS_FAILED, 'error' => $e->reason])->save();
+            $this->keep($source, $read, fn (KnowledgeSource $source) => $source->forceFill(['status' => KnowledgeSource::STATUS_FAILED, 'error' => $e->reason])->save());
 
             return [];
         }
 
-        return $changes;
+        return $kept ? $changes : [];
+    }
+
+    /**
+     * Guarda el resultado sobre la fila de ahora, bloqueada: dos lecturas a la vez no dejan trozos repetidos. Falso si la fuente ya
+     * no es la que se leyó.
+     *
+     * @param  callable(KnowledgeSource): mixed  $save
+     */
+    private function keep(KnowledgeSource $source, string $read, callable $save): bool
+    {
+        return DB::transaction(function () use ($source, $read, $save): bool {
+            $now = KnowledgeSource::query()->lockForUpdate()->find($source->id);
+            if ($now === null || self::input($now) !== $read) {
+                return false;
+            }
+            $save($now);
+            $source->setRawAttributes($now->getAttributes(), true);
+
+            return true;
+        });
+    }
+
+    /** Una página que todavía no tiene título propio: lo pone la página. */
+    private static function untitled(KnowledgeSource $source): bool
+    {
+        return $source->kind === 'web' && ($source->title === '' || $source->title === $source->url);
+    }
+
+    /** Lo que se lee de la fuente: si cambia, lo leído ya no vale. */
+    private static function input(KnowledgeSource $source): string
+    {
+        return sha1((string) json_encode([$source->kind, $source->url, $source->file_path, $source->file_name, $source->bytes, $source->question, $source->body]));
     }
 
     private function extract(KnowledgeSource $source): ExtractedText

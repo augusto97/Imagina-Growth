@@ -54,6 +54,20 @@ it('rechaza un monto redondeado, un porcentaje o una promoción que nadie fijó'
     'Tenemos 2x1.', 'Tenemos 2 por 1.', 'Es dos por uno.', 'Lleva 2 y paga 1.', 'Paga 2 y lleva 3.', 'Promo 3x2 en sillas.', 'Te la dejo a mitad de precio.',
 ]);
 
+it('una hora o una fecha de los hechos no respalda una cantidad (0.84.0)', function () {
+    $facts = [
+        'horario' => 'Lunes a viernes de 9:00 a. m. a 6:00 p. m. En festivos no se atiende.', 'ahora' => '2026-12-23T15:40:00-05:00',
+        'paquete' => ['left' => 'Te quedan 3 de 5.', 'expires' => 'Vence el 21 de marzo.'], 'entrega' => 'Llega en 8 días hábiles.', 'duracion_horas' => 12,
+    ];
+    $unknown = fn (string $text): array => app(NumberValidator::class)->exact($text, $facts)->unknown;
+    foreach (['Abrimos de 9 a 6.', 'Te esperamos a las 9 de la mañana.', 'Mañana de 9 a 6, sin parar.', 'Te quedan 3 de 5 horas.', 'Vence el 21 de marzo.', 'Vence el 21.', 'Llega en 8 días.', 'Dura 12 horas.', 'Hoy estamos hasta las 6.'] as $text) {
+        expect($unknown($text))->toBe([], $text);
+    }
+    foreach (['Te quedan 9 horas.', 'Hay 6 cupos.', 'Vence en 21 días.', 'Tienes 9 sesiones más.', 'Quedan 23 unidades.', 'Llega en 15 días.', 'Faltan 40 minutos.'] as $text) {
+        expect($unknown($text))->not->toBe([], $text);
+    }
+});
+
 it('los informes siguen redondeando: es otra regla', function () {
     $v = app(NumberValidator::class);
     expect($v->validate('Vendiste cerca de $240.000.', ['ventas' => 239000])->ok())->toBeTrue()

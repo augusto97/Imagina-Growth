@@ -1,7 +1,6 @@
 {
     "copilot": {
         "createWithAi": "Crear con IA",
-        "unavailable": "La IA no está disponible ahora. Puedes seguir a mano con el asistente.",
         "badge": {
             "ai": "Generado con IA",
             "noAi": "Sin IA"
@@ -155,15 +154,15 @@
                 "exited": "sale de"
             },
             "date": "Por fecha: {{attribute}}",
-            "other": "Disparador: {{type}}"
+            "other": "Empieza con: {{type}}"
         },
         "page": {
             "title": "Crear con IA",
-            "description": "Pídele en tus palabras una campaña o una automatización: la IA la arma con tus grupos de clientes, tus plantillas, el horario legal y el costo. Todo queda en borrador hasta que lo apruebes.",
+            "description": "Pide en tus palabras una campaña o una automatización. Queda en borrador hasta que la apruebes.",
             "history": "Historial",
             "filter": "Filtrar por tipo",
             "empty": "Todavía no hay propuestas",
-            "emptyHelp": "Usa «Crear con IA» aquí, en Campañas o en Automatizaciones, o toca una de las ideas de arriba.",
+            "emptyHelp": "Lo que pidas aquí, en Campañas o en Automatizaciones queda guardado para revisarlo.",
             "review": "Revisar",
             "openContent": "Ver el texto",
             "contentEmpty": "Este pedido no guardó ningún texto.",
@@ -178,11 +177,12 @@
             "step2": "La IA elige el grupo de clientes, escribe los mensajes en el tono de tu marca, mueve la hora a la ventana legal y calcula el costo.",
             "step3": "Revisas la propuesta, cambias lo que quieras y la creas en borrador. Para enviarla la apruebas como cualquier campaña.",
             "examplesTitle": "Ideas para empezar",
-            "examplesHelp": "Toca una para abrir «Crear con IA» con el pedido ya escrito. Puedes cambiarlo antes de pedir la propuesta.",
+            "examplesHelp": "Toca una para abrir «Crear con IA» con el pedido ya escrito.",
             "examples": {
                 "campaign": "Campañas",
                 "flow": "Automatizaciones"
-            }
+            },
+            "examplesByHand": "Para hacerlas tú, paso a paso."
         },
         "kind": {
             "all": "Todo",
@@ -237,7 +237,7 @@
             "rulesOk": "Cumple las reglas de Meta que revisamos."
         },
         "ideas": {
-            "fromData": "Con tus números",
+            "withData": "Las que llevan cifras salen de tus datos.",
             "moment_zero": "Una campaña para {{moment}}, que es hoy: lo ideal es enviarla ya.",
             "moment_one": "Una campaña para {{moment}}: falta {{count}} día y lo ideal es enviarla el {{date}}.",
             "moment_other": "Una campaña para {{moment}}: faltan {{count}} días y lo ideal es enviarla el {{date}}.",
@@ -252,6 +252,39 @@
             "lost_leads": "Vuelve a intentarlo con una novedad o un beneficio con los {{n}} interesados que no continuaron hace más de 90 días.",
             "attended": "Después de cada cita, pide una reseña o que te recomienden: ya atendiste a {{n}} personas.",
             "hot_leads": "Escríbeles rápido a los interesados calientes apenas lleguen: hoy tienes {{n}}."
+        },
+        "off": {
+            "title": {
+                "disabled": "La IA está apagada",
+                "plan": "Tu plan no incluye la IA",
+                "budget": "Se acabó el cupo de IA de este mes",
+                "own_key": "Falta conectar una clave de IA",
+                "own_models": "Elige el modelo de tu clave",
+                "own_error": "Tu clave de IA dejó de funcionar",
+                "own_budget": "Tu clave de IA llegó a su tope del mes"
+            },
+            "body": {
+                "disabled": "Pídele al administrador de la plataforma que la active.",
+                "disabledAdmin": "Enciéndela para pedir campañas y automatizaciones en tus palabras.",
+                "plan": "Mejora tu plan para pedir campañas y automatizaciones en tus palabras.",
+                "budget": "Vuelve el 1 del mes o con un plan mayor.",
+                "own_key": "Conecta la de tu negocio para pedir campañas y automatizaciones en tus palabras.",
+                "own_models": "Elige en Ajustes → IA qué modelo de tu clave responde.",
+                "own_error": "Revisa en Ajustes → IA qué le pasó a tu clave.",
+                "own_budget": "Súbelo en Ajustes → IA o espera al 1 del mes."
+            },
+            "fix": {
+                "connect": "Conectar mi clave de IA",
+                "settings": "Ir a Ajustes → IA",
+                "plan": "Ver tu plan",
+                "turnOn": "Encender la IA"
+            },
+            "askOwner": "Lo hace el dueño o un administrador de tu negocio: pídeselo.",
+            "manual": "Mientras tanto, puedes crearlas a mano.",
+            "byHand": {
+                "campaign": "Crear una campaña",
+                "flow": "Ver automatizaciones listas"
+            }
         }
     }
 }

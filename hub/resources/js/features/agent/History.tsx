@@ -1,6 +1,7 @@
 import { History as HistoryIcon, RotateCcw, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -14,6 +15,7 @@ import { cn } from '@/lib/cn';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import { type StudioSection } from './logic';
 import { type AgentLookup, MAIN_AGENT } from './agents';
 import { useAgents } from './agentsApi';
@@ -37,7 +39,8 @@ export function HistorySection({ onGo }: { onGo: (section: StudioSection, part?:
 
     return (
         <>
-            {versions.isError ? <ErrorState error={versions.error} onRetry={() => void versions.refetch()} /> : null}
+            <StaleLine query={versions} />
+            {blockedByError(versions) ? <ErrorState error={versions.error} onRetry={() => void versions.refetch()} /> : null}
             {versions.isPending ? <Skeleton className="igr:h-64 igr:rounded-xl" /> : null}
             {versions.data && versions.data.versions.length === 0 ? (
                 <EmptyState
@@ -139,7 +142,8 @@ function VersionSheet({ id, onClose, canManage, undoWindow, onGo }: { id: string
                     <SheetDescription>{v ? (v.published_by ? t('agent.history.byFull', { name: v.published_by, date: formatDateTime(v.published_at, workspace.locale) }) : formatDateTime(v.published_at, workspace.locale)) : ''}</SheetDescription>
                 </SheetHeader>
                 <SheetBody className="igr:space-y-3">
-                    {detail.isError ? <ErrorState error={detail.error} onRetry={() => void detail.refetch()} /> : null}
+                    <StaleLine query={detail} />
+                    {blockedByError(detail) ? <ErrorState error={detail.error} onRetry={() => void detail.refetch()} /> : null}
                     {detail.isPending && id !== null ? <Skeleton className="igr:h-48 igr:rounded-xl" /> : null}
                     {detail.data ? (
                         <>

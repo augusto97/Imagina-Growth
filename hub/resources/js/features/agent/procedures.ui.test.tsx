@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -90,7 +91,9 @@ function wrap(node: ReactNode) {
     return (
         <QueryClientProvider client={client}>
             <MemoryRouter>
-                <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <TooltipProvider>{node}</TooltipProvider>
+                </WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
     );
@@ -107,6 +110,20 @@ afterEach(() => {
 });
 
 describe('«Procedimientos» en «Lo que sabe»', () => {
+    it('sin ninguno, solo el vacío dice cómo empezar: nada repetido ni apagado (0.84.0)', async () => {
+        const get = vi.spyOn(api, 'get').mockResolvedValue(list([], { ai_available: false }));
+        const buttons = () => screen.getAllByRole('button').map((b) => b.textContent);
+        const { unmount } = render(wrap(<ProceduresPart onTest={() => undefined} />));
+        expect(await screen.findByText('Enséñale qué hacer en cada situación')).toBeInTheDocument();
+        expect(buttons()).toEqual(['Desde una plantilla', 'Nuevo']);
+        expect(screen.queryByText(/en total/)).toBeNull();
+        unmount();
+        get.mockResolvedValue(list([]));
+        render(wrap(<ProceduresPart onTest={() => undefined} />));
+        await screen.findByText('Enséñale qué hacer en cada situación');
+        expect(buttons()).toEqual(['Desde una plantilla', 'Nuevo', 'Sugerir con IA']);
+    });
+
     it('lista cada uno con cuándo aplica, su uso y lo que falta publicar; busca y filtra', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(
             list([

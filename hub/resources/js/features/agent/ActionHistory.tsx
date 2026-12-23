@@ -2,6 +2,7 @@ import { FileSearch, MessagesSquare } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -10,6 +11,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { type ActionRun, type AgentAction, errorKey, runTone } from './actions';
 import { useActionRun, useActionRuns } from './actionsApi';
 
@@ -34,7 +36,8 @@ export function ActionHistory({ action, onClose }: { action: AgentAction; onClos
                     <SheetDescription>{t('agent.actions.history.help')}</SheetDescription>
                 </SheetHeader>
                 <SheetBody className="igr:space-y-3">
-                    {runs.isError ? <ErrorState error={runs.error} onRetry={() => void runs.refetch()} /> : null}
+                    <StaleLine query={runs} />
+                    {blockedByError(runs) ? <ErrorState error={runs.error} onRetry={() => void runs.refetch()} /> : null}
                     {runs.isPending ? (
                         <div className="igr:space-y-2">
                             <Skeleton className="igr:h-14 igr:rounded-lg" />
@@ -70,9 +73,9 @@ function RunRow({ run, canSeeDetail, onOpen }: { run: ActionRun; canSeeDetail: b
                 <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                     <Badge variant={runTone(run.status)}>{t(`agent.actions.runStatus.${run.status}`)}</Badge>
                     {run.is_test ? <Badge variant="outline">{t('agent.actions.history.test')}</Badge> : null}
-                    <span className="igr:text-xs igr:text-muted-foreground">{formatDateTime(run.created_at, workspace.locale, workspace.timezone)}</span>
+                    <span className="igr:text-caption igr:text-muted-foreground">{formatDateTime(run.created_at, workspace.locale, workspace.timezone)}</span>
                 </p>
-                <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground igr:tabular-nums">
+                <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                     {[
                         run.ms !== null ? t('agent.actions.test.ms', { ms: formatNumber(run.ms, workspace.locale) }) : null,
                         run.http_status !== null ? t('agent.actions.test.status', { code: run.http_status }) : null,
@@ -104,8 +107,8 @@ function RunRow({ run, canSeeDetail, onOpen }: { run: ActionRun; canSeeDetail: b
 
 function Json({ value }: { value: unknown }) {
     const { t } = useTranslation();
-    if (value === null || value === undefined) return <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.history.nothing')}</p>;
-    return <pre className="igr:max-h-56 igr:overflow-auto igr:rounded-lg igr:bg-muted/50 igr:p-2 igr:font-mono igr:text-[11px] igr:break-words igr:whitespace-pre-wrap">{typeof value === 'string' ? value : JSON.stringify(value, null, 2)}</pre>;
+    if (value === null || value === undefined) return <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.history.nothing')}</p>;
+    return <pre className="igr:max-h-56 igr:overflow-auto igr:rounded-lg igr:bg-muted/50 igr:p-2 igr:font-mono igr:text-caption igr:break-words igr:whitespace-pre-wrap">{typeof value === 'string' ? value : JSON.stringify(value, null, 2)}</pre>;
 }
 
 function RunDialog({ run, onClose }: { run: string | null; onClose: () => void }) {
@@ -119,20 +122,21 @@ function RunDialog({ run, onClose }: { run: string | null; onClose: () => void }
                     <DialogTitle>{t('agent.actions.history.detailTitle')}</DialogTitle>
                     <DialogDescription>{t('agent.actions.history.detailHelp')}</DialogDescription>
                 </DialogHeader>
-                {detail.isError ? <ErrorState error={detail.error} /> : null}
+                <StaleLine query={detail} />
+                {blockedByError(detail) ? <ErrorState error={detail.error} /> : null}
                 {detail.isPending ? <Skeleton className="igr:h-32 igr:rounded-lg" /> : null}
                 {detail.data ? (
                     <div className="igr:space-y-3 igr:text-support">
                         <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                             <Badge variant={runTone(detail.data.status)}>{t(`agent.actions.runStatus.${detail.data.status}`)}</Badge>
-                            <span className="igr:text-xs igr:text-muted-foreground">{formatDateTime(detail.data.created_at, workspace.locale, workspace.timezone)}</span>
+                            <span className="igr:text-caption igr:text-muted-foreground">{formatDateTime(detail.data.created_at, workspace.locale, workspace.timezone)}</span>
                         </p>
                         <div>
-                            <p className="igr:mb-1 igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.actions.history.input')}</p>
+                            <p className="igr:mb-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.actions.history.input')}</p>
                             <Json value={detail.data.input} />
                         </div>
                         <div>
-                            <p className="igr:mb-1 igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.actions.history.output')}</p>
+                            <p className="igr:mb-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.actions.history.output')}</p>
                             <Json value={detail.data.output} />
                         </div>
                     </div>

@@ -30,6 +30,7 @@ use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Intelligence\Ai\Support\AiModels;
 use App\Domain\Intelligence\Ai\Support\AiProviderError;
 use App\Domain\Intelligence\Ai\Support\AiRouter;
+use App\Domain\Intelligence\Ai\Support\PanelAi;
 use Illuminate\Support\Facades\Log;
 use Psr\Http\Client\ClientInterface;
 use Throwable;
@@ -88,6 +89,7 @@ final class AnthropicAiGateway implements AiGateway
         if ($route === null) {
             throw new AiUnavailable('disabled', 'La IA no está configurada.');
         }
+        PanelAi::enter();
         if (! $route->anthropic()) {
             return $this->chat->run($request, $tools, $maxSteps, $route, fn () => $this->guard($request->workspaceId, $route));
         }

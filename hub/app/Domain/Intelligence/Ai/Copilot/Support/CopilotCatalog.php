@@ -10,6 +10,7 @@ use App\Domain\Campaigns\Support\CommercialCalendar;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Library\TemplateLibrary;
+use App\Domain\Templates\Support\TemplateNeeds;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -47,11 +48,12 @@ final class CopilotCatalog
     }
 
     /**
-     * Plantillas existentes del canal; las de WhatsApp, con el estado de Meta.
+     * Plantillas existentes del canal; las de WhatsApp, con el estado de Meta. Para una campaña no se ofrecen las que necesitan un
+     * carrito, un pedido o una cita (0.84.0): a todas las personas les saldrían vacías y la campaña no se podría enviar.
      *
      * @return array<int, array<string, mixed>>
      */
-    public function templates(Workspace $workspace, string $channel): array
+    public function templates(Workspace $workspace, string $channel, bool $campaign = false): array
     {
         $rows = DB::table('templates as t')->leftJoin('wa_templates as w', 'w.id', '=', 't.wa_template_id')
             ->where('t.workspace_id', $workspace->id)->whereNull('t.campaign_id')->where('t.channel', $channel)->where('t.status', '!=', 'archived')
@@ -60,6 +62,11 @@ final class CopilotCatalog
             // ¿Muestra el código del cupón? (0.34.0: cada persona recibe el suyo al enviarse la campaña)
             ->selectRaw("(COALESCE(t.subject, '') LIKE '%cupon.codigo%' OR COALESCE(t.body_mjml, '') LIKE '%cupon.codigo%' OR COALESCE(t.body_text, '') LIKE '%cupon.codigo%') AS shows_coupon")
             ->get();
+
+        if ($campaign) {
+            $needs = TemplateNeeds::forWorkspace($workspace->id, array_values($rows->map(fn ($t): string => (string) $t->id)->all()));
+            $rows = $rows->reject(fn ($t): bool => $needs[(string) $t->id]['automation_only'] ?? false);
+        }
 
         return $rows->map(fn ($t) => array_filter([
             'id' => CampaignPresenter::template((string) $t->id),
@@ -75,15 +82,16 @@ final class CopilotCatalog
     }
 
     /**
-     * Diseños de correo de marketing de la biblioteca (M08) con sus textos editables.
+     * Diseños de correo de marketing de la biblioteca (M08) con sus textos editables; para una campaña, sin los que solo sirven en una
+     * automatización.
      *
      * @return list<array{key: string, name: string, description: string, slots: list<string>, coupon: bool}>
      */
-    public function emailLayouts(): array
+    public function emailLayouts(bool $campaign = false): array
     {
         $out = [];
         foreach (TemplateLibrary::catalog() as $entry) {
-            if ($entry['channel'] !== 'email' || $entry['category'] !== 'marketing') {
+            if ($entry['channel'] !== 'email' || $entry['category'] !== 'marketing' || ($campaign && self::automationOnly((string) $entry['key']))) {
                 continue;
             }
             $out[] = ['key' => (string) $entry['key'], 'name' => (string) $entry['name'], 'description' => (string) $entry['description'], 'slots' => self::slots((string) $entry['key']),
@@ -91,6 +99,14 @@ final class CopilotCatalog
         }
 
         return $out;
+    }
+
+    /** ¿El diseño de la biblioteca muestra algo que una campaña no tiene (un carrito, un pedido…)? */
+    private static function automationOnly(string $libraryKey): bool
+    {
+        $file = app_path('Domain/Templates/Library/email/'.basename($libraryKey).'.mjml');
+
+        return is_file($file) && TemplateNeeds::automationOnly(TemplateNeeds::ofParts([(string) file_get_contents($file)]), $libraryKey);
     }
 
     /** @return list<string> */

@@ -109,6 +109,7 @@ export function statusTone(status: TurnStatus): 'success' | 'warning' | 'destruc
         case 'suggested':
         case 'skipped':
         case 'superseded':
+        case 'transferred':
             return 'muted';
         case 'handoff':
         case 'awaiting_approval':
@@ -142,45 +143,73 @@ export function sandboxFallbackText(result: SandboxResult, t: TFunction, reasonT
     return reasonText === '' ? t('agent.sandbox.handoffNoReason') : t('agent.sandbox.handoffReply', { reason: reasonText });
 }
 
+/** Un texto corto que empieza una fila: con mayúscula. */
+export function sentenceCase(text: string): string {
+    return text.charAt(0).toLocaleUpperCase('es') + text.slice(1);
+}
+
+/** Dos caminos para lo mismo: lo pidió con una palabra de la lista o lo entendió la IA; lo calificó para su dueño o para otra persona. */
+const SAME_REASON: Record<string, string> = { keyword: 'asked_for_person', qualified_seller: 'qualified_owner' };
+
 /** Los traspasos por motivo, como se leen en pantalla: los que comparten nombre («otro motivo») van en una sola fila. */
 export function handoffReasons(rows: { reason: string; count: number }[]): { key: string; count: number }[] {
     const totals = new Map<string, number>();
     for (const row of rows) {
-        const key = reasonKey(row.reason) ?? 'other';
+        const known = reasonKey(row.reason) ?? 'other';
+        const key = SAME_REASON[known] ?? known;
         totals.set(key, (totals.get(key) ?? 0) + row.count);
     }
     return [...totals].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count);
 }
 
-/** Motivo de traspaso como clave de i18n (los de reglas llegan como «intent:complaint»). */
+/** Los motivos que guarda el hub y tienen su texto en `agent.reasons` (de una respuesta o del traspaso de un chat). */
+const REASONS = [
+    'asked_for_person',
+    'upset',
+    'ready_to_buy',
+    'booked',
+    'needs_person',
+    'sensitive',
+    'qualified_owner',
+    'qualified_seller',
+    'keyword',
+    'business_hours',
+    'window_closed',
+    'unverified_numbers',
+    'rate_limit',
+    'optout',
+    'no_text',
+    'refusal',
+    'empty_reply',
+    'ai_unavailable',
+    'ai_failed',
+    'interrupted',
+    'send_denied',
+    'team_first',
+    'superseded',
+    'follow_up_skipped',
+    'follow_up_unverified',
+    'follow_up_denied',
+    'agent_loop',
+    'review_timeout',
+    'action_failed',
+];
+/** Los que llegan con más detalle: «intent:complaint», «unreadable_audio», «agent:cobranza» (0.84.0: antes se leía el código). */
+const REASON_PREFIXES = { 'intent:': 'intent', unreadable_: 'unreadable', 'agent:': 'agent' };
+/** Los de antes de la 0.8.0 (siguen en los chats viejos y en la demostración), con el nombre que les toca hoy. */
+const OLD_REASONS: Record<string, string> = { pide_humano: 'asked_for_person', complaint: 'intent', no_answer: 'needs_person', out_of_scope: 'needs_person', discount: 'discount' };
+
+/** Motivo de traspaso como clave de i18n; uno que no se conoce, `null`. */
 export function reasonKey(reason: string | null): string | null {
     if (reason === null || reason === '') return null;
-    const known = [
-        'asked_for_person',
-        'upset',
-        'ready_to_buy',
-        'booked',
-        'needs_person',
-        'sensitive',
-        'qualified_owner',
-        'qualified_seller',
-        'keyword',
-        'business_hours',
-        'window_closed',
-        'unverified_numbers',
-        'rate_limit',
-        'optout',
-        'no_text',
-        'refusal',
-        'empty_reply',
-        'ai_unavailable',
-        'ai_failed',
-        'interrupted',
-        'send_denied',
-    ];
-    if (known.includes(reason)) return reason;
-    if (reason.startsWith('intent:')) return 'intent';
-    return null;
+    if (REASONS.includes(reason)) return reason;
+    if (OLD_REASONS[reason]) return OLD_REASONS[reason];
+    return Object.entries(REASON_PREFIXES).find(([prefix]) => reason.startsWith(prefix))?.[1] ?? null;
+}
+
+/** El motivo en palabras; uno que la app no conoce es «otro motivo», nunca su código. */
+export function reasonLabel(t: TFunction, reason: string | null): string {
+    return reason === null || reason === '' ? '' : t(`agent.reasons.${reasonKey(reason) ?? 'other'}`);
 }
 
 // `chatPieces` vive en `chatText.ts` (sin textos: lo usa también la vista previa del chat de la web, 0.26.0).

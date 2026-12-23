@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { FollowUpSection } from './FollowUp';
 import { addStep, FOLLOW_MAX_STEPS, FOLLOW_WAITS, followUpGap, passesFirstDay, removeStep, setStep, stepRole, waitLabel } from './followUp';
@@ -85,9 +86,11 @@ function show(start: AgentFollowUp, overview: Partial<FollowUpOverview> = {}) {
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <WorkspaceContext.Provider value={{ workspace, me: {} as Me }}>
-                <MemoryRouter>
-                    <Harness start={start} onChange={onChange} />
-                </MemoryRouter>
+                <TooltipProvider>
+                    <MemoryRouter>
+                        <Harness start={start} onChange={onChange} />
+                    </MemoryRouter>
+                </TooltipProvider>
             </WorkspaceContext.Provider>
         </QueryClientProvider>,
     );

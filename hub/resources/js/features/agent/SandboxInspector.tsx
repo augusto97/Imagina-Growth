@@ -5,7 +5,6 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { SandboxActionNotes, useActionTools } from './Actions';
@@ -14,11 +13,11 @@ import { SandboxOrganizeNotes } from './Organize';
 import type { AiFailure, SandboxResult } from './types';
 
 /** Lo que revisa antes de cada respuesta: se ve mientras la conversación está vacía (0.61.0). */
-const CHECKS: readonly { key: string; icon: LucideIcon; tone: IconTone }[] = [
-    { key: 'knowledge', icon: BookOpen, tone: 'indigo' },
-    { key: 'rules', icon: ListChecks, tone: 'violet' },
-    { key: 'numbers', icon: Scale, tone: 'emerald' },
-    { key: 'team', icon: UsersRound, tone: 'amber' },
+const CHECKS: readonly { key: string; icon: LucideIcon }[] = [
+    { key: 'knowledge', icon: BookOpen },
+    { key: 'rules', icon: ListChecks },
+    { key: 'numbers', icon: Scale },
+    { key: 'team', icon: UsersRound },
 ];
 
 /**
@@ -40,17 +39,17 @@ export function SandboxInspector({ last, handoffReason, className }: { last: San
                 <h4 id="sandbox-inspector-title" className="igr:text-support igr:font-semibold">
                     {t('agent.sandbox.inspector.title')}
                 </h4>
-                <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t(last ? 'agent.sandbox.inspector.lastHelp' : 'agent.sandbox.lastEmpty')}</p>
+                <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t(last ? 'agent.sandbox.inspector.lastHelp' : 'agent.sandbox.lastEmpty')}</p>
             </div>
 
             {last === null ? (
                 <div>
-                    <p className="igr:mb-2 igr:text-caption igr:font-medium igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('agent.sandbox.inspector.checksTitle')}</p>
+                    <p className="igr:mb-2 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.sandbox.inspector.checksTitle')}</p>
                     <ul className="igr:space-y-3">
                         {CHECKS.map((c) => (
                             <li key={c.key} className="igr:flex igr:items-start igr:gap-2.5">
-                                <IconTile icon={c.icon} tone={c.tone} size="sm" />
-                                <span className="igr:min-w-0 igr:text-xs igr:leading-5">
+                                <c.icon className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                                <span className="igr:min-w-0 igr:text-caption igr:leading-5">
                                     <span className="igr:block igr:font-medium igr:text-foreground">{t(`agent.sandbox.inspector.checks.${c.key}.title`)}</span>
                                     <span className="igr:text-muted-foreground">{t(`agent.sandbox.inspector.checks.${c.key}.body`)}</span>
                                 </span>
@@ -64,13 +63,13 @@ export function SandboxInspector({ last, handoffReason, className }: { last: San
                         <Badge variant={statusBadge(last.status)}>{t(`agent.status.${last.status}`)}</Badge>
                         {/* Sin respuesta no hay cifras que verificar. */}
                         {verdict !== null ? (
-                            <span className={cn('igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:font-medium', verdict === 'unverified' ? 'igr:text-destructive' : 'igr:text-success')}>
+                            <span className={cn('igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium', verdict === 'unverified' ? 'igr:text-destructive' : 'igr:text-success')}>
                                 {verdict === 'unverified' ? <ShieldAlert className="igr:size-3.5" aria-hidden /> : <ShieldCheck className="igr:size-3.5" aria-hidden />}
                                 {t(verdict === 'unverified' ? 'agent.page.test.unverified' : 'agent.page.test.verified')}
                             </span>
                         ) : null}
                     </div>
-                    <ul className="igr:space-y-2 igr:text-xs" aria-label={t('agent.sandbox.inspector.facts')}>
+                    <ul className="igr:space-y-2 igr:text-caption" aria-label={t('agent.sandbox.inspector.facts')}>
                         {(last.procedures ?? []).length > 0 ? (
                             <Fact icon={ListChecks}>{t('agent.procedures.used', { list: (last.procedures ?? []).map((p) => p.name).join(', ') })}</Fact>
                         ) : null}

@@ -51,8 +51,9 @@ export function useAgentPerformance(ws: string, days: number) {
 }
 
 /** «Lo de hoy» arriba del estudio (0.32.0, C5). */
-export function useAgentToday(ws: string) {
+export function useAgentToday(ws: string, enabled = true) {
     return useQuery({
+        enabled,
         queryKey: agentKeys.today(ws),
         queryFn: ({ signal }) => api.get<AgentToday>(`${wsPath(ws)}/agent/today`, signal),
         staleTime: 60_000,

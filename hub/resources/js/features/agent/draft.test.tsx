@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -97,7 +98,9 @@ function open(query: string) {
         <QueryClientProvider client={client}>
             <MemoryRouter initialEntries={[`/w/ws_1/bandeja/agente?${query}`]}>
                 <WorkspaceContext.Provider value={{ workspace, me }}>
-                    <AgentPage />
+                    <TooltipProvider>
+                        <AgentPage />
+                    </TooltipProvider>
                 </WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>,

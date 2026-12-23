@@ -67,7 +67,7 @@ final class SaveAgentProfile
         if ($withRules && ($rules = AgentRoleTemplates::rules($template, $agent->key, $type)) !== []) {
             $this->routing->store($workspace, [...SaveAgentRouting::draft($workspace->id), ...$rules], $userId);
         }
-        $this->audit->handle('agent.profile_created', null, ['agent' => $agent->key, 'template' => $template], $workspace->id, null, $userId);
+        $this->audit->handle('agent.profile_created', $agent, ['agent' => $agent->key, 'template' => $template], $workspace->id, null, $userId);
 
         return $agent;
     }
@@ -108,7 +108,7 @@ final class SaveAgentProfile
         $agent->updated_by = $userId;
         $agent->save();
         if ($before !== $agent->snapshot()) {
-            $this->audit->handle('agent.profile_drafted', null, ['agent' => $agent->key, 'before' => $before, 'after' => $agent->snapshot()], $workspace->id, null, $userId);
+            $this->audit->handle('agent.profile_drafted', $agent, ['agent' => $agent->key, 'before' => $before, 'after' => $agent->snapshot()], $workspace->id, null, $userId);
         }
 
         return $agent;
@@ -117,7 +117,7 @@ final class SaveAgentProfile
     /** Borra en el borrador: uno publicado sigue atendiendo hasta «Publicar»; uno que nunca se publicó se borra del todo. */
     public function delete(Workspace $workspace, AgentProfile $agent, ?string $userId): void
     {
-        $this->audit->handle('agent.profile_deleted', null, ['agent' => $agent->key, 'name' => $agent->name], $workspace->id, null, $userId);
+        $this->audit->handle('agent.profile_deleted', $agent, ['agent' => $agent->key, 'name' => $agent->name], $workspace->id, null, $userId);
         DB::transaction(function () use ($workspace, $agent, $userId): void {
             if (is_array($agent->published)) {
                 $agent->forceFill(['pending_delete' => true, 'updated_by' => $userId])->save();

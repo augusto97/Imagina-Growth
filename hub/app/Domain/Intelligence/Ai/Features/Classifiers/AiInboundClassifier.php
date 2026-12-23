@@ -77,7 +77,8 @@ final class AiInboundClassifier implements InboundClassifier
             .'optout (pide que no le escriban más, que lo saquen de la lista o que borren su número; no lo es si solo dice «no» a una pregunta, ni un «no más», «para» o «cancelar» sueltos, ni si quiere cancelar un pedido, un plan o un servicio), '
             .'personal (charla de familia, amigos o conocidos: saludos sin pedir nada del negocio, planes, cariño, bromas, favores personales, '
             .'«¿cómo estás?», «nos vemos», «ya llegué»; también si el contacto está marcado como familia, equipo o proveedor), other (no se sabe). '
-            .'Un saludo solo («hola», «buenas») de alguien sin historia es other, no purchase. Un «¿cuánto vale?» dentro de una charla familiar sobre algo '
+            .'Un saludo solo («hola», «buenas», «¿cómo estás?») de alguien sin historia es other, no purchase ni personal. Nombrar a un familiar o un día '
+            .'no la hace personal: «busco un regalo para mi mamá», «la cita es para mi hermana» o «¿atienden el sábado?» son de un cliente. Un «¿cuánto vale?» dentro de una charla familiar sobre algo '
             .'que no vende el negocio es personal. Si el contacto ya compró o pidió una cotización y vuelve a preguntar por algo del negocio, es purchase o support. '
             .'sentiment: positive, neutral o negative. confidence: de 0 a 1, qué tan seguro estás de la intención; usa menos de 0,7 si es ambiguo.';
     }

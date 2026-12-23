@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/lib/i18n';
-import { appendSandboxReply, attentionSummary, chatPieces, handoffReasons, hoursSummary, parseKeywords, reasonKey, sandboxFallbackText, secondsLabel, settingsPayload, statusTone } from './logic';
+import { appendSandboxReply, attentionSummary, chatPieces, handoffReasons, hoursSummary, parseKeywords, reasonKey, reasonLabel, sandboxFallbackText, secondsLabel, settingsPayload, statusTone } from './logic';
 import type { AgentSettings } from './types';
 
 const base: AgentSettings = {
@@ -104,6 +104,26 @@ describe('agente de ventas', () => {
         expect(reasonKey('upset')).toBe('upset');
     });
 
+    it('ningún motivo que guarda el hub se ve como un código', () => {
+        const t = i18n.getFixedT('es-CO');
+        const codes = [
+            'team_first', 'superseded', 'follow_up_skipped', 'follow_up_unverified', 'follow_up_denied', 'agent_loop', 'review_timeout', 'action_failed', 'ai_failed',
+            'unreadable_media', 'unreadable_audio', 'unreadable_image', 'unreadable_document', 'agent:cobranza', 'intent:complaint', 'pide_humano', 'discount',
+        ];
+        for (const code of codes) {
+            const text = reasonLabel(t, code);
+            expect(text, code).not.toMatch(/[_:]|agent\./);
+            expect(text, code).not.toBe('otro motivo');
+        }
+        expect(reasonLabel(t, null)).toBe('');
+        expect(reasonLabel(t, 'motivo_nuevo')).toBe('otro motivo');
+    });
+
+    it('un turno que pasó el chat a otro agente no se ve como un error', () => {
+        expect(statusTone('transferred')).toBe('muted');
+        expect(i18n.getFixedT('es-CO')('agent.status.transferred')).toBe('Pasó a otro agente');
+    });
+
     it('los motivos con el mismo nombre se suman en una fila', () => {
         const rows = [
             { reason: 'upset', count: 2 },
@@ -114,6 +134,13 @@ describe('agente de ventas', () => {
             { key: 'other', count: 3 },
             { key: 'upset', count: 2 },
         ]);
+        // «Pidió una persona» salía dos veces: por una palabra de la lista y porque lo entendió la IA.
+        expect(
+            handoffReasons([
+                { reason: 'asked_for_person', count: 2 },
+                { reason: 'keyword', count: 3 },
+            ]),
+        ).toEqual([{ key: 'asked_for_person', count: 5 }]);
     });
 });
 

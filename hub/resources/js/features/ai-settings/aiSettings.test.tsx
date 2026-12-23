@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { aiUnavailableNotice } from '@/features/agent/aiUnavailable';
 import { askOffNotice } from '@/features/intelligence/logic';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { ApiError, api } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -49,7 +50,9 @@ function wrap(node: ReactNode, abilities: string[] = ['viewWorkspace', 'viewDash
     return (
         <QueryClientProvider client={client}>
             <MemoryRouter initialEntries={['/w/ws_1/ia']}>
-                <WorkspaceContext.Provider value={{ workspace, me: { user: { id: 'usr_1' }, workspaces: [workspace] } } as never}>{node}</WorkspaceContext.Provider>
+                <WorkspaceContext.Provider value={{ workspace, me: { user: { id: 'usr_1' }, workspaces: [workspace] } } as never}>
+                    <TooltipProvider>{node}</TooltipProvider>
+                </WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
     );
@@ -278,7 +281,10 @@ describe('pantalla Ajustes → IA', () => {
         render(wrap(<AiSettingsPage />));
         expect(await screen.findByText('Lo que incluye tu plan')).toBeTruthy();
         expect(screen.getByText('Tu propia clave de IA')).toBeTruthy();
-        expect(screen.getAllByRole('button', { name: 'Conectar' })).toHaveLength(4);
+        // Un proveedor por fila, con su nombre en el botón; la guía de los cuatro ya no sale abierta encima (0.84.0).
+        expect(screen.getAllByRole('button', { name: /^Conectar / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Conectar Anthropic (Claude)', 'Conectar OpenAI', 'Conectar Google Gemini', 'Conectar OpenRouter']);
+        expect(screen.queryByText('Lo que suele fallar')).toBeNull();
+        expect(screen.queryByRole('link', { name: /Claves de API/ })).toBeNull();
         // Sin clave conectada no se elige modelo.
         expect(screen.queryByText('Qué modelo usa cada cosa')).toBeNull();
         expect(screen.getByText('Ajusta tu cuenta desde Claude u otro asistente')).toBeTruthy();
@@ -296,21 +302,28 @@ describe('pantalla Ajustes → IA', () => {
         render(wrap(<AiSettingsPage />));
         expect(await screen.findByText('Conecta tu clave de IA para usarla')).toBeTruthy();
         expect(screen.queryByText('Lo que incluye tu plan')).toBeNull();
+        // Que la plataforma no la incluye se dice una vez, arriba.
+        expect(screen.getAllByText(/La plataforma no incluye IA/)).toHaveLength(1);
     });
 
     it('conecta una clave y muestra el error del proveedor en el campo', async () => {
         mockGet(sample());
         const post = vi.spyOn(api, 'post').mockRejectedValue(new ApiError(422, 'validation', 'x', { key: 'OpenAI no reconoce la clave.' }));
         render(wrap(<AiSettingsPage />));
-        const buttons = await screen.findAllByRole('button', { name: 'Conectar' });
-        const openai = buttons[1];
-        if (!openai) throw new Error('falta el botón de OpenAI');
-        fireEvent.click(openai);
+        fireEvent.click(await screen.findByRole('button', { name: 'Conectar OpenAI' }));
         const input = await screen.findByLabelText('Clave de la API');
+        // La ayuda es la de ese proveedor y de ninguno más, cada enlace una vez; lo que suele fallar, solo si falla.
+        const links = () => within(screen.getByRole('dialog')).getAllByRole('link', { hidden: true }).map((a) => a.getAttribute('href'));
+        expect(links()).toEqual(['https://platform.openai.com/api-keys', 'https://platform.openai.com/settings/organization/billing/overview']);
+        expect(screen.queryByText('Lo que suele fallar')).toBeNull();
         fireEvent.change(input, { target: { value: 'sk-proj-abcdefgh' } });
         fireEvent.click(screen.getByRole('button', { name: 'Probar y conectar' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/ai/keys', { provider: 'openai', key: 'sk-proj-abcdefgh' }));
         expect(await screen.findByText('OpenAI no reconoce la clave.')).toBeTruthy();
+        expect(screen.getByText('Lo que suele fallar').closest('details')).not.toHaveAttribute('open');
+        expect(screen.getByText(/Edita la clave en OpenAI/)).toBeTruthy();
+        expect(screen.queryByText('La clave de OpenRouter tiene su propio límite')).toBeNull();
+        expect(links()).toHaveLength(2);
     });
 
     it('con una clave conectada deja elegir el modelo de cada grupo y lo guarda', async () => {
@@ -322,10 +335,14 @@ describe('pantalla Ajustes → IA', () => {
         render(wrap(<AiSettingsPage />));
         expect(await screen.findByText('Qué modelo usa cada cosa')).toBeTruthy();
         expect(screen.getByText('Conectada ···abcd')).toBeTruthy();
-        const [main] = screen.getAllByRole('combobox', { name: 'Modelo' });
-        if (!main) throw new Error('falta el modelo principal');
+        // «Guardar» solo sale con cambios, y «Descartar» los quita.
+        const main = screen.getByLabelText('Modelo principal');
+        expect(screen.queryByRole('button', { name: 'Guardar cambios' })).toBeNull();
+        fireEvent.change(main, { target: { value: 'openai::gpt-5-mini' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+        expect((main as HTMLSelectElement).value).toBe('');
         fireEvent.change(main, { target: { value: 'openai::gpt-5' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
         await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/ai/models', { main: { provider: 'openai', model: 'gpt-5', effort: null }, fast: null, features: {} }));
     });
 
@@ -357,10 +374,8 @@ describe('pantalla Ajustes → IA', () => {
         );
         render(wrap(<AiSettingsPage />, ['viewWorkspace', 'viewDashboards']));
         expect(await screen.findByText('Solo quien administra el negocio puede cambiar los modelos.')).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Conectar' })).toBeNull();
-        for (const select of screen.getAllByRole('combobox', { name: 'Modelo' })) {
-            expect((select as HTMLSelectElement).disabled).toBe(true);
-        }
+        expect(screen.queryByRole('button', { name: /^Conectar / })).toBeNull();
+        for (const name of ['Modelo principal', 'Modelo rápido']) expect(screen.getByLabelText(name)).toBeDisabled();
     });
 
     it('muestra en palabras el error guardado de una clave', async () => {
@@ -378,11 +393,12 @@ describe('pantalla Ajustes → IA', () => {
         expect(await screen.findByText('Tu cuenta de OpenRouter no tiene saldo.')).toBeTruthy();
         expect(screen.getByText('402 · Insufficient credits')).toBeTruthy();
         expect(screen.getByText('Con problemas')).toBeTruthy();
-        // 0.81.0: el error abre la guía en ese problema, con el enlace para recargar.
-        fireEvent.click(screen.getByRole('button', { name: 'Ver cómo se arregla' }));
-        const focused = document.querySelector('[data-focused]');
-        expect(focused?.textContent).toContain('no hay saldo');
-        expect([...(focused?.querySelectorAll('a') ?? [])].map((a) => a.href)).toContain('https://openrouter.ai/settings/credits');
+        // Al lado del error, a dónde ir a arreglarlo (0.81.0); lo demás que suele fallar, cerrado y con ese problema marcado.
+        const row = screen.getByText('Tu cuenta de OpenRouter no tiene saldo.').closest('li') as HTMLElement;
+        expect(within(row).getAllByRole('link', { hidden: true }).map((a) => a.getAttribute('href'))).toEqual(['https://openrouter.ai/settings/keys', 'https://openrouter.ai/settings/credits']);
+        expect(screen.getAllByText('Lo que suele fallar')).toHaveLength(1);
+        expect(row.querySelector('details')).not.toHaveAttribute('open');
+        expect(row.querySelector('[data-focused]')).toHaveTextContent('no hay saldo');
     });
 
     it('muestra lo que va del mes con la clave por modelo y pide el precio que falta (0.71.0)', async () => {
@@ -414,7 +430,8 @@ describe('pantalla Ajustes → IA', () => {
         expect(await screen.findByText('Lo que va del mes con tu clave')).toBeTruthy();
         expect(await screen.findByText('Hay modelos sin precio')).toBeTruthy();
         expect(screen.getByText('Precio de lista')).toBeTruthy();
-        expect(screen.getByText('Sin precio')).toBeTruthy();
+        expect(screen.getAllByText('Sin precio')).toHaveLength(1);
+        expect(screen.getByText(/^Unos/)).toHaveTextContent('1,25');
         expect(screen.getByText(/cerrarías el mes en unos/)).toBeTruthy();
         // Poner el precio que falta abre el formulario con ese modelo.
         fireEvent.click(screen.getByRole('button', { name: 'Poner precio a gpt-propio' }));
@@ -455,7 +472,7 @@ describe('pantalla Ajustes → IA', () => {
         mockGet(sample({ access: { enabled: true, billing: 'platform', platform_pays: true, own_keys: false } }));
         render(wrap(<AiSettingsPage />));
         expect(await screen.findByText('Lo que incluye tu plan')).toBeTruthy();
-        expect(screen.queryByText('Calculadora')).toBeNull();
+        expect(screen.queryByText('¿Cuánto costaría con otro modelo?')).toBeNull();
         expect(screen.queryByText('Precios de tus modelos')).toBeNull();
     });
 });

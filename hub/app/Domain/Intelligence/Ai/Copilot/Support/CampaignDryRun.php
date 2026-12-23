@@ -96,7 +96,7 @@ final class CampaignDryRun
 
         return [
             'audience' => (int) ($c['audience'] ?? 0),
-            'will_send' => (int) ($c['will_send'] ?? 0),
+            'will_send' => (int) ($c['will_receive'] ?? $c['will_send'] ?? 0), // también a quienes les sale más tarde (0.84.0)
             'excluded' => (int) ($c['excluded_total'] ?? 0),
             'excluded_reasons' => array_map(fn ($r) => ['reason' => $r['label'] ?? $r['reason'], 'count' => (int) $r['count']], (array) ($c['excluded'] ?? [])),
             'deferred_reasons' => array_map(fn ($r) => ['reason' => $r['label'] ?? $r['reason'], 'count' => (int) $r['count']], (array) ($c['deferred'] ?? [])),

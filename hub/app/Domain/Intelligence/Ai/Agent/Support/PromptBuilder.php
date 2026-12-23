@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Bookings\Support\AgendaHours;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentAction;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
@@ -354,13 +355,13 @@ final class PromptBuilder
 
     /**
      * El horario de Tu negocio en palabras, o null si el negocio no lo guardó (así el agente nunca dice un horario de
-     * fábrica que nadie eligió). También es un hecho para `ReplyGuard`.
+     * fábrica que nadie eligió). También es un hecho para `ReplyGuard`. Si las citas usan otro, lo dice al lado (0.84.0, `AgendaHours`).
      */
     public static function schedule(Workspace $workspace): ?string
     {
         $hours = BusinessHours::of($workspace);
 
-        return $hours !== null ? BusinessHours::describe($hours) : null;
+        return trim(($hours !== null ? BusinessHours::describe($hours) : '').' '.AgendaHours::forAgent($workspace)) ?: null;
     }
 
     /**

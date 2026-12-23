@@ -14,7 +14,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -23,9 +23,10 @@ use Throwable;
 
 /**
  * Lee y parte una fuente de la biblioteca fuera de la petición (cola `default`). Único por fuente mientras espera:
- * guardar dos veces seguidas no la lee dos veces. Si falla tres veces por algo inesperado, queda `failed`.
+ * guardar dos veces seguidas no la lee dos veces. Si la cambian cuando ya se está leyendo, el cambio encola su propia lectura
+ * (0.84.0) y la que corría se descarta (`IndexKnowledgeSource`). Si falla tres veces por algo inesperado, queda `failed`.
  */
-final class ProcessKnowledgeSource implements ShouldBeUnique, ShouldQueue, WorkspaceAware
+final class ProcessKnowledgeSource implements ShouldBeUniqueUntilProcessing, ShouldQueue, WorkspaceAware
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 

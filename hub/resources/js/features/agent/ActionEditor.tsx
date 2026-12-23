@@ -5,6 +5,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { FieldGroup } from '@/components/ui/field-group';
+import { InlineFold } from '@/components/ui/fold';
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented';
@@ -12,6 +14,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHea
 import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
 import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { GuideHelpContext, useGuideHelp } from '@/features/guides/help';
+import { useStepFocus } from '@/hooks/useStepFocus';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -71,6 +74,7 @@ export function ActionEditor({ action, variables, canManage, onClose }: { action
     const [current, setCurrent] = useState<AgentAction | null>(action);
     const [draft, setDraft] = useState<ActionDraft>(() => draftOf(action));
     const [step, setStep] = useState<EditorStep>('what');
+    const stepBox = useStepFocus<HTMLFieldSetElement>(step);
     const [showAll, setShowAll] = useState(false);
     const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -150,7 +154,7 @@ export function ActionEditor({ action, variables, canManage, onClose }: { action
 
     return (
         <Sheet open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-            <SheetContent side="right" className="igr:w-full igr:sm:max-w-2xl">
+            <SheetContent side="right" dirty={(current !== null && dirty) || undefined} className="igr:w-full igr:sm:max-w-2xl">
                 <SheetHeader>
                     <SheetTitle className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                         <span className="igr:min-w-0 igr:break-words">{current ? current.name : t('agent.actions.newTitle')}</span>
@@ -170,13 +174,13 @@ export function ActionEditor({ action, variables, canManage, onClose }: { action
                                         aria-current={s === step ? 'step' : undefined}
                                         onClick={() => setStep(s)}
                                         className={cn(
-                                            'igr:inline-flex igr:h-8 igr:items-center igr:gap-1.5 igr:rounded-full igr:px-2.5 igr:text-xs igr:font-medium igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                            'igr:inline-flex igr:h-8 igr:items-center igr:gap-1.5 igr:rounded-full igr:px-2.5 igr:text-caption igr:font-medium igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                                             s === step ? 'igr:bg-brand-soft igr:text-brand-soft-foreground' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
                                         )}
                                     >
                                         <span
                                             className={cn(
-                                                'igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded-full igr:text-[11px] igr:tabular-nums',
+                                                'igr:flex igr:size-5 igr:items-center igr:justify-center igr:rounded-full igr:text-caption igr:tabular-nums',
                                                 flagged ? 'igr:bg-destructive igr:text-destructive-foreground' : s === step ? 'igr:bg-primary igr:text-primary-foreground' : 'igr:bg-muted',
                                             )}
                                         >
@@ -191,7 +195,7 @@ export function ActionEditor({ action, variables, canManage, onClose }: { action
                     </ol>
                 </nav>
                 <SheetBody className="igr:space-y-4">
-                    <fieldset disabled={readOnly} className="igr:min-w-0 igr:space-y-4">
+                    <fieldset ref={stepBox} disabled={readOnly} className="igr:min-w-0 igr:space-y-4">
                         <legend className="igr:sr-only">{t(`agent.actions.steps.${step}`)}</legend>
                         {step === 'what' ? <WhatStep draft={draft} set={set} isNew={current === null} vars={vars} problemAt={problemAt} /> : null}
                         {step === 'data' ? <DataStep draft={draft} set={set} problemAt={problemAt} /> : null}
@@ -241,7 +245,7 @@ export function ActionEditor({ action, variables, canManage, onClose }: { action
                             {t(current ? 'agent.actions.save' : 'agent.actions.create')}
                         </Button>
                         {block !== null && current?.status !== 'active' ? (
-                            <p id={reasonId} className="igr:w-full igr:text-right igr:text-xs igr:text-muted-foreground">
+                            <p id={reasonId} className="igr:w-full igr:text-right igr:text-caption igr:text-muted-foreground">
                                 {t(`agent.actions.block.${block}`)}
                             </p>
                         ) : null}
@@ -280,13 +284,13 @@ type SetDraft = (patch: Partial<ActionDraft>) => void;
 
 function Counter({ value, max }: { value: string; max: number }) {
     const { t } = useTranslation();
-    return <span className={cn('igr:text-xs igr:tabular-nums', value.length > max ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>{t('agent.actions.count', { count: value.length, max })}</span>;
+    return <span className={cn('igr:text-caption igr:tabular-nums', value.length > max ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>{t('agent.actions.count', { count: value.length, max })}</span>;
 }
 
 function Problem({ id, message }: { id: string; message: string | undefined }) {
     if (!message) return null;
     return (
-        <p id={id} className="igr:mt-1 igr:text-xs igr:text-destructive">
+        <p id={id} className="igr:mt-1 igr:text-caption igr:text-destructive">
             {message}
         </p>
     );
@@ -319,7 +323,7 @@ function Field({
             </div>
             <div className="igr:mt-1.5">{children({ id, 'aria-invalid': problem ? true : undefined, 'aria-describedby': describedBy })}</div>
             {help ? (
-                <p id={`${id}-help`} className="igr:mt-1 igr:text-xs igr:text-muted-foreground">
+                <p id={`${id}-help`} className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
                     {help}
                 </p>
             ) : null}
@@ -349,7 +353,7 @@ function VariableChips({ target, names, value, onChange, quote = false }: { targ
                     key={n}
                     type="button"
                     onClick={() => pick(n)}
-                    className="igr:max-w-full igr:truncate igr:rounded-md igr:border igr:bg-muted/40 igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-[11px] igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:opacity-50"
+                    className="igr:max-w-full igr:truncate igr:rounded-md igr:border igr:bg-muted/40 igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-caption igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:opacity-50"
                     aria-label={t('agent.actions.insertOne', { name: n })}
                 >
                     {`{{${n}}}`}
@@ -395,7 +399,7 @@ function WhatStep({ draft, set, isNew, vars, problemAt }: { draft: ActionDraft; 
                         { value: 'write', label: t('agent.actions.kinds.write') },
                     ]}
                 />
-                <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t(`agent.actions.help.kind_${draft.kind}`)}</p>
+                <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t(`agent.actions.help.kind_${draft.kind}`)}</p>
             </div>
             <Field id="act-when" label={t('agent.actions.fields.when')} max={ACTION_LIMITS.when} value={draft.when} help={t('agent.actions.help.when')} problem={problemAt('when')}>
                 {(a) => <Textarea {...a} rows={3} value={draft.when} placeholder={t('agent.actions.placeholders.when')} onChange={(e) => set({ when: e.target.value })} />}
@@ -438,14 +442,14 @@ function DataStep({ draft, set, problemAt }: { draft: ActionDraft; set: SetDraft
     return (
         <>
             <p className="igr:text-support igr:text-muted-foreground">{t('agent.actions.help.fields')}</p>
-            {draft.fields.length === 0 ? <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">{t('agent.actions.noFields')}</p> : null}
+            {draft.fields.length === 0 ? <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('agent.actions.noFields')}</p> : null}
             <ol className="igr:space-y-3">
                 {draft.fields.map((f, i) => {
                     const id = `act-field-${String(i)}`;
                     return (
                         <li key={i} className="igr:space-y-3 igr:rounded-xl igr:border igr:p-3">
                             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
-                                <p className="igr:text-xs igr:font-semibold igr:text-muted-foreground">{t('agent.actions.fieldN', { n: i + 1 })}</p>
+                                <p className="igr:text-caption igr:font-semibold igr:text-muted-foreground">{t('agent.actions.fieldN', { n: i + 1 })}</p>
                                 <Button type="button" size="sm" variant="ghost" onClick={() => set({ fields: draft.fields.filter((_, j) => j !== i) })} aria-label={t('agent.actions.removeField', { name: f.label || f.key })}>
                                     <X aria-hidden />
                                 </Button>
@@ -487,7 +491,7 @@ function DataStep({ draft, set, problemAt }: { draft: ActionDraft; set: SetDraft
                                 ) : null}
                             </div>
                             {f.type !== 'boolean' ? (
-                                <p id={`${id}-customer-help`} className="igr:-mt-1 igr:text-xs igr:text-muted-foreground">
+                                <p id={`${id}-customer-help`} className="igr:-mt-1 igr:text-caption igr:text-muted-foreground">
                                     {t('agent.actions.help.fromCustomer')}
                                 </p>
                             ) : null}
@@ -495,7 +499,7 @@ function DataStep({ draft, set, problemAt }: { draft: ActionDraft; set: SetDraft
                                 {(a) => <Input {...a} className="igr:font-mono" value={f.key} maxLength={32} onChange={(e) => setField(i, { key: e.target.value.toLowerCase(), keyTouched: true })} />}
                             </Field>
                             {f.type === 'enum' && parseOptions(f.options).length > 0 ? (
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.optionsPreview', { list: parseOptions(f.options).join(' · ') })}</p>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.optionsPreview', { list: parseOptions(f.options).join(' · ') })}</p>
                             ) : null}
                         </li>
                     );
@@ -506,7 +510,7 @@ function DataStep({ draft, set, problemAt }: { draft: ActionDraft; set: SetDraft
                 <Plus aria-hidden />
                 {t('agent.actions.addField')}
             </Button>
-            {full ? <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.fieldsFull', { max: ACTION_LIMITS.fields })}</p> : null}
+            {full ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.fieldsFull', { max: ACTION_LIMITS.fields })}</p> : null}
         </>
     );
 }
@@ -537,13 +541,13 @@ function CallStep({ draft, set, saved, vars, problemAt }: { draft: ActionDraft; 
                 </Field>
             </div>
             <div className="igr:-mt-1">
-                <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.help.url', { example: '{{guia}}' })}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.help.url', { example: '{{guia}}' })}</p>
                 <VariableChips target="act-url" names={names} value={draft.url} onChange={(v) => set({ url: v })} />
             </div>
 
             <fieldset className="igr:space-y-2">
                 <legend className="igr:text-support igr:font-medium">{t('agent.actions.fields.headers')}</legend>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.help.headers')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.help.headers')}</p>
                 {draft.headers.map((h, i) => (
                     <div key={i} className="igr:grid igr:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] igr:items-start igr:gap-2">
                         <div className="igr:min-w-0">
@@ -587,7 +591,7 @@ function CallStep({ draft, set, saved, vars, problemAt }: { draft: ActionDraft; 
                 <Field id="act-body" label={t('agent.actions.fields.body')} help={t('agent.actions.help.body', { example: '{{guia}}' })} problem={problemAt('request.body')}>
                     {(a) => (
                         <>
-                            <Textarea {...a} rows={6} className="igr:font-mono igr:text-xs" value={draft.body} placeholder={'{\n  "guia": "{{guia}}"\n}'} onChange={(e) => set({ body: e.target.value })} />
+                            <Textarea {...a} rows={6} className="igr:font-mono igr:text-caption" value={draft.body} placeholder={'{\n  "guia": "{{guia}}"\n}'} onChange={(e) => set({ body: e.target.value })} />
                             <VariableChips target="act-body" names={names} value={draft.body} onChange={(v) => set({ body: v })} quote />
                         </>
                     )}
@@ -620,8 +624,7 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
             secret: auth_type === 'none' ? emptySecret(configured ? 'remove' : 'set') : secret.mode === 'remove' || !configured ? emptySecret(configured ? 'keep' : 'set') : secret,
         });
     return (
-        <fieldset className="igr:space-y-3 igr:rounded-xl igr:border igr:p-3">
-            <legend className="igr:px-1 igr:text-support igr:font-medium">{t('agent.actions.fields.auth')}</legend>
+        <FieldGroup title={t('agent.actions.fields.auth')}>
             <Field id="act-auth" label={t('agent.actions.fields.authType')} help={t('agent.actions.help.auth')}>
                 {(a) => (
                     <Select {...a} value={draft.auth_type} onChange={(e) => changeType(e.target.value as ActionDraft['auth_type'])}>
@@ -641,7 +644,7 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
             {draft.auth_type !== 'none' ? (
                 secret.mode === 'keep' ? (
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-support">
-                        <KeyRound className="igr:size-4 igr:text-success" aria-hidden />
+                        <KeyRound className="igr:size-4 igr:text-success-icon" aria-hidden />
                         <span className="igr:font-medium">{t('agent.actions.secret.configured', { hint: saved?.auth_hint ?? '····' })}</span>
                         <span className="igr:ml-auto igr:flex igr:gap-1">
                             <Button type="button" size="sm" variant="outline" onClick={() => setSecret({ mode: 'set' })}>
@@ -653,7 +656,7 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
                         </span>
                     </div>
                 ) : secret.mode === 'remove' ? (
-                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:bg-destructive/6 igr:px-3 igr:py-2 igr:text-support">
+                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:bg-destructive-soft igr:px-3 igr:py-2 igr:text-support">
                         <span>{t('agent.actions.secret.removing')}</span>
                         <Button type="button" size="sm" variant="ghost" className="igr:ml-auto" onClick={() => setSecret({ mode: 'keep' })}>
                             {t('agent.actions.secret.undo')}
@@ -677,7 +680,7 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
                             </Field>
                         )}
                         <Problem id="act-secret-problem" message={problemAt('auth_secret')} />
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.secret.help')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.secret.help')}</p>
                         {configured ? (
                             <Button type="button" size="sm" variant="ghost" onClick={() => setSecret({ mode: 'keep', value: '', user: '', password: '' })}>
                                 {t('agent.actions.secret.keep')}
@@ -686,7 +689,7 @@ function AuthFields({ draft, set, saved, problemAt }: { draft: ActionDraft; set:
                     </div>
                 )
             ) : null}
-        </fieldset>
+        </FieldGroup>
     );
 }
 
@@ -699,7 +702,7 @@ function ResponseStep({ draft, set, vars, problemAt }: { draft: ActionDraft; set
         <>
             <fieldset className="igr:space-y-2">
                 <legend className="igr:text-support igr:font-medium">{t('agent.actions.fields.response')}</legend>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.help.response')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.help.response')}</p>
                 {draft.response_fields.map((r, i) => (
                     <div key={i} className="igr:grid igr:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] igr:items-start igr:gap-2">
                         <div className="igr:min-w-0">
@@ -730,7 +733,7 @@ function ResponseStep({ draft, set, vars, problemAt }: { draft: ActionDraft; set
                         </Button>
                     </div>
                 ))}
-                {draft.response_fields.length === 0 ? <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">{t('agent.actions.noResponse')}</p> : null}
+                {draft.response_fields.length === 0 ? <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('agent.actions.noResponse')}</p> : null}
                 <Problem id="act-response-problem" message={problemAt('response_fields')} />
                 <Button
                     type="button"
@@ -864,7 +867,7 @@ function TestStep({
                         })}
                     </fieldset>
                 ) : saved !== null ? (
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.test.noFields')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.test.noFields')}</p>
                 ) : null}
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                     <Button
@@ -876,7 +879,7 @@ function TestStep({
                         <FlaskConical aria-hidden />
                         {saved === null || dirty ? t('agent.actions.test.saveAndRun') : t('agent.actions.test.run')}
                     </Button>
-                    {missing.length > 0 && saved !== null && !dirty ? <span className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.test.missing', { list: missing.join(', ') })}</span> : null}
+                    {missing.length > 0 && saved !== null && !dirty ? <span className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.test.missing', { list: missing.join(', ') })}</span> : null}
                 </div>
                 {result ? <TestResult result={result} /> : null}
                 <ConnectionGuide card="actions" failing={result !== null && !result.ok} focus={guide.focus} />
@@ -893,23 +896,23 @@ function TestResult({ result }: { result: ActionTestResponse }) {
         <section
             aria-live="polite"
             aria-label={t('agent.actions.test.resultLabel')}
-            className={cn('igr:space-y-3 igr:rounded-xl igr:border igr:p-4', result.ok ? 'igr:border-success/30 igr:bg-success/6' : 'igr:border-destructive/25 igr:bg-destructive/6')}
+            className={cn('igr:space-y-3 igr:rounded-xl igr:border igr:p-4', result.ok ? 'igr:border-success-line igr:bg-success-soft' : 'igr:border-destructive-line igr:bg-destructive-soft')}
         >
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                 <Badge variant={result.ok ? 'success' : 'destructive'}>{t(result.ok ? 'agent.actions.test.ok' : 'agent.actions.test.failed')}</Badge>
-                {result.http_status !== null ? <span className="igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('agent.actions.test.status', { code: result.http_status })}</span> : null}
-                {result.ms !== null ? <span className="igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('agent.actions.test.ms', { ms: formatNumber(result.ms, workspace.locale) })}</span> : null}
+                {result.http_status !== null ? <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('agent.actions.test.status', { code: result.http_status })}</span> : null}
+                {result.ms !== null ? <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('agent.actions.test.ms', { ms: formatNumber(result.ms, workspace.locale) })}</span> : null}
             </div>
             {!result.ok ? (
                 <p className="igr:text-support">
                     {t(`agent.actions.errors.${errorKey(result.error)}`)}
-                    {result.error_text ? <span className="igr:block igr:text-xs igr:text-muted-foreground">{result.error_text}</span> : null}
+                    {result.error_text ? <span className="igr:block igr:text-caption igr:text-muted-foreground">{result.error_text}</span> : null}
                 </p>
             ) : null}
             {result.ok ? null : <GuideHelpButton problem={errorKey(result.error)} always />}
             {values.length > 0 ? (
                 <div>
-                    <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.actions.test.values')}</p>
+                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.actions.test.values')}</p>
                     <dl className="igr:mt-1 igr:grid igr:gap-x-4 igr:gap-y-1 igr:text-support igr:sm:grid-cols-[auto_minmax(0,1fr)]">
                         {values.map(([k, v]) => (
                             <div key={k} className="igr:contents">
@@ -920,13 +923,12 @@ function TestResult({ result }: { result: ActionTestResponse }) {
                     </dl>
                 </div>
             ) : result.ok ? (
-                <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.test.noValues')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.test.noValues')}</p>
             ) : null}
             {result.preview ? (
-                <details className="igr:text-xs">
-                    <summary className="igr:cursor-pointer igr:font-medium">{t('agent.actions.test.preview')}</summary>
-                    <pre className="igr:mt-2 igr:max-h-48 igr:overflow-auto igr:rounded-lg igr:bg-card igr:p-2 igr:font-mono igr:text-[11px] igr:break-words igr:whitespace-pre-wrap">{result.preview}</pre>
-                </details>
+                <InlineFold label={<span className="igr:font-medium">{t('agent.actions.test.preview')}</span>}>
+                    <pre className="igr:mt-2 igr:max-h-48 igr:overflow-auto igr:rounded-lg igr:bg-card igr:p-2 igr:font-mono igr:text-caption igr:break-words igr:whitespace-pre-wrap">{result.preview}</pre>
+                </InlineFold>
             ) : null}
         </section>
     );

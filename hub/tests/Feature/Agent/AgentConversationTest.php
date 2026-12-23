@@ -83,17 +83,19 @@ function conversationTurn($test, string $text, ?string $wamid = null): AgentTurn
 
 it('las instrucciones dicen cómo escribir como una persona, con el nombre del asesor y sin datos del turno', function () {
     $settings = ($this->in)(fn () => AgentSettings::current($this->ws->id));
-    $system = app(PromptBuilder::class)->system($this->ws, $settings, Channel::WhatsApp, ['search_products', 'get_product', 'handoff_to_human']);
+    // Dentro del negocio, como en producción: el horario de las citas sale de sus tablas (0.84.0).
+    $prompt = fn (Channel $channel, array $tools): string => ($this->in)(fn () => app(PromptBuilder::class)->system($this->ws, $settings, $channel, $tools));
+    $system = $prompt(Channel::WhatsApp, ['search_products', 'get_product', 'handoff_to_human']);
 
     expect($system)->toContain('Te llamas Sofía')->toContain('Escribes como una persona del equipo')->toContain('catálogo en vivo')
         ->toContain('asistente virtual')->toContain('search_products trae nombre, precio y si hay disponibilidad')
         ->toContain('*un asterisco*')->toContain('Envío gratis desde $150.000')
         // Lo del turno (hora, nombre del cliente) no va aquí: el system queda igual y se cachea.
         ->not->toContain('Ana')->not->toContain('Ahora en el negocio')
-        ->and(app(PromptBuilder::class)->system($this->ws, $settings, Channel::WhatsApp, ['search_products', 'get_product', 'handoff_to_human']))->toBe($system);
+        ->and($prompt(Channel::WhatsApp, ['search_products', 'get_product', 'handoff_to_human']))->toBe($system);
 
     $settings->persona_name = null;
-    expect(app(PromptBuilder::class)->system($this->ws, $settings, Channel::Messenger, []))->toContain('del equipo de')->toContain('texto plano')->not->toContain('WhatsApp');
+    expect($prompt(Channel::Messenger, []))->toContain('del equipo de')->toContain('texto plano')->not->toContain('WhatsApp');
 });
 
 it('le da al modelo el contexto del turno junto al mensaje: hora del negocio, nombre de pila y si ya es cliente', function () {

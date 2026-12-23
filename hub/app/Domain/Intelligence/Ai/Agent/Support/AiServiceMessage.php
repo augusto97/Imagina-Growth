@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Support;
 
+use App\Domain\Inbox\Actions\SendTextParts;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ResponseClock;
+use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -25,7 +27,7 @@ use App\Support\Ids\PrefixedId;
  */
 final class AiServiceMessage
 {
-    public function __construct(private readonly MessageDispatcher $dispatcher) {}
+    public function __construct(private readonly MessageDispatcher $dispatcher, private readonly SendTextParts $parts) {}
 
     /**
      * @param  array<string, mixed>|null  $interactive  botones o lista (WhatsAppInteractive) con el texto como cuerpo
@@ -50,9 +52,11 @@ final class AiServiceMessage
         }
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = $account?->channel instanceof Channel ? $account->channel : Channel::WhatsApp;
+        // Un texto que no cabe en un mensaje del canal sale en varios (0.84.0).
+        [$first, $more] = $interactive === null ? $this->parts->split($account, $text) : [$text, []];
         $result = $this->dispatcher->dispatch(new OutboundMessage(
             $conversation->workspace_id, $conversation->contact_id, $channel, MessageKind::Service, 'inbox',
-            sourceId: $conversation->id, context: array_filter(['text' => $text, 'interactive' => $interactive]), idempotencyKey: $idempotencyKey,
+            sourceId: $conversation->id, context: array_filter(['text' => $first, 'interactive' => $interactive]), idempotencyKey: $idempotencyKey,
             channelAccountId: $conversation->channel_account_id,
         ));
         if (! $result->sent() || $result->messageId === null) {
@@ -60,8 +64,11 @@ final class AiServiceMessage
         }
         Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
         ResponseClock::ai($conversation);
+        $waited = Undelivered::waited($conversation->awaiting_since);
         $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
-        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text']);
+        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text'] + $waited);
+        Undelivered::check($result->messageId); // pudo fallar antes de llegar aquí (0.84.0)
+        $this->parts->handle($conversation, $result->messageId, $more, 'ai');
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
 
         return $result;

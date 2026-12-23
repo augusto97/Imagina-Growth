@@ -17,7 +17,7 @@ uses(StrategyFixtures::class);
 
 /*
  * El estudio del agente más claro (0.32.0, revisión de módulos C5): «Lo de hoy» arriba (atendiendo, esperando y vendido
- * hoy, con las reglas de siempre: `AgentPerformance::conversations`, `WaitingChats::needsPerson` por el número de la
+ * hoy, con las reglas de siempre: `AgentPerformance::conversations`, `WaitingChats::waiting` por el número de la
  * bandeja y `MoneyGenerated::aiSales`), el texto de venta solo la primera vez y cada cifra del resumen frente al periodo
  * anterior (`previous`).
  */
@@ -91,7 +91,7 @@ it('«Lo de hoy»: los chats que atendió la IA hoy, los que esperan a una perso
         ->and($today['since'])->toStartWith('2026-12-11T00:00:00');
 
     // Las mismas cifras de la bandeja («Por atender») y de lo que vendió la IA en el Inicio y el estudio.
-    $badge = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/inbox/badge")->assertOk()->json('needs_person');
+    $badge = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/inbox/badge")->assertOk()->json('waiting');
     expect($today['waiting'])->toBe($badge);
     $ai = $this->inWs(fn () => app(MoneyGenerated::class)->aiSales($this->ws, $now->startOfDay(), $now->addSecond()));
     expect($today['sold']['revenue'])->toBe($ai['revenue'])->and($today['sold']['orders'])->toBe($ai['orders']);
@@ -125,7 +125,7 @@ it('quien no ve todos los chats solo cuenta los que esperan y puede abrir en la 
 
     expect($this->actingAs($this->owner)->getJson("{$this->api}/today")->assertOk()->json('waiting'))->toBe(2);
     $mine = $this->actingAs($agent)->getJson("{$this->api}/today")->assertOk()->json('waiting');
-    expect($mine)->toBe($this->actingAs($agent)->getJson("/api/w/{$this->ws->publicId()}/inbox/badge")->assertOk()->json('needs_person'))
+    expect($mine)->toBe($this->actingAs($agent)->getJson("/api/w/{$this->ws->publicId()}/inbox/badge")->assertOk()->json('waiting'))
         ->and($mine)->toBeLessThan(2);
 });
 

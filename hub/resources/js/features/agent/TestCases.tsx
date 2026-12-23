@@ -1,12 +1,15 @@
 import { Check, CircleAlert, FlaskConical, GitCompareArrows, Pencil, Play, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { BoxFold } from '@/components/ui/fold';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
@@ -17,6 +20,7 @@ import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import { type RunDetail, type TestCase, type TestCaseInput, type TestResult, type TestRun, caseProblem, casePayload, emptyCase, runActive, runProgress, runTone } from './quality';
 import { useAcceptTestCase, useDeleteTestCase, useDismissTestCase, useQualitySettings, useRunTests, useSaveTestCase, useSuggestTestCases, useTestRun, useTests } from './qualityApi';
 
@@ -39,7 +43,7 @@ export function TestCasesPart() {
     const [editing, setEditing] = useState<{ id?: string; input: TestCaseInput } | null>(null);
     const [openRun, setOpenRun] = useState<string | null>(null);
 
-    if (tests.isError) return <ErrorState error={tests.error} onRetry={() => void tests.refetch()} />;
+    if (blockedByError(tests)) return <ErrorState error={tests.error} onRetry={() => void tests.refetch()} />;
     if (tests.isPending) {
         return (
             <div className="igr:space-y-3">
@@ -60,73 +64,91 @@ export function TestCasesPart() {
             },
         );
     const runsLeft = Math.max(0, d.limits.daily_runs - d.limits.runs_today);
+    const none = d.cases.length === 0;
+    const blocked = active.length === 0 || runActive(last) || run.isPending || runsLeft === 0;
+    const add = (
+        <Button type="button" size={none ? 'md' : 'sm'} variant={none ? 'default' : 'outline'} onClick={() => setEditing({ input: emptyCase() })} disabled={d.cases.length >= d.limits.max_saved}>
+            <Plus aria-hidden />
+            {t('agent.tests.new')}
+        </Button>
+    );
+    const propose = d.ai_available ? (
+        <Button
+            type="button"
+            size={none ? 'md' : 'sm'}
+            variant={none ? 'outline' : 'ghost'}
+            onClick={() => suggest.mutate(undefined, { onSuccess: () => toast.info(t('agent.tests.suggesting')), onError: (e) => toast.error(errorMessage(e, t)) })}
+            loading={d.suggesting || suggest.isPending}
+        >
+            <Sparkles aria-hidden />
+            {d.suggesting ? t('agent.tests.suggestingShort') : t('agent.tests.suggest')}
+        </Button>
+    ) : null;
 
     return (
         <div className="igr:space-y-4">
-            {d.can_manage ? (
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                    <Button type="button" onClick={() => start('draft')} disabled={active.length === 0 || runActive(last) || run.isPending || !d.ai_available || runsLeft === 0}>
-                        <Play aria-hidden />
-                        {active.length > d.limits.max_cases ? t('agent.tests.runSome', { run: d.limits.max_cases, total: active.length }) : t('agent.tests.runAll', { count: active.length })}
-                    </Button>
-                    <Button type="button" variant="outline" onClick={() => start('compare')} disabled={active.length === 0 || runActive(last) || run.isPending || !d.ai_available || runsLeft === 0}>
-                        <GitCompareArrows aria-hidden />
-                        {t('agent.tests.compare')}
-                    </Button>
-                    <Button type="button" variant="ghost" onClick={() => setEditing({ input: emptyCase() })} disabled={d.cases.length >= d.limits.max_saved}>
-                        <Plus aria-hidden />
-                        {t('agent.tests.new')}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => suggest.mutate(undefined, { onSuccess: () => toast.info(t('agent.tests.suggesting')), onError: (e) => toast.error(errorMessage(e, t)) })}
-                        disabled={d.suggesting || suggest.isPending || !d.ai_available}
-                    >
-                        <Sparkles aria-hidden />
-                        {d.suggesting ? t('agent.tests.suggestingShort') : t('agent.tests.suggest')}
-                    </Button>
-                    <span className="igr:text-caption igr:text-muted-foreground igr:sm:ml-auto">{t('agent.tests.runsLeft', { count: runsLeft })}</span>
+            <StaleLine query={tests} />
+            {/* Sin casos no hay nada que correr ni que comparar: solo se ofrece crear el primero (0.84.0). */}
+            {none || !d.can_manage ? null : d.ai_available ? (
+                <div className="igr:space-y-1.5">
+                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                        <Button type="button" onClick={() => start('draft')} disabled={blocked}>
+                            <Play aria-hidden />
+                            {active.length > d.limits.max_cases ? t('agent.tests.runSome', { run: d.limits.max_cases, total: active.length }) : t('agent.tests.runAll', { count: active.length })}
+                        </Button>
+                        <Button type="button" variant="outline" onClick={() => start('compare')} disabled={blocked}>
+                            <GitCompareArrows aria-hidden />
+                            {t('agent.tests.compare')}
+                        </Button>
+                        <span className="igr:text-caption igr:text-muted-foreground igr:sm:ml-auto">{t('agent.tests.runsLeft', { count: runsLeft })}</span>
+                    </div>
+                    {active.length > d.limits.max_cases ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.tests.runSomeHelp', { run: d.limits.max_cases })}</p> : null}
                 </div>
-            ) : null}
-            {d.can_manage && active.length > d.limits.max_cases ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.tests.runSomeHelp', { run: d.limits.max_cases })}</p> : null}
-            {!d.ai_available ? <Callout tone="warning">{t('agent.tests.aiOff')}</Callout> : null}
-            {last ? <RunSummary run={last} onOpen={() => setOpenRun(last.id)} /> : null}
-            {d.can_manage ? (
-                <label className="igr:flex igr:items-start igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:p-3">
-                    <Switch
-                        checked={d.settings.test_before_publish}
-                        onCheckedChange={(v) => settings.mutate({ test_before_publish: v }, { onError: (e) => toast.error(errorMessage(e, t)) })}
-                        aria-label={t('agent.tests.beforePublish')}
-                    />
-                    <span>
-                        <span className="igr:block igr:text-support igr:font-medium">{t('agent.tests.beforePublish')}</span>
-                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('agent.tests.beforePublishHelp')}</span>
-                    </span>
-                </label>
-            ) : null}
+            ) : (
+                <p className="igr:text-support igr:text-muted-foreground">{t('agent.tests.aiOff')}</p>
+            )}
+            {last && !none ? <RunSummary run={last} onOpen={() => setOpenRun(last.id)} /> : null}
             {d.suggestions.length > 0 ? <Suggestions cases={d.suggestions} /> : null}
-            {d.cases.length === 0 ? (
+            {none ? (
                 <EmptyState
                     icon={FlaskConical}
                     title={t('agent.tests.emptyTitle')}
                     description={t('agent.tests.emptyBody')}
                     steps={[t('agent.tests.emptyStep1'), t('agent.tests.emptyStep2'), t('agent.tests.emptyStep3')]}
-                    action={
-                        d.can_manage ? (
-                            <Button type="button" onClick={() => setEditing({ input: emptyCase() })}>
-                                <Plus aria-hidden />
-                                {t('agent.tests.new')}
-                            </Button>
-                        ) : undefined
-                    }
+                    action={d.can_manage ? add : undefined}
+                    secondary={d.can_manage ? (propose ?? undefined) : undefined}
                 />
             ) : (
-                <ul className="igr:divide-y igr:rounded-xl igr:border igr:bg-card" aria-label={t('agent.tests.listLabel')}>
-                    {d.cases.map((c) => (
-                        <CaseRow key={c.id} c={c} canManage={d.can_manage} onEdit={() => setEditing({ id: c.id, input: toInput(c) })} />
-                    ))}
-                </ul>
+                <Card className="igr:overflow-hidden">
+                    <CardHeading
+                        as="h3"
+                        title={t('agent.tests.listLabel')}
+                        action={
+                            d.can_manage ? (
+                                <>
+                                    {propose}
+                                    {add}
+                                </>
+                            ) : undefined
+                        }
+                    />
+                    <ul className={CARD_ROWS} aria-label={t('agent.tests.listLabel')}>
+                        {d.cases.map((c) => (
+                            <CaseRow key={c.id} c={c} canManage={d.can_manage} onEdit={() => setEditing({ id: c.id, input: toInput(c) })} />
+                        ))}
+                    </ul>
+                    {d.can_manage ? (
+                        <div className="igr:border-t igr:px-4 igr:py-3 igr:sm:px-5">
+                            <Switch
+                                size="sm"
+                                checked={d.settings.test_before_publish}
+                                onCheckedChange={(v) => settings.mutate({ test_before_publish: v }, { onError: (e) => toast.error(errorMessage(e, t)) })}
+                                label={t('agent.tests.beforePublish')}
+                                description={t('agent.tests.beforePublishHelp')}
+                            />
+                        </div>
+                    ) : null}
+                </Card>
             )}
             {editing ? (
                 <TestCaseDialog
@@ -153,8 +175,8 @@ function CaseRow({ c, canManage, onEdit }: { c: TestCase; canManage: boolean; on
     const del = useDeleteTestCase(workspace.id);
     const [confirm, setConfirm] = useState(false);
     return (
-        <li className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:px-4 igr:py-3">
-            <div className="igr:min-w-0 igr:flex-1">
+        <li className={cn(CARD_ROW, 'igr:flex-wrap')}>
+            <div className="igr:min-w-0 igr:flex-1 igr:basis-56">
                 <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support igr:font-medium">
                     <span className="igr:truncate">{c.name}</span>
                     {c.status === 'off' ? <Badge variant="outline">{t('agent.tests.off')}</Badge> : null}
@@ -201,9 +223,9 @@ function Suggestions({ cases }: { cases: TestCase[] }) {
     const accept = useAcceptTestCase(workspace.id);
     const dismiss = useDismissTestCase(workspace.id);
     return (
-        <section className="igr:space-y-2 igr:rounded-xl igr:border igr:border-primary/20 igr:bg-brand-soft/40 igr:p-4" aria-label={t('agent.tests.suggestionsTitle')}>
+        <section className="igr:space-y-2 igr:rounded-xl igr:border igr:border-ai-line igr:bg-ai-soft igr:p-4" aria-label={t('agent.tests.suggestionsTitle')}>
             <h3 className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-semibold">
-                <Sparkles className="igr:size-4 igr:text-primary" aria-hidden />
+                <Sparkles className="igr:size-4 igr:text-ai-icon" aria-hidden />
                 {t('agent.tests.suggestionsTitle')}
             </h3>
             <ul className="igr:space-y-2">
@@ -220,7 +242,7 @@ function Suggestions({ cases }: { cases: TestCase[] }) {
                                 ))}
                             </ul>
                         </div>
-                        <Button type="button" size="sm" onClick={() => accept.mutate(c.id, { onError: (e) => toast.error(errorMessage(e, t)) })} disabled={accept.isPending}>
+                        <Button type="button" size="sm" variant="outline" onClick={() => accept.mutate(c.id, { onError: (e) => toast.error(errorMessage(e, t)) })} disabled={accept.isPending}>
                             <Check aria-hidden />
                             {t('agent.tests.accept')}
                         </Button>
@@ -244,9 +266,9 @@ export function RunSummary({ run, onOpen }: { run: TestRun; onOpen?: () => void 
         <div
             className={cn(
                 'igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:p-3',
-                tone === 'success' && 'igr:border-success/30 igr:bg-success/5',
-                tone === 'warning' && 'igr:border-warning/40 igr:bg-warning/5',
-                tone === 'danger' && 'igr:border-destructive/30 igr:bg-destructive/5',
+                tone === 'success' && 'igr:border-success-line igr:bg-success-soft',
+                tone === 'warning' && 'igr:border-warning-line igr:bg-warning-soft',
+                tone === 'danger' && 'igr:border-destructive-line igr:bg-destructive-soft',
             )}
             role="status"
         >
@@ -284,16 +306,21 @@ export function RunDialog({ runId, onOpenChange, footer }: { runId: string | nul
                     <DialogTitle>{t('agent.tests.runTitle')}</DialogTitle>
                     <DialogDescription>{t('agent.tests.runHelp')}</DialogDescription>
                 </DialogHeader>
-                {detail.isError ? <ErrorState error={detail.error} onRetry={() => void detail.refetch()} /> : null}
+                <StaleLine query={detail} />
+                {blockedByError(detail) ? <ErrorState error={detail.error} onRetry={() => void detail.refetch()} /> : null}
                 {detail.isPending ? <Skeleton className="igr:h-40" /> : null}
                 {detail.data ? (
                     <div className="igr:space-y-3">
                         <RunSummary run={detail.data.run} />
                         {detail.data.cases.map((row, i) => (
-                            <details key={row.case.id ?? i} className="igr:group igr:rounded-xl igr:border igr:bg-card" open={row.regression || undefined}>
-                                <summary className="igr:flex igr:cursor-pointer igr:flex-wrap igr:items-center igr:gap-2 igr:px-4 igr:py-3 igr:text-support igr:font-medium">
-                                    <span className="igr:min-w-0 igr:flex-1 igr:truncate">{row.case.name}</span>
-                                    {row.regression ? <Badge variant="destructive">{t('agent.tests.regression')}</Badge> : null}
+                            <BoxFold
+                                key={row.case.id ?? i}
+                                className="igr:bg-card"
+                                defaultOpen={row.regression}
+                                label={row.case.name}
+                                aside={
+                                    <span className="igr:flex igr:shrink-0 igr:flex-wrap igr:justify-end igr:gap-1.5">
+                                        {row.regression ? <Badge variant="destructive">{t('agent.tests.regression')}</Badge> : null}
                                     {(['published', 'draft'] as const).map((target) => {
                                         const r = row.results[target];
                                         return r ? (
@@ -303,14 +330,15 @@ export function RunDialog({ runId, onOpenChange, footer }: { runId: string | nul
                                             </Badge>
                                         ) : null;
                                     })}
-                                </summary>
-                                <div className={cn('igr:grid igr:gap-3 igr:border-t igr:p-4', detail.data.run.target === 'compare' && 'igr:md:grid-cols-2')}>
-                                    {(['published', 'draft'] as const).map((target) => {
-                                        const r = row.results[target];
-                                        return r ? <ResultView key={target} result={r} title={detail.data.run.target === 'compare' ? t(`agent.tests.side.${target}`) : undefined} /> : null;
-                                    })}
-                                </div>
-                            </details>
+                                    </span>
+                                }
+                                bodyClassName={cn('igr:grid igr:gap-3', detail.data.run.target === 'compare' && 'igr:md:grid-cols-2')}
+                            >
+                                {(['published', 'draft'] as const).map((target) => {
+                                    const r = row.results[target];
+                                    return r ? <ResultView key={target} result={r} title={detail.data.run.target === 'compare' ? t(`agent.tests.side.${target}`) : undefined} /> : null;
+                                })}
+                            </BoxFold>
                         ))}
                         {footer ? footer(detail.data) : null}
                     </div>
@@ -324,7 +352,7 @@ function ResultView({ result, title }: { result: TestResult; title?: string }) {
     const { t } = useTranslation();
     return (
         <div className="igr:min-w-0 igr:space-y-3">
-            {title ? <p className="igr:text-caption igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{title}</p> : null}
+            {title ? <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{title}</p> : null}
             {result.error ? <Callout tone="warning">{t(`agent.tests.errors.${result.error}`, { defaultValue: t('agent.tests.errors.generic') })}</Callout> : null}
             <ol className="igr:space-y-1.5" aria-label={t('agent.tests.transcript')}>
                 {result.transcript.map((m, i) => (
@@ -338,7 +366,7 @@ function ResultView({ result, title }: { result: TestResult; title?: string }) {
                 <ul className="igr:space-y-1 igr:text-caption">
                     {result.verdicts.map((v, i) => (
                         <li key={`v${i}`} className="igr:flex igr:gap-2">
-                            {v.pass ? <Check className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-success" aria-label={t('agent.tests.result.pass')} /> : <CircleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-destructive" aria-label={t('agent.tests.result.fail')} />}
+                            {v.pass ? <Check className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-success-icon" aria-label={t('agent.tests.result.pass')} /> : <CircleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-destructive-icon" aria-label={t('agent.tests.result.fail')} />}
                             <span>
                                 <span className="igr:font-medium">
                                     {t(`agent.tests.kind.${v.kind}`)} {v.text}
@@ -349,7 +377,7 @@ function ResultView({ result, title }: { result: TestResult; title?: string }) {
                     ))}
                     {result.checks.map((c, i) => (
                         <li key={`c${i}`} className="igr:flex igr:gap-2">
-                            {c.pass ? <Check className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-success" aria-label={t('agent.tests.result.pass')} /> : <CircleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-destructive" aria-label={t('agent.tests.result.fail')} />}
+                            {c.pass ? <Check className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-success-icon" aria-label={t('agent.tests.result.pass')} /> : <CircleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-destructive-icon" aria-label={t('agent.tests.result.fail')} />}
                             <span>{t(`agent.tests.check.${c.check}`, { expected: expectedText(c.expected, t) })}</span>
                         </li>
                     ))}
@@ -469,6 +497,7 @@ export function TestCaseDialog({
                                     value={c.text}
                                     maxLength={200}
                                     aria-label={t('agent.tests.criterionN', { n: i + 1 })}
+                                    className="igr:w-auto igr:min-w-0 igr:flex-1"
                                     placeholder={c.kind === 'must' ? t('agent.tests.mustPlaceholder') : t('agent.tests.mustNotPlaceholder')}
                                     onChange={(e) => set({ criteria: input.criteria.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) })}
                                 />
@@ -484,9 +513,8 @@ export function TestCaseDialog({
                             </Button>
                         ) : null}
                     </fieldset>
-                    <details className="igr:rounded-xl igr:border igr:p-3">
-                        <summary className="igr:cursor-pointer igr:text-support igr:font-medium">{t('agent.tests.more')}</summary>
-                        <div className="igr:mt-3 igr:grid igr:gap-3 igr:sm:grid-cols-2">
+                    <BoxFold className="igr:bg-transparent" label={t('agent.tests.more')}>
+                        <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                             <SelectField label={t('agent.tests.situation.hours')} value={input.situation.hours ?? ''} options={['open', 'closed']} prefix="agent.tests.situation.hoursOpt" onChange={(v) => set({ situation: { ...input.situation, hours: (v || undefined) as 'open' | 'closed' | undefined } })} />
                             <SelectField label={t('agent.tests.situation.customer')} value={input.situation.customer ?? ''} options={['new', 'returning']} prefix="agent.tests.situation.customerOpt" onChange={(v) => set({ situation: { ...input.situation, customer: (v || undefined) as 'new' | 'returning' | undefined } })} />
                             <SelectField label={t('agent.tests.situation.source')} value={input.situation.source ?? ''} options={['ad', 'other']} prefix="agent.tests.situation.sourceOpt" onChange={(v) => set({ situation: { ...input.situation, source: (v || undefined) as 'ad' | 'other' | undefined } })} />
@@ -533,7 +561,7 @@ export function TestCaseDialog({
                                 </fieldset>
                             ) : null}
                         </div>
-                    </details>
+                    </BoxFold>
                     {caseId ? (
                         <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                             <Switch checked={input.status !== 'off'} onCheckedChange={(v) => set({ status: v ? 'active' : 'off' })} aria-label={t('agent.tests.activeLabel')} />

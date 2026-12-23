@@ -12,6 +12,7 @@ use App\Domain\Intelligence\Ai\Data\AiUsage;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
 use App\Domain\Intelligence\Ai\Support\AiModels;
+use App\Domain\Intelligence\Ai\Support\PanelAi;
 use Closure;
 use RuntimeException;
 
@@ -119,6 +120,7 @@ final class FakeAiGateway implements AiGateway
         if (! $this->enabled) {
             throw new AiUnavailable('disabled');
         }
+        PanelAi::enter();
         $this->requests[] = ['request' => $request, 'tools' => array_map(fn (AiTool $t) => $t->name, $tools)];
         $byName = [];
         foreach ($tools as $tool) {

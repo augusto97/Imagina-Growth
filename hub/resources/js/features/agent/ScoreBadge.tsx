@@ -9,9 +9,9 @@ import { scoreTone } from './quality';
  */
 
 const TONE_CLASS = {
-    danger: 'igr:bg-destructive/12 igr:text-destructive',
-    warning: 'igr:bg-warning/12 igr:text-warning',
-    success: 'igr:bg-success/12 igr:text-success',
+    danger: 'igr:bg-destructive-soft igr:text-destructive',
+    warning: 'igr:bg-warning-soft igr:text-warning',
+    success: 'igr:bg-success-soft igr:text-success',
     neutral: 'igr:bg-muted igr:text-muted-foreground',
 } as const;
 

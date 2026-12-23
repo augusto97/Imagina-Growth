@@ -189,6 +189,19 @@ it('dice por qué no hay IA: falta la clave, falta el modelo o el plan; el cupo 
     expect($reason())->toBe('plan');
 });
 
+it('el uso del mes dice lo que se gastó con la clave del negocio, con su tope, y que la IA sí está (0.84.0)', function () {
+    config(['igr-ai.billing' => AiAccess::OWN]);
+    ownAiKey($this, 'openai', OWN_OPENAI, ['gpt-5.5']);
+    ownAiChoices($this, ['main' => ['provider' => 'openai', 'model' => 'gpt-5.5', 'effort' => null]]);
+    DB::table('ai_usage')->insert(['workspace_id' => $this->ws->id, 'date' => now()->toDateString(), 'feature' => 'copilot', 'model' => 'gpt-5.5', 'source' => 'own', 'provider' => 'openai', 'requests' => 4, 'cost_usd' => 3.5]);
+    $usage = fn () => $this->actingAs($this->owner)->getJson("{$this->api}/ai/usage")->assertOk();
+    $usage()->assertJsonPath('available', true)->assertJsonPath('reason', null)->assertJsonPath('configured', false)
+        ->assertJsonPath('spent_usd', 0)->assertJsonPath('own_usd', 3.5)->assertJsonPath('own_budget_usd', null);
+    $this->ws->forceFill(['settings' => ['ai' => ['own_budget_usd' => 20]] + ($this->ws->fresh()->settings ?? [])])->save();
+    ownAiChoices($this, ['main' => ['provider' => 'openai', 'model' => 'gpt-5.5', 'effort' => null]]);
+    $usage()->assertJsonPath('own_budget_usd', 20);
+});
+
 it('conectar una clave lee sus modelos, la guarda cifrada y nunca la devuelve; una clave mala no se guarda', function () {
     Http::fake([
         'api.openai.com/v1/models' => Http::response(['data' => [['id' => 'gpt-5.5'], ['id' => 'gpt-5.5-mini'], ['id' => 'text-embedding-3-small'], ['id' => 'whisper-1']]]),

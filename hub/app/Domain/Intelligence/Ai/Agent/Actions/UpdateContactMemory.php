@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Ai\Agent\Actions;
 
+use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
@@ -50,7 +51,7 @@ final class UpdateContactMemory
         }
         $owner = (string) AgentMemory::ownerId($conversation->contact_id);
         $memory = ContactMemory::query()->where('contact_id', $owner)->first();
-        $rows = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse()->values();
+        $rows = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse()->values();
         $lastIn = $rows->filter(fn (Message $m) => $m->direction === 'in')->last();
         // Nada nuevo de la persona desde la última vez que la leyó.
         if ($lastIn === null || ($memory !== null && $memory->last_message_id !== null && $memory->conversation_id === $conversation->id && strcmp((string) $lastIn->id, (string) $memory->last_message_id) <= 0)) {

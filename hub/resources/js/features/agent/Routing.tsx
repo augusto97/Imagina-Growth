@@ -114,14 +114,14 @@ export function RoutingCard({ data, lookup }: { data: AgentsResponse; lookup: Ag
                         const shadows = ruleAlways(rule.conditions) && i < rules.length - 1;
                         return (
                             <li key={`${i}-${rule.agent}`} className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:rounded-lg igr:border igr:bg-card igr:p-3">
-                                <span className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted igr:text-xs igr:font-semibold igr:tabular-nums" aria-hidden>
+                                <span className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted igr:text-caption igr:font-semibold igr:tabular-nums" aria-hidden>
                                     {i + 1}
                                 </span>
                                 {/* En el celular los botones bajan a su propia línea y la frase se lee entera. */}
                                 <div className="igr:min-w-48 igr:flex-1">
                                     <RuleSentence rule={rule} lookup={lookup} />
                                     {skipped || shadows ? (
-                                        <p className="igr:mt-1 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:text-warning">
+                                        <p className="igr:mt-1 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-warning">
                                             <TriangleAlert className="igr:size-3.5 igr:shrink-0" aria-hidden />
                                             {skipped ? t(`agent.agents.rules.skipped.${skipped}`) : t('agent.agents.rules.shadows')}
                                         </p>
@@ -166,7 +166,7 @@ export function RoutingCard({ data, lookup }: { data: AgentsResponse; lookup: Ag
                     })}
                 </ol>
             )}
-            <p className="igr:flex igr:items-center igr:gap-2 igr:text-xs igr:text-muted-foreground">
+            <p className="igr:flex igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground">
                 <Route className="igr:size-3.5 igr:shrink-0" aria-hidden />
                 {t('agent.agents.rules.fallback', { agent: agentLabel(lookup.main) })}
             </p>
@@ -184,7 +184,7 @@ export function RoutingCard({ data, lookup }: { data: AgentsResponse; lookup: Ag
                     <FlaskConical aria-hidden />
                     {t('agent.agents.simulate.open')}
                 </Button>
-                {rules.length >= AGENT_LIMITS.rules ? <span className="igr:self-center igr:text-xs igr:text-muted-foreground">{t('agent.agents.rules.full', { max: AGENT_LIMITS.rules })}</span> : null}
+                {rules.length >= AGENT_LIMITS.rules ? <span className="igr:self-center igr:text-caption igr:text-muted-foreground">{t('agent.agents.rules.full', { max: AGENT_LIMITS.rules })}</span> : null}
             </div>
             {editing !== null ? (
                 <RuleSheet
@@ -273,7 +273,7 @@ export function RuleSheet({
 
                     <fieldset>
                         <legend className="igr:text-support igr:font-medium">{t('agent.agents.rules.fields.channels')}</legend>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('agent.agents.rules.fields.channelsHelp')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('agent.agents.rules.fields.channelsHelp')}</p>
                         <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-2">
                             {CHANNELS.map((ch) => (
                                 <label key={ch} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
@@ -287,7 +287,7 @@ export function RuleSheet({
                     {accounts.length > 0 ? (
                         <fieldset>
                             <legend className="igr:text-support igr:font-medium">{t('agent.agents.rules.fields.accounts')}</legend>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('agent.agents.rules.fields.accountsHelp')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('agent.agents.rules.fields.accountsHelp')}</p>
                             <div className="igr:mt-2 igr:space-y-2">
                                 {accounts.map((a) => (
                                     <label key={a.id} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
@@ -296,7 +296,7 @@ export function RuleSheet({
                                             onChange={(e) => set({ accounts: e.target.checked ? [...c.accounts, a.id] : c.accounts.filter((x) => x !== a.id) })}
                                         />
                                         <span className="igr:min-w-0 igr:truncate">{a.name}</span>
-                                        {accountChannelTag(t, a) ? <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground">{accountChannelTag(t, a)}</span> : null}
+                                        {accountChannelTag(t, a) ? <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">{accountChannelTag(t, a)}</span> : null}
                                     </label>
                                 ))}
                             </div>
@@ -355,12 +355,12 @@ export function RuleSheet({
                                 </option>
                             ))}
                         </Select>
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.agents.rules.fields.topicHelp')}</p>
+                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('agent.agents.rules.fields.topicHelp')}</p>
                         {c.topic === 'custom' ? (
                             <div className="igr:mt-3">
                                 <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
                                     <Label htmlFor="rule-topic-text">{t('agent.agents.rules.fields.topicText')}</Label>
-                                    <span className={cn('igr:text-xs igr:tabular-nums', (c.topic_text ?? '').length > AGENT_LIMITS.topicText ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
+                                    <span className={cn('igr:text-caption igr:tabular-nums', (c.topic_text ?? '').length > AGENT_LIMITS.topicText ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
                                         {t('agent.procedures.count', { count: (c.topic_text ?? '').length, max: AGENT_LIMITS.topicText })}
                                     </span>
                                 </div>
@@ -377,9 +377,9 @@ export function RuleSheet({
                     </div>
 
                     <div className="igr:rounded-lg igr:bg-muted/50 igr:p-3" aria-live="polite">
-                        <p className="igr:mb-1 igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.agents.rules.preview')}</p>
+                        <p className="igr:mb-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.agents.rules.preview')}</p>
                         <RuleSentence rule={rule} lookup={lookup} />
-                        {ruleAlways(c) ? <p className="igr:mt-1 igr:text-xs igr:text-warning">{t('agent.agents.rules.alwaysWarning')}</p> : null}
+                        {ruleAlways(c) ? <p className="igr:mt-1 igr:text-caption igr:text-warning">{t('agent.agents.rules.alwaysWarning')}</p> : null}
                     </div>
                 </SheetBody>
                 <SheetFooter className="igr:flex-wrap igr:gap-2">
@@ -390,7 +390,7 @@ export function RuleSheet({
                         {t('agent.agents.rules.save')}
                     </Button>
                 </SheetFooter>
-                {problem !== null ? <p className="igr:px-6 igr:pb-4 igr:text-xs igr:text-muted-foreground">{t(`agent.agents.rules.errors.${problem}`)}</p> : null}
+                {problem !== null ? <p className="igr:px-6 igr:pb-4 igr:text-caption igr:text-muted-foreground">{t(`agent.agents.rules.errors.${problem}`)}</p> : null}
             </SheetContent>
         </Sheet>
     );
@@ -419,7 +419,7 @@ export function SimulateDialog({ open, onOpenChange, data, lookup }: { open: boo
     const summary = result ? simulateSummary(t, result, lookup) : null;
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="igr:max-w-lg">
+            <DialogContent dirty={false} className="igr:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t('agent.agents.simulate.title')}</DialogTitle>
                     <DialogDescription>{t('agent.agents.simulate.help')}</DialogDescription>

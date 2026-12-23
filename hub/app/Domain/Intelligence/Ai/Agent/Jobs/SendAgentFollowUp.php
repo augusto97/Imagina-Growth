@@ -18,7 +18,6 @@ use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -61,39 +60,36 @@ final class SendAgentFollowUp implements ShouldQueue, WorkspaceAware
 
     public function handle(SalesAgent $agent): void
     {
-        try {
-            Cache::lock('igr-agent:conversation:'.$this->conversationId, 170)->block(30, function () use ($agent): void {
-                $conversation = Conversation::query()->find($this->conversationId);
-                $workspace = Workspace::query()->find($this->workspaceIdValue);
-                if ($conversation === null || $workspace === null) {
-                    return;
-                }
-                $rules = AgentFollowUp::rules(AgentConfig::published($workspace->id), $conversation);
-                $now = CarbonImmutable::now();
-                $plan = FollowUpPlan::for($workspace, $conversation, $rules, $now);
-                if (! $plan->due($now) || $plan->contact === null) {
-                    return;
-                }
-                $day = FollowUpSchedule::daytime($now, FollowUpPlan::timezone($workspace, $plan->contact));
-                if ($day->greaterThan($now)) {
-                    AgentFollowUp::later($conversation, $rules, $day, $now);
+        // Si el chat está respondiendo ahora, no se espera (0.84.0): el seguimiento ya no hace falta.
+        Cache::lock('igr-agent:conversation:'.$this->conversationId, 170)->get(function () use ($agent): void {
+            $conversation = Conversation::query()->find($this->conversationId);
+            $workspace = Workspace::query()->find($this->workspaceIdValue);
+            if ($conversation === null || $workspace === null) {
+                return;
+            }
+            $rules = AgentFollowUp::rules(AgentConfig::published($workspace->id), $conversation);
+            $now = CarbonImmutable::now();
+            $plan = FollowUpPlan::for($workspace, $conversation, $rules, $now);
+            if (! $plan->due($now) || $plan->contact === null) {
+                return;
+            }
+            $day = FollowUpSchedule::daytime($now, FollowUpPlan::timezone($workspace, $plan->contact));
+            if ($day->greaterThan($now)) {
+                AgentFollowUp::later($conversation, $rules, $day, $now);
 
-                    return;
-                }
-                $route = FollowUpRoute::pick($workspace, $conversation, $plan->contact, $rules, $now);
-                if ($route->via === null || $route->until !== null) {
-                    AgentFollowUp::later($conversation, $rules, $route->until ?? $now->addHours(6), $now);
+                return;
+            }
+            $route = FollowUpRoute::pick($workspace, $conversation, $plan->contact, $rules, $now);
+            if ($route->via === null || $route->until !== null) {
+                AgentFollowUp::later($conversation, $rules, $route->until ?? $now->addHours(6), $now);
 
-                    return;
-                }
-                $turn = $agent->followUp($conversation, $plan, $route, $route->asksPermission($workspace, $conversation, $plan, $rules, $now));
-                if ($turn->handoff_reason === 'follow_up_denied') {
-                    $this->unsent($conversation, $rules, $now);
-                }
-            });
-        } catch (LockTimeoutException) {
-            // El chat está respondiendo ahora: el seguimiento ya no hace falta.
-        }
+                return;
+            }
+            $turn = $agent->followUp($conversation, $plan, $route, $route->asksPermission($workspace, $conversation, $plan, $rules, $now));
+            if ($turn->handoff_reason === 'follow_up_denied') {
+                $this->unsent($conversation, $rules, $now);
+            }
+        });
     }
 
     /**

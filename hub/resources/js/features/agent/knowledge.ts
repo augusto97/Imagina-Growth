@@ -61,19 +61,13 @@ export interface KnowledgeResponse {
     semantic?: { state: 'off' | 'ready' | 'preparing' | 'unavailable'; ready: number; total: number };
 }
 
-/** La línea de la búsqueda por significado de «Lo que sabe» (0.7.0); null si no hay nada que decir. */
-export function semanticLine(semantic: KnowledgeResponse['semantic']): { key: string; tone: 'success' | 'muted' | 'warning'; ready: number; total: number } | null {
-    if (!semantic || semantic.total === 0) return null;
-    switch (semantic.state) {
-        case 'ready':
-            return { key: 'agent.knowledge.semantic.ready', tone: 'success', ready: semantic.ready, total: semantic.total };
-        case 'preparing':
-            return { key: 'agent.knowledge.semantic.preparing', tone: 'muted', ready: semantic.ready, total: semantic.total };
-        case 'unavailable':
-            return { key: 'agent.knowledge.semantic.unavailable', tone: 'warning', ready: semantic.ready, total: semantic.total };
-        default:
-            return { key: 'agent.knowledge.semantic.off', tone: 'muted', ready: semantic.ready, total: semantic.total };
-    }
+/**
+ * Lo que se dice de la búsqueda por significado (0.7.0): solo mientras se prepara o si está caída. Que funcione no es noticia, y que la
+ * plataforma no la tenga (`off`) se cuenta en el «?» de la biblioteca (0.84.0).
+ */
+export function semanticLine(semantic: KnowledgeResponse['semantic']): { key: string; ready: number; total: number } | null {
+    if (!semantic || semantic.total === 0 || (semantic.state !== 'preparing' && semantic.state !== 'unavailable')) return null;
+    return { key: `agent.knowledge.semantic.${semantic.state}`, ready: semantic.ready, total: semantic.total };
 }
 
 export interface KnowledgeGap {

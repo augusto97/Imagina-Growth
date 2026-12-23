@@ -30,6 +30,13 @@ final class ExactFigures
 
     private const LENGTH_UNITS = '(?:mm|cms?|mts?|m²|m2|m|metros?|cent[ií]metros?|mil[ií]metros?|pulgadas?|pies|ft|in|")(?![\p{L}\d])';
 
+    /** Cantidades de algo («quedan 9 horas», «vence en 21 días»): una hora o una fecha de los hechos no las respalda (0.84.0). */
+    private const COUNTED = '(?:(?<hours>horas?|hrs?)|minutos?|d[ií]as?|semanas?|mes(?:es)?|a[ñn]os?|sesi[oó]n(?:es)?|clases?|citas?|cupos?|turnos?|puestos?|lugares|unidad(?:es)?|disponibles?|piezas?|pares?|cajas?|paquetes?|personas?|puntos?|cuotas?|pedidos?|compras?)';
+
+    /** Las horas y las fechas de un hecho: «9:00 a. m.», «2027-03-21T15:00», «21/03/2027», «21 de marzo». */
+    private const CLOCK = '/\b\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b\d{1,2}\s?[ap]\.?\s?m\b'
+        .'|\b\d{1,2}\s+de\s+(?:'.NumberValidator::MONTHS.')\b(?:\s+del?\s+\d{4}\b)?/iu';
+
     private const WORDS = [
         'un' => 1, 'uno' => 1, 'una' => 1, 'dos' => 2, 'tres' => 3, 'cuatro' => 4, 'cinco' => 5, 'seis' => 6, 'siete' => 7, 'ocho' => 8, 'nueve' => 9, 'diez' => 10,
         'once' => 11, 'doce' => 12, 'trece' => 13, 'catorce' => 14, 'quince' => 15, 'dieciseis' => 16, 'diecisiete' => 17, 'dieciocho' => 18, 'diecinueve' => 19,
@@ -46,7 +53,7 @@ final class ExactFigures
     /**
      * Las cifras del texto. Con `$isFact`, el texto es un dato del negocio: se lee todo, sin excepciones.
      *
-     * @return list<array{raw: string, values: list<float>, decimals: int, percent: bool, money: bool, plain: bool}>
+     * @return list<array{raw: string, values: list<float>, decimals: int, percent: bool, money: bool, plain: bool, count?: bool}>
      */
     public static function figures(string $text, bool $isFact = false): array
     {
@@ -87,7 +94,11 @@ final class ExactFigures
                 $scaled[] = $value; // «Talla 10 M» en una ficha también es un 10
             }
             $currency = $m[1][0] !== '' || $scale > 1 || preg_match('/^\s?(?:'.self::CURRENCY.')\b/iu', $after) === 1;
-            $out[] = ['raw' => trim($m[0][0]), 'values' => $scaled, 'decimals' => $scale > 1 ? 0 : $decimals, 'percent' => $percent, 'money' => $currency && ! $percent, 'plain' => $scale === 1 && ! $percent];
+            $plain = $scale === 1 && ! $percent;
+            // «A las 18 horas» y «de 9 a 18 horas» son un horario; «quedan 9 horas», una cantidad.
+            $count = $plain && ! $currency && $decimals === 0 && preg_match('/^\s+'.self::COUNTED.'\b/iu', $after, $noun) === 1
+                && (($noun['hours'] ?? '') === '' || preg_match('/(?:\b(?:a|y|las|hasta)\s+|[-–]\s?)$/iu', substr($text, max(0, $m[0][1] - 10), min(10, $m[0][1]))) !== 1);
+            $out[] = ['raw' => trim($m[0][0]), 'values' => $scaled, 'decimals' => $scale > 1 ? 0 : $decimals, 'percent' => $percent, 'money' => $currency && ! $percent, 'plain' => $plain, 'count' => $count];
             // «entre 10 y 20 %», «10-20 %»: en un dato, los dos son porcentajes.
             if ($isFact && $percent && preg_match('/(\d+(?:[.,]\d+)?)\s*%?\s*(?:-|–|a|al|y|o)\s*$/iu', substr($text, max(0, $m[0][1] - 12), min(12, $m[0][1])), $range) === 1) {
                 $out[] = ['raw' => $range[1].' %', 'values' => [NumberValidator::parse($range[1])[0]], 'decimals' => 0, 'percent' => true, 'money' => false, 'plain' => false];
@@ -190,22 +201,24 @@ final class ExactFigures
     }
 
     /**
-     * Lo que dicen los hechos: cifras, porcentajes aparte (un stock de 4 no respalda «4 % de descuento») y promociones.
+     * Lo que dicen los hechos: cifras, porcentajes aparte (un stock de 4 no respalda «4 % de descuento»), promociones y, en
+     * `counts`, las cifras que no son una hora ni una fecha: «abrimos a las 9:00» no respalda «te quedan 9 horas» (0.84.0).
      *
      * @param  array<mixed>  $facts
-     * @return array{numbers: list<float>, percents: list<float>, promos: array<string, true>}
+     * @return array{numbers: list<float>, counts: list<float>, percents: list<float>, promos: array<string, true>}
      */
     public static function facts(array $facts): array
     {
-        $out = ['numbers' => [], 'percents' => [], 'promos' => []];
+        $out = ['numbers' => [], 'counts' => [], 'percents' => [], 'promos' => []];
         self::collect($facts, '', false, $out);
+        $unique = fn (array $values): array => array_values(array_unique($values, SORT_REGULAR));
 
-        return ['numbers' => array_values(array_unique($out['numbers'], SORT_REGULAR)), 'percents' => array_values(array_unique($out['percents'], SORT_REGULAR)), 'promos' => $out['promos']];
+        return ['numbers' => $unique($out['numbers']), 'counts' => $unique($out['counts']), 'percents' => $unique($out['percents']), 'promos' => $out['promos']];
     }
 
     /**
      * @param  array<mixed>  $facts
-     * @param  array{numbers: list<float>, percents: list<float>, promos: array<string, true>}  $out
+     * @param  array{numbers: list<float>, counts: list<float>, percents: list<float>, promos: array<string, true>}  $out
      */
     private static function collect(array $facts, string $key, bool $percent, array &$out): void
     {
@@ -220,10 +233,10 @@ final class ExactFigures
             if (is_array($v)) {
                 self::collect($v, $name, $isPercent, $out);
             } elseif (is_int($v) || is_float($v) || (is_string($v) && is_numeric($v))) {
-                $out['numbers'][] = abs((float) $v);
+                $out['numbers'][] = $out['counts'][] = abs((float) $v);
                 // «15.000» es quince mil escrito a mano y 15 con decimales de la base: valen las dos lecturas.
                 if (is_string($v) && preg_match('/^[1-9]\d{0,2}\.\d{3}$/', trim($v)) === 1) {
-                    $out['numbers'][] = (float) str_replace('.', '', trim($v));
+                    $out['numbers'][] = $out['counts'][] = (float) str_replace('.', '', trim($v));
                 }
                 if ($isPercent) {
                     $out['percents'][] = abs((float) $v);
@@ -232,8 +245,14 @@ final class ExactFigures
                     }
                 }
             } elseif (is_string($v)) {
-                foreach (self::figures($v, true) as $f) {
+                $figures = self::figures($v, true);
+                foreach ($figures as $f) {
                     array_push($out[$f['percent'] ? 'percents' : 'numbers'], ...$f['values']);
+                }
+                foreach (preg_match(self::CLOCK, $v) === 1 ? self::figures((string) preg_replace(self::CLOCK, ' ', $v), true) : $figures as $f) {
+                    if (! $f['percent']) {
+                        array_push($out['counts'], ...$f['values']);
+                    }
                 }
                 foreach (array_keys(self::promos($v, true)) as $promo) {
                     $out['promos'][$promo] = true;

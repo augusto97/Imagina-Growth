@@ -1,10 +1,10 @@
 import { ArrowLeft, BotMessageSquare, Check, ListChecks, type LucideIcon, MessageCircleQuestion, Pencil, PenLine, Plus, Send, Undo2, X } from 'lucide-react';
 import { type KeyboardEvent, type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Callout } from '@/components/ui/callout';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input, Textarea } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
@@ -12,8 +12,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
-import { aiUnavailableNotice } from './aiUnavailable';
 import { ChangeRow } from './Review';
 import { SectionHeader } from './Studio';
 import {
@@ -88,9 +88,11 @@ export function TrainingSection() {
                     </Button>
                 ) : null}
             </SectionHeader>
-            {query.isError ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : null}
+            <StaleLine query={query} />
+            {blockedByError(query) ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : null}
             {query.isPending || start.isPending ? <Skeleton className="igr:h-80 igr:rounded-xl" /> : null}
-            {data ? <AiNotice data={data} /> : null}
+            {/* Sin IA el chat sigue: ordena con reglas simples. Dónde se conecta lo dice el aviso de arriba de la página (0.84.0). */}
+            {data && !data.ai_available ? <p className="igr:mb-4 igr:text-support igr:text-muted-foreground">{t('agent.train.noAi')}</p> : null}
             {data && (!training || choosing) && !start.isPending ? <StartPanel data={data} onStart={begin} /> : null}
             {data && training && !choosing && !start.isPending ? <TrainingChat key={training.id} data={data} training={training} /> : null}
             <ConfirmDialog
@@ -105,30 +107,6 @@ export function TrainingSection() {
                 }}
             />
         </>
-    );
-}
-
-/** Sin IA el chat sigue: ordena con reglas simples. Se dice para que revise bien dónde queda cada cosa. */
-function AiNotice({ data }: { data: TrainingResponse }) {
-    const { t } = useTranslation();
-    const { workspace, me } = useWorkspace();
-    if (data.ai_available) return null;
-    const notice = aiUnavailableNotice(data.ai_unavailable, me.user.is_platform_admin, workspace.abilities.includes('manageWorkspace'));
-    return (
-        <Callout
-            tone="info"
-            className="igr:mb-4"
-            title={t('agent.train.noAiTitle')}
-            action={
-                notice.action ? (
-                    <Button asChild size="sm" variant="outline">
-                        <Link to={`/w/${workspace.id}/${notice.action.to}`}>{t(notice.action.label)}</Link>
-                    </Button>
-                ) : undefined
-            }
-        >
-            {t('agent.train.noAi')}
-        </Callout>
     );
 }
 
@@ -149,26 +127,26 @@ function StartPanel({ data, onStart }: { data: TrainingResponse; onStart: (kind:
                     title={t('agent.train.start.freeTitle')}
                     body={t('agent.train.start.freeBody')}
                     action={t('agent.train.start.free')}
+                    variant="soft"
                     onClick={() => onStart('free')}
                 />
             </div>
-            <p className="igr:text-support igr:text-muted-foreground">{data.can_apply ? t('agent.train.start.howApply') : t('agent.train.start.howReview')}</p>
-            <p className="igr:text-support igr:text-muted-foreground">{t('agent.train.start.fromInbox')}</p>
+            <p className="igr:max-w-prose igr:text-support igr:text-muted-foreground">
+                {data.can_apply ? t('agent.train.start.howApply') : t('agent.train.start.howReview')} {t('agent.train.start.fromInbox')}
+            </p>
         </div>
     );
 }
 
-function StartCard({ icon: Icon, title, body, action, onClick }: { icon: LucideIcon; title: string; body: string; action: string; onClick: () => void }) {
+function StartCard({ icon: Icon, title, body, action, variant, onClick }: { icon: LucideIcon; title: string; body: string; action: string; variant?: 'soft'; onClick: () => void }) {
     return (
-        <div className="igr:flex igr:flex-col igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs">
-            <div className="igr:flex igr:items-center igr:gap-2.5">
-                <span className="igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-lg igr:bg-brand-soft igr:text-primary">
-                    <Icon className="igr:size-4.5" aria-hidden />
-                </span>
-                <h3 className="igr:font-semibold">{title}</h3>
-            </div>
+        <div className="igr:flex igr:flex-col igr:gap-1.5 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:p-5">
+            <h3 className="igr:flex igr:items-center igr:gap-2 igr:font-semibold">
+                <Icon className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                {title}
+            </h3>
             <p className="igr:flex-1 igr:text-support igr:text-muted-foreground">{body}</p>
-            <Button type="button" onClick={onClick} className="igr:self-start">
+            <Button type="button" variant={variant} onClick={onClick} className="igr:mt-2 igr:max-sm:w-full igr:sm:self-start">
                 {action}
             </Button>
         </div>
@@ -256,7 +234,7 @@ function TrainingChat({ data, training }: { data: TrainingResponse; training: Tr
                         <span className="igr:max-sm:hidden">{t('agent.train.send')}</span>
                     </Button>
                 </div>
-                <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-xs igr:text-muted-foreground">
+                <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-caption igr:text-muted-foreground">
                     <span>{error ? <span className="igr:text-destructive">{error}</span> : t('agent.train.enterHint')}</span>
                     <span className={cn('igr:tabular-nums', text.length > data.text_max * 0.9 && 'igr:text-warning')}>
                         {text.length}/{data.text_max}
@@ -274,7 +252,7 @@ function ContextBanner({ training }: { training: Training }) {
     if (c.kind !== 'turn' || (!c.customer && !c.reply)) return null;
     return (
         <div className="igr:space-y-2 igr:rounded-xl igr:border igr:bg-card igr:p-3 igr:text-support">
-            <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.train.context.title')}</p>
+            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.train.context.title')}</p>
             {c.customer ? (
                 <p>
                     <span className="igr:font-medium">{t('agent.train.context.customer')}</span> <span className="igr:whitespace-pre-line">{c.customer}</span>
@@ -290,7 +268,7 @@ function ContextBanner({ training }: { training: Training }) {
 }
 
 function OwnerBubble({ text }: { text: string }) {
-    return <li className="igr:max-w-[85%] igr:self-end igr:rounded-2xl igr:rounded-br-md igr:bg-primary igr:px-3 igr:py-2 igr:text-[13px] igr:whitespace-pre-wrap igr:text-primary-foreground">{text}</li>;
+    return <li className="igr:max-w-[85%] igr:self-end igr:rounded-2xl igr:rounded-br-md igr:bg-primary igr:px-3 igr:py-2 igr:text-support igr:whitespace-pre-wrap igr:text-primary-foreground">{text}</li>;
 }
 
 function AgentBubble({ message: m, canApply }: { message: TrainingMessage; canApply: boolean }) {
@@ -301,7 +279,7 @@ function AgentBubble({ message: m, canApply }: { message: TrainingMessage; canAp
                 <span className="igr:mt-0.5 igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-primary" aria-hidden>
                     <BotMessageSquare className="igr:size-4" />
                 </span>
-                <div className="igr:min-w-0 igr:rounded-2xl igr:rounded-tl-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-[13px] igr:whitespace-pre-wrap">
+                <div className="igr:min-w-0 igr:rounded-2xl igr:rounded-tl-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-support igr:whitespace-pre-wrap">
                     <span className="igr:sr-only">{t('agent.train.agentSays')}</span>
                     {m.text}
                 </div>
@@ -396,7 +374,7 @@ function ChangesCard({ message: m, canApply }: { message: TrainingMessage; canAp
                     );
                 })}
             </ul>
-            {pending && m.origin === 'rules' ? <p className="igr:text-xs igr:text-muted-foreground">{t('agent.train.changes.rulesHint')}</p> : null}
+            {pending && m.origin === 'rules' ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.train.changes.rulesHint')}</p> : null}
             {pending ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:border-t igr:pt-2">
                     <Button type="button" size="sm" onClick={doApply} disabled={busy || kept === 0 || emptyEdit(m.changes, drafts)}>
@@ -406,10 +384,10 @@ function ChangesCard({ message: m, canApply }: { message: TrainingMessage; canAp
                     <Button type="button" size="sm" variant="ghost" onClick={() => dismiss.mutate(m.id, { onError: (err) => toast.error(errorMessage(err, t)) })} disabled={busy}>
                         {t('agent.train.dismiss')}
                     </Button>
-                    {!canApply ? <span className="igr:text-xs igr:text-muted-foreground">{t('agent.train.reviewHint')}</span> : null}
+                    {!canApply ? <span className="igr:text-caption igr:text-muted-foreground">{t('agent.train.reviewHint')}</span> : null}
                 </div>
             ) : m.change_status ? (
-                <p className="igr:text-xs igr:text-muted-foreground">{t(`agent.train.statusHint.${m.change_status}`)}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t(`agent.train.statusHint.${m.change_status}`)}</p>
             ) : null}
         </div>
     );

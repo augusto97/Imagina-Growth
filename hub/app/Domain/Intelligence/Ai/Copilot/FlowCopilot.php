@@ -63,10 +63,10 @@ final class FlowCopilot
         if ($problems !== []) {
             $result = $this->call($request->followUp((string) json_encode($result->json, JSON_UNESCAPED_UNICODE),
                 "El flujo no es válido:\n- ".implode("\n- ", $problems)."\nCorrígelo y devuelve la propuesta completa otra vez."));
-            [$proposal, $problems, $warnings] = $this->check($workspace, (array) $result->json);
+            [$proposal, $problems, $warnings] = $this->check($workspace, (array) $result->json, final: true);
             $attempts[] = ['problems' => $problems];
             if ($problems !== []) {
-                throw new CopilotFailed(__('El copiloto no logró un flujo válido. Intenta con un pedido más concreto o arma el flujo en el constructor.'), $problems);
+                throw new CopilotFailed(__('El copiloto no logró armar una automatización que funcione. Intenta con un pedido más concreto o ármala a mano.'), $problems);
             }
         }
         $proposal['warnings'] = $warnings;
@@ -124,7 +124,7 @@ final class FlowCopilot
             throw new AiUnavailable('refusal', __('El modelo no quiso hacer esta propuesta.'));
         }
         if (! is_array($result->json) || $result->json === []) {
-            throw new CopilotFailed(__('El copiloto no devolvió un flujo. Intenta de nuevo con un pedido más concreto.'));
+            throw new CopilotFailed(__('El copiloto no devolvió una automatización. Intenta de nuevo con un pedido más concreto.'));
         }
 
         return $result;
@@ -165,7 +165,7 @@ final class FlowCopilot
      * @param  array<string, mixed>  $raw
      * @return array{0: array<string, mixed>, 1: array<string, string>, 2: list<string>}
      */
-    private function check(Workspace $workspace, array $raw): array
+    private function check(Workspace $workspace, array $raw, bool $final = false): array
     {
         $problems = [];
         $warnings = [];
@@ -191,12 +191,20 @@ final class FlowCopilot
         $clean = $graph->toArray();
         $active = $this->catalog->activeChannels($workspace);
         $pendingWhatsapp = [];
-        foreach ($this->validator->validate($graph, $workspace->id) as $nodeId => $messages) {
+        // Con el inicio, también lo que muestra cada mensaje y esta automatización no tiene (0.84.0): se pide corregirlo una vez; si sigue,
+        // la persona lo ve como aviso y elige otro mensaje, en vez de quedarse sin propuesta.
+        $shape = $this->validator->validate($graph, $workspace->id);
+        foreach ($this->validator->validate($graph, $workspace->id, isset($settings['trigger']) ? (array) $settings['trigger'] : null) as $nodeId => $messages) {
             $node = $graph->nodes[$nodeId] ?? null;
             $type = (string) ($node['type'] ?? '');
             $key = $node['config']['template_key'] ?? null;
             $channel = NodeTypes::channelOf($type);
             foreach ($messages as $message) {
+                if ($final && ! in_array($message, $shape[$nodeId] ?? [], true)) {
+                    $warnings[] = $message;
+
+                    continue;
+                }
                 // Correo de la biblioteca: se instala al aplicar. WhatsApp sin plantilla aprobada: queda pendiente en el borrador.
                 if ($channel !== null && str_starts_with($message, (string) __('Elige una plantilla de'))) {
                     if ($channel === 'email' && is_string($key) && LibraryAdapter::installable($key)) {
@@ -215,18 +223,18 @@ final class FlowCopilot
             $channel = NodeTypes::channelOf((string) $node['type']);
             // El aviso del navegador (0.57.0) no necesita un canal conectado: sin suscripción, sigue sin frenar el flujo.
             if ($channel !== null && $channel !== 'push' && $active !== [] && ! in_array($channel, $active, true)) {
-                $warnings[] = __('El flujo envía por :channel, que no está conectado: conéctalo antes de activarlo.', ['channel' => CampaignCopilot::channelLabel($channel)]);
+                $warnings[] = __('La automatización envía por :channel, que no está conectado: conéctalo antes de activarla.', ['channel' => CampaignCopilot::channelLabel($channel)]);
             }
         }
         if ($pendingWhatsapp !== []) {
-            $warnings[] = __('Falta elegir la plantilla aprobada de WhatsApp en :n paso(s) antes de activar el flujo.', ['n' => count($pendingWhatsapp)]);
+            $warnings[] = __('Falta elegir la plantilla aprobada de WhatsApp en :n paso(s) antes de activar la automatización.', ['n' => count($pendingWhatsapp)]);
         }
         $edges = array_map(fn (array $e) => array_filter(['from' => (string) $e['from'], 'to' => (string) $e['to'], 'branch' => isset($e['branch']) ? (string) $e['branch'] : null], fn ($v) => $v !== null), $clean['edges']);
         /** @var list<array{from: string, to: string, branch?: string}> $edges */
         $clean['nodes'] = LibraryGraph::layout($clean['nodes'], $edges);
 
         return [[
-            'name' => mb_substr(trim((string) ($raw['name'] ?? '')) ?: __('Flujo del copiloto'), 0, 150),
+            'name' => mb_substr(trim((string) ($raw['name'] ?? '')) ?: __('Automatización del copiloto'), 0, 150),
             'description' => is_string($raw['description'] ?? null) ? mb_substr($raw['description'], 0, 480) : null,
             'trigger' => $settings['trigger'] ?? (is_array($trigger) ? $trigger : ['type' => null]),
             'trigger_segment' => isset($settings['trigger']['segment_id']) ? Segment::findByPublicId((string) $settings['trigger']['segment_id'])?->name : null,
@@ -258,7 +266,7 @@ final class FlowCopilot
         foreach ($graph['nodes'] as $node) {
             $c = (array) ($node['config'] ?? []);
             $label = match ((string) $node['type']) {
-                NodeTypes::TRIGGER => __('Entra al flujo'),
+                NodeTypes::TRIGGER => __('Entra a la automatización'),
                 NodeTypes::WAIT => __('Espera :n :unit', ['n' => $c['duration']['value'] ?? '?', 'unit' => self::unit((string) ($c['duration']['unit'] ?? 'days'), (int) ($c['duration']['value'] ?? 0))]),
                 NodeTypes::WAIT_EVENT => __('Espera el evento :event', ['event' => (string) ($c['event'] ?? '')]),
                 NodeTypes::CONDITION => __('Condición'),
@@ -272,7 +280,7 @@ final class FlowCopilot
                 NodeTypes::TAG => __('Etiqueta: :tags', ['tags' => implode(', ', (array) ($c['add'] ?? []))]),
                 NodeTypes::GIVE_POINTS => (int) ($c['points'] ?? 0) === 1 ? __('Da 1 punto') : __('Da :n puntos', ['n' => (string) ($c['points'] ?? '')]),
                 NodeTypes::NOTIFY_TEAM => __('Avisa al equipo'),
-                NodeTypes::EXIT => __('Sale del flujo'),
+                NodeTypes::EXIT => __('Sale de la automatización'),
                 default => (string) $node['type'],
             };
             $out[] = ['id' => (string) $node['id'], 'type' => (string) $node['type'], 'label' => $label];

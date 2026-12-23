@@ -1,9 +1,10 @@
-import { ArrowDown, ArrowUp, CircleAlert, Plus, ScanSearch, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleAlert, Plus, ScanSearch, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { BoxFold } from '@/components/ui/fold';
 import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
@@ -102,14 +103,15 @@ export function SectionsEditor({
 
     return (
         <StudioCard title={title ?? t('agent.studio.instructions.title')} description={t('agent.sections.help')}>
-            <div className="igr:space-y-2 igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3">
-                <div className="igr:flex igr:flex-wrap igr:items-baseline igr:justify-between igr:gap-2">
-                    <p className="igr:text-support igr:font-medium">{t('agent.sections.total')}</p>
-                    <p className={cn('igr:text-xs igr:tabular-nums', TONE_CLASS[tone])}>{t('agent.sections.count', { count: used, max: INSTRUCTIONS_MAX })}</p>
+            {used > 0 ? (
+                <div className="igr:space-y-1.5">
+                    <div className="igr:flex igr:flex-wrap igr:items-baseline igr:justify-between igr:gap-2 igr:text-caption">
+                        <p className="igr:text-muted-foreground">{t('agent.sections.total')}</p>
+                        <p className={cn('igr:tabular-nums', TONE_CLASS[tone])}>{t('agent.sections.count', { count: used, max: INSTRUCTIONS_MAX })}</p>
+                    </div>
+                    <Progress value={Math.min(100, (used / INSTRUCTIONS_MAX) * 100)} tone={tone === 'ok' ? 'brand' : 'warning'} label={t('agent.sections.total')} />
                 </div>
-                <Progress value={Math.min(100, (used / INSTRUCTIONS_MAX) * 100)} tone={tone === 'ok' ? 'brand' : 'warning'} label={t('agent.sections.total')} />
-                <p className="igr:text-xs igr:text-muted-foreground">{t('agent.studio.instructions.rulesWin')}</p>
-            </div>
+            ) : null}
             {errors.instruction_sections ? (
                 <Callout tone="danger" icon={CircleAlert}>
                     {errors.instruction_sections}
@@ -122,7 +124,7 @@ export function SectionsEditor({
             ) : null}
 
             {sections.length === 0 ? (
-                <p className="igr:rounded-lg igr:border igr:border-dashed igr:p-5 igr:text-center igr:text-support igr:text-muted-foreground">{t('agent.sections.empty')}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{t('agent.sections.empty')}</p>
             ) : null}
             <ol className="igr:space-y-3">
                 {sections.map((sec, i) => {
@@ -149,7 +151,7 @@ export function SectionsEditor({
                                         onChange={(e) => patch(i, { title: e.target.value })}
                                         aria-invalid={titleError !== undefined}
                                     />
-                                    {titleError ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{titleError}</p> : null}
+                                    {titleError ? <p className="igr:mt-1 igr:text-caption igr:text-destructive">{titleError}</p> : null}
                                 </div>
                                 <div className="igr:flex igr:shrink-0 igr:items-center">
                                     <Button type="button" size="icon" variant="ghost" aria-label={t('agent.sections.up')} disabled={i === 0} onClick={() => setSections(moveSection(sections, i, -1))}>
@@ -193,9 +195,9 @@ export function SectionsEditor({
                                     <Badge variant={isAlways(sec.conditions) ? 'outline' : 'info'}>{when !== '' ? when : t('agent.sections.always')}</Badge>
                                     {shareable && sec.shared ? <Badge variant="brand">{t('agent.agents.sharedBadge')}</Badge> : null}
                                 </div>
-                                <span className={cn('igr:text-xs igr:tabular-nums', TONE_CLASS[secTone])}>{t('agent.sections.count', { count: len, max: SECTION_MAX })}</span>
+                                <span className={cn('igr:text-caption igr:tabular-nums', TONE_CLASS[secTone])}>{t('agent.sections.count', { count: len, max: SECTION_MAX })}</span>
                             </div>
-                            {bodyError ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{bodyError}</p> : null}
+                            {bodyError ? <p className="igr:mt-1 igr:text-caption igr:text-destructive">{bodyError}</p> : null}
                             {shareable ? (
                                 <div className="igr:mt-2 igr:rounded-lg igr:bg-muted/40 igr:px-3 igr:py-2">
                                     <Switch
@@ -206,17 +208,14 @@ export function SectionsEditor({
                                     />
                                 </div>
                             ) : null}
-                            <details className="igr:mt-2 igr:rounded-lg igr:border igr:px-3 igr:py-2">
-                                <summary className="igr:cursor-pointer igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.sections.whenLabel')}</summary>
-                                <div className="igr:mt-3">
-                                    <ConditionsFields idPrefix={`sec-${sec.key}`} value={sec.conditions} onChange={(c) => patch(i, { conditions: c })} />
-                                </div>
-                            </details>
+                            <BoxFold className="igr:mt-2 igr:bg-transparent" label={t('agent.sections.whenLabel')}>
+                                <ConditionsFields idPrefix={`sec-${sec.key}`} value={sec.conditions} onChange={(c) => patch(i, { conditions: c })} />
+                            </BoxFold>
                             {list.length > 0 ? (
                                 <ul className="igr:mt-2 igr:space-y-1.5" aria-label={t('agent.sections.issuesLabel')}>
                                     {list.map((issue, k) => (
-                                        <li key={k} className="igr:flex igr:items-start igr:gap-2 igr:rounded-md igr:bg-warning/10 igr:px-2.5 igr:py-1.5 igr:text-xs">
-                                            <CircleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+                                        <li key={k} className="igr:flex igr:items-start igr:gap-2 igr:rounded-md igr:bg-warning-soft igr:px-2.5 igr:py-1.5 igr:text-caption">
+                                            <CircleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
                                             <span>
                                                 <span className="igr:font-medium">{t(`agent.sections.issue.${issue.kind}`)}</span> {issue.fix}
                                             </span>
@@ -242,18 +241,18 @@ export function SectionsEditor({
                           </Button>
                       ))
                     : null}
-                {reviewable ? (
-                    <Button type="button" variant="outline" size="sm" className="igr:ml-auto" onClick={runReview} loading={review.isPending} disabled={dirty || sections.length === 0}>
+                {reviewable && sections.length > 0 ? (
+                    <Button type="button" variant="outline" size="sm" className="igr:ml-auto" onClick={runReview} loading={review.isPending} disabled={dirty}>
                         <ScanSearch aria-hidden />
                         {t('agent.sections.review')}
                     </Button>
                 ) : null}
             </div>
-            {reviewable && dirty && sections.length > 0 ? <p className="igr:-mt-2 igr:text-right igr:text-xs igr:text-muted-foreground">{t('agent.sections.reviewSaveFirst')}</p> : null}
+            {reviewable && dirty && sections.length > 0 ? <p className="igr:-mt-2 igr:text-right igr:text-caption igr:text-muted-foreground">{t('agent.sections.reviewSaveFirst')}</p> : null}
 
             {examples.length > 0 ? (
                 <div>
-                    <p className="igr:mb-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.studio.instructions.examplesTitle')}</p>
+                    <p className="igr:mb-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.studio.instructions.examplesTitle')}</p>
                     <div className="igr:flex igr:flex-wrap igr:gap-1.5">
                         {examples.map((e) => (
                             <Button
@@ -264,13 +263,14 @@ export function SectionsEditor({
                                 className="igr:h-auto igr:min-h-7 igr:rounded-full igr:py-1 igr:text-left igr:whitespace-normal"
                                 onClick={() => addLine(e)}
                             >
-                                <Sparkles aria-hidden />
+                                <Plus className="igr:text-muted-foreground" aria-hidden />
                                 {e}
                             </Button>
                         ))}
                     </div>
                 </div>
             ) : null}
+            <p className="igr:text-caption igr:text-muted-foreground">{t('agent.studio.instructions.rulesWin')}</p>
         </StudioCard>
     );
 }

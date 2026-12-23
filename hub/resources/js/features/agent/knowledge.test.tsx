@@ -2,9 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, Link, MemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { UnsavedHost } from '@/components/layout/UnsavedHost';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -90,7 +92,9 @@ function wrap(node: ReactNode) {
     return (
         <QueryClientProvider client={client}>
             <MemoryRouter>
-                <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <TooltipProvider>{node}</TooltipProvider>
+                </WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
     );
@@ -152,17 +156,19 @@ describe('lo que sabe el agente: pantalla', () => {
         render(wrap(<KnowledgeTab store={false} />));
 
         expect(await screen.findByText('Ocupa ~4 de 3.000 palabras')).toBeInTheDocument();
-        expect(screen.getByText('Así sale barato')).toBeInTheDocument();
+        // Por qué la ficha va corta es una ayuda «?», no un aviso antes de empezar.
+        expect(screen.getByRole('button', { name: 'Así sale barato' })).toBeInTheDocument();
+        expect(screen.queryByRole('status')).toBeNull();
         expect(screen.getByLabelText('Servicios principales: desde cuánto, qué incluyen y cuánto duran')).toBeInTheDocument();
         expect(screen.getByLabelText('Qué hace tu negocio')).toHaveValue('Clínica dental en Manizales.');
 
         const library = screen.getByRole('list', { name: 'Biblioteca' });
         expect(within(library).getAllByRole('listitem')).toHaveLength(3);
         expect(within(library).getByText('tarifas.pdf · 2,3 MB')).toBeInTheDocument();
-        expect(within(library).getByText('12 pedazos')).toBeInTheDocument();
         expect(within(library).getByText('No se pudo leer')).toBeInTheDocument();
         expect(within(library).getByText('La página no respondió bien.')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Importar de mi web' })).toBeInTheDocument();
+        // Lo normal no lleva marca: «Lista» en cada fila no decía nada.
+        expect(within(library).queryByText('Lista')).toBeNull();
         // Las preguntas sin responder viven en «Por revisar» desde la 0.14.0, no en la biblioteca.
         expect(screen.queryByText('«¿Aceptan mascotas?»')).not.toBeInTheDocument();
     });
@@ -173,10 +179,11 @@ describe('lo que sabe el agente: pantalla', () => {
         render(wrap(<KnowledgeTab store />));
 
         const offer = await screen.findByLabelText('Productos o líneas principales');
-        const save = screen.getByRole('button', { name: 'Guardar la ficha' });
-        expect(save).toBeDisabled();
+        const button = () => screen.queryByRole('button', { name: 'Guardar la ficha' });
+        expect(button()).toBeNull();
         fireEvent.change(offer, { target: { value: 'Pinturas desde $45.000 el galón' } });
         expect(screen.getByText('Ocupa ~5 de 10 palabras')).toBeInTheDocument();
+        const save = screen.getByRole('button', { name: 'Guardar la ficha' });
         expect(save).toBeEnabled();
 
         fireEvent.change(offer, { target: { value: 'uno dos tres cuatro cinco seis siete ocho nueve diez once' } });
@@ -189,7 +196,61 @@ describe('lo que sabe el agente: pantalla', () => {
         expect(put.mock.calls[0]?.[0]).toBe('/api/w/ws_1/agent/knowledge/profile');
         // Solo la parte que cambió, con cómo estaba (0.77.0): lo que otra persona escribió en las demás se queda.
         expect(put.mock.calls[0]?.[1]).toEqual({ draft: true, profile: { offer: 'Pinturas desde $45.000' }, base: { profile: { offer: '' } } });
-        await waitFor(() => expect(save).toBeDisabled());
+        await waitFor(() => expect(button()).toBeNull());
+    });
+
+    it('«Agregar» junta en un menú lo que se le puede dar, y cada fuente lleva sus opciones en el suyo', async () => {
+        mockGet(response());
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        render(wrap(<KnowledgeTab store={false} />));
+        await user.click(await screen.findByRole('button', { name: 'Agregar' }));
+        const add = await screen.findByRole('menu');
+        expect(within(add).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Pregunta y respuesta', 'Texto', 'Archivo', 'Página web', 'Traer páginas de mi web']);
+        await user.click(within(add).getByRole('menuitem', { name: 'Pregunta y respuesta' }));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByLabelText('Pregunta')).toHaveValue('');
+        await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ source: source({}) });
+        await user.click(screen.getByRole('button', { name: 'Opciones de tarifas' }));
+        const options = await screen.findByRole('menu');
+        expect(within(options).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Ver lo que leyó', 'Editar', 'Volver a leer', 'Borrar']);
+        await user.click(within(options).getByRole('menuitem', { name: 'Volver a leer' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/knowledge/sources/kns_2/resync'));
+    });
+
+    it('irse con la ficha a medio escribir pregunta antes: no se pierde', async () => {
+        mockGet(response());
+        const router = createMemoryRouter(
+            [
+                {
+                    element: (
+                        <>
+                            <Link to="/?parte=reglas">Reglas</Link>
+                            <Outlet />
+                            <UnsavedHost />
+                        </>
+                    ),
+                    children: [{ path: '/', element: <KnowledgeTab store={false} /> }],
+                },
+            ],
+            { initialEntries: ['/'] },
+        );
+        render(
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <TooltipProvider>
+                        <RouterProvider router={router} />
+                    </TooltipProvider>
+                </WorkspaceContext.Provider>
+            </QueryClientProvider>,
+        );
+        fireEvent.change(await screen.findByLabelText('Qué hace tu negocio'), { target: { value: 'Clínica dental y ortodoncia en Manizales.' } });
+        await userEvent.click(screen.getByRole('link', { name: 'Reglas' }));
+        expect(await screen.findByRole('alertdialog', { name: 'Tienes cambios sin guardar' })).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
+        expect(screen.getByLabelText('Qué hace tu negocio')).toHaveValue('Clínica dental y ortodoncia en Manizales.');
+        expect(router.state.location.search).toBe('');
     });
 
     it('las preguntas sin responder: cuántas veces y responder una la deja como pregunta y respuesta (revisando que no choque)', async () => {
@@ -215,7 +276,7 @@ describe('lo que sabe el agente: pantalla', () => {
         render(wrap(<KnowledgeTab store={false} />));
         expect(await screen.findByText('Ocupa ~4 de 3.000 palabras')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Guardar la ficha' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /Pregunta y respuesta/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Agregar' })).not.toBeInTheDocument();
         expect(screen.getByLabelText('Qué hace tu negocio')).toBeDisabled();
     });
 });

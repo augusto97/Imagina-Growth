@@ -221,9 +221,9 @@ export function keyLooksWrong(provider: AiProvider, key: string): boolean {
     return !PREFIXES[provider].some((p) => value.startsWith(p));
 }
 
-/** El nombre a la vista de un modelo de Claude (con el texto de Plataforma) o el ID tal cual. */
-export function modelName(id: string, claudeName: (id: string) => string | null): string {
-    return claudeName(id) ?? id;
+/** De lo que suele fallar, lo que aplica a ese proveedor (`only` en la guía `aiKey`; sin él, a todos). */
+export function providerProblems<P extends { only?: string[] }>(problems: P[], provider: AiProvider): P[] {
+    return problems.filter((p) => p.only === undefined || p.only.includes(provider));
 }
 
 /** El porcentaje del tope del plan que va gastado (null sin tope). */

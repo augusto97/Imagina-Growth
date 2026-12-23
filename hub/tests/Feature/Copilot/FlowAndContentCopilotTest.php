@@ -4,6 +4,7 @@ use App\Domain\Flows\Models\Flow;
 use App\Domain\Intelligence\Ai\Copilot\ContentWriter;
 use App\Domain\Intelligence\Ai\Copilot\Models\AiDraft;
 use App\Domain\Intelligence\Ai\Copilot\Support\WhatsAppTemplateRules;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
 use App\Domain\Templates\Models\Template;
@@ -62,11 +63,11 @@ it('un grafo inválido se corrige una vez; si sigue inválido, error claro', fun
         'edges' => [['from' => 'trigger', 'to' => 'a'], ['from' => 'a', 'to' => 'b'], ['from' => 'b', 'to' => 'a']]];
     $ai = FakeAiGateway::install()->replyJson(copilotFlowProposal($loop))->replyJson(copilotFlowProposal());
     $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/copilot/flows", ['prompt' => 'Un flujo para clientes en riesgo con WhatsApp y correo'])->assertCreated();
-    expect($ai->requests[1]['request']->messages[2]['content'])->toContain('ciclo');
+    expect($ai->requests[1]['request']->messages[2]['content'])->toContain('se repite sin ninguna espera');
 
     FakeAiGateway::install()->replyJson(copilotFlowProposal($loop, ['trigger_json' => '{"type":"telepatia"}']))->replyJson(copilotFlowProposal($loop));
     $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/copilot/flows", ['prompt' => 'Un flujo para clientes en riesgo con WhatsApp y correo'])
-        ->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'flujo válido'));
+        ->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'armar una automatización'));
     expect($this->inWs(fn () => Flow::query()->count()))->toBe(0);
 });
 
@@ -232,4 +233,32 @@ it('correo: cifras inventadas o ninguna sección que sirva no se entregan', func
 
     $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/copilot/content/email", ['goal' => 'Novedades', 'kind' => 'boletin'])->assertJsonValidationErrors('kind');
     expect($this->inWs(fn () => AiDraft::query()->count()))->toBe(0);
+});
+
+it('sin IA dice por qué, para mostrar dónde se arregla', function () {
+    $status = fn (): array => (array) $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/copilot/status")->assertOk()->json();
+    FakeAiGateway::install();
+    expect($status())->toMatchArray(['available' => true, 'reason' => null]);
+
+    FakeAiGateway::install()->enabled = false;
+    $off = $status();
+    expect($off['available'])->toBeFalse()->and(AiAvailability::REASONS)->toContain($off['reason']);
+});
+
+it('un mensaje que muestra un pedido en una automatización que no lo tiene: se pide corregir y, si sigue, queda como aviso (0.84.0)', function () {
+    $template = $this->inWs(fn () => Template::query()->create([
+        'workspace_id' => $this->ws->id, 'channel' => 'email', 'category' => 'marketing', 'status' => 'ready', 'name' => 'Tu pedido va en camino',
+        'subject' => 'Tu pedido {{ pedido.numero }}', 'body_mjml' => '<mjml><mj-body><mj-section><mj-column><mj-text>Pedido {{ pedido.numero }}</mj-text></mj-column></mj-section></mj-body></mjml>',
+    ]));
+    $graph = ['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], ['id' => 'em', 'type' => 'send_email', 'config' => ['template_id' => $template->publicId(), 'kind' => 'marketing']]],
+        'edges' => [['from' => 'trigger', 'to' => 'em']]];
+    $url = "/api/w/{$this->ws->publicId()}/copilot/flows";
+
+    $ai = FakeAiGateway::install()->replyJson(copilotFlowProposal($graph))->replyJson(copilotFlowProposal());
+    $this->actingAs($this->owner)->postJson($url, ['prompt' => 'Un flujo para clientes en riesgo con un correo'])->assertCreated();
+    expect($ai->requests[1]['request']->messages[2]['content'])->toContain('«Tu pedido va en camino» necesita un pedido');
+
+    FakeAiGateway::install()->replyJson(copilotFlowProposal($graph))->replyJson(copilotFlowProposal($graph));
+    $p = $this->actingAs($this->owner)->postJson($url, ['prompt' => 'Un flujo para clientes en riesgo con un correo'])->assertCreated()->json('proposal');
+    expect(implode(' ', $p['warnings']))->toContain('«Tu pedido va en camino» necesita un pedido');
 });

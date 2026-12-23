@@ -5,6 +5,7 @@ import { type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -71,7 +72,9 @@ function wrap(node: ReactNode) {
     return (
         <QueryClientProvider client={client}>
             <MemoryRouter>
-                <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <TooltipProvider>{node}</TooltipProvider>
+                </WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
     );
@@ -224,6 +227,19 @@ describe('«Te pregunta»: responder', () => {
         await user.click(screen.getByRole('button', { name: 'Enseñar' }));
         await waitFor(() => expect(answerCalls(post)).toHaveLength(1));
         expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('una respuesta a medio escribir queda como sin guardar; la que sugirió el agente, tal cual, no', async () => {
+        const closing = () => {
+            const e = new Event('beforeunload', { cancelable: true });
+            window.dispatchEvent(e);
+            return e.defaultPrevented;
+        };
+        const user = userEvent.setup();
+        render(wrap(<QuestionCard question={question()} />));
+        expect(closing()).toBe(false);
+        await user.type(screen.getByLabelText('Tu respuesta'), ' También los domingos.');
+        expect(closing()).toBe(true);
     });
 
     it('como regla avisa si es muy larga; en la ficha elige la parte; «que lo atienda mi equipo» no pide respuesta ni revisa choques', async () => {

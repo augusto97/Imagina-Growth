@@ -65,7 +65,7 @@ export function ReviewerSection({ value, onChange, errors = {} }: { value: Revie
 
                 <fieldset className="igr:space-y-3">
                     <legend className="igr:text-support igr:font-medium">{t('agent.reviewer.customTitle')}</legend>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('agent.reviewer.customHelp', { max: REVIEW_LIMITS.custom })}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('agent.reviewer.customHelp', { max: REVIEW_LIMITS.custom })}</p>
                     {r.custom.map((c, i) => {
                         const id = `review-custom-${String(i)}`;
                         const titleProblem = problemAt(`custom.${String(i)}.title`);
@@ -73,7 +73,7 @@ export function ReviewerSection({ value, onChange, errors = {} }: { value: Revie
                         return (
                             <div key={i} className="igr:grid igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto]">
                                 <div className="igr:min-w-0">
-                                    <Label htmlFor={`${id}-title`} className="igr:text-xs">
+                                    <Label htmlFor={`${id}-title`} className="igr:text-caption">
                                         {t('agent.reviewer.customName')}
                                     </Label>
                                     <Input
@@ -88,13 +88,13 @@ export function ReviewerSection({ value, onChange, errors = {} }: { value: Revie
                                         onChange={(e) => setCustom(i, { title: e.target.value })}
                                     />
                                     {titleProblem ? (
-                                        <p id={`${id}-title-problem`} className="igr:mt-1 igr:text-xs igr:text-destructive">
+                                        <p id={`${id}-title-problem`} className="igr:mt-1 igr:text-caption igr:text-destructive">
                                             {titleProblem}
                                         </p>
                                     ) : null}
                                 </div>
                                 <div className="igr:min-w-0">
-                                    <Label htmlFor={`${id}-description`} className="igr:text-xs">
+                                    <Label htmlFor={`${id}-description`} className="igr:text-caption">
                                         {t('agent.reviewer.customDescription')}
                                     </Label>
                                     <Input
@@ -109,7 +109,7 @@ export function ReviewerSection({ value, onChange, errors = {} }: { value: Revie
                                         onChange={(e) => setCustom(i, { description: e.target.value })}
                                     />
                                     {descriptionProblem ? (
-                                        <p id={`${id}-description-problem`} className="igr:mt-1 igr:text-xs igr:text-destructive">
+                                        <p id={`${id}-description-problem`} className="igr:mt-1 igr:text-caption igr:text-destructive">
                                             {descriptionProblem}
                                         </p>
                                     ) : null}
@@ -128,7 +128,7 @@ export function ReviewerSection({ value, onChange, errors = {} }: { value: Revie
                             </div>
                         );
                     })}
-                    {problemAt('custom') ? <p className="igr:text-xs igr:text-destructive">{problemAt('custom')}</p> : null}
+                    {problemAt('custom') ? <p className="igr:text-caption igr:text-destructive">{problemAt('custom')}</p> : null}
                     <Button
                         type="button"
                         size="sm"
@@ -151,7 +151,7 @@ export function ReviewerSection({ value, onChange, errors = {} }: { value: Revie
                                 </option>
                             ))}
                         </Select>
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.reviewer.timeoutHelp')}</p>
+                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('agent.reviewer.timeoutHelp')}</p>
                     </div>
                     <div className="igr:min-w-0">
                         <p className="igr:text-support igr:font-medium" aria-hidden>
@@ -167,7 +167,7 @@ export function ReviewerSection({ value, onChange, errors = {} }: { value: Revie
                                 { value: 'send', label: t('agent.reviewer.onTimeoutSend') },
                             ]}
                         />
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t(`agent.reviewer.onTimeoutHelp_${r.on_timeout}`)}</p>
+                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t(`agent.reviewer.onTimeoutHelp_${r.on_timeout}`)}</p>
                     </div>
                 </div>
 
@@ -177,7 +177,7 @@ export function ReviewerSection({ value, onChange, errors = {} }: { value: Revie
                         <div>
                             <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
                                 <Label htmlFor="review-hold-text">{t('agent.reviewer.holdText')}</Label>
-                                <span className={cn('igr:text-xs igr:tabular-nums', r.hold_text.length > REVIEW_LIMITS.holdText ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
+                                <span className={cn('igr:text-caption igr:tabular-nums', r.hold_text.length > REVIEW_LIMITS.holdText ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
                                     {t('agent.actions.count', { count: r.hold_text.length, max: REVIEW_LIMITS.holdText })}
                                 </span>
                             </div>
@@ -192,14 +192,14 @@ export function ReviewerSection({ value, onChange, errors = {} }: { value: Revie
                                 onChange={(e) => set({ hold_text: e.target.value })}
                             />
                             {problemAt('hold_text') ? (
-                                <p id="review-hold-text-problem" className="igr:mt-1 igr:text-xs igr:text-destructive">
+                                <p id="review-hold-text-problem" className="igr:mt-1 igr:text-caption igr:text-destructive">
                                     {problemAt('hold_text')}
                                 </p>
                             ) : null}
                         </div>
                     ) : null}
                 </div>
-                <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">{t('agent.reviewer.how')}</p>
+                <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('agent.reviewer.how')}</p>
             </div>
         </StudioCard>
     );
@@ -225,12 +225,12 @@ export function ApprovalFigures({ days }: { days: number }) {
             <dl className="igr:grid igr:grid-cols-2 igr:gap-3 igr:sm:grid-cols-3 igr:xl:grid-cols-6">
                 {items.map((item) => (
                     <div key={item.label} className="igr:min-w-0 igr:rounded-lg igr:bg-muted/40 igr:p-3">
-                        <dt className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
+                        <dt className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                             <item.icon className="igr:size-3.5 igr:shrink-0" aria-hidden />
                             <span className="igr:truncate">{item.label}</span>
                         </dt>
                         <dd className="igr:mt-1 igr:text-lg igr:font-semibold igr:tabular-nums">{item.value}</dd>
-                        {item.hint ? <dd className="igr:text-xs igr:text-muted-foreground">{item.hint}</dd> : null}
+                        {item.hint ? <dd className="igr:text-caption igr:text-muted-foreground">{item.hint}</dd> : null}
                     </div>
                 ))}
             </dl>

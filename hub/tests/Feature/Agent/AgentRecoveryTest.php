@@ -9,6 +9,7 @@ use App\Domain\Inbox\Jobs\WatchUnansweredChat;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Intelligence\Ai\Agent\Jobs\RecoverAiChats;
+use App\Domain\Intelligence\Ai\Agent\Jobs\SendAgentFollowUp;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
@@ -132,16 +133,43 @@ it('agotados los intentos, el chat pasa a una persona con su motivo y la IA sigu
     expect($other->fresh()->ai_hold)->toBeNull();
 });
 
-it('esperar a que termine otra respuesta del mismo chat no gasta los intentos', function () {
+it('esperar a que termine otra respuesta del mismo chat no gasta los intentos ni ocupa el proceso', function () {
     Queue::fake();
     $inbound = recoveryInbound($this, $this->chat);
     $lock = Cache::lock('igr-agent:conversation:'.$this->chat->id, 170);
     $lock->get();
-    // La espera del candado (30 s) se salta con el reloj de la prueba.
     $this->travelTo(now());
     Sleep::fake(syncWithCarbon: true);
     recoveryRun($this, $this->chat, $inbound);
-    Queue::assertPushed(RunConversationAgent::class, fn (RunConversationAgent $job) => $job->messageId === $inbound->id && $job->delay === 15);
+    Queue::assertPushed(RunConversationAgent::class, fn (RunConversationAgent $job) => $job->messageId === $inbound->id && $job->delay === 3);
+    // Eran hasta 30 s con el proceso tomado (0.84.0): con uno o dos, los demás clientes esperaban.
+    Sleep::assertNeverSlept();
+
+    // El que esperaba la hora de cierre la sigue esperando.
+    $closing = new RunConversationAgent($this->ws->id, $this->chat->id, $inbound->id, 2);
+    $closing->atClosing = true;
+    ($this->in)(fn () => $closing->handle(app(ConversationAgent::class)));
+    Queue::assertPushed(RunConversationAgent::class, fn (RunConversationAgent $job) => $job->atClosing && $job->waited === 2);
+    $lock->release();
+});
+
+it('al terminar suelta el candado del chat, también si la IA falla', function () {
+    Queue::fake();
+    $agent = Mockery::mock(ConversationAgent::class);
+    $agent->shouldReceive('onInbound')->once()->andThrow(new RuntimeException('se cayó'));
+    $job = new RunConversationAgent($this->ws->id, $this->chat->id, recoveryInbound($this, $this->chat)->id);
+    expect(fn () => ($this->in)(fn () => $job->handle($agent)))->toThrow(RuntimeException::class);
+    expect(Cache::lock('igr-agent:conversation:'.$this->chat->id, 5)->get())->toBeTrue();
+});
+
+it('un seguimiento no espera a un chat que está respondiendo', function () {
+    Queue::fake();
+    $this->travelTo(now());
+    Sleep::fake(syncWithCarbon: true);
+    $lock = Cache::lock('igr-agent:conversation:'.$this->chat->id, 170);
+    $lock->get();
+    ($this->in)(fn () => app()->call([new SendAgentFollowUp($this->ws->id, $this->chat->id), 'handle']));
+    Sleep::assertNeverSlept();
     $lock->release();
 });
 

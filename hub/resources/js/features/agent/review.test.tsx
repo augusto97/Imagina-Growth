@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -117,7 +118,9 @@ function wrap(node: ReactNode) {
     return (
         <QueryClientProvider client={client}>
             <MemoryRouter>
-                <WorkspaceContext.Provider value={{ workspace, me }}>{node}</WorkspaceContext.Provider>
+                <WorkspaceContext.Provider value={{ workspace, me }}>
+                    <TooltipProvider>{node}</TooltipProvider>
+                </WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
     );
@@ -143,7 +146,8 @@ describe('«Por revisar»: la bandeja', () => {
         mockGet();
         render(wrap(<Harness />));
         expect(await screen.findByText('Todo al día')).toBeTruthy();
-        expect(screen.getByText('Cómo se entrena')).toBeTruthy();
+        // Cada cuánto revisa, en una línea: cómo aprende ya lo explica su sección.
+        expect(await screen.findByText(/Lee sus chats una vez al día/)).toBeTruthy();
     });
 
     it('lo más importante va primero: lo que choca en lo que sabe, con su número en «Qué ver»', async () => {
@@ -293,16 +297,24 @@ describe('el estado de lo que sabe', () => {
         const post = vi.spyOn(api, 'post').mockResolvedValue({ queued: true });
         const user = userEvent.setup();
         render(wrap(<KnowledgeHealth onGo={() => undefined} />));
-        expect(await screen.findByText('Lo que sabe está en orden')).toBeTruthy();
-        expect(screen.getByText(/Cambiaste algo desde entonces/)).toBeTruthy();
+        // Con cambios sin revisar no se puede decir que está en orden.
+        expect(await screen.findByText(/Cambiaste algo desde que lo revisó/)).toBeTruthy();
+        expect(screen.queryByText(/está en orden/)).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Ordenar lo que sabe' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/proposals/review'));
+    });
+
+    it('en orden y sin cambios, solo lo dice', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(proposals([], { changed_since_review: false }));
+        render(wrap(<KnowledgeHealth onGo={() => undefined} />));
+        expect(await screen.findByText(/Lo que sabe está en orden/)).toBeTruthy();
+        expect(screen.queryByRole('button')).toBeNull();
     });
 
     it('sin revisión todavía, y mientras revisa', async () => {
         const get = vi.spyOn(api, 'get').mockResolvedValue(proposals([], { last_review_at: null }));
         const { unmount } = render(wrap(<KnowledgeHealth onGo={() => undefined} />));
-        expect(await screen.findByText('Todavía no revisa lo que sabe')).toBeTruthy();
+        expect(await screen.findByText(/Todavía no revisa lo que sabe/)).toBeTruthy();
         unmount();
         get.mockResolvedValue(proposals([], { reviewing: true }));
         render(wrap(<KnowledgeHealth onGo={() => undefined} />));

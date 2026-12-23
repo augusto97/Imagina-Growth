@@ -87,8 +87,8 @@ export function SuggestSubjectButton({ onPick }: { onPick: (subject: string, pre
                                             close();
                                         }}
                                     >
-                                        <span className="igr:block igr:text-[13px] igr:font-medium">{v.subject}</span>
-                                        <span className="igr:block igr:text-xs igr:text-muted-foreground">{v.preheader}</span>
+                                        <span className="igr:block igr:text-support igr:font-medium">{v.subject}</span>
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{v.preheader}</span>
                                     </button>
                                 </li>
                             ))}
@@ -109,7 +109,7 @@ export function SuggestVariantsButton({ text, kind, onPick }: { text: string; ki
         <SuggestShell label={t('copilot.suggest.variants')} title={t('copilot.suggest.variantsTitle')} description={t('copilot.suggest.variantsHelp')}>
             {(close) => (
                 <div className="igr:space-y-3">
-                    <p className="igr:rounded-md igr:bg-muted igr:p-2 igr:text-[13px]">{text || t('copilot.suggest.noText')}</p>
+                    <p className="igr:rounded-md igr:bg-muted igr:p-2 igr:text-support">{text || t('copilot.suggest.noText')}</p>
                     <Button type="button" size="sm" loading={suggest.isPending} disabled={text.trim().length < 2} onClick={() => suggest.mutate({ text, kind, count: 3 })}>
                         <Sparkles />
                         {t('copilot.suggest.generate')}
@@ -121,7 +121,7 @@ export function SuggestVariantsButton({ text, kind, onPick }: { text: string; ki
                                 <li key={v}>
                                     <button
                                         type="button"
-                                        className="igr:w-full igr:rounded-md igr:border igr:p-2 igr:text-left igr:text-[13px] igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                                        className="igr:w-full igr:rounded-md igr:border igr:p-2 igr:text-left igr:text-support igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                                         onClick={() => {
                                             onPick(v);
                                             close();

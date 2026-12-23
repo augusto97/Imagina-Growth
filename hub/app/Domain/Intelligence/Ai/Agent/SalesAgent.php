@@ -15,6 +15,7 @@ use App\Domain\Consent\Policy\PolicyRequest;
 use App\Domain\Consent\Policy\SendPolicy;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\SendInboxMessage;
+use App\Domain\Inbox\Actions\SendTextParts;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
 use App\Domain\Inbox\Contracts\InboundClassifier;
@@ -24,6 +25,8 @@ use App\Domain\Inbox\Support\ChatInstructions;
 use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Inbox\Support\ReadReceipts;
 use App\Domain\Inbox\Support\ResponseClock;
+use App\Domain\Inbox\Support\TeamStepsIn;
+use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Actions\ApplyChatOrganizing;
 use App\Domain\Intelligence\Ai\Agent\Actions\HoldAgentReply;
@@ -63,6 +66,7 @@ use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Intelligence\Ai\Features\Reactivation\ReactivationWriter;
 use App\Domain\Intelligence\Ai\Support\LinkGuard;
+use App\Domain\Intelligence\Ai\Support\PanelAi;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Knowledge\Actions\RecordKnowledgeGap;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
@@ -217,10 +221,24 @@ final class SalesAgent implements ConversationAgent
         if ($last === null) {
             return null;
         }
+        // Con todos los cupos del panel tomados no llega a empezar un turno (0.84.0, `PanelAi`).
+        PanelAi::enter();
         // Sobre un mensaje elegido, los que llegaron después no la cancelan (la persona pidió sugerir sobre ese).
         $turn = $this->turn($conversation, $last, 'assist', $settings, $message === null);
+        if ($turn->status === 'failed') {
+            throw self::failure($turn);
+        }
 
         return $turn->status === 'suggested' ? $turn->suggestion : null;
+    }
+
+    /** Por qué quedó en `failed` un turno: quien lo pidió desde el panel lee el motivo y no «no tengo una sugerencia» (0.84.0). */
+    public static function failure(AgentTurn $turn): AiUnavailable
+    {
+        $why = (array) ($turn->validation ?? []);
+        $text = fn (string $key): ?string => is_string($why[$key] ?? null) ? $why[$key] : null;
+
+        return new AiUnavailable($text('error') ?? 'provider', errorCode: $text('error_code'), detail: $text('error_detail'));
     }
 
     /**
@@ -297,6 +315,7 @@ final class SalesAgent implements ConversationAgent
         if (! $settings->enabled || $last === null) {
             return null;
         }
+        PanelAi::enter();
 
         return $this->turn($conversation, $last, 'assist', $settings, false);
     }
@@ -326,7 +345,7 @@ final class SalesAgent implements ConversationAgent
         $run->memory = AgentMemory::for($contact, $settings);
         $run->formAnswers = $contact !== null ? FormAnswers::forAi($contact->id) : [];
         $run->chatInstructions = ChatInstructions::texts($conversation);
-        $rows = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
+        $rows = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $seenUntil = $rows->max('id');
         $history = [];
         foreach ($rows as $m) {
@@ -470,6 +489,13 @@ final class SalesAgent implements ConversationAgent
             $result = $this->ai->withTools($request, $tools, $steps);
             [$calls, $model] = [$result->toolCalls, $result->model];
             $usage = self::add($usage, $result);
+            // Alguien del equipo se encargó mientras la IA pensaba (0.84.0): no hace falta corregir la respuesta ni pasar el chat.
+            if (self::teamSteppedIn($run, $turn, $mode, $seenUntil, $followUp)) {
+                $turn->forceFill(['tool_calls' => self::summarize($calls), 'model' => $model, 'tokens_in' => $usage['in'], 'tokens_out' => $usage['out'],
+                    'tokens_cached' => $usage['cached'], 'cost_usd' => $usage['cost'], 'cart_id' => $run->cartId]);
+
+                return $this->finish($turn, $started, 'superseded');
+            }
             // Varios agentes (0.23.0): pasó el chat a otro agente. Lo que haya escrito no sale (le responde el otro); si
             // también pidió una persona, gana la persona.
             if ($run->transferRequest !== null && $run->handoffReason === null) {
@@ -610,6 +636,10 @@ final class SalesAgent implements ConversationAgent
         if ($run->conversation !== null && $seenUntil !== null && self::newerInbound($run->conversation, $seenUntil)) {
             $turn->forceFill(['handoff_reason' => 'superseded']);
 
+            return $this->finish($turn, $started, 'superseded');
+        }
+        // O alguien del equipo se encargó mientras se corregía la respuesta (0.84.0).
+        if (self::teamSteppedIn($run, $turn, $mode, $seenUntil, $followUp)) {
             return $this->finish($turn, $started, 'superseded');
         }
 
@@ -888,6 +918,10 @@ final class SalesAgent implements ConversationAgent
      */
     private function handoff(AgentRun $run, AgentTurn $turn, string $mode, string $reason, ?string $closing = null): string
     {
+        // Si alguien del equipo ya se encargó (0.84.0), no hay a quién pasarlo ni de qué despedirse.
+        if (self::teamSteppedIn($run, $turn, $mode, $turn->inbound_message_id)) {
+            return 'superseded';
+        }
         $turn->forceFill(['handoff_reason' => mb_substr($reason, 0, 64)]);
         if ($run->conversation === null) {
             // «Probar el agente»: la despedida se ve en el chat de prueba.
@@ -986,7 +1020,10 @@ final class SalesAgent implements ConversationAgent
         }
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = $account !== null ? $account->channel : Channel::WhatsApp;
-        $context = $media !== null ? ['text' => $text, 'media' => $media] : ['text' => $text];
+        // Una respuesta que no cabe en un mensaje del canal sale en varios (0.84.0): por Instagram, una detallada no salía.
+        $plain = $media === null && $carousel === null && ! ($keySuffix === '' && $run->interactive !== null);
+        [$first, $more] = $plain ? app(SendTextParts::class)->split($account, $text) : [$text, []];
+        $context = $media !== null ? ['text' => $text, 'media' => $media] : ['text' => $first];
         if ($carousel !== null) {
             $context['interactive'] = $carousel;
         }
@@ -1003,7 +1040,12 @@ final class SalesAgent implements ConversationAgent
             channelAccountId: $conversation->channel_account_id,
         ));
 
-        return $this->afterSend($run, $turn, $conversation, $result, $media, $keySuffix);
+        if (! $this->afterSend($run, $turn, $conversation, $result, $media, $keySuffix)) {
+            return false;
+        }
+        app(SendTextParts::class)->handle($conversation, (string) $result->messageId, $more, 'ai');
+
+        return true;
     }
 
     /**
@@ -1102,8 +1144,10 @@ final class SalesAgent implements ConversationAgent
         }
         ResponseClock::ai($conversation); // cuánto tardó la IA, aparte de lo que tarda el equipo (0.76.0)
         // La bandeja lo muestra como de la IA (0.8.0) y el chat deja de esperar: el cliente ya tiene respuesta.
+        $waited = Undelivered::waited($conversation->awaiting_since);
         $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
-        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => $media !== null ? 'products' : 'text']);
+        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => $media !== null ? 'products' : 'text'] + $waited);
+        Undelivered::check($result->messageId); // pudo fallar antes de llegar aquí (0.84.0)
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
         if ($turn->reply_message_id === null) {
             $turn->forceFill(['reply_message_id' => $result->messageId]);
@@ -1257,6 +1301,17 @@ final class SalesAgent implements ConversationAgent
         return [...ReplyStyle::issues($reply, $maxChars), ...array_map(fn (string $q) => 'repeated:'.$q, RepeatedQuestions::find($reply, $history))];
     }
 
+    /** ¿Alguien del equipo se encargó del chat desde que empezó este turno? Deja el motivo; quien llama no envía ni pasa nada. */
+    private static function teamSteppedIn(AgentRun $run, AgentTurn $turn, string $mode, ?string $seenUntil, bool $followUp = false): bool
+    {
+        if ($mode !== 'auto' || $run->conversation === null || $seenUntil === null || ! TeamStepsIn::during($run->conversation, $seenUntil, $followUp)) {
+            return false;
+        }
+        $turn->forceFill(['handoff_reason' => TeamStepsIn::REASON]);
+
+        return true;
+    }
+
     /** ¿La persona escribió después del último mensaje que leyó el turno? (por el ULID, que ordena con milisegundos) */
     private static function newerInbound(Conversation $conversation, string $seenUntil): bool
     {
@@ -1265,13 +1320,14 @@ final class SalesAgent implements ConversationAgent
 
     /**
      * La conversación hasta el mensaje que se atiende, con todos los que llegaron en el mismo segundo antes que él (la
-     * hora del registro solo tiene segundos: una ráfaga de mensajes cae en el mismo; el ULID los ordena).
+     * hora del registro solo tiene segundos: una ráfaga de mensajes cae en el mismo; el ULID los ordena). Lo nuestro que no
+     * salió no cuenta como dicho (0.84.0): el cliente no lo leyó.
      *
      * @return list<array{role: 'user'|'assistant', content: string}>
      */
     private function history(Conversation $conversation, Message $inbound): array
     {
-        $rows = Message::query()->where('conversation_id', $conversation->id)
+        $rows = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))
             ->where(fn ($q) => $q->where('created_at', '<', $inbound->created_at)
                 ->orWhere(fn ($w) => $w->where('created_at', $inbound->created_at)->where('id', '<=', $inbound->id)))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
@@ -1393,7 +1449,7 @@ final class SalesAgent implements ConversationAgent
         return $conversation->window_expires_at !== null && $conversation->window_expires_at->isFuture();
     }
 
-    /** El sitio del chat: el de la cuenta en el chat de la web (0.21.0); si no, el primero conectado. */
+    /** El sitio del chat: el de la cuenta en el chat de la web (0.21.0); si no, la tienda del negocio (`mainSite`). */
     private static function site(string $workspaceId, ?Conversation $conversation = null): ?Site
     {
         $account = $conversation !== null ? ChannelAccount::query()->find($conversation->channel_account_id) : null;
@@ -1404,6 +1460,6 @@ final class SalesAgent implements ConversationAgent
             }
         }
 
-        return Site::query()->where('workspace_id', $workspaceId)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
+        return Site::query()->where('workspace_id', $workspaceId)->mainSite()->first();
     }
 }

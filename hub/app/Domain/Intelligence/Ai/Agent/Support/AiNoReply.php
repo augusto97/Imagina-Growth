@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Ai\Agent\Support;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Jobs\RunConversationAgent;
+use App\Domain\Inbox\Support\PersonalTalk;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
@@ -61,7 +62,7 @@ final class AiNoReply
             teamHours: $status['team_hours'],
             understanding: MediaUnderstanding::pending($last),
             windowOpen: $account?->isUnofficial() === true || $account?->channel->hasNoWindow() === true || ($c->window_expires_at !== null && $c->window_expires_at->isFuture()),
-            customer: ContactRelationship::contactAiReplies(Contact::query()->find($c->contact_id)) && $c->intent !== 'personal',
+            customer: ContactRelationship::contactAiReplies(Contact::query()->find($c->contact_id)) && ! PersonalTalk::inChat($c),
         );
 
         return $reason === null ? null : ['reason' => $reason, 'since' => CarbonImmutable::instance($since)->toIso8601String()];

@@ -13,9 +13,10 @@ import { aiUnavailableNotice, isOwnKeyReason } from '@/features/agent/aiUnavaila
 import { useKnowledge } from '@/features/agent/knowledgeApi';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useAgentDraft, useAgentLearn, useApplyAgentSetup, useStartLearning } from '../api';
-import { agentApplyPayload, profileTopics, recoverTopic, speaksServices, stepOf, type AgentDraft } from '../flow';
+import { agentApplyPayload, exampleFacts, profileTopics, recoverTopic, speaksServices, stepOf, type AgentDraft } from '../flow';
 import { StepFrame } from '../StepFrame';
 import type { AgentDraftTopic, AgentLearn, AgentStepDraft, Onboarding } from '../types';
 import { useDraftAutosave } from '../useDraftAutosave';
@@ -173,6 +174,13 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
     const step = stepOf(state, 'agent');
     const services = speaksServices(state.business_type ?? workspace.business_type);
     const variant = services ? 'services' : 'store';
+    // El ejemplo de cada tema: el de su actividad si lo hay, si no el de una tienda o el de un negocio de servicios.
+    const facts = exampleFacts(workspace.country, workspace.currency, services);
+    const example = (key: string) =>
+        t([`onboarding.wizard.agent.examples.${state.vertical ?? 'other'}.${key}`, `onboarding.wizard.agent.examples.${variant}.${key}`], {
+            city: facts.city,
+            price: formatMoney(facts.price, workspace.currency, workspace.locale),
+        });
     const available = step?.available === true;
     const canManage = workspace.abilities.includes('manageInbox');
     const active = available && canManage;
@@ -312,7 +320,7 @@ export function AgentStep({ state, base, onBack, onNext, busy }: { state: Onboar
                                         rows={key === 'about' || key === 'offer' ? 3 : 2}
                                         maxLength={1200}
                                         value={value(key)}
-                                        placeholder={t(`onboarding.wizard.agent.placeholders.${key}`)}
+                                        placeholder={example(key)}
                                         onChange={(e) => edit(key, e.target.value)}
                                     />
                                     <OtherDraft mine={recovered(key).mine} onUse={(text) => edit(key, text)} />

@@ -2,6 +2,7 @@ import { Check, ChevronDown, PenLine, Share2, TicketPercent, Undo2, UsersRound }
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -17,6 +18,8 @@ import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { useRadioGroup } from '@/hooks/useRadioGroup';
+import { blockedByError } from '@/lib/staleQuery';
 import { useAgentActions } from './actionsApi';
 import {
     AGENT_LIMITS,
@@ -40,6 +43,7 @@ import {
     sharedSections,
 } from './agents';
 import { agentsKeys, useAgent, useUpdateAgent } from './agentsApi';
+import { SaveBar } from './SaveBar';
 import { AVATARS } from './logic';
 import { conditionText } from './procedures';
 import { SectionsEditor } from './Sections';
@@ -96,7 +100,7 @@ export function useAgentEditor(agentKey: string): AgentEditor {
     return {
         key: agentKey,
         loading: detail.isPending && agentKey !== MAIN_AGENT,
-        error: detail.isError ? detail.error : detail.data === null ? new Error('not_found') : null,
+        error: blockedByError(detail) ? detail.error : detail.data === null ? new Error('not_found') : null,
         retry: () => void detail.refetch(),
         name: original ? agentLabel(original) : '',
         draft,
@@ -185,7 +189,7 @@ export function AgentSelector({
                         <DropdownMenuItem key={a.key} onSelect={() => onChange(a.key)}>
                             <span aria-hidden>{a.avatar?.trim() || '🤖'}</span>
                             <span className="igr:min-w-0 igr:flex-1 igr:truncate">{a.name}</span>
-                            {state !== 'active' ? <span className="igr:text-xs igr:text-muted-foreground">{t(`agent.agents.state.${state}`)}</span> : null}
+                            {state !== 'active' ? <span className="igr:text-caption igr:text-muted-foreground">{t(`agent.agents.state.${state}`)}</span> : null}
                             {value === a.key ? <Check aria-hidden /> : null}
                         </DropdownMenuItem>
                     );
@@ -241,7 +245,7 @@ export function InheritBlock({
                         {title}
                         <Badge variant={inherited ? 'outline' : 'brand'}>{inherited ? t('agent.agents.inherit.badge') : t('agent.agents.inherit.ownBadge')}</Badge>
                     </h3>
-                    <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{inherited ? t('agent.agents.inherit.help', { name: agentName }) : t('agent.agents.inherit.ownHelp', { name: agentName })}</p>
+                    <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{inherited ? t('agent.agents.inherit.help', { name: agentName }) : t('agent.agents.inherit.ownHelp', { name: agentName })}</p>
                 </div>
                 {inherited ? (
                     <Button type="button" size="sm" variant="outline" onClick={onCustomize}>
@@ -311,7 +315,7 @@ export function AgentPart({ editor, part, ctx }: { editor: AgentEditor; part: 'p
                             {t('agent.page.tone.personaName')}
                         </Label>
                         <Input id="agent-own-persona" maxLength={40} placeholder={t('agent.page.tone.personaPlaceholder')} value={view.persona_name ?? ''} onChange={(e) => set({ persona_name: e.target.value })} />
-                        <p className="igr:mt-1.5 igr:text-xs igr:text-muted-foreground">{t('agent.agents.personaHelp')}</p>
+                        <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('agent.agents.personaHelp')}</p>
                     </div>,
                 )}
                 {block('personality', t('agent.agents.parts.personality'), <PersonalitySection s={view} set={set} styleOnly />)}
@@ -333,7 +337,7 @@ export function AgentPart({ editor, part, ctx }: { editor: AgentEditor; part: 'p
                                             {sec.title || t('agent.sections.titlePlaceholder')}
                                             {when !== '' ? <Badge variant="info">{when}</Badge> : null}
                                         </p>
-                                        <p className="igr:mt-1 igr:line-clamp-4 igr:whitespace-pre-wrap igr:text-xs igr:text-muted-foreground">{sec.body}</p>
+                                        <p className="igr:mt-1 igr:line-clamp-4 igr:whitespace-pre-wrap igr:text-caption igr:text-muted-foreground">{sec.body}</p>
                                     </li>
                                 );
                             })}
@@ -357,7 +361,7 @@ export function AgentPart({ editor, part, ctx }: { editor: AgentEditor; part: 'p
                             {t('agent.settings.maxSteps')}
                         </Label>
                         <Input id="agent-own-steps" className="igr:w-24" type="number" min={2} max={10} value={view.max_steps} onChange={(e) => set({ max_steps: Number(e.target.value) })} />
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.maxStepsHelp')}</p>
+                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('agent.settings.maxStepsHelp')}</p>
                     </div>,
                 )}
             </div>
@@ -371,27 +375,26 @@ export function AgentPart({ editor, part, ctx }: { editor: AgentEditor; part: 'p
 function AgentIdentityCard({ editor, draft }: { editor: AgentEditor; draft: AgentDraft }) {
     const { t } = useTranslation();
     const set = (patch: Partial<AgentDraft>) => editor.change((d) => ({ ...d, ...patch }));
+    const avatars = [...new Set([...(draft.avatar && !(AVATARS as readonly string[]).includes(draft.avatar) ? [draft.avatar] : []), ...AVATARS])];
+    const avatar = useRadioGroup({ value: draft.avatar, options: avatars, onChange: (a) => set({ avatar: a }) });
     return (
         <StudioCard title={t('agent.agents.identity.title')} description={t('agent.agents.identity.help')}>
             <div>
                 <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
                     <Label htmlFor="agent-own-name">{t('agent.agents.identity.name')}</Label>
-                    <span className="igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('agent.procedures.count', { count: draft.name.length, max: AGENT_LIMITS.name })}</span>
+                    <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('agent.procedures.count', { count: draft.name.length, max: AGENT_LIMITS.name })}</span>
                 </div>
                 <Input id="agent-own-name" className="igr:mt-1.5" maxLength={AGENT_LIMITS.name} value={draft.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={editor.problem === 'name'} />
                 <FieldError message={editor.errors.name ?? (editor.problem === 'name' ? t('agent.agents.errors.name') : undefined)} />
             </div>
             <fieldset>
                 <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.studio.personality.avatar')}</legend>
-                <div className="igr:flex igr:flex-wrap igr:gap-1.5" role="radiogroup" aria-label={t('agent.studio.personality.avatar')}>
-                    {[...new Set([...(draft.avatar && !(AVATARS as readonly string[]).includes(draft.avatar) ? [draft.avatar] : []), ...AVATARS])].map((a) => (
+                <div className="igr:flex igr:flex-wrap igr:gap-1.5" {...avatar.group} aria-label={t('agent.studio.personality.avatar')}>
+                    {avatars.map((a) => (
                         <button
                             key={a}
-                            type="button"
-                            role="radio"
-                            aria-checked={draft.avatar === a}
+                            {...avatar.option(a)}
                             aria-label={a}
-                            onClick={() => set({ avatar: a })}
                             className={cn(
                                 'igr:flex igr:size-10 igr:items-center igr:justify-center igr:rounded-xl igr:border igr:bg-card igr:text-xl igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                                 draft.avatar === a ? 'igr:border-primary igr:bg-brand-soft igr:ring-1 igr:ring-primary' : 'igr:hover:bg-accent',
@@ -405,7 +408,7 @@ function AgentIdentityCard({ editor, draft }: { editor: AgentEditor; draft: Agen
             <div>
                 <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
                     <Label htmlFor="agent-own-description">{t('agent.agents.identity.description')}</Label>
-                    <span className={cn('igr:text-xs igr:tabular-nums', draft.description.length > AGENT_LIMITS.description ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
+                    <span className={cn('igr:text-caption igr:tabular-nums', draft.description.length > AGENT_LIMITS.description ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
                         {t('agent.procedures.count', { count: draft.description.length, max: AGENT_LIMITS.description })}
                     </span>
                 </div>
@@ -417,7 +420,7 @@ function AgentIdentityCard({ editor, draft }: { editor: AgentEditor; draft: Agen
                     placeholder={t('agent.agents.identity.descriptionPlaceholder')}
                     onChange={(e) => set({ description: e.target.value })}
                 />
-                <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.agents.identity.descriptionHelp')}</p>
+                <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('agent.agents.identity.descriptionHelp')}</p>
                 <FieldError message={editor.errors.description} />
             </div>
         </StudioCard>
@@ -454,7 +457,7 @@ function DiscountFields({ value, onChange }: { value: AgentSettings['discount_ru
                     </div>
                 </div>
             ) : (
-                <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
+                <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                     <TicketPercent className="igr:size-3.5" aria-hidden />
                     {t('agent.agents.noDiscount')}
                 </p>
@@ -468,7 +471,7 @@ function AgentActionsPart({ editor, draft, principal }: { editor: AgentEditor; d
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const list = useAgentActions(workspace.id);
-    if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
+    if (blockedByError(list)) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
     if (list.isPending) return <Skeleton className="igr:h-32 igr:rounded-xl" />;
     const active = list.data.actions.filter((a) => a.status === 'active');
     const chosen = draft.own.actions;
@@ -480,6 +483,7 @@ function AgentActionsPart({ editor, draft, principal }: { editor: AgentEditor; d
         });
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={list} />
             <InheritBlock
                 title={t('agent.agents.actionsTitle')}
                 agentName={editor.name}
@@ -510,7 +514,7 @@ function AgentActionsPart({ editor, draft, principal }: { editor: AgentEditor; d
                                     <Checkbox id={`agent-action-${a.key}`} checked={on} onChange={(e) => toggle(a.key, e.target.checked)} className="igr:mt-0.5" />
                                     <label htmlFor={`agent-action-${a.key}`} className="igr:min-w-0 igr:flex-1">
                                         <span className="igr:block igr:text-support igr:font-medium">{a.name}</span>
-                                        <span className="igr:block igr:text-xs igr:text-muted-foreground">{a.when}</span>
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{a.when}</span>
                                     </label>
                                     <Badge variant="outline">{t(`agent.actions.kinds.${a.kind}`)}</Badge>
                                 </li>
@@ -529,18 +533,14 @@ export function AgentSaveBar({ editor, raised }: { editor: AgentEditor; raised: 
     const { t } = useTranslation();
     if (!editor.dirty) return null;
     return (
-        <div className={cn('igr:sticky igr:z-10 igr:flex igr:justify-end', raised ? 'igr:bottom-20' : 'igr:bottom-3')}>
-            <div className="igr:flex igr:w-full igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:rounded-xl igr:border igr:border-primary/30 igr:bg-card igr:px-4 igr:py-3 igr:shadow-lg igr:sm:w-auto">
-                <span className="igr:text-support igr:text-muted-foreground">{t('agent.agents.unsaved', { name: editor.name })}</span>
-                <div className="igr:flex igr:gap-2">
-                    <Button type="button" variant="ghost" onClick={editor.discard}>
-                        {t('agent.agents.discardEdits')}
-                    </Button>
-                    <Button type="button" onClick={() => editor.save()} loading={editor.saving} disabled={editor.problem !== null}>
-                        {t('agent.agents.save')}
-                    </Button>
-                </div>
-            </div>
-        </div>
+        <SaveBar
+            text={t('agent.agents.unsaved', { name: editor.name })}
+            label={t('agent.agents.save')}
+            saving={editor.saving}
+            blocked={editor.problem !== null}
+            onSave={() => editor.save()}
+            onDiscard={editor.discard}
+            raised={raised}
+        />
     );
 }

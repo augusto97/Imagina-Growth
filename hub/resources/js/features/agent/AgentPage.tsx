@@ -1,49 +1,44 @@
 import {
-    ArrowLeft,
     ArrowRightLeft,
-    BellRing,
     BookOpen,
     Bot,
     BotMessageSquare,
-    CalendarCheck,
     Check,
     CircleAlert,
     GraduationCap,
-    Clock,
-    Hand,
     ListChecks,
-    MessagesSquare,
     RotateCcw,
     Send,
-    Sparkles,
-    TicketPercent,
     ThumbsDown,
     UserCheck,
     Wrench,
 } from 'lucide-react';
-import type { TFunction } from 'i18next';
 import { Fragment, lazy, type ReactNode, Suspense, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
+import { ChoiceCard } from '@/components/ui/choice-card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { IconTile, type IconTone } from '@/components/ui/icon-tile';
+import { BoxFold } from '@/components/ui/fold';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { Skeleton, SkeletonCard } from '@/components/ui/skeleton';
-import { StatCard, StatCardSkeleton } from '@/components/ui/stat-card';
 import { SegmentedControl } from '@/components/ui/segmented';
+import { StatCard, StatCardSkeleton } from '@/components/ui/stat-card';
 import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { itemVisible, navContext } from '@/components/layout/nav';
 import { MoneyInput } from '@/components/ui/money-input';
 import { useActivateStrategy } from '@/features/strategies/api';
+import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -51,9 +46,10 @@ import { formatDateTime, formatMoney, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { DEFAULT_HOURS, normalizeHours } from '@/features/settings/hours';
-import { agentKeys, useAgentReview, useAgentStudio, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
+import { agentKeys, useAgentReview, useAgentStudio, useAgentToday, useAgentTurn, useReviewTurn, useSandbox, useSaveAgentSettings, useTeachTurn } from './api';
 import { LearningSection, RulesPanel } from './Learning';
 import { AgentIntro, SummarySection, TodayOrIntro, TodayStrip } from './Summary';
+import { AgentIdentity, type AgentMode, ModeChoice } from './Identity';
 import { useReviewCounts } from './reviewCounts';
 import { aiUnavailableNotice } from './aiUnavailable';
 import { TestCasesPart } from './TestCases';
@@ -61,14 +57,13 @@ import { trainingLink } from './training';
 import { sourceTitles } from './knowledge';
 import {
     appendSandboxReply,
-    attentionSummary,
     chatPieces,
     hoursSummary,
     INSTANT_SETTINGS,
     parseKeywords,
     ATTEND_PARTS,
     KNOW_PARTS,
-    reasonKey,
+    reasonLabel,
     REVIEW_PARTS,
     reviewTotal,
     SALE_CHOICES,
@@ -91,6 +86,7 @@ import {
 import { ActionsPart } from './Actions';
 import { ChargesPart } from './Charges';
 import { OrganizePart } from './Organize';
+import { SaveBar } from './SaveBar';
 import { SandboxInspector } from './SandboxInspector';
 import { ProceduresPart } from './Procedures';
 import { useProcedures } from './proceduresApi';
@@ -100,9 +96,10 @@ import { type DraftConflict, draftConflict, same, useDraftForm } from './draftFo
 import { ReviewerSection } from './Reviewer';
 import { SectionsEditor } from './Sections';
 import { FollowUpSection } from './FollowUp';
-import { PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioNav } from './Studio';
+import { PartNav, PersonalitySection, SectionHeader, SkillsCard, StudioCard, StudioNav } from './Studio';
 import { type AgentSettings, type AgentSettingsResponse, type ChatMessage, type ReviewFilter, type SandboxResult, type TurnDetail, type TurnRow } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
+import { blockedByError } from '@/lib/staleQuery';
 import { AgentPart, AgentSaveBar, AgentSelector, SharedNotice, useAgentEditor } from './AgentParts';
 import { type AgentLookup, agentLabel, MAIN_AGENT, partScope, ROUTE_AGENT, sandboxAgentLines, selectedAgent, withAgent } from './agents';
 import { useAgents } from './agentsApi';
@@ -110,7 +107,6 @@ import { useAgents } from './agentsApi';
 // Las secciones que no son el resumen se bajan la primera vez que se abren (`?seccion=`, 0.42.0): «Por revisar», la
 // biblioteca, «Entrenar», los agentes y el historial de versiones no van con la primera pantalla del estudio.
 const ReviewSection = lazy(() => import('./Review').then((m) => ({ default: m.ReviewSection })));
-const ReviewKnowledgeButton = lazy(() => import('./Review').then((m) => ({ default: m.ReviewKnowledgeButton })));
 const KnowledgeHealth = lazy(() => import('./Review').then((m) => ({ default: m.KnowledgeHealth })));
 const KnowledgeTab = lazy(() => import('./KnowledgeTab').then((m) => ({ default: m.KnowledgeTab })));
 const TrainingSection = lazy(() => import('./Training').then((m) => ({ default: m.TrainingSection })));
@@ -149,6 +145,7 @@ export function AgentPage() {
     const canManage = settings.data?.can_manage ?? false;
     const allowed = canManage ? STUDIO_SECTIONS : VIEWER_SECTIONS;
     const section = studioSection(params, allowed);
+    const phone = useMedia(PHONE_QUERY);
     const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all');
     // `sub`: la parte de la sección (`?parte=`) o, en la revisión, el filtro (errores marcados o chats que pasó).
     // El agente elegido (`?agente=`, 0.23.0) se conserva al moverse entre secciones.
@@ -179,21 +176,15 @@ export function AgentPage() {
         <>
             <PageHeader
                 title={t('agent.page.title')}
-                description={t('agent.page.description')}
-                actions={
-                    <Button asChild variant="outline" className="igr:max-md:hidden">
-                        <Link to={`/w/${workspace.id}/bandeja`}>
-                            <ArrowLeft aria-hidden />
-                            {t('agent.backToInbox')}
-                        </Link>
-                    </Button>
-                }
+                // En el celular, lo que ya se leyó en «Resumen» no se repite en cada sección: primero lo de la sección.
+                description={phone && section !== 'resumen' ? undefined : t('agent.page.description')}
             />
             <StrategyPendingSteps screen="agent" />
-            {settings.isError ? <ErrorState error={settings.error} onRetry={() => void settings.refetch()} /> : null}
+            <StaleLine query={settings} />
+            {blockedByError(settings) ? <ErrorState error={settings.error} onRetry={() => void settings.refetch()} /> : null}
             {settings.isPending ? (
                 <div className="igr:space-y-4">
-                    <Skeleton className="igr:h-44 igr:rounded-2xl" />
+                    <Skeleton className="igr:h-16 igr:rounded-xl" />
                     <SkeletonCard />
                 </div>
             ) : null}
@@ -211,21 +202,18 @@ export function AgentPage() {
                 />
             ) : null}
             {settings.data && !canManage ? (
-                <>
-                    <StatusSummary data={settings.data} />
-                    <div className="igr:grid igr:items-start igr:gap-6 igr:lg:grid-cols-[230px_minmax(0,1fr)]">
+                <div className="igr:space-y-5">
+                    <AgentIdentity s={settings.data.settings} data={settings.data}>
+                        {section === 'resumen' ? <TodayStrip /> : null}
+                    </AgentIdentity>
+                    <div className={STUDIO_GRID}>
                         <StudioNav sections={allowed} value={section} onChange={(next) => go(next)} />
                         <div className="igr:min-w-0">
                             <Suspense fallback={<SectionLoading />}>
-                                {section === 'resumen' ? (
-                                    <>
-                                        <TodayStrip className="igr:mb-5" />
-                                        <SummarySection params={params} onGo={go} />
-                                    </>
-                                ) : null}
+                                {section === 'resumen' ? <SummarySection params={params} onGo={go} aiReady={settings.data.ai_available} /> : null}
                                 {section === 'revisar' ? (
                                     <>
-                                        <SectionHeader section="revisar" />
+                                        <SectionHeader section="revisar" description={t('agent.studio.viewerReview')} />
                                         <ReviewTab key={reviewFilter} initialFilter={reviewFilter} />
                                     </>
                                 ) : null}
@@ -233,35 +221,20 @@ export function AgentPage() {
                             </Suspense>
                         </div>
                     </div>
-                </>
+                </div>
             ) : null}
         </>
     );
 }
 
-/** Para quien no administra la bandeja: el estado del agente en una línea. */
-function StatusSummary({ data }: { data: AgentSettingsResponse }) {
-    const { t } = useTranslation();
-    const s = data.settings;
-    const on = s.enabled && s.default_mode !== 'off';
-    const live = on && data.ai_available;
-    return (
-        <Callout
-            tone={live ? 'brand' : 'neutral'}
-            icon={Bot}
-            className="igr:mb-4"
-            title={!on ? t('agent.page.state.off') : live ? t(`agent.page.state.${s.default_mode}`) : t('agent.page.state.noAi')}
-        >
-            {t('agent.page.askAdmin')}
-        </Callout>
-    );
-}
+/** La navegación a la izquierda y la sección a su lado; por debajo de `lg`, una encima de la otra. */
+const STUDIO_GRID = 'igr:grid igr:items-start igr:gap-x-8 igr:gap-y-4 igr:lg:grid-cols-[12.5rem_minmax(0,1fr)]';
 
-function KnowledgeTabFor() {
+function KnowledgeTabFor({ raised = false }: { raised?: boolean }) {
     const store = useSellsOnline();
     return (
         <Deferred>
-            <KnowledgeTab store={store} />
+            <KnowledgeTab store={store} raised={raised} />
         </Deferred>
     );
 }
@@ -276,21 +249,6 @@ function useSellsOnline(): boolean {
 function useServesClients(): boolean {
     const { workspace } = useWorkspace();
     return itemVisible({ audience: 'services' }, navContext({ ...workspace, abilities: [] }));
-}
-
-function Section({ icon, tone, title, description, children }: { icon: typeof Bot; tone: IconTone; title: ReactNode; description?: ReactNode; children: ReactNode }) {
-    return (
-        <Card>
-            <CardHeader className="igr:flex-row igr:items-start igr:gap-3">
-                <IconTile icon={icon} tone={tone} />
-                <div className="igr:min-w-0">
-                    <CardTitle>{title}</CardTitle>
-                    {description ? <CardDescription className="igr:mt-0.5">{description}</CardDescription> : null}
-                </div>
-            </CardHeader>
-            <CardContent className="igr:space-y-4 igr:pt-3">{children}</CardContent>
-        </Card>
-    );
 }
 
 function SettingsStudio({
@@ -313,6 +271,7 @@ function SettingsStudio({
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveAgentSettings(workspace.id);
+    const phone = useMedia(PHONE_QUERY);
     // Lo que espera tu respuesta: el número de «Por revisar» y las filas del resumen.
     const review = useReviewCounts(true);
     const knowPart = studioPart(params, KNOW_PARTS);
@@ -334,9 +293,9 @@ function SettingsStudio({
     const bookings = Boolean(data.services?.booking.module && data.services.booking.services > 0);
     const discount = s.discount_rules;
     const setDiscount = (patch: Partial<AgentSettings['discount_rules']>) => set({ discount_rules: { ...discount, ...patch } });
-    const on = s.enabled && s.default_mode !== 'off';
-    // Prendido pero sin IA no responde (0.26.1): no se muestra como «Está respondiendo solo».
-    const live = on && data.ai_available;
+    // La primera vez, cómo trabaja se elige abajo, con lo que significa cada opción.
+    const today = useAgentToday(workspace.id, section === 'resumen');
+    const firstTime = section === 'resumen' && today.data?.first_time === true;
     const schedule = data.business_hours ?? DEFAULT_HOURS;
     // Varios agentes (0.23.0): sin agentes, el estudio es el de siempre.
     const agentsQuery = useAgents(workspace.id, 'draft');
@@ -371,13 +330,22 @@ function SettingsStudio({
             },
         );
     };
+    const discard = () => {
+        draft.reset();
+        setTyped(null);
+        setErrors({});
+    };
+    useUnsaved(dirty, () => submit());
+    // Lo de otro agente deja de verse al elegir uno distinto (`?agente=`).
+    useUnsaved(editor.dirty, () => editor.save(), { within: ['agente'] });
     // Prender sin modo deja al agente respondiendo solo (lo que la persona espera al prenderlo).
     const toggle = (value: boolean) => set({ enabled: value, default_mode: value && s.default_mode === 'off' ? 'auto' : s.default_mode });
+    const setMode = (mode: AgentMode) => set({ default_mode: mode });
 
     return (
         // No es un <form>: «Lo que sabe» tiene sus propios formularios dentro.
         <div className="igr:space-y-5 igr:pb-20">
-            <Notices data={data} on={on} />
+            <Notices data={data} short={phone && section !== 'resumen'} />
             <PublishBar draft={data.draft} dirty={dirty || editor.dirty} onDiscarded={draft.reset} />
             <ConflictDialog
                 fields={conflict?.fields.map((f) => settingName(t, f)) ?? null}
@@ -390,87 +358,20 @@ function SettingsStudio({
                 }}
             />
             <ConflictDialog fields={editor.conflict ? [editor.name] : null} whole saving={editor.saving} onClose={editor.closeConflict} onKeepMine={() => editor.save(true)} onTakeTheirs={editor.takeTheirs} />
-            {section === 'resumen' ? (
-                <section className={cn('igr:overflow-hidden igr:rounded-2xl igr:border igr:shadow-sm', live ? 'igr:hero-surface igr:border-primary/15' : 'igr:bg-card')}>
-                    <div className="igr:grid igr:gap-6 igr:p-5 igr:sm:p-7 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                        <div className="igr:min-w-0">
-                            <div className="igr:flex igr:items-center igr:gap-3">
-                                <IconTile icon={Bot} tone={live ? 'brand' : 'slate'} size="lg" />
-                                <div className="igr:min-w-0">
-                                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('agent.page.eyebrow')}</p>
-                                    <h2 className="igr:text-section igr:font-semibold igr:tracking-tight">
-                                        {!on ? t('agent.page.state.off') : live ? t(`agent.page.state.${s.default_mode}`) : t('agent.page.state.noAi')}
-                                    </h2>
-                                </div>
-                            </div>
-                            {live ? (
-                                <p className="igr:mt-3 igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-card/70 igr:px-3 igr:py-2 igr:text-support igr:font-medium igr:text-foreground">
-                                    <Clock className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
-                                    {s.default_mode === 'assist' ? t('agent.attention.summary.assist') : attentionSummary(t, data.live?.attention ?? attention)}
-                                </p>
-                            ) : null}
-                            {/* La primera vez, qué hace el agente; después, lo de hoy (0.32.0, C5). */}
-                            <TodayOrIntro intro={<AgentIntro store={store} />} />
-                            <p className="igr:mt-4 igr:flex igr:items-start igr:gap-2 igr:text-support igr:text-muted-foreground">
-                                <MessagesSquare className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
-                                {(data.channels ?? []).length > 0
-                                    ? t('agent.page.channels', { list: (data.channels ?? []).map((c) => t(`agent.page.channel.${c}`, { defaultValue: c })).join(', ') })
-                                    : t('agent.page.noChannels')}
-                            </p>
-                        </div>
-                        <div className="igr:space-y-4 igr:rounded-xl igr:border igr:bg-card/80 igr:p-4 igr:sm:p-5">
-                            <Switch checked={s.enabled} onCheckedChange={toggle} label={t('agent.page.enable')} description={t('agent.page.enableHelp')} />
-                            <fieldset disabled={!s.enabled} className="igr:space-y-2 igr:disabled:opacity-60">
-                                <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.page.modeTitle')}</legend>
-                                <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
-                                    {(['auto', 'assist'] as const).map((mode) => (
-                                        <label
-                                            key={mode}
-                                            className={cn(
-                                                'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:bg-card igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
-                                                s.default_mode === mode ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
-                                            )}
-                                        >
-                                            <input type="radio" name="agent-mode" value={mode} checked={s.default_mode === mode} onChange={() => set({ default_mode: mode })} className="igr:mt-0.5 igr:accent-primary" />
-                                            <span className="igr:min-w-0">
-                                                <span className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
-                                                    {mode === 'auto' ? <Bot className="igr:size-3.5" aria-hidden /> : <Sparkles className="igr:size-3.5" aria-hidden />}
-                                                    {t(`agent.page.mode.${mode}`)}
-                                                </span>
-                                                <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.page.modeHelp.${mode}`)}</span>
-                                            </span>
-                                        </label>
-                                    ))}
-                                </div>
-                            </fieldset>
-                        </div>
-                    </div>
-                </section>
-            ) : (
-                <section className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-x-4 igr:gap-y-3 igr:rounded-2xl igr:border igr:px-4 igr:py-3 igr:shadow-xs', on ? 'igr:hero-surface igr:border-primary/15' : 'igr:bg-card')}>
-                    <span className={cn('igr:flex igr:size-10 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-xl igr:text-xl', on ? 'igr:bg-primary igr:text-primary-foreground' : 'igr:bg-muted igr:text-muted-foreground')} aria-hidden>
-                        {s.avatar ?? <Bot className="igr:size-5" />}
-                    </span>
-                    <div className="igr:min-w-0 igr:flex-1">
-                        <p className="igr:truncate igr:text-body igr:font-semibold">{s.persona_name?.trim() || t('agent.page.eyebrow')}</p>
-                        <p className="igr:truncate igr:text-xs igr:text-muted-foreground">
-                            {on ? (s.default_mode === 'assist' ? t('agent.attention.summary.assist') : attentionSummary(t, data.live?.attention ?? attention)) : t('agent.page.state.off')}
-                        </p>
-                    </div>
-                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
-                        <SegmentedControl
-                            size="sm"
-                            label={t('agent.page.modeTitle')}
-                            value={s.default_mode === 'assist' ? 'assist' : 'auto'}
-                            onChange={(mode) => set({ default_mode: mode, enabled: true })}
-                            options={(['auto', 'assist'] as const).map((mode) => ({ value: mode, label: t(`agent.page.mode.${mode}`) }))}
-                        />
-                        <Switch checked={s.enabled} onCheckedChange={toggle} label={s.enabled ? t('agent.studio.on') : t('agent.studio.off')} />
-                    </div>
-                </section>
-            )}
+            <AgentIdentity s={s} data={data} controls={{ onToggle: toggle, onMode: setMode }} choosing={firstTime}>
+                {section === 'resumen' ? (
+                    <TodayOrIntro
+                        intro={
+                            <>
+                                <AgentIntro store={store} />
+                                <ModeChoice mode={s.default_mode === 'assist' ? 'assist' : 'auto'} onMode={setMode} />
+                            </>
+                        }
+                    />
+                ) : null}
+            </AgentIdentity>
 
-            <div className="igr:grid igr:items-start igr:gap-6 igr:lg:grid-cols-[230px_minmax(0,1fr)]">
+            <div className={STUDIO_GRID}>
                 <StudioNav sections={STUDIO_SECTIONS} value={section} onChange={(next) => onSection(next)} badges={{ revisar: review ? reviewTotal(review) : 0 }} />
                 <div className="igr:min-w-0">
                     {hasAgents && (section === 'conocimiento' || section === 'atiende' || section === 'probar') ? (
@@ -481,7 +382,7 @@ function SettingsStudio({
                         </div>
                     ) : null}
                     {hasAgents && (scope === 'shared' || section === 'revisar' || section === 'entrenar' || section === 'aprendizaje') ? <SharedNotice className="igr:mb-4" /> : null}
-                    {section === 'resumen' ? <SummarySection params={params} onGo={onSection} review={review} /> : null}
+                    {section === 'resumen' ? <SummarySection params={params} onGo={onSection} review={review} aiReady={data.ai_available} /> : null}
                     {section === 'entrenar' ? (
                         <Deferred>
                             <TrainingSection />
@@ -506,30 +407,21 @@ function SettingsStudio({
                     {section === 'conocimiento' ? (
                         <>
                             <SectionHeader section="conocimiento">
-                                <Suspense fallback={null}>
-                                    <ReviewKnowledgeButton />
-                                </Suspense>
+                                {/* 0.38.0: quien no sabe qué poner en cada lugar lo cuenta en «Entrenar» y el agente lo ordena. */}
+                                <Button asChild size="sm" variant="outline">
+                                    <Link to={`/w/${workspace.id}/${trainingLink({ begin: 'preguntas' })}`}>
+                                        <BotMessageSquare aria-hidden />
+                                        {t('agent.train.start.interview')}
+                                    </Link>
+                                </Button>
                             </SectionHeader>
-                            <div className="igr:mb-4 igr:space-y-3">
-                                <Suspense fallback={null}>
+                            <div className="igr:mb-4">
+                                <Suspense fallback={<Skeleton className="igr:h-5 igr:w-72 igr:max-w-full" />}>
                                     <KnowledgeHealth onGo={onSection} />
                                 </Suspense>
-                                {/* 0.38.0: quien no sabe qué poner en cada lugar lo cuenta en «Entrenar» y el agente lo ordena. */}
-                                <Callout
-                                    tone="brand"
-                                    icon={BotMessageSquare}
-                                    title={t('agent.train.knowledgeTitle')}
-                                    action={
-                                        <Button asChild size="sm" variant="outline">
-                                            <Link to={`/w/${workspace.id}/${trainingLink({ begin: 'preguntas' })}`}>{t('agent.train.start.interview')}</Link>
-                                        </Button>
-                                    }
-                                >
-                                    {t('agent.train.knowledgeBody')}
-                                </Callout>
                             </div>
                             <PartNav section="conocimiento" parts={KNOW_PARTS} value={knowPart} onChange={(p) => onSection('conocimiento', p === 'biblioteca' ? undefined : p)} />
-                            {knowPart === 'biblioteca' ? <KnowledgeTabFor /> : null}
+                            {knowPart === 'biblioteca' ? <KnowledgeTabFor raised={dirty} /> : null}
                             {knowPart === 'reglas' ? <RulesPanel /> : null}
                             {knowPart === 'instrucciones' && forAgent ? <AgentPart editor={editor} part="instrucciones" ctx={agentCtx} /> : null}
                             {knowPart === 'instrucciones' && !forAgent ? (
@@ -550,29 +442,26 @@ function SettingsStudio({
                             {attendPart === 'personalidad' && !forAgent ? <PersonalitySection s={s} set={set} /> : null}
                             {attendPart === 'horario' ? (
                                 <div className="igr:space-y-5">
-                        <Section icon={Clock} tone="sky" title={t('agent.attention.title')} description={t('agent.attention.description')}>
+                        <StudioCard title={t('agent.attention.title')} description={t('agent.attention.description')}>
                             <div className="igr:grid igr:gap-2 igr:lg:grid-cols-3" role="radiogroup" aria-label={t('agent.attention.title')}>
                                 {(['always', 'no_reply', 'out_of_hours'] as const).map((when) => (
-                                    <label
+                                    <ChoiceCard
                                         key={when}
-                                        className={cn(
-                                            'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
-                                            attention.when === when ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
-                                        )}
-                                    >
-                                        <input type="radio" name="agent-when" checked={attention.when === when} onChange={() => setAttention({ when })} className="igr:mt-0.5 igr:accent-primary" />
-                                        <span>
-                                            <span className="igr:block igr:text-support igr:font-medium">{t(`agent.attention.when.${when}`)}</span>
-                                            <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.attention.whenHelp.${when}`)}</span>
-                                        </span>
-                                    </label>
+                                        size="sm"
+                                        name="agent-when"
+                                        value={when}
+                                        checked={attention.when === when}
+                                        onChange={() => setAttention({ when })}
+                                        title={t(`agent.attention.when.${when}`)}
+                                        description={t(`agent.attention.whenHelp.${when}`)}
+                                    />
                                 ))}
                             </div>
                             {attention.when === 'no_reply' ? (
-                                <div className="igr:space-y-3 igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3">
+                                <div className="igr:space-y-3 igr:rounded-lg igr:bg-muted/60 igr:p-3">
                                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support">
                                         <Label htmlFor="agent-wait">{t('agent.attention.waitLabel')}</Label>
-                                        <Select id="agent-wait" className="igr:h-8 igr:w-auto" value={String(attention.wait_minutes)} onChange={(e) => setAttention({ wait_minutes: Number(e.target.value) })}>
+                                        <Select id="agent-wait" className="igr:w-auto" value={String(attention.wait_minutes)} onChange={(e) => setAttention({ wait_minutes: Number(e.target.value) })}>
                                             {[1, 2, 3, 5, 10, 15, 30, 60].map((m) => (
                                                 <option key={m} value={m}>
                                                     {t('agent.attention.minutes', { count: m })}
@@ -603,26 +492,23 @@ function SettingsStudio({
                                 <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.attention.whoTitle')}</legend>
                                 <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                                     {(['everyone', 'new_contacts'] as const).map((who) => (
-                                        <label
+                                        <ChoiceCard
                                             key={who}
-                                            className={cn(
-                                                'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
-                                                attention.who === who ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
-                                            )}
-                                        >
-                                            <input type="radio" name="agent-who" checked={attention.who === who} onChange={() => setAttention({ who })} className="igr:mt-0.5 igr:accent-primary" />
-                                            <span>
-                                                <span className="igr:block igr:text-support igr:font-medium">{t(`agent.attention.who.${who}`)}</span>
-                                                <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.attention.whoHelp.${who}`)}</span>
-                                            </span>
-                                        </label>
+                                            size="sm"
+                                            name="agent-who"
+                                            value={who}
+                                            checked={attention.who === who}
+                                            onChange={() => setAttention({ who })}
+                                            title={t(`agent.attention.who.${who}`)}
+                                            description={t(`agent.attention.whoHelp.${who}`)}
+                                        />
                                     ))}
                                 </div>
                             </fieldset>
 
                             <div className="igr:pt-1">
                                 <Label htmlFor="agent-resume">{t('agent.attention.resumeTitle')}</Label>
-                                <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t('agent.attention.resumeHelp')}</p>
+                                <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t('agent.attention.resumeHelp')}</p>
                                 <Select
                                     id="agent-resume"
                                     className="igr:mt-1.5 igr:w-auto igr:min-w-64"
@@ -637,13 +523,13 @@ function SettingsStudio({
                                     <option value="close">{t('agent.attention.resumeOnClose')}</option>
                                 </Select>
                             </div>
-                        </Section>
+                        </StudioCard>
                                 </div>
                             ) : null}
                             {attendPart === 'avisos' ? (
                                 <div className="igr:space-y-5">
                                     <NotifySection rules={s.handoff_rules} onChange={setHandoff} store={store} bookings={bookings} />
-                                    <Section icon={Hand} tone="amber" title={t('agent.page.handoff.title')} description={t('agent.page.handoff.description')}>
+                                    <StudioCard title={t('agent.page.handoff.title')} description={t('agent.page.handoff.description')}>
                                         <ul className="igr:grid igr:gap-1.5 igr:text-support igr:sm:grid-cols-2">
                                             {(['asks', 'upset', 'unknown', 'legal'] as const).map((k) => (
                                                 <li key={k} className="igr:flex igr:gap-2">
@@ -652,35 +538,30 @@ function SettingsStudio({
                                                 </li>
                                             ))}
                                         </ul>
-                                        <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">{t('agent.page.handoff.how')}</p>
-                            <details className="igr:group igr:rounded-lg igr:border igr:px-3 igr:py-2">
-                                <summary className="igr:cursor-pointer igr:text-support igr:font-medium igr:text-muted-foreground igr:outline-none igr:focus-visible:text-foreground">
-                                    {t('agent.page.handoff.rulesTitle')}
-                                </summary>
-                                <div className="igr:mt-3 igr:space-y-4">
-                                    <Switch
-                                        checked={s.handoff_rules.intents.includes('complaint')}
-                                        onCheckedChange={(v) => setHandoff({ intents: v ? ['complaint'] : [] })}
-                                        label={t('agent.settings.complaints')}
-                                        description={t('agent.page.handoff.complaintsHelp')}
+                                        <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('agent.page.handoff.how')}</p>
+                            <BoxFold className="igr:bg-transparent" label={t('agent.page.handoff.rulesTitle')} bodyClassName="igr:space-y-4">
+                                <Switch
+                                    checked={s.handoff_rules.intents.includes('complaint')}
+                                    onCheckedChange={(v) => setHandoff({ intents: v ? ['complaint'] : [] })}
+                                    label={t('agent.settings.complaints')}
+                                    description={t('agent.page.handoff.complaintsHelp')}
+                                />
+                                <div>
+                                    <Label htmlFor="agent-keywords">{t('agent.settings.keywords')}</Label>
+                                    <Input
+                                        id="agent-keywords"
+                                        className="igr:mt-1.5"
+                                        value={keywords}
+                                        placeholder={t('agent.page.handoff.keywordsPlaceholder')}
+                                        onChange={(e) => {
+                                            setTyped(e.target.value);
+                                            setHandoff({ keywords: parseKeywords(e.target.value) });
+                                        }}
                                     />
-                                    <div>
-                                        <Label htmlFor="agent-keywords">{t('agent.settings.keywords')}</Label>
-                                        <Input
-                                            id="agent-keywords"
-                                            className="igr:mt-1.5"
-                                            value={keywords}
-                                            placeholder={t('agent.page.handoff.keywordsPlaceholder')}
-                                            onChange={(e) => {
-                                                setTyped(e.target.value);
-                                                setHandoff({ keywords: parseKeywords(e.target.value) });
-                                            }}
-                                        />
-                                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.keywordsHelp')}</p>
-                                    </div>
+                                    <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('agent.settings.keywordsHelp')}</p>
                                 </div>
-                            </details>
-                                    </Section>
+                            </BoxFold>
+                                    </StudioCard>
                                     <ReviewerSection value={s.review} onChange={(review) => set({ review })} errors={errors} />
                                 </div>
                             ) : null}
@@ -688,7 +569,7 @@ function SettingsStudio({
                                 <div className="igr:space-y-5">
                                     <SkillsCard s={s} set={set} store={store} services={services} bookings={bookings} />
                                     {store ? (
-                        <Section icon={TicketPercent} tone="rose" title={t('agent.settings.discountTitle')} description={t('agent.settings.discountDescription')}>
+                        <StudioCard title={t('agent.settings.discountTitle')} description={t('agent.settings.discountDescription')}>
                             <Switch checked={discount.enabled} onCheckedChange={(v) => setDiscount({ enabled: v })} label={t('agent.settings.discountEnabled')} />
                             {discount.enabled ? (
                                 <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
@@ -696,7 +577,7 @@ function SettingsStudio({
                                         <Label htmlFor="agent-coupon">{t('agent.settings.couponCode')}</Label>
                                         <Input id="agent-coupon" className="igr:mt-1.5" maxLength={40} value={discount.coupon_code ?? ''} onChange={(e) => setDiscount({ coupon_code: e.target.value })} />
                                         <FieldError message={errors['discount_rules.coupon_code']} />
-                                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.couponHelp')}</p>
+                                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('agent.settings.couponHelp')}</p>
                                     </div>
                                     <div>
                                         <Label htmlFor="agent-min">{t('agent.settings.minSubtotal')}</Label>
@@ -709,17 +590,14 @@ function SettingsStudio({
                                     </div>
                                 </div>
                             ) : null}
-                        </Section>
+                        </StudioCard>
                                     ) : null}
                                     {services && data.services ? <ServicesSection data={data} /> : null}
-                        <details className="igr:group igr:rounded-xl igr:border igr:bg-card igr:px-5 igr:py-3">
-                        <summary className="igr:cursor-pointer igr:text-support igr:font-medium igr:text-muted-foreground igr:outline-none igr:focus-visible:text-foreground">{t('agent.page.advanced')}</summary>
-                        <div className="igr:mt-3">
+                        <BoxFold className="igr:bg-card" label={t('agent.page.advanced')}>
                             <Label htmlFor="agent-steps">{t('agent.settings.maxSteps')}</Label>
                             <Input id="agent-steps" className="igr:mt-1.5 igr:w-24" type="number" min={2} max={10} value={s.max_steps} onChange={(e) => set({ max_steps: Number(e.target.value) })} />
-                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.settings.maxStepsHelp')}</p>
-                        </div>
-                    </details>
+                            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('agent.settings.maxStepsHelp')}</p>
+                        </BoxFold>
                                 </div>
                             ) : null}
                             {attendPart === 'acciones' && !forAgent ? <ActionsPart s={s} set={set} /> : null}
@@ -759,58 +637,53 @@ function SettingsStudio({
 
             {/* Lo de otro agente se guarda con su propia barra (0.23.0); sube si también hay cambios del principal. */}
             <AgentSaveBar editor={editor} raised={dirty} />
-            {/* La barra de guardar queda a la vista (y al alcance del pulgar) mientras hay cambios. */}
-            <div className={cn('igr:sticky igr:bottom-3 igr:z-10 igr:flex igr:justify-end', !dirty && 'igr:pointer-events-none igr:opacity-0')} aria-hidden={!dirty}>
-                <div className="igr:flex igr:w-full igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:shadow-lg igr:sm:w-auto">
-                    <span className="igr:text-support igr:text-muted-foreground">{t(draft.patch.fields.every((f) => INSTANT_SETTINGS.includes(f)) ? 'agent.publish.unsavedNow' : 'agent.publish.unsaved')}</span>
-                    <Button type="button" onClick={() => submit()} loading={save.isPending} tabIndex={dirty ? undefined : -1}>
-                        {t('agent.publish.saveDraft')}
-                    </Button>
-                </div>
-            </div>
+            {/* La barra de guardar sale (y queda al alcance del pulgar) solo mientras hay cambios. */}
+            {dirty ? (
+                <SaveBar
+                    text={draft.patch.fields.every((f) => INSTANT_SETTINGS.includes(f)) ? t('agent.publish.unsavedNow') : undefined}
+                    label={t('agent.publish.saveDraft')}
+                    saving={save.isPending}
+                    onSave={() => submit()}
+                    onDiscard={discard}
+                />
+            ) : null}
         </div>
     );
 }
 
-/** Avisos que impiden que el agente responda (sin IA, sin datos de la tienda) o que está apagado. */
-function Notices({ data, on }: { data: AgentSettingsResponse; on: boolean }) {
+/**
+ * Lo que impide que el agente atienda, de a uno (0.84.0): primero la IA, después un canal por donde responder y, si vendes en línea,
+ * la tienda. Cada aviso dice dónde se arregla. `short`: solo el título y el botón.
+ */
+function Notices({ data, short }: { data: AgentSettingsResponse; short: boolean }) {
     const { t } = useTranslation();
     const { workspace, me } = useWorkspace();
     const store = useSellsOnline();
-    // El motivo en palabras y su acción (0.26.1): al administrador de la plataforma, sus ajustes de IA; a los demás, a quién pedírselo.
-    const noAi = aiUnavailableNotice(data.ai_unavailable, me.user.is_platform_admin, workspace.abilities.includes('manageWorkspace'));
-    return (
-        <>
-            {!data.ai_available ? (
-                <Callout
-                    tone="warning"
-                    title={t('agent.page.notices.noAiTitle')}
-                    action={
-                        noAi.action ? (
-                            <Button asChild size="sm" variant="outline">
-                                <Link to={`/w/${workspace.id}/${noAi.action.to}`}>{t(noAi.action.label)}</Link>
-                            </Button>
-                        ) : undefined
-                    }
-                >
-                    {t(noAi.body)} {noAi.ask ? t(noAi.ask) : null}
-                </Callout>
-            ) : null}
-            {store && !data.store_connected ? (
-                <Callout tone="warning" title={t('agent.page.notices.noStoreTitle')}>
-                    {t('agent.notices.noStore')}
-                </Callout>
-            ) : null}
-            {!on && data.ai_available ? (
-                <Callout tone="info" title={t('agent.page.notices.offTitle')}>
-                    {t('agent.page.notices.off')}
-                </Callout>
-            ) : null}
-        </>
+    const notice = (title: string, body: ReactNode, action: { to: string; label: string } | null) => (
+        <Callout
+            tone="warning"
+            title={title}
+            action={
+                action ? (
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={`/w/${workspace.id}/${action.to}`}>{t(action.label)}</Link>
+                    </Button>
+                ) : undefined
+            }
+        >
+            {short ? null : body}
+        </Callout>
     );
+    if (!data.ai_available) {
+        // El motivo en palabras y su acción (0.26.1): al administrador de la plataforma, sus ajustes de IA; a los demás, a quién pedírselo.
+        const noAi = aiUnavailableNotice(data.ai_unavailable, me.user.is_platform_admin, workspace.abilities.includes('manageWorkspace'));
+        return notice(t('agent.page.notices.noAiTitle'), noAi.ask ? `${t(noAi.body)} ${t(noAi.ask)}` : t(noAi.body), noAi.action);
+    }
+    if (data.channels?.length === 0) return notice(t('agent.page.notices.noChannelTitle'), t('agent.page.notices.noChannel'), { to: 'conexiones', label: 'agent.page.notices.connectChannel' });
+    if (store && !data.store_connected) return notice(t('agent.page.notices.noStoreTitle'), t('agent.notices.noStore'), { to: 'conexiones', label: 'agent.page.notices.connectStore' });
+    return null;
 }
 
-/** Servicios: el agente hace tus preguntas para calificar al cliente y ofrece citas con tu agenda, sin salir del chat. */
 /**
  * «Cuándo te avisa y cuándo te pasa el chat» (0.14.0): cuando el cliente decide comprar o contratar, la IA te avisa y
  * sigue atendiendo (lo recomendado), te pasa el chat o sigue sola sin avisarte; cuando agenda una cita, agenda sola (el
@@ -829,27 +702,23 @@ export function NotifySection({
 }) {
     const { t } = useTranslation();
     const sale = saleChoice(rules);
-    const card = (selected: boolean) =>
-        cn(
-            'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
-            selected ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
-        );
     return (
-        <Section icon={BellRing} tone="brand" title={t('agent.notify.title')} description={t('agent.notify.description')}>
+        <StudioCard title={t('agent.notify.title')} description={t('agent.notify.description')}>
             <fieldset className="igr:space-y-2">
                 <legend className="igr:mb-2 igr:text-support igr:font-medium">{t(store ? 'agent.notify.sale' : 'agent.notify.saleServices')}</legend>
                 <div className="igr:grid igr:gap-2 igr:lg:grid-cols-3">
                     {SALE_CHOICES.map((choice) => (
-                        <label key={choice} className={card(sale === choice)}>
-                            <input type="radio" name="agent-sale" checked={sale === choice} onChange={() => onChange(saleChoicePatch(choice))} className="igr:mt-0.5 igr:accent-primary" />
-                            <span className="igr:min-w-0">
-                                <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
-                                    {t(`agent.notify.choices.${choice}`)}
-                                    {choice === 'notify' ? <Badge variant="brand">{t('agent.notify.recommended')}</Badge> : null}
-                                </span>
-                                <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(store ? `agent.notify.choicesHelp.${choice}` : `agent.notify.choicesHelpServices.${choice}`)}</span>
-                            </span>
-                        </label>
+                        <ChoiceCard
+                            key={choice}
+                            size="sm"
+                            name="agent-sale"
+                            value={choice}
+                            checked={sale === choice}
+                            onChange={() => onChange(saleChoicePatch(choice))}
+                            title={t(`agent.notify.choices.${choice}`)}
+                            description={t(store ? `agent.notify.choicesHelp.${choice}` : `agent.notify.choicesHelpServices.${choice}`)}
+                            badge={choice === 'notify' ? <Badge variant="brand">{t('agent.notify.recommended')}</Badge> : null}
+                        />
                     ))}
                 </div>
             </fieldset>
@@ -858,13 +727,16 @@ export function NotifySection({
                     <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.notify.booking')}</legend>
                     <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                         {([false, true] as const).map((handoff) => (
-                            <label key={String(handoff)} className={card(rules.on_booking === handoff)}>
-                                <input type="radio" name="agent-booking" checked={rules.on_booking === handoff} onChange={() => onChange({ on_booking: handoff })} className="igr:mt-0.5 igr:accent-primary" />
-                                <span className="igr:min-w-0">
-                                    <span className="igr:block igr:text-support igr:font-medium">{t(handoff ? 'agent.notify.bookingHandoff' : 'agent.notify.bookingAlone')}</span>
-                                    <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(handoff ? 'agent.notify.bookingHandoffHelp' : 'agent.notify.bookingAloneHelp')}</span>
-                                </span>
-                            </label>
+                            <ChoiceCard
+                                key={String(handoff)}
+                                size="sm"
+                                name="agent-booking"
+                                value={handoff ? 'handoff' : 'alone'}
+                                checked={rules.on_booking === handoff}
+                                onChange={() => onChange({ on_booking: handoff })}
+                                title={t(handoff ? 'agent.notify.bookingHandoff' : 'agent.notify.bookingAlone')}
+                                description={t(handoff ? 'agent.notify.bookingHandoffHelp' : 'agent.notify.bookingAloneHelp')}
+                            />
                         ))}
                     </div>
                 </fieldset>
@@ -873,30 +745,25 @@ export function NotifySection({
                 <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.notify.media')}</legend>
                 <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                     {(['ask', 'handoff'] as const).map((choice) => (
-                        <label key={choice} className={card((rules.unreadable_media ?? 'ask') === choice)}>
-                            <input
-                                type="radio"
-                                name="agent-media"
-                                checked={(rules.unreadable_media ?? 'ask') === choice}
-                                onChange={() => onChange({ unreadable_media: choice })}
-                                className="igr:mt-0.5 igr:accent-primary"
-                            />
-                            <span className="igr:min-w-0">
-                                <span className="igr:block igr:text-support igr:font-medium">{t(`agent.notify.mediaChoices.${choice}`)}</span>
-                                <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.notify.mediaHelp.${choice}`)}</span>
-                            </span>
-                        </label>
+                        <ChoiceCard
+                            key={choice}
+                            size="sm"
+                            name="agent-media"
+                            value={choice}
+                            checked={(rules.unreadable_media ?? 'ask') === choice}
+                            onChange={() => onChange({ unreadable_media: choice })}
+                            title={t(`agent.notify.mediaChoices.${choice}`)}
+                            description={t(`agent.notify.mediaHelp.${choice}`)}
+                        />
                     ))}
                 </div>
             </fieldset>
-            <p className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">
-                <BellRing className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
-                {t('agent.notify.where')}
-            </p>
-        </Section>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('agent.notify.where')}</p>
+        </StudioCard>
     );
 }
 
+/** Servicios: el agente hace tus preguntas para calificar al cliente y ofrece citas con tu agenda, sin salir del chat. */
 function ServicesSection({ data }: { data: AgentSettingsResponse }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -917,14 +784,14 @@ function ServicesSection({ data }: { data: AgentSettingsResponse }) {
             },
         );
     return (
-        <Section icon={CalendarCheck} tone="teal" title={t('agent.page.services.title')} description={t('agent.page.services.description')}>
+        <StudioCard title={t('agent.page.services.title')} description={t('agent.page.services.description')}>
             <div className="igr:grid igr:gap-3 igr:md:grid-cols-2">
                 <div className="igr:flex igr:flex-col igr:gap-2 igr:rounded-lg igr:border igr:p-3">
                     <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
                         <p className="igr:text-support igr:font-medium">{t('agent.page.services.qualification')}</p>
                         <Badge variant={q.active > 0 ? 'success' : 'outline'}>{q.active > 0 ? t('agent.page.services.on') : t('agent.page.services.off')}</Badge>
                     </div>
-                    <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">
+                    <p className="igr:flex-1 igr:text-caption igr:text-muted-foreground">
                         {q.active > 0 ? t('agent.page.services.qualificationActive', { count: q.active }) : t('agent.page.services.qualificationHelp')}
                     </p>
                     <div className="igr:flex igr:flex-wrap igr:gap-2">
@@ -943,7 +810,7 @@ function ServicesSection({ data }: { data: AgentSettingsResponse }) {
                         <p className="igr:text-support igr:font-medium">{t('agent.page.services.booking')}</p>
                         <Badge variant={b.module && b.services > 0 ? 'success' : 'outline'}>{b.module && b.services > 0 ? t('agent.page.services.on') : t('agent.page.services.off')}</Badge>
                     </div>
-                    <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">
+                    <p className="igr:flex-1 igr:text-caption igr:text-muted-foreground">
                         {!b.module ? t('agent.page.services.bookingNoPlan') : b.services > 0 ? t('agent.page.services.bookingActive', { count: b.services }) : t('agent.page.services.bookingHelp')}
                     </p>
                     <div>
@@ -955,7 +822,7 @@ function ServicesSection({ data }: { data: AgentSettingsResponse }) {
                     </div>
                 </div>
             </div>
-        </Section>
+        </StudioCard>
     );
 }
 
@@ -1008,7 +875,7 @@ function SandboxCard({
                     const who = r.agent ? agentLabel(r.agent.key === MAIN_AGENT ? lookup.main : r.agent) : null;
                     setAgentAt((prev) => ({ ...prev, [next.length]: { who, lines: sandboxAgentLines(t, r, lookup, as === ROUTE_AGENT) } }));
                 }
-                setHistory(appendSandboxReply(next, r, sandboxFallbackText(r, t, reasonLabel(t, r.handoff_reason ?? ''))));
+                setHistory(appendSandboxReply(next, r, sandboxFallbackText(r, t, reasonLabel(t, r.handoff_reason))));
             },
             onError: (err) => toast.error(errorMessage(err, t)),
         });
@@ -1016,21 +883,11 @@ function SandboxCard({
 
     return (
         <Card className="igr:@container igr:flex igr:flex-col igr:overflow-hidden">
-            <CardHeader className="igr:border-b igr:pb-4">
-                <CardTitle className="igr:flex igr:items-center igr:gap-2">
-                    <span className="igr:relative igr:flex igr:size-2">
-                        <span className="igr:absolute igr:inline-flex igr:size-full igr:animate-ping igr:rounded-full igr:bg-success/60 igr:motion-reduce:animate-none" />
-                        <span className="igr:relative igr:inline-flex igr:size-2 igr:rounded-full igr:bg-success" />
-                    </span>
-                    {t('agent.page.test.title')}
-                </CardTitle>
-                <CardDescription>{t(store ? 'agent.sandbox.description' : 'agent.page.test.descriptionServices')}</CardDescription>
-            </CardHeader>
             {/* 0.61.0: el chat a la izquierda y, al lado, qué hizo el agente (abajo cuando no cabe). */}
             <div className="igr:grid igr:flex-1 igr:@3xl:grid-cols-[minmax(0,1fr)_17.5rem]">
             <CardContent className="igr:flex igr:min-w-0 igr:flex-col igr:gap-3 igr:pt-4 igr:sm:pt-4">
                 {dirty ? (
-                    <p className="igr:rounded-md igr:bg-warning/10 igr:px-2.5 igr:py-1.5 igr:text-xs igr:text-warning">{t('agent.page.test.unsaved')}</p>
+                    <p className="igr:rounded-md igr:bg-warning-soft igr:px-2.5 igr:py-1.5 igr:text-caption igr:text-warning">{t('agent.page.test.unsaved')}</p>
                 ) : null}
                 {hasDraft ? (
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
@@ -1044,7 +901,7 @@ function SandboxCard({
                                 { value: 'published', label: t('agent.publish.testPublished') },
                             ]}
                         />
-                        <span className="igr:text-xs igr:text-muted-foreground">{t(config === 'draft' ? 'agent.publish.testDraftHelp' : 'agent.publish.testPublishedHelp')}</span>
+                        <span className="igr:text-caption igr:text-muted-foreground">{t(config === 'draft' ? 'agent.publish.testDraftHelp' : 'agent.publish.testPublishedHelp')}</span>
                     </div>
                 ) : null}
                 {lookup ? (
@@ -1072,7 +929,7 @@ function SandboxCard({
                             ))}
                             <option value={ROUTE_AGENT}>{t('agent.agents.sandbox.route')}</option>
                         </Select>
-                        {as === ROUTE_AGENT ? <span className="igr:text-xs igr:text-muted-foreground">{t('agent.agents.sandbox.routeHelp')}</span> : null}
+                        {as === ROUTE_AGENT ? <span className="igr:text-caption igr:text-muted-foreground">{t('agent.agents.sandbox.routeHelp')}</span> : null}
                     </div>
                 ) : null}
                 {procedure !== null ? (
@@ -1085,19 +942,22 @@ function SandboxCard({
                         {testing ? <span className="igr:line-clamp-2">{t('agent.procedures.testingBody', { trigger: testing.trigger })}</span> : null}
                     </Callout>
                 ) : null}
-                <ol className="igr-chat-bg-dots igr:flex igr:min-h-72 igr:flex-col igr:gap-2 igr:rounded-xl igr:border igr:p-3 igr:xl:max-h-[55vh] igr:xl:overflow-y-auto" aria-live="polite" aria-label={t('agent.sandbox.conversation')}>
+                {/* Vacío y en el celular, bajo: lo que sigue (los ejemplos y la caja) se ve sin bajar. */}
+                <ol
+                    className={cn('igr-chat-bg-dots igr:flex igr:flex-col igr:gap-2 igr:rounded-xl igr:border igr:p-3 igr:sm:min-h-72 igr:xl:max-h-[55vh] igr:xl:overflow-y-auto', history.length === 0 ? 'igr:min-h-36' : 'igr:min-h-72')}
+                    aria-live="polite" aria-label={t('agent.sandbox.conversation')}>
                     {history.length === 0 ? (
                         <li className="igr:m-auto igr:flex igr:max-w-64 igr:flex-col igr:items-center igr:gap-2 igr:text-center igr:text-support igr:text-muted-foreground">
                             <span aria-hidden className="igr:flex igr:size-10 igr:items-center igr:justify-center igr:rounded-full igr:bg-card igr:text-lg igr:shadow-xs igr:ring-1 igr:ring-border">
                                 {lookup?.main.avatar?.trim() || <Bot className="igr:size-5 igr:text-primary" />}
                             </span>
-                            {t('agent.page.test.empty')}
+                            {t(data.ai_available ? 'agent.page.test.empty' : 'agent.page.test.noAi')}
                         </li>
                     ) : null}
                     {history.map((m, i) => (
                         <Fragment key={i}>
                         {m.role === 'assistant' && (agentAt[i]?.lines.length ?? 0) > 0 ? (
-                            <li className="igr:flex igr:flex-col igr:items-center igr:gap-0.5 igr:self-center igr:text-center igr:text-[11px] igr:text-muted-foreground">
+                            <li className="igr:flex igr:flex-col igr:items-center igr:gap-0.5 igr:self-center igr:text-center igr:text-caption igr:text-muted-foreground">
                                 {agentAt[i]?.lines.map((line, k) => (
                                     <span key={k} className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-full igr:bg-card igr:px-2 igr:py-0.5">
                                         <ArrowRightLeft className="igr:size-3 igr:shrink-0" aria-hidden />
@@ -1109,14 +969,14 @@ function SandboxCard({
                         <li
                             className={
                                 m.role === 'user'
-                                    ? 'igr:max-w-[85%] igr:self-end igr:rounded-2xl igr:rounded-br-md igr:bg-primary igr:px-3 igr:py-2 igr:text-[13px] igr:text-primary-foreground'
-                                    : 'igr:max-w-[85%] igr:self-start igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-[13px] igr:whitespace-pre-wrap'
+                                    ? 'igr:max-w-[85%] igr:self-end igr:rounded-2xl igr:rounded-br-md igr:bg-primary igr:px-3 igr:py-2 igr:text-support igr:text-primary-foreground'
+                                    : 'igr:max-w-[85%] igr:self-start igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-support igr:whitespace-pre-wrap'
                             }
                         >
-                            {m.role === 'assistant' && agentAt[i]?.who ? <span className="igr:mb-0.5 igr:block igr:text-[11px] igr:font-medium igr:text-muted-foreground">{agentAt[i].who}</span> : null}
+                            {m.role === 'assistant' && agentAt[i]?.who ? <span className="igr:mb-0.5 igr:block igr:text-caption igr:font-medium igr:text-muted-foreground">{agentAt[i].who}</span> : null}
                             {m.role === 'assistant' ? <ChatText text={m.content} /> : m.content}
                             {m.role === 'assistant' && sourcesAt[i] ? (
-                                <span className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1 igr:border-t igr:pt-1.5 igr:text-[11px] igr:text-muted-foreground">
+                                <span className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1 igr:border-t igr:pt-1.5 igr:text-caption igr:text-muted-foreground">
                                     <BookOpen className="igr:mt-px igr:size-3 igr:shrink-0" aria-hidden />
                                     {t('agent.knowledge.sandboxSources', { list: sourcesAt[i].join(', ') })}
                                 </span>
@@ -1138,60 +998,60 @@ function SandboxCard({
                         </li>
                     ) : null}
                 </ol>
-                {history.length === 0 ? (
+                {history.length === 0 && data.ai_available ? (
                     <div className="igr:flex igr:flex-wrap igr:gap-1.5">
                         {testing?.example ? (
-                            <Button type="button" size="sm" variant="outline" className="igr:h-auto igr:min-h-7 igr:rounded-full igr:py-1 igr:whitespace-normal igr:text-left" disabled={!data.ai_available} onClick={() => ask(testing.example ?? '')}>
+                            <Button type="button" size="sm" variant="outline" className="igr:h-auto igr:min-h-7 igr:rounded-full igr:py-1 igr:whitespace-normal igr:text-left" onClick={() => ask(testing.example ?? '')}>
                                 <ListChecks aria-hidden />
                                 {testing.example}
                             </Button>
                         ) : null}
                         {examples.map((k) => (
-                            <Button key={k} type="button" size="sm" variant="outline" className="igr:h-auto igr:min-h-7 igr:rounded-full igr:py-1 igr:whitespace-normal igr:text-left" disabled={!data.ai_available} onClick={() => ask(t(`agent.page.test.examples.${store ? 'store' : 'services'}.${k}`))}>
+                            <Button key={k} type="button" size="sm" variant="outline" className="igr:h-auto igr:min-h-7 igr:rounded-full igr:py-1 igr:whitespace-normal igr:text-left" onClick={() => ask(t(`agent.page.test.examples.${store ? 'store' : 'services'}.${k}`))}>
                                 {t(`agent.page.test.examples.${store ? 'store' : 'services'}.${k}`)}
                             </Button>
                         ))}
                     </div>
                 ) : null}
-                <div className="igr:flex igr:gap-2">
-                    <Input
-                        aria-label={t('agent.sandbox.message')}
-                        placeholder={t(store ? 'agent.sandbox.placeholder' : 'agent.page.test.placeholderServices')}
-                        value={draft}
-                        maxLength={1000}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                                e.preventDefault();
-                                ask(draft);
-                            }
-                        }}
-                        disabled={!data.ai_available}
-                    />
-                    <Button type="button" size="icon" loading={sandbox.isPending} disabled={!data.ai_available || draft.trim() === ''} onClick={() => ask(draft)} aria-label={t('agent.sandbox.send')}>
-                        <Send aria-hidden />
-                    </Button>
-                    <Button
-                        type="button"
-                        size="icon"
-                        variant="outline"
-                        onClick={() => {
-                            setHistory([]);
-                            setLast(null);
-                            setSourcesAt({});
-                            setAgentAt({});
-                        }}
-                        disabled={history.length === 0}
-                        aria-label={t('agent.sandbox.reset')}
-                    >
-                        <RotateCcw aria-hidden />
-                    </Button>
-                </div>
-                {!data.ai_available ? <p className="igr:text-xs igr:text-muted-foreground">{t('agent.page.test.noAi')}</p> : null}
+                {data.ai_available ? (
+                    <div className="igr:flex igr:gap-2">
+                        <Input
+                            aria-label={t('agent.sandbox.message')}
+                            placeholder={t(store ? 'agent.sandbox.placeholder' : 'agent.page.test.placeholderServices')}
+                            value={draft}
+                            maxLength={1000}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    ask(draft);
+                                }
+                            }}
+                        />
+                        <Button type="button" size="icon" loading={sandbox.isPending} disabled={draft.trim() === ''} onClick={() => ask(draft)} aria-label={t('agent.sandbox.send')}>
+                            <Send aria-hidden />
+                        </Button>
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            onClick={() => {
+                                setHistory([]);
+                                setLast(null);
+                                setSourcesAt({});
+                                setAgentAt({});
+                            }}
+                            disabled={history.length === 0}
+                            aria-label={t('agent.sandbox.reset')}
+                        >
+                            <RotateCcw aria-hidden />
+                        </Button>
+                    </div>
+                ) : null}
             </CardContent>
             <SandboxInspector
                 last={last}
-                handoffReason={reasonLabel(t, last?.handoff_reason ?? '')}
+                handoffReason={reasonLabel(t, last?.handoff_reason ?? null)}
                 className={cn(
                     'igr:border-t igr:bg-muted/30 igr:p-4 igr:sm:p-5 igr:@3xl:border-t-0 igr:@3xl:border-l',
                     // Sin respuesta todavía, el panel solo explica: en el celular no alarga la página.
@@ -1247,13 +1107,14 @@ function ReviewTab({ initialFilter = 'all' }: { initialFilter?: ReviewFilter }) 
     const mark = useReviewTurn(workspace.id);
     const locale = workspace.locale;
 
-    if (review.isError) return <ErrorState error={review.error} onRetry={() => void review.refetch()} />;
+    if (blockedByError(review)) return <ErrorState error={review.error} onRetry={() => void review.refetch()} />;
     const s = review.data?.summary;
     const onMark = (row: TurnRow, status: 'ok' | 'wrong') =>
         mark.mutate({ id: row.id, status }, { onSuccess: () => toast.success(t('agent.review.marked')), onError: (e) => toast.error(errorMessage(e, t)) });
 
     return (
         <div className="igr:space-y-5">
+            <StaleLine query={review} />
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
                 {s ? (
                     <>
@@ -1338,24 +1199,24 @@ function ReviewTab({ initialFilter = 'all' }: { initialFilter?: ReviewFilter }) 
                         <TBody>
                             {review.data.data.map((row) => (
                                 <TR key={row.id}>
-                                    <TD className="igr:text-xs igr:whitespace-nowrap igr:text-muted-foreground">{formatDateTime(row.created_at, locale, workspace.timezone)}</TD>
+                                    <TD className="igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground">{formatDateTime(row.created_at, locale, workspace.timezone)}</TD>
                                     <TD>
-                                        <span className="igr:text-[13px]">{row.is_test ? t('agent.review.test') : (row.contact_name ?? '—')}</span>
-                                        <span className="igr:ml-1.5 igr:text-xs igr:text-muted-foreground">{t(`agent.modes.${row.mode}`)}</span>
+                                        <span className="igr:text-support">{row.is_test ? t('agent.review.test') : (row.contact_name ?? '—')}</span>
+                                        <span className="igr:ml-1.5 igr:text-caption igr:text-muted-foreground">{t(`agent.modes.${row.mode}`)}</span>
                                     </TD>
                                     <TD>
                                         <Badge variant={statusBadge(row.status)}>{t(`agent.status.${row.status}`)}</Badge>
-                                        {row.handoff_reason ? <span className="igr:ml-1.5 igr:text-xs igr:text-muted-foreground">{reasonLabel(t, row.handoff_reason)}</span> : null}
+                                        {row.handoff_reason ? <span className="igr:ml-1.5 igr:text-caption igr:text-muted-foreground">{reasonLabel(t, row.handoff_reason)}</span> : null}
                                     </TD>
-                                    <TD className="igr:text-xs igr:text-muted-foreground">{row.tools.length > 0 ? row.tools.map((n) => t(`agent.tools.${n}`, { defaultValue: n })).join(', ') : '—'}</TD>
+                                    <TD className="igr:text-caption igr:text-muted-foreground">{row.tools.length > 0 ? row.tools.map((n) => t(`agent.tools.${n}`, { defaultValue: n })).join(', ') : '—'}</TD>
                                     <TD>
                                         {row.validation_ok ? (
-                                            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:text-success">
+                                            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:text-success">
                                                 <Check className="igr:size-3.5" aria-hidden />
                                                 {t('agent.review.verified')}
                                             </span>
                                         ) : (
-                                            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:text-destructive">
+                                            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:text-destructive">
                                                 <CircleAlert className="igr:size-3.5" aria-hidden />
                                                 {t('agent.review.unverified')}
                                             </span>
@@ -1387,7 +1248,7 @@ function ReviewTab({ initialFilter = 'all' }: { initialFilter?: ReviewFilter }) 
                         </TBody>
                     </Table>
                     {review.data.meta.last_page > 1 ? (
-                        <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:border-t igr:p-3 igr:text-xs igr:text-muted-foreground">
+                        <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:border-t igr:p-3 igr:text-caption igr:text-muted-foreground">
                             <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
                                 {t('agent.review.prev')}
                             </Button>
@@ -1402,11 +1263,6 @@ function ReviewTab({ initialFilter = 'all' }: { initialFilter?: ReviewFilter }) 
             <TurnDialog id={open} onClose={() => setOpen(null)} />
         </div>
     );
-}
-
-function reasonLabel(t: TFunction, reason: string): string {
-    const key = reasonKey(reason);
-    return key === null ? reason : t(`agent.reasons.${key}`);
 }
 
 /**
@@ -1424,8 +1280,8 @@ function TeachForm({ id, turn }: { id: string; turn: TurnDetail }) {
     const [answer, setAnswer] = useState('');
     if (turn.taught_source || turn.taught_lesson) {
         return (
-            <p className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:border-success/30 igr:bg-success/8 igr:px-3 igr:py-2 igr:text-support">
-                <GraduationCap className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
+            <p className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:border-success-line igr:bg-success-soft igr:px-3 igr:py-2 igr:text-support">
+                <GraduationCap className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
                 {t(turn.taught_lesson ? 'agent.teach.doneLesson' : 'agent.teach.done')}
             </p>
         );
@@ -1452,7 +1308,7 @@ function TeachForm({ id, turn }: { id: string; turn: TurnDetail }) {
                 onChange={setKind}
                 options={(['faq', 'lesson'] as const).map((k) => ({ value: k, label: t(`agent.teach.kinds.${k}`) }))}
             />
-            <p className="igr:text-xs igr:text-muted-foreground">{t(lesson ? 'agent.teach.helpLesson' : 'agent.teach.help')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t(lesson ? 'agent.teach.helpLesson' : 'agent.teach.help')}</p>
             {lesson ? null : (
                 <div>
                     <Label htmlFor={`teach-q-${id}`}>{t('agent.teach.question')}</Label>
@@ -1506,12 +1362,13 @@ function TurnDialog({ id, onClose }: { id: string | null; onClose: () => void })
                     <DialogTitle>{t('agent.review.detailTitle')}</DialogTitle>
                     <DialogDescription>{t('agent.review.detailDescription')}</DialogDescription>
                 </DialogHeader>
+                <StaleLine query={turn} />
                 {turn.isPending ? (
                     <Skeleton className="igr:h-40" />
-                ) : turn.isError ? (
+                ) : blockedByError(turn) ? (
                     <ErrorState error={turn.error} />
                 ) : (
-                    <div className="igr:max-h-[70vh] igr:space-y-3 igr:overflow-y-auto igr:text-[13px]">
+                    <div className="igr:max-h-[70vh] igr:space-y-3 igr:overflow-y-auto igr:text-support">
                         {turn.data.customer_text || turn.data.reply_text ? (
                             <div className="igr-chat-bg-dots igr:space-y-2 igr:rounded-xl igr:border igr:p-3">
                                 {turn.data.customer_text ? (
@@ -1521,7 +1378,7 @@ function TurnDialog({ id, onClose }: { id: string | null; onClose: () => void })
                                 ) : null}
                                 {turn.data.reply_text ? (
                                     <div className="igr:flex igr:justify-end">
-                                        <p className="igr:max-w-[85%] igr:rounded-2xl igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:px-3 igr:py-2 igr:whitespace-pre-wrap igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10">
+                                        <p className="igr:max-w-[85%] igr:rounded-2xl igr:rounded-br-md igr:border igr:border-ai-line igr:bg-ai-soft igr:px-3 igr:py-2 igr:whitespace-pre-wrap">
                                             {turn.data.reply_text}
                                         </p>
                                     </div>
@@ -1542,7 +1399,7 @@ function TurnDialog({ id, onClose }: { id: string | null; onClose: () => void })
                         {canTeach && id !== null ? <TeachForm key={id} id={id} turn={turn.data} /> : null}
                         {turn.data.suggestion && !turn.data.reply_text ? (
                             <div>
-                                <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.review.suggestion')}</p>
+                                <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.review.suggestion')}</p>
                                 <p className="igr:mt-1 igr:rounded-md igr:bg-muted igr:p-2 igr:whitespace-pre-wrap">{turn.data.suggestion}</p>
                             </div>
                         ) : null}
@@ -1563,7 +1420,7 @@ function TurnDialog({ id, onClose }: { id: string | null; onClose: () => void })
                             </p>
                         ) : null}
                         <div>
-                            <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.review.toolCalls')}</p>
+                            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.review.toolCalls')}</p>
                             {turn.data.tool_calls.length === 0 ? (
                                 <p className="igr:mt-1 igr:text-muted-foreground">{t('agent.review.noTools')}</p>
                             ) : (
@@ -1574,14 +1431,14 @@ function TurnDialog({ id, onClose }: { id: string | null; onClose: () => void })
                                                 <Wrench className="igr:size-3.5" aria-hidden />
                                                 {t(`agent.tools.${c.name}`, { defaultValue: c.name })}
                                             </p>
-                                            <pre className="igr:mt-1 igr:overflow-x-auto igr:text-[11px] igr:text-muted-foreground">{JSON.stringify(c.input)}</pre>
-                                            {c.error ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{c.error}</p> : <pre className="igr:mt-1 igr:overflow-x-auto igr:text-[11px] igr:whitespace-pre-wrap">{c.output}</pre>}
+                                            <pre className="igr:mt-1 igr:overflow-x-auto igr:text-caption igr:text-muted-foreground">{JSON.stringify(c.input)}</pre>
+                                            {c.error ? <p className="igr:mt-1 igr:text-caption igr:text-destructive">{c.error}</p> : <pre className="igr:mt-1 igr:overflow-x-auto igr:text-caption igr:whitespace-pre-wrap">{c.output}</pre>}
                                         </li>
                                     ))}
                                 </ul>
                             )}
                         </div>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('agent.review.tokens', { input: turn.data.tokens_in, output: turn.data.tokens_out, ms: turn.data.latency_ms ?? 0 })}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('agent.review.tokens', { input: turn.data.tokens_in, output: turn.data.tokens_out, ms: turn.data.latency_ms ?? 0 })}</p>
                     </div>
                 )}
             </DialogContent>

@@ -16,6 +16,8 @@ use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewConflict;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewTopics;
+use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
@@ -177,8 +179,22 @@ final class ResolveAgentReview
         if (self::pending($conversation) === null) {
             throw new ReviewConflict;
         }
-        // El mismo candado que las respuestas del agente en el chat: nunca dos turnos a la vez.
-        $new = Cache::lock('igr-agent:conversation:'.$conversation->id, 170)->block(30, fn () => $this->agent->draftForReview($conversation));
+        // El mismo candado que las respuestas del agente en el chat: nunca dos turnos a la vez. No lo espera (0.84.0): si la IA ya
+        // trabaja en este chat, lo dice enseguida en lugar de ocupar 30 segundos un hilo del panel.
+        $lock = Cache::lock('igr-agent:conversation:'.$conversation->id, 170);
+        if (! $lock->get()) {
+            throw new InvalidArgumentException(__('La IA ya está preparando una respuesta en este chat. Espera unos segundos.'));
+        }
+        try {
+            $new = $this->agent->draftForReview($conversation);
+            if ($new?->status === 'failed') {
+                throw SalesAgent::failure($new);
+            }
+        } catch (AiUnavailable $e) {
+            throw new InvalidArgumentException(AiFailureMessage::for($e->reason, $e->errorCode, $e->detail, 'sales_agent', false, $conversation->workspace_id)['message'], previous: $e);
+        } finally {
+            $lock->release();
+        }
         if ($new === null || ! in_array($new->status, ['suggested', 'handoff'], true) || ($new->status === 'suggested' && trim((string) $new->suggestion) === '')) {
             throw new InvalidArgumentException(__('No pude preparar otra respuesta; intenta de nuevo en un momento.'));
         }

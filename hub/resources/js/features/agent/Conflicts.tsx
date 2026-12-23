@@ -67,21 +67,21 @@ export function ConflictDialog({ conflicts, onSave, onClose }: { conflicts: Know
                 </DialogHeader>
                 <ul className="igr:space-y-2.5">
                     {conflicts.map((c) => (
-                        <li key={c.ref} className={cn('igr:space-y-1.5 igr:rounded-lg igr:border igr:p-3', c.relation === 'conflict' ? 'igr:border-warning/50 igr:bg-warning/5' : 'igr:bg-muted/30')}>
+                        <li key={c.ref} className={cn('igr:space-y-1.5 igr:rounded-lg igr:border igr:p-3', c.relation === 'conflict' ? 'igr:border-warning-line igr:bg-warning-soft' : 'igr:bg-muted/30')}>
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                                 <Badge variant={c.relation === 'conflict' ? 'warning' : 'secondary'}>
                                     {c.relation === 'conflict' ? <Split className="igr:size-3" aria-hidden /> : <CopyCheck className="igr:size-3" aria-hidden />}
                                     {t(`agent.conflicts.relation.${c.relation}`)}
                                 </Badge>
-                                <span className="igr:text-xs igr:text-muted-foreground">{t(`agent.items.${c.type}`, { defaultValue: t('agent.items.other') })}</span>
-                                {c.label && c.type !== 'rule' && c.label !== c.text ? <span className="igr:min-w-0 igr:truncate igr:text-xs igr:font-medium">{c.label}</span> : null}
+                                <span className="igr:text-caption igr:text-muted-foreground">{t(`agent.items.${c.type}`, { defaultValue: t('agent.items.other') })}</span>
+                                {c.label && c.type !== 'rule' && c.label !== c.text ? <span className="igr:min-w-0 igr:truncate igr:text-caption igr:font-medium">{c.label}</span> : null}
                             </div>
                             <p className="igr:line-clamp-4 igr:text-support igr:whitespace-pre-line igr:break-words">{c.text}</p>
-                            {c.reason ? <p className="igr:text-xs igr:text-muted-foreground">{c.reason}</p> : null}
+                            {c.reason ? <p className="igr:text-caption igr:text-muted-foreground">{c.reason}</p> : null}
                         </li>
                     ))}
                 </ul>
-                {manual ? <p className="igr:text-xs igr:text-muted-foreground">{t('agent.conflicts.manual')}</p> : null}
+                {manual ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.conflicts.manual')}</p> : null}
                 <DialogFooter className="igr:flex-wrap igr:gap-2">
                     <Button type="button" variant="ghost" onClick={onClose}>
                         {t('agent.conflicts.change')}

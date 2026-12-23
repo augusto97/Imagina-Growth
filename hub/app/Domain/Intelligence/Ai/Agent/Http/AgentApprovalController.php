@@ -6,10 +6,12 @@ namespace App\Domain\Intelligence\Ai\Agent\Http;
 
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Premium\InboxAccess;
+use App\Domain\Inbox\Support\NotYet;
 use App\Domain\Intelligence\Ai\Agent\Actions\ResolveAgentReview;
 use App\Domain\Intelligence\Ai\Agent\Support\ReviewConflict;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -40,7 +42,7 @@ final class AgentApprovalController
             // No se envió: el cliente escribió después y la respuesta no cambió (la tarjeta ofrece «Preparar otra respuesta»).
             ResolveAgentReview::STALE => response()->json(['stale' => true]),
             DispatchResult::QUEUED, DispatchResult::DUPLICATE => response()->json(['ok' => true]),
-            DispatchResult::DEFERRED => response()->json(['message' => __('Por la hora legal del contacto, el mensaje no se puede enviar ahora. Intenta después de :at.', ['at' => (string) $result['until']]), 'until' => $result['until']], 409),
+            DispatchResult::DEFERRED => response()->json(['message' => NotYet::message(app(CurrentWorkspace::class)->get(), $result['reason'], $result['until']), 'until' => $result['until']], 409),
             default => response()->json(['message' => InboxController::denied((string) $result['reason'], ChannelAccount::query()->find($c->channel_account_id)?->channel), 'reason' => $result['reason']], 422),
         };
     }

@@ -20,7 +20,7 @@ function Section({ icon: Icon, title, children, aside }: { icon: typeof Users; t
     return (
         <section className="igr:rounded-lg igr:border igr:p-3">
             <div className="igr:mb-2 igr:flex igr:items-center igr:justify-between igr:gap-2">
-                <h3 className="igr:flex igr:items-center igr:gap-1.5 igr:text-[13px] igr:font-semibold">
+                <h3 className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-semibold">
                     <Icon className="igr:size-4 igr:text-muted-foreground" aria-hidden="true" />
                     {title}
                 </h3>
@@ -37,7 +37,7 @@ function Warnings({ items }: { items: string[] }) {
         return null;
     }
     return (
-        <div role="note" className="igr:rounded-md igr:border igr:border-warning/40 igr:bg-warning/10 igr:p-2 igr:text-xs">
+        <div role="note" className="igr:rounded-md igr:border igr:border-warning-line igr:bg-warning-soft igr:p-2 igr:text-caption">
             <p className="igr:mb-1 igr:flex igr:items-center igr:gap-1 igr:font-medium">
                 <AlertTriangle className="igr:size-3.5" aria-hidden="true" />
                 {t('copilot.review.warnings')}
@@ -77,14 +77,14 @@ export function CampaignProposalView({ draft, onChange, editable }: { draft: Cam
                     <AiBadge source={p.summary_source} />
                 </div>
                 <Input id="cp-name" value={form.name ?? p.name} disabled={!editable} maxLength={150} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-                <p className="igr:text-[13px] igr:text-muted-foreground">{p.summary}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{p.summary}</p>
             </div>
 
             <Section icon={Users} title={t('copilot.review.segment')} aside={p.segment.mode === 'new' ? <Badge variant="secondary">{t('copilot.review.newSegment')}</Badge> : null}>
-                <p className="igr:text-[13px]">
+                <p className="igr:text-support">
                     <strong>{p.segment.name}</strong> · {t('copilot.review.members', { count: p.segment.members ?? 0, n: formatNumber(p.segment.members ?? 0, locale) })}
                 </p>
-                <p className="igr:text-xs igr:text-muted-foreground">
+                <p className="igr:text-caption igr:text-muted-foreground">
                     {Object.entries(p.segment.reach ?? {})
                         .map(([c, n]) => `${t(`copilot.channel.${c}`, { defaultValue: c })}: ${formatNumber(n, locale)}`)
                         .join(' · ')}
@@ -95,20 +95,20 @@ export function CampaignProposalView({ draft, onChange, editable }: { draft: Cam
                 const Icon = CHANNEL_ICON[c.channel];
                 const r = c.review;
                 return (
-                    <Section key={c.channel} icon={Icon} title={t(`copilot.channel.${c.channel}`)} aside={<span className="igr:text-xs igr:text-muted-foreground">{c.template.name}</span>}>
+                    <Section key={c.channel} icon={Icon} title={t(`copilot.channel.${c.channel}`)} aside={<span className="igr:text-caption igr:text-muted-foreground">{c.template.name}</span>}>
                         {c.template.mode === 'whatsapp_new' ? (
                             <div className="igr:space-y-1">
-                                <Label htmlFor={`cp-${i}-intro`} className="igr:text-xs">
+                                <Label htmlFor={`cp-${i}-intro`} className="igr:text-caption">
                                     {t('copilot.review.newWhatsappLabel')}
                                 </Label>
                                 <Textarea id={`cp-${i}-intro`} rows={5} maxLength={600} value={copyOf(i, 'intro')} disabled={!editable} onChange={(e) => setCopy(i, 'intro', e.target.value)} />
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('copilot.review.newWhatsapp')}</p>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('copilot.review.newWhatsapp')}</p>
                             </div>
                         ) : c.template.mode === 'library' ? (
                             <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                                 {COPY_FIELDS.filter((f) => f in c.template.copy || form.channels?.[i]?.[f] !== undefined).map((f) => (
                                     <div key={f} className={f === 'intro' ? 'igr:sm:col-span-2' : ''}>
-                                        <Label htmlFor={`cp-${i}-${f}`} className="igr:text-xs">
+                                        <Label htmlFor={`cp-${i}-${f}`} className="igr:text-caption">
                                             {t(`copilot.copy.${f}`)}
                                         </Label>
                                         <Input id={`cp-${i}-${f}`} value={copyOf(i, f)} disabled={!editable} onChange={(e) => setCopy(i, f, e.target.value)} />
@@ -116,10 +116,10 @@ export function CampaignProposalView({ draft, onChange, editable }: { draft: Cam
                                 ))}
                             </div>
                         ) : (
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('copilot.review.existingTemplate')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('copilot.review.existingTemplate')}</p>
                         )}
                         {r ? (
-                            <dl className="igr:mt-2 igr:grid igr:grid-cols-3 igr:gap-2 igr:text-xs">
+                            <dl className="igr:mt-2 igr:grid igr:grid-cols-3 igr:gap-2 igr:text-caption">
                                 <div>
                                     <dt className="igr:text-muted-foreground">{t('copilot.review.willSend')}</dt>
                                     <dd className="igr:font-medium igr:tabular-nums">{formatNumber(r.will_send, locale)}</dd>
@@ -138,7 +138,7 @@ export function CampaignProposalView({ draft, onChange, editable }: { draft: Cam
                                 </div>
                             </dl>
                         ) : null}
-                        {r && !r.channel_available ? <p className="igr:mt-1 igr:text-xs igr:text-warning">{t('copilot.review.channelUnavailable')}</p> : null}
+                        {r && !r.channel_available ? <p className="igr:mt-1 igr:text-caption igr:text-warning">{t('copilot.review.channelUnavailable')}</p> : null}
                     </Section>
                 );
             })}
@@ -146,19 +146,19 @@ export function CampaignProposalView({ draft, onChange, editable }: { draft: Cam
             <Section icon={CalendarClock} title={t('copilot.review.schedule')}>
                 <div className="igr:grid igr:gap-2 igr:sm:grid-cols-3">
                     <div>
-                        <Label htmlFor="cp-date" className="igr:text-xs">
+                        <Label htmlFor="cp-date" className="igr:text-caption">
                             {t('copilot.review.date')}
                         </Label>
                         <Input id="cp-date" type="date" disabled={!editable} value={form.schedule?.date ?? p.schedule.date} onChange={(e) => setForm({ ...form, schedule: { ...form.schedule, date: e.target.value } })} />
                     </div>
                     <div>
-                        <Label htmlFor="cp-hour" className="igr:text-xs">
+                        <Label htmlFor="cp-hour" className="igr:text-caption">
                             {t('copilot.review.hour')}
                         </Label>
                         <Input id="cp-hour" type="number" min={0} max={23} disabled={!editable} value={form.schedule?.hour ?? p.schedule.hour} onChange={(e) => setForm({ ...form, schedule: { ...form.schedule, hour: Number(e.target.value) } })} />
                     </div>
                     <div>
-                        <Label htmlFor="cp-mode" className="igr:text-xs">
+                        <Label htmlFor="cp-mode" className="igr:text-caption">
                             {t('copilot.review.mode')}
                         </Label>
                         <Select
@@ -175,13 +175,13 @@ export function CampaignProposalView({ draft, onChange, editable }: { draft: Cam
                         </Select>
                     </div>
                 </div>
-                <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('copilot.review.localTime', { when: p.schedule.local, tz: p.schedule.timezone })}</p>
-                {p.schedule.note ? <p className="igr:mt-1 igr:text-xs igr:text-warning">{p.schedule.note}</p> : null}
+                <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('copilot.review.localTime', { when: p.schedule.local, tz: p.schedule.timezone })}</p>
+                {p.schedule.note ? <p className="igr:mt-1 igr:text-caption igr:text-warning">{p.schedule.note}</p> : null}
             </Section>
 
             {p.coupon.enabled ? (
                 <Section icon={Tag} title={t('copilot.review.coupon')}>
-                    <p className="igr:text-[13px]">
+                    <p className="igr:text-support">
                         {t(`copilot.couponKind.${p.coupon.kind}`, {
                             amount: p.coupon.kind === 'percent' ? formatNumber(p.coupon.amount, locale) : formatMoney(p.coupon.amount, workspace.currency, locale),
                         })}{' '}
@@ -244,17 +244,17 @@ export function FlowProposalView({ draft }: { draft: FlowDraft }) {
         <div className="igr:space-y-3">
             <div className="igr:space-y-1">
                 <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
-                    <h3 className="igr:text-sm igr:font-semibold">{p.name}</h3>
+                    <h3 className="igr:text-body igr:font-semibold">{p.name}</h3>
                     <AiBadge source={p.summary_source} />
                 </div>
-                <p className="igr:text-[13px] igr:text-muted-foreground">{p.summary}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{p.summary}</p>
             </div>
             <Section icon={CalendarClock} title={t('copilot.review.trigger')}>
-                <p className="igr:text-[13px]">{triggerText}</p>
-                {p.goal ? <p className="igr:text-xs igr:text-muted-foreground">{t('copilot.review.goal', { event: p.goal.event })}</p> : null}
+                <p className="igr:text-support">{triggerText}</p>
+                {p.goal ? <p className="igr:text-caption igr:text-muted-foreground">{t('copilot.review.goal', { event: p.goal.event })}</p> : null}
             </Section>
             <Section icon={Users} title={t('copilot.review.steps')}>
-                <ol className="igr:list-decimal igr:space-y-0.5 igr:pl-5 igr:text-[13px]">
+                <ol className="igr:list-decimal igr:space-y-0.5 igr:pl-5 igr:text-support">
                     {p.steps.map((s) => (
                         <li key={s.id} className={p.pending_whatsapp.includes(s.id) ? 'igr:text-warning' : ''}>
                             {s.label}

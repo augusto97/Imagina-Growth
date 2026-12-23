@@ -2,25 +2,26 @@ import { ArrowDownRight, ArrowUpRight, Bot, FlaskConical, GitMerge, GraduationCa
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Callout } from '@/components/ui/callout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
-import { StatCard, StatGrid } from '@/components/ui/stat-card';
+import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { formatDateTime, formatMoney, formatNumber, formatPercent, formatPoints } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { CategoryBars, LineTrend } from '@/features/analytics/components/charts';
 import { useChartTheme } from '@/features/analytics/theme';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import { useCreateLesson } from './api';
 import { type AgentPerformanceRow, agentLabel, byAgentRows, MAIN_AGENT, resolvedShare } from './agents';
 import { useAgents } from './agentsApi';
@@ -31,7 +32,7 @@ import { type ChatScore, type QualityTopic, type TestCaseInput, distributionRows
 import { useDraftTestFromChat, useExperience, useMergeTopic, useQuality, useQualitySettings, useQualityTrends, useResolveExperience } from './qualityApi';
 import { ApprovalFigures } from './Reviewer';
 import { ScoreBadge } from './ScoreBadge';
-import { StudioCard } from './Studio';
+import { STUDIO_STATS, StudioCard } from './Studio';
 import { TestCaseDialog } from './TestCases';
 
 /*
@@ -104,7 +105,7 @@ export function QualitySection({ onGo, days = 30 }: { onGo: (section: StudioSect
         <>
             {agentOptions.length > 0 ? (
                 <div className="igr:mb-4 igr:flex igr:justify-end">
-                    <Select aria-label={t('agent.agents.quality.filter')} className="igr:h-8 igr:w-auto igr:min-w-40" value={agent} onChange={(e) => setAgent(e.target.value)}>
+                    <Select aria-label={t('agent.agents.quality.filter')} className="igr:w-auto igr:min-w-40" value={agent} onChange={(e) => setAgent(e.target.value)}>
                         <option value="all">{t('agent.agents.quality.all')}</option>
                         <option value={MAIN_AGENT}>{t('agent.agents.main')}</option>
                         {agentOptions.map((a) => (
@@ -115,20 +116,21 @@ export function QualitySection({ onGo, days = 30 }: { onGo: (section: StudioSect
                     </Select>
                 </div>
             ) : null}
-            {quality.isError ? <ErrorState error={quality.error} onRetry={() => void quality.refetch()} /> : null}
+            <StaleLine query={quality} />
+            {blockedByError(quality) ? <ErrorState error={quality.error} onRetry={() => void quality.refetch()} /> : null}
             {quality.isPending ? (
                 <div className="igr:space-y-4">
-                    <div className="igr:grid igr:grid-cols-2 igr:gap-3 igr:lg:grid-cols-4">
+                    <StatGrid className={STUDIO_STATS}>
                         {[0, 1, 2, 3].map((i) => (
-                            <Skeleton key={i} className="igr:h-28 igr:rounded-xl" />
+                            <StatCardSkeleton key={i} />
                         ))}
-                    </div>
+                    </StatGrid>
                     <Skeleton className="igr:h-64 igr:rounded-xl" />
                 </div>
             ) : null}
             {quality.data ? (
                 <div className="igr:space-y-5">
-                    {!quality.data.ai_available ? <Callout tone="warning">{t('agent.quality.aiOff')}</Callout> : null}
+                    {quality.data.ai_available ? null : <p className="igr:text-support igr:text-muted-foreground">{t(scored > 0 ? 'agent.quality.aiOff' : 'agent.quality.aiOffNone')}</p>}
                     {scored === 0 ? (
                         <EmptyState
                             illustration="results"
@@ -190,22 +192,20 @@ function Figures({ q }: { q: NonNullable<ReturnType<typeof useQuality>['data']> 
     const delta = scoreDelta(o.average, o.previous_average);
     const low = `/w/${workspace.id}/${inboxFilterUrl({ quality: 'low' })}`;
     return (
-        <StatGrid className="igr:lg:grid-cols-2 igr:2xl:grid-cols-4">
+        <StatGrid className={STUDIO_STATS}>
             <StatCard
                 icon={Star}
-                tone="amber"
                 label={t('agent.quality.average')}
                 value={`${formatScore(o.average, workspace.locale)} / 5`}
                 change={delta}
                 flat={0.05}
-                changeLabel={delta !== null ? `${delta > 0 ? '+' : ''}${formatScore(delta, workspace.locale)}` : undefined}
+                changeLabel={delta !== null ? formatPoints(delta, workspace.locale) : undefined}
                 compareLabel={delta !== null ? t('agent.quality.vsPrevious') : undefined}
                 hint={delta === null ? t('agent.quality.scoredHint', { count: o.scored, n: formatNumber(o.scored, workspace.locale) }) : undefined}
                 help={t('agent.quality.averageHelp')}
             />
             <StatCard
                 icon={Bot}
-                tone="brand"
                 label={t('agent.quality.aiRate')}
                 value={formatPercent(o.ai_rate, workspace.locale)}
                 hint={t('agent.quality.teamRate', { rate: formatPercent(o.team_rate, workspace.locale) })}
@@ -213,7 +213,6 @@ function Figures({ q }: { q: NonNullable<ReturnType<typeof useQuality>['data']> 
             />
             <StatCard
                 icon={ThumbsDown}
-                tone="rose"
                 label={t('agent.quality.low')}
                 value={formatNumber(o.low, workspace.locale)}
                 hint={
@@ -229,7 +228,6 @@ function Figures({ q }: { q: NonNullable<ReturnType<typeof useQuality>['data']> 
             />
             <StatCard
                 icon={ShoppingBag}
-                tone="emerald"
                 label={t('agent.quality.sales')}
                 value={formatMoney(o.revenue, workspace.currency, workspace.locale)}
                 hint={t('agent.quality.salesHint', { count: o.sales, n: formatNumber(o.sales, workspace.locale) })}
@@ -244,12 +242,12 @@ function TrendsCard({ text, source, loading }: { text?: string; source?: 'ai' | 
     const { t } = useTranslation();
     if (!loading && (!text || source === 'empty')) return null;
     return (
-        <section className="igr:hero-surface igr:rounded-xl igr:border igr:border-primary/15 igr:p-4 igr:sm:p-5" aria-label={t('agent.quality.trendsTitle')}>
-            <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-semibold">
-                <Sparkles className="igr:size-4 igr:text-primary" aria-hidden />
+        <section className={cn('igr:rounded-xl igr:border igr:p-4 igr:sm:p-5', source === 'ai' ? 'igr:border-ai-line igr:bg-ai-soft' : 'igr:bg-card igr:shadow-xs')} aria-label={t('agent.quality.trendsTitle')}>
+            <h3 className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-semibold">
+                {source === 'ai' ? <Sparkles className="igr:size-4 igr:text-ai-icon" aria-hidden /> : null}
                 {t('agent.quality.trendsTitle')}
-                {source === 'ai' ? <Badge variant="brand">{t('agent.quality.byAi')}</Badge> : null}
-            </p>
+                {source === 'ai' ? <span className="igr:text-caption igr:font-normal igr:text-muted-foreground">{t('agent.quality.byAi')}</span> : null}
+            </h3>
             {loading ? (
                 <Skeleton className="igr:mt-3 igr:h-12" />
             ) : (
@@ -394,7 +392,7 @@ function Topics({ topics, canManage }: { topics: QualityTopic[]; canManage: bool
                                     <span className="igr:inline-flex igr:items-center igr:gap-1">
                                         {formatNumber(topic.chats, workspace.locale)}
                                         <Icon
-                                            className={cn('igr:size-3.5', trend === 'up' && 'igr:text-warning', trend === 'down' && 'igr:text-muted-foreground', trend === 'new' && 'igr:text-primary', trend === 'same' && 'igr:text-muted-foreground')}
+                                            className={cn('igr:size-3.5', trend === 'up' && 'igr:text-warning-icon', trend === 'down' && 'igr:text-muted-foreground', trend === 'new' && 'igr:text-primary', trend === 'same' && 'igr:text-muted-foreground')}
                                             aria-label={t(`agent.quality.trend.${trend}`, { count: topic.previous })}
                                         />
                                     </span>
@@ -478,7 +476,7 @@ export function ExperiencePart({ onGo }: { onGo?: (section: StudioSection, part?
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const experience = useExperience(workspace.id);
-    if (experience.isError) return <ErrorState error={experience.error} onRetry={() => void experience.refetch()} />;
+    if (blockedByError(experience)) return <ErrorState error={experience.error} onRetry={() => void experience.refetch()} />;
     if (experience.isPending) return <Skeleton className="igr:h-40 igr:rounded-xl" />;
     if (experience.data.items.length === 0) {
         return (
@@ -498,11 +496,14 @@ export function ExperiencePart({ onGo }: { onGo?: (section: StudioSection, part?
         );
     }
     return (
-        <ul className="igr:space-y-3" aria-label={t('agent.experience.listLabel')}>
-            {experience.data.items.map((item) => (
-                <ExperienceCard key={item.id} item={item} />
-            ))}
-        </ul>
+        <>
+            <StaleLine query={experience} />
+            <ul className="igr:space-y-3" aria-label={t('agent.experience.listLabel')}>
+                {experience.data.items.map((item) => (
+                    <ExperienceCard key={item.id} item={item} />
+                ))}
+            </ul>
+        </>
     );
 }
 
@@ -536,7 +537,7 @@ export function ExperienceCard({ item }: { item: ChatScore }) {
             </div>
             {item.reason ? <p className="igr:mt-2 igr:text-support">{item.reason}</p> : null}
             {item.flagged ? (
-                <figure className="igr:mt-3 igr:rounded-lg igr:border-l-2 igr:border-destructive/60 igr:bg-muted/60 igr:px-3 igr:py-2">
+                <figure className="igr:mt-3 igr:rounded-lg igr:border-l-2 igr:border-destructive-line igr:bg-muted/60 igr:px-3 igr:py-2">
                     <figcaption className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t(item.flagged.direction === 'in' ? 'agent.experience.flaggedIn' : 'agent.experience.flaggedOut')}</figcaption>
                     <blockquote className="igr:mt-0.5 igr:text-support igr:whitespace-pre-line">{item.flagged.text}</blockquote>
                 </figure>

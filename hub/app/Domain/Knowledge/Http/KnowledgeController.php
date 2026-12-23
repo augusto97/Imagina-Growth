@@ -321,7 +321,7 @@ final class KnowledgeController
 
     private static function site(): ?Site
     {
-        return Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
+        return Site::query()->mainSite()->first();
     }
 
     public static function sourcesLimitMessage(int $max): string

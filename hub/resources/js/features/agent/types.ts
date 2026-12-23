@@ -200,9 +200,10 @@ export interface AgentSettingsResponse {
 
 /**
  * `skipped`: un seguimiento que no hacía falta (0.10.0). `superseded`: la persona escribió otra vez mientras la IA
- * preparaba la respuesta y no se envió; el turno del mensaje nuevo contestó todo junto (0.12.0).
+ * preparaba la respuesta y no se envió; el turno del mensaje nuevo contestó todo junto (0.12.0). También si alguien del equipo
+ * se encargó antes de que la IA respondiera (0.84.0, motivo `team_first`). `transferred`: pasó el chat a otro agente (0.23.0).
  */
-export type TurnStatus = 'replied' | 'suggested' | 'handoff' | 'blocked' | 'failed' | 'skipped' | 'superseded' | 'awaiting_approval';
+export type TurnStatus = 'replied' | 'suggested' | 'handoff' | 'transferred' | 'blocked' | 'failed' | 'skipped' | 'superseded' | 'awaiting_approval';
 
 /** El desempeño del agente en el estudio (0.10.0, `GET agent/performance`). */
 export interface AgentPerformance {

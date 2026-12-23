@@ -67,7 +67,7 @@ final class SaveAgentProcedure
         ]);
         $this->fill($procedure, $data, $userId);
         $procedure->save();
-        $this->audit->handle('agent.procedure_created', null, ['procedure' => $procedure->publicId(), 'origin' => $procedure->origin, 'status' => $procedure->status],
+        $this->audit->handle('agent.procedure_created', $procedure, ['procedure' => $procedure->publicId(), 'origin' => $procedure->origin, 'status' => $procedure->status],
             $workspace->id, null, $userId);
 
         return $procedure;
@@ -79,7 +79,7 @@ final class SaveAgentProcedure
         $before = $procedure->snapshot();
         $this->fill($procedure, $data, $userId);
         $procedure->save();
-        $this->audit->handle('agent.procedure_updated', null, ['procedure' => $procedure->publicId(), 'before' => $before, 'after' => $procedure->snapshot()],
+        $this->audit->handle('agent.procedure_updated', $procedure, ['procedure' => $procedure->publicId(), 'before' => $before, 'after' => $procedure->snapshot()],
             $workspace->id, null, $userId);
 
         return $procedure;
@@ -100,7 +100,7 @@ final class SaveAgentProcedure
      */
     public function delete(Workspace $workspace, AgentProcedure $procedure, ?string $userId): void
     {
-        $this->audit->handle('agent.procedure_deleted', null, ['procedure' => $procedure->publicId(), 'name' => $procedure->name, 'origin' => $procedure->origin],
+        $this->audit->handle('agent.procedure_deleted', $procedure, ['procedure' => $procedure->publicId(), 'name' => $procedure->name, 'origin' => $procedure->origin],
             $workspace->id, null, $userId);
         if (is_array($procedure->published)) {
             $procedure->forceFill(['pending_delete' => true, 'updated_by' => $userId])->save();

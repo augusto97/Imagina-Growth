@@ -18,6 +18,7 @@ use App\Domain\Services\Leads\Jobs\RescoreLeadHistory;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -324,6 +325,32 @@ it('«Preparar otra respuesta» deja la nueva esperando aprobación y la anterio
     $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$c->publicId()}/ai-review/approve")->assertOk();
     expect(last(reviewSent($this)))->toBe('Ana, siento mucho lo del producto roto. Ya revisamos tu reembolso.');
     $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$c->publicId()}/ai-review/regenerate")->assertStatus(409);
+});
+
+it('«Preparar otra respuesta» mientras la IA ya trabaja en ese chat lo dice enseguida y deja la de antes', function () {
+    $old = refundHeld($this);
+    $c = reviewConversation($this);
+    $ai = FakeAiGateway::install()->reply('Otra respuesta.');
+    $busy = Cache::lock('igr-agent:conversation:'.$c->id, 60);
+    expect($busy->get())->toBeTrue();
+    $started = microtime(true);
+
+    $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$c->publicId()}/ai-review/regenerate")
+        ->assertStatus(422)->assertJsonPath('message', 'La IA ya está preparando una respuesta en este chat. Espera unos segundos.');
+    expect(microtime(true) - $started)->toBeLessThan(5.0)->and($ai->requests)->toBe([])
+        ->and(($this->in)(fn () => $old->fresh()->approval_status))->toBe('pending');
+
+    $busy->release();
+    $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$c->publicId()}/ai-review/regenerate")->assertOk();
+});
+
+it('si la IA no pudo preparar otra, dice por qué', function () {
+    refundHeld($this);
+    $c = reviewConversation($this);
+    FakeAiGateway::install()->failWith('budget');
+
+    $this->actingAs($this->owner)->postJson("{$this->api}/inbox/conversations/{$c->publicId()}/ai-review/regenerate")
+        ->assertStatus(422)->assertJsonPath('message', 'Este mes ya se usó todo el cupo de IA de tu plan. Vuelve el mes que viene o mejora tu plan.');
 });
 
 it('la bandeja filtra las que esperan aprobación y las pone primero en «Necesita a una persona»', function () {

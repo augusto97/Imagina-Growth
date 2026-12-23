@@ -2,21 +2,20 @@
     "agent": {
         "title": "Agente de ventas con IA",
         "description": "Un vendedor con IA que responde por WhatsApp con tus precios y tu stock reales, y pasa a una persona cuando hace falta.",
-        "backToInbox": "Volver a la bandeja",
         "tabs": {
             "revision": "Revisión",
             "probar": "Probar el agente",
             "ajustes": "Ajustes"
         },
         "aiUnavailable": {
-            "disabledAdmin": "La IA de la plataforma está apagada o le falta su clave. Mientras tanto, tu equipo responde todos los chats.",
-            "disabled": "La IA no está disponible en este momento y tu equipo responde todos los chats. Pídele al administrador de la plataforma que la active.",
-            "plan": "Tu plan no incluye la IA. Mientras tanto, tu equipo responde todos los chats.",
-            "budget": "Este mes ya se usó todo el cupo de IA de tu plan. Tu equipo responde todos los chats hasta el mes que viene o hasta que mejores tu plan.",
-            "own_key": "Falta conectar una clave de IA: con la de tu negocio, el agente responde y ese consumo lo pagas a tu proveedor. Mientras tanto, tu equipo responde todos los chats.",
-            "own_models": "Falta elegir qué modelo de tu clave usa el agente. Mientras tanto, tu equipo responde todos los chats.",
-            "own_error": "Tu clave de IA dejó de funcionar (sin saldo, vencida o sin permiso) y el agente no puede responder. Mientras tanto, tu equipo responde los chats.",
-            "own_budget": "Tu clave de IA llegó al tope que le pusiste para este mes. Tu equipo responde todos los chats hasta que lo subas o empiece el mes siguiente.",
+            "disabledAdmin": "La IA de la plataforma está apagada o le falta su clave. Mientras tanto, responde tu equipo.",
+            "disabled": "La IA no está disponible y responde tu equipo. Pídele al administrador de la plataforma que la active.",
+            "plan": "Tu plan no incluye la IA. Mientras tanto, responde tu equipo.",
+            "budget": "Ya se usó el cupo de IA de tu plan este mes. Responde tu equipo hasta el mes que viene o hasta que mejores tu plan.",
+            "own_key": "Falta conectar una clave de IA (ese consumo lo pagas a tu proveedor). Mientras tanto, responde tu equipo.",
+            "own_models": "Falta elegir qué modelo de tu clave usa el agente. Mientras tanto, responde tu equipo.",
+            "own_error": "Tu clave de IA dejó de funcionar (sin saldo, vencida o sin permiso). Mientras tanto, responde tu equipo.",
+            "own_budget": "Tu clave de IA llegó al tope que le pusiste para este mes. Responde tu equipo hasta que lo subas o empiece el mes siguiente.",
             "goSettings": "Ir a Plataforma → Ajustes → IA",
             "goPlan": "Ver tu plan",
             "goAiSettings": "Ir a Ajustes → IA",
@@ -46,7 +45,8 @@
             "failed": "Error",
             "skipped": "Seguimiento omitido",
             "superseded": "Lo respondió el siguiente",
-            "awaiting_approval": "Espera tu aprobación"
+            "awaiting_approval": "Espera tu aprobación",
+            "transferred": "Pasó a otro agente"
         },
         "reasons": {
             "keyword": "pidió una persona",
@@ -57,9 +57,9 @@
             "rate_limit": "demasiados mensajes en una hora",
             "optout": "pidió no recibir mensajes",
             "no_text": "mensaje sin texto",
-            "refusal": "el modelo no respondió",
+            "refusal": "la IA no respondió",
             "empty_reply": "respuesta vacía",
-            "ai_unavailable": "IA no disponible",
+            "ai_unavailable": "la IA no estaba disponible",
             "ai_failed": "la respuesta no terminó",
             "interrupted": "se cortó a mitad",
             "send_denied": "no se pudo enviar",
@@ -75,7 +75,14 @@
             "follow_up_skipped": "seguimiento omitido",
             "follow_up_unverified": "seguimiento con cifras sin respaldo",
             "follow_up_denied": "no se pudo enviar el seguimiento",
-            "superseded": "la persona escribió otra vez antes de enviar"
+            "superseded": "la persona escribió otra vez antes de enviar",
+            "team_first": "alguien del equipo se encargó antes",
+            "agent": "lo siguió otro agente",
+            "agent_loop": "dos agentes se lo pasaban entre ellos",
+            "review_timeout": "nadie aprobó a tiempo una respuesta",
+            "action_failed": "no se completó un cambio que el cliente confirmó",
+            "unreadable": "no pudo ver u oír lo que envió",
+            "discount": "pidió un descuento"
         },
         "tools": {
             "search_products": "Buscar productos",
@@ -192,7 +199,6 @@
         },
         "sandbox": {
             "title": "Probar el agente",
-            "description": "Escribe como si fueras un cliente. El agente usa tu tienda en vivo, pero no envía nada a nadie: los turnos quedan como prueba.",
             "conversation": "Conversación de prueba",
             "empty": "Pregunta por un producto, un precio o una política.",
             "message": "Mensaje de prueba",
@@ -302,19 +308,13 @@
         },
         "page": {
             "title": "Agente con IA",
-            "description": "Responde por ti en WhatsApp, Messenger, Instagram y el chat de tu web con los datos reales de tu negocio, y pasa la conversación a tu equipo cuando hace falta.",
+            "description": "Responde por ti con los datos reales de tu negocio y te pasa el chat cuando hace falta.",
             "tabs": {
                 "configurar": "Configurar y probar",
                 "sabe": "Lo que sabe",
                 "revision": "Lo que respondió"
             },
             "eyebrow": "Tu agente con IA",
-            "state": {
-                "off": "Está apagado",
-                "auto": "Está respondiendo solo",
-                "assist": "Está sugiriendo respuestas",
-                "noAi": "Está prendido, pero no puede responder"
-            },
             "what": "Atiende a tus clientes a cualquier hora: responde lo que preguntan con tus precios y tu stock reales, arma el carrito y te pasa la conversación cuando hace falta una persona.",
             "whatServices": "Atiende a tus clientes a cualquier hora: responde lo que preguntan, hace tus preguntas para saber qué necesitan, ofrece una cita y te pasa la conversación cuando hace falta una persona.",
             "does": {
@@ -323,8 +323,6 @@
                 "books": "Califica al cliente con tus preguntas y le ofrece los horarios libres de tu agenda.",
                 "handoff": "Te pasa el chat cuando de verdad hace falta una persona (lo decide leyendo la conversación) y te deja un resumen."
             },
-            "channels": "Responde en: {{list}}.",
-            "noChannels": "Todavía no tienes un canal conectado: conecta WhatsApp, Messenger o Instagram para que responda.",
             "channel": {
                 "whatsapp": "WhatsApp",
                 "messenger": "Messenger",
@@ -332,7 +330,6 @@
                 "web": "Chat de la web"
             },
             "enable": "Prender el agente",
-            "enableHelp": "Atiende tus chats como elijas abajo. En cada chat de la bandeja puedes tomarlo tú o devolvérselo.",
             "modeTitle": "¿Cómo quieres que trabaje?",
             "mode": {
                 "auto": "Responde solo",
@@ -417,23 +414,22 @@
             "advanced": "Opciones avanzadas",
             "unsaved": "Tienes cambios sin guardar.",
             "save": "Guardar el agente",
-            "askAdmin": "Quien administra la bandeja lo configura. Aquí ves lo que respondió y puedes marcar lo que estuvo mal.",
             "notices": {
                 "noAiTitle": "El agente no puede responder todavía",
                 "noStoreTitle": "Conecta tu tienda para que venda",
-                "offTitle": "El agente está apagado",
-                "off": "Prende el interruptor de abajo y guarda. Puedes probarlo antes en la conversación de prueba."
+                "noChannelTitle": "Falta por dónde responder",
+                "noChannel": "Conecta WhatsApp, Messenger, Instagram o el chat de tu web y tu agente empieza a atender ahí.",
+                "connectChannel": "Conectar un canal",
+                "connectStore": "Conectar mi tienda"
             },
             "test": {
-                "title": "Pruébalo en vivo",
-                "descriptionServices": "Escribe como si fueras un cliente. El agente responde con lo que guardaste, pero no envía nada a nadie.",
                 "unsaved": "La prueba usa lo último que guardaste: guarda tus cambios para probarlos.",
                 "empty": "Escríbele como un cliente o toca un ejemplo.",
                 "verified": "Cifras verificadas",
                 "unverified": "Cifras sin respaldo",
                 "used": "Consultó: {{list}}",
                 "placeholderServices": "¿Cuánto cuesta una valoración?",
-                "noAi": "La prueba se habilita cuando la IA esté disponible.",
+                "noAi": "Aquí podrás escribirle como un cliente cuando la IA esté conectada.",
                 "examples": {
                     "store": {
                         "price": "¿Cuánto cuesta y tienen disponible?",
@@ -470,14 +466,13 @@
             },
             "profile": {
                 "title": "Ficha del negocio",
-                "description": "Lo esencial que el agente lee en cada respuesta. Escríbelo corto y con tus precios «desde»: lo largo va en la biblioteca.",
+                "description": "Lo esencial, que lee en cada respuesta. Escríbelo corto y con tus precios «desde»; lo largo va en la biblioteca.",
                 "meter": "Ocupa ~{{words}} de {{max}} palabras",
                 "meterLabel": "Palabras de la ficha",
                 "meterTone": {
                     "warning": "Casi llena",
                     "over": "Pasa del máximo"
                 },
-                "hint": "Si un dato no está aquí ni en la biblioteca, el agente dice que no lo sabe y ofrece pasar con tu equipo.",
                 "save": "Guardar la ficha",
                 "saved": "Ficha guardada en el borrador. Publica los cambios para que el agente la use.",
                 "labels": {
@@ -542,22 +537,26 @@
             },
             "library": {
                 "title": "Biblioteca",
-                "description": "Documentos, preguntas frecuentes y páginas de tu web. El agente busca aquí solo cuando le preguntan algo que no está en la ficha. Las páginas web se vuelven a leer solas cada semana.",
+                "description": "Documentos, preguntas frecuentes y páginas de tu web.",
                 "usage": "{{sources}} de {{max}} fuentes · ~{{words}} palabras",
-                "importWeb": "Importar de mi web",
+                "importWeb": "Traer páginas de mi web",
                 "full": "Llegaste al tope de fuentes de tu plan. Borra las que no uses o junta varias en un solo documento.",
                 "empty": "Todavía no hay nada. Agrega tus preguntas frecuentes, el PDF de tus servicios o las páginas de tu web.",
-                "chunks_one": "{{count}} pedazo",
-                "chunks_other": "{{count}} pedazos",
-                "synced": "leída el {{date}}",
-                "view": "Ver lo que leyó de {{title}}",
-                "edit": "Editar {{title}}",
-                "resync": "Volver a leer {{title}}",
-                "deleteLabel": "Borrar {{title}}",
+                "view": "Ver lo que leyó",
+                "edit": "Editar",
+                "resync": "Volver a leer",
+                "deleteLabel": "Borrar",
                 "deleteTitle": "¿Borrar «{{title}}»?",
                 "deleteBody": "El agente deja de saber lo que decía esta fuente. Si era un archivo, también se borra.",
                 "delete": "Borrar la fuente",
-                "deleted": "Fuente borrada."
+                "deleted": "Fuente borrada.",
+                "helpLabel": "Cómo usa la biblioteca",
+                "help": "Busca aquí solo cuando le preguntan algo que no está en la ficha, y lo encuentra aunque lo digan con otras palabras. Las páginas web se vuelven a leer solas cada semana.",
+                "add": "Agregar",
+                "options": "Opciones de {{title}}",
+                "synced_file": "leído {{when}}",
+                "synced_web": "leída {{when}}",
+                "helpWords": "Busca aquí solo cuando le preguntan algo que no está en la ficha, por las mismas palabras. Las páginas web se vuelven a leer solas cada semana."
             },
             "dialog": {
                 "add": {
@@ -631,10 +630,8 @@
             },
             "sandboxSources": "Según: {{list}}",
             "semantic": {
-                "ready": "Búsqueda por significado lista: entiende lo que te preguntan con otras palabras.",
-                "preparing": "Preparando la búsqueda por significado ({{ready}} de {{total}} fragmentos); mientras tanto busca por palabras.",
-                "unavailable": "La búsqueda por significado no está disponible ahora; el agente busca por palabras.",
-                "off": "Busca por palabras (la búsqueda por significado está apagada en la plataforma)."
+                "preparing": "Aprendiendo a encontrar lo que te preguntan con otras palabras ({{ready}} de {{total}}). Mientras tanto busca por palabras.",
+                "unavailable": "Por ahora busca solo por las mismas palabras."
             }
         },
         "attention": {
@@ -685,83 +682,41 @@
             "sections": {
                 "resumen": {
                     "title": "Resumen",
-                    "hint": "Cómo le va y la nota de sus chats",
-                    "description": "Lo que hizo tu agente: cuántos chats atendió, cuántos resolvió sin tu equipo, por qué pasó los demás y cuánto vendió, frente al periodo anterior. En «Desempeño», la nota de cada chat y de qué se habló. Toca una cifra para ver sus chats."
+                    "description": "Lo que hizo tu agente y cuánto vendió. Toca una cifra para ver sus chats.",
+                    "more": "Las cifras se comparan con los días anteriores del mismo largo. Una venta cuenta cuando se paga con un carrito o un enlace que mandó el agente. Lo que cuesta la IA está en «Consumo», y la nota de cada chat, en «Desempeño»."
                 },
                 "revisar": {
                     "title": "Por revisar",
-                    "hint": "Lo que espera tu respuesta",
-                    "description": "Todo lo que tu agente necesita de ti para mejorar, en un solo lugar: lo que propone ordenar en lo que sabe, lo que te pregunta, las reglas nuevas que aprendió, lo que tus clientes preguntaron y no supo responder y, en «Sus respuestas», lo que respondió en los chats para que lo corrijas y le enseñes. Lo más importante va primero."
+                    "description": "Lo que tu agente necesita de ti para responder mejor, lo más importante primero.",
+                    "more": "Aquí llega lo que propone ordenar, lo que te pregunta, las reglas nuevas que aprendió y lo que no supo responder. En «Sus respuestas» corriges lo que dijo en los chats."
                 },
                 "entrenar": {
                     "title": "Entrenar",
-                    "hint": "Enséñale o corrígelo conversando",
-                    "description": "Un chat para enseñarle a tu agente: te pregunta lo que le falta, le cuentas con tus palabras cómo es tu negocio o qué hizo mal, y pone cada cosa donde va (la ficha, las preguntas frecuentes o las reglas). Antes de cambiar algo te muestra cómo está hoy y cómo quedaría."
+                    "description": "Cuéntale con tus palabras cómo es tu negocio o qué hizo mal: él pone cada cosa en su lugar.",
+                    "more": "Antes de cambiar algo te muestra cómo está hoy y cómo quedaría en la ficha, las preguntas frecuentes o las reglas."
                 },
                 "conocimiento": {
                     "title": "Lo que sabe",
-                    "hint": "Ficha, biblioteca, reglas e instrucciones",
-                    "description": "Todo lo que usa para responder, ordenado: la ficha de tu negocio y tus documentos, las reglas que aprendió o le enseñaste y tus instrucciones. Cada día lo revisa completo y te avisa si algo choca o se repite."
+                    "description": "Todo lo que usa para responder. Cada día revisa si algo choca o se repite y te avisa.",
+                    "more": "La ficha de tu negocio, tus documentos y páginas, las reglas que aprendió o le enseñaste, tus instrucciones y los procedimientos. Si un dato no está aquí, no lo inventa: le pasa el chat a tu equipo."
                 },
                 "atiende": {
                     "title": "Cómo atiende",
-                    "hint": "Personalidad, horario, avisos y habilidades",
-                    "description": "Cómo habla, cuándo responde, cuándo te avisa o te pasa el chat, qué puede hacer en el chat y cuándo retoma una conversación."
-                },
-                "aprendizaje": {
-                    "title": "Cómo aprende",
-                    "hint": "Preguntas, orden y memoria",
-                    "description": "Tu agente se entrena casi solo: te pregunta lo que no sabe, revisa que lo que sabe no se contradiga, aprende de cómo responde tu equipo y recuerda a cada cliente. Nada cambia en lo que sabe sin tu aprobación."
-                },
-                "probar": {
-                    "title": "Pruébalo",
-                    "hint": "Chat en vivo, casos e historial",
-                    "description": "Escríbele como si fueras un cliente y mira qué respondería, qué consultó y cuándo pasaría el chat a tu equipo. No se envía nada a nadie. Aquí también están los casos de prueba y el historial de versiones."
-                },
-                "revision": {
-                    "title": "Revisión y entrenamiento",
-                    "hint": "Corrige y enséñale",
-                    "description": "Lo que respondió en los chats. Marca lo que estuvo mal y enséñale la respuesta correcta: la usa desde el siguiente mensaje."
-                },
-                "preguntas": {
-                    "title": "Te pregunta",
-                    "hint": "Lo que no sabe o le genera dudas",
-                    "description": "Una vez al día tu agente revisa sus chats y te pregunta lo que no supo responder o le genera dudas. Lo que respondes queda en lo que sabe: así mejora casi solo, pero nada aprende sin tu respuesta."
-                },
-                "personalidad": {
-                    "title": "Personalidad",
-                    "hint": "Nombre, avatar y forma de hablar",
-                    "description": "Quién es tu agente y cómo habla: su nombre, su avatar, el estilo, si tutea o trata de usted, los emojis y el largo de sus mensajes."
-                },
-                "instrucciones": {
-                    "title": "Instrucciones y habilidades",
-                    "hint": "Reglas propias y qué puede hacer",
-                    "description": "Lo que le pides siempre (tus reglas) y lo que puede hacer en el chat: buscar productos, armar carritos, consultar pedidos, agendar y más."
-                },
-                "atencion": {
-                    "title": "Cuándo atiende",
-                    "hint": "Horarios y traspaso",
-                    "description": "Cuándo responde, a quién, cuándo vuelve después de que tu equipo escribe y cuándo pasa el chat a una persona."
-                },
-                "seguimiento": {
-                    "title": "Seguimiento",
-                    "hint": "Retomar chats sin respuesta",
-                    "description": "Si el cliente deja de responder, tu agente retoma la conversación en los días siguientes para no perder la venta."
-                },
-                "calidad": {
-                    "title": "Desempeño",
-                    "hint": "La nota de tus chats y los temas",
-                    "description": "Cada chat terminado recibe una nota de 1 a 5 con su motivo: quién lo resolvió, cómo quedó el cliente y de qué se habló. Toca una cifra para ver sus chats."
-                },
-                "versiones": {
-                    "title": "Historial",
-                    "hint": "Versiones y deshacer",
-                    "description": "Cada vez que publicas queda una versión con quién la publicó, cuándo y qué cambió. Puedes volver a una versión anterior o deshacer la última en sus primeros minutos."
+                    "description": "Cómo habla, cuándo responde y qué puede hacer en el chat."
                 },
                 "agentes": {
                     "title": "Agentes",
-                    "hint": "Uno para cada cosa",
-                    "description": "Agentes con su propia forma de hablar, sus instrucciones y lo que pueden hacer, y las reglas que deciden a quién va cada chat. Lo que sabe tu negocio lo comparten todos."
+                    "description": "Uno para cada cosa, con su forma de hablar y lo que puede hacer. Lo que sabe tu negocio lo comparten todos."
+                },
+                "aprendizaje": {
+                    "title": "Cómo aprende",
+                    "description": "Se entrena casi solo: tú decides de qué aprende y qué te consulta.",
+                    "more": "Te pregunta lo que no sabe, revisa que lo que sabe no se contradiga, aprende de cómo responde tu equipo y recuerda a cada cliente."
+                },
+                "probar": {
+                    "title": "Pruébalo",
+                    "description": "Escríbele como si fueras un cliente. No se envía nada a nadie.",
+                    "more": "Al lado ves qué consultó y cuándo le pasaría el chat a tu equipo. En «Casos de prueba» repites las mismas preguntas después de cada cambio y en «Historial» vuelves a una versión anterior."
                 }
             },
             "parts": {
@@ -817,18 +772,16 @@
                 "replies_one": "{{count}} respuesta enviada",
                 "replies_other": "{{count}} respuestas enviadas",
                 "resolved": "Resueltos sin tu equipo",
-                "resolvedHint_one": "{{count}} chat sin pasar a una persona",
-                "resolvedHint_other": "{{count}} chats sin pasar a una persona",
+                "resolvedHint_one": "{{alone}} de {{count}} chat",
+                "resolvedHint_other": "{{alone}} de {{count}} chats",
                 "sales": "Ventas que cerró la IA",
-                "orders_one": "{{count}} pedido pagado con un carrito o un enlace de la IA",
-                "orders_other": "{{count}} pedidos pagados con un carrito o un enlace de la IA",
+                "orders_one": "{{count}} pedido",
+                "orders_other": "{{count}} pedidos",
                 "speed": "Tiempo de respuesta",
-                "speedHint": "Promedio desde que llega el mensaje",
-                "cost": "Costo de la IA: {{amount}}",
+                "speedHint": "En promedio",
                 "reasonsTitle": "Por qué pasó chats a tu equipo",
-                "reasonsHelp_one": "{{count}} chat pasado a una persona en el periodo.",
-                "reasonsHelp_other": "{{count}} chats pasados a una persona en el periodo.",
-                "noHandoffs": "No pasó ningún chat a tu equipo en este periodo.",
+                "reasonsHelp_one": "{{count}} chat en el periodo.",
+                "reasonsHelp_other": "{{count}} chats en el periodo.",
                 "improveTitle": "Para que responda mejor",
                 "improveHelp": "Lo que le falta saber y lo que conviene revisar.",
                 "gaps_one": "{{count}} pregunta que no supo responder",
@@ -854,32 +807,30 @@
                 "see": "Ver",
                 "questions_one": "Tu agente tiene {{count}} pregunta para ti",
                 "questions_other": "Tu agente tiene {{count}} preguntas para ti",
-                "allClear": "Todo al día: no hay nada esperando tu respuesta.",
+                "allClear": "Todo está al día.",
                 "organize_one": "{{count}} cosa para ordenar en lo que sabe",
                 "organize_other": "{{count}} cosas para ordenar en lo que sabe",
                 "proceduresTitle": "Procedimientos",
                 "proceduresHelp": "Los chats en los que el agente abrió cada procedimiento en los últimos {{days}} días, cuántos pasó a tu equipo y lo que se vendió.",
                 "procedure": "Procedimiento",
                 "procedureSales": "Ventas",
-                "seeProcedures": "Ver procedimientos"
+                "seeProcedures": "Ver procedimientos",
+                "reasonsOne_one": "Pasó un chat: {{reason}}.",
+                "reasonsOne_other": "Los {{count}} chats que pasó fueron por lo mismo: {{reason}}.",
+                "proceduresPending_one": "{{count}} procedimiento por aprobar",
+                "proceduresPending_other": "{{count}} procedimientos por aprobar",
+                "experience_one": "{{count}} chat que salió mal por revisar",
+                "experience_other": "{{count}} chats que salieron mal por revisar",
+                "vs": "vs. anterior"
             },
             "today": {
                 "title": "Hoy",
-                "attending_one": "Chat que atendió la IA",
-                "attending_other": "Chats que atendió la IA",
+                "attending_one": "Chat que atendió hoy",
+                "attending_other": "Chats que atendió hoy",
                 "waiting_one": "Espera a una persona",
                 "waiting_other": "Esperan a una persona",
-                "sold_one": "Vendido · {{count}} pedido",
-                "sold_other": "Vendido · {{count}} pedidos",
-                "openAttending": "Ver en la bandeja los chats que atiende la IA",
-                "openWaiting": "Ver en la bandeja los chats que esperan a una persona",
-                "openSold": "Ver lo vendido en las métricas de la bandeja"
-            },
-            "compare": {
-                "up": "{{pct}} % más que los {{days}} días anteriores",
-                "down": "{{pct}} % menos que los {{days}} días anteriores",
-                "same": "Igual que los {{days}} días anteriores",
-                "new": "Nuevo: nada en los {{days}} días anteriores"
+                "sold_one": "Vendido hoy · {{count}} pedido",
+                "sold_other": "Vendido hoy · {{count}} pedidos"
             },
             "personality": {
                 "identityTitle": "Identidad",
@@ -1105,7 +1056,7 @@
                 },
                 "modesHelp": {
                     "auto": "Usa de una vez lo que aprende sobre cómo responder. Los datos del negocio (precios, plazos) esperan tu aprobación.",
-                    "review": "Todo lo que aprende espera aquí hasta que lo apruebes.",
+                    "review": "Todo lo que aprende espera en «Por revisar» hasta que lo apruebes.",
                     "off": "No aprende de las respuestas de tu equipo. Lo que ya aprendió lo sigue usando."
                 },
                 "memoryTitle": "Memoria",
@@ -1256,7 +1207,9 @@
                     "profile": "En la ficha",
                     "handoff": "Lo atiende tu equipo"
                 }
-            }
+            },
+            "sectionHelp": "Más sobre «{{section}}»",
+            "viewerReview": "Lo que respondió en tus chats. Marca lo que estuvo bien y lo que estuvo mal."
         },
         "teach": {
             "open": "Corregir y enseñar",
@@ -1357,18 +1310,15 @@
             "reviewQueued": "Está revisando todo lo que sabe. En uno o dos minutos te llega lo que encuentre."
         },
         "health": {
-            "reviewingTitle": "Revisando lo que sabe…",
-            "reviewingBody": "Está leyendo su ficha, su biblioteca, sus reglas y tus instrucciones para encontrar lo que choca o se repite.",
             "pendingTitle_one": "Encontró {{count}} cosa para ordenar",
             "pendingTitle_other": "Encontró {{count}} cosas para ordenar",
-            "pendingBody": "Cosas que se contradicen, se repiten o están en el lugar equivocado. Ordénalas para que no dé respuestas distintas a la misma pregunta.",
+            "pendingBody": "Se contradicen, se repiten o están en el lugar equivocado.",
             "pendingAction": "Revisarlas",
-            "okTitle": "Lo que sabe está en orden",
-            "okBody": "Lo revisó completo {{when}} y no encontró nada que choque o se repita.",
-            "okChanged": "Lo revisó {{when}}. Cambiaste algo desde entonces: lo vuelve a revisar en su próxima vuelta, o ahora si quieres.",
-            "neverTitle": "Todavía no revisa lo que sabe",
-            "neverBody": "Revisa una vez al día que su ficha, su biblioteca, sus reglas y tus instrucciones no se contradigan. Puedes pedirle que lo haga ahora.",
-            "organizeOff": "La revisión diaria está apagada en «Cómo aprende»."
+            "organizeOff": "La revisión diaria está apagada en «Cómo aprende».",
+            "reviewing": "Revisando lo que sabe…",
+            "ok": "Lo que sabe está en orden. Lo revisó {{when}}.",
+            "changed": "Cambiaste algo desde que lo revisó ({{when}}). Lo vuelve a revisar en su próxima vuelta.",
+            "never": "Todavía no revisa lo que sabe: lo hace una vez al día."
         },
         "notify": {
             "title": "Cuándo te avisa y cuándo te pasa el chat",
@@ -1422,29 +1372,19 @@
             "clearTitle": "Todo al día",
             "clearHelp": "Tu agente no tiene nada esperando tu respuesta. Cuando revise sus chats o lo que sabe y encuentre algo, te llega aquí y a la campana.",
             "noLessons": "No hay reglas nuevas esperando tu aprobación.",
-            "howTitle": "Cómo se entrena",
-            "how": {
-                "chats": "Lee sus chats y te pregunta",
-                "knowledge": "Revisa que lo que sabe no se contradiga",
-                "team": "Aprende de tu equipo",
-                "check": "Te avisa antes de guardar algo que choca",
-                "checkHelp": "Al enseñarle una respuesta, una regla o una pregunta frecuente, revisa si ya sabe algo distinto."
-            },
-            "off": "Apagado en «Cómo aprende».",
-            "last": {
-                "chats": "Cada día. La última vez: {{when}}.",
-                "knowledge": "Cada día si algo cambió. La última vez: {{when}}."
-            },
-            "never": {
-                "chats": "Cada día. Todavía no ha revisado.",
-                "knowledge": "Cada día si algo cambió. Todavía no ha revisado."
-            },
-            "teamMode": {
-                "auto": "Aprende solo cómo responder; los datos del negocio esperan tu aprobación.",
-                "review": "Todo lo que aprende espera tu aprobación.",
-                "off": "Apagado."
-            },
-            "changeHow": "Cambiar cómo aprende"
+            "changeHow": "Cambiar cómo aprende",
+            "rhythm": {
+                "chats": {
+                    "last": "Lee sus chats una vez al día y te pregunta lo que no sabe (la última vez, {{when}}).",
+                    "never": "Lee sus chats una vez al día y te pregunta lo que no sabe; todavía no ha empezado.",
+                    "off": "No está leyendo sus chats para preguntarte."
+                },
+                "knowledge": {
+                    "last": "También revisa que lo que sabe no se contradiga (la última vez, {{when}}).",
+                    "never": "También revisa que lo que sabe no se contradiga; todavía no lo ha hecho.",
+                    "off": "No está revisando si lo que sabe se contradice."
+                }
+            }
         },
         "procedures": {
             "title": "Procedimientos",
@@ -1709,7 +1649,6 @@
                 "instruction_sections": "Instrucciones",
                 "instructions": "Instrucciones"
             },
-            "unsaved": "Tienes cambios sin guardar.",
             "saveDraft": "Guardar",
             "testLabel": "Qué probar",
             "testDraft": "Con los cambios",
@@ -1755,7 +1694,7 @@
             "period": "Periodo",
             "days_one": "Último día",
             "days_other": "Últimos {{count}} días",
-            "aiOff": "La IA no está disponible: los chats no se están calificando. Las cifras de antes siguen aquí.",
+            "aiOff": "Sin IA los chats nuevos no se están calificando: estas cifras son de antes.",
             "emptyTitle": "Pronto verás qué tan bien atiendes",
             "emptyBody": "Cuando un chat termina (nadie escribe en unas horas), la IA le pone una nota de 1 a 5 con su motivo, el tema y quién lo resolvió. Aquí verás el promedio, los temas que suben y los chats que salieron mal.",
             "offTitle": "Califica tus chats para saber qué mejorar",
@@ -1828,7 +1767,8 @@
             "mergeInto": "Unir con",
             "mergeConfirm": "Unir temas",
             "merged": "Listo: quedó todo en «{{name}}».",
-            "scoreLabel": "Nota {{score}} de 5"
+            "scoreLabel": "Nota {{score}} de 5",
+            "aiOffNone": "Sin IA los chats no se están calificando."
         },
         "experience": {
             "listLabel": "Chats con nota baja por revisar",
@@ -1861,7 +1801,7 @@
             "suggestingShort": "Sugiriendo…",
             "runsLeft_one": "Te queda {{count}} prueba hoy",
             "runsLeft_other": "Te quedan {{count}} pruebas hoy",
-            "aiOff": "La IA no está disponible: no se pueden correr los casos por ahora.",
+            "aiOff": "Sin IA no se pueden correr. Puedes ir dejándolos listos.",
             "beforePublish": "Probar siempre antes de publicar",
             "beforePublishHelp": "«Publicar» corre primero los casos con lo publicado y con el borrador y te avisa si algo que funcionaba dejó de funcionar.",
             "emptyTitle": "Asegúrate de que el agente sigue respondiendo bien",
@@ -2392,7 +2332,6 @@
             "cancel": "Cancelar",
             "close": "Cerrar",
             "unsaved": "Tienes cambios sin guardar en {{name}}",
-            "discardEdits": "Descartar",
             "editing": "Estás cambiando a {{name}}: lo que es de todos se cambia en el principal.",
             "editingMain": "Estás cambiando al principal: lo que no personalice cada agente también es de ellos.",
             "shared": "Compartido por todos los agentes.",
@@ -2798,10 +2737,9 @@
             "send": "Enviar",
             "enterHint": "Enter envía · Shift + Enter hace un salto de línea",
             "agentSays": "El agente dice:",
-            "noAiTitle": "Sin IA, ordena con reglas simples",
-            "noAi": "Puedes seguir entrenándolo: guarda cada respuesta en el lugar más probable. Revisa bien dónde queda cada cambio antes de aplicarlo.",
+            "noAi": "Sin IA ordena con reglas simples: revisa bien dónde queda cada cosa antes de aplicarla.",
             "start": {
-                "interviewTitle": "Hazme preguntas",
+                "interviewTitle": "Deja que te pregunte",
                 "interviewBody": "Te pregunto lo que le falta a la ficha de tu negocio, una cosa a la vez. Respondes con tus palabras y yo lo ordeno.",
                 "interviewPending_one": "Empiezo por la pregunta que espera en «Te pregunta» y sigo con lo que le falta a tu ficha.",
                 "interviewPending_other": "Empiezo por las {{count}} preguntas que esperan en «Te pregunta» y sigo con lo que le falta a tu ficha.",
@@ -2859,9 +2797,15 @@
             },
             "correctInChat": "Corregir en el chat",
             "correctHint": "¿Respondió mal? Cuéntale cómo debió responder y ordena lo que tiene que aprender.",
-            "answerInChat": "Responder en el chat",
-            "knowledgeTitle": "¿No sabes qué poner en cada lugar?",
-            "knowledgeBody": "Te hago preguntas y guardo cada respuesta donde va: la ficha, las preguntas frecuentes o las reglas."
+            "answerInChat": "Responder en el chat"
+        },
+        "identity": {
+            "label": "Tu agente",
+            "off": "Está apagado: tu equipo responde todos los chats.",
+            "noAi": "Está prendido, pero no puede responder",
+            "channels": "Responde por",
+            "mode": "Cómo trabaja: {{mode}}",
+            "askAdmin": "Lo configura quien administra la bandeja."
         }
     }
 }

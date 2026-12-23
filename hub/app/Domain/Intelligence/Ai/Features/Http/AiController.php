@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -49,7 +50,8 @@ final class AiController
 
     /**
      * GET ai/usage — gasto del mes frente al tope y por función. `reason` dice por qué la IA no está disponible
-     * (`disabled`, `plan`, `budget`; null si lo está), para que «Pregúntale a tus datos» lo diga antes de preguntar (0.59.0).
+     * (`AiAvailability`; null si lo está), para que «Pregúntale a tus datos» lo diga antes de preguntar (0.59.0). Lo que se
+     * gastó con la clave del negocio va aparte (`own_usd`, con el tope que él le puso): no cuenta para el del plan (0.84.0).
      */
     public function usage(AiGateway $ai, AiMeter $meter, AiAvailability $availability): JsonResponse
     {
@@ -66,6 +68,8 @@ final class AiController
             'spent_usd' => round($meter->spentThisMonth($ws->id), 6),
             // El tope del plan (S3), no el de la configuración: sin plan rige el plan gratuito.
             'budget_usd' => $meter->budget($ws->id),
+            'own_usd' => round($meter->ownSpentThisMonth($ws->id), 6),
+            'own_budget_usd' => $meter->ownBudget($ws),
             'features' => $rows->map(fn (object $r) => [
                 'feature' => (string) $r->feature, 'requests' => (int) $r->requests, 'tokens_in' => (int) $r->tokens_in,
                 'tokens_out' => (int) $r->tokens_out, 'cost_usd' => round((float) $r->cost_usd, 6),
@@ -73,12 +77,15 @@ final class AiController
         ]);
     }
 
-    /** GET ai/reports */
+    /** GET ai/reports — `last_week`: la última semana completa, para saber si falta escribirla (0.84.0). */
     public function reports(): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
 
-        return response()->json(['data' => AiReport::query()->orderByDesc('period_start')->limit(52)->get()->map(fn (AiReport $r) => self::presentReport($r, false))->values()]);
+        return response()->json([
+            'data' => AiReport::query()->orderByDesc('period_start')->limit(52)->get()->map(fn (AiReport $r) => self::presentReport($r, false))->values(),
+            'last_week' => WeeklyReport::lastWeekStart($this->current->get())->toDateString(),
+        ]);
     }
 
     /** GET ai/reports/{report} */
@@ -206,7 +213,7 @@ final class AiController
                 'answer' => $admin
                     ? __('Algo falló de nuestro lado (:error). Ya quedó en el registro del servidor; vuelve a intentarlo.', ['error' => class_basename($e)])
                     : __('Algo falló de nuestro lado. Ya quedó registrado; vuelve a intentarlo en un momento.'),
-                'status' => 'failed', 'query' => null, 'result' => null, 'source' => 'fallback', 'saved_as' => null,
+                'status' => 'failed', 'query' => null, 'result' => null, 'source' => 'fallback', 'saved_as' => null, 'pinned' => false, 'segment_saved' => false, 'quick' => null,
                 'context' => is_string($page['kind'] ?? null) ? $page['kind'] : null, 'actions' => [], 'steps' => [],
                 'fallback_reason' => 'error', 'retryable' => true, 'created_at' => now()->toIso8601String(),
             ], 201);
@@ -219,8 +226,15 @@ final class AiController
         Gate::authorize('ws.viewDashboards');
         $model = AskDataQuery::findByPublicId($query) ?? abort(404);
         abort_if($model->query === null, 422, __('Esta pregunta no tiene una consulta para repetir.'));
+        try {
+            return response()->json(['id' => $model->publicId(), 'result' => $ask->rerun($this->current->get(), $model)]);
+        } catch (InvalidArgumentException) {
+            abort(422, __('Esta pregunta no tiene una consulta para repetir.'));
+        } catch (Throwable $e) {
+            report($e);
 
-        return response()->json(['id' => $model->publicId(), 'result' => $ask->rerun($this->current->get(), $model)]);
+            return response()->json(['message' => __('Tus datos no respondieron esta vez. Vuelve a intentarlo en un momento.')], 503);
+        }
     }
 
     /** GET ai/saved — consultas fijadas en Inteligencia («Agregar al tablero»). */
@@ -232,7 +246,10 @@ final class AiController
             ->map(fn (AskDataQuery $q) => self::presentAsk($q))->values()]);
     }
 
-    /** POST ai/ask/{query}/save {as: segment|dashboard, name?} */
+    /**
+     * POST ai/ask/{query}/save {as: segment|dashboard, name?} — son dos cosas (0.84.0): `saved_as = dashboard` es «fijada»
+     * y `saved_id`, el grupo que se creó con ella. Guardarla como grupo no la quita de las fijadas, ni al revés.
+     */
     public function save(Request $request, string $query, SegmentFromQuery $segments, SaveSegment $save, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.useAi');
@@ -246,7 +263,7 @@ final class AiController
             $user = $request->user();
             $name = trim((string) ($data['name'] ?? '')) !== '' ? (string) $data['name'] : mb_substr((string) $model->question, 0, 120);
             $segment = $save->handle(null, ['name' => $name, 'definition' => $definition], $user);
-            $model->forceFill(['saved_as' => 'segment', 'saved_id' => $segment->id])->save();
+            $model->forceFill(['saved_as' => $model->saved_as ?? 'segment', 'saved_id' => $segment->id])->save();
             $audit->handle('ask_data.saved_segment', $model, ['segment' => $segment->publicId()], $this->current->id(), null, $user->id);
 
             return response()->json(self::presentAsk($model) + ['segment_id' => $segment->publicId()]);
@@ -262,7 +279,7 @@ final class AiController
         Gate::authorize('ws.useAi');
         $model = AskDataQuery::findByPublicId($query) ?? abort(404);
         if ($model->saved_as === 'dashboard') {
-            $model->forceFill(['saved_as' => null])->save();
+            $model->forceFill(['saved_as' => $model->saved_id !== null ? 'segment' : null])->save();
         }
 
         return response()->json(self::presentAsk($model));
@@ -314,12 +331,16 @@ final class AiController
             'result' => $q->result_meta,
             'source' => $q->result_meta['source'] ?? (isset($q->validation['fallback_reason']) ? 'fallback' : 'ai'),
             'saved_as' => $q->saved_as,
+            'pinned' => $q->saved_as === 'dashboard',
+            'segment_saved' => $q->saved_id !== null,
+            // La pregunta rápida que es, para repetirla sin IA.
+            'quick' => is_string($q->validation['quick'] ?? null) ? $q->validation['quick'] : null,
             'context' => $q->context['kind'] ?? null,
             'actions' => array_map(fn (array $a) => $a + ['path' => ($a['kind'] ?? null) === 'page' && is_string($a['page'] ?? null) ? AssistantPages::path($a['page']) : null], $q->actions ?? []),
             'steps' => $q->steps ?? [],
             'fallback_reason' => $q->validation['fallback_reason'] ?? null,
-            // La IA no respondió esta vez (proveedor caído u ocupado): el panel ofrece reintentar.
-            'retryable' => $q->status === 'failed' && in_array($q->validation['fallback_reason'] ?? null, ['provider', 'invalid'], true),
+            // La IA o los datos no respondieron esta vez (caídos u ocupados): el panel ofrece reintentar.
+            'retryable' => $q->status === 'failed' && in_array($q->validation['fallback_reason'] ?? null, ['provider', 'invalid', 'data'], true),
             'created_at' => $q->created_at?->toIso8601String(),
         ];
     }

@@ -54,27 +54,27 @@ export function ChargesPart({
             <StudioCard
                 title={
                     <span className="igr:flex igr:items-center igr:gap-2">
-                        <HandCoins className="igr:size-4 igr:text-primary" aria-hidden />
+                        <HandCoins className="igr:size-4 igr:text-muted-foreground" aria-hidden />
                         {t('agent.charges.title')}
                     </span>
                 }
                 description={t('agent.charges.help')}
             >
                 {payments.data && !account ? (
-                    <Callout tone="warning">
+                    <Callout tone={c.enabled ? 'warning' : 'neutral'}>
                         {t('agent.charges.noAccount')}{' '}
                         <Link className="igr:font-medium igr:underline" to={`/w/${workspace.id}/conexiones?tarjeta=payments`}>
                             {t('agent.charges.connect')}
                         </Link>
                     </Callout>
                 ) : null}
-                {s.default_mode === 'assist' ? <Callout tone="warning">{t('agent.charges.assistOnly')}</Callout> : null}
+                {s.default_mode === 'assist' ? <Callout tone={c.enabled ? 'warning' : 'neutral'}>{t('agent.charges.assistOnly')}</Callout> : null}
                 <Switch
                     checked={c.enabled}
                     onCheckedChange={(enabled) => update({ enabled, ...(enabled ? { currency: c.currency ?? currency, items: c.items.length === 0 && packages.length === 0 ? [blankCharge()] : c.items } : {}) })}
                     label={t('agent.charges.enabled')}
                 />
-                <p className="igr:text-xs igr:text-muted-foreground">{t('agent.charges.safe')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('agent.charges.safe')}</p>
             </StudioCard>
 
             {c.enabled ? (
@@ -92,21 +92,21 @@ export function ChargesPart({
                         return (
                             <div key={n} className="igr:grid igr:gap-3 igr:rounded-lg igr:border igr:p-3 igr:sm:grid-cols-[minmax(0,1fr)_11rem_9rem_auto]">
                                 <div className="igr:min-w-0">
-                                    <Label htmlFor={`${id}-concept`} className="igr:text-xs">
+                                    <Label htmlFor={`${id}-concept`} className="igr:text-caption">
                                         {t('agent.charges.concept')}
                                     </Label>
                                     <Input id={`${id}-concept`} className="igr:mt-1" value={item.concept} maxLength={CHARGE_LIMITS.concept} placeholder={t('agent.charges.conceptPlaceholder')} onChange={(e) => setItem(n, { concept: e.target.value })} />
                                     <FieldError message={problemAt(`${String(n)}.concept`)} />
                                 </div>
                                 <div className="igr:min-w-0">
-                                    <Label htmlFor={`${id}-amount`} className="igr:text-xs">
+                                    <Label htmlFor={`${id}-amount`} className="igr:text-caption">
                                         {t('agent.charges.amount', { currency })}
                                     </Label>
                                     <MoneyInput id={`${id}-amount`} wrapperClassName="igr:mt-1" currency={currency} locale={workspace.locale} value={item.amount} onValueChange={(amount) => setItem(n, { amount })} />
                                     <FieldError message={problemAt(`${String(n)}.amount`)} />
                                 </div>
                                 <div className="igr:min-w-0">
-                                    <Label htmlFor={`${id}-kind`} className="igr:text-xs">
+                                    <Label htmlFor={`${id}-kind`} className="igr:text-caption">
                                         {t('agent.charges.kind')}
                                     </Label>
                                     <Select id={`${id}-kind`} className="igr:mt-1" value={item.kind} onChange={(e) => setItem(n, { kind: e.target.value === 'deposit' ? 'deposit' : 'payment' })}>
@@ -120,7 +120,7 @@ export function ChargesPart({
                                     </Button>
                                 </div>
                                 <div className="igr:min-w-0 igr:sm:col-span-4">
-                                    <Label htmlFor={`${id}-when`} className="igr:text-xs">
+                                    <Label htmlFor={`${id}-when`} className="igr:text-caption">
                                         {t('agent.charges.when')}
                                     </Label>
                                     <Input id={`${id}-when`} className="igr:mt-1" value={item.when ?? ''} maxLength={CHARGE_LIMITS.when} placeholder={t('agent.charges.whenPlaceholder')} onChange={(e) => setItem(n, { when: e.target.value })} />
@@ -129,7 +129,7 @@ export function ChargesPart({
                         );
                     })}
                     <FieldError message={problemAt('items')} />
-                    {packages.length > 0 ? <p className="igr:text-sm igr:text-muted-foreground">{t('agent.charges.packages', { names: packages.join(', ') })}</p> : null}
+                    {packages.length > 0 ? <p className="igr:text-body igr:text-muted-foreground">{t('agent.charges.packages', { names: packages.join(', ') })}</p> : null}
                     <Button type="button" size="sm" variant="outline" disabled={c.items.length >= CHARGE_LIMITS.items} onClick={() => setItems([...c.items, blankCharge()])}>
                         <Plus aria-hidden />
                         {t('agent.charges.add')}
@@ -151,7 +151,7 @@ export function ChargesPart({
                             </div>
                         ))}
                     </div>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('agent.charges.limitHelp')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('agent.charges.limitHelp')}</p>
                 </StudioCard>
             ) : null}
         </div>

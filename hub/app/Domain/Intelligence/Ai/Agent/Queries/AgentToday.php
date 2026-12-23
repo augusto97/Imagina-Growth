@@ -16,9 +16,9 @@ use Carbon\CarbonImmutable;
  * «Lo de hoy» arriba del estudio del agente (0.32.0, C5), desde el comienzo del día en la zona horaria del negocio:
  *
  * - `attending`: los chats que atendió la IA hoy, con la regla del Inicio (`AgentPerformance::conversations`).
- * - `waiting`: los que la IA pasó a una persona o esperan su aprobación y esta persona ve en la bandeja; es el número
- *   de la vista «Por atender» y del menú (`InboxQuery::badge`, que cuenta con `WaitingChats::needsPerson`), así la
- *   cifra nunca dice más chats de los que se ven al abrirla.
+ * - `waiting`: los que esperan a una persona y esta persona ve en la bandeja; es el número de la vista «Por atender», del
+ *   Inicio y del menú (`InboxQuery::badge`, que cuenta con `WaitingChats`), así la cifra nunca dice más chats de los que se
+ *   ven al abrirla.
  * - `sold`: lo que vendió la IA hoy (`MoneyGenerated::aiSales`, la misma cifra del Inicio y de la bandeja).
  * - `first_time`: el agente nunca se ha prendido (apagado y sin un solo turno real) o no sabe nada del negocio (ni
  *   ficha ni biblioteca). Mientras sea así, el estudio muestra qué hace el agente en lugar de las cifras.
@@ -44,7 +44,7 @@ final class AgentToday
         return [
             'since' => $today->toIso8601String(),
             'attending' => $this->performance->counts($today)['attended'],
-            'waiting' => $this->inbox->badge($userId, $seesAll)['needs_person'],
+            'waiting' => $this->inbox->badge($userId, $seesAll)['waiting'],
             'sold' => ['revenue' => $sales['revenue'], 'orders' => $sales['orders'], 'currency' => (string) ($workspace->currency ?: 'COP')],
             'first_time' => self::firstTime($workspace->id),
         ];

@@ -1,6 +1,7 @@
 import { CloudUpload, Eye, FlaskConical, History, RotateCcw, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Callout } from '@/components/ui/callout';
 import { Button } from '@/components/ui/button';
@@ -12,6 +13,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import { type AgentLookup, MAIN_AGENT } from './agents';
 import { changeSideText } from './changeText';
 import { useAgents } from './agentsApi';
@@ -64,15 +66,15 @@ export function PublishBar({ draft, dirty, onDiscarded }: { draft: DraftSummary 
     return (
         <section
             aria-label={t('agent.publish.label')}
-            className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:border-warning/40 igr:bg-warning/5 igr:px-4 igr:py-3"
+            className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:shadow-xs"
         >
             <span className="igr:relative igr:flex igr:size-2.5" aria-hidden>
-                <span className="igr:absolute igr:inline-flex igr:size-full igr:animate-ping igr:rounded-full igr:bg-warning/60 igr:motion-reduce:animate-none" />
-                <span className="igr:relative igr:inline-flex igr:size-2.5 igr:rounded-full igr:bg-warning" />
+                <span className="igr:absolute igr:inline-flex igr:size-full igr:animate-ping igr:rounded-full igr:bg-warning-icon igr:motion-reduce:animate-none" />
+                <span className="igr:relative igr:inline-flex igr:size-2.5 igr:rounded-full igr:bg-warning-icon" />
             </span>
             <div className="igr:min-w-0 igr:flex-1">
                 <p className="igr:text-support igr:font-medium">{t('agent.publish.pending', { count: draft.pending })}</p>
-                <p className="igr:text-xs igr:text-muted-foreground">
+                <p className="igr:text-support igr:text-muted-foreground">
                     {dirty ? t('agent.publish.saveFirst') : t('agent.publish.help')}
                     {draft.version !== null && draft.published_at ? ` ${t('agent.publish.lastVersion', { number: draft.version, date: formatDateTime(draft.published_at, workspace.locale) })}` : ''}
                 </p>
@@ -160,7 +162,7 @@ function UndoStrip({ draft }: { draft: DraftSummary }) {
     const left = undoMinutesLeft(current.published_at, versions.data.undo_minutes);
     if (left === 0) return null;
     return (
-        <section aria-label={t('agent.publish.undoLabel')} className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:border-success/30 igr:bg-success/5 igr:px-4 igr:py-3">
+        <section aria-label={t('agent.publish.undoLabel')} className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:border-success-line igr:bg-success-soft igr:px-4 igr:py-3">
             <p className="igr:min-w-0 igr:flex-1 igr:text-support">
                 <span className="igr:font-medium">{t('agent.publish.justPublished', { number: current.number })}</span>{' '}
                 <span className="igr:text-muted-foreground">{t('agent.publish.undoLeft', { count: left })}</span>
@@ -222,7 +224,8 @@ export function ChangesDialog({ open, onOpenChange, onPublish, publishing, dirty
                     <DialogDescription>{t('agent.publish.changesHelp')}</DialogDescription>
                 </DialogHeader>
                 {config.isPending ? <Skeleton className="igr:h-48 igr:rounded-xl" /> : null}
-                {config.isError ? <ErrorState error={config.error} onRetry={() => void config.refetch()} /> : null}
+                <StaleLine query={config} />
+                {blockedByError(config) ? <ErrorState error={config.error} onRetry={() => void config.refetch()} /> : null}
                 {config.data ? (
                     <div className="igr:max-h-[60vh] igr:space-y-3 igr:overflow-y-auto igr:pr-1">
                         {config.data.changes.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('agent.publish.none')}</p> : null}
@@ -241,11 +244,11 @@ export function ChangesDialog({ open, onOpenChange, onPublish, publishing, dirty
                         ))}
                         {config.data.versions.length > 0 ? (
                             <div className="igr:border-t igr:pt-3">
-                                <p className="igr:mb-1.5 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground">
+                                <p className="igr:mb-1.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
                                     <History className="igr:size-3.5" aria-hidden />
                                     {t('agent.publish.versions')}
                                 </p>
-                                <ul className="igr:space-y-1 igr:text-xs igr:text-muted-foreground">
+                                <ul className="igr:space-y-1 igr:text-caption igr:text-muted-foreground">
                                     {config.data.versions.map((v) => (
                                         <li key={v.id}>
                                             {t(v.published_by ? 'agent.publish.versionBy' : 'agent.publish.versionLine', {
@@ -277,9 +280,9 @@ export function ChangesDialog({ open, onOpenChange, onPublish, publishing, dirty
 export function ChangeSide({ label, text, highlight }: { label: string; text: string; highlight?: boolean }) {
     const { t } = useTranslation();
     return (
-        <div className={highlight ? 'igr:rounded-md igr:bg-success/5 igr:p-2' : 'igr:rounded-md igr:bg-muted/40 igr:p-2'}>
-            <p className="igr:text-[11px] igr:font-medium igr:uppercase igr:tracking-wide igr:text-muted-foreground">{label}</p>
-            <p className="igr:mt-1 igr:line-clamp-[12] igr:whitespace-pre-wrap igr:break-words igr:text-xs">
+        <div className={highlight ? 'igr:rounded-md igr:bg-success-soft igr:p-2' : 'igr:rounded-md igr:bg-muted/40 igr:p-2'}>
+            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{label}</p>
+            <p className="igr:mt-1 igr:line-clamp-[12] igr:whitespace-pre-wrap igr:break-words igr:text-caption">
                 {text !== '' ? text : <span className="igr:italic igr:text-muted-foreground">{t('agent.publish.empty')}</span>}
             </p>
         </div>

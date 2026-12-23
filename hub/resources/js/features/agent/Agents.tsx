@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, ArrowRightLeft, Pause, Play, Plus, Settings2, Trash
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -19,6 +20,7 @@ import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import {
     AGENT_LIMITS,
     type AgentLookup,
@@ -57,7 +59,7 @@ export function AgentsSection({ lookup, onConfigure }: { lookup: AgentLookup; on
     const query = useAgents(workspace.id, 'draft');
     const [creating, setCreating] = useState(false);
 
-    if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    if (blockedByError(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     if (query.isPending) {
         return (
             <Delayed>
@@ -79,6 +81,7 @@ export function AgentsSection({ lookup, onConfigure }: { lookup: AgentLookup; on
 
     return (
         <div className="igr:space-y-5">
+            <StaleLine query={query} />
             <SectionHeader section="agentes">{data.agents.length > 0 ? newButton : null}</SectionHeader>
             {data.agents.length === 0 ? (
                 limit.max === 0 ? (
@@ -99,7 +102,7 @@ export function AgentsSection({ lookup, onConfigure }: { lookup: AgentLookup; on
                         title={t('agent.agents.empty.title')}
                         description={t('agent.agents.empty.body')}
                         action={newButton}
-                        secondary={<p className="igr:text-xs igr:text-muted-foreground">{t('agent.agents.empty.noChange')}</p>}
+                        secondary={<p className="igr:text-caption igr:text-muted-foreground">{t('agent.agents.empty.noChange')}</p>}
                         steps={[t('agent.agents.empty.step1'), t('agent.agents.empty.step2'), t('agent.agents.empty.step3')]}
                     />
                 )
@@ -183,7 +186,7 @@ function AgentsList({ data, lookup, onConfigure }: { data: AgentsResponse; looku
                                             <Badge variant={STATE_BADGE[state]}>{t(`agent.agents.state.${state}`)}</Badge>
                                         </h3>
                                         {/* La función, solo si el nombre no la dice ya («Ventas» · Ventas sobra). */}
-                                        {roleLine(t, a) ? <p className="igr:text-xs igr:text-muted-foreground">{roleLine(t, a)}</p> : null}
+                                        {roleLine(t, a) ? <p className="igr:text-caption igr:text-muted-foreground">{roleLine(t, a)}</p> : null}
                                         {a.description ? <p className="igr:mt-1 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{a.description}</p> : null}
                                     </div>
                                     <div className="igr:flex igr:shrink-0">
@@ -284,7 +287,7 @@ function Stats({ stats }: { stats: AgentStats }) {
 function Stat({ label, value }: { label: string; value: string }) {
     return (
         <div className="igr:min-w-0">
-            <dt className="igr:truncate igr:text-[11px] igr:text-muted-foreground">{label}</dt>
+            <dt className="igr:truncate igr:text-caption igr:text-muted-foreground">{label}</dt>
             <dd className="igr:truncate igr:text-support igr:font-semibold igr:tabular-nums">{value}</dd>
         </div>
     );
@@ -357,15 +360,15 @@ function TemplatesDialog({ open, onOpenChange, data, onCreated }: { open: boolea
                                 </span>
                                 <span className="igr:min-w-0">
                                     <span className="igr:block igr:text-support igr:font-semibold">{templateTitle(t, tpl)}</span>
-                                    {tpl.description ? <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{tpl.description}</span> : null}
-                                    {!tpl.available && tpl.reason ? <span className="igr:mt-1 igr:block igr:text-xs igr:font-medium igr:text-warning">{tpl.reason}</span> : null}
+                                    {tpl.description ? <span className="igr:mt-0.5 igr:block igr:text-caption igr:text-muted-foreground">{tpl.description}</span> : null}
+                                    {!tpl.available && tpl.reason ? <span className="igr:mt-1 igr:block igr:text-caption igr:font-medium igr:text-warning">{tpl.reason}</span> : null}
                                 </span>
                             </button>
                         </li>
                     ))}
                 </ul>
                 {data.templates.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('agent.agents.templates.none')}</p> : null}
-                <p className="igr:pt-1 igr:text-xs igr:text-muted-foreground">{t('agent.agents.templates.draft')}</p>
+                <p className="igr:pt-1 igr:text-caption igr:text-muted-foreground">{t('agent.agents.templates.draft')}</p>
             </DialogContent>
         </Dialog>
     );
@@ -432,7 +435,7 @@ function TransferSheet({ agent, data, lookup, onClose }: { agent: AgentRow; data
                             <div>
                                 <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
                                     <Label htmlFor="transfer-when">{t('agent.agents.transfer.when')}</Label>
-                                    <span className={cn('igr:text-xs igr:tabular-nums', tooLong ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
+                                    <span className={cn('igr:text-caption igr:tabular-nums', tooLong ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
                                         {t('agent.procedures.count', { count: (transfer.when ?? '').length, max: AGENT_LIMITS.transferWhen })}
                                     </span>
                                 </div>
@@ -444,7 +447,7 @@ function TransferSheet({ agent, data, lookup, onClose }: { agent: AgentRow; data
                                     placeholder={t('agent.agents.transfer.whenPlaceholder')}
                                     onChange={(e) => setTransfer((x) => ({ ...x, when: e.target.value }))}
                                 />
-                                <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.agents.transfer.whenHelp')}</p>
+                                <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('agent.agents.transfer.whenHelp')}</p>
                             </div>
                         </fieldset>
                     </StudioCard>
@@ -466,7 +469,7 @@ function TransferSheet({ agent, data, lookup, onClose }: { agent: AgentRow; data
                                 );
                             })}
                         </div>
-                        <p className="igr:text-xs igr:text-muted-foreground">{assignees.length === 0 ? t('agent.agents.transfer.teamAll') : t('agent.agents.transfer.teamSome', { count: assignees.length })}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{assignees.length === 0 ? t('agent.agents.transfer.teamAll') : t('agent.agents.transfer.teamSome', { count: assignees.length })}</p>
                     </StudioCard>
                 </SheetBody>
                 <SheetFooter className="igr:flex-wrap igr:gap-2">

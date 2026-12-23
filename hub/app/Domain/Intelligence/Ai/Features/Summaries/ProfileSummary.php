@@ -9,6 +9,7 @@ use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Loyalty\Models\LoyaltyTier;
+use App\Domain\Surveys\Support\HdyhauAnswers;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Dates\CalendarDays;
 use App\Support\Money\NumberStyle;
@@ -78,7 +79,7 @@ final class ProfileSummary
             'nivel' => is_string($tierId) && $tierId !== '' && class_exists(LoyaltyTier::class)
                 ? LoyaltyTier::query()->whereKey($tierId)->value('name') : null,
             'canal_preferido' => $contact->getAttribute('preferred_channel'),
-            'como_nos_conocio' => $contact->getAttribute('hdyhau'),
+            'como_nos_conocio' => $contact->getAttribute('hdyhau') === null ? null : HdyhauAnswers::text(HdyhauAnswers::labels($workspace->id), $contact->getAttribute('hdyhau')),
             'moneda' => (string) $workspace->currency,
         ], fn ($v) => $v !== null && $v !== '' && $v !== []);
     }

@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { contentBlocks } from './content';
 import { CopilotPage } from './CopilotPage';
 
-vi.mock('@/hooks/useWorkspace', () => ({ useWorkspace: () => ({ workspace: { id: 'ws_1', locale: 'es-CO', country: 'CO' } }), useCan: () => true }));
+vi.mock('@/hooks/useWorkspace', () => ({ useWorkspace: () => ({ workspace: { id: 'ws_1', locale: 'es-CO', country: 'CO', abilities: [] }, me: { user: { is_platform_admin: false } } }), useCan: () => true }));
 vi.mock('./CopilotDialog', () => ({ CopilotDialog: () => null, CreateWithAiButton: () => null, copilotError: () => '', useExamples: () => [] }));
 
 afterEach(() => vi.restoreAllMocks());

@@ -29,7 +29,7 @@ use App\Support\Money\NumberStyle;
  */
 final class NumberValidator
 {
-    private const MONTHS = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic';
+    public const MONTHS = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic';
 
     private const NUMBER = '/(?<![\p{L}\d_.,])(?:US)?\$?\s?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)(\s?(?:%|por\s?ciento|x|×|veces)|\s(?:mil\s+millones|millones|millón|mil|M)\b)?(?![\p{L}\d_])/u';
 
@@ -72,7 +72,7 @@ final class NumberValidator
     /**
      * Para lo que lee un cliente (0.75.0, `ExactFigures`): cada monto debe ser el del hecho (solo se perdonan los decimales
      * que no se escriben, nunca más del 1 %), un porcentaje solo se compara con porcentajes y una promoción («2x1») o un
-     * monto en letras también necesita respaldo.
+     * monto en letras también necesita respaldo. Una cantidad («quedan 9 horas») no la respalda una hora ni una fecha.
      *
      * Con `$moneyFacts`, los montos y las promociones valen solo si están ahí: lo que propuso el cliente («¿me lo dejas en
      * 200?») respalda una cantidad, nunca un precio.
@@ -99,7 +99,7 @@ final class NumberValidator
     }
 
     /**
-     * @param  array{numbers: list<float>, percents: list<float>, promos: array<string, true>}  $known
+     * @param  array{numbers: list<float>, counts: list<float>, percents: list<float>, promos: array<string, true>}  $known
      * @return array{0: list<string>, 1: list<string>} las cifras revisadas y las que no están
      */
     private function unbacked(string $text, array $known): array
@@ -114,7 +114,7 @@ final class NumberValidator
             $checked[] = $f['raw'];
             $half = 0.5 * 10 ** (-$f['decimals']);
             foreach ($f['values'] as $value) {
-                foreach ($known[$f['percent'] ? 'percents' : 'numbers'] as $fact) {
+                foreach ($known[$f['percent'] ? 'percents' : (($f['count'] ?? false) ? 'counts' : 'numbers')] as $fact) {
                     // Un promedio de 4,65 se puede escribir «4,7»; un monto o un entero, casi exacto.
                     if (abs($fact - $value) <= ($f['money'] || $f['decimals'] === 0 ? min($half, 0.01 * $fact) : $half) + 1e-9) {
                         continue 3;

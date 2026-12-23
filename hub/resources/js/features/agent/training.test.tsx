@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { ChatMessages } from '@/features/inbox/ChatMessages';
 import type { ChatMessage, ConversationDetail } from '@/features/inbox/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -95,17 +96,19 @@ function wrap(node: ReactNode, url = '/w/ws_1/bandeja/agente?seccion=entrenar') 
         <QueryClientProvider client={client}>
             <MemoryRouter initialEntries={[url]}>
                 <WorkspaceContext.Provider value={{ workspace, me }}>
-                    <Routes>
-                        <Route
-                            path="*"
-                            element={
-                                <>
-                                    {node}
-                                    <Where />
-                                </>
-                            }
-                        />
-                    </Routes>
+                    <TooltipProvider>
+                        <Routes>
+                            <Route
+                                path="*"
+                                element={
+                                    <>
+                                        {node}
+                                        <Where />
+                                    </>
+                                }
+                            />
+                        </Routes>
+                    </TooltipProvider>
                 </WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
@@ -272,7 +275,10 @@ describe('«Entrenar»: la pantalla', () => {
         mockGet(response({ ai_available: false, ai_unavailable: 'disabled', data: training({ messages: [agentMessage({ origin: 'rules' })] }) }));
         render(wrap(<TrainingSection />));
 
-        expect(await screen.findByText('Sin IA, ordena con reglas simples')).toBeTruthy();
+        // Una línea: dónde se conecta la IA ya lo dice el aviso de arriba de la página.
+        expect(await screen.findByText(/Sin IA ordena con reglas simples/)).toBeTruthy();
+        expect(screen.queryByRole('status')).toBeNull();
+        expect(screen.queryByRole('link')).toBeNull();
         expect(screen.getByText('Ordenado sin IA')).toBeTruthy();
         expect(screen.getByText(/Lo ordené sin IA/)).toBeTruthy();
     });

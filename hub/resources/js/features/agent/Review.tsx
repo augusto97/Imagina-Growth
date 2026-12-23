@@ -1,16 +1,20 @@
-import { ArrowRight, Check, CircleHelp, CopyCheck, Globe, GraduationCap, ListChecks, MessageSquareWarning, MoveRight, PartyPopper, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Check, CircleCheck, CircleHelp, Clock, CopyCheck, Globe, GraduationCap, ListChecks, MessageSquareWarning, MoveRight, Search, Split, ThumbsUp, Wand2, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Callout } from '@/components/ui/callout';
+import { EmptyState } from '@/components/ui/empty-state';
+import { InlineFold } from '@/components/ui/fold';
 import { ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TOUCH_AROUND } from '@/components/ui/touch';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useAgentLessons, useAgentProposals, useAgentQuestions, useApplyProposal, useDismissProposal, useReviewKnowledge } from './api';
 import { GapsCard } from './KnowledgeTab';
@@ -64,8 +68,7 @@ export function ReviewSection({
             {part === 'respuestas' ? (
                 responses
             ) : (
-            <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[minmax(0,1fr)_320px]">
-                <div className="igr:min-w-0 igr:space-y-6">
+                <div className="igr:max-w-4xl igr:space-y-6">
                     {part === 'todo' ? <Everything counts={counts} s={s} onPart={onPart} /> : null}
                     {part === 'preguntas' ? <QuestionsPart ask={s.learning.ask} /> : null}
                     {part === 'orden' ? <ProposalsPart /> : null}
@@ -73,9 +76,8 @@ export function ReviewSection({
                     {part === 'procedimientos' ? <ProcedureSuggestionsPart /> : null}
                     {part === 'experiencia' ? <ExperiencePart onGo={onGo} /> : null}
                     {part === 'vacios' ? <GapsCard open={counts?.vacios ?? 0} canManage /> : null}
+                    <Rhythm s={s} onGo={onGo} />
                 </div>
-                <HowItWorks s={s} onGo={onGo} />
-            </div>
             )}
         </>
     );
@@ -144,13 +146,7 @@ function AllClear() {
     const { t } = useTranslation();
     return (
         <StudioCard>
-            <div className="igr:flex igr:flex-col igr:items-center igr:gap-2 igr:py-8 igr:text-center">
-                <span className="igr:flex igr:size-12 igr:items-center igr:justify-center igr:rounded-2xl igr:bg-success/12 igr:text-success" aria-hidden>
-                    <PartyPopper className="igr:size-6" />
-                </span>
-                <p className="igr:text-section igr:font-semibold">{t('agent.queue.clearTitle')}</p>
-                <p className="igr:max-w-md igr:text-support igr:text-muted-foreground">{t('agent.queue.clearHelp')}</p>
-            </div>
+            <EmptyState size="compact" bordered={false} illustration="celebration" title={t('agent.queue.clearTitle')} description={t('agent.queue.clearHelp')} />
         </StudioCard>
     );
 }
@@ -170,7 +166,7 @@ function LessonsPart() {
     const { workspace } = useWorkspace();
     const lessons = useAgentLessons(workspace.id);
     if (lessons.isPending) return <Skeleton className="igr:h-32 igr:rounded-xl" />;
-    if (lessons.isError) return <ErrorState error={lessons.error} onRetry={() => void lessons.refetch()} />;
+    if (blockedByError(lessons)) return <ErrorState error={lessons.error} onRetry={() => void lessons.refetch()} />;
     const pending = lessons.data.data.filter((l) => l.status === 'pending');
     if (pending.length === 0) {
         return (
@@ -179,7 +175,12 @@ function LessonsPart() {
             </StudioCard>
         );
     }
-    return <PendingLessons lessons={pending} />;
+    return (
+        <>
+            <StaleLine query={lessons} />
+            <PendingLessons lessons={pending} />
+        </>
+    );
 }
 
 /* ---- Lo que propone ordenar ---- */
@@ -225,33 +226,36 @@ export function ProposalsList({ status }: { status: 'pending' | 'resolved' }) {
             </StudioCard>
         );
     }
-    if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    if (blockedByError(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     const d = query.data;
     if (d.data.length === 0) {
         return (
             <StudioCard>
-                <div className="igr:flex igr:flex-col igr:items-center igr:gap-2 igr:py-6 igr:text-center">
-                    <span className="igr:flex igr:size-11 igr:items-center igr:justify-center igr:rounded-xl igr:bg-brand-soft igr:text-primary" aria-hidden>
-                        <Wand2 className="igr:size-5" />
-                    </span>
-                    <p className="igr:text-body igr:font-medium">{t(status === 'pending' ? 'agent.proposals.emptyTitle' : 'agent.proposals.resolvedEmpty')}</p>
-                    {status === 'pending' ? (
-                        <p className="igr:max-w-md igr:text-support igr:text-muted-foreground">
-                            {d.reviewing
-                                ? t('agent.proposals.reviewing')
-                                : d.last_review_at
-                                  ? t('agent.proposals.emptyHelp', { when: formatRelative(d.last_review_at, workspace.locale) })
-                                  : t('agent.proposals.neverReviewed')}
-                        </p>
-                    ) : null}
-                </div>
+                <EmptyState
+                    size="compact"
+                    bordered={false}
+                    icon={Wand2}
+                    title={t(status === 'pending' ? 'agent.proposals.emptyTitle' : 'agent.proposals.resolvedEmpty')}
+                    description={
+                        status !== 'pending'
+                            ? undefined
+                            : d.reviewing
+                              ? t('agent.proposals.reviewing')
+                              : d.last_review_at
+                                ? t('agent.proposals.emptyHelp', { when: formatRelative(d.last_review_at, workspace.locale) })
+                                : t('agent.proposals.neverReviewed')
+                    }
+                />
             </StudioCard>
         );
     }
     return (
-        <ul className="igr:space-y-3">
-            {d.data.map((p) => (status === 'pending' ? <ProposalCard key={p.id} proposal={p} /> : <ResolvedProposal key={p.id} proposal={p} />))}
-        </ul>
+        <>
+            <StaleLine query={query} />
+            <ul className="igr:space-y-3">
+                {d.data.map((p) => (status === 'pending' ? <ProposalCard key={p.id} proposal={p} /> : <ResolvedProposal key={p.id} proposal={p} />))}
+            </ul>
+        </>
     );
 }
 
@@ -275,17 +279,9 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
             },
         );
     return (
-        <li className={cn('igr:space-y-4 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:p-5', p.kind === 'conflict' && 'igr:border-warning/50')}>
+        <li className="igr:space-y-4 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:p-5">
             <div className="igr:flex igr:gap-3">
-                <span
-                    className={cn(
-                        'igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg',
-                        p.kind === 'conflict' ? 'igr:bg-warning/12 igr:text-warning' : 'igr:bg-brand-soft igr:text-primary',
-                    )}
-                    aria-hidden
-                >
-                    <Icon className="igr:size-4" />
-                </span>
+                <Icon className={cn('igr:mt-0.5 igr:size-4 igr:shrink-0', p.kind === 'conflict' ? 'igr:text-warning-icon' : 'igr:text-muted-foreground')} aria-hidden />
                 <div className="igr:min-w-0 igr:flex-1 igr:space-y-1">
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                         <Badge variant={p.kind === 'conflict' ? 'warning' : 'secondary'}>{t(`agent.proposals.kinds.${p.kind}`)}</Badge>
@@ -297,24 +293,29 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
             </div>
 
             {p.items.length > 0 ? (
-                <details className="igr:rounded-lg igr:bg-muted/40 igr:px-3 igr:py-2" open={p.kind === 'conflict' || p.kind === 'page'}>
-                    <summary className="igr:flex igr:cursor-pointer igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground igr:select-none">
-                        <Search className="igr:size-3.5" aria-hidden />
-                        {t(p.kind === 'page' ? 'agent.proposals.stillOld' : 'agent.proposals.found', { count: p.items.length })}
-                    </summary>
+                <InlineFold
+                    className="igr:rounded-lg igr:bg-muted/40 igr:px-3 igr:py-2"
+                    defaultOpen={p.kind === 'conflict' || p.kind === 'page'}
+                    label={
+                        <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
+                            <Search className="igr:size-3.5" aria-hidden />
+                            {t(p.kind === 'page' ? 'agent.proposals.stillOld' : 'agent.proposals.found', { count: p.items.length })}
+                        </span>
+                    }
+                >
                     <ul className="igr:mt-2 igr:space-y-2">
                         {p.items.map((it) => (
                             <li key={it.ref} className="igr:rounded-md igr:border igr:bg-card igr:p-2.5">
-                                <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
+                                <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                                     <span>{t(`agent.items.${it.type}`, { defaultValue: t('agent.items.other') })}</span>
                                     {it.label && it.type !== 'rule' && it.label !== it.text ? <span className="igr:font-medium igr:text-foreground">{it.label}</span> : null}
                                 </p>
-                                {it.question && it.question !== it.label ? <p className="igr:mt-1 igr:text-xs igr:font-medium">{it.question}</p> : null}
+                                {it.question && it.question !== it.label ? <p className="igr:mt-1 igr:text-caption igr:font-medium">{it.question}</p> : null}
                                 <p className="igr:mt-1 igr:text-support igr:whitespace-pre-line igr:break-words">{it.exists ? it.text : t('agent.proposals.gone')}</p>
                             </li>
                         ))}
                     </ul>
-                </details>
+                </InlineFold>
             ) : null}
 
             {p.question ? (
@@ -338,7 +339,7 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
                             <input type="radio" name={name} checked={option === i} onChange={() => setOption(i)} className="igr:mt-0.5 igr:accent-primary" />
                             <span className="igr:min-w-0">
                                 <span className="igr:block igr:text-support igr:font-medium">{o.label}</span>
-                                {o.note ? <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{o.note}</span> : null}
+                                {o.note ? <span className="igr:mt-0.5 igr:block igr:text-caption igr:text-muted-foreground">{o.note}</span> : null}
                             </span>
                         </label>
                     ))}
@@ -349,7 +350,7 @@ export function ProposalCard({ proposal: p }: { proposal: AgentProposal }) {
 
             {chosen && chosen.changes.length > 0 ? (
                 <div className="igr:space-y-2">
-                    <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{p.kind === 'page' ? t('agent.proposals.pageChanged') : t('agent.proposals.wouldChange', { count: chosen.changes.length })}</p>
+                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{p.kind === 'page' ? t('agent.proposals.pageChanged') : t('agent.proposals.wouldChange', { count: chosen.changes.length })}</p>
                     {chosen.changes.map((c, i) => (
                         <ChangeRow key={`${option}-${i}`} change={c} />
                     ))}
@@ -389,23 +390,23 @@ export function ChangeRow({ change: c }: { change: ProposalChange }) {
     const shape = changeShape(c);
     return (
         <div className="igr:overflow-hidden igr:rounded-lg igr:border">
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:bg-muted/40 igr:px-3 igr:py-1.5 igr:text-xs">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:bg-muted/40 igr:px-3 igr:py-1.5 igr:text-caption">
                 <Badge variant={shape === 'delete' ? 'destructive' : shape === 'create' ? 'success' : 'info'}>{t(`agent.proposals.op.${shape}`)}</Badge>
                 <span className="igr:text-muted-foreground">{t(`agent.items.${c.type}`, { defaultValue: t('agent.items.other') })}</span>
                 {c.label && c.type !== 'rule' ? <span className="igr:min-w-0 igr:truncate igr:font-medium">{c.label}</span> : null}
             </div>
-            {c.question && c.question !== c.label ? <p className="igr:px-3 igr:pt-2 igr:text-xs igr:font-medium">{c.question}</p> : null}
+            {c.question && c.question !== c.label ? <p className="igr:px-3 igr:pt-2 igr:text-caption igr:font-medium">{c.question}</p> : null}
             {c.before !== null && shape !== 'create' ? (
-                <p className="igr:flex igr:gap-2 igr:bg-destructive/5 igr:px-3 igr:py-2 igr:text-support igr:text-muted-foreground">
+                <p className="igr:flex igr:gap-2 igr:bg-destructive-soft igr:px-3 igr:py-2 igr:text-support igr:text-muted-foreground">
                     <span className="igr:font-mono igr:text-destructive" aria-hidden>
                         −
                     </span>
                     <span className="igr:sr-only">{t('agent.proposals.before')}</span>
-                    <span className={cn('igr:min-w-0 igr:whitespace-pre-line igr:break-words', shape === 'delete' && 'igr:line-through igr:decoration-destructive/40')}>{c.before}</span>
+                    <span className={cn('igr:min-w-0 igr:whitespace-pre-line igr:break-words', shape === 'delete' && 'igr:line-through igr:decoration-destructive-line')}>{c.before}</span>
                 </p>
             ) : null}
             {c.after !== null && shape !== 'delete' ? (
-                <p className="igr:flex igr:gap-2 igr:bg-success/8 igr:px-3 igr:py-2 igr:text-support">
+                <p className="igr:flex igr:gap-2 igr:bg-success-soft igr:px-3 igr:py-2 igr:text-support">
                     <span className="igr:font-mono igr:text-success" aria-hidden>
                         +
                     </span>
@@ -427,7 +428,7 @@ function ResolvedProposal({ proposal: p }: { proposal: AgentProposal }) {
                 <Badge variant={p.status === 'applied' ? 'success' : 'secondary'}>{t(`agent.proposals.status.${p.status}`)}</Badge>
                 <p className="igr:min-w-0 igr:text-support igr:font-medium igr:break-words">{p.title}</p>
             </div>
-            <p className="igr:text-xs igr:text-muted-foreground">
+            <p className="igr:text-caption igr:text-muted-foreground">
                 {[option ? option.label : null, p.resolved_at ? formatDateTime(p.resolved_at, workspace.locale) : null].filter(Boolean).join(' · ')}
             </p>
         </li>
@@ -435,7 +436,7 @@ function ResolvedProposal({ proposal: p }: { proposal: AgentProposal }) {
 }
 
 /** Que revise ya todo lo que sabe. */
-export function ReviewKnowledgeButton({ variant = 'outline' }: { variant?: 'outline' | 'default' }) {
+export function ReviewKnowledgeButton({ variant = 'outline' }: { variant?: 'outline' | 'default' | 'link' }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const review = useReviewKnowledge(workspace.id);
@@ -445,6 +446,7 @@ export function ReviewKnowledgeButton({ variant = 'outline' }: { variant?: 'outl
             type="button"
             variant={variant}
             size="sm"
+            className={variant === 'link' ? 'igr:px-0' : undefined}
             loading={review.isPending || reviewing}
             onClick={() =>
                 review.mutate(undefined, {
@@ -453,7 +455,7 @@ export function ReviewKnowledgeButton({ variant = 'outline' }: { variant?: 'outl
                 })
             }
         >
-            <Wand2 aria-hidden />
+            {variant === 'link' ? null : <Wand2 aria-hidden />}
             {t(reviewing ? 'agent.proposals.reviewingShort' : 'agent.proposals.reviewNow')}
         </Button>
     );
@@ -464,82 +466,55 @@ export function KnowledgeHealth({ onGo }: { onGo: (section: StudioSection, part?
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const q = useAgentProposals(workspace.id, 'pending');
-    if (q.isError) return null;
-    if (!q.data) return <Skeleton className="igr:h-16 igr:rounded-xl" />;
+    if (blockedByError(q)) return null;
+    if (!q.data) return <Skeleton className="igr:h-5 igr:w-72 igr:max-w-full" />;
     const d = q.data;
     const pending = d.counts.pending;
     const when = d.last_review_at ? formatRelative(d.last_review_at, workspace.locale) : null;
-    if (d.reviewing) {
+    // Lo que hay que decidir lleva su franja; lo demás es una línea.
+    if (pending > 0 && !d.reviewing) {
         return (
-            <Callout tone="info" icon={Wand2} title={t('agent.health.reviewingTitle')}>
-                {t('agent.health.reviewingBody')}
-            </Callout>
+            <div role="status" className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2 igr:rounded-xl igr:border igr:bg-card igr:px-4 igr:py-3 igr:text-support igr:shadow-xs">
+                <Split className="igr:size-4 igr:shrink-0 igr:text-warning-icon" aria-hidden />
+                <div className="igr:min-w-0 igr:flex-1 igr:basis-48">
+                    <p className="igr:font-medium">{t('agent.health.pendingTitle', { count: pending })}</p>
+                    <p className="igr:text-muted-foreground">{t('agent.health.pendingBody')}</p>
+                </div>
+                <Button type="button" size="sm" variant="outline" onClick={() => onGo('revisar', 'orden')}>
+                    {t('agent.health.pendingAction')}
+                </Button>
+            </div>
         );
     }
-    if (pending > 0) {
-        return (
-            <Callout
-                tone="warning"
-                icon={Split}
-                title={t('agent.health.pendingTitle', { count: pending })}
-                action={
-                    <Button type="button" size="sm" onClick={() => onGo('revisar', 'orden')}>
-                        {t('agent.health.pendingAction')}
-                    </Button>
-                }
-            >
-                {t('agent.health.pendingBody')}
-            </Callout>
-        );
-    }
+    const state = d.reviewing ? 'reviewing' : when === null ? 'never' : d.changed_since_review ? 'changed' : 'ok';
+    const Icon = { reviewing: Wand2, never: Wand2, changed: Clock, ok: CircleCheck }[state];
     return (
-        <Callout
-            tone={when ? 'success' : 'neutral'}
-            title={t(when ? 'agent.health.okTitle' : 'agent.health.neverTitle')}
-            action={d.changed_since_review || !when ? <ReviewKnowledgeButton /> : undefined}
-        >
-            {when ? t(d.changed_since_review ? 'agent.health.okChanged' : 'agent.health.okBody', { when }) : t('agent.health.neverBody')}
-            {d.organize ? null : <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('agent.health.organizeOff')}</span>}
-        </Callout>
+        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-support igr:text-muted-foreground">
+            <Icon className={cn('igr:size-4 igr:shrink-0', state === 'ok' && 'igr:text-success-icon')} aria-hidden />
+            <p className="igr:min-w-0 igr:max-sm:flex-1">
+                {t(`agent.health.${state}`, { when })}
+                {d.organize ? null : ` ${t('agent.health.organizeOff')}`}
+            </p>
+            {state === 'never' || state === 'changed' ? <ReviewKnowledgeButton variant="link" /> : null}
+        </div>
     );
 }
 
-/** Cómo se entrena (a la derecha de «Por revisar»): las revisiones de cada día y cuándo fue la última. */
-function HowItWorks({ s, onGo }: { s: AgentSettings; onGo: (section: StudioSection, part?: string) => void }) {
+/** Al pie de «Por revisar»: cada cuánto revisa y cuándo fue la última vez. Cómo aprende se explica y se cambia en su sección (0.84.0). */
+function Rhythm({ s, onGo }: { s: AgentSettings; onGo: (section: StudioSection, part?: string) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const questions = useAgentQuestions(workspace.id, 'pending');
     const proposals = useAgentProposals(workspace.id, 'pending');
-    const lastQuestions = questions.data?.last_review_at ?? null;
-    const lastKnowledge = proposals.data?.last_review_at ?? null;
-    const line = (on: boolean, last: string | null, key: string) =>
-        !on ? t('agent.queue.off') : last ? t(`agent.queue.last.${key}`, { when: formatRelative(last, workspace.locale) }) : t(`agent.queue.never.${key}`);
+    if (!questions.data || !proposals.data) return null;
+    const line = (key: 'chats' | 'knowledge', on: boolean, last: string | null) =>
+        t(`agent.queue.rhythm.${key}.${!on ? 'off' : last ? 'last' : 'never'}`, { when: formatRelative(last, workspace.locale) });
     return (
-        <aside className="igr:space-y-4">
-            <StudioCard title={t('agent.queue.howTitle')}>
-                <ul className="igr:space-y-3 igr:text-support">
-                    <li>
-                        <p className="igr:font-medium">{t('agent.queue.how.chats')}</p>
-                        <p className="igr:text-xs igr:text-muted-foreground">{line(s.learning.ask, lastQuestions, 'chats')}</p>
-                    </li>
-                    <li>
-                        <p className="igr:font-medium">{t('agent.queue.how.knowledge')}</p>
-                        <p className="igr:text-xs igr:text-muted-foreground">{line(s.learning.organize, lastKnowledge, 'knowledge')}</p>
-                    </li>
-                    <li>
-                        <p className="igr:font-medium">{t('agent.queue.how.team')}</p>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t(`agent.queue.teamMode.${s.learning.mode}`)}</p>
-                    </li>
-                    <li>
-                        <p className="igr:font-medium">{t('agent.queue.how.check')}</p>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('agent.queue.how.checkHelp')}</p>
-                    </li>
-                </ul>
-                <Button type="button" variant="outline" size="sm" className="igr:w-full igr:justify-between" onClick={() => onGo('aprendizaje')}>
-                    {t('agent.queue.changeHow')}
-                    <ArrowRight aria-hidden />
-                </Button>
-            </StudioCard>
-        </aside>
+        <p className="igr:text-caption igr:text-pretty igr:text-muted-foreground">
+            {line('chats', s.learning.ask, questions.data.last_review_at)} {line('knowledge', s.learning.organize, proposals.data.last_review_at)}{' '}
+            <button type="button" className={cn('igr:rounded-sm igr:font-medium igr:text-primary igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring', TOUCH_AROUND)} onClick={() => onGo('aprendizaje')}>
+                {t('agent.queue.changeHow')}
+            </button>
+        </p>
     );
 }

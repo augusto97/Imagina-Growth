@@ -2,6 +2,7 @@ import { Check, CircleDot, FlaskConical, Hand, LayoutTemplate, ListChecks, Plus,
 import { type ReactNode, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -9,6 +10,8 @@ import { Chip, ChipGroup } from '@/components/ui/chip';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FieldGroup } from '@/components/ui/field-group';
+import { BoxFold } from '@/components/ui/fold';
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
@@ -21,6 +24,7 @@ import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import {
     ALWAYS,
     type AgentConditions,
@@ -86,7 +90,7 @@ export function ProceduresPart({
     const [editing, setEditing] = useState<AgentProcedure | 'new' | null>(null);
     const [templates, setTemplates] = useState(false);
 
-    if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
+    if (blockedByError(list)) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
     if (list.isPending) {
         return (
             <div className="igr:space-y-3">
@@ -106,56 +110,80 @@ export function ProceduresPart({
         pending: mine.filter((p) => p.pending !== null).length,
     };
     const agentName = agent !== undefined && lookup ? agentLabel(agentBadge(agent, lookup)) : null;
+    const none = mine.length === 0;
+    // La última vez que se pidió, la IA no encontró nada que proponer (o falló).
+    const suggested = data.suggest_result !== null && !data.suggesting && data.suggestions === 0;
     const askAi = () =>
         suggest.mutate(undefined, {
             onSuccess: () => toast.success(t('agent.procedures.suggestQueued')),
             onError: (e) => toast.error(errorMessage(e, t)),
         });
+    const create = (variant: 'default' | 'outline') => (
+        <Button type="button" variant={variant} onClick={() => setEditing('new')}>
+            <Plus aria-hidden />
+            {t('agent.procedures.new')}
+        </Button>
+    );
+    const fromTemplate = (variant: 'default' | 'outline') => (
+        <Button type="button" variant={variant} onClick={() => setTemplates(true)}>
+            <LayoutTemplate aria-hidden />
+            {t('agent.procedures.fromTemplate')}
+        </Button>
+    );
+    // Sin IA no hay quien los proponga: no se ofrece apagado.
+    const propose = data.ai_available ? (
+        <Button type="button" variant="outline" onClick={askAi} loading={suggest.isPending || data.suggesting}>
+            <Sparkles aria-hidden />
+            {data.suggesting ? t('agent.procedures.suggesting') : t('agent.procedures.suggest')}
+        </Button>
+    ) : null;
     const setStatus = (p: AgentProcedure, next: boolean) =>
         status.mutate({ id: p.id, status: next ? 'active' : 'off' }, { onError: (e) => toast.error(isApiError(e, 'validation') ? (Object.values(e.fieldErrors)[0] ?? errorMessage(e, t)) : errorMessage(e, t)) });
 
     return (
         <div className="igr:space-y-4">
-            <StudioCard title={t('agent.procedures.title')} description={t('agent.procedures.help')}>
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                    <Button type="button" onClick={() => setEditing('new')} disabled={!data.can_manage}>
-                        <Plus aria-hidden />
-                        {t('agent.procedures.new')}
-                    </Button>
-                    <Button type="button" variant="outline" onClick={() => setTemplates(true)} disabled={!data.can_manage}>
-                        <LayoutTemplate aria-hidden />
-                        {t('agent.procedures.fromTemplate')}
-                    </Button>
-                    <Button type="button" variant="outline" onClick={askAi} loading={suggest.isPending || data.suggesting} disabled={!data.can_manage || !data.ai_available}>
-                        <Sparkles aria-hidden />
-                        {data.suggesting ? t('agent.procedures.suggesting') : t('agent.procedures.suggest')}
-                    </Button>
-                    <span className="igr:ml-auto igr:text-xs igr:text-muted-foreground igr:tabular-nums">
-                        {t('agent.procedures.usage', { active: data.usage.active, maxActive: data.usage.max_active, count: data.usage.count, max: data.usage.max })}
-                    </span>
-                </div>
-                {agentName ? <p className="igr:text-xs igr:text-muted-foreground">{t('agent.agents.proceduresOf', { name: agentName })}</p> : null}
-                {data.suggestions > 0 ? (
-                    <Callout tone="brand" icon={Wand2} title={t('agent.procedures.suggestionsWaiting', { count: data.suggestions })}>
-                        {t('agent.procedures.suggestionsWhere')}
-                    </Callout>
-                ) : null}
-                {data.suggest_result && !data.suggesting && data.suggestions === 0 ? (
-                    <p className="igr:text-xs igr:text-muted-foreground">{data.suggest_result.failed ? t('agent.procedures.suggestFailed') : t('agent.procedures.suggestNone')}</p>
-                ) : null}
-            </StudioCard>
+            <StaleLine query={list} />
+            {/* Sin procedimientos ni nada que contar, solo el vacío, que dice cómo empezar (0.84.0). */}
+            {none && !agentName && data.suggestions === 0 && !suggested ? null : (
+                <StudioCard title={t('agent.procedures.title')} description={t('agent.procedures.help')}>
+                    {none ? null : (
+                        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                            {data.can_manage ? (
+                                <>
+                                    {create('default')}
+                                    {fromTemplate('outline')}
+                                    {propose}
+                                </>
+                            ) : null}
+                            <span className="igr:ml-auto igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                                {t('agent.procedures.usage', { active: data.usage.active, maxActive: data.usage.max_active, count: data.usage.count, max: data.usage.max })}
+                            </span>
+                        </div>
+                    )}
+                    {agentName ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.agents.proceduresOf', { name: agentName })}</p> : null}
+                    {data.suggestions > 0 ? (
+                        <Callout tone="brand" icon={Wand2} title={t('agent.procedures.suggestionsWaiting', { count: data.suggestions })}>
+                            {t('agent.procedures.suggestionsWhere')}
+                        </Callout>
+                    ) : null}
+                    {suggested && data.suggest_result ? (
+                        <p className="igr:text-caption igr:text-muted-foreground">{data.suggest_result.failed ? t('agent.procedures.suggestFailed') : t('agent.procedures.suggestNone')}</p>
+                    ) : null}
+                </StudioCard>
+            )}
 
             {mine.length === 0 ? (
                 <EmptyState
                     illustration="strategies"
                     title={t('agent.procedures.emptyTitle')}
                     description={t('agent.procedures.emptyBody')}
-                    action={
+                    action={data.can_manage ? fromTemplate('default') : undefined}
+                    secondary={
                         data.can_manage ? (
-                            <Button type="button" onClick={() => setTemplates(true)}>
-                                <LayoutTemplate aria-hidden />
-                                {t('agent.procedures.fromTemplate')}
-                            </Button>
+                            <>
+                                {create('outline')}
+                                {propose}
+                            </>
                         ) : undefined
                     }
                 />
@@ -252,7 +280,7 @@ function ProcedureCard({
                 </button>
                 <Switch checked={p.status === 'active'} onCheckedChange={onStatus} disabled={!canManage || busy || removed} label={t(p.status === 'active' ? 'agent.procedures.active' : 'agent.procedures.off')} />
             </div>
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                 {p.condition_text !== '' ? <Badge variant="outline">{p.condition_text}</Badge> : <Badge variant="outline">{t('agent.procedures.always')}</Badge>}
                 {p.origin !== 'own' ? <Badge variant="secondary">{t(`agent.procedures.origin.${p.origin}`)}</Badge> : null}
                 {agentsText ? <Badge variant="brand">{agentsText}</Badge> : null}
@@ -288,7 +316,7 @@ function ProcedureCard({
 function Stat({ icon: Icon, label, value }: { icon: typeof Hand; label: string; value: ReactNode }) {
     return (
         <div className="igr:min-w-0">
-            <dt className="igr:flex igr:items-center igr:justify-center igr:gap-1 igr:text-[11px] igr:text-muted-foreground">
+            <dt className="igr:flex igr:items-center igr:justify-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
                 <Icon className="igr:size-3" aria-hidden />
                 <span className="igr:truncate">{label}</span>
             </dt>
@@ -344,7 +372,7 @@ export function ConditionsFields({ value, onChange, idPrefix }: { value: AgentCo
                         </label>
                     ))}
                 </div>
-                <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.conditions.channelsHelp')}</p>
+                <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('agent.conditions.channelsHelp')}</p>
             </fieldset>
         </div>
     );
@@ -366,8 +394,7 @@ function AgentsField({ value, onChange, lookup, disabled }: { value: string[] | 
         ...lookup.agents.map((a) => ({ key: a.key, label: agentLabel(a) })),
     ];
     return (
-        <fieldset disabled={disabled} className="igr:rounded-lg igr:border igr:p-3">
-            <legend className="igr:px-1 igr:text-support igr:font-medium">{t('agent.agents.procedureAgents')}</legend>
+        <FieldGroup title={t('agent.agents.procedureAgents')} disabled={disabled} contentClassName="igr:space-y-0">
             <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                 <input type="radio" name="proc-agents" className="igr:accent-primary" checked={value === null} onChange={() => onChange(null)} />
                 {t('agent.agents.procedureAll')}
@@ -386,8 +413,8 @@ function AgentsField({ value, onChange, lookup, disabled }: { value: string[] | 
                     ))}
                 </div>
             ) : null}
-            <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t('agent.agents.procedureAgentsHelp')}</p>
-        </fieldset>
+            <p className="igr:mt-2 igr:text-caption igr:text-muted-foreground">{t('agent.agents.procedureAgentsHelp')}</p>
+        </FieldGroup>
     );
 }
 
@@ -398,7 +425,7 @@ function ProcedureFields({ value, onChange, tools, disabled, errors }: { value: 
     const toolPicker = useActionTools(tools);
     const set = (patch: Partial<ProcedureInput>) => onChange({ ...value, ...patch });
     const counter = (text: string | null | undefined, max: number) => (
-        <span className={cn('igr:text-xs igr:tabular-nums', (text ?? '').length > max ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
+        <span className={cn('igr:text-caption igr:tabular-nums', (text ?? '').length > max ? 'igr:text-destructive' : 'igr:text-muted-foreground')}>
             {t('agent.procedures.count', { count: (text ?? '').length, max })}
         </span>
     );
@@ -417,8 +444,8 @@ function ProcedureFields({ value, onChange, tools, disabled, errors }: { value: 
                 placeholder={t(`agent.procedures.placeholders.${key}`)}
                 onChange={(e) => set({ [key]: e.target.value })}
             />
-            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t(`agent.procedures.fieldHelp.${key}`)}</p>
-            {errors?.[key] ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{errors[key]}</p> : null}
+            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t(`agent.procedures.fieldHelp.${key}`)}</p>
+            {errors?.[key] ? <p className="igr:mt-1 igr:text-caption igr:text-destructive">{errors[key]}</p> : null}
         </div>
     );
     return (
@@ -429,43 +456,40 @@ function ProcedureFields({ value, onChange, tools, disabled, errors }: { value: 
                     {counter(value.name, PROCEDURE_LIMITS.name)}
                 </div>
                 <Input id="proc-name" className="igr:mt-1.5" value={value.name} disabled={disabled} placeholder={t('agent.procedures.placeholders.name')} onChange={(e) => set({ name: e.target.value })} />
-                {errors?.name ? <p className="igr:mt-1 igr:text-xs igr:text-destructive">{errors.name}</p> : null}
+                {errors?.name ? <p className="igr:mt-1 igr:text-caption igr:text-destructive">{errors.name}</p> : null}
             </div>
             {field('trigger', 2)}
             {field('steps', 7)}
             {field('cautions', 3)}
             {field('handoff', 2)}
-            <details className="igr:rounded-lg igr:border igr:px-3 igr:py-2">
-                <summary className="igr:cursor-pointer igr:text-support igr:font-medium">{t('agent.procedures.more')}</summary>
-                <div className="igr:mt-3 igr:space-y-4">
-                    {field('example', 2)}
-                    {toolPicker.options.length > 0 ? (
-                        <fieldset>
-                            <legend className="igr:text-support igr:font-medium">{t('agent.procedures.fields.tools')}</legend>
-                            <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-1.5">
-                                {toolPicker.options.map((tool) => {
-                                    const on = (value.tools ?? []).includes(tool);
-                                    return (
-                                        <Chip
-                                            key={tool}
-                                            pressed={on}
-                                            disabled={disabled}
-                                            onClick={() => set({ tools: on ? (value.tools ?? []).filter((x) => x !== tool) : [...(value.tools ?? []), tool] })}
-                                        >
-                                            {toolPicker.label(tool)}
-                                        </Chip>
-                                    );
-                                })}
-                            </div>
-                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('agent.procedures.fieldHelp.tools')}</p>
-                        </fieldset>
-                    ) : null}
-                    <div>
-                        <p className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.procedures.fields.conditions')}</p>
-                        <ConditionsFields idPrefix="proc" value={value.conditions ?? ALWAYS} onChange={(c) => set({ conditions: c })} />
-                    </div>
+            <BoxFold className="igr:bg-transparent" label={t('agent.procedures.more')} bodyClassName="igr:space-y-4">
+                {field('example', 2)}
+                {toolPicker.options.length > 0 ? (
+                    <fieldset>
+                        <legend className="igr:text-support igr:font-medium">{t('agent.procedures.fields.tools')}</legend>
+                        <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-1.5">
+                            {toolPicker.options.map((tool) => {
+                                const on = (value.tools ?? []).includes(tool);
+                                return (
+                                    <Chip
+                                        key={tool}
+                                        pressed={on}
+                                        disabled={disabled}
+                                        onClick={() => set({ tools: on ? (value.tools ?? []).filter((x) => x !== tool) : [...(value.tools ?? []), tool] })}
+                                    >
+                                        {toolPicker.label(tool)}
+                                    </Chip>
+                                );
+                            })}
+                        </div>
+                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('agent.procedures.fieldHelp.tools')}</p>
+                    </fieldset>
+                ) : null}
+                <div>
+                    <p className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.procedures.fields.conditions')}</p>
+                    <ConditionsFields idPrefix="proc" value={value.conditions ?? ALWAYS} onChange={(c) => set({ conditions: c })} />
                 </div>
-            </details>
+            </BoxFold>
         </div>
     );
 }
@@ -564,7 +588,7 @@ function ProcedureSheet({
                     {agents && value.agents !== undefined ? (
                         <AgentsField value={value.agents} onChange={(next) => setValue((v) => ({ ...v, agents: next }))} lookup={agents.lookup} disabled={!canManage || removed} />
                     ) : null}
-                    {current && current.condition_text !== '' ? <p className="igr:text-xs igr:text-muted-foreground">{conditionText(t, current.conditions)}</p> : null}
+                    {current && current.condition_text !== '' ? <p className="igr:text-caption igr:text-muted-foreground">{conditionText(t, current.conditions)}</p> : null}
                 </SheetBody>
                 <SheetFooter className="igr:flex-wrap igr:gap-2">
                     {canManage && current && !removed ? (
@@ -597,7 +621,7 @@ function ProcedureSheet({
                         </Button>
                     ) : null}
                 </SheetFooter>
-                {problem !== null && canManage ? <p className="igr:px-6 igr:pb-4 igr:text-xs igr:text-muted-foreground">{t(`agent.procedures.errors.${problem}`)}</p> : null}
+                {problem !== null && canManage ? <p className="igr:px-6 igr:pb-4 igr:text-caption igr:text-muted-foreground">{t(`agent.procedures.errors.${problem}`)}</p> : null}
             </SheetContent>
             {current ? (
                 <ConfirmDialog
@@ -638,7 +662,8 @@ function TemplatesDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
                     <DialogDescription>{t('agent.procedures.templatesHelp')}</DialogDescription>
                 </DialogHeader>
                 {templates.isPending ? <Skeleton className="igr:h-48 igr:rounded-xl" /> : null}
-                {templates.isError ? <ErrorState error={templates.error} onRetry={() => void templates.refetch()} /> : null}
+                <StaleLine query={templates} />
+                {blockedByError(templates) ? <ErrorState error={templates.error} onRetry={() => void templates.refetch()} /> : null}
                 <ul className="igr:max-h-[60vh] igr:space-y-2 igr:overflow-y-auto igr:pr-1">
                     {(templates.data?.templates ?? []).map((tpl) => (
                         <li key={tpl.key} className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:border igr:p-3">
@@ -647,7 +672,7 @@ function TemplatesDialog({ open, onOpenChange, onAdded }: { open: boolean; onOpe
                                     {tpl.name}
                                     {tpl.recommended ? <Badge variant="brand">{t('agent.procedures.recommended')}</Badge> : null}
                                 </p>
-                                <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{tpl.trigger}</p>
+                                <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{tpl.trigger}</p>
                             </div>
                             <Button
                                 type="button"
@@ -682,7 +707,7 @@ export function ProcedureSuggestionsPart() {
     const { workspace } = useWorkspace();
     const list = useProcedureSuggestions(workspace.id);
     const tools = useProcedures(workspace.id);
-    if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
+    if (blockedByError(list)) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
     if (list.isPending) return <Skeleton className="igr:h-48 igr:rounded-xl" />;
     if (list.data.suggestions.length === 0) {
         return (
@@ -692,13 +717,16 @@ export function ProcedureSuggestionsPart() {
         );
     }
     return (
-        <ul className="igr:space-y-3">
-            {list.data.suggestions.map((p) => (
-                <li key={p.id}>
-                    <SuggestionCard p={p} tools={tools.data?.tools ?? p.tools} />
-                </li>
-            ))}
-        </ul>
+        <>
+            <StaleLine query={list} />
+            <ul className="igr:space-y-3">
+                {list.data.suggestions.map((p) => (
+                    <li key={p.id}>
+                        <SuggestionCard p={p} tools={tools.data?.tools ?? p.tools} />
+                    </li>
+                ))}
+            </ul>
+        </>
     );
 }
 
@@ -754,7 +782,7 @@ export function SuggestionCard({ p, tools }: { p: AgentProcedure; tools: string[
                     {t('agent.procedures.dismiss')}
                 </Button>
             </div>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('agent.procedures.acceptHelp')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('agent.procedures.acceptHelp')}</p>
         </article>
     );
 }

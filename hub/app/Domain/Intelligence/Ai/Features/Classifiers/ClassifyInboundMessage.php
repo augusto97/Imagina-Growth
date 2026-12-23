@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Features\Classifiers;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Data\ClassificationContext;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\LostSales\LostSales;
+use App\Domain\Inbox\Support\AgentWake;
 use App\Domain\Inbox\Support\ChatRating;
+use App\Domain\Inbox\Support\PersonalTalk;
 use App\Domain\Inbox\Tasks\EndChatTask;
+use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Sending\UnsubscribeService;
@@ -35,7 +40,8 @@ use Throwable;
  * confirma; con menos confianza nunca revoca: marca la conversación para que la
  * revise una persona (etiqueta `revisar_baja`). Una nota de voz se clasifica por su
  * transcripción (0.16.0, `TranscribeVoiceNote` la vuelve a pasar por aquí) y una baja
- * leída de una transcripción tampoco revoca: también queda para revisar.
+ * leída de una transcripción tampoco revoca: también queda para revisar. Si corrige un chat que estaba leído como
+ * personal (0.84.0), la IA y el vigilante que habían callado arrancan (`AgentWake`).
  */
 final class ClassifyInboundMessage implements ShouldQueue
 {
@@ -46,7 +52,7 @@ final class ClassifyInboundMessage implements ShouldQueue
     /** Etiqueta de una conversación que parece personal (familia o amigos): la bandeja pregunta «¿Es personal?». */
     public const PERSONAL_LABEL = 'posible_personal';
 
-    public const PERSONAL_CONFIDENCE = 0.8;
+    public const PERSONAL_CONFIDENCE = PersonalTalk::CONFIDENCE;
 
     public string $queue = 'ai:live';
 
@@ -83,6 +89,7 @@ final class ClassifyInboundMessage implements ShouldQueue
             $conversation = $event->conversationId !== null ? Conversation::query()->find($event->conversationId) : null;
             $contact = $message->contact_id !== null ? Contact::query()->find($message->contact_id) : null;
             $result = $this->classifier->classify($workspace->id, $text, ClassificationContext::for($conversation, $contact, $message->id));
+            $wasPersonal = $conversation !== null && PersonalTalk::inChat($conversation);
             $conversation?->forceFill(['intent' => $result->intent, 'intent_confidence' => round($result->confidence, 2)]);
             // «Ventas que se quedaron en los chats» (0.50.0): la hora del último mensaje con intención de compra clara.
             // Nunca se borra: una queja o un «gracias» después no quitan que quiso comprar.
@@ -94,6 +101,11 @@ final class ClassifyInboundMessage implements ShouldQueue
             if ($conversation !== null && $result->intent === 'personal' && $result->confidence >= self::PERSONAL_CONFIDENCE
                 && $contact !== null && $contact->getAttribute('relationship') === null && ! in_array(self::PERSONAL_LABEL, (array) $conversation->labels, true)) {
                 $conversation->forceFill(['labels' => array_values([...((array) $conversation->labels), self::PERSONAL_LABEL])])->save();
+            }
+            // Se había tomado por una charla personal (0.84.0): una nota de voz que, al escucharla, pide algo. La IA y el
+            // vigilante que callaron arrancan ahora.
+            if ($wasPersonal && ! $result->optOut() && ! PersonalTalk::inChat($conversation)) {
+                $this->wake($workspace, $conversation, $contact, $message);
             }
             // La intención (y la etiqueta) del chat cambian los grupos según los chats (0.32.0, K5).
             SegmentSignals::chatChanged($workspace->id, $message->contact_id);
@@ -111,6 +123,19 @@ final class ClassifyInboundMessage implements ShouldQueue
                 self::event($workspace->id, $conversation->id, 'label', ['label' => self::REVIEW_LABEL, 'confidence' => $result->confidence]);
             }
         });
+    }
+
+    /** Lo que `OnInboundMessage` habría hecho con este mensaje, si sigue siendo el último y nadie lo ha respondido. */
+    private function wake(Workspace $workspace, Conversation $conversation, ?Contact $contact, Message $message): void
+    {
+        $relation = ContactRelationship::contactFlags($contact);
+        $account = ChannelAccount::query()->find($conversation->channel_account_id);
+        if (! $relation['ai'] || $conversation->status === 'closed' || $conversation->isBlocked() || $conversation->awaiting_since === null
+            || ($account !== null && ! $account->acceptsSends())
+            || Message::query()->where('conversation_id', $conversation->id)->where('direction', 'in')->where('id', '>', $message->id)->exists()) {
+            return;
+        }
+        AgentWake::for($workspace, $conversation, $message, AgentSettings::current($workspace->id), $relation['alerts']);
     }
 
     private function optOut(Workspace $workspace, Message $inbound, ?Conversation $conversation, float $confidence): void

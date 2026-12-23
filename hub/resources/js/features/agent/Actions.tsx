@@ -1,6 +1,7 @@
 import { Check, History, PencilLine, Plug, Plus, ShieldCheck, Workflow, X } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -10,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { type AgentAction, type ActionStatus, actionName, errorKey, isActionTool, lastTest, sandboxActionCalls, toolOptions } from './actions';
 import { useAgentActions } from './actionsApi';
 import { StudioCard } from './Studio';
@@ -40,7 +42,7 @@ export function ActionsPart({ s, set }: { s: AgentSettings; set: (patch: Partial
     const [history, setHistory] = useState<AgentAction | null>(null);
     const on = actionsSkillOn(s);
 
-    if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
+    if (blockedByError(list)) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
     if (list.isPending) {
         return (
             <div className="igr:space-y-3">
@@ -60,6 +62,7 @@ export function ActionsPart({ s, set }: { s: AgentSettings; set: (patch: Partial
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={list} />
             <StudioCard title={t('agent.actions.title')} description={t('agent.actions.intro')}>
                 <Switch
                     checked={on}
@@ -70,11 +73,11 @@ export function ActionsPart({ s, set }: { s: AgentSettings; set: (patch: Partial
                 {actions.length > 0 ? (
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                         {add}
-                        <span className="igr:ml-auto igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('agent.actions.limits', { used: limits.used, max: limits.max })}</span>
+                        <span className="igr:ml-auto igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('agent.actions.limits', { used: limits.used, max: limits.max })}</span>
                     </div>
                 ) : null}
-                {full && canManage ? <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.full', { max: limits.max })}</p> : null}
-                {!canManage ? <p className="igr:text-xs igr:text-muted-foreground">{t('agent.actions.onlyAdmins')}</p> : null}
+                {full && canManage ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.full', { max: limits.max })}</p> : null}
+                {!canManage ? <p className="igr:text-caption igr:text-muted-foreground">{t('agent.actions.onlyAdmins')}</p> : null}
             </StudioCard>
 
             {actions.length === 0 ? (
@@ -116,10 +119,10 @@ export function LastTestLine({ a, className }: { a: Pick<AgentAction, 'tested_at
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const test = lastTest(a);
-    if (test.state === 'never') return <span className={cn('igr:text-xs igr:text-muted-foreground', className)}>{t('agent.actions.test.never')}</span>;
+    if (test.state === 'never') return <span className={cn('igr:text-caption igr:text-muted-foreground', className)}>{t('agent.actions.test.never')}</span>;
     const when = formatRelative(test.at, workspace.locale);
     return (
-        <span className={cn('igr:inline-flex igr:flex-wrap igr:items-center igr:gap-1 igr:text-xs', test.state === 'ok' ? 'igr:text-success' : 'igr:text-destructive', className)}>
+        <span className={cn('igr:inline-flex igr:flex-wrap igr:items-center igr:gap-1 igr:text-caption', test.state === 'ok' ? 'igr:text-success' : 'igr:text-destructive', className)}>
             {test.state === 'ok' ? <Check className="igr:size-3.5" aria-hidden /> : <X className="igr:size-3.5" aria-hidden />}
             <span>
                 {test.state === 'ok'
@@ -149,7 +152,7 @@ function ActionCard({ a, canManage, onOpen, onHistory }: { a: AgentAction; canMa
                     <span className="igr:font-medium igr:text-foreground">{t('agent.actions.whenShort')}</span> {a.when}
                 </span>
             </button>
-            <dl className="igr:mt-auto igr:grid igr:grid-cols-1 igr:gap-2 igr:rounded-lg igr:bg-muted/40 igr:p-2.5 igr:text-xs igr:sm:grid-cols-2">
+            <dl className="igr:mt-auto igr:grid igr:grid-cols-1 igr:gap-2 igr:rounded-lg igr:bg-muted/40 igr:p-2.5 igr:text-caption igr:sm:grid-cols-2">
                 <div className="igr:min-w-0">
                     <dt className="igr:text-muted-foreground">{t('agent.actions.lastTest')}</dt>
                     <dd className="igr:mt-0.5">
@@ -210,11 +213,11 @@ export function SandboxActionNotes({ last }: { last: Pick<SandboxResult, 'tool_c
                         <li
                             key={`${c.tool}-${String(i)}`}
                             className={cn(
-                                'igr:inline-flex igr:max-w-full igr:items-start igr:gap-1 igr:rounded-lg igr:border igr:px-2 igr:py-1 igr:text-xs',
-                                c.kind === 'confirm' ? 'igr:border-warning/30 igr:bg-warning/8' : c.ok ? 'igr:bg-card' : 'igr:border-destructive/25 igr:bg-destructive/6',
+                                'igr:inline-flex igr:max-w-full igr:items-start igr:gap-1 igr:rounded-lg igr:border igr:px-2 igr:py-1 igr:text-caption',
+                                c.kind === 'confirm' ? 'igr:border-warning-line igr:bg-warning-soft' : c.ok ? 'igr:bg-card' : 'igr:border-destructive-line igr:bg-destructive-soft',
                             )}
                         >
-                            {c.kind === 'confirm' ? <ShieldCheck className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden /> : <Workflow className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />}
+                            {c.kind === 'confirm' ? <ShieldCheck className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden /> : <Workflow className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />}
                             <span className="igr:min-w-0 igr:break-words">
                                 {c.kind === 'confirm'
                                     ? t('agent.actions.sandbox.confirm', { name: c.name, summary: c.summary ?? '' })
@@ -229,7 +232,7 @@ export function SandboxActionNotes({ last }: { last: Pick<SandboxResult, 'tool_c
                 </ul>
             ) : null}
             {review !== null ? (
-                <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-warning">
+                <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-warning">
                     <ShieldCheck className="igr:size-3.5" aria-hidden />
                     {t('agent.reviewer.sandbox', { topic: review.title ?? t(`agent.reviewer.topics.${review.topic}.title`, { defaultValue: review.topic }) })}
                 </p>

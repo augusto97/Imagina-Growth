@@ -6,12 +6,14 @@ namespace App\Domain\Intelligence\Ai\Features\AskData;
 
 use App\Analytics\Semantic\Catalog;
 use App\Analytics\Semantic\Filters;
+use App\Analytics\Semantic\HistoryStart;
 use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Intelligence\Ai\Data\AiTool;
 use App\Domain\Workspaces\Models\Workspace;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * La única herramienta de «Pregúntale a tus datos» (inteligencia.md §6.3,
@@ -34,6 +36,9 @@ final class MetricQueryTool
 
     /** @var array{rows: list<array<string, mixed>>, totals: array<string, float|int>, compare_totals: array<string, float|int>|null}|null */
     public ?array $lastResult = null;
+
+    /** Alguna consulta no se pudo correr porque la base no respondió (`DataUnavailable`). */
+    public bool $down = false;
 
     public function __construct(private readonly Workspace $workspace, private readonly MetricQueryRunner $runner) {}
 
@@ -69,13 +74,24 @@ final class MetricQueryTool
     /**
      * @param  array<string, mixed>  $input
      * @return array<string, mixed> los hechos que ve el modelo
+     *
+     * @throws InvalidArgumentException la consulta está mal armada (el modelo la corrige)
+     * @throws DataUnavailable la base no respondió
      */
     public function run(array $input): array
     {
         $query = self::normalize($input);
-        $metricQuery = self::toMetricQuery($this->workspace, $query);
-        $query['compare'] = $metricQuery->period->compareMode;
-        $result = $this->runner->run($this->workspace, $metricQuery);
+        try {
+            $metricQuery = self::toMetricQuery($this->workspace, $query);
+            $query['compare'] = $metricQuery->period->compareMode;
+            $result = $this->runner->run($this->workspace, $metricQuery);
+        } catch (InvalidArgumentException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            report($e);
+            $this->down = true;
+            throw new DataUnavailable($e);
+        }
         $compare = $metricQuery->period->toArray()['compare'];
         $this->lastQuery = $query;
         $this->lastResult = $result;
@@ -148,7 +164,8 @@ final class MetricQueryTool
      */
     public static function toMetricQuery(Workspace $workspace, array $query): MetricQuery
     {
-        $period = Period::make((string) $workspace->timezone, $query['from'], $query['to'], $query['compare'], $query['granularity'] === 'auto' ? null : $query['granularity']);
+        $period = Period::make((string) $workspace->timezone, $query['from'], $query['to'], $query['compare'], $query['granularity'] === 'auto' ? null : $query['granularity'])
+            ->since(HistoryStart::of($workspace));
 
         return new MetricQuery($query['metrics'], $query['dimensions'], $period,
             new Filters(channel: $query['channel'], device: $query['device'], city: $query['city']), $query['limit']);

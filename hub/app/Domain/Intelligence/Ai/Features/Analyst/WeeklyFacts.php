@@ -6,9 +6,13 @@ namespace App\Domain\Intelligence\Ai\Features\Analyst;
 
 use App\Analytics\Semantic\Catalog;
 use App\Analytics\Semantic\Period;
+use App\Domain\Flows\Models\Flow;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
-use App\Domain\Intelligence\Models\Insight;
+use App\Domain\Intelligence\Insights\Queries\TopInsights;
 use App\Domain\Reports\WeeklyReport;
+use App\Domain\Strategies\Queries\StrategyCatalog;
+use App\Domain\Strategies\StrategyRegistry;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
@@ -16,16 +20,18 @@ use Carbon\CarbonImmutable;
 /**
  * Hechos del analista semanal (inteligencia.md §6.2): los KPI de la semana frente a
  * la anterior y frente al promedio de las 4 semanas previas, más los 5 hallazgos
- * principales. Los cambios llegan ya calculados (el modelo nunca calcula) y sin
- * datos personales.
+ * principales, lo que ya está prendido y lo siguiente que conviene prender. Los
+ * cambios llegan ya calculados (el modelo nunca calcula) y sin datos personales.
  */
 final class WeeklyFacts
 {
-    private const TOP_INSIGHTS = 'App\\Domain\\Intelligence\\Insights\\Queries\\TopInsights';
+    /** Cuántas estrategias por prender van como sugerencia. */
+    private const SUGGESTIONS = 3;
 
     public function __construct(
         private readonly WeeklyReport $report,
         private readonly CurrentWorkspace $current,
+        private readonly StrategyCatalog $strategies,
     ) {}
 
     /**
@@ -46,6 +52,7 @@ final class WeeklyFacts
             foreach ((array) $base['numbers'] as $n) {
                 $metric = (string) $n['metric'];
                 $unit = WeeklyReport::unit($metric);
+                $rate = $unit === 'percent';
                 $value = (float) $n['value'];
                 $previous = (float) $n['previous'];
                 // Las métricas de suma se promedian por semana; las razones (ticket, conversión) ya son del periodo.
@@ -56,10 +63,11 @@ final class WeeklyFacts
                     'unidad' => $unit,
                     'semana' => self::round($value, $unit),
                     'semana_anterior' => self::round($previous, $unit),
-                    'cambio_vs_anterior_pct' => self::change($value, $previous),
+                    'cambio_vs_anterior_pct' => $rate ? null : self::change($value, $previous),
                     'promedio_4_semanas' => self::round($average, $unit),
-                    'cambio_vs_promedio_pct' => self::change($value, $average),
-                ];
+                    'cambio_vs_promedio_pct' => $rate ? null : self::change($value, $average),
+                    // Una tasa cambia en puntos, nunca en el porcentaje de un porcentaje (0.84.0).
+                ] + ($rate ? ['cambio_vs_anterior_puntos' => self::points($value, $previous), 'cambio_vs_promedio_puntos' => self::points($value, $average)] : []);
             }
 
             $facts = [
@@ -69,8 +77,8 @@ final class WeeklyFacts
                 'moneda' => (string) $workspace->currency,
                 'semana' => ['desde' => $weekStart->toDateString(), 'hasta' => $weekStart->addDays(6)->toDateString()],
                 'indicadores' => $kpis,
-                'hallazgos' => PiiScrubber::scrub($this->insights($workspace)),
-            ];
+                'hallazgos' => PiiScrubber::scrub(TopInsights::facts($workspace, 5)),
+            ] + $this->strategies($workspace);
             // Lo de los chats (0.29.0, R3): solo si el negocio tiene chats; son las mismas cifras del correo y del Inicio.
             if (is_array($base['chats'] ?? null)) {
                 $facts['conversaciones'] = [
@@ -85,31 +93,31 @@ final class WeeklyFacts
     }
 
     /**
-     * Los 5 hallazgos principales. Usa la consulta del motor de hallazgos si existe
-     * (`Insights\Queries\TopInsights`) y si no, los abiertos por severidad e impacto.
+     * Lo que el negocio ya tiene prendido, para no volver a pedirlo, y lo siguiente que conviene prender (las mismas
+     * «Recomendadas para ti» de Estrategias): 0.84.0, R15.
      *
-     * @return list<array<string, mixed>>
+     * @return array{ya_prendido: list<string>, automatizaciones_prendidas: list<string>, sugerencias: list<array{titulo: string, detalle: string, ruta: string}>}
      */
-    private function insights(Workspace $workspace): array
+    private function strategies(Workspace $workspace): array
     {
-        if (class_exists(self::TOP_INSIGHTS)) {
-            $facts = app(self::TOP_INSIGHTS)->facts($workspace, 5);
-            if (is_array($facts)) {
-                return array_values($facts);
+        $ctx = StrategyContext::for($workspace);
+        $on = [];
+        foreach (StrategyRegistry::all() as $definition) {
+            if (in_array($this->strategies->evaluate($definition, $ctx)['status'], StrategyCatalog::ON, true)) {
+                $on[] = $this->strategies->texts($definition->key, $ctx)['name'];
             }
         }
+        $flows = $ctx->libraryFlows()->filter(fn (object $f) => $f->status === Flow::ACTIVE || ($f->status !== 'archived' && $f->waiting_since !== null));
 
-        return array_values(Insight::query()->whereIn('status', ['new', 'seen'])->get()
-            ->sortByDesc(fn (Insight $i) => [Insight::SEVERITY_ORDER[$i->severity] ?? 0, (float) $i->estimated_impact_ws])
-            ->take(5)->values()
-            ->map(fn (Insight $i) => array_filter([
-                'titulo' => $i->title,
-                'severidad' => $i->severity,
-                'impacto_estimado' => $i->estimated_impact_ws !== null ? (float) $i->estimated_impact_ws : null,
-                'supuestos' => $i->impact_assumptions,
-                'datos' => $i->facts,
-                'accion' => $i->recommended_action,
-            ], fn ($v) => $v !== null))->all());
+        return [
+            'ya_prendido' => $on,
+            'automatizaciones_prendidas' => array_values(array_unique($flows->map(fn (object $f) => (string) $f->template_key)->all())),
+            'sugerencias' => array_map(function (string $key) use ($ctx): array {
+                $text = $this->strategies->texts($key, $ctx);
+
+                return ['titulo' => __('Prende «:name»', ['name' => $text['name']]), 'detalle' => $text['promise'], 'ruta' => 'estrategias/'.$key];
+            }, $this->strategies->suggestions($ctx, self::SUGGESTIONS)),
+        ];
     }
 
     private static function round(float $value, string $unit): float
@@ -119,6 +127,11 @@ final class WeeklyFacts
             'money' => round($value),
             default => round($value, 1),
         };
+    }
+
+    private static function points(float $value, float $base): ?float
+    {
+        return $base == 0.0 ? null : round(($value - $base) * 100, 1);
     }
 
     private static function change(float $value, float $base): ?float

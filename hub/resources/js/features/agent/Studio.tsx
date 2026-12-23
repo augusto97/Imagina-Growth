@@ -1,11 +1,12 @@
 import {
-    ArrowUpRight,
     BarChart3,
     BotMessageSquare,
     BookOpen,
     Bot,
     Calculator,
     CalendarCheck,
+    ChevronRight,
+    CircleCheck,
     CircleHelp,
     Clock,
     FlaskConical,
@@ -21,7 +22,6 @@ import {
     ListChecks,
     MessageCircleQuestion,
     MessagesSquare,
-    Minus,
     Palette,
     PenLine,
     Plug,
@@ -30,34 +30,40 @@ import {
     ShoppingCart,
     Sparkles,
     Tags,
-    Timer,
-    TrendingDown,
-    TrendingUp,
     Truck,
-    UserRoundCheck,
     UsersRound,
     type LucideIcon,
 } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { Card, CARD_LINK, CARD_ROW, CARD_ROW_LINK, CARD_ROWS, CardHeading } from '@/components/ui/card';
+import { ChoiceCard } from '@/components/ui/choice-card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
+import { EmptyState } from '@/components/ui/empty-state';
+import { HelpTip } from '@/components/ui/help-tip';
 import { ScrollArrows } from '@/components/ui/hscroll';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
-import { Skeleton } from '@/components/ui/skeleton';
+import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Switch } from '@/components/ui/switch';
+import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { TOUCH_TALL } from '@/components/ui/touch';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
+import { useRadioGroup } from '@/hooks/useRadioGroup';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatMoney, formatNumber } from '@/lib/format';
+import { formatChange, formatMoney, formatNumber, formatPercent, formatPoints } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useAgentPerformance } from './api';
-import { AVATARS, type ReviewCounts, type StudioSection, agentInboxLink, periodChange, personalityPreview, handoffReasons, reviewTotal, secondsLabel, visibleSkills } from './logic';
-import { type AgentPersonality, type AgentSettings, type AgentSkill } from './types';
+import { AVATARS, type ReviewCounts, type StudioSection, agentInboxLink, periodChange, personalityPreview, handoffReasons, secondsLabel, sentenceCase, visibleSkills } from './logic';
+import { type AgentPerformance, type AgentPersonality, type AgentSettings, type AgentSkill } from './types';
 
 /* El estudio del agente con IA (0.10.0): navegación por secciones y las secciones nuevas. */
 
@@ -99,7 +105,10 @@ export const PART_ICON: Record<string, LucideIcon> = {
     versiones: History,
 };
 
-/** La navegación del estudio: columna en el escritorio, píldoras que se desplazan en el celular. */
+/**
+ * La navegación del estudio: una columna en el escritorio y, por debajo de `lg`, una fila de pestañas que trae a la vista la sección
+ * abierta (C33, 0.84.0: en «Pruébalo» no se veía ninguna marcada). Solo nombres: para qué sirve cada una se lee al abrirla.
+ */
 export function StudioNav({
     sections,
     value,
@@ -113,11 +122,16 @@ export function StudioNav({
     badges?: Partial<Record<StudioSection, number>>;
 }) {
     const { t } = useTranslation();
-    // Por debajo de `lg` va en una fila que se desplaza de lado: con mouse, también con la rueda y las flechas (0.11.0).
-    const { ref, start, end, scrollByPage } = useHorizontalScroll<HTMLUListElement>();
+    const { ref, start, end, scrollByPage, fade } = useHorizontalScroll<HTMLUListElement>('[aria-current="page"]');
     return (
-        <nav aria-label={t('agent.studio.navLabel')} className="igr:relative igr:lg:sticky igr:lg:top-4">
-            <ul ref={ref} className="igr:flex igr:gap-1 igr:overflow-x-auto igr:pb-1 igr:scrollbar-none igr:lg:flex-col igr:lg:overflow-visible igr:lg:pb-0">
+        <nav aria-label={t('agent.studio.navLabel')} className="igr:relative igr:min-w-0 igr:lg:sticky igr:lg:top-4">
+            <ul
+                ref={ref}
+                className={cn(
+                    'igr:flex igr:gap-1 igr:overflow-x-auto igr:shadow-[inset_0_-1px_0_var(--border)] igr:scrollbar-none igr:lg:flex-col igr:lg:gap-0.5 igr:lg:overflow-visible igr:lg:shadow-none',
+                    fade,
+                )}
+            >
                 {sections.map((s) => {
                     const Icon = SECTION_ICON[s];
                     const active = s === value;
@@ -128,18 +142,18 @@ export function StudioNav({
                                 onClick={() => onChange(s)}
                                 aria-current={active ? 'page' : undefined}
                                 className={cn(
-                                    'igr:flex igr:w-full igr:items-center igr:gap-2.5 igr:rounded-lg igr:px-3 igr:py-2 igr:text-left igr:text-support igr:font-medium igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
-                                    active ? 'igr:bg-brand-soft igr:text-brand-soft-foreground' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
-                                    'igr:max-lg:rounded-full igr:max-lg:border igr:max-lg:py-1.5',
+                                    'igr:flex igr:w-full igr:items-center igr:gap-2.5 igr:px-3 igr:py-2 igr:text-left igr:text-support igr:font-medium igr:whitespace-nowrap igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-inset igr:lg:rounded-md',
+                                    'igr:max-lg:gap-1.5 igr:max-lg:border-b-2',
+                                    TOUCH_TALL,
+                                    active
+                                        ? 'igr:text-foreground igr:max-lg:border-primary igr:lg:bg-brand-soft igr:lg:text-brand-soft-foreground'
+                                        : 'igr:text-muted-foreground igr:hover:text-foreground igr:max-lg:border-transparent igr:lg:hover:bg-accent',
                                 )}
                             >
-                                <Icon className="igr:size-4 igr:shrink-0" aria-hidden />
-                                <span className="igr:min-w-0 igr:flex-1">
-                                    <span className="igr:block igr:whitespace-nowrap">{t(`agent.studio.sections.${s}.title`)}</span>
-                                    <span className="igr:hidden igr:text-xs igr:font-normal igr:text-muted-foreground igr:lg:block">{t(`agent.studio.sections.${s}.hint`)}</span>
-                                </span>
+                                <Icon className="igr:size-4 igr:shrink-0 igr:max-lg:hidden" aria-hidden />
+                                <span className="igr:min-w-0 igr:flex-1">{t(`agent.studio.sections.${s}.title`)}</span>
                                 {(badges[s] ?? 0) > 0 ? (
-                                    <span className="igr:flex igr:h-5 igr:min-w-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-[11px] igr:font-semibold igr:text-primary-foreground igr:tabular-nums">
+                                    <span className="igr:flex igr:h-5 igr:min-w-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-caption igr:font-semibold igr:text-primary-foreground igr:tabular-nums">
                                         <span aria-hidden>{badges[s]}</span>
                                         <span className="igr:sr-only">{t('agent.studio.navBadge', { count: badges[s] })}</span>
                                     </span>
@@ -154,14 +168,23 @@ export function StudioNav({
     );
 }
 
-/** El encabezado de una sección del estudio (`agent.studio.sections.<clave>`). */
-export function SectionHeader({ section, children }: { section: StudioSection; children?: ReactNode }) {
+/**
+ * El encabezado de una sección del estudio (`agent.studio.sections.<clave>`): su nombre y una frase; lo demás (`more`), en el «?»
+ * (0.84.0). En el celular el nombre lo dice la pestaña marcada y aquí queda solo para el lector de pantalla.
+ */
+export function SectionHeader({ section, description, children }: { section: StudioSection; description?: string; children?: ReactNode }) {
     const { t } = useTranslation();
+    const name = t(`agent.studio.sections.${section}.title`);
+    const more = description === undefined ? t(`agent.studio.sections.${section}.more`, { defaultValue: '' }) : '';
     return (
-        <div className="igr:mb-4 igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-3">
-            <div className="igr:min-w-0">
-                <h2 className="igr:text-section igr:font-semibold igr:tracking-tight">{t(`agent.studio.sections.${section}.title`)}</h2>
-                <p className="igr:mt-0.5 igr:max-w-2xl igr:text-support igr:text-muted-foreground">{t(`agent.studio.sections.${section}.description`)}</p>
+        <div className="igr:mb-4 igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-x-4 igr:gap-y-2.5">
+            <div className="igr:min-w-0 igr:flex-1 igr:basis-64">
+                <h2 className="igr:text-section igr:font-semibold igr:max-lg:sr-only">{name}</h2>
+                {/* `text-pretty`: el «?» no se queda solo en un renglón. */}
+                <p className="igr:max-w-prose igr:text-support igr:text-pretty igr:text-muted-foreground igr:lg:mt-0.5">
+                    {description ?? t(`agent.studio.sections.${section}.description`)}
+                    {more !== '' ? <HelpTip content={more} label={t('agent.studio.sectionHelp', { section: name })} className="igr:ml-1.5 igr:align-[-2px]" /> : null}
+                </p>
             </div>
             {children}
         </div>
@@ -205,7 +228,7 @@ export function StudioCard({ title, description, children, className }: { title?
         <section className={cn('igr:space-y-4 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:sm:p-5', className)}>
             {title ? (
                 <div>
-                    <h3 className="igr:text-body igr:font-semibold">{title}</h3>
+                    <h3 className="igr:text-heading igr:font-semibold">{title}</h3>
                     {description ? <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{description}</p> : null}
                 </div>
             ) : null}
@@ -216,118 +239,83 @@ export function StudioCard({ title, description, children, className }: { title?
 
 /* ---- Resumen: el desempeño ---- */
 
-function Metric({
-    icon: Icon,
-    label,
-    value,
-    hint,
-    tone = 'default',
-    to,
-    change,
-}: {
-    icon: LucideIcon;
-    label: string;
-    value: ReactNode;
-    hint?: ReactNode;
-    tone?: 'default' | 'success' | 'warning';
-    /** La bandeja con los chats de la cifra (0.32.0, C5): la cifra se abre. */
-    to?: string;
-    /** Frente al periodo anterior (0.32.0, C5). */
-    change?: ReactNode;
-}) {
-    const body = (
-        <>
-            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground">
-                <Icon className="igr:size-3.5" aria-hidden />
-                {label}
-                {to ? <ArrowUpRight className="igr:ml-auto igr:size-3.5 igr:opacity-60" aria-hidden /> : null}
-            </p>
-            <p className={cn('igr:mt-1.5 igr:text-2xl igr:font-semibold igr:tracking-tight igr:tabular-nums', tone === 'success' && 'igr:text-success', tone === 'warning' && 'igr:text-warning')}>{value}</p>
-            {hint ? <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{hint}</p> : null}
-            {change}
-        </>
+/** Una cifra que abre sus chats en la bandeja (0.32.0, C5): la tarjeta entera es el enlace. */
+function StatLink({ to, children }: { to: string; children: ReactNode }) {
+    return (
+        <Link to={to} className={cn('igr:block igr:min-w-0 igr:rounded-xl igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:[&>div]:h-full', CARD_LINK)}>
+            {children}
+        </Link>
     );
-    const box = 'igr:block igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs';
-    if (to) {
-        return (
-            <Link to={to} className={cn(box, 'igr:transition-colors igr:hover:border-primary/40 igr:hover:bg-accent/40 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring')}>
-                {body}
-            </Link>
-        );
-    }
-    return <div className={box}>{body}</div>;
 }
 
-/** «+12 % vs. los 30 días anteriores» debajo de una cifra del resumen (0.32.0, C5); sin nada que comparar, nada. */
-export function ChangeLine({ current, previous, days }: { current: number; previous: number | null | undefined; days: number }) {
-    const { t } = useTranslation();
-    const c = periodChange(current, previous);
-    if (c.direction === 'none') return null;
-    const Icon = c.direction === 'up' ? TrendingUp : c.direction === 'down' ? TrendingDown : Minus;
-    return (
-        <p
-            className={cn(
-                'igr:mt-1.5 igr:flex igr:items-center igr:gap-1 igr:text-xs igr:font-medium',
-                c.direction === 'up' || c.direction === 'new' ? 'igr:text-success' : c.direction === 'down' ? 'igr:text-warning' : 'igr:text-muted-foreground',
-            )}
-        >
-            <Icon className="igr:size-3.5 igr:shrink-0" aria-hidden />
-            {t(`agent.studio.compare.${c.direction}`, { pct: Math.abs(c.pct ?? 0), days })}
-        </p>
-    );
+/** De a dos hasta que las cuatro caben con su nombre completo (el estudio deja menos ancho que otras pantallas). */
+export const STUDIO_STATS = 'igr:lg:grid-cols-2 igr:xl:grid-cols-4';
+
+/** Lo que falta por hacer (`action` la abre) o un dato del periodo. */
+interface ImproveItem {
+    key: string;
+    icon: LucideIcon;
+    label: string;
+    action?: string;
+    onClick?: () => void;
+    /** Un dato: no espera nada de ti. */
+    fact?: boolean;
 }
 
 /**
  * «Resumen» → «General»: qué hizo el agente, cuánto resolvió solo, por qué pasó chats, cuánto vendió y qué falta
  * enseñarle. Desde la 0.32.0 (C5) el periodo lo elige el resumen (`Summary.tsx`), cada cifra se compara con el periodo
- * anterior (`previous`) y las de chats y ventas abren la bandeja.
+ * anterior (`previous`) y las de chats y ventas abren la bandeja. Desde la 0.84.0 un cero no ocupa un renglón y a quien no
+ * administra la bandeja no se le ofrece lo que no puede abrir.
  */
 export function Overview({
     days,
     onGo,
     review,
+    aiReady,
 }: {
     days: 7 | 30 | 90;
     /** La sección y su parte (o el filtro de la revisión). */
     onGo: (s: StudioSection, sub?: string) => void;
     /** Lo que espera tu respuesta (solo quien administra la bandeja, 0.14.0). */
     review?: ReviewCounts | null;
+    aiReady: boolean;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const perf = useAgentPerformance(workspace.id, days);
+    const manages = workspace.abilities.includes('manageInbox');
     const base = `/w/${workspace.id}/`;
-    if (perf.isError) {
+    if (blockedByError(perf)) {
         return <ErrorState error={perf.error} onRetry={() => void perf.refetch()} />;
     }
     if (perf.isPending) {
         return (
-            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:xl:grid-cols-4">
+            <StatGrid className={STUDIO_STATS}>
                 {[0, 1, 2, 3].map((i) => (
-                    <Skeleton key={i} className="igr:h-28 igr:rounded-xl" />
+                    <StatCardSkeleton key={i} />
                 ))}
-            </div>
+            </StatGrid>
         );
     }
     const p = perf.data;
-    const reasons = handoffReasons(p.handoff_reasons);
-    const maxReason = Math.max(1, ...reasons.map((r) => r.count));
-    const rate = p.resolved_rate === null ? '—' : `${Math.round(p.resolved_rate * 100)} %`;
     const prev = p.previous;
+    const quiet = p.conversations === 0 && p.handoffs === 0 && p.sales.orders === 0;
+    const todo = improvements(t, p, review, manages, onGo);
+    const facts = periodFacts(t, p, workspace.locale, manages, onGo);
+    const vs = t('agent.studio.overview.vs');
+    // Sin un periodo anterior con qué comparar, debajo va lo que explica la cifra.
+    const compared = (current: number, previous: number | null | undefined, hint: string) => {
+        const { pct } = periodChange(current, previous);
+        return pct === null ? { hint } : { change: pct / 100, changeLabel: formatChange(pct / 100, workspace.locale), compareLabel: vs };
+    };
+    const reasons = handoffReasons(p.handoff_reasons);
+    const explained = p.handoffs > 0 && reasons.some((r) => r.key !== 'other');
+    const points = p.resolved_rate !== null && prev?.resolved_rate != null ? p.resolved_rate - prev.resolved_rate : null;
     return (
         <>
-            {p.conversations === 0 ? (
-                <div className="igr:mb-4 igr:rounded-xl igr:border igr:border-dashed igr:bg-muted/30 igr:p-5 igr:text-center">
-                    <Bot className="igr:mx-auto igr:size-6 igr:text-muted-foreground" aria-hidden />
-                    <p className="igr:mt-2 igr:text-body igr:font-medium">{t('agent.studio.overview.emptyTitle')}</p>
-                    <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('agent.studio.overview.emptyBody')}</p>
-                    <Button type="button" size="sm" variant="outline" className="igr:mt-3" onClick={() => onGo('probar')}>
-                        <FlaskConical aria-hidden />
-                        {t('agent.studio.overview.tryIt')}
-                    </Button>
-                </div>
-            ) : null}
-            {p.follow_up && !p.follow_up.enabled && (p.follow_up.waiting ?? 0) > 0 ? (
+            <StaleLine query={perf} />
+            {aiReady && manages && p.follow_up && !p.follow_up.enabled && (p.follow_up.waiting ?? 0) > 0 ? (
                 <Callout
                     tone="brand"
                     icon={Repeat}
@@ -342,213 +330,206 @@ export function Overview({
                     {t('agent.studio.overview.followUpInviteBody')}
                 </Callout>
             ) : null}
-            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:xl:grid-cols-4">
-                <Metric
-                    icon={MessagesSquare}
-                    label={t('agent.studio.overview.conversations')}
-                    value={formatNumber(p.conversations, workspace.locale)}
-                    hint={t('agent.studio.overview.replies', {
-                        count: p.replies,
-                    })}
-                    to={base + agentInboxLink('attended')}
-                    change={<ChangeLine current={p.conversations} previous={prev?.conversations} days={days} />}
-                />
-                <Metric
-                    icon={UserRoundCheck}
-                    label={t('agent.studio.overview.resolved')}
-                    value={rate}
-                    hint={t('agent.studio.overview.resolvedHint', {
-                        count: p.resolved_alone,
-                    })}
-                    tone={p.resolved_rate !== null && p.resolved_rate >= 0.6 ? 'success' : 'default'}
-                    change={<ChangeLine current={p.resolved_alone} previous={prev?.resolved_alone} days={days} />}
-                />
-                <Metric
-                    icon={ShoppingCart}
-                    label={t('agent.studio.overview.sales')}
-                    value={formatMoney(p.sales.revenue, p.sales.currency || workspace.currency, workspace.locale)}
-                    hint={t('agent.studio.overview.orders', {
-                        count: p.sales.orders,
-                    })}
-                    to={base + agentInboxLink('sales')}
-                    change={<ChangeLine current={Number(p.sales.revenue)} previous={prev ? Number(prev.sales.revenue) : null} days={days} />}
-                />
-                <Metric
-                    icon={Timer}
-                    label={t('agent.studio.overview.speed')}
-                    value={secondsLabel(p.avg_latency_ms, workspace.locale) ?? '—'}
-                    hint={
-                        p.cost_usd !== null
-                            ? t('agent.studio.overview.cost', {
-                                  // En dólares con el formato de la app (0.26.1): «US$ 0,25», no «US$ 0.25».
-                                  amount: formatMoney(p.cost_usd, 'USD', workspace.locale),
-                              })
-                            : t('agent.studio.overview.speedHint')
+            {quiet ? (
+                <EmptyState
+                    illustration="conversations"
+                    title={t('agent.studio.overview.emptyTitle')}
+                    description={t('agent.studio.overview.emptyBody')}
+                    action={
+                        manages ? (
+                            <Button type="button" onClick={() => onGo('probar')}>
+                                <FlaskConical aria-hidden />
+                                {t('agent.studio.overview.tryIt')}
+                            </Button>
+                        ) : undefined
                     }
                 />
-            </div>
-            <div className="igr:mt-4 igr:grid igr:gap-4 igr:xl:grid-cols-2">
-                <StudioCard
-                    title={t('agent.studio.overview.reasonsTitle')}
-                    description={t('agent.studio.overview.reasonsHelp', {
-                        count: p.handoffs,
-                    })}
-                >
-                    {reasons.length === 0 ? (
-                        <p className="igr:text-support igr:text-muted-foreground">{t('agent.studio.overview.noHandoffs')}</p>
-                    ) : (
-                        <ul className="igr:space-y-2.5">
-                            {reasons.slice(0, 6).map((r) => (
-                                <li key={r.key}>
-                                    <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-support">
-                                        <span className="igr:flex igr:items-center igr:gap-1.5">
-                                            <Hand className="igr:size-3.5 igr:text-warning" aria-hidden />
-                                            {t(`agent.reasons.${r.key}`, {
-                                                defaultValue: t('agent.reasons.other'),
-                                            })}
-                                        </span>
-                                        <span className="igr:font-medium igr:tabular-nums">{r.count}</span>
-                                    </div>
-                                    <div className="igr:mt-1 igr:h-1.5 igr:overflow-hidden igr:rounded-full igr:bg-muted" aria-hidden>
-                                        <div
-                                            className="igr:h-full igr:rounded-full igr:bg-warning/70"
-                                            style={{
-                                                width: `${Math.round((r.count / maxReason) * 100)}%`,
-                                            }}
-                                        />
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </StudioCard>
-                <StudioCard title={t('agent.studio.overview.improveTitle')} description={t('agent.studio.overview.improveHelp')}>
-                    {review && reviewTotal(review) === 0 ? (
-                        <p className="igr:flex igr:items-center igr:gap-2 igr:rounded-lg igr:bg-success/12 igr:px-3 igr:py-2 igr:text-support igr:text-success">
-                            <UserRoundCheck className="igr:size-4 igr:shrink-0" aria-hidden />
-                            {t('agent.studio.overview.allClear')}
-                        </p>
-                    ) : null}
-                    <ul className="igr:divide-y igr:text-support">
-                        {review && review.orden > 0 ? (
-                            <ImproveRow
-                                icon={Wand2}
-                                count={review.orden}
-                                label={t('agent.studio.overview.organize', { count: review.orden })}
-                                action={t('agent.studio.overview.review')}
-                                onClick={() => onGo('revisar', 'orden')}
-                            />
-                        ) : null}
-                        {(review?.preguntas ?? p.learning?.questions ?? 0) > 0 ? (
-                            <ImproveRow
-                                icon={CircleHelp}
-                                count={review?.preguntas ?? p.learning?.questions ?? 0}
-                                label={t('agent.studio.overview.questions', { count: review?.preguntas ?? p.learning?.questions ?? 0 })}
-                                action={t('agent.studio.overview.answer')}
-                                onClick={() => onGo('revisar', 'preguntas')}
-                            />
-                        ) : null}
-                        <ImproveRow
-                            icon={MessageCircleQuestion}
-                            count={review?.vacios ?? p.gaps_open}
-                            label={t('agent.studio.overview.gaps', {
-                                count: review?.vacios ?? p.gaps_open,
-                            })}
-                            action={t('agent.studio.overview.answer')}
-                            onClick={() => onGo('revisar', review ? 'vacios' : 'respuestas')}
+            ) : (
+                <StatGrid className={STUDIO_STATS}>
+                    <StatLink to={base + agentInboxLink('attended')}>
+                        <StatCard
+                            label={t('agent.studio.overview.conversations')}
+                            value={formatNumber(p.conversations, workspace.locale)}
+                            {...compared(p.conversations, prev?.conversations, t('agent.studio.overview.replies', { count: p.replies }))}
                         />
-                        <ImproveRow
-                            icon={PenLine}
-                            count={p.flagged}
-                            label={t('agent.studio.overview.flagged', {
-                                count: p.flagged,
-                            })}
-                            action={t('agent.studio.overview.review')}
-                            onClick={() => onGo('revisar', 'flagged')}
+                    </StatLink>
+                    <StatCard
+                        label={t('agent.studio.overview.resolved')}
+                        value={p.resolved_rate === null ? '—' : formatPercent(p.resolved_rate, workspace.locale)}
+                        change={points}
+                        changeLabel={points === null ? undefined : t('common.changePoints', { points: formatPoints(points * 100, workspace.locale, 0) })}
+                        compareLabel={vs}
+                        hint={points === null ? t('agent.studio.overview.resolvedHint', { count: p.conversations, alone: formatNumber(p.resolved_alone, workspace.locale) }) : undefined}
+                    />
+                    <StatLink to={base + agentInboxLink('sales')}>
+                        <StatCard
+                            label={t('agent.studio.overview.sales')}
+                            value={formatMoney(p.sales.revenue, p.sales.currency || workspace.currency, workspace.locale)}
+                            {...compared(Number(p.sales.revenue), prev ? Number(prev.sales.revenue) : null, t('agent.studio.overview.orders', { count: p.sales.orders }))}
                         />
-                        {p.learning ? (
-                            <ImproveRow
-                                icon={GraduationCap}
-                                count={p.learning.pending}
-                                label={
-                                    p.learning.pending > 0
-                                        ? t('agent.studio.overview.lessonsPending', { count: p.learning.pending })
-                                        : t('agent.studio.overview.lessonsLearned', { count: p.learning.learned })
-                                }
-                                action={t(p.learning.pending > 0 ? 'agent.studio.overview.approve' : 'agent.studio.overview.see')}
-                                onClick={() => onGo(p.learning && p.learning.pending > 0 ? 'revisar' : 'conocimiento', 'reglas')}
-                                neutral={p.learning.pending === 0}
-                            />
+                    </StatLink>
+                    <StatCard label={t('agent.studio.overview.speed')} value={secondsLabel(p.avg_latency_ms, workspace.locale) ?? '—'} hint={t('agent.studio.overview.speedHint')} />
+                </StatGrid>
+            )}
+            {quiet && todo.length === 0 ? null : (
+                <div className={cn('igr:mt-4 igr:grid igr:items-start igr:gap-4', explained && 'igr:xl:grid-cols-2')}>
+                    {explained ? <HandoffReasons reasons={reasons} handoffs={p.handoffs} /> : null}
+                    <Card className="igr:overflow-hidden">
+                        <CardHeading as="h3" title={t('agent.studio.overview.improveTitle')} description={todo.length > 0 ? t('agent.studio.overview.improveHelp') : undefined} />
+                        {todo.length === 0 ? (
+                            <p className="igr:-mt-3 igr:flex igr:items-center igr:gap-2 igr:px-4 igr:pb-4 igr:text-support igr:text-muted-foreground igr:sm:-mt-4 igr:sm:px-5 igr:sm:pb-5">
+                                <CircleCheck className="igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
+                                {t('agent.studio.overview.allClear')}
+                            </p>
                         ) : null}
-                        <ImproveRow
-                            icon={Repeat}
-                            count={p.follow_ups}
-                            label={
-                                p.follow_up?.results && p.follow_up.results.replied > 0
-                                    ? t('agent.studio.overview.followUpsReplied', { count: p.follow_ups, replied: formatNumber(p.follow_up.results.replied, workspace.locale) })
-                                    : t('agent.studio.overview.followUps', { count: p.follow_ups })
-                            }
-                            action={t('agent.studio.overview.configure')}
-                            onClick={() => onGo('atiende', 'seguimiento')}
-                            neutral
-                        />
-                    </ul>
-                </StudioCard>
-            </div>
-            {p.procedures && p.procedures.length > 0 ? (
-                <StudioCard className="igr:mt-4" title={t('agent.studio.overview.proceduresTitle')} description={t('agent.studio.overview.proceduresHelp', { days })}>
-                    <div className="igr:-mx-1 igr:overflow-x-auto">
-                        <table className="igr:w-full igr:min-w-[28rem] igr:text-support">
-                            <thead>
-                                <tr className="igr:text-left igr:text-xs igr:text-muted-foreground">
-                                    <th className="igr:px-1 igr:pb-2 igr:font-medium">{t('agent.studio.overview.procedure')}</th>
-                                    <th className="igr:px-1 igr:pb-2 igr:text-right igr:font-medium">{t('agent.procedures.stats.chats')}</th>
-                                    <th className="igr:px-1 igr:pb-2 igr:text-right igr:font-medium">{t('agent.procedures.stats.handoffs')}</th>
-                                    <th className="igr:px-1 igr:pb-2 igr:text-right igr:font-medium">{t('agent.studio.overview.procedureSales')}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {p.procedures.map((row) => (
-                                    <tr key={row.key} className="igr:border-t">
-                                        <td className="igr:px-1 igr:py-2 igr:font-medium">{row.name}</td>
-                                        <td className="igr:px-1 igr:py-2 igr:text-right igr:tabular-nums">{formatNumber(row.chats, workspace.locale)}</td>
-                                        <td className="igr:px-1 igr:py-2 igr:text-right igr:tabular-nums">{formatNumber(row.handoffs, workspace.locale)}</td>
-                                        <td className="igr:px-1 igr:py-2 igr:text-right igr:tabular-nums">
-                                            {row.orders > 0 ? formatMoney(row.revenue, p.sales.currency || workspace.currency, workspace.locale) : '—'}
-                                        </td>
-                                    </tr>
+                        {todo.length + facts.length > 0 ? (
+                            <ul className={CARD_ROWS}>
+                                {[...todo, ...facts].map((item) => (
+                                    <ImproveRow key={item.key} item={item} />
                                 ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    <div>
-                        <Button type="button" size="sm" variant="outline" onClick={() => onGo('conocimiento', 'procedimientos')}>
-                            <ListChecks aria-hidden />
-                            {t('agent.studio.overview.seeProcedures')}
-                        </Button>
-                    </div>
-                </StudioCard>
+                            </ul>
+                        ) : null}
+                    </Card>
+                </div>
+            )}
+            {p.procedures && p.procedures.length > 0 ? (
+                <Card className="igr:mt-4 igr:overflow-hidden">
+                    <CardHeading
+                        as="h3"
+                        title={t('agent.studio.overview.proceduresTitle')}
+                        description={t('agent.studio.overview.proceduresHelp', { days })}
+                        action={
+                            manages ? (
+                                <Button type="button" size="sm" variant="outline" onClick={() => onGo('conocimiento', 'procedimientos')}>
+                                    {t('agent.studio.overview.seeProcedures')}
+                                </Button>
+                            ) : undefined
+                        }
+                    />
+                    <Table aria-label={t('agent.studio.overview.proceduresTitle')} className="igr:border-t">
+                        <THead>
+                            <TR>
+                                <TH>{t('agent.studio.overview.procedure')}</TH>
+                                <TH className="igr:text-right">{t('agent.procedures.stats.chats')}</TH>
+                                <TH className="igr:text-right">{t('agent.procedures.stats.handoffs')}</TH>
+                                <TH className="igr:text-right">{t('agent.studio.overview.procedureSales')}</TH>
+                            </TR>
+                        </THead>
+                        <TBody>
+                            {p.procedures.map((row) => (
+                                <TR key={row.key}>
+                                    <TD className="igr:font-medium">{row.name}</TD>
+                                    <TD className="igr:text-right igr:tabular-nums">{formatNumber(row.chats, workspace.locale)}</TD>
+                                    <TD className="igr:text-right igr:tabular-nums">{formatNumber(row.handoffs, workspace.locale)}</TD>
+                                    <TD className="igr:text-right igr:tabular-nums">{row.orders > 0 ? formatMoney(row.revenue, p.sales.currency || workspace.currency, workspace.locale) : '—'}</TD>
+                                </TR>
+                            ))}
+                        </TBody>
+                    </Table>
+                </Card>
             ) : null}
         </>
     );
 }
 
-function ImproveRow({ icon: Icon, count, label, action, onClick, neutral }: { icon: LucideIcon; count: number; label: string; action: string; onClick: () => void; neutral?: boolean }) {
+/** Lo que espera a alguien, de lo más importante a lo menos; lo que está en cero no sale. */
+function improvements(t: TFunction, p: AgentPerformance, review: ReviewCounts | null | undefined, manages: boolean, onGo: (s: StudioSection, sub?: string) => void): ImproveItem[] {
+    const row = (key: string, icon: LucideIcon, count: number, label: string, action: string, sub: string) =>
+        count > 0 ? [{ key, icon, label: t(`agent.studio.overview.${label}`, { count }), action: t(`agent.studio.overview.${action}`), onClick: () => onGo('revisar', sub) }] : [];
+    const flagged = row('flagged', PenLine, p.flagged, 'flagged', 'review', 'flagged');
+    // Quien no administra la bandeja revisa respuestas; lo demás lo decide quien administra.
+    if (!manages) return flagged;
+    return [
+        ...row('orden', Wand2, review?.orden ?? 0, 'organize', 'review', 'orden'),
+        ...row('preguntas', CircleHelp, review?.preguntas ?? p.learning?.questions ?? 0, 'questions', 'answer', 'preguntas'),
+        ...row('reglas', GraduationCap, review?.reglas ?? p.learning?.pending ?? 0, 'lessonsPending', 'approve', 'reglas'),
+        ...row('procedimientos', ListChecks, review?.procedimientos ?? 0, 'proceduresPending', 'approve', 'procedimientos'),
+        ...row('experiencia', MessageSquareWarning, review?.experiencia ?? 0, 'experience', 'review', 'experiencia'),
+        ...row('vacios', MessageCircleQuestion, review?.vacios ?? p.gaps_open, 'gaps', 'answer', 'vacios'),
+        ...flagged,
+    ];
+}
+
+/** Lo que hizo en el periodo además de responder: aprendió del equipo y retomó chats. */
+function periodFacts(t: TFunction, p: AgentPerformance, locale: string, manages: boolean, onGo: (s: StudioSection, sub?: string) => void): ImproveItem[] {
+    const facts: ImproveItem[] = [];
+    const learned = p.learning?.learned ?? 0;
+    if (learned > 0) {
+        facts.push({
+            key: 'learned',
+            icon: GraduationCap,
+            label: t('agent.studio.overview.lessonsLearned', { count: learned }),
+            fact: true,
+            ...(manages ? { action: t('agent.studio.overview.see'), onClick: () => onGo('conocimiento', 'reglas') } : {}),
+        });
+    }
+    if (p.follow_ups > 0) {
+        const replied = p.follow_up?.results?.replied ?? 0;
+        facts.push({
+            key: 'followUps',
+            icon: Repeat,
+            label:
+                replied > 0
+                    ? t('agent.studio.overview.followUpsReplied', { count: p.follow_ups, replied: formatNumber(replied, locale) })
+                    : t('agent.studio.overview.followUps', { count: p.follow_ups }),
+            fact: true,
+            ...(manages ? { action: t('agent.studio.overview.configure'), onClick: () => onGo('atiende', 'seguimiento') } : {}),
+        });
+    }
+    return facts;
+}
+
+/** Una fila de «Para que responda mejor»: toda la fila se abre; sin a dónde ir, es solo el dato. */
+function ImproveRow({ item }: { item: ImproveItem }) {
+    const Icon = item.icon;
+    const body = (
+        <>
+            <Icon className={cn('igr:size-4 igr:shrink-0', item.fact ? 'igr:text-muted-foreground' : 'igr:text-primary')} aria-hidden />
+            <span className="igr:min-w-0 igr:flex-1">{item.label}</span>
+        </>
+    );
     return (
-        <li className="igr:flex igr:items-center igr:gap-3 igr:py-2.5 igr:first:pt-0 igr:last:pb-0">
-            <span
-                className={cn(
-                    'igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg',
-                    count > 0 && !neutral ? 'igr:bg-warning/12 igr:text-warning' : 'igr:bg-muted igr:text-muted-foreground',
-                )}
-            >
-                <Icon className="igr:size-4" aria-hidden />
-            </span>
-            <span className="igr:min-w-0 igr:flex-1">{label}</span>
-            <Button type="button" size="sm" variant="ghost" onClick={onClick}>
-                {action}
-            </Button>
+        <li>
+            {item.onClick ? (
+                <button type="button" onClick={item.onClick} className={cn(CARD_ROW, CARD_ROW_LINK, 'igr:w-full igr:text-left igr:text-support')}>
+                    {body}
+                    <span className={cn('igr:shrink-0 igr:font-medium', item.fact ? 'igr:text-muted-foreground' : 'igr:text-primary')}>{item.action}</span>
+                    <ChevronRight className="igr:-ml-2 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                </button>
+            ) : (
+                <div className={cn(CARD_ROW, 'igr:text-support')}>{body}</div>
+            )}
         </li>
+    );
+}
+
+/** Por qué pasó chats al equipo: con un solo motivo basta una frase; con varios, cada uno con cuántas veces. */
+function HandoffReasons({ reasons, handoffs }: { reasons: { key: string; count: number }[]; handoffs: number }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const title = t('agent.studio.overview.reasonsTitle');
+    const label = (key: string) => t(`agent.reasons.${key}`);
+    const only = reasons.length === 1 && reasons[0] ? reasons[0].key : null;
+    const most = Math.max(1, ...reasons.map((r) => r.count));
+    return (
+        <Card>
+            <CardHeading as="h3" title={title} description={only !== null ? t('agent.studio.overview.reasonsOne', { count: handoffs, reason: label(only) }) : t('agent.studio.overview.reasonsHelp', { count: handoffs })} />
+            {reasons.length > 1 ? (
+                <ul aria-label={title} className="igr:-mt-1 igr:space-y-3 igr:px-4 igr:pb-4 igr:sm:px-5 igr:sm:pb-5">
+                    {reasons.slice(0, 6).map((r) => (
+                        <li key={r.key} className="igr:text-support">
+                            <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3">
+                                <span className="igr:min-w-0">{sentenceCase(label(r.key))}</span>
+                                <span className="igr:font-medium igr:tabular-nums">{formatNumber(r.count, workspace.locale)}</span>
+                            </div>
+                            <div className="igr:mt-1.5 igr:h-1.5 igr:overflow-hidden igr:rounded-full igr:bg-muted" aria-hidden>
+                                <div className="igr:h-full igr:rounded-full igr:bg-primary/70" style={{ width: `${Math.round((r.count / most) * 100)}%` }} />
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            ) : null}
+        </Card>
     );
 }
 
@@ -569,6 +550,7 @@ export function PersonalitySection({
     const { workspace } = useWorkspace();
     const p = s.personality;
     const setP = (patch: Partial<AgentPersonality>) => set({ personality: { ...p, ...patch } });
+    const avatar = useRadioGroup({ value: s.avatar ?? null, options: [null, ...AVATARS], onChange: (a) => set({ avatar: a }) });
     const preview = personalityPreview(t, p, s.persona_name?.trim() || null, workspace.name);
     return (
         <>
@@ -587,20 +569,17 @@ export function PersonalitySection({
                                         value={s.persona_name ?? ''}
                                         onChange={(e) => set({ persona_name: e.target.value })}
                                     />
-                                    <p className="igr:mt-1.5 igr:text-xs igr:text-muted-foreground">{t('agent.page.tone.personaHelp')}</p>
+                                    <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('agent.page.tone.personaHelp')}</p>
                                 </div>
                             </div>
                             <fieldset>
                                 <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('agent.studio.personality.avatar')}</legend>
-                                <div className="igr:flex igr:flex-wrap igr:gap-1.5" role="radiogroup" aria-label={t('agent.studio.personality.avatar')}>
+                                <div className="igr:flex igr:flex-wrap igr:gap-1.5" {...avatar.group} aria-label={t('agent.studio.personality.avatar')}>
                                     {[null, ...AVATARS].map((a) => (
                                         <button
                                             key={a ?? 'none'}
-                                            type="button"
-                                            role="radio"
-                                            aria-checked={(s.avatar ?? null) === a}
+                                            {...avatar.option(a)}
                                             aria-label={a ?? t('agent.studio.personality.noAvatar')}
-                                            onClick={() => set({ avatar: a })}
                                             className={cn(
                                                 'igr:flex igr:size-10 igr:items-center igr:justify-center igr:rounded-xl igr:border igr:bg-card igr:text-xl igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                                                 (s.avatar ?? null) === a ? 'igr:border-primary igr:bg-brand-soft igr:ring-1 igr:ring-primary' : 'igr:hover:bg-accent',
@@ -617,19 +596,16 @@ export function PersonalitySection({
                     <StudioCard title={t('agent.studio.personality.styleTitle')} description={t('agent.studio.personality.styleHelp')}>
                         <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2" role="radiogroup" aria-label={t('agent.studio.personality.styleTitle')}>
                             {(['warm', 'professional', 'cheerful', 'direct'] as const).map((style) => (
-                                <label
+                                <ChoiceCard
                                     key={style}
-                                    className={cn(
-                                        'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
-                                        p.style === style ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
-                                    )}
-                                >
-                                    <input type="radio" name="agent-style" checked={p.style === style} onChange={() => setP({ style })} className="igr:mt-0.5 igr:accent-primary" />
-                                    <span>
-                                        <span className="igr:block igr:text-support igr:font-medium">{t(`agent.studio.personality.styles.${style}`)}</span>
-                                        <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.studio.personality.stylesHelp.${style}`)}</span>
-                                    </span>
-                                </label>
+                                    size="sm"
+                                    name="agent-style"
+                                    value={style}
+                                    checked={p.style === style}
+                                    onChange={() => setP({ style })}
+                                    title={t(`agent.studio.personality.styles.${style}`)}
+                                    description={t(`agent.studio.personality.stylesHelp.${style}`)}
+                                />
                             ))}
                         </div>
                         <div className="igr:space-y-3">
@@ -698,20 +674,20 @@ export function PersonalitySection({
                                 value={s.tone ?? ''}
                                 onChange={(e) => set({ tone: e.target.value })}
                             />
-                            <p className="igr:mt-1.5 igr:text-xs igr:text-muted-foreground">{t('agent.studio.personality.notesHelp')}</p>
+                            <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('agent.studio.personality.notesHelp')}</p>
                         </div>
                         )}
                     </StudioCard>
                 </div>
                 <aside className="igr:xl:sticky igr:xl:top-4" aria-label={t('agent.studio.personality.previewTitle')}>
                     <StudioCard title={t('agent.studio.personality.previewTitle')} description={t('agent.studio.personality.previewHelp')}>
-                        <div className="igr-chat-bg-dots igr:space-y-2 igr:rounded-xl igr:border igr:p-3 igr:text-[13px] igr:leading-5">
+                        <div className="igr-chat-bg-dots igr:space-y-2 igr:rounded-xl igr:border igr:p-3 igr:text-support igr:leading-5">
                             <div className="igr:flex">
                                 <p className="igr:max-w-[85%] igr:rounded-2xl igr:rounded-bl-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:shadow-xs">{t('agent.studio.personality.previewCustomer')}</p>
                             </div>
                             <div className="igr:flex igr:justify-end">
-                                <div className="igr:max-w-[85%] igr:rounded-2xl igr:rounded-br-md igr:border igr:border-violet-200 igr:bg-violet-50 igr:px-3 igr:py-2 igr:shadow-xs igr:dark:border-violet-400/25 igr:dark:bg-violet-400/10">
-                                    <p className="igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:text-[11px] igr:font-medium igr:text-violet-700 igr:dark:text-violet-200">
+                                <div className="igr:max-w-[85%] igr:rounded-2xl igr:rounded-br-md igr:border igr:border-ai-line igr:bg-ai-soft igr:px-3 igr:py-2 igr:shadow-xs">
+                                    <p className="igr:mb-0.5 igr:flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-ai">
                                         <span aria-hidden>{s.avatar ?? '🤖'}</span>
                                         {s.persona_name?.trim() || t('agent.studio.personality.previewName')}
                                     </p>
@@ -719,7 +695,7 @@ export function PersonalitySection({
                                 </div>
                             </div>
                         </div>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('agent.studio.personality.previewNote')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('agent.studio.personality.previewNote')}</p>
                     </StudioCard>
                 </aside>
             </div>
@@ -750,12 +726,10 @@ export function SkillsCard({ s, set, store, services, bookings }: { s: AgentSett
                     const Icon = SKILL_ICON[skill];
                     return (
                         <li key={skill} className="igr:flex igr:items-start igr:gap-3 igr:py-3 igr:first:pt-0 igr:last:pb-0">
-                            <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted igr:text-muted-foreground">
-                                <Icon className="igr:size-4" aria-hidden />
-                            </span>
+                            <Icon className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                             <div className="igr:min-w-0 igr:flex-1">
                                 <p className="igr:text-support igr:font-medium">{t(`agent.studio.skills.items.${skill}.title`)}</p>
-                                <p className="igr:text-xs igr:text-muted-foreground">{t(`agent.studio.skills.items.${skill}.help`)}</p>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t(`agent.studio.skills.items.${skill}.help`)}</p>
                             </div>
                             <Switch
                                 checked={s.skills[skill]}
@@ -773,14 +747,12 @@ export function SkillsCard({ s, set, store, services, bookings }: { s: AgentSett
                     );
                 })}
                 <li className="igr:flex igr:items-start igr:gap-3 igr:py-3 igr:last:pb-0">
-                    <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-warning/12 igr:text-warning">
-                        <Hand className="igr:size-4" aria-hidden />
-                    </span>
+                    <Hand className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                     <div className="igr:min-w-0 igr:flex-1">
                         <p className="igr:text-support igr:font-medium">{t('agent.studio.skills.handoffTitle')}</p>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('agent.studio.skills.handoffHelp')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('agent.studio.skills.handoffHelp')}</p>
                     </div>
-                    <span className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.studio.skills.always')}</span>
+                    <span className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.studio.skills.always')}</span>
                 </li>
             </ul>
         </StudioCard>

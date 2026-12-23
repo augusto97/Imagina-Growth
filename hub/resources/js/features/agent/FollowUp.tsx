@@ -83,7 +83,7 @@ export function FollowUpSection({ s, set }: { s: AgentSettings; set: (patch: Par
                             </li>
                         ))}
                     </ul>
-                    <p className="igr:mt-3 igr:flex igr:items-start igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
+                    <p className="igr:mt-3 igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                         <Coins className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
                         {t('agent.studio.followUp.costNote')}
                     </p>
@@ -106,7 +106,7 @@ function StepsEditor({ f, onChange }: { f: AgentFollowUp; onChange: (f: AgentFol
                         </span>
                         <span className="igr:min-w-0 igr:flex-1 igr:basis-32">
                             <span className="igr:block igr:text-support igr:font-medium">{t('agent.studio.followUp.step', { n: i + 1 })}</span>
-                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`agent.studio.followUp.role.${stepRole(i, total)}`)}</span>
+                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`agent.studio.followUp.role.${stepRole(i, total)}`)}</span>
                         </span>
                         <span className="igr:flex igr:items-center igr:gap-1.5 igr:max-sm:w-full">
                             <Clock3 className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
@@ -146,7 +146,7 @@ function StepsEditor({ f, onChange }: { f: AgentFollowUp; onChange: (f: AgentFol
                     {t('agent.studio.followUp.add')}
                 </Button>
             ) : (
-                <p className="igr:mt-3 igr:text-xs igr:text-muted-foreground">{t('agent.studio.followUp.maxNote', { count: FOLLOW_MAX_STEPS })}</p>
+                <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">{t('agent.studio.followUp.maxNote', { count: FOLLOW_MAX_STEPS })}</p>
             )}
         </>
     );

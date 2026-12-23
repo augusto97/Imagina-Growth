@@ -17,11 +17,10 @@ use App\Domain\Intelligence\Ai\Support\NumberValidator;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Dates\CalendarDays;
 use App\Support\Money\NumberStyle;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
-use InvalidArgumentException;
-use Throwable;
 
 /**
  * «Pregúntale a tus datos» (inteligencia.md §6.3): pregunta en lenguaje natural →
@@ -29,7 +28,8 @@ use Throwable;
  * responde en 2 o 3 líneas. Las cifras de la respuesta se validan contra lo que
  * devolvió la consulta (y la pregunta): si inventa una, se le corrige una vez y,
  * si insiste, se responde con la plantilla sin IA. La tabla y el gráfico salen de
- * los datos, no del modelo.
+ * los datos, no del modelo. Si la base no respondió (`DataUnavailable`, 0.84.0) se
+ * dice eso y la pantalla ofrece reintentar: no se culpa a la pregunta.
  */
 final class AskYourData
 {
@@ -75,6 +75,9 @@ final class AskYourData
                     if ($result->refused()) {
                         throw new AiUnavailable('refusal');
                     }
+                    if ($tool->down && $tool->lastResult === null) {
+                        return $this->save($record, 'failed', self::unavailable(), $tool, $result, ['attempts' => $attempts, 'fallback_reason' => 'data']);
+                    }
                     $facts = array_merge($facts, $result->toolFacts());
                     $check = $this->validator->validate($result->text, $facts);
                     $attempts[] = $check->toArray();
@@ -116,11 +119,21 @@ final class AskYourData
 
         return $this->current->run($workspace, function () use ($workspace, $user, $key, $input): AskDataQuery {
             $tool = new MetricQueryTool($workspace, $this->runner);
-            $tool->run($input);
             $record = new AskDataQuery(['workspace_id' => $workspace->id, 'user_id' => $user?->id, 'question' => QuickQuestions::question($key)]);
+            try {
+                $tool->run($input);
+            } catch (DataUnavailable) {
+                return $this->save($record, 'failed', self::unavailable(), $tool, null, ['quick' => $key, 'fallback_reason' => 'data']);
+            }
 
             return $this->save($record, 'answered', self::templateFor($workspace, $tool), $tool, null, ['quick' => $key, 'fallback_reason' => 'quick']);
         });
+    }
+
+    /** Los datos no respondieron: que nadie cambie su pregunta sin necesidad. */
+    public static function unavailable(): string
+    {
+        return __('Tu pregunta está bien, pero tus datos no respondieron esta vez. Vuelve a intentarlo en un momento.');
     }
 
     /**
@@ -136,7 +149,7 @@ final class AskYourData
             CarbonImmutable::parse($record->created_at ?? now())->setTimezone($zone), CarbonImmutable::now($zone));
         $result = $this->runner->run($workspace, MetricQueryTool::toMetricQuery($workspace, $query));
 
-        return self::meta($query, $result, null) + ['period' => ['from' => $query['from'], 'to' => $query['to'], 'label' => ucfirst(self::span($query['from'], $query['to']))]];
+        return self::meta($query, $result, null) + ['period' => ['from' => $query['from'], 'to' => $query['to'], 'label' => ucfirst(CalendarDays::span($query['from'], $query['to']))]];
     }
 
     public static function system(): string
@@ -263,34 +276,6 @@ final class AskYourData
             };
         }
 
-        return __('Esto es lo que encontré :span: :parts.', ['span' => self::span((string) ($tool->lastQuery['from'] ?? ''), (string) ($tool->lastQuery['to'] ?? '')), 'parts' => implode('; ', $parts)]);
-    }
-
-    /**
-     * El periodo en palabras (0.61.0): «del 1 al 15 de diciembre de 2026», «del 16 de noviembre al 15 de diciembre de
-     * 2026». Con fechas que no se entienden, tal cual llegaron.
-     */
-    public static function span(string $from, string $to): string
-    {
-        $day = '/^\d{4}-\d{2}-\d{2}/';
-        try {
-            if (preg_match($day, $from) !== 1 || preg_match($day, $to) !== 1) {
-                throw new InvalidArgumentException('fecha');
-            }
-            $a = CarbonImmutable::parse(substr($from, 0, 10));
-            $b = CarbonImmutable::parse(substr($to, 0, 10));
-        } catch (Throwable) {
-            return __('del :from al :to', ['from' => $from, 'to' => $to]);
-        }
-        if ($a->isSameDay($b)) {
-            return __('del :date', ['date' => $a->isoFormat('D [de] MMMM [de] YYYY')]);
-        }
-        $start = match (true) {
-            $a->isSameMonth($b) => $a->isoFormat('D'),
-            $a->isSameYear($b) => $a->isoFormat('D [de] MMMM'),
-            default => $a->isoFormat('D [de] MMMM [de] YYYY'),
-        };
-
-        return __('del :from al :to', ['from' => $start, 'to' => $b->isoFormat('D [de] MMMM [de] YYYY')]);
+        return __('Esto es lo que encontré :span: :parts.', ['span' => CalendarDays::span((string) ($tool->lastQuery['from'] ?? ''), (string) ($tool->lastQuery['to'] ?? '')), 'parts' => implode('; ', $parts)]);
     }
 }

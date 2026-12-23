@@ -293,6 +293,14 @@ describe('«Desempeño»', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Calificar mis chats' }));
         await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/agent/quality/settings', { score_chats: true }));
     });
+
+    it('sin IA lo dice en una línea: el aviso que manda es el de arriba de la página', async () => {
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('/trends') ? { text: '', source: 'empty' } : quality({}, { ai_available: false })));
+        render(wrap(<QualitySection onGo={() => undefined} />));
+        expect(await screen.findByText(/no se están calificando/)).toBeInTheDocument();
+        expect(screen.queryByRole('status')).toBeNull();
+        expect(screen.getByText('3,7 / 5')).toBeInTheDocument();
+    });
 });
 
 describe('«Experiencia»', () => {
@@ -316,6 +324,33 @@ describe('«Experiencia»', () => {
 });
 
 describe('casos de prueba', () => {
+    const buttons = () => screen.getAllByRole('button').map((b) => b.textContent);
+
+    it('sin casos solo ofrece crear el primero: nada apagado ni ajustes que todavía no sirven', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(tests({ cases: [], last_run: null, ai_available: false }));
+        render(wrap(<TestCasesPart />));
+        expect(await screen.findByText('Asegúrate de que el agente sigue respondiendo bien')).toBeInTheDocument();
+        expect(buttons()).toEqual(['Nuevo caso']);
+        expect(screen.queryByRole('switch')).toBeNull();
+        expect(screen.queryByRole('status')).toBeNull();
+    });
+
+    it('sin casos y con IA también puede sugerirlos', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(tests({ cases: [], last_run: null }));
+        render(wrap(<TestCasesPart />));
+        await screen.findByText('Asegúrate de que el agente sigue respondiendo bien');
+        expect(buttons()).toEqual(['Nuevo caso', 'Sugerir casos']);
+    });
+
+    it('con casos y sin IA dice en una línea que no se pueden correr, sin botones apagados', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(tests({ ai_available: false }));
+        render(wrap(<TestCasesPart />));
+        expect(await screen.findByText(/Sin IA no se pueden correr/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Nuevo caso' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: /Correr|Comparar|Sugerir/ })).toBeNull();
+        expect(screen.queryByRole('status')).toBeNull();
+    });
+
     it('no guarda un caso que no revisa nada y guarda el limpio', async () => {
         const post = vi.spyOn(api, 'post').mockResolvedValue({ case: tests().cases[0] });
         render(wrap(<TestCaseDialog open onOpenChange={() => undefined} initial={emptyCase()} />));

@@ -1,4 +1,4 @@
-import { CircleCheckBig, Columns3, ListChecks, NotebookPen, Plus, Settings2, Sparkles, Tags, Trash2, UserPen } from 'lucide-react';
+import { CircleCheckBig, Columns3, NotebookPen, Plus, Settings2, Sparkles, Tags, Trash2, UserPen } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -11,7 +11,6 @@ import { FieldError } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
 import { useContactFields } from '@/features/contacts/fields';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { cn } from '@/lib/cn';
 import { normalizeOrganize, ORGANIZE_LIMITS, organizeLines, organizeProblems } from './organize';
 import { StudioCard } from './Studio';
 import type { AgentSettings, OrganizeOp, OrganizeSettings } from './types';
@@ -51,7 +50,7 @@ export function OrganizePart({ s, set, errors = {} }: { s: AgentSettings; set: (
                         <p className="igr:text-support igr:text-muted-foreground">{t('agent.organize.help')}</p>
                     </div>
                 </div>
-                {s.default_mode === 'assist' ? <Callout tone="warning">{t('agent.organize.assistOnly')}</Callout> : <p className="igr:text-xs igr:text-muted-foreground">{t('agent.organize.autoOnly')}</p>}
+                {s.default_mode === 'assist' ? <Callout tone="warning">{t('agent.organize.assistOnly')}</Callout> : <p className="igr:text-caption igr:text-muted-foreground">{t('agent.organize.autoOnly')}</p>}
             </StudioCard>
 
             <StudioCard title={<Heading icon={Tags} text={t('agent.organize.labels.title')} />} description={t('agent.organize.labels.help')}>
@@ -63,7 +62,7 @@ export function OrganizePart({ s, set, errors = {} }: { s: AgentSettings; set: (
                             return (
                                 <div key={i} className="igr:grid igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
                                     <div className="igr:min-w-0">
-                                        <Label htmlFor={`${id}-name`} className="igr:text-xs">
+                                        <Label htmlFor={`${id}-name`} className="igr:text-caption">
                                             {t('agent.organize.labels.name')}
                                         </Label>
                                         <Input
@@ -78,7 +77,7 @@ export function OrganizePart({ s, set, errors = {} }: { s: AgentSettings; set: (
                                         <FieldError message={problemAt(`labels.list.${String(i)}.name`)} />
                                     </div>
                                     <div className="igr:min-w-0">
-                                        <Label htmlFor={`${id}-when`} className="igr:text-xs">
+                                        <Label htmlFor={`${id}-when`} className="igr:text-caption">
                                             {t('agent.organize.labels.when')}
                                         </Label>
                                         <Input
@@ -111,7 +110,7 @@ export function OrganizePart({ s, set, errors = {} }: { s: AgentSettings; set: (
                                 <Plus aria-hidden />
                                 {t('agent.organize.labels.add')}
                             </Button>
-                            <span className="igr:text-xs igr:text-muted-foreground">{t('agent.organize.labels.note', { max: ORGANIZE_LIMITS.labels })}</span>
+                            <span className="igr:text-caption igr:text-muted-foreground">{t('agent.organize.labels.note', { max: ORGANIZE_LIMITS.labels })}</span>
                         </div>
                     </div>
                 ) : null}
@@ -131,7 +130,7 @@ export function OrganizePart({ s, set, errors = {} }: { s: AgentSettings; set: (
                 {o.close.enabled ? (
                     <>
                         <WhenField id="organize-close-when" value={o.close.when} label={t('agent.organize.close.when')} placeholder={t('agent.organize.close.whenPlaceholder')} hint={t('agent.organize.close.whenHelp')} problem={problemAt('close.when')} onChange={(when) => update({ close: { ...o.close, when } })} />
-                        <ul className="igr:space-y-1 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">
+                        <ul className="igr:space-y-1 igr:text-caption igr:text-muted-foreground">
                             {(['reopens', 'notWhen'] as const).map((k) => (
                                 <li key={k}>{t(`agent.organize.close.${k}`)}</li>
                             ))}
@@ -152,12 +151,12 @@ function StageCard({ enabled, onChange }: { enabled: boolean; onChange: (enabled
     return (
         <StudioCard title={<Heading icon={Columns3} text={t('agent.organize.stage.title')} />} description={t('agent.organize.stage.help')}>
             <Switch checked={enabled} onCheckedChange={onChange} label={t('agent.organize.stage.enabled')} />
-            <ul className="igr:space-y-1 igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">
+            <ul className="igr:space-y-1 igr:text-caption igr:text-muted-foreground">
                 {(['never', 'notice'] as const).map((k) => (
                     <li key={k}>{t(`agent.organize.stage.${k}`)}</li>
                 ))}
             </ul>
-            <p className="igr:text-xs igr:text-muted-foreground">
+            <p className="igr:text-caption igr:text-muted-foreground">
                 {t('agent.organize.stage.where')}{' '}
                 <Link to={`/w/${workspace.id}/leads`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
                     {t('agent.organize.stage.open')}
@@ -170,7 +169,7 @@ function StageCard({ enabled, onChange }: { enabled: boolean; onChange: (enabled
 function Heading({ icon: Icon, text }: { icon: typeof Tags; text: string }) {
     return (
         <span className="igr:inline-flex igr:items-center igr:gap-2">
-            <Icon className="igr:size-4 igr:text-primary" aria-hidden />
+            <Icon className="igr:size-4 igr:text-muted-foreground" aria-hidden />
             {text}
         </span>
     );
@@ -182,7 +181,7 @@ function WhenField({ id, value, label, placeholder, hint, problem, onChange }: {
             <Label htmlFor={id}>{label}</Label>
             <Textarea id={id} className="igr:mt-1.5" rows={2} maxLength={ORGANIZE_LIMITS.when} value={value ?? ''} placeholder={placeholder} aria-invalid={problem ? true : undefined} onChange={(e) => onChange(e.target.value)} />
             <FieldError message={problem} />
-            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{hint}</p>
+            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{hint}</p>
         </div>
     );
 }
@@ -199,8 +198,8 @@ function FieldsCard({ enabled, onChange }: { enabled: boolean; onChange: (enable
         <StudioCard title={<Heading icon={UserPen} text={t('agent.organize.fields.title')} />} description={t('agent.organize.fields.help')}>
             <Switch checked={enabled} onCheckedChange={onChange} label={t('agent.organize.fields.enabled')} />
             {query.isLoading ? null : fillable.length > 0 ? (
-                <div className={cn('igr:space-y-2', !enabled && 'igr:opacity-60')}>
-                    <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('agent.organize.fields.list')}</p>
+                <div className="igr:space-y-2">
+                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agent.organize.fields.list')}</p>
                     <ul className="igr:flex igr:flex-wrap igr:gap-1.5">
                         {fillable.map((f) => (
                             <li key={f.id}>
@@ -213,11 +212,9 @@ function FieldsCard({ enabled, onChange }: { enabled: boolean; onChange: (enable
                     </ul>
                 </div>
             ) : (
-                <Callout tone={enabled ? 'warning' : 'neutral'} icon={ListChecks}>
-                    {t('agent.organize.fields.none')}
-                </Callout>
+                enabled ? <Callout tone="warning">{t('agent.organize.fields.none')}</Callout> : <p className="igr:text-support igr:text-muted-foreground">{t('agent.organize.fields.none')}</p>
             )}
-            <p className="igr:text-xs igr:text-muted-foreground">{t('agent.organize.fields.rules')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('agent.organize.fields.rules')}</p>
             <Button type="button" size="sm" variant="outline" onClick={() => setManaging(true)}>
                 <Settings2 aria-hidden />
                 {t('agent.organize.fields.manage')}
@@ -237,7 +234,7 @@ export function SandboxOrganizeNotes({ ops }: { ops: readonly OrganizeOp[] | und
     const lines = organizeLines(ops, t);
     if (lines.length === 0) return null;
     return (
-        <div className="igr:mt-2 igr:rounded-lg igr:border igr:border-dashed igr:px-3 igr:py-2 igr:text-xs">
+        <div className="igr:mt-2 igr:rounded-lg igr:border igr:border-dashed igr:px-3 igr:py-2 igr:text-caption">
             <p className="igr:flex igr:items-center igr:gap-1.5 igr:font-medium">
                 <Tags className="igr:size-3.5 igr:text-primary" aria-hidden />
                 {t('agent.organize.sandboxTitle')}

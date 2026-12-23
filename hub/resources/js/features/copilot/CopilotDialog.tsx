@@ -1,17 +1,20 @@
-import { BarChart3, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TOUCH_TALL } from '@/components/ui/touch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { businessKind } from '@/features/flows/business';
 import { isApiError } from '@/lib/api';
-import { useApplyDraft, useCopilotIdeas, useCopilotStatus, useDiscardDraft, usePropose } from './api';
+import { cn } from '@/lib/cn';
+import { useApplyDraft, useCopilotIdeas, useDiscardDraft, usePropose } from './api';
+import { BY_HAND, CopilotOff, useCopilotOff } from './CopilotOff';
 import { ideaPrompts, mergeExamples, type ExampleItem } from './ideas';
 import { CampaignProposalView, FlowProposalView } from './ProposalViews';
 import type { Draft } from './types';
@@ -65,7 +68,7 @@ export function CopilotDialog({ kind, onClose, initial, initialPrompt = '' }: { 
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
-    const status = useCopilotStatus(workspace.id);
+    const off = useCopilotOff();
     const propose = usePropose(workspace.id, kind);
     const apply = useApplyDraft(workspace.id);
     const discard = useDiscardDraft(workspace.id);
@@ -94,13 +97,28 @@ export function CopilotDialog({ kind, onClose, initial, initialPrompt = '' }: { 
             <DialogContent className="igr:max-w-3xl igr:top-[6vh] igr:max-h-[88vh] igr:overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="igr:flex igr:items-center igr:gap-2">
-                        <Sparkles className="igr:size-4 igr:text-primary" aria-hidden="true" />
+                        <Sparkles className="igr:size-4 igr:text-ai-icon" aria-hidden="true" />
                         {t(`copilot.dialog.title.${kind}`)}
                     </DialogTitle>
                     <DialogDescription>{t(`copilot.dialog.description.${kind}`)}</DialogDescription>
                 </DialogHeader>
 
-                {draft === null ? (
+                {draft === null && off ? (
+                    // Sin IA no hay formulario que llenar: qué falta, su arreglo y cómo hacerla a mano.
+                    <>
+                        <CopilotOff notice={off} />
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={onClose}>
+                                {t('common.close')}
+                            </Button>
+                            <Button asChild>
+                                <Link to={`/w/${workspace.id}/${BY_HAND[kind]}`} onClick={onClose}>
+                                    {t(`copilot.off.byHand.${kind}`)}
+                                </Link>
+                            </Button>
+                        </DialogFooter>
+                    </>
+                ) : draft === null ? (
                     <form
                         className="igr:space-y-3"
                         onSubmit={(e) => {
@@ -108,11 +126,6 @@ export function CopilotDialog({ kind, onClose, initial, initialPrompt = '' }: { 
                             propose.mutate(prompt.trim(), { onSuccess: (d) => setDraft(d) });
                         }}
                     >
-                        {status.data && !status.data.available ? (
-                            <p role="status" className="igr:rounded-md igr:border igr:border-warning/40 igr:bg-warning/10 igr:p-2 igr:text-xs">
-                                {t('copilot.unavailable')}
-                            </p>
-                        ) : null}
                         <div>
                             <Label htmlFor="copilot-prompt">{t('copilot.dialog.prompt')}</Label>
                             <Textarea
@@ -128,23 +141,18 @@ export function CopilotDialog({ kind, onClose, initial, initialPrompt = '' }: { 
                                 onChange={(e) => setPrompt(e.target.value)}
                             />
                         </div>
-                        <div className="igr:flex igr:flex-wrap igr:gap-1.5">
+                        <ul className="igr:space-y-0.5">
                             {examples.map((ex) => (
-                                <button
-                                    key={ex.text}
-                                    type="button"
-                                    className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-full igr:border igr:px-2 igr:py-0.5 igr:text-left igr:text-[11px] igr:text-muted-foreground igr:hover:text-foreground igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                                    title={ex.fromData ? t('copilot.ideas.fromData') : undefined}
-                                    onClick={() => setPrompt(ex.text)}
-                                >
-                                    {ex.fromData ? <BarChart3 className="igr:size-3 igr:shrink-0 igr:text-primary" aria-hidden="true" /> : null}
-                                    {ex.text}
-                                </button>
+                                <li key={ex.text}>
+                                    <button type="button" className={cn('igr:w-full igr:rounded-md igr:px-2 igr:py-1.5 igr:text-left igr:text-support igr:text-muted-foreground igr:transition-colors igr:hover:bg-accent igr:hover:text-foreground', TOUCH_TALL)} onClick={() => setPrompt(ex.text)}>
+                                        {ex.text}
+                                    </button>
+                                </li>
                             ))}
-                        </div>
+                        </ul>
                         {propose.isPending ? (
                             <div className="igr:space-y-2" aria-live="polite">
-                                <p className="igr:text-xs igr:text-muted-foreground">{t(`copilot.dialog.thinking.${kind}`)}</p>
+                                <p className="igr:text-support igr:text-muted-foreground">{t(`copilot.dialog.thinking.${kind}`)}</p>
                                 <Skeleton className="igr:h-16" />
                                 <Skeleton className="igr:h-24" />
                             </div>
@@ -190,7 +198,7 @@ export function CopilotDialog({ kind, onClose, initial, initialPrompt = '' }: { 
                                 </Button>
                             )}
                         </DialogFooter>
-                        {draft.status === 'draft' ? <p className="igr:text-[11px] igr:text-muted-foreground">{t(`copilot.dialog.applyHelp.${draft.kind}`)}</p> : null}
+                        {draft.status === 'draft' ? <p className="igr:text-caption igr:text-muted-foreground">{t(`copilot.dialog.applyHelp.${draft.kind}`)}</p> : null}
                     </div>
                 )}
             </DialogContent>

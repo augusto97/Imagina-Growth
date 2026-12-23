@@ -3,6 +3,7 @@
 use App\Domain\Campaigns\Jobs\SendCampaignBatch;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Intelligence\Ai\Copilot\Models\AiDraft;
+use App\Domain\Intelligence\Ai\Copilot\Support\CopilotCatalog;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Models\Template;
@@ -263,4 +264,20 @@ it('el historial va por páginas y el contenido se puede abrir (0.81.0)', functi
     $second = $this->actingAs($this->owner)->getJson($api.'?kind=content&before='.$first->json('meta.next'))->assertOk();
     expect(array_column($second->json('data'), 'prompt'))->toBe(['Pedido 2', 'Pedido 1'])->and($second->json('meta.next'))->toBeNull();
     $this->actingAs($this->owner)->getJson("{$api}/{$second->json('data.0.id')}")->assertOk()->assertJsonPath('proposal.output.variants.0', 'Texto 2');
+});
+
+it('para una campaña no ofrece mensajes que necesitan un carrito o un pedido (0.84.0)', function () {
+    $cart = copilotWaTemplate($this, true, 'Tu carrito te espera');
+    DB::table('templates')->where('id', substr($cart, 4))->update(['variables' => json_encode(['body' => ['1' => '{{ contacto.nombre }}', '2' => '{{ carrito.total }}']])]);
+    $catalog = app(CopilotCatalog::class);
+
+    expect(array_column($catalog->templates($this->ws, 'whatsapp'), 'id'))->toContain($cart)
+        ->and(array_column($catalog->templates($this->ws, 'whatsapp', campaign: true), 'id'))->not->toContain($cart)->toContain($this->waTemplate)
+        ->and(array_column($catalog->emailLayouts(), 'key'))->toContain('abandoned_cart_1')
+        ->and(array_column($catalog->emailLayouts(campaign: true), 'key'))->not->toContain('abandoned_cart_1')->toContain('winback_2', 'gal_promotion');
+
+    // Si el modelo lo elige de todos modos, se le pide otro.
+    $ai = FakeAiGateway::install()->replyJson(copilotProposal($this, ['channels' => [['template_id' => $cart]]]))->replyJson(copilotProposal($this));
+    $p = $this->actingAs($this->owner)->postJson(copilotApi($this, '/campaigns'), ['prompt' => 'Campaña de Black Friday para VIP con 20%'])->assertCreated()->json('proposal');
+    expect($ai->requests)->toHaveCount(3)->and($p['channels'][0]['template']['template_id'])->toBe($this->waTemplate);
 });

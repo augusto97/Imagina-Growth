@@ -8,6 +8,7 @@ use App\Domain\Knowledge\Actions\EmbedKnowledgeChunks;
 use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
 
@@ -38,7 +39,10 @@ final class EmbedKnowledgeCommand extends Command
             if ($only !== '' && $only !== $workspace->publicId() && $only !== $workspace->id) {
                 continue;
             }
-            $done = $current->run($workspace, fn () => $embed->handle($workspace->id, max(1, (int) $this->option('max'))));
+            $done = 0;
+            KeepGoing::run('knowledge.embed', function () use ($current, $workspace, $embed, &$done): void {
+                $done = $current->run($workspace, fn () => $embed->handle($workspace->id, max(1, (int) $this->option('max'))));
+            }, ['workspace' => $workspace->id]);
             if ($done === null) {
                 $this->warn('El servicio de ML no respondió (o el modelo todavía carga): se vuelve a intentar en la próxima corrida.');
 

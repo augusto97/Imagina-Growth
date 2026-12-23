@@ -147,7 +147,8 @@ describe('«Ideas para empezar» en Crear con IA', () => {
         expect(items[0]?.textContent).toContain('lo ideal es enviarla el 15 de diciembre');
         expect(items[1]?.textContent).toContain('Recupera a tus 150 clientes en riesgo');
         expect(items[2]?.textContent).toContain(es.copilot.examples.campaign[0]);
-        expect(within(campaigns as HTMLElement).getAllByText('Con tus números')).toHaveLength(2);
+        // De dónde salen se dice una vez, no en cada idea (0.84.0).
+        expect(screen.getAllByText(/salen de tus datos/)).toHaveLength(1);
 
         const flows = (await screen.findByText(/12 personas dejaron uno/)).closest('ul');
         expect(within(flows as HTMLElement).getAllByRole('button')).toHaveLength(3);
@@ -155,8 +156,8 @@ describe('«Ideas para empezar» en Crear con IA', () => {
 
     it('quien no usa la IA no pide las ideas y ve los ejemplos de siempre', async () => {
         const { get } = mount([]);
-        expect(await screen.findByText(`«${es.copilot.examples.campaign[0]}»`)).toBeTruthy();
+        expect(await screen.findByText(es.copilot.examples.campaign[0] ?? '')).toBeTruthy();
         expect(get.mock.calls.some(([url]) => url.endsWith('/copilot/ideas'))).toBe(false);
-        expect(screen.queryByText('Con tus números')).toBeNull();
+        expect(screen.queryByText(/salen de tus datos/)).toBeNull();
     });
 });
