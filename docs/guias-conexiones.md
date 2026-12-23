@@ -100,9 +100,12 @@ llaves de cobro que no sirven. En Medición, Audiencias y Leads de anuncios es u
 
 ### 2.2 Fuera de Conexiones (0.81.0)
 
-Usan el mismo formato y los mismos botones: **la clave de IA propia** (Ajustes → IA; `aiKey`), **los webhooks** (`webhooks`: la prueba
-que falla deja en su tarjeta el código que respondió el otro sistema), **el conector de Claude** (`mcp`) y **las acciones del agente**
-(`actions`, en el paso «Probar»).
+Usan el mismo formato y los mismos botones: **los webhooks** (`webhooks`: la prueba que falla deja en su tarjeta el código que respondió el
+otro sistema), **el conector de Claude** (`mcp`) y **las acciones del agente** (`actions`, en el paso «Probar»).
+
+**La clave de IA propia** (Ajustes → IA; `aiKey`) no lleva la guía de los cuatro proveedores a la vista (0.84.0): cada proveedor es una fila y,
+al conectarlo, el formulario trae solo lo suyo (dónde se crea la clave, que la suscripción de Claude o ChatGPT no sirve y sus dos enlaces). «Lo
+que suele fallar» sale cerrado y solo cuando la clave falló; un problema que es de un proveedor lleva `only` en `guides.json`.
 
 ### 2.3 Los mensajes que guarda el servidor
 

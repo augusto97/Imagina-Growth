@@ -15,9 +15,12 @@
 | Conexión por vencer, vencida o desconectada | `ConnectionAlerts` | correo de la plataforma a dueños y administradores | correo de la plataforma configurado | Bien (ya usaba el correo de la plataforma) | Además la **campana** |
 | Canal que dejó de enviar o que Meta restringió, y cuando ya funciona (0.77.0) | `ConnectionAlerts::channelProblem`, `channelRestricted` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse | — |
 | Campaña en pausa porque algo no la deja salir, o ya lista para reanudar (0.77.0) | `HoldCampaign` | campana (`campaign.held`, `campaign.ready`) | — | Nuevo: antes los que faltaban se perdían | — |
+| Meta pausó, rechazó o desactivó la plantilla de una automatización activa (0.84.0) | `WarnTemplateDownJob` | «Mis avisos» → Conexiones (`flow.template_down`), a dueños y administradores, una vez por plantilla y estado al día | — | Nuevo: antes esos mensajes se perdían y la automatización seguía «Activa», sin una marca | — |
+| Otro sistema no recibe los avisos de una automatización (0.84.0) | `WebhookDown` (paso «Avisar a otro sistema») | «Mis avisos» → Conexiones (`flow.webhook_down`), a dueños y administradores, una vez hasta que vuelva a responder | — | Nuevo: antes se intentaba una sola vez y el aviso se perdía sin decirlo | — |
 | Terminó una acción del chat (0.79.0) | `EndChatTask` | «Mis avisos» → Conversaciones (`conversation.task_ended`), a quien la inició y, si sigue una persona, a quien atiende el chat | — | Nuevo: dice cómo terminó. Si agendó, sale el de la cita y no este | — |
 | Pagó y le falta hora (0.79.0) | `ConfirmPaidHold` | «Mis avisos» → Citas (`appointment.unplaced`), a dueños, administradores y quien atiende | — | Nuevo: el pago llegó tarde y la hora ya estaba ocupada | — |
 | Pago repetido (0.79.0) | `ApplyGatewayPayment` | «Mis avisos» → Conversaciones (`payment.duplicate`), a quienes reciben `payment.received` | — | Nuevo: un enlace pagado dos veces, para devolver uno | — |
+| Quedaron enlaces de cobro abiertos al desconectar la pasarela (0.84.0) | `CloseAccountLinks` | «Mis avisos» → Conexiones (`payment.links_open`), a dueños y administradores, una vez por cuenta | — | Nuevo: solo si la pasarela no respondió en unas horas; antes un pago por uno de esos enlaces no lo veía nadie | — |
 | No se pudo crear el enlace de pago de una cita (0.79.0) | `HoldSlot` | «Mis avisos» → Conexiones (`connection.alert`), a dueños y administradores, una vez al día por causa | — | Nuevo: dice el motivo y qué revisar en Conexiones → Cobros, sin datos de la persona | — |
 | Copias de seguridad, Horizon o colas con problemas (0.77.0) | `PlatformAlerts` (`growth:monitor --ping`) | correo, solo a quienes administran la plataforma | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; sale sin pasar por las colas | — |
 | Clave de IA propia que dejó de servir, o ya funciona (0.77.0) | `ConnectionAlerts::aiKey` | correo de la plataforma y campana, a dueños y administradores | correo de la plataforma configurado | Nuevo: una vez por problema y otra al resolverse; nunca lleva la clave | — |
@@ -57,8 +60,9 @@
   IA sigue en el chat)», «… dejó los datos de su pedido» o «… pide que alguien le escriba o le llame», con el resumen sin correos
   ni teléfonos) a quien atiende el chat o, sin dueño, a quienes ven todos los chats y eligieron «De todo el negocio», por los
   canales de Conversaciones; lleva al chat. Una vez por chat, motivo y día.
-- Resumen de cada mañana (0.15.0, grupo `daily_summary` de «Mis avisos», `Home\Support\DailySummary`): desde las 7:00 en la
-  hora del negocio, una vez al día (`igr:home:daily-summary` cada hora), a dueños y administradores, lo de las últimas 24
+- Resumen de cada mañana (0.15.0, grupo `daily_summary` de «Mis avisos», `Home\Support\DailySummary`): entre las 7:00 y las
+  11:00 en la hora del negocio, una vez al día (`igr:home:daily-summary` cada hora; si no pudo salir, lo intenta a la hora
+  siguiente, y el del primer chat de la tarde espera a la mañana: 0.84.0), a dueños y administradores, lo de las últimas 24
   horas de las conversaciones: chats que atendió la IA, cuántos resolvió sola, ventas desde conversaciones y quién espera a
   una persona, con el enlace al Inicio. Por correo (encendido de fábrica para dueños y administradores) o por WhatsApp
   (plantilla de utilidad `team_alert`, si lo elige y tiene su número). Solo hechos calculados y sin datos de clientes; si no
@@ -74,6 +78,12 @@
   quien atiende el chat o, sin dueño, a quienes ven todos los chats, por los canales de Conversaciones; lleva al chat
   con «Tomar el chat». Una vez por mensaje; si el cliente escribe otra vez, mira el último.
   Desde la 0.77.0 los 90 s cuentan desde que le toca a la IA (si espera a que responda el equipo, después de esa espera).
+- No salió una respuesta del chat (0.84.0, modulos.md M11 «Una respuesta que no salió»): WhatsApp, Messenger, Instagram o una
+  regla la detuvo y el cliente sigue esperando (aviso `conversation.undelivered`, «No salió tu respuesta a Ana Gómez», con el
+  motivo en palabras). Le llega a quien la escribió, si sigue en el equipo; si la escribió la IA («No salió la respuesta de la IA
+  a Ana Gómez»), a quien atiende el chat o a su equipo, por los canales de Conversaciones; lleva al chat, donde se puede volver a
+  enviar. Una vez por espera, y otra si la vuelven a enviar y tampoco sale. Si el problema es de la conexión (sin saldo, el
+  permiso venció…), lo de la IA no avisa por chat: lo dice el aviso de la conexión.
 
 - No se pudo cambiar un pedido (0.48.0, modulos.md M11 «Pedidos desde el chat»): el cliente confirmó en el chat cancelar,
   cambiar la dirección o pagar ya y la tienda dijo que no (se despachó mientras tanto, ya estaba pagado, el sitio no
@@ -118,6 +128,11 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
 - **Varios negocios en el mismo navegador (0.78.0):** se activan en cada uno, y si los recibe de más de uno el título termina con el
   nombre del negocio («Ana Gómez · Pinturas del Valle»). Con la app abierta en segundo plano suena una sola vez: calla el aviso de la
   página solo si este navegador recibe el push de ese negocio. Al cerrar sesión, el navegador deja de recibirlos.
+- **Los que estaban activos siguen activos (0.84.0, `usePushKeeper`):** al cerrar sesión se quitan, el navegador también los vence por
+  su cuenta y, si la plataforma cambia sus llaves, los de antes no sirven. El navegador recuerda dónde los tenía cada persona y al abrir
+  la app los enciende solo, sin preguntar. Si hace falta el permiso, la bandeja lo dice en una línea: «Este celular ya no recibe avisos ·
+  Activar» (la X, para quien ya no los quiere ahí). Con la app cerrada, un último aviso pide abrirla. Desactivarlos
+  es definitivo. En un iPhone sin instalar, los ajustes dicen cómo agregar la app a la pantalla de inicio, que es donde funcionan.
 - **Una nota de voz** espera hasta 20 s a su transcripción para decir qué dijo; si no llega, sale «Nota de voz».
 - **Al tocarlo** se abre justo ese chat, cita o lead, en el negocio que es, sin recargar la app si ya está abierta. Al abrir un chat, sus
   avisos se quitan de la pantalla del celular.
@@ -130,6 +145,10 @@ Antes el aviso solo decía «Nuevo mensaje en la bandeja»: había que entrar a 
   no en la campana ni en el correo. A quien no puede abrir el chat no le llega (`InboxAlerts::targets`, `canSee`). Ver cumplimiento.md §10.9.
 - **Topes:** título de 80 caracteres y texto de 240 (140 de lo que escribió el cliente), sin partir palabras ni emojis; el contenido queda
   siempre por debajo de 2.8 KB (el límite de Apple es 4 KB). `PushMessage` nunca lo manda vacío.
+- **Si el servicio del navegador falla un momento (0.84.0, `ResendPush`)** —429, 5xx o sin red— el aviso se repite solo en ese
+  navegador a los 15 segundos, al minuto y a los 5 minutos, o cuando el servicio pida (hasta 15 minutos). No sale si mientras tanto
+  alguien leyó el chat, si ya llegó otro aviso del mismo chat, cita o lead, o si la persona salió del equipo. Lo que no se pudo
+  entregar queda en el registro (`igr.push.failed`) con el servicio y el código, sin la dirección ni lo que decía. En la cola va cifrado.
 - **Si el push llega sin datos o no se puede leer,** el celular muestra «Tienes mensajes sin leer en Conversaciones» y abre la bandeja.
   `inbox-sw.js` muestra **siempre** un aviso por cada push: Safari le quita el permiso a la app que no lo hace.
 - **iPhone:** Safari no reemplaza un aviso por su etiqueta (WebKit 258922), así que el service worker cierra el anterior del mismo chat

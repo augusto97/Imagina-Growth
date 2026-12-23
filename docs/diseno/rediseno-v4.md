@@ -1,5 +1,8 @@
 # Rediseño v4: una interfaz más limpia, compacta y agradable (0.25.0)
 
+> **Reemplazado en parte por [`rediseno-v5.md`](rediseno-v5.md) (0.84.0):** el color, las superficies, la forma, los botones, la
+> letra y el movimiento son los de v5. Siguen vigentes los campos (§4) y la marca configurable (§10).
+>
 > Reemplaza el sistema visual de [`rediseno-v2.md`](rediseno-v2.md) §7 (color, campos, forma) y lo que dice
 > `hub/CLAUDE.md` §14 de los tokens. La arquitectura de información sigue siendo la de [`enfoque-v3.md`](enfoque-v3.md);
 > la plantilla de página, la tipografía, el diseño adaptable y los estados vacíos de v2 siguen vigentes.
@@ -180,8 +183,9 @@ Lo que se ajustó después de usar la 0.25.0 en el celular, en modo oscuro (capt
   **tamaño de letra** de 12 a 18 px (barra y botones «A»), **interlineado** (compacto, normal, amplio) y **espacio entre
   mensajes** (juntos, normal, separados), con la vista previa en vivo. Lo elegido antes se traduce solo.
 - **Conversaciones estaba escondida.** Era una sección con página de entrada: dos toques para llegar a la bandeja, y en
-  el celular dentro del menú. Ahora **Conversaciones lleva directo a la bandeja** y muestra el número de chats sin leer
-  (o, si no hay, de los que esperan a una persona, en el color de aviso) en la barra lateral, contraída o no. En el
+  el celular dentro del menú. Ahora **Conversaciones lleva directo a la bandeja** y muestra el número de chats que esperan
+  a una persona, en el color de aviso (el mismo del Inicio y de la bandeja, 0.84.0), o los sin leer si no espera nadie, en
+  la barra lateral, contraída o no. En el
   celular y la tableta hay una **barra de abajo** con Inicio, Chats (Conversaciones: el nombre largo no cabe en un
   quinto del ancho del celular), Clientes, Resultados y «Menú»; se esconde
   con un chat abierto en el celular, para que el editor tenga todo el espacio.

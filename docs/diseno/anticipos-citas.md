@@ -148,6 +148,9 @@ total: no se le vuelve a pedir algo que ya pagó.
 - «Ya la devolví» marca la cita y, una por una, las filas pagadas.
 - Si la pasarela avisa solo la devolución del anticipo y el saldo se pagó con otro enlace, la cita sigue en `refund_due` hasta que se
   devuelvan los dos; el aviso dice cuál falta.
+- **Devuelven una parte (0.84.0):** la cita sigue y no vuelve a deber: ese pago cubre lo mismo y `appointments.refunded_amount` guarda lo
+  devuelto, que se resta de lo que haya que devolverle si después se cancela. Si a ese pago le sobraba algo, lo devuelto sale primero de
+  lo que sobraba.
 - **No asistió:** el anticipo se queda, el saldo pasa a 0.
 - **Devuelven el anticipo de una cita que ya se atendió:** queda devuelta y lo que pagó del saldo se queda (el servicio se prestó); si
   también se quiere devolver, lo decide una persona. Una cita futura se cancela, como hoy, y espera lo del saldo.

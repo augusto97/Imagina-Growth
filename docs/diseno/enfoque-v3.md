@@ -16,7 +16,7 @@
 **Cambia:**
 1. El menú pasa de ocho entradas a **seis**: Inicio, **Conversaciones**, Clientes, Resultados, **Estrategias** y
    Configuración. Conversaciones queda arriba, debajo del Inicio. Desde la 0.25.1 su entrada del menú abre la bandeja
-   directamente (no su página de entrada), con el número de chats sin leer o que esperan a una persona, y en el
+   directamente (no su página de entrada), con el número de chats que esperan a una persona o, si no hay, sin leer, y en el
    celular y la tableta va, como «Chats», en una barra de abajo con Inicio, Clientes, Resultados y «Menú» (`rediseno-v4.md` §9). La
    página de entrada `conversaciones` sigue en su URL, en la miga y en ⌘K.
 2. **Mensajes** y **En tu web** dejan de ser secciones: sus herramientas pasan a Estrategias, agrupadas por para qué
@@ -203,21 +203,38 @@ atender», con el botón al asistente.
 
 ### 4.2 Cómo quedó
 
-`GET home` (`HomeOverview` + `Home\Queries\HomeConversations`, consultas en lote) y `features/home`. En el escritorio y
-en el celular, el mismo orden:
+`GET home` (`HomeOverview` + `Home\Queries\HomeConversations`, consultas en lote) y `features/home`.
+
+**El orden desde la 0.84.0** (auditoría 84, R26 y M1: en el celular «Para hoy» quedaba a tres pantallas y el aviso de que el
+sitio no manda datos, al final de todo). En el celular, de arriba abajo:
+
+1. Lo que frena el negocio, en **una sola tarjeta** con la misma fila para todo (`HomeNotices`): los avisos de `alerts`, un
+   sitio que dejó de mandar datos y una conexión o un canal que ya se cayó. `noticesFor('urgent' | 'soon', …)` decide qué va
+   en cada lugar y que nada se diga dos veces (el WhatsApp caído, la clave de IA). Lo que solo avisa (un sitio con retraso,
+   una conexión por vencer) queda al final. Con más de cuatro se ven los tres primeros y un botón trae el resto.
+2. «Tus conversaciones hoy» (quién espera y lo último que escribió, para quien usa la bandeja) y «Para hoy».
+3. «Generado este mes» (antes «Tu dinero del mes»).
+4. Los chats juntos: «Mientras dormías», «Mientras no estabas» y «Tus chats este mes».
+5. «Tu agente necesita», «La primera semana de tu agente», «Tus estrategias» y las cifras del negocio.
+
+En el escritorio, después de los avisos va la franja de «Mientras dormías» y «Mientras no estabas», una fila con las
+conversaciones y el dinero, y debajo dos columnas: a la izquierda los chats del mes y las estrategias; a la derecha «Para
+hoy» primero y después lo del agente. Lo que hace cada bloque no cambió:
 
 1. **Lo que frena ventas** (`alerts`): WhatsApp desconectado, plantillas rechazadas o el tope de IA alcanzado, con el
    botón para resolverlo. No aparece si no hay nada.
 2. **«Mientras no estabas»** (`away`): lo que atendió la IA, lo que resolvió sola, las ventas desde chats y quién
    espera, desde la visita anterior de la persona (`onboarding_user_states.away_from`: cuenta desde la visita anterior
-   si pasaron más de 30 minutos y hasta 7 días; recargar no lo reinicia). Solo si pasó algo. Encima, desde la 0.33.0
+   si pasaron más de 30 minutos y hasta 7 días; recargar no lo reinicia, y pasar el puntero por «Inicio» en el menú
+   tampoco: la precarga va con `prefetch=1` y no marca la visita, 0.84.0). Solo si pasó algo. Encima, desde la 0.33.0
    (R10), **«Mientras dormías»** (`night`): lo que atendió, resolvió sola y vendió la IA en el último tramo fuera del
    horario del equipo y el tiempo que le ahorró, con cada cifra abriendo ese tramo (`period=night`). Solo si la IA
    atendió o vendió algo.
 3. **Tus conversaciones hoy** (`ConversationsHero`): los tres que más llevan esperando a una persona con «Atender» (el
    que pasó la IA, marcado), si el agente está atendiendo y en qué modo, lo que atendió y resolvió sola la IA hoy y,
    en servicios, los contactos y las citas del día. «Abrir la bandeja» lleva su atajo (G B) a la vista. Sin canal de
-   conversación, la invitación a conectar WhatsApp (a quien no puede conectar, pedírselo al dueño).
+   conversación, la invitación a conectar WhatsApp (a quien no puede conectar, pedírselo al dueño). Los nombres salen solo
+   para quien puede ver los contactos (`viewAllContacts`); los demás ven cuántos esperan y desde cuándo (0.84.0).
 4. **Tu agente necesita** (`agent_needs`): cada parte de «Por revisar» (preguntas, propuestas para ordenar, reglas
    nuevas y preguntas sin respuesta) con su número y el botón al estudio.
 5. **La primera semana de tu agente** (`first_week`): en un canal, la ficha que cubre los temas clave y 10 respuestas
@@ -241,8 +258,8 @@ una hoja lateral (`DetailSheet`), con el enlace a cada chat, pedido o lead. Desd
 misma hoja con sus fechas (`period=range&from=&to=`) y los pasos de su embudo (`replied`, `linked`), y «Mientras
 dormías» con el tramo fuera de horario (`period=night`, R10).
 
-**El resumen de cada mañana** (`Home\Support\DailySummary`, `igr:home:daily-summary` cada hora): desde las 7:00 en la
-hora del negocio, una vez al día, lo mismo que «Mientras no estabas» de las últimas 24 horas a dueños y
+**El resumen de cada mañana** (`Home\Support\DailySummary`, `igr:home:daily-summary` cada hora): entre las 7:00 y las
+11:00 en la hora del negocio, una vez al día, lo mismo que «Mientras no estabas» de las últimas 24 horas a dueños y
 administradores, por correo (encendido de fábrica) o WhatsApp (`team_alert`) según «Mis avisos» → «Resumen de cada
 mañana» (`daily_summary`, avisos.md). Si no pasó nada, no sale.
 
@@ -319,6 +336,11 @@ historial → tus canales → estrategias → listo. Propuesta:
   pedírselo) y deja seguir; sin IA, la ficha se llena a mano y la usa igual en cuanto se encienda.
 - **Estrategias:** siguen siendo 3 recomendadas (`StrategyCatalog::recommended(…, 3)`), no 2: se deja así hasta ver
   en la validación si la tercera se prende o se queda sin usar.
+- **Lo que falta se ve (0.84.0):** el asistente solo marca ✓ lo que está hecho; un paso saltado queda «Pendiente» y se abre con
+  un clic. Al elegir a qué se dedica el negocio, el paso que sigue lo da el servidor para ese tipo (`PUT onboarding {after}`), y
+  «Continuar» guarda el horario que se cambió en ese paso (si no se pudo, no avanza). «Listo» dice «Te faltan N pasos» con
+  «Hacerlo ahora» en cada uno y solo celebra cuando no falta nada; la tarjeta del Inicio nombra el primer paso pendiente. Los
+  ejemplos de la ficha del agente son del oficio del negocio (salud, educación, inmobiliaria…), no de una tienda.
 - **La bienvenida** (`WelcomePage`) promete «Atiende y vende por WhatsApp con IA» (tienda) o «Responde, califica y
   agenda por WhatsApp con IA» (servicios), con los pilares en el orden nuevo.
 

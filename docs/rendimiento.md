@@ -54,6 +54,7 @@ borde), `router.php` (contadores), `edge.cjs` (borde tipo Caddy), `capture.cjs` 
 | Perfil 360: la línea de tiempo leía `properties` (JSON) de cada bloque con algún evento del contacto (~480 MB para un cliente con dos años) | `ProfileQuery::timeline` | Dos pasos: qué eventos van (columnas livianas) y su detalle por la clave primaria (evento y rango de fechas): ~115 MB |
 | Inicio, estrategias y asistente: cada estrategia preguntaba 2 o 3 veces a `FlowLibrary::find`, que arma los 36 grafos de la biblioteca en cada llamada (~0,5 ms; ~50 ms por petición) | `Strategies\Blocks\FlowBlock` | La biblioteca se lee una vez por proceso (si existe cada flujo, su nombre y sus canales) |
 | Inicio de un negocio de servicios: «Para hoy» armaba la lista «Hoy» completa (descifrando contactos y fichas) solo para contarla | `HomeOverview::today`, `SectionSummary` | `TodayList::counts`: los mismos conteos sin armar las tarjetas. `GET home` de la clínica demo: 309 → 223 ms en frío y 170 → 115 ms en caliente (los ~770 ms que se veían en el navegador eran la cola del servidor de desarrollo de un solo proceso: la pantalla de antes pedía 7 llamadas a la vez; la nueva, 2) |
+| «Hoy» traía y descifraba hasta 1.000 leads abiertos para clasificarlos, y con más se perdían los olvidados (0.84.0, K19) | `TodayList::leads`, `leads.brief_temperature` | Una consulta que clasifica todos los leads abiertos, descuenta las marcas y numera cada motivo. Con 5.000 leads abiertos y 1.000 marcas: 24 ms y 14 consultas toda la petición, con el conteo exacto (`tests/Feature/Leads/TodayAtScaleTest.php`) |
 
 ### 2.2 Antes y después (con la demo; ms; p50 / p95)
 
@@ -295,7 +296,8 @@ Tamaños gzip del build final:
 6. **Lista de chats.** Filas con `memo`, `useRowViewers` con `useShallow` y `content-visibility: auto` en las filas
    (no en el chat, porque movería el desplazamiento).
 7. **Audios y videos del chat** con `preload="none"`: no se bajan hasta reproducirlos; la duración aparece al tocarlos.
-8. **Llamadas.** La frecuencia de consulta se recalcula en cada vuelta (`refetchInterval` como función).
+8. **Llamadas.** La frecuencia de consulta cambia en el momento en que se cae o vuelve el tiempo real (`usePollInterval`, 0.84.0): antes se
+   leía al terminar la vuelta que corría, y con 30 s de espera una llamada, que suena 45, podía no sonar.
 9. **Asignar un chat.** `useInboxAgents(ws, poll)` consulta la lista de personas solo con el menú abierto.
 10. **Diálogos y pestañas de la bandeja perezosos** (`lazyDialog`): Preferencias, Plantilla, Producto, Cupón y las
     pestañas Métricas y Ajustes se bajan la primera vez que se abren.
@@ -439,6 +441,20 @@ por hora**. Los pone `growth-system` según la RAM (docs/despliegue.md §7): 6 c
   un aviso llega en ~50 ms.
 - **Bandeja:** los siete conteos de la lista salen de una sola consulta (`InboxQuery::openCounts`; la lista pasó de 22 a
   16 consultas) y con el tiempo real conectado la vuelta de respaldo es cada 60 s, no 30.
+- **Bandeja con miles de chats abiertos (0.84.0):** quién es personal se compara con la lista de esos contactos (hasta 500) en
+  vez de buscarlo por cada chat: con 15.000 abiertos, contar pasó de 370 a 60 ms y la lista completa de 400 a 80. No se
+  guardan los conteos unos segundos: el número se quedaría viejo hasta la siguiente vuelta. **Ráfagas:** un aviso ya no
+  cancela la petición que viene en camino (la lista no cargaba nunca con mensajes cada 0,4 s); los que llegan mientras tanto
+  se juntan y se pide una vez más al terminar (`refreshLive`). Con varias páginas cargadas, un aviso pide solo la primera
+  (`withFirstPage`): con 25 páginas eran 26 peticiones y 683 KB por mensaje.
+- **Los botones de IA del panel (0.84.0, `PanelAi`):** esperan a la IA en los mismos hilos que la bandeja. Con 2 hilos y dos
+  personas tocando «Sugerir» con la IA lenta, la lista de chats y `/up` daban 503. Ahora solo la mitad de los hilos
+  (`GROWTH_PHP_MAX_THREADS`; `IGR_AI_PANEL_REQUESTS` para otro número) puede estar esperándola, y cada petición la espera
+  45 segundos como máximo. Lo que contesta el agente en los chats va por la cola: no usa estos cupos.
+- **«Con tiempo real» es que los avisos llegan (0.84.0, `lib/realtime.ts`):** no basta con el websocket. Si el hub no contesta el
+  permiso de un canal (ocupado, una actualización), pusher-js no lo repite: el panel se quedaba sin avisos y consultando cada
+  minuto hasta recargar. Ahora ese canal cuenta como «sin tiempo real» (se consulta cada 5 s), y el permiso se vuelve a pedir a los 2,
+  4, 8, 16 y 30 s, con algo de azar para que no vuelvan todos juntos; si el hub dice que no (403), cada 5 minutos.
 - **Tiempo real del panel (Reverb):** PHP sin una extensión de eventos no pasa de 1.024 conexiones (medido: 1.017
   pestañas). Con `php-zts-uv`, que el instalador pone desde la 0.72.0, se probaron 4.000 a 15 KB cada una. En un servidor
   instalado antes: docs/despliegue.md §10.
@@ -468,3 +484,75 @@ avisa con qué ampliar si pasó más de 30 minutos al límite.
 
 Pruebas: `FairRedisQueueTest`, `WebChatLiveTest`, `ServerLoadTest`, `HorizonProfileTest`, `infra/tests/system`. Los guiones
 de carga (datos, simulador, costo por petición y conexiones) quedaron fuera del repositorio, como los de §1.
+
+## 10. Nadie hace fila detrás de la IA ni de una tienda lenta (0.84.0)
+
+Con 2 hilos por proceso (servidor pequeño) bastaban dos personas esperando un texto de la IA para que el panel y los avisos de
+WhatsApp de **todos** los negocios hicieran fila; y dos visitas que pidieran un cupón a una tienda lenta, para que la hicieran
+los eventos y el chat de la web. Qué proceso atiende cada cosa y por qué: docs/despliegue.md §7.
+
+Se midió con el borde y los tres procesos web de verdad (FrankenPHP 1.14, la app con su base) mientras varias peticiones
+esperaban 6 segundos a otro sistema, 4 pedidos por segundo de cada tipo durante 14 s. Tiempo a la mitad / el más lento:
+
+| Servidor y espera | | Panel | Avisos de WhatsApp | Chat de la web | Eventos |
+|---|---|---|---|---|---|
+| 2 núcleos, 4 esperando a la IA | antes | 10,6 / 13,9 s | 10,6 / 13,9 s | 39 / 89 ms | 34 / 130 ms |
+| | ahora | 50 / 165 ms | 50 / 107 ms | 47 / 100 ms | 35 / 114 ms |
+| 2 núcleos, 8 esperando a la IA | antes | 6 de cada 10 con error 503 | 6 de cada 10 con error 503 | 52 / 139 ms | 47 / 141 ms |
+| | ahora | 52 / 238 ms | 45 / 82 ms | 46 / 94 ms | 29 / 87 ms |
+| 2 núcleos, 14 esperando a la IA | ahora | 57 / 714 ms | 51 / 92 ms | 54 / 106 ms | 35 / 95 ms |
+| 2 núcleos, 4 esperando a una tienda | antes | 51 / 169 ms | 44 / 149 ms | 4,6 / 8,9 s | 4,4 / 15,2 s |
+| | ahora | 100 / 362 ms | 96 / 202 ms | 94 / 242 ms | 69 / 174 ms |
+| 4 núcleos, 12 esperando a la IA | antes | 4,7 / 7,5 s | 4,6 / 7,5 s | 42 / 279 ms | 38 / 290 ms |
+| | ahora | 40 / 172 ms | 39 / 90 ms | 45 / 99 ms | 33 / 76 ms |
+
+**Memoria.** Los tres procesos juntos ocupan 246 MB en reposo, igual que antes; con 8 esperando, 304 MB, y con 14, 330 MB
+(antes, 274 MB con la fila llena). Cada hilo de más son unos 5 MB y se suelta cuando pasa.
+
+**Reiniciar `growth-app` con dos chats de la web abiertos** (lo que hace cada actualización), con gente usando el panel:
+
+| | Tarda en salir | Panel | Avisos de WhatsApp |
+|---|---|---|---|
+| antes | 30,9 s (systemd lo corta) | 80 de 216 peticiones con error 502, la mitad espera 10,9 s | 48 de 130 con error 502 |
+| ahora | 15,1 s | ninguna falla, la más lenta 288 ms | ninguna falla, la más lenta 82 ms |
+
+Pruebas: `hub/tests/Unit/Config/EdgeRoutingTest.php` (a dónde va cada dirección) e `infra/tests/system` (los hilos de cada
+perfil y el arranque con una FrankenPHP que no los entiende).
+
+## 11. Campañas y automatizaciones con mucha historia (0.84.0)
+
+Quién respondió a una campaña se sacaba cruzando todos los mensajes de cada persona, de todas las campañas, tres veces por
+visita (toda la vida, este mes y el mismo tramo del anterior). El tiempo crecía con cada envío. Medido con un negocio de
+30 campañas de 10.000 personas (300.000 mensajes y 15.000 respuestas), en una máquina compartida con 128 MB de memoria para
+la base: los tiempos reales son menores, la proporción es la misma.
+
+| Qué | Antes | Después |
+|---|---:|---:|
+| `GET campaigns`, primera visita | 15,8–17,1 s | 2,2–3,2 s |
+| `GET campaigns`, las siguientes | igual que la primera | 0,01–0,25 s |
+| Respuestas del mes de las automatizaciones (300.000 mensajes) | 3,7 s | 0,35 s |
+
+- **`ReplySales`** parte de los mensajes que llegaron en los días de cada campaña (inicio, fin y ventana; los que se tocan se
+  juntan) y de ahí va al destinatario (`campaign_recipients`, llave campaña y contacto) y al mensaje que recibió. En
+  automatizaciones, que no tienen lista de destinatarios, acota las fechas de los dos lados.
+- **`CampaignList`** trae una página de 20 y **`CampaignListResults`** calcula solo esas, en lote, y guarda lo pesado por
+  campaña: horas para las cerradas, cinco minutos para las recientes y nada para la que está saliendo.
+- Pruebas: `CampaignListPagesTest` (páginas, filtros, solo lo visible y lo guardado) y `CampaignMoneyTest` (mismas cifras).
+
+## 12. El tablero de la agencia con muchos clientes (0.84.0)
+
+Cada cliente eran unas 54 consultas mientras la persona esperaba: su dinero del mes y del anterior, sus ventas por chat, su plan, si la
+IA puede responder y cómo va su configuración. Medido con 51 clientes de 40 pedidos cada uno (con más historia, cada uno pesa más):
+
+| `GET agency/overview` | Tiempo | Consultas |
+|---|---:|---:|
+| Antes, todo en la visita | 2,4 s | 3.630 |
+| Primera vez (3 calculados y los demás por la cola) | 0,13 s | 182 |
+| Con lo último calculado | 0,03 s | 9 |
+
+- **`ClientFigures`** guarda un día lo que pesa de cada cliente. Con más de 2 minutos se muestra igual y `RefreshClientFigures` lo
+  vuelve a calcular en la cola `default`, 20 clientes por trabajo. Si la cola no corre, cada visita calcula otros tres. Lo que cambia de un
+  momento a otro (chats por contestar, WhatsApp, la web, los hallazgos y el uso) se lee de todos los clientes a la vez.
+- La pantalla vuelve a preguntar cada 3 segundos mientras falte alguno y cada 30 si ya va un minuto. Uno que falla no frena a los demás:
+  se anota (`igr.agency.figures_failed`), la pantalla lo dice y se intenta otra vez a los 2 minutos.
+- Pruebas: `tests/Feature/Agency/AgencyOverviewSpeedTest.php` (10 clientes cuestan las mismas consultas que 2).

@@ -75,6 +75,15 @@ imagina-growth-connector/
   ingesta y de la API que manda el hub), `Support\Http::send` (antes de cualquier llamada), el enlace de descarga del
   aviso de actualización y el origen del tracker. No se usa `wp_safe_remote_request` porque el respaldo de DNS del
   `Flusher` depende del error `cURL error 6` de la llamada normal.
+- **Copia de prueba** (0.1.30; auditoría 0.84.0, S36; docs/api-connector.md §4.3): una tienda clonada con el mismo
+  `wp-config.php` conserva las claves. El hub compara la dirección del `User-Agent` (`Support\Http::user_agent`, con el
+  entorno de WordPress si no es producción; filtro `igr_environment`) y le pregunta al dueño. Si dijo «es una copia», responde
+  `403 site_copy`: `Connection::mark_copy()` guarda **la dirección** en `igr_state['cp']` y `Connection::is_copy()` solo vale en
+  ella. En una copia no hay recolectores ni script (`Plugin::collects()`, `EventFactory::current()` y `TrackerConfig::get()`
+  devuelven nada), no se envía nada y el latido solo lee `/v1/s/config` para saber si la respuesta cambió
+  (`Connection::clear_copy()`). Las claves no se borran nunca por esto. Mientras falta la respuesta (`RemoteConfig::address()`
+  = `pending`) los datos salen igual y `Admin\AddressNotice` la pide en el Escritorio, en Plugins y en la página del plugin.
+  Todo lo nuevo que registre o envíe pregunta por `Plugin::collects()`, no solo por `is_connected()`.
 - **Límites locales** (0.1.23, G1, G2, G4 y G10; `Support\RateLimit` y `Support\ClientIp`): contadores de ventana fija
   (`RateLimit::hit`) en la caché de objetos o en transients, y bloqueos atómicos (`RateLimit::lock`: `INSERT IGNORE` de
   una opción `igr_lk_…` sin autocarga y toma de un bloqueo vencido con un `UPDATE` condicional; `add_option()` no es
@@ -88,15 +97,21 @@ imagina-growth-connector/
 - **Escritura:** un solo `INSERT` preparado por evento. **Nunca** se hace HTTP en la petición del visitante.
 - **Envío:** acción recurrente de Action Scheduler `igr_flush_outbox` cada minuto (grupo `imagina-growth`):
   - Toma hasta 500 eventos o 1 MB, los comprime con `gzencode` y hace `wp_remote_post` (timeout de 15 s).
-  - Con un 202 marca `sent`. Los rechazos por esquema pasan a `dead` con el motivo. Los 5xx y los timeouts se reintentan con espera de 1 m, 5 m, 30 m, 2 h y 12 h; a los 10 intentos pasan a `dead`.
-  - Los `sent` se purgan a los 7 días y los `dead` a los 30 (visibles en Diagnóstico).
+  - Con un 202 **que trae `accepted`** marca `sent` (una página del hosting también puede responder 200). Los rechazos por esquema pasan a `dead` con el motivo.
+  - **Una falla de la conexión no gasta intentos** (0.1.30; auditoría 0.84.0, S3 y S10): red, tiempo de espera, 5xx, 401, 403, 404, 408, 429 o una respuesta que no es del hub (un 400 sin `error` en JSON es de un cortafuegos). Las filas vuelven como estaban (`Outbox::release`) y espera **el envío entero**: 1, 2, 5, 10 y 15 minutos, o lo que pida `Retry-After`, como mucho una hora (`igr_flush_status`: `fails`, `failing_since`, `wait_until`). Antes se gastaban los 10 intentos en unas 62 horas y se perdían formularios, clientes, suscripciones, envíos y reseñas. «Enviar ahora», «Volver a intentar», «Importar y enviar ahora», `outbox.retry`, WP-CLI y volver a conectar no esperan la pausa (`Flusher::resume`, `run( …, true )`, `Flusher::forget_failures`).
+  - **Lo que el hub no entiende** (400 o 422 con su `error`) sí cuenta: 1 m, 5 m, 30 m, 2 h y 12 h; a los 10 intentos, `dead`. Un dato malo no arrastra a los demás: el lote se parte por la mitad hasta dar con él (`Flusher::isolate`).
+  - **Cuando el hub vuelve a aceptar** (`Flusher::recover`): sale ya lo que esperaba por la conexión (`Outbox::expedite( true )`, sin tocar lo que espera a propósito) y se rescata, de a 2.000 por vez, lo `dead` que el hub no rechazó (`Outbox::revive`: nunca `rejected:…`, `too_large` ni un 400, 413 o 422 con código). Si no queda nada, vuelve a mirar en una hora.
+  - **Limpieza diaria** (`Outbox::purge`): los `sent` a los 7 días, los `dead` a los 30 (visibles en Diagnóstico), los del navegador pendientes a los 14 y el resto de los pendientes a los 45, con aviso en el registro. Repite por tandas de 10.000 hasta terminar o hasta 20 s (0.1.30, S21): con una sola, la tabla de una tienda grande crecía cada día.
+  - **Al activar el plugin** se programan otra vez las tareas y sigue una importación a medias (0.1.30, S11): al desactivar se cancelan, y antes esperaban a que alguien entrara al administrador.
 - **Carriles y tope** (0.1.23, G1; `IGR_DB_VERSION` 2 suma las columnas `lane` y `grp`): `Outbox::lane()` pone
   primero los pedidos, suscripciones, envíos, clientes y formularios (`0`), después lo demás (`1`, también toda la
   importación histórica) y al final lo que genera cualquiera desde el navegador: carrito, checkout y cupón aplicado
   (`2`). Un pedido que sale lleva consigo los eventos pendientes de su carrito (`grp` = `cart_token`). Los eventos del
   navegador pendientes tienen un tope (`MAX_PENDING_BROWSER` 100.000; constante `IGR_OUTBOX_MAX_PENDING` o filtro
   `igr_outbox_max_pending`): al pasarlo se descartan los nuevos hasta bajar del 90 %, con aviso en Diagnóstico y en el
-  panel (`igr_outbox_guard`, lo cuenta el `Flusher` cada minuto). Los pedidos nunca se descartan.
+  panel (`igr_outbox_guard`, lo cuenta el `Flusher` cada minuto). Los pedidos nunca se descartan. Esa opción se carga en
+  todas las páginas: se escribe solo si el tope cambia o cada 30 minutos (0.1.30, S34); si el envío no corre, la cuenta
+  una visita como mucho cada 45.
   `Collectors\VisitorGuard`: los bots conocidos y un user-agent vacío no registran carritos; 30 sesiones nuevas con
   carrito por IP y minuto (`igr_cart_sessions_per_ip`), 200 eventos de carrito por sesión y 20 capturas tempranas del
   checkout por IP y hora, con el carrito de al menos 5 s (G2).
@@ -344,10 +359,16 @@ Implementación (Fase 2, `Onsite\CartRestore`, api-connector.md §6.1):
   - Clásico: `woocommerce_review_order_before_submit` para mostrarlas y `woocommerce_checkout_create_order` para guardar la meta `_igr_consents`.
   - Bloques: `woocommerce_register_additional_checkout_field()` (WC 8.9+) con un campo por canal.
   - Van sin marcar, con el texto y la versión que da el hub (en caché diaria).
-- **Banner de cookies:**
-  1. WP Consent API (`wp_has_consent('marketing')`) cuando existe.
-  2. Si no, adaptadores para Complianz, CookieYes, Cookiebot y Real Cookie Banner.
-  3. Si no hay ninguno, el banner ligero propio (opcional).
+- **Banner de cookies**, en este orden (el mismo del script; `docs/api-connector.md` §7):
+  1. El aviso activo que se lee por su cookie (0.1.30, `Consent\Banners`: Cookie Notice, Moove, Borlabs, iubenda, WP Cookie Consent
+     y CookieYes): una fila `[nombre, respondió, analítica, marketing]` que corre igual en PHP y en el navegador. Va antes que
+     la WP Consent API, que responde «sí» a todo cuando el aviso no la usa. Agregar uno es una entrada en `Banners::KNOWN` y sus
+     casos en `tests/fixtures/consent-banners.json` (los corren `ConsentBannersTest` y `tracker/test/consent-banners.test.ts`),
+     sin tocar el script. Al navegador solo viaja la fila del aviso activo.
+  2. WP Consent API (`wp_has_consent('marketing')`) cuando existe.
+  3. Complianz y Cookiebot, por su cookie.
+  4. Real Cookie Banner sin WP Consent API **no se puede leer** (`Banners::readable`): siempre estricto y se dice en «Datos».
+  5. Si no hay ninguno, el banner ligero propio (opcional).
   El estado se pasa al tracker y a cada evento (`context.consent`).
 - **Herramientas de privacidad de WordPress:** se registran `wp_privacy_personal_data_exporters` y `wp_privacy_personal_data_erasers`. Al exportar o borrar desde WordPress se crea la solicitud equivalente en el hub.
 - **Registros y logs:** con `Pii::mask()` y sin payloads completos salvo en modo depuración temporal (se apaga solo a las 24 h).
@@ -422,7 +443,7 @@ Menú «Imagina Growth» con estas pestañas:
 - **PHPCS:** `vendor/bin/phpcs` (WordPress-Extra, `phpcs.xml.dist`; los avisos se muestran y solo los errores cortan la CI). Cuidado con `phpcbf`: `CapitalPDangit` cambia el valor del contrato `'wordpress'` por `'WordPress'`; esas líneas llevan `phpcs:ignore`.
 - **Plugins de formularios en la suite de WordPress:** si `contact-form-7` y `wpforms-lite` están instalados junto a WooCommerce (`WC_PLUGIN_DIR/..`), el arranque los carga y `FormsTest` hace envíos reales con cada uno; si faltan, esas pruebas se saltan (`IGR_TESTS_NO_FORMS=1` los ignora).
 - **Navegador de punta a punta (Playwright):** desde `tracker/`, `IGR_E2E_WP_DIR=/ruta/wordpress IGR_E2E_WP_CLI="wp --allow-root" npm run e2e -- --trace off`. Levanta la tienda (8080) y el hub simulado (8090), conecta el sitio, prueba vistas, `_igr`, WhatsApp, banner, encuesta, `identify` y el píxel de compra, y al final lo desconecta. La tienda necesita enlaces permanentes `/%postname%/`, el connector con las dependencias de desarrollo (el hub simulado valida con `opis/json-schema`) y en `wp-config.php` `if ( getenv( 'IGR_HUB_URL' ) ) { define( 'IGR_HUB_URL', getenv( 'IGR_HUB_URL' ) ); }`: el plugin no lee variables de entorno, y así la prueba lo apunta al hub simulado (así la arma la CI).
-- **Hub simulado** para probar de punta a punta sin el hub real: `MOCK_HUB_DATA=/tmp/mockhub php -S 127.0.0.1:8090 tests/fixtures/mock-hub.php`. Verifica la firma v1 o v2 como el hub (nonce v2 de un solo uso; anuncia `signature`, que se cambia con `POST /_config`, y cuenta las firmas por versión en `signature_versions`), valida cada evento contra los esquemas y expone `GET /_state` (eventos, pedidos por estado, conciliación recibida) y `POST /_reset`. **Fase 3:** sirve los endpoints públicos de §8.3 con datos de prueba (`visitor.json`, `widgets/{id}/submit`, `reco`, `watch`, `me` con `redeem` y `share` —desde la 0.30.0 también `history` y `ways_to_earn`—, `reviews` con `badges`, `points`, `program` con sus secciones, `banner`) con la misma forma que el hub real (la fija `hub/tests/Contract/PublicEndpointsContractTest.php`), y `POST /v1/s/wallet/redeem`, que crea el cupón en el sitio con `coupon.create` firmado antes de responder. `POST /_config` reemplaza claves de primer nivel (`widgets`, `reco`, `wallet_balance`, `onsite`, `consent`, `measurement` y `rewards`, que `widgets.json` devuelve tal cual). **0.21.0:** el chat de la web (`POST` y `GET /p/{pk}/chat/messages`, `POST /chat/contact`, con `401 chat_expired`, `poll_ms` y el mismo `client_id` idempotente), una respuesta de prueba del agente (`chat.reply` en `/_config`; `null` la apaga) y `POST /_chat/reply {text, name}` para que una persona tome la última conversación; `widgets.json` no trae `web_chat` si el sitio informó un plugin anterior a 0.1.6. **0.30.0:** el cupón del envío trae `expires_in` y `POST /p/{pk}/widgets/{id}/whatsapp {code}` («Recíbelo por WhatsApp») responde `202` y guarda el toque en `wa_claims` de `/_state`.
+- **Hub simulado** para probar de punta a punta sin el hub real: `MOCK_HUB_DATA=/tmp/mockhub php -S 127.0.0.1:8090 tests/fixtures/mock-hub.php`. Verifica la firma v1 o v2 como el hub (nonce v2 de un solo uso; anuncia `signature`, que se cambia con `POST /_config`, y cuenta las firmas por versión en `signature_versions`), valida cada evento contra los esquemas y expone `GET /_state` (eventos, pedidos por estado, conciliación recibida) y `POST /_reset`. **Fase 3:** sirve los endpoints públicos de §8.3 con datos de prueba (`visitor.json`, `widgets/{id}/submit`, `reco`, `watch`, `me` con `redeem` y `share` —desde la 0.30.0 también `history` y `ways_to_earn`—, `reviews` con `badges`, `points`, `program` con sus secciones, `banner`) con la misma forma que el hub real (la fija `hub/tests/Contract/PublicEndpointsContractTest.php`), y `POST /v1/s/wallet/redeem`, que crea el cupón en el sitio con `coupon.create` firmado antes de responder. `POST /_config` reemplaza claves de primer nivel (`widgets`, `reco`, `wallet_balance`, `onsite`, `consent`, `measurement` y `rewards`, que `widgets.json` devuelve tal cual). **0.21.0:** el chat de la web (`POST` y `GET /p/{pk}/chat/messages`, `POST /chat/contact`, con `401 chat_expired`, `poll_ms` y el mismo `client_id` idempotente), una respuesta de prueba del agente (`chat.reply` en `/_config`; `null` la apaga) y `POST /_chat/reply {text, name}` para que una persona tome la última conversación; `widgets.json` no trae `web_chat` si el sitio informó un plugin anterior a 0.1.6. **0.30.0:** el cupón del envío trae `expires_in` y `POST /p/{pk}/widgets/{id}/whatsapp {code}` («Recíbelo por WhatsApp») responde `202` y guarda el toque en `wa_claims` de `/_state`. **0.1.30:** `POST /_config {"address": "pending"|"full"|"copy"}` hace que los endpoints firmados respondan como a una tienda en otra dirección (202 que espera, 503 `address_pending` o 403 `site_copy`; docs/api-connector.md §4.3) y `GET /v1/s/config` siempre trae `address`; `{"coupons_down": true}` responde el cupón con `retry: true`, y `{"chat_verify": true}` pide la comprobación del chat (429 con `verify`).
 - **Recorrido local:** `IGR_HUB_URL=http://127.0.0.1:8090 wp igr connect IGR-XXXX-XXXX-XXXX`, `wp igr backfill --now --flush --delay=0`, `wp igr status`, `wp igr flush --all`, `wp igr disconnect --wipe`. `wp igr demo-store` (solo con `WP_ENVIRONMENT_TYPE=local`) crea la tienda de prueba.
 - **Objetos JSON vacíos:** `identity`, `context`, `properties`, `order.meta`, `billing`, `shipping`… deben viajar como `{}`. Usa `Json::obj()` o `new \stdClass()` y valida siempre el JSON exacto del outbox (decodificarlo como arreglo convierte `{}` en `[]`).
 

@@ -105,7 +105,8 @@ Requisitos que se convierten en funciones:
 - **Historial importado por el plugin:** la importación histórica no crea consentimiento. El dueño puede declararlo en
   Contactos → Importar («Historial importado por el plugin», `POST contacts/imports/history`) con la misma
   declaración; se registra con su evidencia (`scope: history`) solo para los contactos de los pedidos y clientes
-  importados de ese sitio que tienen la dirección del canal, con las mismas exclusiones.
+  importados de ese sitio que tienen la dirección del canal, con las mismas exclusiones. Avanza por tramos hasta terminar
+  y, si se detiene, lo dice y se puede repetir: lo que ya quedó registrado no se duplica (0.84.0).
 - **Si cambia el correo o el teléfono (0.78.0):** el permiso de promociones que tenía en ese canal queda en «por pedir», con su constancia: lo dio para el dato
   anterior. Las bajas se conservan.
 - **Cuántos te dejan escribirles (0.34.0, revisión de módulos M11):** arriba de Configuración → Consentimiento, por
@@ -127,7 +128,9 @@ Requisitos que se convierten en funciones:
   la ventana legal. Usar el dato sin ese consentimiento para recuperar el carrito queda **[validar]** con el abogado.
 
 ### 3.3 Cookies y seguimiento
-- **Integración con banners:** WP Consent API (estándar, prioridad), Complianz, CookieYes, Cookiebot y Real Cookie Banner. Para Google se envía Consent Mode v2.
+- **Integración con banners:** WP Consent API (estándar), Complianz, CookieYes, Cookiebot y, desde la 0.84.0 con el plugin 0.1.30, Cookie Notice, GDPR Cookie Compliance (Moove), Borlabs Cookie, iubenda y WP Cookie Consent. La respuesta se lee de la cookie de cada aviso (`api-connector.md` §7). Para Google se envía Consent Mode v2.
+- **Un aviso que no se puede leer cuenta como estricto** (0.84.0): con Real Cookie Banner sin la WP Consent API no se sabe quién dijo que no, así que no se mide a nadie, también si se eligió «Informado». Antes un aviso que no se reconocía se tomaba por «sin aviso» y se medía a todos. El plugin, Consentimiento y la salud del sitio dicen qué hacer: instalar WP Consent API o usar el aviso propio.
+- **A la vista en el panel** (0.84.0, `GET consent/banners`): Consentimiento dice, por sitio, qué aviso tiene, si se puede leer, a quién se mide ahí y qué parte de las páginas vistas de los últimos 30 días se midió (las que llegaron con identificador; con menos de 50 no se da la cifra). No dice cuántas personas aceptan: sin identificador no se pueden contar.
 - **Modos por espacio de trabajo** (se eligen en el panel, Consentimiento; el cambio queda en la auditoría):
 
 | Modo | Comportamiento |
@@ -151,9 +154,11 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
 
 | Tipo | Ejemplos | ¿Aplica la ventana? |
 |---|---|---|
-| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0) | No (art. 8) **[validar el caso de la cita]** |
-| `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos, el cupón que la persona pidió en un formulario del sitio (0.78.0: en pantalla lo ve siempre) | **Sí** |
+| `transactional` | confirmación de pedido, envío, factura, OTP, respuesta a una pregunta del cliente, confirmar contraentrega, recordatorio de una cita agendada por la persona, la copia de la cotización que pidió en el cotizador (0.78.0), el aviso de que ya está listo el cupón que pidió y que la tienda no alcanzó a crear mientras lo esperaba (0.84.0) | No (art. 8) **[validar el caso de la cita]** |
+| `marketing` | promociones, campañas, carrito abandonado, navegación abandonada, recuperación y reactivación de la base dormida (nodo «Reactivar con IA»), cumpleaños, puntos, reseñas, referidos, la copia del cupón que la persona ya vio en un formulario del sitio (0.78.0) | **Sí** |
 | Ambiguo → **marketing por defecto** | recordatorio de pago pendiente, aviso de stock solicitado por la persona | Sí por defecto; el cliente puede reclasificarlo con una justificación (auditoría) **[validar]** |
+
+**El cupón que no se alcanzó a ver (0.84.0, `SendAskedCoupon`):** quien llena un formulario del sitio ve su cupón en la pantalla, y la copia que se le manda es marketing. Pero si la tienda tarda más de 3 segundos en crearlo, la pantalla le dice que se lo enviamos: ese único mensaje responde a lo que acaba de pedir, así que sale aunque no haya aceptado publicidad. Lleva solo el código, qué descuenta, hasta cuándo sirve y dónde usarlo; va una sola vez por cupón, por el canal que dejó en ese formulario y como mucho tres veces al día al mismo número o correo; no sale si ya lo vio en la pantalla y no cuenta como consentimiento para nada más. Por WhatsApp oficial solo con la conversación abierta (24 horas) **[validar]**.
 
 **«Recordar» un cobro (0.81.0, `SendPolicy::reminder`):** lo toca una persona en «Cobros», una vez por enlace y por día. Nunca sale a quien se dio de baja, ni fuera del horario legal. Si el cliente escribió en las últimas 24 horas es de servicio; si no, cumple las reglas de un mensaje de marketing (consentimiento y frecuencia), y con la ventana de WhatsApp cerrada no sale **[validar]**.
 
@@ -173,6 +178,8 @@ La ley aplica a los mensajes **comerciales o publicitarios** por SMS, mensajerí
    | Tope semanal | configurable, por defecto 3 |
 
    **[validar]** el alcance exacto de la frecuencia para mensajes comerciales.
+
+   **El cupo es del día en que el mensaje sale (0.84.0):** el día, la semana y el mes son los de la persona (su zona horaria). El cupo se aparta al preparar el mensaje y, si sale otro día —porque la noche cerró la ventana legal, por el tope de un dominio de correo nuevo o del número, porque el canal estaba caído o porque la campaña estaba en pausa y se reanudó—, justo antes de enviarlo pasa del día en que se preparó al día en que sale (`SendPolicy::onDeparture`, en una sola operación de Redis; la fecha queda en `messages.quota_at`). Si ese día la persona ya recibió otra promoción, el mensaje **espera** al siguiente día con cupo, con el motivo a la vista (`frequency_day`), y no se pierde. En la misma semana no se cuenta dos veces; si cambia de semana o de mes, se revisan y se mudan esos topes, también «Un canal por semana» y la preferencia de la persona. Si al final no llega, se devuelve el cupo del día en que salió. Vale igual para los avisos del navegador, con sus topes propios. Antes, lo preparado un día y enviado al siguiente seguía contando el primero, y al día siguiente la persona podía recibir dos promociones.
 
    **Llamadas de WhatsApp (0.36.0):** una llamada que hace el negocio para vender cuenta como un mensaje comercial: la misma ventana, los mismos festivos y el mismo cupo de frecuencia (`SendPolicy::call`, §5.1.2). Devolver la llamada de quien acaba de llamar no gasta el cupo, pero tampoco sale fuera de la ventana.
 
@@ -289,11 +296,13 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 - **Supresión de punta a punta:**
   1. Marcar el contacto y bloquear envíos.
   2. Borrado físico en MariaDB (contacto, identidades, mensajes, consentimientos excepto la evidencia mínima de la revocación).
-  3. Borrado en ClickHouse por `contact_id` y sus `anonymous_id`.
+  3. Borrado en ClickHouse por `contact_id` y sus `anonymous_id`, en un trabajo que se repite hasta terminar (0.84.0, ver «Ningún borrado queda a medias»).
   4. Quitarlo de las audiencias de anuncios, con los hashes que se le enviaron (las audiencias los guardan cifrados para esto).
   5. Opcionalmente, anonimizarlo en WooCommerce con las herramientas de privacidad de WordPress: el connector registra *exporters* y *erasers*, así que el flujo nativo de WordPress también llega al hub.
   6. Registro en `audit_logs`.
   7. En cada sitio con el plugin 0.1.15 o más nuevo (0.45.0), el comando firmado `privacy.erase_local` borra del outbox los eventos que aún no salieron y la mencionan, y el nivel VIP que el hub le puso en su cuenta. Los pedidos y la cuenta de WooCommerce son del negocio y no se tocan (para eso está el paso 5).
+- **Ningún borrado queda a medias (0.84.0):** lo de MariaDB se borra en la petición y, en la misma transacción, la solicitud pasa a `erasing` con lo que falta (los identificadores de la persona, cifrados en `data_requests.erase_pending`). El trabajo `EraseActivity` borra su actividad en ClickHouse, los avisos salientes de sus eventos y las copias que se le entregaron, con reintentos; solo entonces la solicitud queda `completed`, con lo que se borró. Si ClickHouse no responde en horas, `igr:privacy:finish` (cada hora) lo vuelve a intentar. Volver a tocar «Borrar» no la da por atendida. Antes, si ClickHouse fallaba, el siguiente intento no encontraba a la persona y la solicitud figuraba atendida «sin datos» con toda su actividad guardada.
+  - **Los que quedaron así antes de la 0.84.0:** el mismo comando los termina solo, una vez por solicitud: las de borrar sin constancia de lo borrado, hechas desde el panel o con el correo o el teléfono ya bloqueado. Borra la actividad de los contactos que ya no están en la base y no hicieron nada después del último borrado; si aparecen más de diez personas por solicitud no toca nada y lo anota (`igr.privacy.leftovers_unclear`). `--dry-run` dice cuántas son.
 - **Notas de voz, fotos y PDF (0.16.0):** la exportación incluye `media_understood` (la transcripción de sus notas de voz
   y lo que la IA vio en sus fotos y PDF, con la fecha del mensaje); la supresión los borra con sus mensajes y archivos,
   junto con las notas de sus chats (también la del comprobante y las instrucciones para la IA), la historia de esos
@@ -326,7 +335,7 @@ Venezuela no tiene una ley general de protección de datos personales equivalent
 | Llamadas de WhatsApp (solo los datos, sin audio) | 24 meses, como los mensajes |
 | Pasos de flujos | 6 meses |
 | Evidencia de consentimiento | mientras exista la relación + el periodo que defina el abogado **[validar]** |
-| Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60 («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
+| Datos de un espacio de trabajo cancelado | exportación disponible 30 días y borrado completo a los 60, con sus archivos (chats, reseñas, páginas, ventanas y agenda) («Cerrar este negocio», 0.34.0: `igr:workspaces:purge-closed` cada noche) |
 
 - **Incidentes:** procedimiento documentado de notificación al cliente (Responsable) para que notifique a la autoridad en los plazos de ley **[validar los plazos]**.
 

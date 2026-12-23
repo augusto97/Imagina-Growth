@@ -158,8 +158,9 @@ dentro de un candado por compra.
 - **Devolver un paquete** lo hace una persona. Propone el valor de lo no usado (precio ÷ sesiones × disponibles, hacia abajo y nunca más de
   lo que el negocio todavía tiene) y deja las disponibles en 0. Si devuelve una parte, la venta queda por lo que se quedó el negocio
   (`paid_amount` baja); si devuelve todo, el cobro queda `refunded` y deja de contar. Con $0 solo cierra el paquete. Si la pasarela avisa una
-  devolución completa, hace lo mismo y avisa si quedaban citas agendadas: **no** las cancela solas. Una devolución **parcial** hecha en la
-  pasarela no llega como tal (el pago sigue aprobado): la anota el equipo aquí.
+  devolución completa, hace lo mismo y avisa si quedaban citas agendadas: **no** las cancela solas. Una devolución **parcial** hecha en
+  Mercado Pago baja la venta apenas la avisa (0.84.0) y el paquete sigue activo; al devolverlo, se propone solo lo que falta de lo no
+  usado. En Wompi no llega como tal: la anota el equipo aquí.
 - Una cita de paquete no tiene valor (`price` y `currency` en null) ni «Por cobrar», y no manda dinero en la API ni en los webhooks.
 - Un anticipo (0.82.0) no aplica a un paquete: se paga completo.
 

@@ -160,6 +160,8 @@ vertical (`GET verticals`):
   demás filtros en un panel inferior en el celular), cada gráfica con su conclusión como título y el nombre del dato
   arriba, estados vacíos que dicen qué falta (sin las visitas del navegador, el embudo y las búsquedas lo explican con
   el botón para arreglarlo) y, en el celular, las cifras en una lista compacta (`StatList`).
+  0.84.0: el grupo ya no lleva su nombre encima (repetía el de la primera pestaña): lo separa una línea y lo oye un
+  lector de pantalla. Con cuatro tableros o menos son pestañas normales, también en el celular.
 - **Informes** (`reportes`; `inteligencia/informes` abre la misma pantalla en «Semanal»): el mensual con su vista previa
   (los hechos del mes anterior aunque todavía no se haya generado), el PDF, reenviar y a quién llega; el semanal del
   analista con sus 3 acciones. La pantalla vieja de la agencia (`ClientReportsPage`) se retiró.

@@ -147,11 +147,12 @@ no aceptada), `403 {"error":"site_disconnected"}`, `429` (límite), `5xx` (reint
    ```
 
 2. En el hub la persona inicia sesión (con 2FA si aplica), elige o crea el espacio de trabajo y confirma. La SPA llama a `POST /api/w/{workspace}/sites/connect-codes` con `{site_url, nonce, return_url, platform, name}`. El hub exige que el host de `return_url` coincida con el de `site_url` y devuelve `{code, redirect_url}`.
+   Si la dirección es nueva para el negocio y ya tiene otras tiendas (0.84.0, `GET /api/w/{workspace}/sites/connect-options?site_url=`), antes pregunta «¿Es una de estas con otra dirección?» y manda la respuesta en `same_as`: `"st_…"` (la misma tienda, que cambió de dirección) o `"new"`.
 3. El navegador vuelve a `return_url` con `igr_code={code}&igr_nonce={nonce}`. El plugin comprueba que el nonce coincide con su transient y canjea el código (§3.3) **de servidor a servidor**.
 
 ### 3.2 Manual (alternativa)
 
-En el hub, **Sitios → Conectar manualmente** genera un código ligado al espacio de trabajo, sin URL ni nonce. La persona lo pega en el plugin, que lo canjea igual (§3.3) sin `nonce`.
+En el hub, **Sitios → Conectar manualmente** genera un código ligado al espacio de trabajo, sin URL ni nonce (con otras tiendas en el negocio, primero pregunta si es una de ellas: `same_as`, §3.1). La persona lo pega en el plugin, que lo canjea igual (§3.3) sin `nonce`.
 
 ### 3.3 Canje del código
 
@@ -204,7 +205,7 @@ plugin al hub (`Support\Http`), el enlace de descarga del aviso de versión y el
 
 Errores: `422 {"error":"invalid_code"}` (no existe, vencido o ya usado; mismo mensaje para no filtrar cuál), `422 {"error":"nonce_mismatch"}`, `422 {"error":"site_mismatch"}` (la URL no coincide con la del código). El código vence a los **10 minutos** y se borra al usarse. Se guarda con hash, nunca en claro.
 
-Si la URL ya pertenece a un sitio del mismo espacio de trabajo, el canje **reconecta** ese sitio (nuevo secreto) en lugar de crear otro.
+Si la URL ya pertenece a un sitio del mismo espacio de trabajo, el canje **reconecta** ese sitio (nuevo secreto) en lugar de crear otro. Lo mismo si el código se creó con `same_as` (0.84.0): el sitio conserva su `site_id`, sus pedidos y sus clientes, y toma la dirección nueva. Así una tienda que cambió de dominio no se importa dos veces ni duplica sus ventas.
 
 ## 4. Ingesta de eventos
 
@@ -232,6 +233,7 @@ Respuesta `202`:
 - El hub responde `202` **después** de dejar el lote en la cola (Redis Stream). El esquema de `properties` se valida en el worker: esos rechazos van a `ingest_rejections` y se ven en el panel del sitio (y en el Diagnóstico del plugin con `site.diagnostics`).
 - Los duplicados (mismo `event_id`) se aceptan y se descartan en silencio: el hub es idempotente.
 - `413` si el lote supera el tamaño; `401`/`403` como en §2; `5xx` o *timeout* → reintento con la espera de `connector/CLAUDE.md` §5.
+- Desde el plugin 0.1.30, una falla de la conexión (red, `401`, `403`, `404`, `408`, `429`, `5xx` o una respuesta que no es del hub) **no gasta los intentos de los eventos**: espera el envío entero (1, 2, 5, 10 y 15 minutos, o `Retry-After` hasta una hora) y, al volver, se rescata lo que había muerto sin que el hub lo rechazara. Solo cuentan intento un `400` o un `422` con `error` en JSON. Un `202` solo vale si trae `accepted`.
 - `503 {"error":"busy"}` con `Retry-After` (0.67.0) si la cola de los eventos firmados está muy atrasada: no se escribió nada y el plugin reintenta como con cualquier `5xx`. Los eventos firmados y los del navegador van en streams distintos (`ingest:{shard}` e `ingest:b:{shard}`): una inundación de `/v1/b` nunca saca un pedido de la cola.
 
 ### 4.2 Navegador: `POST {ingest_browser}` (= `/v1/b`)
@@ -243,6 +245,33 @@ Respuesta `202`:
 - Misma respuesta que §4.1. Límite por red (IPv4, o IPv6 por su /64), contado antes de buscar el sitio, y por sitio; `429` con `Retry-After` también si la cola del navegador está muy atrasada (0.67.0). El tracker no reintenta un `429`.
 - Un user agent de robot evidente (vacío, curl, un navegador sin pantalla, un rastreador) recibe la misma respuesta, pero sus eventos no entran (0.67.0).
 
+### 4.3 Datos desde otra dirección (0.84.0)
+
+Una copia de la tienda hecha con el mismo `wp-config.php` trae sus claves y firma igual que la original. Para no mezclarlas, el hub compara la dirección que el plugin manda en cada petición firmada, en el `User-Agent` (`ImaginaGrowthConnector/0.1.30; https://tienda.co`; desde la 0.1.30, con `; staging`, `; development` o `; local` al final si WordPress dice que no es producción), con la del sitio:
+
+- **Es la misma** con o sin `www`, `http` o `https`, en otro idioma (`en.tienda.co`, `tienda.co/en`) o en cualquiera de `sites.domains`. Sin dirección en la petición (un proxy o cortafuegos que la borra) se acepta como siempre.
+- **Es otra:** no se aplica nada. El lote se guarda aparte, cifrado, hasta 30 días (100 MB por tienda) y el dueño recibe una sola vez la pregunta. La respuesta del hub depende de cómo vaya:
+
+| Respuesta | Cuándo | Qué hace el plugin |
+|---|---|---|
+| `202 {"accepted", "rejected", "address": "pending"}` en `/v1/s` | se guardó aparte | lo da por entregado |
+| `503 {"error": "address_pending"}` con `Retry-After` | en `/v1/s`, no cabe más o hay diez direcciones sin responder; en los demás endpoints firmados, siempre (salvo `/v1/s/config`) | reintenta después, sin gastar intentos |
+| `403 {"error": "site_copy"}` | el dueño dijo que es una copia de prueba | desde la 0.1.30, deja de registrar y de enviar en esa dirección |
+
+- **La respuesta del dueño** (`PUT /api/w/{workspace}/sites/{site}/addresses/{address}` `{"answer"}`):
+  - `copy`: se borra lo guardado y esa dirección recibe `403 site_copy`.
+  - `moved`: es la misma tienda. Cambian `sites.url`, `domains` y `rest_url`, y lo guardado se aplica en su orden, sin importar la historia otra vez. Si lo guardado ya había vencido, se le vuelve a pedir a la tienda.
+  - `both`: esa dirección también es la tienda (otro idioma u otro dominio). Se suma a `domains` y se aplica lo guardado.
+- **Se resuelve sola cuando es seguro.** Una tienda que ya se había mudado no puede quedar con sus automatizaciones detenidas hasta que alguien vea la pregunta. El hub anota cuándo llegó la última petición firmada desde la dirección confirmada (`sites.address_seen_at`; en los sitios que ya existían empieza el día de la actualización) y pasa a `moved` sin preguntar si se cumple todo esto:
+  - la otra dirección envía hoy, es la única que lo hace y no parece de prueba: ni por su nombre (`staging.`, `dev.`, `test.`, `.local`, `localhost`, los dominios temporales de los hostings), ni por lo que dice WordPress (`; staging`, `; development`, `; local`);
+  - desde la confirmada no llega nada y se sabe por qué: su portada lleva a la otra dirección (enseguida), se cortaron las visitas que tenía casi todos los días (a las 2 horas) o, sin ningún dato de antes, pasó un día entero sin peticiones ni visitas;
+  - y el plugin tampoco contesta en la confirmada: antes de decidir se le manda `config.refresh`. Uno que solo estaba callado responde, y ahí no se cambia nada.
+
+  Después de una caída del hub se espera medio día, porque el silencio no dice nada de la tienda. El dueño recibe un aviso y un correo con lo que se hizo, por qué y cómo devolverlo; `sites.address_auto` lo recuerda hasta que lo confirme (`moved`) o diga que era una copia (`copy`), y mientras tanto el navegador de la dirección de antes sigue valiendo. **Si la de antes vuelve a enviar, el cambio se deshace solo**, la otra vuelve a preguntarse y ya no puede pasar sola. Al volver, el hub le pide a la tienda sus pedidos y productos desde el día en que apareció la otra (`backfill.start`), así que se corrige lo que haya cambiado una copia. Lo revisan la primera petición desde la otra dirección y `igr:sites:settle-addresses`, cada diez minutos.
+- Los comandos del hub (§6) van siempre a la dirección confirmada: una copia no los recibe.
+- **En WordPress** (0.1.30): mientras falta la respuesta, el Escritorio, Plugins y la página de Imagina Growth la piden con el enlace `address.answer_url` de `/v1/s/config` (el plugin vuelve a leerla cuando un `202` empieza o deja de traer `address`). Una copia no registra, no envía y no carga popups ni chat; conserva las claves y pregunta cada hora si la respuesta cambió. La marca se guarda con su dirección: si la copia se publica encima de la tienda, no viaja con la base de datos.
+- Lo que se aplica tarde cuenta en las cifras, pero ya no dispara automatizaciones ni conversiones que perdieron sentido.
+
 ## 5. Otros endpoints del sitio (firmados)
 
 ### 5.1 `GET /v1/s/config?plugin_version=0.1.4`
@@ -253,9 +282,12 @@ tienda lo toma en minutos. Desde la 0.1.4 el plugin la pide con su versión en l
 (firmada con la v2) y también justo después de actualizarse: el hub la guarda en el momento (sin esperar al latido)
 y desde ahí le firma los comandos en v2 (§2.3).
 
+Es el único endpoint firmado que también responde a una dirección que no es la del sitio (§4.3): `address.status` dice si es la suya (`ok`), si el dueño todavía no responde (`pending`) o si es una copia de prueba (`copy`). `url` es la dirección confirmada y `answer_url`, dónde se responde.
+
 ```jsonc
 {
   "site_id": "st_...",
+  "address": { "status": "ok|pending|copy", "url": "https://tienda.co", "answer_url": "https://growth.imagina.cloud/w/ws_…/sitios/st_…" },   // 0.84.0
   "workspace": { "id": "ws_...", "name": "...", "country": "CO", "timezone": "America/Bogota", "currency": "COP", "locale": "es-CO" },
   "settings": {
     "paid_statuses": ["processing", "completed", "shipped", "delivered"], // los que eligió el dueño en «Ventas y pagos» (eventos.md §5)
@@ -423,9 +455,10 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
 
 | Comando (Fase 0) | `args` | `data` |
 |---|---|---|
-| `site.diagnostics` | — | versiones, capacidades, outbox (`pending`, `sending`, `dead`, el más antiguo), Action Scheduler (atrasadas), últimos errores enmascarados, estado del backfill |
+| `site.diagnostics` | — | versiones, capacidades, conexión (desde la 0.1.30 con `address`: `ok`, `pending` o `copy`, §4.3, y `environment`, vacío en producción), outbox (`pending`, `sending`, `dead`, el más antiguo), Action Scheduler (atrasadas), últimos errores enmascarados, estado del backfill |
 | `catalog.resync` | — | `{"queued": true}` |
 | `config.refresh` (0.75.0, plugin 0.1.25) | — | `{"refreshed": bool}`: vuelve a pedir `/v1/s/config` ya, cuando cambia algo de esa configuración (0.75.0: qué cuenta como venta; 0.78.0: todo lo demás, `igr:sites:push-config`). Con `refreshed: false` el hub reintenta. Un plugin anterior responde `unknown_command` y toma el cambio en su revisión diaria |
+| `outbox.retry` (0.84.0, plugin 0.1.30) | — | `{"retried": n, "pending": n, "dead": n}`: vuelve a poner en la cola los datos que no se pudieron enviar (los `dead`, que siguen guardados 30 días en el sitio) y adelanta el envío. Lo pide una persona desde la salud del sitio («Volver a enviarlos»); reimportar el historial no servía, porque no trae formularios ni suscripciones. A un plugin anterior no se le manda: el panel dice dónde está el botón en WordPress |
 | `backfill.start` | `{"from": "YYYY-MM-DD"?, "restart": bool}` | `{"queued": true}` |
 | `secret.rotate` | `{"secret_box": "…"}` (plugin 0.1.23+) o `{"secret": "sk_..."}` (anteriores) | `{"rotated": true}`. El plugin guarda el nuevo como actual y el anterior 24 h. El hub firma este comando con el secreto **anterior**. Desde la 0.67.0 (auditoría G3): el secreto nuevo va cifrado en `secret_box` = base64url sin relleno de `nonce (24 bytes) ‖ crypto_secretbox(secreto, nonce, HKDF-SHA256(secreto que firma, 32, info "igr-secret-rotate-v1"))` (vectores en `hub/tests/fixtures/signature/secret-box.json`); el plugin 0.1.23 sigue aceptando `secret` de un hub anterior. Mientras el anterior siga vigente, otra rotación devuelve `409 rotation_in_progress`, salvo que repita el mismo secreto (el hub reintenta con el mismo si no supo la respuesta: `200` sin cambios). El hub guarda el secreto nuevo antes de enviarlo (`pending_secret`) y, mientras no sabe si el sitio lo aplicó, acepta también ese en lo que firma el sitio |
 
@@ -511,13 +544,25 @@ El pedido que sale de ese checkout lleva `order.cart_token` (v3), con lo que el 
 
 ## 7. Datos en la página (connector → tracker)
 
-**Modo de consentimiento efectivo** (`cumplimiento.md` §3.3): manda `consent.mode`, que se elige en el panel. Con `auto` (por defecto) el plugin decide según el sitio: **estricto** si hay un banner de cookies (WP Consent API, Complianz, CookieYes, Cookiebot o el banner propio) e **informado** si no hay ninguno. Con `strict` y sin banner, el plugin muestra el suyo. Con `informed`, `igrConfig.consent` trae analítica aceptada por defecto, aunque haya banner, y se respeta el rechazo. El hub aplica el mismo criterio a cada evento con su `context.consent.source`: en `auto`, `none` es informado y cualquier banner (o la falta de señal) es estricto. Los errores del tracker llegan como `custom.tracker_error` en una muestra del 1%.
+**Modo de consentimiento efectivo** (`cumplimiento.md` §3.3): manda `consent.mode`, que se elige en el panel. Con `auto` (por defecto) el plugin decide según el sitio: **estricto** si hay un banner de cookies (la lista está abajo, o el banner propio) e **informado** si no hay ninguno. Con `strict` y sin banner, el plugin muestra el suyo. Con `informed`, `igrConfig.consent` trae analítica aceptada por defecto, aunque haya banner, y se respeta el rechazo; salvo con un banner cuya respuesta no se puede leer, que siempre es estricto (no se sabría quién dijo que no). El hub aplica el mismo criterio a cada evento con su `context.consent.source`: en `auto`, `none` es informado y cualquier banner (o la falta de señal) es estricto.
+
+**Avisos que se reconocen** (0.84.0; los nuevos, desde el plugin 0.1.30). Antes, uno que no estaba en la lista se tomaba por «sin aviso» y se medía también a quien había dicho que no:
+
+| Aviso | `capabilities.cookie_banner` | Cómo se lee la respuesta |
+|---|---|---|
+| Cookie Notice, GDPR Cookie Compliance (Moove), Borlabs Cookie, iubenda, WP Cookie Consent, CookieYes (también el de antes de la 3.0) | `cookie_notice`, `moove`, `borlabs`, `iubenda`, `wp_cookie_consent`, `cookieyes` | por su cookie, con la fila de patrones de `igrConfig.consentCookies`. Va antes que la WP Consent API, que dice «sí» a todo cuando el aviso no la usa |
+| WP Consent API | `wp-consent-api` | `wp_has_consent()` |
+| Complianz, Cookiebot | `complianz`, `cookiebot` | por su cookie, que ya conoce el script |
+| Real Cookie Banner | `real_cookie_banner` | solo por la WP Consent API. Sin ella no se puede leer: no se mide a nadie, y el plugin (Datos), Consentimiento y la salud del sitio lo dicen |
+| El de Imagina Growth | `igr_banner` (0.1.30) | `_igr_consent` |
+
+Otro aviso se le enseña al plugin con el filtro `igr_consent_cookies` (`[nombre, respondió, aceptó analítica, aceptó marketing]`; un patrón que no compila se descarta). Los casos reales están en `connector/tests/fixtures/consent-banners.json` y los corren el plugin y el script, para que lean lo mismo. Los errores del tracker llegan como `custom.tracker_error` en una muestra del 1%.
 
 Nunca dependen del visitante en páginas cacheables (`connector/CLAUDE.md` §9).
 
 | Variable | Dónde | Contenido |
 |---|---|---|
-| `window.igrConfig` | todas | `{ siteKey: "pk_…", siteId: "st_…", platform: "woocommerce", currency: "COP", endpoint: "<ingest_browser>", consentMode: "strict", consent: {analytics, marketing, source}, cookieDomain, pingUrl: "/?igr_ping=1", waRef: {enabled, format: "{text} (ref: {token})", numbers: ["573001234567"], widgets}, widgetsUrl: "<hub>/p/pk_…/widgets.json", widgetsJs, pixelsJs, pixels: {meta, tiktok, google}, banner, account: {url, rewards, register, ajax}, pushSw }`. `siteId` y `platform` llenan `source` de cada evento; `widgetsJs`, `pixelsJs` y `banner` son los paquetes que se cargan solo cuando hacen falta. `account` (plugin 0.1.10, solo con «Mis recompensas» encendido y WooCommerce) dice dónde está Mi cuenta (`url`), «Mis recompensas» (`rewards`), si la tienda deja crear cuentas (`register`) y la URL de `admin-ajax.php` (`ajax`) para pedir el token de la sesión (§7.1); `pushSw` (plugin 0.1.20, solo con los avisos del navegador encendidos) es la URL del service worker (§7.2); es igual para todos |
+| `window.igrConfig` | todas | `{ siteKey: "pk_…", siteId: "st_…", platform: "woocommerce", currency: "COP", endpoint: "<ingest_browser>", consentMode: "strict", consent: {analytics, marketing, source}, consentCookies: [[nombre, respondió, analítica, marketing]], country: "CO", cookieDomain, pingUrl: "/?igr_ping=1", waRef: {enabled, format: "{text} (ref: {token})", numbers: ["573001234567"], widgets}, widgetsUrl: "<hub>/p/pk_…/widgets.json", widgetsJs, pixelsJs, pixels: {meta, tiktok, google}, banner, account: {url, rewards, register, ajax}, pushSw }`. `siteId` y `platform` llenan `source` de cada evento; `consentCookies` (0.1.30) solo viene si el aviso de cookies activo se lee así, y trae solo ese; `country` (0.1.30) es el país de la tienda, para escribir los precios como allá; `widgetsJs`, `pixelsJs` y `banner` son los paquetes que se cargan solo cuando hacen falta. `account` (plugin 0.1.10, solo con «Mis recompensas» encendido y WooCommerce) dice dónde está Mi cuenta (`url`), «Mis recompensas» (`rewards`), si la tienda deja crear cuentas (`register`) y la URL de `admin-ajax.php` (`ajax`) para pedir el token de la sesión (§7.1); `pushSw` (plugin 0.1.20, solo con los avisos del navegador encendidos) es la URL del service worker (§7.2); es igual para todos |
 | `window.igrPage` | todas | `{ type: "product", objectId: "88", product: {id, sku, name, price, currency, categories: ["12"], inStock} }` |
 | `window.igrUser` | **solo** páginas no cacheables (Mi cuenta, checkout, gracias) con sesión | `{ ref: "wc:77", token }` |
 | `window.igrOrder` | página de gracias | `{ eventId, orderId: "1234", value: "282000.00", currency: "COP", paid: true, token }`. El píxel de compra del navegador solo se dispara con `paid: true`; un pedido pendiente (PSE, contraentrega) lo cuenta después el servidor al pagarse |
@@ -691,14 +736,20 @@ Privado (`Cache-Control: private, no-store`). Responde siempre `{"known": false,
 - **`409`:** `{"ok": false, "error": "already_claimed|already_played", "message": "…"}`: el cupón o el premio que ese contacto ya había recibido se usó o venció, y el navegador (`anonymous_id`) ya era de ese contacto antes del envío. Mientras sirva, repetir el envío responde `200` con el **mismo** código (0.78.0): cada persona tiene uno solo por widget. Desde un navegador que no estaba unido a ese contacto, la respuesta es la de alguien nuevo (código, campos y texto), con un cupón `first_purchase_only`: así el formulario no revela que un correo o un WhatsApp ya compró, ya usó su cupón o ya está suscrito.
 - **`404`:** `{"ok": false, "error": "unknown_widget", "message": "…"}`.
 - **`403`** (0.67.0): `{"ok": false, "error": "forbidden"}` si el user agent es de un robot evidente o el `Origin` no es de `sites.domains` (lo mismo en `POST /p/{key}/watch`). Con el campo trampa `website` lleno (opcional; un tracker que lo mande), `200 {"ok": true}` sin guardar nada.
-- **`429`** (0.67.0): `{"ok": false, "error": "rate_limited", "message": "…"}` con `Retry-After`: por red y navegador, o el mismo correo o WhatsApp más de 5 veces al día en los formularios del sitio. Pasado el tope de cupones (300 por widget al día, 30 por sitio por minuto), `200` sin `coupon` y el mensaje de «no pudimos generar tu cupón»: la captura queda y se puede pedir otra vez.
+- **`429`** (0.67.0): `{"ok": false, "error": "rate_limited", "message": "…"}` con `Retry-After`: por red y navegador, o el mismo correo o WhatsApp más de 5 veces al día en los formularios del sitio. Pasado el tope de cupones (300 por widget al día, 30 por sitio por minuto), el cupón queda `pending` (0.84.0) y se crea después; con más de 1.000 así en un día para el mismo widget, `200` sin `coupon` ni `pending`, con `"retry": true` y el mensaje de «no pudimos generar tu cupón»: la captura queda, el widget le vuelve a salir a esa persona y lo puede pedir otra vez.
+- **La tienda no alcanzó a crear el cupón** (0.84.0): la visita espera 3 segundos como máximo (`SiteLine`). Si no alcanza, `200` sin `coupon` y con `"pending": {"coupon": "cpn_…", "sent_by": "whatsapp" | "email" | null}`; `message` ya dice por dónde le llega («Estamos creando tu cupón. Te lo enviamos por WhatsApp apenas esté listo.») o, con `sent_by: null`, que vuelva en unos minutos. El premio de la ruleta viene igual en `prize`. El hub lo termina en la cola con el mismo código durante tres días (`FinishCoupon`) y se lo manda una sola vez (`SendAskedCoupon`, cumplimiento.md §4.1). Repetir el envío mientras tanto responde lo mismo, sin crear otro. Un navegador anterior solo muestra `message`.
+
+#### `GET /p/{public_key}/coupons/{coupon_id}` (0.84.0)
+El navegador pregunta por el cupón de `pending` unos segundos más, por si la tienda alcanza a crearlo con la persona todavía ahí. `private, no-store`, CORS solo para los dominios del sitio y 60 por minuto por red.
+- **`200`:** `{"status": "pending"}`; `{"status": "failed"}` (ya no se va a poder); o `{"status": "ready", "message": "…", "coupon": {"code", "description", "expires_at", "expires_in"}}`, con el texto de éxito del widget. Con `ready` se da por visto: ya no se manda el mensaje.
+- **`404`:** `{"error": "unknown_coupon"}` si no existe, es de otra tienda o se pidió hace más de una hora; `{"error": "unknown_site"}`. **`429`** con `Retry-After`.
 
 #### `POST /p/{public_key}/widgets/{widget_id}/whatsapp` (0.30.0, «Recíbelo por WhatsApp»)
 ```json
 { "code": "WACDEF34", "anonymous_id": "…", "variant": "a", "page_url": "https://…", "referral_code": "ANA7K2" }
 ```
 El navegador avisa del toque al botón `content.claim` sin esperar la respuesta (`keepalive`) y abre `wa.me/{number}?text={text} (ref: {code})`. `code` es `W` + 7 caracteres de `ACDEFGHJKMNPQRTUVWXY34679` (los del widget de WhatsApp; nunca coincide con los de 7 de los QR). Límite de 30 por minuto por IP con hash y 10 por navegador.
-- **`202`:** `{"ok": true}`: queda el toque (`widget_wa_claims`, `pending`). El mismo código del mismo widget otra vez no cambia nada.
+- **`202`:** `{"ok": true}`: queda el toque (`widget_wa_claims`, `pending`). El mismo código del mismo widget otra vez no cambia nada. Tocar el botón no es quedar capturado (0.84.0): en el navegador cuenta como un cierre y el widget vuelve según su frecuencia, hasta que la persona escriba y quede suscrita.
 - **`409`:** `{"ok": false, "error": "code_taken"}` (el código ya es de otro widget); **`422`:** `{"ok": false, "error": "invalid_code|invalid_body"}`; **`404`:** `{"ok": false, "error": "unknown_widget|unknown_site"}` (widget pausado, de otro sitio o sin el botón).
 - Nada de esto da el cupón: lo entrega el hub en el chat cuando la persona escribe al WhatsApp del negocio con ese código (`WidgetClaimInbound`, modulos.md M12): el mismo cupón, premio y registro del formulario, uno por persona; un mensaje de servicio dentro de la ventana que abrió la persona, con la pregunta de novedades y el texto legal vigente si no tiene consentimiento (botones o, en un WhatsApp sin botones, opciones numeradas). El consentimiento solo con «Sí, quiero» (cumplimiento.md §3.1).
 
@@ -747,17 +798,20 @@ Mis recompensas (M13 y M14). Privado, sin caché y **solo con un token válido**
   "tier": { "name": "Plata", "next_name": "Oro", "progress_pct": 64, "missing": "Te faltan $180.000 en compras para llegar a Oro.", "benefits": ["Envío gratis"] },
   "wallet": { "balance": "35000.00", "currency": "COP" },
   "rewards": [{ "id": "rw_…", "name": "$20.000 de descuento", "points": 500, "kind": "coupon_fixed|coupon_percent|free_shipping|free_product|wallet", "needed": 500, "affordable": true, "label": "$20.000 de descuento", "min_order": "$80.000" }],
+  "coupons": [{ "id": "cpn_…", "code": "PUNTOS-7K2Q9XWB", "description": "$20.000 de descuento", "expires_at": "2027-01-31", "status": "ready|pending", "reward_id": "rw_…" }],
   "history": [{ "date": "2026-12-08", "points": 282, "label": "Tu compra", "state": "pending|confirmed|reversed|expired" }],
   "ways_to_earn": ["Gana 1 Punto Pintor por cada $1.000 en tus compras.", "Deja una reseña: 50 Puntos Pintor."],
   "referral": { "code": "ANA7K2", "link": "https://tienda.co/?ref=ANA7K2", "share_text": "Te regalo 10% en Pinturas La 14: https://tienda.co/?ref=ANA7K2", "friend_reward": "10% en tu primera compra", "referrer_reward": "$20.000 de saldo" } }
 ```
 
-`expiring` y `tier` pueden ser `null`. `history` (0.30.0) son los últimos 10 movimientos de puntos, del más nuevo al más viejo, con la fecha en la zona de la tienda y qué fue en palabras; una compra pendiente y su confirmación son una sola línea. `ways_to_earn` (0.30.0) son las frases de «Cómo ganar» de la página del programa (vacío con el programa inactivo). `referral` solo viene con el programa de referidos activo (lo aporta M14 con `MeSection`). `share_text` ya trae el enlace cuando el texto del programa usa `{enlace}`; si no, el tracker lo agrega al final. En cada recompensa (0.56.0, para el canje en el checkout), `label` es lo que da en palabras y en la moneda del espacio de trabajo («$10.000 de descuento», «10 % de descuento», «Envío gratis», «Camiseta gratis» o «$20.000 de saldo a favor») y `min_order` la compra mínima del cupón como texto de dinero, o `null` si no tiene. `needed` (0.78.0) son los puntos que hay que tener para canjearla: lo que cuesta o el mínimo del programa, lo que sea mayor; `affordable` y «Te faltan N» salen de ahí.
+`expiring` y `tier` pueden ser `null`. `history` (0.30.0) son los últimos 10 movimientos de puntos, del más nuevo al más viejo, con la fecha en la zona de la tienda y qué fue en palabras; una compra pendiente y su confirmación son una sola línea. `ways_to_earn` (0.30.0) son las frases de «Cómo ganar» de la página del programa (vacío con el programa inactivo). `referral` solo viene con el programa de referidos activo (lo aporta M14 con `MeSection`). `share_text` ya trae el enlace cuando el texto del programa usa `{enlace}`; si no, el tracker lo agrega al final. En cada recompensa (0.56.0, para el canje en el checkout), `label` es lo que da en palabras y en la moneda del espacio de trabajo («$10.000 de descuento», «10 % de descuento», «Envío gratis», «Camiseta gratis» o «$20.000 de saldo a favor») y `min_order` la compra mínima del cupón como texto de dinero, o `null` si no tiene. `coupons` (0.84.0) son los cupones que la persona tiene sin usar en esa tienda, vengan de un canje, un formulario, un referido, un flujo, una campaña o el chat: hasta 10, primero el que vence antes, con `expires_at` en la zona de la tienda (`null` si no vence) y `reward_id` si es de un canje. `status: pending` y `code: null` mientras la tienda lo crea. No trae los de saldo, los códigos de creadores ni los de primera compra si ya compró; vienen también con el programa en pausa. `needed` (0.78.0) son los puntos que hay que tener para canjearla: lo que cuesta o el mínimo del programa, lo que sea mayor; `affordable` y «Te faltan N» salen de ahí.
 
 **Singular y dinero (0.59.0):** `currency_singular` (en `program` y en `points`) es el nombre con 1: el que dio el negocio o, si no dio ninguno, el que sugiere el hub («Puntos» → «Punto», «Corazones» → «Corazón»; `Loyalty\Support\PointsName`). El navegador lo usa con 1 o −1 y el plural con cualquier otra cifra; si no llega (un hub anterior), usa `currency_name`. Todos los textos con cifras que arma el hub (`ways_to_earn`, `label` de `/points`, el explicador de `/program`) ya traen el nombre correcto. El dinero de esos textos va como en la pantalla del panel: el símbolo pegado a la cifra («$20.000», «-$5.000», «US$20.000,00») y los códigos con un espacio («MXN 20.000,00»), redondeando la mitad hacia arriba (`MoneyText`).
 
 - `POST /p/{public_key}/me/redeem` `{"token", "reward_id"}`:
-  - **`200`** con cupón: `{"ok": true, "balance": 1032, "coupon": {"code", "description", "expires_at": "2027-01-31"}}`; con una recompensa de saldo: `{"ok": true, "balance": 1032, "wallet": {"balance": "45000.00", "currency": "COP"}}`.
+  - **`200`** con cupón: `{"ok": true, "balance": 1032, "again": false, "coupon": {"code", "description", "expires_at": "2027-01-31"}}`; con una recompensa de saldo: `{"ok": true, "balance": 1032, "again": false, "wallet": {"balance": "45000.00", "currency": "COP"}}`.
+  - **`again: true`** (0.84.0): ya tenía sin usar el cupón de esa recompensa. Es ese mismo y no se gastaron más puntos.
+  - **Si la tienda no alcanza a crearlo en 3 segundos** (0.84.0): `{"ok": true, "balance": 1032, "again": false, "pending": {"coupon": "cpn_…"}, "message": "Estamos creando tu cupón…"}`. Aparece en `coupons` de `me` cuando esté; si en 24 horas no se pudo, los puntos vuelven solos. Si la tienda lo rechaza, `422` y los puntos vuelven en el momento.
   - **`401`** `{"ok": false, "error": {"code": "invalid_token"}}`; **`422`** `{"ok": false, "error": {"code": "unknown_reward|insufficient_points|not_redeemed", "message": "…"}}`.
 - `POST /p/{public_key}/me/share` `{"token", "channel": "whatsapp"}` → `202 {"ok": true}` (emite `referral.shared`); `401 {"error": "invalid_token"}`; `404 {"error": "program_inactive"}`.
 - **Invitar a referir en la página de gracias** (0.34.0, W7): `GET /p/{public_key}/referral/order?t=<igrOrder.token>` → `200 {"code", "link", "share_text", "friend_reward", "referrer_reward"}` (el código del comprador del pedido, se crea la primera vez); `202 {"pending": true}` si el pedido o su contacto aún no llegan al hub (el outbox envía cada minuto: el navegador vuelve a preguntar con espera creciente, unos 3 minutos en total, y si no llega quita la tarjeta); `401 {"error": "invalid_token"}` (token adulterado, vencido o de otro sitio); `404 {"error": "program_inactive"}` (programa apagado o invitación apagada) o `{"error": "unknown_site"}`; `429`. `POST` a la misma ruta `{"t", "channel": "whatsapp|copy"}` → `202 {"ok": true}` (emite `referral.shared` y guarda el hash de la IP para el antifraude). Respuestas `no-store, private`. En la página de gracias de una reseña (`/r/{token}/gracias`) el hub pinta la misma invitación y el clic va a `POST /r/{token}/compartir {"channel"}` (`202`, `404` sin programa).
@@ -768,7 +822,7 @@ Código de un solo uso por visita para afiliados (M14). Lo pide `igr-aff.js` cua
 - **`404`** `{"ok": false, "error": {"code": "not_available"}}`: el código no existe, el afiliado no está activo o no tiene códigos únicos. `{"code": "unknown_site"}` si la clave no es de un sitio activo.
 - **`422`** `{"ok": false, "error": {"code": "invalid_request"}}`: falta `ref` o `aid`, o no tienen el formato válido.
 - **`429`** `rate_limited`: topes para códigos nuevos (`UniqueCodes`): 10 por hora por IP (con hash, nunca la IP completa), 500 por día por afiliado y 60 por minuto por sitio. Un `ref` que no da código también cuenta en el tope por IP. Devolver el código que ya tenía no cuenta.
-- **`502`** `{"ok": false, "error": {"code": "coupon_failed"}}`: la tienda no pudo crear el cupón.
+- **`502`** `{"ok": false, "error": {"code": "coupon_failed"}}`: la tienda no alcanzó a crear el cupón en 3 segundos. Desde la 0.84.0 lo termina la cola y la siguiente página de esa visita recibe ese mismo código.
 
 Un `order.paid` que usa uno de estos cupones cuenta para ese afiliado (`affiliate_conversions.via = coupon`), con la misma comisión que sus códigos fijos.
 
@@ -780,7 +834,7 @@ Público, caché 5 min:
 - `ai_summary` (0.34.0, W10): «Lo que dicen los clientes» `{"text", "positives": [], "negatives": [], "count", "updated_at"}` o `null`. Solo con `product_id`, en la primera página, con «Resumen con IA en la ficha» encendido y el resumen ya escrito (el endpoint nunca llama a la IA). Texto plano.
 - `write_url` (0.34.0, W10): el formulario «Escribir reseña» del hub (`{hub}/r/escribir/{public_key}?p={product_id}`, sin `p` para la tienda) o `null` con el botón apagado.
 
-**«Escribir reseña»** (0.34.0, W10): `GET /r/escribir/{public_key}?p=&nota=` pinta el formulario con la marca del negocio (`404` si el sitio no está activo, el botón está apagado o el producto no es un producto publicado del catálogo de ese sitio); `POST` (multipart: `rating`, `title`, `body`, `author_name`, `media[]`, la marca `t` y el campo trampa `website`) guarda la reseña **pendiente**, sin verificar y sin contacto (`source: widget`, emite `review.collected`) y redirige con `303` a `/r/escribir/{public_key}/gracias?p=`. Un robot (campo trampa lleno, marca adulterada, ya usada —desde la 0.67.0 la marca es de un solo uso— o de menos de 3 s) recibe la misma redirección sin guardar; una marca de más de 6 horas responde `422` con el formulario, y más de 5 envíos por hora desde la misma IP, `429`. Respuestas `no-store, private`, `noindex`.
+**«Escribir reseña»** (0.34.0, W10): `GET /r/escribir/{public_key}?p=&nota=` pinta el formulario con la marca del negocio (`404` si el sitio no está activo, el botón está apagado o el producto no es un producto publicado del catálogo de ese sitio); `POST` (multipart: `rating`, `title`, `body`, `author_name`, `media[]`, la marca `t` y el campo trampa `website`) guarda la reseña **pendiente**, sin verificar y sin contacto (`source: widget`, emite `review.collected`) y redirige con `303` a `/r/escribir/{public_key}/gracias?p=`. Un robot (campo trampa lleno, marca adulterada, ya usada —desde la 0.67.0 la marca es de un solo uso— o de menos de 3 s) recibe la misma redirección sin guardar; una marca de más de 6 horas responde `422` con el formulario, y más de 30 envíos por hora al mismo sitio desde la misma red, `429` (0.84.0; antes eran 5 por red para todos los sitios). Respuestas `no-store, private`, `noindex`.
 
 Sin `product_id` responde las reseñas de la tienda; con `scope=all`, todas (para una página de «todas las reseñas»). `GET /p/{public_key}/reviews/badges?product_ids=88,91` → `{"88": {"avg": 4.8, "count": 23}}` (solo los que tienen reseñas).
 
@@ -870,12 +924,13 @@ Flotante (`slot: null`), siempre con `trigger.type = immediate` (las páginas, l
 **A la medida (0.59.0, plugin 0.1.21, `docs/diseno/chat-web.md` §8):** el `design` del `web_chat` y del `wa_widget` suma, **solo si cambian** respecto a lo de fábrica (`LauncherStyle::publish`; un widget sin cambios publica lo mismo de antes), `vars` (variables CSS: `--bs` tamaño del botón, `--br` su radio, `--lb`/`--lf` sus colores, `--sh` sombra, `--obm`/`--osm` separación en el celular; en el chat `--pw`/`--ph`/`--pr` la ventana, `--ff` la letra, `--hb`/`--hf` la cabecera, `--vb`/`--vf` y `--ab`/`--af` las burbujas; en WhatsApp `--ob`/`--os`), `animation: {kind: "pulse|bounce|shake", delay}`, `appear: {mode: "time|scroll", value}`, `mobile_position: "left|right"` y, en el chat, `icon` (trazo SVG de 24×24 de una lista del hub), `launcher_image` (https), `badge: false`, `header_always: true` y `auto_open: {mode, value}`; en WhatsApp, `launcher: "icon|rounded"` (sin el texto). `content` del chat puede traer `agent_name`, `offline_text`, `whatsapp_title|body`, `contact_title|body` y `rating_title|body`, y con `status_hours` `chat.hours` trae el horario del negocio (la forma de `wa.hours`, con el subtítulo como `open`). `wa.color = "custom"` publica en `wa.bg`/`wa.fg` el color elegido. El navegador solo copia las variables `--…` y sus hojas usan el valor de siempre por defecto: un plugin anterior ignora todo esto.
 
 #### `POST /p/{public_key}/chat/messages`
-`{"aid", "widget_id": "wg_…", "chat_token": null, "user_token": null, "client_id": "8 a 64 [A-Za-z0-9_-]", "text": "1 a 1.000 caracteres", "page": {"url", "title", "type", "product_id"}}`.
+`{"aid", "widget_id": "wg_…", "chat_token": null, "user_token": null, "client_id": "8 a 64 [A-Za-z0-9_-]", "text": "1 a 1.000 caracteres", "page": {"url", "title", "type", "product_id"}, "human"?}`.
 - **`201`:** `{"chat_token": "…", "message": {"id": "msg_…", "from": "visitor", "text", "at", "client_id"}, "cursor": "msg_…"}`. El `chat_token` (HMAC del hub con una clave por sitio, `{cnv, site, aid, exp}`, 30 días) se renueva con cada mensaje y es lo único que deja leer la conversación.
 - El contacto sale, en orden, del `user_token` (`igrUser.token`), de la conversación del `chat_token`, del `aid` conocido o de un visitante nuevo con la identidad de su navegador. El hub guarda la URL de `page` sin consulta ni fragmento.
 - El mismo `client_id` devuelve el mismo mensaje (reintento) a quien lo escribió; usado por otro navegador, **`409`** `{"error": "client_id_conflict"}`.
 - **`401`** `{"error": "chat_expired"}` con un `chat_token` vencido, alterado, de otro sitio o de una conversación borrada; **`404`** `{"error": "unknown_widget"}` si `widget_id` no es un `web_chat` activo del sitio; **`422`** `{"error": "invalid_request", "message"}`.
 - Límites: 20 por minuto por IP (con hash), 8 por navegador y 300 mensajes del visitante por conversación en 24 horas.
+- **Chats nuevos desde una misma red (0.84.0):** 100 al día por sitio (antes 20: los operadores móviles y las oficinas comparten la dirección, y a la persona 21 se le cerraba el chat hasta el día siguiente). Pasado el tope, el **`429`** trae `verify`, un sello firmado: el navegador (plugin 0.1.30) le pide a la persona un toque y repite el mensaje con `human` = ese sello, que vale una vez, para esa red y sitio, y nunca antes de un segundo. Confirmando entran hasta 300 más; después `verify` llega en null. Un chat anterior muestra lo de siempre («Espera un momento y toca para reintentar»). Mientras tanto, si el chat ofrece WhatsApp, el botón queda a la vista.
 
 #### `GET /p/{public_key}/chat/messages?t=<chat_token>&after=<cursor>&seen=1&page_url=&page_title=&v=4&live=1`
 `{"messages": [{"id", "from": "visitor|agent|person", "name", "text", "at", "options"?, "cards"?, "media"?}], "cursor", "typing", "status": "open|closed", "agent": {"name", "kind": "ai|person"}, "poll_ms", "rated", "known"}`.

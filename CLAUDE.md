@@ -48,6 +48,7 @@ imagina-growth/
 │   ├── revision-modulos-2026-12.md ← revisión de todos los módulos: errores y mejoras priorizadas (lista de trabajo)
 │   ├── competencia-funciones-2026-12.md ← funciones de la competencia que faltan (ManyChat, Omnisend, Kommo, Leadsales…) con el orden propuesto de la 0.45.0 a la 0.57.0
 │   ├── auditoria-2026-12.md ← auditoría de cada módulo e integración sobre la 0.74.1: errores, funciones a medias y permisos sin aprovechar, con el orden de la 0.75.0 a la 0.81.0 (cerrada en la 0.81.0)
+│   ├── auditoria-2026-12b.md ← segunda auditoría, sobre la 0.83.0: fallas, estabilidad, accesibilidad, facilidad de uso y acabado de todas las pantallas, con el estado de cada punto (se cierra en la 0.84.0)
 │   └── CHANGELOG.md          ← historial de la especificación y cierre de fases
 ├── hub/                      ← app central: Laravel 13 + React (growth.imagina.cloud)
 │   └── CLAUDE.md
@@ -174,6 +175,7 @@ La orientación de `docs/estrategia.md` (§8) ordena lo que sigue, validada con 
 - **0.81.0 Cuenta, equipo y pulido:** cada persona cambia su nombre, correo y contraseña o sale de un negocio, la plataforma restablece la verificación en dos pasos, pantalla «Cobros» con recordatorios y pagos por menos, facturas y pruebas claras para la plataforma, formularios de WhatsApp en plantillas y automatizaciones, y el pulido de cada módulo. Cierra la auditoría de diciembre (`docs/auditoria-2026-12.md`).
 - **0.82.0 Anticipos:** reservar pagando una parte (un porcentaje o un valor fijo), con lo que falta a la vista del cliente y del equipo, y cobrarlo con un enlace, por el chat o anotando lo que pagó en el negocio (`docs/diseno/anticipos-citas.md`).
 - **0.83.0 Paquetes de sesiones:** vender varias sesiones juntas (en la página, por enlace, en el chat o registrando lo que se pagó en el negocio), que cada cita gaste una y vuelva si se cancela a tiempo, con lo que queda a la vista del cliente, del equipo y del agente (`docs/diseno/paquetes-sesiones.md`).
+- **0.84.0 Más clara, más firme y con otro acabado:** segunda auditoría de toda la app con lo encontrado corregido: mensajes que no se repiten ni se pierden, datos que se borran de verdad, copias de seguridad que se pueden abrir, cifras que dicen lo mismo en todas las pantallas y tiendas que cambian de dirección sin perder ventas; un sistema visual nuevo en todas las pantallas, un solo nombre para cada cosa y todo se puede usar con el teclado y con el dedo (`docs/auditoria-2026-12b.md`, `docs/diseno/rediseno-v5.md`).
 **Métrica que guía:** ventas cerradas desde conversaciones en el mes.
 
 ---

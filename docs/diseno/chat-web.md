@@ -203,6 +203,10 @@ desconectado, `429` con `{"error":"rate_limited"}`. La forma exacta la fija
   `aid`). Usado por otro visitante: `409 {"error":"client_id_conflict"}`.
 - Límites: 20 por minuto por IP (con hash) y 8 por minuto por navegador; 300 mensajes del visitante por conversación en
   24 horas (`429`). `widget_id` debe ser un `web_chat` activo del sitio (`404 {"error":"unknown_widget"}` si no).
+- **Muchas personas en una misma red (0.84.0):** 100 chats nuevos al día por red y sitio; pasado ese tope no se cierra el
+  chat: el `429` trae `verify` y, con un toque de la persona, el mensaje entra (`docs/api-connector.md` §8.4).
+- **Un mensaje a la vez (0.84.0):** el navegador manda el siguiente cuando el anterior tiene respuesta. Antes, «Hola» y
+  enseguida la pregunta salían los dos sin `chat_token` y el hub abría dos conversaciones y dos contactos.
 
 ### 4.3 `GET /p/{public_key}/chat/messages?t=<chat_token>&after=<cursor>&seen=1` — consultar
 

@@ -1,5 +1,137 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-23 — Versión 0.84.0: más clara, más firme y con otro acabado
+
+Auditamos la app completa, pantalla por pantalla: 229 hallazgos, siete de ellos graves. Aquí están corregidos, junto con un acabado
+nuevo en toda la aplicación. Se instala con el botón de actualizar. **Nada que te cueste dinero se enciende solo.** Trae el plugin
+0.1.30 para tus sitios: actualízalo cuando puedas, porque separa las copias de prueba de tu tienda y entiende un cambio de dominio.
+
+**Lo que vas a notar al actualizar**
+- **Pueden aparecer mensajes que no habías visto.** Eran de clientes que escribieron justo durante un reinicio del servidor y quedaron
+  escondidos.
+- **Se terminan solos los borrados de datos que quedaron a medias** en versiones anteriores.
+- **Si tu tienda ya se había cambiado de dominio,** lo notamos, seguimos en la dirección nueva y te contamos cómo devolverlo.
+- **Si tienes servicios publicados y nunca pusiste un horario para las citas,** tu página de reservas ahora ofrece las horas de Tu
+  negocio. Antes no ofrecía ninguna.
+- **Con el plugin nuevo puedes medir menos visitas en algunos sitios.** Si tu sitio pide permiso con Cookie Notice, GDPR Cookie
+  Compliance, Borlabs, iubenda, WP Cookie Consent o un CookieYes antiguo, ahora solo contamos a quien acepta. Para contar desde la
+  primera visita, elige «Informado» en Consentimiento.
+- **Tus direcciones y tus enlaces siguen siendo los mismos,** y todo está en el mismo lugar.
+
+**El acabado nuevo**
+- **Una sola cosa manda en cada pantalla:** lo primero por hacer va arriba y lo demás espera más abajo. Menos cajas, menos bordes y una
+  sola acción principal por bloque.
+- **El color dice algo:** ámbar es lo que hay que atender y violeta, lo que hizo la IA. Lo demás va en calma, también en modo oscuro.
+- **Todo se lee igual:** una sola escala de letra, una sola forma de abrir y cerrar los detalles, y ninguna cifra ni nombre cortado
+  en un computador pequeño.
+- **Los botones responden:** 355 no mostraban nada mientras guardaban, y parecía que el clic no había servido.
+- **Los logos de verdad** donde se conecta algo: WhatsApp, Meta, Google, TikTok, LinkedIn, Mercado Pago, PayPal, WordPress…
+- **En el celular** todo se toca sin apuntar, las tablas se vuelven listas y nada se sale de la pantalla.
+- **Con el teclado y con lector de pantalla** se puede hacer todo: las opciones se recorren con las flechas, el error te lleva al campo
+  que falta y cada pantalla dice su nombre.
+- **Si se va la señal,** ves lo último que llegó y desde cuándo. Antes se borraba la pantalla.
+- **Lo que escribes no se pierde:** en un chat sigue ahí aunque recargues o se cierre la app, y en un formulario te preguntamos antes de
+  salir sin guardar.
+- **Deshacer dura 10 segundos** y está en más lugares: mover a alguien de etapa, de tablero o borrar.
+
+**Tus chats y el agente con IA**
+- **Ningún mensaje de tus clientes se pierde ni queda invisible,** aunque el servidor se corte justo cuando entra.
+- **Tu equipo y la IA ya no responden a la vez.** Si contestas, tomas el chat o apagas la IA mientras ella escribe, su respuesta no sale.
+- **La IA ya no se calla por un saludo** como «Hola, ¿cómo estás?», y nunca toma una hora o una fecha tuya por una cantidad.
+- **Si algo no le llegó a tu cliente, lo ves:** el mensaje dice «No salió», por qué y qué hacer. El chat sigue esperando respuesta.
+- **Los mensajes seguidos llegan en el orden en que los escribiste** y un texto largo llega completo, partido si el canal lo pide.
+- **Si un mensaje todavía no puede salir,** te dice desde cuándo y lo dejas programado con un toque. Si tu cliente escribe antes, puedes
+  pedir que no salga.
+- **Si nadie de tu equipo está disponible** y hay chats sin asignar, la bandeja lo dice arriba.
+- **El perfil junto al chat** empieza por lo que sirve para atender: qué quiere, sus pedidos, sus citas y cobrarle.
+- **Los avisos del celular** vuelven solos después de entrar otra vez, y ya no tapan el chat que estás respondiendo.
+- **Conectar a mano** un WhatsApp, Messenger o Instagram dice de dónde sacar cada dato, y el ID de Instagram se toma de tu página si no
+  lo escribes.
+
+**Campañas, automatizaciones y plantillas**
+- **El WhatsApp de «Checkout abandonado» ahora sí sale.** Antes el enlace del carrito quedaba vacío y la persona recibía el correo de
+  respaldo.
+- **Prender una automatización es un solo paso,** «Publicar y activar», también desde el celular. Si solo falta que Meta apruebe un
+  mensaje, se activa sola cuando lo apruebe.
+- **Si lleva un descuento, tú eliges cuánto.** Con 0 no crea cupón ni manda los mensajes que lo anuncian.
+- **Nueve correos automáticos traían un texto de relleno** («Escribe aquí la historia de tu marca…») que les llegaba así a tus clientes.
+  Ahora traen el texto listo, también en los que ya tenías prendidos; lo que escribiste tú no cambia. Un correo con un texto de ejemplo
+  ya no se deja enviar.
+- **Si tu tienda no pudo crear el cupón,** el mensaje no sale con el código en blanco.
+- **La IA no te propone mensajes que no se pueden enviar:** en una campaña, nada que necesite un carrito, un pedido o una cita.
+- **Nadie recibe dos promociones el mismo día,** aunque una viniera aplazada.
+- **Cancelar, pausar o editar una campaña mientras se prepara** la detiene de verdad.
+- **Si Meta pausa o rechaza una plantilla,** los mensajes esperan en vez de perderse y te avisamos dónde se arregla.
+- **La segunda cita, el segundo pedido o el segundo envío** de una persona también recibe sus mensajes.
+- **Antes de prender una automatización** ves qué va a salir, cuándo y con qué mensaje; activarla dos veces no la duplica.
+- **«Revisar» en una campaña** dice cuántas personas la reciben y por qué no las demás, y a qué hora sale en cada país.
+- **La lista de campañas abre al instante** aunque lleves años enviando, con filtros y búsqueda. Las que terminaron se archivan y sus
+  resultados siguen contando.
+- **El calendario comercial** marca también los domingos y festivos que caen dentro de una temporada: ese día no salen promociones.
+- **Las listas y la galería de plantillas** se leen de un vistazo, con nombres en palabras.
+
+**Clientes, embudo y cobros**
+- **Cobrarle a cualquiera desde «Cobros» o con ⌘K:** eliges a quién y cuánto, y sale el enlace por su chat.
+- **Si devuelves solo una parte de un pago,** tus ventas bajan solo en eso.
+- **Un pago que entra mientras anulas el cobro** ya no se pierde: te dice que lo acaban de pagar.
+- **Mover un lead no te cambia las ventas por error.** Si lo sacas de «Compró» te dice qué pasa con esa venta antes de hacerlo.
+- **«Hoy» ya no se olvida de nadie:** mira todos tus leads abiertos y pone primero a quien no puede esperar.
+- **Importar una lista o ampliar un grupo ya no le escribe a cientos de personas por sorpresa:** tú decides si eso arranca una
+  automatización.
+- **Los recordatorios de carritos ya no se frenan** por un carrito enorme o por muchas visitas sin nombre.
+
+**Agenda y tu página de reservas**
+- **Abre al instante aunque la agenda esté llena.** Con mucha carga tardaba 12 segundos.
+- **Una cita no se duplica ni revive** por tocar dos veces o recargar la página.
+- **Usa el horario de Tu negocio** si no pusiste uno aparte, y la agenda dice cuál está usando.
+- **Si Google Calendar u Outlook no responden,** no ofrece lo que ya estaba ocupado.
+- **Al cambiar la hora,** tu cliente ve quién lo va a atender.
+
+**Inicio, resultados y estrategias**
+- **Las cifras dicen lo mismo en todas partes,** comparan hasta la misma hora y no inventan un «+4.000 %» cuando tus datos empiezan hace
+  poco.
+- **Lo que frena el negocio va arriba del Inicio en una sola tarjeta,** cada cosa con su botón, y «Para hoy» justo después.
+- **Quién espera respuesta dice lo último que escribió,** para saber qué quiere antes de abrir el chat.
+- **Un solo nombre:** lo que antes se llamaba «hallazgos» ahora es «recomendaciones», y se cierran cuando lo que piden queda prendido.
+- **El resumen de la mañana llega en la mañana** o no llega de noche; el informe semanal trae botones que abren lo que hay que hacer.
+- **Consumo** deja claro quién paga la IA y calcula el cierre del mes con lo que va corrido.
+- **Predicciones** dice en palabras qué sabe, qué falta y para qué sirve cada una.
+- **Antes de prender una estrategia ves si da un cupón:** de cuánto es, cuándo vence, y lo cambias o lo quitas ahí mismo. Antes le daba
+  el 10 % a cada persona sin decírtelo. Un negocio sin tienda ya no promete cupones que nadie puede crear.
+- **Si solo tienes WhatsApp,** la estrategia te dice cuántos mensajes más saldrían al conectar el correo.
+
+**Tu tienda, tu sitio y tus puntos**
+- **Una copia de prueba de tu tienda ya no toca tus datos reales.** Lo que envía queda aparte y te preguntamos qué es.
+- **Cambiar de dominio ya no duplica tus ventas.** Si ya te pasó, se corrige en Conexiones.
+- **Al eliminar un sitio eliges qué pasa con sus ventas:** que sigan contando, que se quiten las repetidas o que no cuente ninguna.
+- **Te avisamos si tu tienda deja de enviar datos,** y también cuando vuelve.
+- **Nadie se queda sin su cupón** si la tienda tarda en crearlo, y te avisamos si la tienda no los está dejando crear.
+- **Si tienes una página y una tienda,** los cupones y los productos salen siempre de la tienda. Y si instalas WooCommerce después de
+  conectar tu página, la reconoce sola.
+- **«Estado del plugin»** dice cuando tu sitio no responde. Antes salía todo en verde.
+- **«Tus cupones»:** tus clientes ven en «Mis recompensas» y al pagar los que ya canjearon.
+- **Un popup espera** a que la persona termine de escribir o de chatear.
+- **Las reseñas con video** dicen a tiempo si pesa de más, sin perder lo escrito.
+- **Se respeta el «no» de más avisos de cookies,** y Consentimiento dice cuál tiene tu sitio.
+
+**Tu cuenta, tu equipo y tu agencia**
+- **La verificación en dos pasos se activa desde el celular** con un toque o pegando la clave.
+- **Lo que tu rol no puede ver lo dice,** con el nombre de a quién pedírselo.
+- **El registro de actividad dice qué se tocó,** con su enlace.
+- **Quedarte con el plan que estás probando** tiene su botón.
+- **El tablero de la agencia** abre igual de rápido con 2 clientes que con 50, y facturar el mes ya no se corta a la mitad.
+
+**Para quien administra la plataforma**
+- **Las copias de seguridad llevan las llaves que abren los datos,** si el destino va cifrado con tu frase. La prueba semanal abre un
+  dato y dice «Esta copia se puede leer». Guarda esa frase fuera del servidor.
+- **Actualizar ya no corta el panel ni deja la pantalla en blanco,** y los mensajes vuelven en segundos.
+- **Nadie hace fila detrás de la IA ni de una tienda lenta.**
+- **«Por resolver»** reúne lo que falla ahora en el servidor y en cada cliente, y un correo avisa de todo lo que se detiene. Cada
+  aviso trae su comando para copiarlo.
+- **Clientes, planes, tasas y cobros** se leen de un vistazo, también en el celular.
+
+La lista completa: `docs/auditoria-2026-12b.md`. Diseño: `docs/diseno/rediseno-v5.md`. Contrato de eventos: versión 24.
+
 ## 2026-12-23 — Versión 0.83.0: paquetes de sesiones
 
 Ahora puedes vender varias sesiones juntas (10 clases, 4 masajes, 6 horas de soporte) y dejar que tu cliente las agende cuando quiera. Se
