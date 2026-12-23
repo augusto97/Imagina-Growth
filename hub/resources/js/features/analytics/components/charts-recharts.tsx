@@ -28,7 +28,7 @@ function TooltipBox({
     notes?: ReactNode[];
 }) {
     return (
-        <div className="igr:min-w-36 igr:max-w-72 igr:rounded-md igr:border igr:bg-popover igr:px-2.5 igr:py-2 igr:text-xs igr:text-popover-foreground igr:shadow-md">
+        <div className="igr:min-w-36 igr:max-w-72 igr:rounded-md igr:border igr:bg-popover igr:px-2.5 igr:py-2 igr:text-caption igr:text-popover-foreground igr:shadow-md">
             <p className="igr:mb-1 igr:font-medium">{title}</p>
             {rows.map((r, i) => (
                 <div key={i} className="igr:flex igr:items-center igr:justify-between igr:gap-4">

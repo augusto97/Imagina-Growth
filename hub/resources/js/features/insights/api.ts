@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
+import type { Discount } from '@/features/discount/types';
 import { api } from '@/lib/api';
 
 /* Hallazgos (M17, inteligencia.md §5). Rutas en hub/routes/api/insights.php. */
@@ -24,6 +25,12 @@ export interface ImpactTerm {
     assumption: string | null;
 }
 
+/**
+ * «Hacer ahora» que todavía no dejó nada funcionando (RunInsightAction::PENDING en el hub): falta un paso o un canal, la
+ * automatización quedó en borrador o ya existía apagada. La recomendación sigue abierta y se cierra sola cuando se prende.
+ */
+export const PENDING_RESULTS: readonly string[] = ['strategy_needs_setup', 'flow_draft', 'flow_off', 'channel_missing'];
+
 /** Las acciones que se hacen con 1 clic (InsightActions::ONE_CLICK en el hub). */
 export const ONE_CLICK_KINDS = ['activate_flow', 'create_campaign', 'calendar_campaign', 'activate_strategy', 'create_segment', 'limit_frequency'] as const;
 export type OneClickKind = (typeof ONE_CLICK_KINDS)[number];
@@ -40,6 +47,8 @@ export interface InsightAction {
     kind?: 'link' | 'open_leads' | 'url' | OneClickKind;
     /** Un segundo enlace al lado del botón («Ver el embudo»), para revisar antes de hacer. */
     also?: { label: string; to: string } | null;
+    /** El cupón que daría el botón a cada persona y el nombre de lo que prende (0.84.0): se dice antes. */
+    discount?: (Discount & { name: string }) | null;
 }
 
 /** Lo que vendió una recomendación atendida desde que se atendió (ActionedSales en el hub). */
@@ -83,6 +92,8 @@ export interface InsightsSummary {
     actioned_sales?: { revenue: string; orders: number; measured: number };
     snoozed?: number;
     by_category: Record<InsightCategory, number>;
+    /** Cuándo terminó bien la última revisión (0.84.0); null si nunca se han revisado. */
+    checked_at?: string | null;
 }
 
 export interface Assumption {
@@ -158,12 +169,14 @@ export function useUpdateInsight(ws: string) {
 
 /**
  * «Hacer ahora» con 1 clic: activa el flujo, crea la campaña o el grupo, prende la estrategia o baja el límite y devuelve
- * a dónde ir. Con `strategy_needs_setup` la recomendación sigue abierta: la estrategia necesita algo antes de prenderse.
+ * a dónde ir. Si todavía no quedó prendido (PENDING_RESULTS), la recomendación sigue abierta y lleva a terminarlo.
  */
 export function useRunInsightAction(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (id: string) => api.post<{ to: string; result: string; insight: Insight }>(`${wsPath(ws)}/insights/${encodeURIComponent(id)}/act`),
+        /** `discount`: el porcentaje del cupón que se eligió dar; 0, ninguno; sin el dato, el recomendado. */
+        mutationFn: ({ id, discount = null }: { id: string; discount?: number | null }) =>
+            api.post<{ to: string; result: string; insight: Insight }>(`${wsPath(ws)}/insights/${encodeURIComponent(id)}/act`, discount === null ? {} : { discount }),
         onSuccess: (res) => {
             qc.setQueryData(keys.one(ws, res.insight.id), res.insight);
             void qc.invalidateQueries({ queryKey: keys.all(ws) });

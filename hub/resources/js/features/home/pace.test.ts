@@ -12,11 +12,21 @@ describe('Inicio: cómo va el mes (0.61.0)', () => {
         expect(pace).not.toBeNull();
         expect(pace?.today).toBe(3);
         expect(pace?.soFar).toBe(300);
-        expect(pace?.sameDayLastMonth).toBe(150);
+        expect(pace?.sameStretchLastMonth).toBe(150);
         expect(pace?.lastMonth).toBe(250);
         expect(pace?.trend).toBe('ahead');
         expect(pace?.days).toBe(31);
         expect(pace?.max).toBeCloseTo(336);
+    });
+
+    it('la frase usa la cifra de la flecha: lo del mes pasado hasta la misma hora, no el día completo (0.84.0)', () => {
+        // 3 de noviembre a las 9:30: $300.000 contra $200.000 a esa hora; el día 3 completo de octubre cerró en $700.000.
+        const daily = { current: [100_000, 100_000, 100_000], previous: [50_000, 100_000, 550_000, 80_000], days_in_month: 30 };
+        const pace = monthPace(daily, 200_000);
+        expect(pace?.sameStretchLastMonth).toBe(200_000);
+        expect(pace?.trend).toBe('ahead');
+        // Sin esa cifra (una respuesta anterior en memoria), el mismo día completo.
+        expect(monthPace(daily)?.sameStretchLastMonth).toBe(700_000);
     });
 
     it('dice si va por debajo o igual (±2 %)', () => {
@@ -32,7 +42,7 @@ describe('Inicio: cómo va el mes (0.61.0)', () => {
 
     it('el mes pasado más corto que hoy toma su último día', () => {
         const pace = monthPace({ current: [1, 1, 1, 1], previous: [5, 5], days_in_month: 31 });
-        expect(pace?.sameDayLastMonth).toBe(10);
+        expect(pace?.sameStretchLastMonth).toBe(10);
     });
 
     it('dibuja la línea y el área en el lienzo, y el puntero cae en su día', () => {

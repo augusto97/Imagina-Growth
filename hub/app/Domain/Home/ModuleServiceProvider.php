@@ -19,7 +19,7 @@ final class ModuleServiceProvider extends ServiceProvider
             $this->commands([DailySummaryCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            // Cada hora; a cada negocio le sale desde las 7:00 de su zona, una vez al día por persona.
+            // Cada hora; a cada negocio le sale entre las 7:00 y las 11:00 de su zona, una vez al día por persona.
             $schedule->command('igr:home:daily-summary')->hourlyAt(9)->withoutOverlapping()->onOneServer();
         });
     }

@@ -36,13 +36,13 @@ export function InsightsEmpty({ base }: { base: string }) {
             <div className="igr:grid igr:lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
                 <div className="igr:p-5 igr:sm:p-7">
                     <div className="igr:flex igr:items-center igr:gap-2.5">
-                        <span className="igr:inline-flex igr:size-8 igr:items-center igr:justify-center igr:rounded-full igr:bg-success/12 igr:text-success">
+                        <span className="igr:inline-flex igr:size-8 igr:items-center igr:justify-center igr:rounded-full igr:bg-success-soft igr:text-success">
                             <CheckCircle2 className="igr:size-4.5" aria-hidden />
                         </span>
                         <h2 className="igr:text-section igr:font-semibold">{t('insights.empty.open')}</h2>
                     </div>
                     <p className="igr:mt-2 igr:max-w-xl igr:text-body igr:text-muted-foreground">{t('insights.emptyHelp')}</p>
-                    <p className="igr:mt-6 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('insights.watch.title')}</p>
+                    <p className="igr:mt-6 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('insights.watch.title')}</p>
                     <ul className="igr:mt-3 igr:grid igr:gap-3 igr:sm:grid-cols-2">
                         {categories.map((c) => {
                             const [icon, tone] = CATEGORY_ICON[c];
@@ -50,7 +50,7 @@ export function InsightsEmpty({ base }: { base: string }) {
                                 <li key={c} className="igr:flex igr:gap-3">
                                     <IconTile icon={icon} tone={tone} size="sm" />
                                     <div className="igr:min-w-0">
-                                        <p className="igr:text-[13px] igr:font-medium">{t(`insights.category.${c}`)}</p>
+                                        <p className="igr:text-support igr:font-medium">{t(`insights.category.${c}`)}</p>
                                         <p className="igr:text-caption igr:text-muted-foreground">{t(`insights.watch.${c}`)}</p>
                                     </div>
                                 </li>
@@ -65,16 +65,16 @@ export function InsightsEmpty({ base }: { base: string }) {
                     </Button>
                 </div>
                 <div className="igr:border-t igr:bg-muted/40 igr:p-5 igr:sm:p-7 igr:lg:border-t-0 igr:lg:border-l">
-                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('insights.watch.exampleTitle')}</p>
+                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('insights.watch.exampleTitle')}</p>
                     <div className="igr:relative igr:mt-3 igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-sm" aria-label={t('insights.watch.exampleLabel')} role="group">
-                        <span className="igr:absolute igr:top-3 igr:right-3 igr:rounded-full igr:bg-muted igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium igr:text-muted-foreground">
+                        <span className="igr:absolute igr:top-3 igr:right-3 igr:rounded-full igr:bg-muted igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
                             {t('insights.watch.example')}
                         </span>
                         <div className="igr:flex igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground">
                             <SeverityBadge severity="opportunity" />
                             <span>{t(`insights.category.${kind === 'store' ? 'customers' : 'services'}`)}</span>
                         </div>
-                        <p className="igr:mt-2 igr:text-[15px] igr:leading-6 igr:font-semibold">{t(`insights.watch.sample.${kind}.title`)}</p>
+                        <p className="igr:mt-2 igr:text-body igr:leading-6 igr:font-semibold">{t(`insights.watch.sample.${kind}.title`)}</p>
                         <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
                             <span className="igr:font-medium igr:text-foreground/80">{t('insights.why')}</span> {t(`insights.watch.sample.${kind}.why`)}
                         </p>
@@ -85,14 +85,14 @@ export function InsightsEmpty({ base }: { base: string }) {
                             </span>
                             <span className="igr:text-right">
                                 <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('insights.impactShort')}</span>
-                                <span className="igr:text-[18px] igr:font-semibold igr:tabular-nums">{t(`insights.watch.sample.${kind}.impact`)}</span>
+                                <span className="igr:text-section igr:font-semibold igr:tabular-nums">{t(`insights.watch.sample.${kind}.impact`)}</span>
                             </span>
                         </div>
                     </div>
                     <ol className="igr:mt-5 igr:space-y-2 igr:text-support igr:text-muted-foreground">
                         {(['step1', 'step2', 'step3'] as const).map((s, i) => (
                             <li key={s} className="igr:flex igr:gap-2.5">
-                                <span className="igr:inline-flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-primary/10 igr:text-[11px] igr:font-semibold igr:text-brand-soft-foreground">
+                                <span className="igr:inline-flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-primary/10 igr:text-caption igr:font-semibold igr:text-brand-soft-foreground">
                                     {i + 1}
                                 </span>
                                 {t(`insights.how.${s}`)}

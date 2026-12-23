@@ -7,6 +7,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatDateTime, formatMoney, formatNumber, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useHomeDetail } from './api';
 import type { DetailChatRow, DetailMetric, DetailPeriod, DetailRange, DetailSalePart, DetailSaleRow, HomeCan } from './types';
 
@@ -73,7 +74,7 @@ function SaleRow({ row, base, currency, can }: { row: DetailSaleRow; base: strin
                 </span>
                 <span className="igr:block igr:text-caption igr:text-muted-foreground">
                     {row.kind === 'order' && row.number ? `${t('home.detail.order', { number: row.number })} · ` : null}
-                    {formatDateTime(row.at, workspace.locale)}
+                    {formatDateTime(row.at, workspace.locale, workspace.timezone)}
                 </span>
             </span>
             <span className="igr:shrink-0 igr:text-support igr:font-semibold igr:text-foreground igr:tabular-nums">{formatMoney(row.amount, currency, workspace.locale)}</span>
@@ -142,7 +143,7 @@ export function DetailSheet({
     const detail = useHomeDetail(ws, metric, period, range, strategy);
     const when =
         period === 'range' && range
-            ? t('home.detail.period.range', { from: formatDate(range.from, workspace.locale), to: formatDate(range.to, workspace.locale) })
+            ? t('home.detail.period.range', { from: formatDate(range.from, workspace.locale, 'UTC'), to: formatDate(range.to, workspace.locale, 'UTC') })
             : period === 'night'
               ? t('home.detail.period.night', {
                     from: formatDateTime(detail.data?.from, workspace.locale, workspace.timezone),
@@ -162,7 +163,7 @@ export function DetailSheet({
                 </SheetHeader>
                 <SheetBody className="igr:p-0">
                     {data?.kind === 'sales' && data.parts && data.parts.length > 0 ? <SaleParts parts={data.parts} currency={data.currency} /> : null}
-                    {detail.isError ? (
+                    {blockedByError(detail) ? (
                         <div className="igr:p-4">
                             <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
                         </div>

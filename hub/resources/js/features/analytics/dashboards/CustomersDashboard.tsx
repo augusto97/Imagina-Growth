@@ -1,8 +1,8 @@
 import { Grid3x3 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
+import { AsOf } from '@/components/AsOf';
 import { EmptyState } from '@/components/ui/misc';
-import { cn } from '@/lib/cn';
 import { RFM_SEGMENTS } from '../api';
 import type { CustomersData } from '../api';
 import { Heatmap, StackedBars } from '../components/charts';
@@ -32,6 +32,7 @@ export function CustomersDashboard({ response, data, fmt, base }: DashboardProps
 
     const segments = MAP_ORDER.map((key) => data.rfm.segments.find((s) => s.segment === key)).filter((s): s is SegmentRow => s !== undefined);
     const rfmCustomers = segments.reduce((sum, s) => sum + s.customers, 0);
+    const empty = segments.filter((s) => s.customers === 0);
     const gridMax = Math.max(0, ...data.rfm.grid.map((g) => g.customers));
     const cohortMax = Math.max(0, ...data.cohorts.flatMap((c) => c.retention.filter((v): v is number => v !== null)));
 
@@ -84,51 +85,74 @@ export function CustomersDashboard({ response, data, fmt, base }: DashboardProps
                     rfmTop(segments, (s) => t(`analytics.rfm.${s}.name`), fmt),
                     t('analytics.customers.rfmTitle'),
                 )}
-                description={data.rfm.computed_at ? t('analytics.customers.rfmComputed', { date: fmt.date(data.rfm.computed_at) }) : t('analytics.customers.rfmDescription')}
+                description={
+                    <>
+                        {t('analytics.customers.rfmDescription')} {rfmCustomers > 0 ? <AsOf at={data.rfm.computed_at} nightly /> : null}
+                    </>
+                }
                 help={t('analytics.customers.rfmHelp')}
                 onExport={exporter(t('analytics.customers.rfmTitle'), segmentColumns, segments)}
                 chart={
                     rfmCustomers === 0 ? (
                         <EmptyState icon={Grid3x3} title={t('analytics.customers.rfmEmpty')} description={t('analytics.customers.rfmEmptyHelp')} />
                     ) : (
-                        <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
-                            {segments.map((s) => (
-                                <button
-                                    key={s.segment}
-                                    type="button"
-                                    onClick={() => openSegment(s.system_segment)}
-                                    className={cn('igr:rounded-md igr:border igr:p-3 igr:text-left igr:transition-colors igr:hover:border-ring igr:hover:bg-muted/40', s.customers === 0 && 'igr:opacity-60')}
-                                    title={t('analytics.customers.openSegment')}
-                                >
-                                    <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
-                                        <span className="igr:text-[13px] igr:font-medium">{t(`analytics.rfm.${s.segment}.name`)}</span>
-                                        <span className="igr:text-[13px] igr:font-semibold igr:tabular-nums">{fmt.number(s.customers)}</span>
-                                    </div>
-                                    <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">{t(`analytics.rfm.${s.segment}.description`)}</p>
-                                    <div className="igr:mt-2 igr:h-1.5 igr:w-full igr:rounded-full igr:bg-muted" aria-hidden>
-                                        <div className="igr:h-1.5 igr:rounded-full" style={{ width: `${Math.max(s.revenue_share > 0 ? 2 : 0, s.revenue_share * 100)}%`, background: theme.series[0] }} />
-                                    </div>
-                                    <p className="igr:mt-1 igr:text-[11px] igr:text-muted-foreground igr:tabular-nums">
-                                        {t('analytics.customers.shareOfRevenue', { share: fmt.percent(s.revenue_share, 1) })}
-                                    </p>
-                                </button>
-                            ))}
-                        </div>
+                        <>
+                            {/* Filas y no once cajas (0.84.0): qué hacer con cada grupo se lee entero. La línea de arriba de la primera queda por fuera. */}
+                            <ul className="igr:overflow-hidden igr:lg:grid igr:lg:grid-cols-2 igr:lg:gap-x-8">
+                                {segments
+                                    .filter((s) => s.customers > 0)
+                                    .map((s) => (
+                                        <li key={s.segment} className="igr:-mt-px igr:border-t">
+                                            <button
+                                                type="button"
+                                                onClick={() => openSegment(s.system_segment)}
+                                                className="igr:flex igr:h-full igr:w-full igr:items-start igr:gap-4 igr:py-3 igr:text-left igr:transition-colors igr:hover:bg-accent/60"
+                                            >
+                                                <span className="igr:min-w-0 igr:flex-1">
+                                                    <span className="igr:block igr:text-body igr:font-medium">{t(`analytics.rfm.${s.segment}.name`)}</span>
+                                                    <span className="igr:block igr:text-support igr:text-muted-foreground">{t(`analytics.rfm.${s.segment}.description`)}</span>
+                                                </span>
+                                                <span className="igr:w-32 igr:shrink-0">
+                                                    <span className="igr:block igr:text-body igr:font-semibold igr:tabular-nums">{t('analytics.customers.buyers', { count: s.customers })}</span>
+                                                    <span className="igr:my-1.5 igr:block igr:h-1.5 igr:rounded-full igr:bg-muted" aria-hidden>
+                                                        <span
+                                                            className="igr:block igr:h-1.5 igr:rounded-full"
+                                                            style={{ width: `${Math.max(s.revenue_share > 0 ? 2 : 0, s.revenue_share * 100)}%`, background: theme.series[0] }}
+                                                        />
+                                                    </span>
+                                                    <span className="igr:block igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                                                        {t('analytics.customers.shareOfRevenue', { share: fmt.percent(s.revenue_share, 1) })}
+                                                    </span>
+                                                </span>
+                                            </button>
+                                        </li>
+                                    ))}
+                            </ul>
+                            {empty.length > 0 ? (
+                                <p className="igr:mt-3 igr:border-t igr:pt-3 igr:text-support igr:text-muted-foreground">
+                                    {t('analytics.customers.emptyGroups', { groups: empty.map((s) => t(`analytics.rfm.${s.segment}.name`)).join(', ') })}
+                                </p>
+                            ) : null}
+                        </>
                     )
                 }
                 table={<DataTable columns={segmentColumns} rows={segments} rowKey={(r) => r.segment} onRowClick={(r) => openSegment(r.system_segment)} />}
             />
 
-            <div className="igr:grid igr:gap-4 igr:xl:grid-cols-[380px_1fr]">
+            <div className="igr:grid igr:items-start igr:gap-4 igr:xl:grid-cols-[380px_1fr]">
                 <Section title={t('analytics.customers.gridTitle')} description={t('analytics.customers.gridDescription')}>
                     <Heatmap
-                        corner={t('analytics.customers.gridCorner')}
-                        rows={[5, 4, 3, 2, 1].map((f) => ({ key: String(f), label: `F${f}` }))}
-                        columns={[1, 2, 3, 4, 5].map((r) => ({ key: String(r), label: `R${r}` }))}
+                        cellClassName="igr:min-w-9"
+                        rows={[5, 4, 3, 2, 1].map((f) => ({ key: String(f), label: t(`analytics.customers.often.${f}`) }))}
+                        columns={[1, 2, 3, 4, 5].map((r) => ({
+                            key: String(r),
+                            // Solo se leen las dos puntas; las de en medio se oyen (y salen al pasar por cada celda).
+                            label: <span className={r === 1 || r === 5 ? 'igr:mx-auto igr:block igr:w-9 igr:whitespace-normal' : 'igr:sr-only'}>{t(`analytics.customers.ago.${r}`)}</span>,
+                        }))}
                         cell={(f, r) => {
-                            const g = data.rfm.grid.find((x) => String(x.r) === r && String(x.f) === f);
-                            if (!g) return { t: 0, text: '0', detail: t('analytics.customers.gridCell', { r, f, count: 0 }) };
-                            return { t: gridMax > 0 ? g.customers / gridMax : 0, text: fmt.compactNumber(g.customers), detail: t('analytics.customers.gridCell', { r, f, count: g.customers }) };
+                            const count = data.rfm.grid.find((x) => String(x.r) === r && String(x.f) === f)?.customers ?? 0;
+                            const detail = t('analytics.customers.gridCell', { often: t(`analytics.customers.often.${f}`), ago: t(`analytics.customers.ago.${r}`).toLowerCase(), count });
+                            return { t: gridMax > 0 ? count / gridMax : 0, text: fmt.compactNumber(count), detail };
                         }}
                     />
                 </Section>
@@ -139,12 +163,12 @@ export function CustomersDashboard({ response, data, fmt, base }: DashboardProps
                     onExport={exporter(t('analytics.customers.cohortsTitle'), cohortColumns, data.cohorts)}
                     chart={
                         data.cohorts.length === 0 ? (
-                            <p className="igr:py-6 igr:text-center igr:text-[13px] igr:text-muted-foreground">{t('analytics.table.empty')}</p>
+                            <p className="igr:py-6 igr:text-center igr:text-support igr:text-muted-foreground">{t('analytics.table.empty')}</p>
                         ) : (
                             <Heatmap
                                 corner={t('analytics.customers.cohort')}
                                 rows={data.cohorts.map((c) => ({ key: c.cohort, label: fmt.month(c.cohort), sub: t('analytics.customers.buyers', { count: c.customers }) }))}
-                                columns={Array.from({ length: 11 }, (_, k) => ({ key: String(k), label: `M${k + 1}` }))}
+                                columns={Array.from({ length: 11 }, (_, k) => ({ key: String(k), label: t('analytics.customers.monthN', { n: k + 1 }) }))}
                                 cell={(cohort, k) => {
                                     const row = data.cohorts.find((c) => c.cohort === cohort);
                                     const v = row?.retention[Number(k)] ?? null;
@@ -152,7 +176,12 @@ export function CustomersDashboard({ response, data, fmt, base }: DashboardProps
                                     return {
                                         t: cohortMax > 0 ? v / cohortMax : 0,
                                         text: fmt.percent(v, 1),
-                                        detail: t('analytics.customers.cohortCell', { cohort: fmt.month(cohort), n: Number(k) + 1, rate: fmt.percent(v, 1), size: fmt.number(row.customers) }),
+                                        detail: t(row.running === Number(k) + 1 ? 'analytics.customers.cohortCellRunning' : 'analytics.customers.cohortCell', {
+                                            cohort: fmt.month(cohort),
+                                            n: Number(k) + 1,
+                                            rate: fmt.percent(v, 1),
+                                            size: fmt.number(row.customers),
+                                        }),
                                     };
                                 }}
                             />

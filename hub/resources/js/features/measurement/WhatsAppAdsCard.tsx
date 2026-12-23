@@ -43,7 +43,7 @@ export function WhatsAppAdsCard() {
                 <div className="igr:flex igr:items-start igr:gap-3">
                     <PlatformMark platform="meta" />
                     <div className="igr:min-w-0 igr:flex-1">
-                        <h3 className="igr:text-[15px] igr:font-semibold">{t('measurement.whatsappAds.title')}</h3>
+                        <h3 className="igr:text-body igr:font-semibold">{t('measurement.whatsappAds.title')}</h3>
                         <p className="igr:mt-1 igr:flex igr:items-start igr:gap-1.5 igr:text-support">
                             <span className="igr:mt-1.5 igr:inline-flex igr:shrink-0">
                                 <StatusDot tone={TONE[state]} />

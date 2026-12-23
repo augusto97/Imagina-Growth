@@ -3,17 +3,20 @@ import { useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeading } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import { GuideHelpLink } from '@/features/guides/GuideHelpLink';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type CatalogEvent, type Destination, useDeleteDestination, useDestinations, useSaveDestination, useTestDestination } from './api';
 import { ModeBadge, PlatformMark, PlatformName } from './bits';
@@ -51,13 +54,14 @@ export function DestinationsTab() {
             </div>
         );
     }
-    if (destinations.isError) {
+    if (blockedByError(destinations)) {
         return <ErrorState error={destinations.error} onRetry={() => void destinations.refetch()} />;
     }
     const list = destinations.data.destinations;
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={destinations} />
             {list.length === 0 ? (
                 <>
                     <MeasurementEmpty canManage={canManage} onManual={() => setEditing('new')} />
@@ -106,19 +110,18 @@ export function DestinationsTab() {
 function ModesExplainer() {
     const { t } = useTranslation();
     return (
-        <section aria-labelledby="modes-title" className="igr:pt-2">
-            <h2 id="modes-title" className="igr:text-[13px] igr:font-semibold">
-                {t('measurement.modesTitle')}
-            </h2>
-            <p className="igr:mt-0.5 igr:mb-3 igr:text-support igr:text-muted-foreground">{t('measurement.modesHelp')}</p>
-            <div className="igr:grid igr:gap-3 igr:md:grid-cols-3">
-                {(['server_only', 'with_pixel', 'full'] as const).map((mode) => (
-                    <div key={mode} className="igr:rounded-lg igr:border igr:bg-card igr:p-3">
-                        <p className="igr:text-[13px] igr:font-medium">{t(`measurement.mode.${mode}.title`)}</p>
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t(`measurement.mode.${mode}.help`)}</p>
-                    </div>
-                ))}
-            </div>
+        <section aria-labelledby="modes-title">
+            <Card className="igr:overflow-hidden">
+                <CardHeading id="modes-title" title={t('measurement.modesTitle')} description={t('measurement.modesHelp')} />
+                <dl className="igr:divide-y igr:border-t igr:md:grid igr:md:grid-cols-3 igr:md:divide-x igr:md:divide-y-0">
+                    {(['server_only', 'with_pixel', 'full'] as const).map((mode) => (
+                        <div key={mode} className="igr:px-4 igr:py-3 igr:sm:px-5 igr:md:py-4">
+                            <dt className="igr:text-body igr:font-medium">{t(`measurement.mode.${mode}.title`)}</dt>
+                            <dd className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t(`measurement.mode.${mode}.help`)}</dd>
+                        </div>
+                    ))}
+                </dl>
+            </Card>
         </section>
     );
 }
@@ -186,7 +189,7 @@ function DestinationCard({
                     <PlatformMark platform={d.platform} />
                     <div className="igr:min-w-0 igr:flex-1 igr:basis-56">
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                            <span className="igr:text-[15px] igr:font-semibold">{d.name ?? <PlatformName platform={d.platform} />}</span>
+                            <span className="igr:text-body igr:font-semibold">{d.name ?? <PlatformName platform={d.platform} />}</span>
                             <ModeBadge mode={d.mode} />
                             {d.connection ? (
                                 <Badge variant={d.connection.status === 'active' ? 'success' : 'warning'}>
@@ -219,10 +222,10 @@ function DestinationCard({
                                 <FlaskConical />
                                 {t('measurement.test.action')}
                             </Button>
-                            <Button variant="outline" size="sm" onClick={onEdit} aria-label={t('measurement.destinations.edit')}>
+                            <Button variant="outline" size="icon" className="igr:size-8" onClick={onEdit} aria-label={t('measurement.destinations.edit')}>
                                 <Pencil />
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={onDelete} aria-label={t('measurement.destinations.delete')}>
+                            <Button variant="ghost" size="icon" className="igr:size-8" onClick={onDelete} aria-label={t('measurement.destinations.delete')}>
                                 <Trash2 />
                             </Button>
                         </div>
@@ -252,26 +255,22 @@ function DestinationCard({
                         ) : null}
                     </div>
                 )}
-                {ctaAvailable && state !== 'spend' ? (
-                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3 igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3">
-                        <MousePointerClick className="igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
-                        <div className="igr:min-w-0 igr:flex-1 igr:basis-56">
-                            <p className="igr:text-[13px] igr:font-medium">
-                                {t('measurement.cta.title')}{' '}
-                                <Badge variant={ctaOn ? 'success' : 'outline'} className="igr:ml-1 igr:align-middle">
-                                    {ctaOn ? t('measurement.cta.on') : t('measurement.cta.off')}
-                                </Badge>
-                            </p>
-                            <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t(`measurement.cta.help.${d.platform}`)}</p>
-                        </div>
-                        {canManage ? (
-                            <Button size="sm" variant={ctaOn ? 'outline' : 'default'} loading={save.isPending} onClick={toggleCta} aria-pressed={ctaOn}>
-                                {ctaOn ? t('measurement.cta.turnOff') : t('measurement.cta.turnOn')}
-                            </Button>
-                        ) : null}
-                    </div>
-                ) : null}
             </CardContent>
+            {/* Una fila de la misma tarjeta, no otra caja adentro; el interruptor ya dice si está prendido. */}
+            {ctaAvailable && state !== 'spend' ? (
+                <div className="igr:flex igr:items-start igr:gap-3 igr:border-t igr:px-4 igr:py-3 igr:sm:px-5">
+                    <MousePointerClick className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                    <div className="igr:min-w-0 igr:flex-1">
+                        <p className="igr:text-body igr:font-medium">{t('measurement.cta.title')}</p>
+                        <p className="igr:mt-0.5 igr:max-w-prose igr:text-support igr:text-muted-foreground">{t(`measurement.cta.help.${d.platform}`)}</p>
+                    </div>
+                    {canManage ? (
+                        <Switch checked={ctaOn} disabled={save.isPending} onCheckedChange={toggleCta} aria-label={t('measurement.cta.title')} />
+                    ) : (
+                        <Badge variant={ctaOn ? 'success' : 'outline'}>{ctaOn ? t('measurement.cta.on') : t('measurement.cta.off')}</Badge>
+                    )}
+                </div>
+            ) : null}
         </Card>
     );
 }

@@ -8,6 +8,7 @@ use App\Domain\Intelligence\Insights\Detector;
 use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Support\Assumptions;
+use App\Domain\Intelligence\Insights\Support\CampaignChannel;
 use App\Domain\Intelligence\Insights\Support\Impact;
 use App\Domain\Intelligence\Insights\Support\Term;
 use App\Domain\Intelligence\Rfm\RfmSegment;
@@ -53,8 +54,10 @@ final class ValuableCustomersAtRiskDetector implements Detector
             facts: ['customers' => $n, 'cant_lose' => (int) $row->cant_lose, 'at_risk' => $n - (int) $row->cant_lose,
                 'historical_revenue' => round((float) $row->revenue, 2), 'aov' => round($aov, 2), 'reactivation_rate' => $rate],
             assumptions: [__('Estimación: :formula. No es una promesa: ajusta el supuesto con tu experiencia.', ['formula' => $formula->text($workspace->currency)])],
-            action: ['label' => __('Crea una campaña de recuperación para «En riesgo»'), 'to' => 'segmentos?system=rfm_at_risk',
-                'kind' => 'create_campaign', 'payload' => ['system_key' => 'rfm_at_risk', 'name' => __('Recuperación de clientes en riesgo'), 'channel' => 'email']],
+            action: CampaignChannel::for((string) $workspace->id) === null
+                ? CampaignChannel::connect()
+                : ['label' => __('Crea una campaña de recuperación para «En riesgo»'), 'to' => 'segmentos?system=rfm_at_risk',
+                    'kind' => 'create_campaign', 'payload' => ['system_key' => 'rfm_at_risk', 'name' => __('Recuperación de clientes en riesgo')]],
             formula: $formula,
         )];
     }

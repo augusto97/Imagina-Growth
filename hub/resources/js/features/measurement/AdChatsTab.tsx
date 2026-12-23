@@ -2,6 +2,7 @@ import { Link2 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
@@ -15,6 +16,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
 import { AD_CHAT_PERIODS, adChatsEmpty, returnTimes, returnTone, visibleAds } from './adChats';
 import { type AdChatsRow, type AdChatsSales, useAdChats } from './api';
 
@@ -24,12 +26,16 @@ import { type AdChatsRow, type AdChatsSales, useAdChats } from './api';
  * (`AdChatsReport`); las ventas son las de conversaciones de siempre (las mismas del Inicio), solo repartidas por anuncio.
  */
 
+/** Cuántas campañas se ven de entrada y cuántas suma «Ver más» (las mismas de «Gasto en anuncios»). */
+const PAGE = 25;
+
 export function AdChatsTab({ withoutPlatforms = false }: { withoutPlatforms?: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
     const [days, setDays] = useState<number>(30);
-    const report = useAdChats(workspace.id, days);
+    const [shown, setShown] = useState(PAGE);
+    const report = useAdChats(workspace.id, days, workspace.timezone);
     const connections = `/w/${workspace.id}/conexiones?tarjeta=meta`;
 
     if (report.isPending) {
@@ -44,10 +50,12 @@ export function AdChatsTab({ withoutPlatforms = false }: { withoutPlatforms?: bo
             </div>
         );
     }
-    if (report.isError) {
+    if (blockedByError(report)) {
         return <ErrorState error={report.error} onRetry={() => void report.refetch()} />;
     }
     const data = report.data;
+    const left = data.campaigns.length - shown;
+    const all = data.campaigns_total ?? data.campaigns.length;
     const money = (value: string) => formatMoney(value, data.currency, workspace.locale);
     const times = (ratio: number | null) => {
         const n = returnTimes(ratio, workspace.locale);
@@ -91,6 +99,7 @@ export function AdChatsTab({ withoutPlatforms = false }: { withoutPlatforms?: bo
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={report} />
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                 <p className="igr:text-support igr:text-muted-foreground">{t('measurement.adChats.help', { count: data.window_days })}</p>
                 {period}
@@ -137,7 +146,7 @@ export function AdChatsTab({ withoutPlatforms = false }: { withoutPlatforms?: bo
                         </TR>
                     </THead>
                     <TBody>
-                        {data.campaigns.map((campaign) => (
+                        {data.campaigns.slice(0, shown).map((campaign) => (
                             <Fragment key={`c-${campaign.id ?? 'none'}`}>
                                 <Row row={campaign} name={campaign.name ?? t(campaign.id ? 'measurement.adChats.unnamedCampaign' : 'measurement.adChats.noCampaign')} strong money={money} times={times} />
                                 {visibleAds(campaign).map((ad) => (
@@ -148,7 +157,7 @@ export function AdChatsTab({ withoutPlatforms = false }: { withoutPlatforms?: bo
                         {data.unidentified.chats > 0 && (
                             <TR>
                                 <TD>
-                                    <p className="igr:text-[13px] igr:font-medium">{t('measurement.adChats.unidentified')}</p>
+                                    <p className="igr:text-support igr:font-medium">{t('measurement.adChats.unidentified')}</p>
                                     <p className="igr:text-caption igr:text-muted-foreground">{t('measurement.adChats.unidentifiedHelp')}</p>
                                 </TD>
                                 <TD className="igr:text-right igr:text-muted-foreground">—</TD>
@@ -159,6 +168,17 @@ export function AdChatsTab({ withoutPlatforms = false }: { withoutPlatforms?: bo
                         )}
                     </TBody>
                 </Table>
+                {left > 0 ? (
+                    <div className="igr:border-t igr:p-2 igr:text-center">
+                        <Button variant="ghost" size="sm" onClick={() => setShown(shown + PAGE)}>
+                            {t('measurement.spend.more', { count: left })}
+                        </Button>
+                    </div>
+                ) : all > data.campaigns.length ? (
+                    <p className="igr:border-t igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground">
+                        {t('measurement.adChats.cut', { shown: formatNumber(data.campaigns.length, workspace.locale), total: formatNumber(all, workspace.locale) })}
+                    </p>
+                ) : null}
             </Card>
             {/* El gasto de una cuenta publicitaria en otra moneda se pasó a la del negocio: la tasa y su fuente (revisión 2026-12). */}
             {!data.missing_rate && <FxNote meta={data.fx} locale={workspace.locale} perDay />}
@@ -172,7 +192,7 @@ function Row({ row, name, strong = false, nested = false, money, times }: { row:
     return (
         <TR>
             <TD className={cn(nested && 'igr:pl-8')}>
-                <span className={cn('igr:text-[13px]', strong ? 'igr:font-medium' : 'igr:text-muted-foreground')}>{name}</span>
+                <span className={cn('igr:text-support', strong ? 'igr:font-medium' : 'igr:text-muted-foreground')}>{name}</span>
             </TD>
             <TD className="igr:text-right igr:tabular-nums">{row.spend !== null && Number(row.spend) > 0 ? money(row.spend) : '—'}</TD>
             <TD className="igr:text-right igr:tabular-nums">{formatNumber(row.chats, workspace.locale)}</TD>

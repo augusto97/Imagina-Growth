@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Home\Queries;
 
+use App\Analytics\Semantic\HistoryStart;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Contacts\Models\Contact;
@@ -22,6 +23,7 @@ use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Messaging\Models\Conversation;
+use App\Domain\Messaging\Queries\LastInbound;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -52,9 +54,6 @@ final class HomeConversations
     /** Chats revisados para dar por buena la primera semana (como la puesta en marcha de Gorgias). */
     public const FIRST_WEEK_REVIEWS = 10;
 
-    /** Con la IA respondiendo, un chat espera a una persona si nadie respondió en este tiempo. */
-    public const AI_GRACE_MINUTES = 2;
-
     /** Una visita nueva al Inicio empieza si pasó este tiempo desde la anterior. */
     public const AWAY_GAP_MINUTES = 30;
 
@@ -72,8 +71,14 @@ final class HomeConversations
         private readonly AiAvailability $availability,
     ) {}
 
-    /** @return array<string, mixed> */
-    public function conversations(Workspace $workspace, StrategyContext $ctx, string $tz): array
+    /**
+     * `$names` es si quien mira puede ver los contactos (`viewAllContacts`): sin ese permiso, «Esperan respuesta» trae cuántos
+     * son y desde cuándo, sin nombres ni chats; `$texts`, si además puede leer los chats (`useInbox`) y ve lo último que
+     * escribió cada persona (0.84.0).
+     *
+     * @return array<string, mixed>
+     */
+    public function conversations(Workspace $workspace, StrategyContext $ctx, string $tz, bool $names, bool $texts = false): array
     {
         $now = CarbonImmutable::now($tz);
         $today = $now->startOfDay();
@@ -91,15 +96,15 @@ final class HomeConversations
         $monthAi = $this->performance->counts($monthFrom);
         $chats = DB::table('conversations')->where('workspace_id', $workspace->id)->where('last_inbound_at', '>=', $monthFrom->utc())->count();
         $total = (float) $sales['total'];
-        $prev = (float) $previous['total'];
+        $prev = HistoryStart::covers(HistoryStart::of($workspace), $prevFrom, $prevTo) ? (float) $previous['total'] : 0.0;
         $type = $ctx->businessType();
 
         return [
-            'available' => $this->hasConversationChannel($ctx) || $chats > 0,
+            'available' => $this->live($workspace, $ctx, $chats),
             'channel' => ['connected' => $this->hasConversationChannel($ctx), 'whatsapp' => $ctx->channels()['whatsapp'] ?? null],
             'agent' => ['enabled' => $settings->enabled, 'mode' => $settings->default_mode, 'on' => $agentOn, 'when' => (string) ($settings->attentionRules()['when'] ?? 'always'),
                 'ai_unavailable' => $aiUnavailable],
-            'waiting' => $this->waiting($workspace, $agentOn && $aiUnavailable === null),
+            'waiting' => $this->waiting($workspace, $agentOn && $aiUnavailable === null, $names, $names && $texts),
             'today' => ['attended' => $todayAi['attended'], 'resolved_alone' => $todayAi['alone'], 'replies' => $todayAi['replies']],
             'sales' => self::agentSales($workspace->id, $settings, $sales) + [
                 'previous' => ['total' => $previous['total'], 'orders' => $previous['orders'], 'from' => $previous['from'], 'to' => $previous['to']],
@@ -119,6 +124,13 @@ final class HomeConversations
                     ->where('starts_at', '>=', $today->utc())->where('starts_at', '<', $today->addDay()->utc())->where('status', '!=', 'cancelled')->count(),
             ] : null,
         ];
+    }
+
+    /** Hay con qué mostrar el bloque de conversaciones: un canal conectado o chats este mes; si no, la invitación a conectar. */
+    public function live(Workspace $workspace, StrategyContext $ctx, ?int $chats = null): bool
+    {
+        return $this->hasConversationChannel($ctx) || ($chats ?? DB::table('conversations')->where('workspace_id', $workspace->id)
+            ->where('last_inbound_at', '>=', MoneyGenerated::month($workspace)[0]->utc())->count()) > 0;
     }
 
     /**
@@ -158,32 +170,17 @@ final class HomeConversations
     }
 
     /**
-     * Los chats abiertos que esperan a una persona: los que la IA pasó al equipo o esperan su aprobación y los que siguen
-     * sin respuesta (con la IA respondiendo sola, después de `AI_GRACE_MINUTES`). Es la regla de la bandeja
-     * (`Inbox\Support\WaitingChats`, 0.26.1): un chat «en espera» o de familia y amigos no cuenta. Lo usan el Inicio,
-     * «Para hoy», «Mientras no estabas», su detalle y el resumen diario; sin `$aiAnswers` lo decide `aiAnswers()`.
+     * Los chats que esperan a una persona, con **la** regla de la bandeja (`Inbox\Support\WaitingChats::waiting`). Lo usan
+     * el Inicio, «Para hoy», «Mientras no estabas», su detalle, Conversaciones y el resumen diario; sin `$aiAnswers` lo
+     * decide `WaitingChats::aiAnswers()`.
      */
     public static function waitingQuery(string $workspaceId, ?bool $aiAnswers = null): Builder
     {
-        $aiAnswers ??= self::aiAnswers($workspaceId);
-
-        return WaitingChats::waiting(DB::table('conversations')->where('conversations.workspace_id', $workspaceId),
-            now()->subMinutes($aiAnswers ? self::AI_GRACE_MINUTES : 0));
-    }
-
-    /**
-     * La IA responde sola en este espacio de trabajo: el agente prendido y la IA disponible (`AiAvailability`, 0.26.1).
-     * Sin ella, un chat espera a una persona desde el primer minuto.
-     */
-    public static function aiAnswers(string $workspaceId): bool
-    {
-        $settings = AgentSettings::current($workspaceId);
-
-        return $settings->enabled && $settings->default_mode !== 'off' && app(AiAvailability::class)->reason($workspaceId) === null;
+        return WaitingChats::waiting(DB::table('conversations')->where('conversations.workspace_id', $workspaceId), WaitingChats::cutoff($workspaceId, $aiAnswers));
     }
 
     /** @return array{count: int, oldest_since: string|null, top: list<array<string, mixed>>} */
-    private function waiting(Workspace $workspace, bool $agentOn): array
+    private function waiting(Workspace $workspace, bool $agentOn, bool $seeNames, bool $seeTexts): array
     {
         $count = self::waitingQuery($workspace->id, $agentOn)->count();
         if ($count === 0) {
@@ -193,15 +190,23 @@ final class HomeConversations
             ->leftJoin('channel_accounts as a', 'a.id', '=', 'conversations.channel_account_id')
             ->selectRaw('conversations.id, conversations.contact_id, conversations.ai_hold, a.channel, COALESCE(conversations.awaiting_since, conversations.last_inbound_at) AS since')
             ->orderByRaw('COALESCE(conversations.awaiting_since, conversations.last_inbound_at) ASC')->limit(self::TOP_WAITING)->get();
-        $names = self::contactNames($rows->pluck('contact_id')->filter()->map(fn ($v) => (string) $v)->values()->all());
+        if (! $seeNames) {
+            return ['count' => $count, 'oldest_since' => self::iso($rows->first()?->since), 'top' => []];
+        }
+        $people = $rows->pluck('contact_id')->filter()->map(fn ($v) => (string) $v)->values()->all();
+        $names = self::contactNames($people);
+        $written = $seeTexts ? LastInbound::forContacts(array_values($people)) : [];
         $top = [];
         foreach ($rows as $row) {
+            // Lo último que escribió, si fue por el canal de este chat: por otro, aquí no se entendería.
+            $last = $written[(string) $row->contact_id] ?? null;
             $top[] = [
                 'id' => Conversation::ID_PREFIX.'_'.$row->id,
                 'name' => $names[(string) $row->contact_id] ?? __('Sin nombre'),
                 'channel' => $row->channel !== null ? (string) $row->channel : null,
                 'since' => self::iso($row->since),
                 'handoff' => $row->ai_hold === 'handoff',
+                'last' => $last !== null && $last['channel'] === $row->channel ? ['text' => $last['text'], 'type' => $last['type']] : null,
             ];
         }
 
@@ -255,16 +260,17 @@ final class HomeConversations
 
     /**
      * «Mientras no estabas»: desde la visita anterior de la persona al Inicio (si fue hace más de 30 minutos; una recarga
-     * no lo reinicia), como mucho 7 días; la primera vez, desde el comienzo del día. Marca esta visita.
+     * no lo reinicia), como mucho 7 días; la primera vez, desde el comienzo del día. Marca esta visita, salvo que solo se
+     * esté precargando (`$visit` en false, 0.84.0): pasar el puntero por el menú no es entrar.
      *
      * @return array<string, mixed>|null
      */
-    public function away(Workspace $workspace, ?User $user, string $tz): ?array
+    public function away(Workspace $workspace, ?User $user, string $tz, bool $visit = true): ?array
     {
         if ($user === null) {
             return null;
         }
-        $from = $this->visit($workspace, (string) $user->getKey(), $tz);
+        $from = $this->visit($workspace, (string) $user->getKey(), $tz, $visit);
         $ai = $this->performance->counts($from);
         $sales = $this->money->fromConversations($workspace, $from, CarbonImmutable::now($tz)->addSecond());
 
@@ -278,7 +284,7 @@ final class HomeConversations
         ];
     }
 
-    private function visit(Workspace $workspace, string $userId, string $tz): CarbonImmutable
+    private function visit(Workspace $workspace, string $userId, string $tz, bool $mark): CarbonImmutable
     {
         $now = CarbonImmutable::now($tz);
         $row = DB::table('onboarding_user_states')->where('workspace_id', $workspace->id)->where('user_id', $userId)->first(['home_seen_at', 'away_from']);
@@ -290,6 +296,9 @@ final class HomeConversations
             $away = $seen;
         }
         $away = $away->max($now->subDays(self::AWAY_MAX_DAYS));
+        if (! $mark) {
+            return $away;
+        }
         DB::table('onboarding_user_states')->upsert(
             [['workspace_id' => $workspace->id, 'user_id' => $userId, 'home_seen_at' => now(), 'away_from' => $away->utc(), 'created_at' => now(), 'updated_at' => now()]],
             ['workspace_id', 'user_id'],

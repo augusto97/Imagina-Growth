@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import type { AskAnswer } from './api';
@@ -29,12 +30,12 @@ const answer: AskAnswer = {
     created_at: null,
 };
 
-function show(node: ReactNode) {
-    const ws = { id: 'ws_a', name: 'Tienda', abilities: ['useAi'], locale: 'es-CO', currency: 'COP' } as unknown as Workspace;
+function show(node: ReactNode, abilities: string[] = ['useAi']) {
+    const ws = { id: 'ws_a', name: 'Tienda', abilities, locale: 'es-CO', currency: 'COP' } as unknown as Workspace;
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <MemoryRouter>
-                <WorkspaceContext.Provider value={{ workspace: ws, me: { workspaces: [ws], user: { is_platform_admin: false } } as unknown as Me }}>{node}</WorkspaceContext.Provider>
+                <WorkspaceContext.Provider value={{ workspace: ws, me: { workspaces: [ws], user: { is_platform_admin: false } } as unknown as Me }}><TooltipProvider>{node}</TooltipProvider></WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>,
     );
@@ -56,5 +57,24 @@ describe('«Pregúntale a tus datos»', () => {
         cleanup();
         show(<AnswerCard answer={{ ...failed, retryable: false }} />);
         expect(screen.queryByRole('button', { name: 'Preguntar otra vez' })).toBeNull();
+    });
+
+    it('una pregunta rápida que no respondió se repite sin IA (0.84.0)', async () => {
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ ...answer, id: 'aq_3' });
+        show(<AnswerCard answer={{ ...answer, status: 'failed', answer: 'Tus datos no respondieron esta vez.', result: null, pinned: false, retryable: true, quick: 'visits_by_channel' }} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Preguntar otra vez' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_a/ai/ask/quick', { key: 'visits_by_channel' }));
+    });
+
+    it('fijarla y guardarla como grupo son dos cosas: hacer una no quita la otra (0.84.0)', () => {
+        const all = ['useAi', 'manageMarketing'];
+        const result = { ...answer.result, segment_available: true } as AskAnswer['result'];
+        show(<AnswerCard answer={{ ...answer, result, pinned: true, segment_saved: false }} />, all);
+        expect(screen.queryByRole('button', { name: 'Fijar' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Guardar como grupo de clientes' })).toBeTruthy();
+        cleanup();
+        show(<AnswerCard answer={{ ...answer, result, saved_as: 'segment', pinned: false, segment_saved: true }} />, all);
+        expect(screen.getByRole('button', { name: 'Fijar' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Guardar como grupo de clientes' })).toBeNull();
     });
 });

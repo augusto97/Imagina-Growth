@@ -43,4 +43,33 @@ describe('gasto por campaña', () => {
         expect(screen.getByText('Campaña 60')).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Ver más/ })).toBeNull();
     });
+
+    it('el gasto de cada plataforma va en filas de una sola tarjeta, y sin gasto se puede mirar otro periodo', async () => {
+        const answer = { from: '2026-11-22', to: '2026-12-21', notes: [], daily: [] };
+        const spent = [
+            { platform: 'meta', currency: 'COP', spend: '600000.00', impressions: 60, clicks: 1200 },
+            { platform: 'google', currency: 'COP', spend: '150000.00', impressions: 60, clicks: 1 },
+        ];
+        const get = vi.spyOn(api, 'get').mockResolvedValue({ ...answer, by_platform: spent, by_campaign: [{ ...spent[0], campaign_id: 'c1', campaign_name: 'Navidad' }] });
+        const page = () =>
+            render(
+                <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+                    <MemoryRouter>
+                        <WorkspaceContext.Provider value={{ workspace, me: { user: {} } } as never}>
+                            <SpendTab />
+                        </WorkspaceContext.Provider>
+                    </MemoryRouter>
+                </QueryClientProvider>,
+            );
+        page();
+        expect((await screen.findAllByRole('listitem')).map((li) => li.textContent)).toEqual([expect.stringMatching(/Meta.*1\.200 clics.*600\.000/), expect.stringMatching(/Google.*1 clic.*150\.000/)]);
+        expect(screen.getByRole('table', { name: 'Campañas' })).toBeInTheDocument();
+        cleanup();
+
+        get.mockResolvedValue({ ...answer, by_platform: [], by_campaign: [] });
+        page();
+        expect(await screen.findByText('Aún no hay gasto importado')).toBeInTheDocument();
+        expect(screen.queryByRole('table')).toBeNull();
+        await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Periodo' }), '90');
+    });
 });

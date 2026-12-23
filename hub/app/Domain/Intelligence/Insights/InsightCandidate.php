@@ -33,12 +33,11 @@ final class InsightCandidate
         public readonly ?float $magnitude = null,
     ) {}
 
+    /** El dinero en juego, o null si no hay con qué calcularlo: «$0 en juego» no le dice nada a nadie (0.84.0). */
     public function impactValue(): ?float
     {
-        if ($this->formula !== null) {
-            return $this->formula->total();
-        }
+        $value = $this->formula !== null ? $this->formula->total() : ($this->impact !== null ? (float) $this->impact : null);
 
-        return $this->impact !== null ? (float) $this->impact : null;
+        return $value !== null && $value > 0 ? $value : null;
     }
 }

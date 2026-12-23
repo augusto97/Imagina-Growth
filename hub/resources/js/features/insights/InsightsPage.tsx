@@ -1,22 +1,26 @@
 import { ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
+import { AsOf } from '@/components/AsOf';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { Select } from '@/components/ui/input';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { StatTile, TileGrid, TileGridSkeleton } from '@/features/analytics/components/StatTile';
+import { FilterTabs } from '@/components/ui/tabs';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { CATEGORIES, type Insight, type InsightCategory, LIST_STATUSES, useInsights } from './api';
 import type { InsightListStatus } from './api';
 import { InsightActionButton, InsightOutcome, InsightTriage, actionedHint, useInsightFormatters } from './components';
+import { daysLeft } from './facts';
 import { InsightsEmpty } from './InsightsEmpty';
-import { SEVERITIES, SeverityBadge } from './severity';
+import { needsAttention, SEVERITIES, SeverityBadge } from './severity';
 import { showSummary } from './watch';
 
 /*
@@ -48,7 +52,11 @@ export function InsightsPage() {
         <>
             <PageHeader
                 title={t('insights.title')}
-                description={t('insights.description')}
+                description={
+                    <>
+                        {t('insights.description')} <AsOf at={summary?.checked_at} of="review" nightly />
+                    </>
+                }
                 actions={
                     <Button asChild variant="outline">
                         <Link to={`${base}/hallazgos/ajustes`}>
@@ -59,51 +67,40 @@ export function InsightsPage() {
                 }
             />
             {summary && showSummary(summary, status, list.length) ? (
-                <TileGrid className="igr:mb-5 igr:lg:grid-cols-3">
-                    <StatTile
-                        label={t('insights.summary.impactOpen')}
-                        value={summary.impact_open}
-                        unit="money"
-                        fmt={fmt}
-                        help={t('insights.summary.impactOpenHelp')}
-                        better="neutral"
-                        display={summary.impact_open > 0 ? t('common.aboutStart', { amount: fmt.estimate(summary.impact_open) }) : undefined}
-                    />
-                    <StatTile
-                        label={t('insights.summary.open')}
-                        value={summary.open}
-                        unit="count"
-                        fmt={fmt}
-                        better="neutral"
-                        hint={
-                            CATEGORIES.filter((c) => summary.by_category[c] > 0)
-                                .map((c) => `${t(`insights.category.${c}`)} ${fmt.number(summary.by_category[c])}`)
-                                .join(' · ') || undefined
-                        }
-                    />
-                    <StatTile
-                        label={t('insights.summary.actionedMonth')}
-                        value={summary.actioned_month}
-                        unit="count"
-                        fmt={fmt}
-                        better="neutral"
-                        hint={actionedHint(summary, fmt.money, t)}
-                    />
-                </TileGrid>
+                <Card className="igr:mb-5 igr:overflow-hidden">
+                    <FigureStrip bleed className="igr:border-t-0">
+                        <FigureItem
+                            label={t('insights.summary.impactOpen')}
+                            help={t('insights.summary.impactOpenHelp')}
+                            value={summary.impact_open > 0 ? t('common.aboutStart', { amount: fmt.estimate(summary.impact_open) }) : fmt.money(summary.impact_open)}
+                        />
+                        <FigureItem
+                            label={t('insights.summary.open')}
+                            value={fmt.number(summary.open)}
+                            hint={
+                                CATEGORIES.filter((c) => summary.by_category[c] > 0)
+                                    .map((c) => `${t(`insights.category.${c}`)} ${fmt.number(summary.by_category[c])}`)
+                                    .join(' · ') || undefined
+                            }
+                        />
+                        <FigureItem label={t('insights.summary.actionedMonth')} value={fmt.number(summary.actioned_month)} hint={actionedHint(summary, fmt.money, t)} />
+                    </FigureStrip>
+                </Card>
             ) : insights.isPending ? (
-                <TileGridSkeleton count={3} className="igr:mb-5 igr:lg:grid-cols-3" />
+                <Skeleton className="igr:mb-5 igr:h-24 igr:rounded-xl" />
             ) : null}
             <div className="igr:mb-4 igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                <Tabs value={status} onValueChange={(v) => setParam('estado', v)} className="igr:max-w-full igr:min-w-0">
-                    <TabsList>
-                        {LIST_STATUSES.map((s) => (
-                            <TabsTrigger key={s} value={s}>
-                                {t(`insights.tabs.${s}`)}
-                                {s === 'snoozed' && summary?.snoozed ? <span className="igr:ml-1 igr:text-muted-foreground igr:tabular-nums">{fmt.number(summary.snoozed)}</span> : null}
-                            </TabsTrigger>
-                        ))}
-                    </TabsList>
-                </Tabs>
+                <FilterTabs
+                    label={t('insights.filters.status')}
+                    value={status}
+                    onChange={(v) => setParam('estado', v)}
+                    options={LIST_STATUSES.map((s) => ({
+                        value: s,
+                        label: t(`insights.tabs.${s}`),
+                        count: s === 'snoozed' && summary?.snoozed ? fmt.number(summary.snoozed) : undefined,
+                    }))}
+                    className="igr:max-w-full"
+                />
                 <div className="igr:flex igr:w-full igr:gap-2 igr:sm:ml-auto igr:sm:w-auto">
                     <Select aria-label={t('insights.filters.category')} value={category} onChange={(e) => setParam('categoria', e.target.value)} className="igr:min-w-0 igr:flex-1 igr:sm:w-48 igr:sm:flex-none">
                         <option value="">{t('insights.filters.allCategories')}</option>
@@ -123,7 +120,8 @@ export function InsightsPage() {
                     </Select>
                 </div>
             </div>
-            {insights.isError ? (
+            <StaleLine query={insights} />
+            {blockedByError(insights) ? (
                 <ErrorState error={insights.error} onRetry={() => void insights.refetch()} />
             ) : insights.isPending ? (
                 <div className="igr:space-y-3">
@@ -143,7 +141,7 @@ export function InsightsPage() {
             ) : (
                 <ul className="igr:space-y-3">
                     {list.map((i) => (
-                        <InsightCard key={i.id} insight={i} base={base} />
+                        <InsightCard key={i.id} insight={i} base={base} markNew={list.some((x) => x.status !== 'new')} />
                     ))}
                 </ul>
             )}
@@ -151,28 +149,31 @@ export function InsightsPage() {
     );
 }
 
-/** Una recomendación: qué pasa, cuánto hay en juego, por qué (la cuenta), la acción y posponer o descartar. */
-function InsightCard({ insight: i, base }: { insight: Insight; base: string }) {
+/**
+ * Una recomendación: qué pasa, cuánto hay en juego, por qué (la cuenta), la acción y posponer o descartar. Lo que casi todas comparten no
+ * se repite en cada una (0.84.0): cuándo se revisó va arriba, «Oportunidad» es lo normal y «Nueva» solo sale si hay otras que ya viste.
+ */
+function InsightCard({ insight: i, base, markNew }: { insight: Insight; base: string; markNew: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const fmt = useInsightFormatters();
     const phone = useMedia(PHONE_QUERY);
     const open = i.status === 'new' || i.status === 'seen' || i.status === 'snoozed';
     const impact = i.impact !== null && Number(i.impact) > 0 ? Number(i.impact) : null;
+    const left = open ? daysLeft(i, workspace.timezone) : null;
     return (
         <li>
             <Card className="igr:p-4 igr:sm:p-5">
                 <div className="igr:flex igr:flex-wrap igr:items-start igr:gap-x-4 igr:gap-y-3">
                     <div className="igr:min-w-0 igr:flex-1 igr:basis-72">
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground">
-                            <SeverityBadge severity={i.severity} />
-                            <span>{t(`insights.category.${i.category}`)}</span>
-                            <span aria-hidden>·</span>
-                            <span>{formatRelative(i.updated_at, workspace.locale)}</span>
-                            {i.status === 'new' ? <Badge variant="brand">{t('insights.new')}</Badge> : null}
+                            {needsAttention(i.severity) ? <SeverityBadge severity={i.severity} /> : null}
+                            <span>{[t(`insights.category.${i.category}`), open ? '' : formatRelative(i.updated_at, workspace.locale)].filter(Boolean).join(' · ')}</span>
+                            {i.status === 'new' && markNew ? <Badge variant="brand">{t('insights.new')}</Badge> : null}
+                            {left !== null ? <Badge variant="outline">{t('insights.daysLeft', { count: left })}</Badge> : null}
                             {i.status === 'snoozed' && i.snoozed_until ? <Badge variant="outline">{t('insights.snoozedUntil', { date: formatDate(i.snoozed_until, workspace.locale, workspace.timezone) })}</Badge> : null}
                         </div>
-                        <Link to={`${base}/hallazgos/${i.id}`} className="igr:mt-2 igr:block igr:text-[15px] igr:leading-6 igr:font-semibold igr:text-foreground igr:outline-none igr:hover:text-primary igr:focus-visible:underline">
+                        <Link to={`${base}/hallazgos/${i.id}`} className="igr:mt-1.5 igr:block igr:text-body igr:font-semibold igr:text-foreground igr:outline-none igr:hover:text-primary igr:focus-visible:underline">
                             {i.title}
                         </Link>
                         {i.formula && open ? (
@@ -185,12 +186,17 @@ function InsightCard({ insight: i, base }: { insight: Insight; base: string }) {
                     {impact !== null ? (
                         <div className="igr:shrink-0 igr:text-left igr:sm:text-right">
                             <p className="igr:text-caption igr:text-muted-foreground">{t('insights.impactShort')}</p>
-                            <p className="igr:text-[20px] igr:leading-7 igr:font-semibold igr:tabular-nums">{t('common.about', { amount: fmt.estimate(impact) })}</p>
+                            <p className="igr:text-section igr:font-semibold igr:tabular-nums">{t('common.about', { amount: fmt.estimate(impact) })}</p>
                         </div>
                     ) : null}
                 </div>
                 <div className="igr:mt-4 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:border-t igr:pt-3">
-                    {open ? <InsightActionButton insight={i} className="igr:max-w-full igr:sm:max-w-md" /> : null}
+                    {/* En el celular la acción lleva su renglón: posponer, descartar y el detalle van juntos debajo, no repartidos. */}
+                    {open ? (
+                        <div className="igr:flex igr:w-full igr:flex-wrap igr:gap-2 igr:empty:hidden igr:sm:contents">
+                            <InsightActionButton insight={i} className="igr:max-w-full igr:sm:max-w-md" />
+                        </div>
+                    ) : null}
                     <InsightTriage insight={i} compact={phone} />
                     <Button asChild size="sm" variant="ghost" className="igr:ml-auto">
                         <Link to={`${base}/hallazgos/${i.id}`}>

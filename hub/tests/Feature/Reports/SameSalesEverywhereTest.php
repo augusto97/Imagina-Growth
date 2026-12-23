@@ -143,6 +143,7 @@ it('«Ventas», «Dinero generado», su porcentaje y su comparación dicen lo mi
     sameLead($this, 'form', 500000, '2026-11-10 09:05', ['won_order_id' => sameUlid()]);
     $other = $this->workspaceFor($this->userWith2fa(), 'Otro negocio');
     sameCharge($this, 777000, '2026-11-12 11:00', 'charge', null, $other->id);
+    $this->sellingSince('2026-08-03');
     // El mes pasado: dentro de los mismos días (hasta el 20 a las 10:00), y después (no se compara con eso).
     sameOrder($this, 200000, '2026-10-05 09:00', '2026-10-05 09:05', ['attributed_flow_id' => $flow]);
     sameCharge($this, 50000, '2026-10-06 09:00');
@@ -163,6 +164,35 @@ it('«Ventas», «Dinero generado», su porcentaje y su comparación dicen lo mi
     app(CurrentWorkspace::class)->set($this->ws);
     GrowthServer::tool(GetKpisTool::class, ['month' => '2026-11'])->assertOk()->assertSee(['"revenue":1000000', '"revenue":250000', '"orders":2']);
     GrowthServer::tool(RunMetricQueryTool::class, ['metrics' => ['revenue'], 'from' => '2026-11-01', 'to' => '2026-11-20'])->assertOk()->assertSee(['"totals":{"revenue":1000000', '"compare":"month"']);
+});
+
+it('«Clientes nuevos» es el primer pedido pagado, por su fecha de pago, en el Inicio, Resultados, Clientes y las cohortes (0.84.0)', function () {
+    // Ana compró el 31 de octubre y pagó el 2 de noviembre; Beto, todo en noviembre; Caro pidió y no ha pagado.
+    foreach ([['2026-10-31 20:00', '2026-11-02 09:00'], ['2026-11-10 09:00', '2026-11-10 09:05'], ['2026-11-12 09:00', null]] as [$created, $paid]) {
+        $contact = sameUlid();
+        DB::table('contacts')->insert(['id' => $contact, 'workspace_id' => $this->ws->id, 'lifecycle_stage' => 'customer', 'orders_count' => $paid !== null ? 1 : 0,
+            'first_order_at' => $paid !== null ? sameAt($created) : null, 'created_at' => sameAt($created), 'updated_at' => now()]);
+        sameOrder($this, 100000, $created, $paid, ['contact_id' => $contact, 'is_first_order' => $paid !== null, 'order_index' => $paid !== null ? 1 : null]);
+    }
+    $w = '/api/w/'.$this->ws->publicId();
+    $get = fn (string $path) => $this->actingAs($this->owner)->getJson($w.$path)->assertOk()->json();
+    $range = 'from=2026-11-01&to=2026-11-20';
+
+    expect([
+        'Inicio' => (int) $get('/home')['kpis']['metrics']['new_customers']['value'],
+        'Resultados' => $get('/analytics/summary?'.$range)['data']['sales']['totals']['new_customers'],
+        'Clientes' => collect($get('/sections/customers')['figures'])->firstWhere('key', 'new_customers')['value'],
+        'Cohortes' => collect($get('/analytics/customers?'.$range)['data']['cohorts'])->firstWhere('cohort', '2026-11')['customers'],
+    ])->toBe(['Inicio' => 2, 'Resultados' => 2, 'Clientes' => 2, 'Cohortes' => 2]);
+});
+
+it('las cohortes dicen qué dato va a medias: el del mes en curso (0.84.0)', function () {
+    // Hoy es 20 de noviembre: de quienes empezaron en octubre todavía faltan 10 días para saber cuántos volvieron al mes siguiente.
+    foreach (['2026-09', '2026-10', '2026-11'] as $month) {
+        sameOrder($this, 100000, $month.'-05 09:00', $month.'-05 09:05', ['order_index' => 1]);
+    }
+    $data = $this->actingAs($this->owner)->getJson('/api/w/'.$this->ws->publicId().'/analytics/customers?from=2026-11-01&to=2026-11-20')->assertOk()->json('data.cohorts');
+    expect(collect($data)->mapWithKeys(fn (array $c) => [$c['cohort'] => $c['running']])->all())->toBe(['2026-09' => 2, '2026-10' => 1, '2026-11' => 0]);
 });
 
 it('al tocar «Ventas» se ve de qué está hecha: pedidos, cobros por enlace y clientes ganados', function () {

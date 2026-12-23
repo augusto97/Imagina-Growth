@@ -3,6 +3,7 @@ import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import type { FxMeta } from '@/components/ui/fx-note';
 import type { SpendNote } from '@/components/ui/spend-note';
+import type { MoneyParts } from '@/features/home/types';
 import type { CostFields, CostMeta } from './cost';
 import type { ConversationResults } from './summary/conversations';
 import type { GeneratedPoint } from './summary/money';
@@ -16,7 +17,8 @@ export interface AttributedRevenue {
     orders: number;
     share_pct: number;
     available: boolean;
-    modules: { key: string; revenue: number; orders: number }[];
+    /** Las mismas partes del Inicio (`MoneyGenerated::shown`, 0.84.0): por tus chats, automatizaciones, campañas y lo demás. */
+    parts: MoneyParts;
 }
 
 export const DASHBOARDS = [
@@ -48,6 +50,8 @@ export interface PeriodInfo {
     timezone: string;
     granularity: Granularity;
     compare: { mode: CompareMode; from: string; to: string } | null;
+    /** Sin comparación porque el negocio casi no existía en el tramo anterior: desde cuándo hay datos (0.84.0). */
+    history_from?: string | null;
 }
 
 export interface DashboardResponse<T> {
@@ -55,6 +59,8 @@ export interface DashboardResponse<T> {
     period: PeriodInfo;
     filters: Record<string, string | null>;
     currency: string;
+    /** Cuándo se calcularon las cifras (0.84.0): con la caché pueden tener unos minutos. */
+    as_of?: string;
     data: T;
     /** Pedidos pagados en otra moneda que aún no suman: no había tasa de cambio ese día (0.75.0). */
     orders_without_rate?: number;
@@ -96,6 +102,7 @@ export interface OverviewData {
     markers?: TrendMarker[];
     attributed: AttributedRevenue;
     insights: OverviewInsight[];
+    insights_at?: string | null;
 }
 
 /* 2. Embudo */
@@ -182,7 +189,8 @@ export interface CustomersData {
         grid: { r: number; f: number; customers: number }[];
         computed_at: string | null;
     };
-    cohorts: { cohort: string; customers: number; retention: (number | null)[] }[];
+    /** `running`: cuál de los meses siguientes (1 a 11) es el que está en curso; su dato va a medias. */
+    cohorts: { cohort: string; customers: number; retention: (number | null)[]; running?: number }[];
     repurchase: { window_months: number; buyers: number; repeat_buyers: number; rate: number; median_days_to_second: number | null; second_purchases: number };
     concentration: { customers: number; top10_share: number; top20_share: number; total_revenue: number };
     new_vs_returning: { date: string; new_orders: number; returning_orders: number; new_revenue: number; returning_revenue: number }[];
@@ -319,11 +327,15 @@ export interface MessagingData {
     opens_exclude_mpp: boolean;
     /** Moneda y tasa de cambio del costo estimado. */
     cost: CostMeta;
+    /** Cuántas automatizaciones y campañas hubo: la tabla trae las 30 que más vendieron o enviaron (0.84.0). */
+    by_source_total?: number;
+    /** Lo que se generó por los chats, la cifra del Inicio (0.84.0): aquí solo cuentan las ventas de un mensaje enviado. */
+    chats?: { total: number; orders: number } | null;
 }
 
 /* Resumen de Resultados (la entrada de la sección; GET analytics/summary). */
 /** Canales del dinero generado (`MoneyGenerated::CHANNELS` en el hub). */
-export const GENERATED_CHANNELS = ['whatsapp', 'email', 'sms', 'social', 'chats', 'web', 'referrals', 'ads', 'other'] as const;
+export const GENERATED_CHANNELS = ['whatsapp', 'email', 'sms', 'social', 'web', 'referrals', 'ads', 'other'] as const;
 export type GeneratedChannel = (typeof GENERATED_CHANNELS)[number];
 
 export interface SummaryStrategyRow {
@@ -369,8 +381,11 @@ export interface SummaryData {
     /** Lo generado en el periodo de comparación, alineado por posición; null sin comparación. */
     generated_previous?: { date: string; total: number }[] | null;
     by_strategy: SummaryStrategyRow[];
-    by_channel: { channel: GeneratedChannel; revenue: number; orders: number; previous: number | null }[];
+    /** `chats`: cuánto de ese canal fue por un chat (0.84.0); lo de los chats ya está dentro de cada canal. */
+    by_channel: { channel: GeneratedChannel; revenue: number; orders: number; chats: number; previous: number | null }[];
     insights: OverviewInsight[];
+    /** Cuándo terminó bien la última revisión de las recomendaciones (0.84.0); null si nunca se han revisado. */
+    insights_at?: string | null;
 }
 
 export interface DashboardDataMap {

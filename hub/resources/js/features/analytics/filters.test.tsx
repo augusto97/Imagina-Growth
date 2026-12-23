@@ -102,8 +102,29 @@ describe('productos de varias tiendas (0.76.0)', () => {
     });
 });
 
-it('«Dinero generado» dice que no usa los filtros cuando hay uno puesto', () => {
-    const data = { revenue: 7826300, orders: 8, share_pct: 14.4, modules: [] } as unknown as Parameters<typeof MoneyGeneratedCard>[0]['data'];
+const none = { revenue: '0.00', orders: 0 };
+const generated = {
+    revenue: 7826300,
+    orders: 8,
+    share_pct: 14.4,
+    available: true,
+    parts: {
+        chats: { revenue: '4704300.00', orders: 5, ai: { revenue: '3056200.00', orders: 3 }, team: { revenue: '1648100.00', orders: 2 }, leads: none },
+        flows: { revenue: '3122000.00', orders: 3 },
+        campaigns: none,
+        other: { ...none, modules: [] },
+    },
+} satisfies Parameters<typeof MoneyGeneratedCard>[0]['data'];
+
+it('«Generado por la plataforma» va en las mismas partes y palabras que el Inicio (0.84.0, M3)', () => {
+    show(<MoneyGeneratedCard data={generated} money={(v) => `$${v}`} base="/w/ws_1" />);
+    expect(screen.getByText('Generado por la plataforma')).toBeInTheDocument();
+    const rows = screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(rows).toEqual(['Por tus chats$4704300La IA $3056200 · Tu equipo $1648100', 'Automatizaciones$3122000']);
+});
+
+it('«Generado por la plataforma» dice que no usa los filtros cuando hay uno puesto', () => {
+    const data = generated;
     show(<MoneyGeneratedCard data={data} money={(v) => String(v)} base="/w/ws_1" filtered />);
     expect(screen.getByText(/aquí no aplican los filtros/)).toBeInTheDocument();
     cleanup();

@@ -69,7 +69,7 @@ export function CostNote({ meta, locale, className }: { meta: CostMeta; locale: 
     }
 
     return (
-        <p className={className ?? 'igr:text-xs igr:text-muted-foreground'}>
+        <p className={className ?? 'igr:text-caption igr:text-muted-foreground'}>
             {text}
             {meta.fx.stale && meta.fx.rate !== null ? ` ${t('analytics.cost.stale')}` : ''}
             {meta.attribution_url ? (

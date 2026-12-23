@@ -7,9 +7,11 @@ namespace App\Analytics\Dashboards;
 use App\Analytics\Ch;
 use App\Analytics\Semantic\Filters;
 use App\Analytics\Semantic\Period;
+use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Queries\MessageCosts;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -35,8 +37,10 @@ final class MessagingDashboard extends Dashboard
 {
     private const NOT_SENT = ['denied', 'skipped', 'deferred'];
 
-    private const COUNTS = "COUNT(*) AS total,
-        SUM(CASE WHEN m.sent_at IS NOT NULL OR m.status IN ('sent','delivered','read') THEN 1 ELSE 0 END) AS sent,
+    /** Salió de verdad: con su hora de envío o con un estado que solo existe después de salir. */
+    private const SENT = "SUM(CASE WHEN m.sent_at IS NOT NULL OR m.status IN ('sent','delivered','read') THEN 1 ELSE 0 END)";
+
+    private const COUNTS = 'COUNT(*) AS total, '.self::SENT." AS sent,
         SUM(CASE WHEN m.delivered_at IS NOT NULL OR m.status IN ('delivered','read') THEN 1 ELSE 0 END) AS delivered,
         SUM(CASE WHEN m.read_at IS NOT NULL THEN 1 ELSE 0 END) AS read_count,
         SUM(CASE WHEN m.opened_at IS NOT NULL THEN 1 ELSE 0 END) AS opened,
@@ -61,7 +65,10 @@ final class MessagingDashboard extends Dashboard
         WHEN o.attributed_campaign_id IS NOT NULL THEN CONCAT('campaign:', o.attributed_campaign_id)
         WHEN am.source_type = 'inbox' THEN 'inbox' ELSE 'other' END";
 
-    public function __construct(private readonly MessageCosts $costs) {}
+    /** Cuántas automatizaciones y campañas trae la tabla; `by_source_total` dice cuántas hubo (0.84.0). */
+    private const SOURCES_SHOWN = 30;
+
+    public function __construct(private readonly MessageCosts $costs, private readonly MoneyGenerated $money) {}
 
     public function handle(Workspace $workspace, Period $period, Filters $filters): array
     {
@@ -70,9 +77,10 @@ final class MessagingDashboard extends Dashboard
         $totals = $this->totals($workspace, $period, $filters, $events, $live);
         $cost = $this->costs->meta($workspace->currency ?: 'USD');
         if ($totals['sent'] === 0 && $totals['total'] === 0) {
-            return ['available' => true, 'empty' => true, 'totals' => $totals, 'compare' => null, 'by_channel' => [], 'by_source' => [], 'series' => [],
-                'opens_exclude_mpp' => $events !== null, 'cost' => $cost];
+            return ['available' => true, 'empty' => true, 'totals' => $totals, 'compare' => null, 'by_channel' => [], 'by_source' => [], 'by_source_total' => 0, 'series' => [],
+                'opens_exclude_mpp' => $events !== null, 'cost' => $cost, 'chats' => $this->chats($workspace, $period, $filters)];
         }
+        $sources = $this->bySource($workspace, $period, $filters, $events, $live);
 
         return [
             'available' => true,
@@ -80,18 +88,48 @@ final class MessagingDashboard extends Dashboard
             'totals' => $totals,
             'compare' => $period->compare !== null ? $this->totals($workspace, $period->compare, $filters, $this->events($workspace, $period->compare)) : null,
             'by_channel' => $this->byChannel($workspace, $period, $filters, $events, $live),
-            'by_source' => $this->bySource($workspace, $period, $filters, $events, $live),
+            'by_source' => array_slice($sources, 0, self::SOURCES_SHOWN),
+            'by_source_total' => count($sources),
             'series' => $this->series($workspace, $period),
             'opens_exclude_mpp' => $events !== null,
             'cost' => $cost,
+            'chats' => $this->chats($workspace, $period, $filters),
         ];
+    }
+
+    /**
+     * Lo que se generó por los chats en el periodo, con la regla del Inicio (0.84.0, R20): este tablero solo suma las ventas
+     * de un mensaje enviado, y una venta cerrada por la IA o el equipo en el chat no siempre tiene uno. Sin nada, o con un
+     * filtro (los chats no se parten por dispositivo ni ciudad), null.
+     *
+     * @return array{total: float, orders: int}|null
+     */
+    private function chats(Workspace $workspace, Period $period, Filters $filters): ?array
+    {
+        if (array_filter($filters->toArray(), fn (mixed $v) => $v !== null && $v !== '') !== []) {
+            return null;
+        }
+        $sales = $this->money->fromConversations($workspace, $period->from, $period->to);
+
+        return (float) $sales['total'] > 0 ? ['total' => (float) $sales['total'], 'orders' => (int) $sales['orders']] : null;
     }
 
     private function messages(Workspace $workspace, Period $period): Builder
     {
-        return DB::table('messages as m')->where('m.workspace_id', $workspace->id)->where('m.direction', 'out')
-            ->where('m.created_at', '>=', $period->fromUtc())->where('m.created_at', '<', $period->toUtc())
+        return self::outgoing($workspace->id)->where('m.created_at', '>=', $period->fromUtc())->where('m.created_at', '<', $period->toUtc());
+    }
+
+    /** Los mensajes que la plataforma sacó: sin los que la política frenó ni los que se escriben desde el celular. */
+    private static function outgoing(string $workspaceId): Builder
+    {
+        return DB::table('messages as m')->where('m.workspace_id', $workspaceId)->where('m.direction', 'out')
             ->whereNotIn('m.status', self::NOT_SENT)->whereNotIn('m.source_type', BusinessAppMessages::SOURCES);
+    }
+
+    /** «Mensajes enviados» entre dos momentos, con la regla de este tablero (la entrada de «Mensajes», `SectionSummary`). */
+    public static function sentBetween(string $workspaceId, CarbonInterface $from, CarbonInterface $to): int
+    {
+        return (int) self::outgoing($workspaceId)->whereBetween('m.created_at', [$from, $to])->selectRaw(self::SENT.' AS sent')->value('sent');
     }
 
     /**
@@ -299,7 +337,7 @@ final class MessagingDashboard extends Dashboard
         }
         usort($out, fn (array $a, array $b) => [$b['revenue'], $b['sent']] <=> [$a['revenue'], $a['sent']]);
 
-        return array_slice($out, 0, 30);
+        return $out;
     }
 
     /** @return list<array{date: string, sent: int, delivered: int, clicked: int}> */

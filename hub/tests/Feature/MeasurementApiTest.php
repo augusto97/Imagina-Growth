@@ -132,6 +132,8 @@ it('muestra entregas, calidad de la señal y gasto', function () {
     $quality = $this->actingAs($this->owner)->getJson("{$this->base}/quality?days=7")->assertOk()->json('destinations.'.$meta->publicId());
     expect($quality)->toMatchArray(['total' => 2, 'delivered' => 1, 'failed' => 1, 'retrying' => 1, 'email_rate' => 1, 'phone_rate' => 0.5, 'click_id_rate' => 0.5])
         ->and($quality['last_errors'][0]['code'])->toBe('meta:190');
+    // Sin decir cuántos días, los últimos 7 (0.84.0, R36: respondía «Server Error»).
+    $this->actingAs($this->owner)->getJson("{$this->base}/quality")->assertOk()->assertJsonPath('days', 7);
 
     $this->actingAs($this->owner)->getJson("{$this->base}/deliveries?status=failed")->assertOk()
         ->assertJsonCount(1, 'data')->assertJsonPath('data.0.destination_id', $meta->publicId())->assertJsonPath('data.0.error', 'El token de acceso de Meta no es válido');

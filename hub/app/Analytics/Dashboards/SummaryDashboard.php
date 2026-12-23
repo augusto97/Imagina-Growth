@@ -135,7 +135,7 @@ final class SummaryDashboard extends Dashboard
         return $rows;
     }
 
-    /** @return list<array{channel: string, revenue: float, orders: int, previous: float|null}> */
+    /** @return list<array{channel: string, revenue: float, orders: int, chats: float, previous: float|null}> `chats`: cuánto de ese canal fue por un chat */
     private function byChannel(Workspace $workspace, Period $period): array
     {
         $before = [];
@@ -149,6 +149,7 @@ final class SummaryDashboard extends Dashboard
             'channel' => $row['channel'],
             'revenue' => (float) $row['revenue'],
             'orders' => $row['orders'],
+            'chats' => (float) $row['chats'],
             'previous' => $period->compare === null ? null : ($before[$row['channel']] ?? 0.0),
         ], $this->money->byChannel($workspace, $period->from, $period->to));
     }

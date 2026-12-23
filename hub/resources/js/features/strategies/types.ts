@@ -1,4 +1,5 @@
 import type { Ability } from '@/api/types';
+import type { Discount } from '@/features/discount/types';
 
 /* Estrategias (docs/diseno/rediseno-v2.md §6): GET/POST /api/w/{ws}/strategies… (App\Domain\Strategies). */
 
@@ -176,10 +177,12 @@ export type StrategyPreview =
     | {
           kind: 'messages';
           messages: (
-              | { channel: 'email'; template: string; subject?: string; preheader?: string; headline?: string; intro?: string; cta?: string }
+              | { channel: 'email'; template: string; subject?: string; preheader?: string; headline?: string; intro?: string; cta?: string; /** De cuánto es el cupón que lleva («15%»), o null (0.84.0). */ coupon?: string | null }
               | { channel: 'whatsapp'; template: string; template_status: string | null; text: string; /** Solo un WhatsApp no oficial: este recordatorio de marketing no sale (0.28.0). */ blocked?: 'unofficial' }
               | { channel: 'ai'; template: null; text: string }
           )[];
+          /** Los mensajes que se suman si conecta el correo antes de prenderla (0.84.0). */
+          email_only?: number;
       }
     | { kind: 'widget'; widget_kind: string; title: string; body: string; cta: string; fields: string[] }
     | { kind: 'summary'; lines: string[] };
@@ -206,6 +209,8 @@ export interface StrategyDetail extends StrategySummary {
     /** «Cómo funciona» en 3 pasos. */
     steps: string[];
     preview: StrategyPreview | null;
+    /** El cupón que da a cada persona (0.84.0), o null; con `?discount=`, `steps`, `preview` y `promise` quedan como con ese otro. */
+    discount?: Discount | null;
     parts: StrategyPart[];
     month: MonthRange;
     currency: string;
@@ -272,6 +277,8 @@ export interface StrategyCatalog {
     month: MonthRange;
     /** El mismo tramo del mes anterior y lo que generaron ahí las estrategias con resultado (0.34.0, A7). */
     previous?: MonthRange & { revenue: string };
+    /** Lo que generó la plataforma este mes sin ser de ninguna estrategia (0.84.0, M4): con lo de ellas suma el Inicio. */
+    others?: { bucket: string; name: string; revenue: string; orders: number }[];
     goals: StrategyGoalInfo[];
     recommended: StrategyKey[];
     data: StrategySummary[];
@@ -280,6 +287,8 @@ export interface StrategyCatalog {
 export interface ActivateInput {
     google_review_url?: string;
     wa_number?: string;
+    /** El porcentaje del cupón; 0, sin descuento; sin el dato, el recomendado (0.84.0). */
+    discount?: number;
 }
 
 export interface ActivateResponse extends StrategyDetail {

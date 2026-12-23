@@ -4,7 +4,6 @@
         "description": "Una sola pregunta en la página de gracias de tu tienda: descubre lo que los anuncios no ven, como el voz a voz o la radio.",
         "saved": "Encuesta guardada",
         "trackerMissing": "No llegan visitas desde el navegador en {{host}}: lo más probable es que la encuesta tampoco aparezca en la página de gracias. Las respuestas vuelven a llegar cuando se arregle el seguimiento de la web.",
-        "discard": "Descartar cambios",
         "readOnly": "Solo marketing o un administrador puede editar la encuesta.",
         "status": {
             "label": "Estado de la encuesta",
@@ -19,7 +18,6 @@
             "options": "Opciones",
             "optionsHelp": "De 2 a {{max}} opciones.",
             "optionLabel": "Opción {{n}}",
-            "keyHelp": "Clave interna: se conserva para no perder las respuestas anteriores.",
             "new": "Nueva",
             "moveUp": "Subir «{{label}}»",
             "moveDown": "Bajar «{{label}}»",
@@ -29,7 +27,11 @@
             "allowOther": "Permitir «Otro» con respuesta libre",
             "allowOtherHelp": "La persona escribe cómo te conoció. Útil para descubrir canales nuevos.",
             "otherLabel": "Texto de la opción «Otro»",
-            "thanks": "Mensaje de agradecimiento"
+            "thanks": "Mensaje de agradecimiento",
+            "optionMenu": "Mover o quitar «{{label}}»",
+            "up": "Subir",
+            "down": "Bajar",
+            "take": "Quitar"
         },
         "errors": {
             "title": "Escribe un título.",
@@ -62,7 +64,13 @@
             "example": "Ejemplo",
             "exampleLabel": "Ejemplo de cómo se verán las respuestas"
         },
-        "save": "Guardar la encuesta",
+        "others": {
+            "title": "Lo que escriben en «{{label}}»",
+            "help": "Si algo se repite, agrégalo abajo como una opción: así lo cuentas mejor.",
+            "people_one": "{{formatted}} persona",
+            "people_other": "{{formatted}} personas",
+            "all": "Ver las {{count}}"
+        },
         "services": {
             "title": "Esta encuesta es para tiendas en línea",
             "description": "Se muestra en la página de gracias después de una compra en WooCommerce. Para saber cómo te conocen tus contactos, mira de dónde llegan en Resultados.",

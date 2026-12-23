@@ -78,7 +78,7 @@ export function Section({
                     ) : null}
                 </div>
             </CardHeader>
-            <CardContent className={cn(flat && 'igr:px-0 igr:pb-0')}>{body}</CardContent>
+            <CardContent className={cn(flat && 'igr:px-0 igr:pb-0 igr:sm:px-0 igr:sm:pb-0')}>{body}</CardContent>
         </Card>
     );
 }
@@ -86,7 +86,7 @@ export function Section({
 /** Aviso dentro de un bloque cuando una función llega en otra fase o falta un dato. */
 export function Notice({ icon: Icon, children }: { icon: typeof CircleHelp; children: ReactNode }) {
     return (
-        <div className="igr:flex igr:items-start igr:gap-2 igr:rounded-md igr:border igr:border-dashed igr:px-3 igr:py-2.5 igr:text-[13px] igr:text-muted-foreground">
+        <div className="igr:flex igr:items-start igr:gap-2 igr:rounded-md igr:border igr:border-dashed igr:px-3 igr:py-2.5 igr:text-support igr:text-muted-foreground">
             <Icon className="igr:mt-0.5 igr:size-4 igr:shrink-0" />
             <div>{children}</div>
         </div>

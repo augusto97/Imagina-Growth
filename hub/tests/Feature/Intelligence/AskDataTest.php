@@ -1,8 +1,9 @@
 <?php
 
+use App\Analytics\Ch;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Intelligence\Ai\Features\AskData\AskYourData;
+use App\Domain\Intelligence\Ai\Features\AskData\DataUnavailable;
 use App\Domain\Intelligence\Ai\Features\AskData\MetricQueryTool;
 use App\Domain\Intelligence\Ai\Features\AskData\QuickQuestions;
 use App\Domain\Intelligence\Ai\Features\AskData\SavedPeriod;
@@ -14,8 +15,10 @@ use App\Domain\Reports\WeeklyReport;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Dates\CalendarDays;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 
 beforeEach(function () {
     $this->useIngestInfrastructure();
@@ -93,6 +96,60 @@ it('guarda como segmento lo que habla de clientes y fija consultas en Inteligenc
     $this->actingAs($viewer)->getJson("{$this->api}/ai/saved")->assertOk();
     $other = $this->workspaceFor($stranger = $this->userWith2fa(), 'Otra tienda');
     $this->actingAs($stranger)->getJson("/api/w/{$other->publicId()}/ai/ask/{$id}/run")->assertNotFound();
+});
+
+it('guardar como grupo una pregunta fijada no la quita de las fijadas (0.84.0)', function () {
+    $input = ['metrics' => ['orders'], 'dimensions' => [], 'city' => 'Manizales'] + $this->input;
+    $totals = analystTotals($this, $input);
+    FakeAiGateway::install()->callTool('run_metric_query', $input)->reply('En Manizales hubo '.$totals['orders'].' pedidos.');
+    $id = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask", ['question' => 'Pedidos de Manizales'])->assertCreated()
+        ->assertJsonPath('pinned', false)->assertJsonPath('segment_saved', false)->json('id');
+
+    $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/{$id}/save", ['as' => 'dashboard'])->assertOk()->assertJsonPath('pinned', true);
+    $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/{$id}/save", ['as' => 'segment', 'name' => 'Compradores de Manizales'])->assertOk()
+        ->assertJsonPath('pinned', true)->assertJsonPath('segment_saved', true);
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/saved")->assertOk()->assertJsonCount(1, 'data');
+
+    // Quitarla de las fijadas deja el grupo creado, y no se ofrece crearlo otra vez.
+    $this->actingAs($this->owner)->deleteJson("{$this->api}/ai/ask/{$id}/saved")->assertOk()->assertJsonPath('pinned', false)->assertJsonPath('segment_saved', true);
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/saved")->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('si los datos no responden, lo dice y deja preguntar otra vez en lugar de culpar a la pregunta (0.84.0)', function () {
+    $visits = ['metrics' => ['sessions'], 'dimensions' => []] + $this->input;
+    [$url, $down] = [config('igr.clickhouse.url'), function (?string $url) {
+        config(['igr.clickhouse.url' => $url ?? 'http://127.0.0.1:1']);
+        app()->forgetInstance(Ch::class);
+        app()->forgetInstance(MetricQueryRunner::class);
+    }];
+    $down(null);
+    FakeAiGateway::install()->callTool('run_metric_query', $visits)->reply('No puedo consultar eso.');
+    $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask", ['question' => '¿Cuántas visitas tuve?'])->assertCreated();
+    expect($res->json('status'))->toBe('failed')->and($res->json('retryable'))->toBeTrue()->and($res->json('fallback_reason'))->toBe('data')
+        ->and($res->json('answer'))->toStartWith('Tu pregunta está bien')->toContain('en un momento')->not->toContain('No pude responder eso');
+
+    // A la IA no le llega el error técnico (la consulta y la dirección de la base), sino qué decir.
+    $tool = new MetricQueryTool($this->ws, app(MetricQueryRunner::class));
+    try {
+        app(CurrentWorkspace::class)->run($this->ws, fn () => $tool->run($visits));
+        $error = '';
+    } catch (DataUnavailable $e) {
+        $error = $e->getMessage();
+    }
+    expect($error)->toContain('no respondieron')->not->toContain('127.0.0.1')->not->toContain('SELECT');
+
+    // Una pregunta rápida y una fijada, igual: con palabras y sin «Server Error».
+    $this->ws->forceFill(['vertical' => 'health'])->save();
+    $quick = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'visits_by_channel'])->assertCreated();
+    expect($quick->json('status'))->toBe('failed')->and($quick->json('answer'))->toStartWith('Tu pregunta está bien')->and($quick->json('retryable'))->toBeTrue();
+    $down($url);
+    $id = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'visits_by_channel'])->assertCreated()->assertJsonPath('status', 'answered')->json('id');
+    $down(null);
+    $this->travel(20)->minutes();   // sin la respuesta que quedó en caché
+    Cache::flush();
+    $this->actingAs($this->owner)->getJson("{$this->api}/ai/ask/{$id}/run")->assertStatus(503)
+        ->assertJsonPath('message', 'Tus datos no respondieron esta vez. Vuelve a intentarlo en un momento.');
+    $down($url);
 });
 
 it('sin IA disponible responde que no está y no llama a nada', function () {
@@ -178,11 +235,11 @@ it('las preguntas rápidas solo cuentan los datos de su espacio de trabajo (0.61
 });
 
 it('la respuesta sin IA dice el periodo en palabras, no en fechas de sistema (0.61.0)', function () {
-    expect(AskYourData::span('2026-12-01', '2026-12-15'))->toBe('del 1 al 15 de diciembre de 2026')
-        ->and(AskYourData::span('2026-11-16', '2026-12-15'))->toBe('del 16 de noviembre al 15 de diciembre de 2026')
-        ->and(AskYourData::span('2025-12-16', '2026-12-15'))->toBe('del 16 de diciembre de 2025 al 15 de diciembre de 2026')
-        ->and(AskYourData::span('2026-12-03', '2026-12-03'))->toBe('del 3 de diciembre de 2026')
-        ->and(AskYourData::span('', 'mañana'))->toBe('del  al mañana');
+    expect(CalendarDays::span('2026-12-01', '2026-12-15'))->toBe('del 1 al 15 de diciembre de 2026')
+        ->and(CalendarDays::span('2026-11-16', '2026-12-15'))->toBe('del 16 de noviembre al 15 de diciembre de 2026')
+        ->and(CalendarDays::span('2025-12-16', '2026-12-15'))->toBe('del 16 de diciembre de 2025 al 15 de diciembre de 2026')
+        ->and(CalendarDays::span('2026-12-03', '2026-12-03'))->toBe('del 3 de diciembre de 2026')
+        ->and(CalendarDays::span('', 'mañana'))->toBe('del  al mañana');
 
     FakeAiGateway::install()->enabled = false;
     $res = $this->actingAs($this->owner)->postJson("{$this->api}/ai/ask/quick", ['key' => 'sales_30d'])->assertCreated();

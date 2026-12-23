@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import type { ReportSummary } from '@/features/agency/api';
 import { api } from '@/lib/api';
@@ -20,7 +20,12 @@ export interface MonthlyReportsIndex {
     can_manage: boolean;
     last_month: string;
     recipients: { monthly: Recipients; weekly: Recipients };
+    /** Si a quien mira le llegan por correo; null si no es a quien le llegan (0.84.0). */
+    emails: ReportEmails | null;
 }
+
+export type ReportKind = 'monthly' | 'weekly';
+export type ReportEmails = Record<ReportKind, boolean>;
 
 /** Los hechos del informe mensual (App\Domain\Agency\Reports\MonthlyReportFacts): lo único que puede citar el resumen. */
 export interface MonthlyFacts {
@@ -41,13 +46,41 @@ export interface MonthlyFacts {
     };
     kpis: { clave: string; nombre: string; valor: number; unidad: 'money' | 'count'; anterior: number; cambio_pct: number | null }[];
     hallazgos: { titulo: string; severidad: string; impacto: number | null }[];
-    predicciones?: { clientes_en_riesgo_alto: number; valor_futuro_12m: number; compras_esperadas_30_dias: number };
+    /** Lo de los chats y lo que devolvió frente al plan: no van si no hay (los informes de antes de la 0.29.0 tampoco los traen). */
+    conversaciones?: { mes: { vendido: number; vendido_por_la_ia: number; vendido_por_el_equipo: number; negocios_cerrados_por_chat: number } };
+    retorno?: { precio_plan: number | null; veces: number | null };
+}
+
+/** Los hechos del de la semana (App\Domain\Intelligence\Ai\Features\Analyst\WeeklyFacts) que se pintan aquí. */
+export interface WeeklyFacts {
+    moneda?: string;
+    indicadores?: { metrica: string; nombre: string; unidad: 'money' | 'count' | 'percent'; semana: number; semana_anterior: number; cambio_vs_anterior_pct?: number | null }[];
+    conversaciones?: { semana: { vendido: number }; semana_anterior: { vendido: number } };
 }
 
 export type MonthlyReportDetail = ReportSummary & { summary?: string | null; facts?: MonthlyFacts };
 
+const indexKey = (ws: string) => ['ws', ws, 'reports'];
+
+/** Prende o apaga el informe por correo para quien lo toca: se ve al instante y vuelve como estaba si no se pudo guardar. */
+export function useReportEmail(ws: string) {
+    const client = useQueryClient();
+    return useMutation({
+        mutationFn: (body: { report: ReportKind; on: boolean }) => api.put<Pick<MonthlyReportsIndex, 'emails' | 'recipients'>>(`${wsPath(ws)}/reports/email`, body),
+        onMutate: ({ report, on }) => {
+            const before = client.getQueryData<MonthlyReportsIndex>(indexKey(ws));
+            if (before?.emails) client.setQueryData<MonthlyReportsIndex>(indexKey(ws), { ...before, emails: { ...before.emails, [report]: on } });
+            return before;
+        },
+        onError: (_error, _body, before) => {
+            if (before) client.setQueryData(indexKey(ws), before);
+        },
+        onSuccess: (saved) => client.setQueryData<MonthlyReportsIndex>(indexKey(ws), (now) => (now ? { ...now, ...saved } : now)),
+    });
+}
+
 export function useMonthlyReports(ws: string) {
-    return useQuery({ queryKey: ['ws', ws, 'reports'], queryFn: ({ signal }) => api.get<MonthlyReportsIndex>(`${wsPath(ws)}/reports`, signal) });
+    return useQuery({ queryKey: indexKey(ws), queryFn: ({ signal }) => api.get<MonthlyReportsIndex>(`${wsPath(ws)}/reports`, signal) });
 }
 
 export function useMonthlyReport(ws: string, id: string | null) {

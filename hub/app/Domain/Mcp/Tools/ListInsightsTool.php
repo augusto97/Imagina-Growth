@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Mcp\Tools;
 
+use App\Domain\Intelligence\Insights\Queries\OpenInsights;
+use App\Domain\Intelligence\Insights\Support\InsightFacts;
+use App\Domain\Intelligence\Insights\Support\InsightPresenter;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Mcp\Support\McpContext;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -26,8 +29,7 @@ final class ListInsightsTool extends Tool
         }
         $limit = max(1, min(50, (int) ($request->get('limit') ?? 10)));
         $page = McpContext::page($request);
-        $open = Insight::query()->whereIn('status', ['new', 'seen'])->get()
-            ->sortByDesc(fn (Insight $i) => [Insight::SEVERITY_ORDER[$i->severity] ?? 0, (float) $i->estimated_impact_ws, $i->id]);
+        $open = app(OpenInsights::class)->get(McpContext::workspace());
         $rows = $open->forPage($page, $limit);
         $insights = $rows->map(fn (Insight $i) => [
             'id' => $i->publicId(),
@@ -35,8 +37,8 @@ final class ListInsightsTool extends Tool
             'title' => $i->title,
             'detector' => $i->detector_key,
             'estimated_impact' => $i->estimated_impact_ws,
-            'facts' => $i->facts,
-            'recommended_action' => $i->recommended_action,
+            'facts' => InsightFacts::of($i),
+            'recommended_action' => InsightPresenter::action($i),
             'detected_at' => $i->created_at?->toIso8601String(),
             'panel_url' => McpContext::panelUrl('hallazgos/'.$i->publicId()),
         ])->values()->all();

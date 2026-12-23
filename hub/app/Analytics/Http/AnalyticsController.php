@@ -21,10 +21,12 @@ use App\Analytics\Dashboards\SummaryDashboard;
 use App\Analytics\Semantic\Catalog;
 use App\Analytics\Semantic\City;
 use App\Analytics\Semantic\Filters;
+use App\Analytics\Semantic\HistoryStart;
 use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Intelligence\Insights\InsightEngine;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -62,14 +64,17 @@ final class AnalyticsController
         Gate::authorize('ws.viewDashboards');
         $class = self::DASHBOARDS[$dashboard] ?? abort(404);
         $workspace = $this->current->get();
-        $period = $this->period($request);
+        $period = $this->period($request)->since($dashboard === 'services' ? HistoryStart::services($workspace) : HistoryStart::of($workspace));
         $filters = Filters::fromRequest($request);
-        $key = 'dash:'.$dashboard.':'.md5((string) json_encode([$period->toArray(), $filters->toArray()]));
+        $key = 'dash2:'.$dashboard.':'.md5((string) json_encode([$period->toArray(), $filters->toArray()]));
 
         $started = microtime(true);
-        $data = MetricQueryRunner::remember($workspace, $key, fn () => app($class)->handle($workspace, $period, $filters));
+        // Con la hora en que se calcularon (0.84.0, M2): la pantalla dice de cuándo son las cifras.
+        $cached = MetricQueryRunner::remember($workspace, $key, fn () => ['as_of' => now()->toIso8601String(), 'data' => app($class)->handle($workspace, $period, $filters)]);
+        $data = $cached['data'];
         if ($dashboard === 'overview' || $dashboard === 'summary') {
             $data['insights'] = OverviewDashboard::topInsights();
+            $data['insights_at'] = InsightEngine::lastGoodRun($workspace);
         }
 
         return response()->json([
@@ -77,6 +82,7 @@ final class AnalyticsController
             'period' => $period->toArray(),
             'filters' => $filters->toArray(),
             'currency' => $workspace->currency,
+            'as_of' => $cached['as_of'],
             'data' => $data,
             'orders_without_rate' => $this->ordersWithoutRate($workspace, $period),
             'orders_without_device' => $this->ordersWithoutDevice($workspace, $period, $filters),
@@ -127,7 +133,7 @@ final class AnalyticsController
         Gate::authorize('ws.viewDashboards');
         $split = fn (string $key) => array_values(array_filter(explode(',', (string) $request->query($key, ''))));
         try {
-            $query = new MetricQuery($split('metrics') ?: ['revenue'], $split('dimensions'), $this->period($request), Filters::fromRequest($request), min(500, max(1, (int) $request->query('limit', 100))));
+            $query = new MetricQuery($split('metrics') ?: ['revenue'], $split('dimensions'), $this->period($request)->since(HistoryStart::of($this->current->get())), Filters::fromRequest($request), min(500, max(1, (int) $request->query('limit', 100))));
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

@@ -2,13 +2,18 @@
 
 use App\Analytics\Dashboards\Attribution;
 use App\Analytics\Http\AnalyticsController;
+use App\Analytics\Semantic\Filters;
+use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
+use App\Analytics\Semantic\Period;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -29,6 +34,25 @@ it('responde los 12 tableros con datos', function () {
         expect($res->json('dashboard'))->toBe($dashboard)->and($res->json('data'))->toBeArray();
     }
     $this->actingAs($this->owner)->getJson("{$this->url}/inventado")->assertNotFound();
+});
+
+it('dice de cuándo son las cifras, también si salen de la caché, y cuándo se revisaron las recomendaciones (0.84.0, M2)', function () {
+    config(['igr.analytics.cache' => true]);
+    $this->travelTo($first = CarbonImmutable::now()->startOfMinute());
+    $url = "{$this->url}/summary{$this->range}&compare=none";
+    expect($this->actingAs($this->owner)->getJson($url)->assertOk()->json('as_of'))->toBe($first->toIso8601String());
+    $this->travelTo($first->addMinutes(3));
+    expect($this->actingAs($this->owner)->getJson($url)->json('as_of'))->toBe($first->toIso8601String());   // son las mismas de antes
+    $this->travelTo($first->addMinutes(10));
+    expect($this->actingAs($this->owner)->getJson($url)->json('as_of'))->toBe($first->addMinutes(10)->toIso8601String());
+
+    // Las recomendaciones, con la última revisión que terminó bien.
+    $runs = fn (array $runs) => Cache::put(RedisKey::for($this->ws->id, 'insights:runs'), $runs);
+    $runs(['checkout_drop' => ['status' => 'ok', 'at' => '2026-12-20T21:30:00-05:00'], 'low_stock_stars' => ['status' => 'failed', 'at' => '2026-12-21T21:30:00-05:00']]);
+    expect($this->actingAs($this->owner)->getJson($url)->json('data.insights_at'))->toBe('2026-12-21T02:30:00+00:00')
+        ->and($this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/insights")->json('meta.checked_at'))->toBe('2026-12-21T02:30:00+00:00');
+    $runs([]);
+    expect($this->actingAs($this->owner)->getJson($url)->json('data.insights_at'))->toBeNull();
 });
 
 it('las ventas del tablero son las de los pedidos válidos (misma definición que WooCommerce)', function () {
@@ -69,6 +93,21 @@ it('aplica filtros y la consulta estructurada suma lo mismo por fecha que en tot
     $mobile = $this->actingAs($this->owner)->getJson("{$this->url}/query{$this->range}&metrics=sessions&device=mobile")->assertOk();
     expect($mobile->json('totals.sessions'))->toBeLessThan($all->json('totals.sessions'))->toBeGreaterThan(0);
     $this->actingAs($this->owner)->getJson("{$this->url}/query?metrics=inventada")->assertUnprocessable();
+});
+
+it('el tráfico del periodo anterior se corta a la misma hora y suma lo mismo que las sesiones (0.84.0)', function () {
+    $tz = (string) $this->ws->timezone;
+    $this->travelTo(CarbonImmutable::now($tz)->startOfDay()->addHours(15)->addMinutes(20));
+    $today = CarbonImmutable::now($tz)->startOfDay();
+    $period = Period::make($tz, $today->subDays(59)->toDateString(), $today->toDateString());
+    expect($period->compare->to->format('H:i'))->toBe('15:00');
+    $compare = app(MetricQueryRunner::class)->run($this->ws, new MetricQuery(['sessions', 'conversion_rate', 'purchase_sessions'], [], $period, new Filters))['compare_totals'];
+
+    $direct = $this->chRows($this->ws, 'SELECT count() AS s, sum(purchased) AS p FROM sessions FINAL WHERE workspace_id = {workspace_id:UInt32} AND started_at >= {from:DateTime64(3)} AND started_at < {to:DateTime64(3)}',
+        ['from' => $period->compare->fromUtc(), 'to' => $period->compare->toUtc()])[0];
+    expect($compare['sessions'])->toBe((int) $direct['s'])->toBeGreaterThan(100)
+        ->and($compare['purchase_sessions'])->toBe((int) $direct['p'])
+        ->and($compare['conversion_rate'])->toEqualWithDelta((int) $direct['p'] / (int) $direct['s'], 0.00001);
 });
 
 it('los permisos y el aislamiento entre espacios de trabajo se respetan', function () {
@@ -121,7 +160,10 @@ it('el inicio muestra el dinero generado del periodo con la regla del reporte me
 
     expect($res->json('data.attributed.revenue'))->toEqualWithDelta((float) $order->total_ws, 0.01)
         ->and($res->json('data.attributed.orders'))->toBe(1)
-        ->and($res->json('data.attributed.modules.0.key'))->toBe('flows')
+        // En las mismas partes del Inicio y de Resultados (0.84.0, auditoría 84 M3).
+        ->and($res->json('data.attributed.parts.flows.orders'))->toBe(1)
+        ->and($res->json('data.attributed.parts.chats'))->toMatchArray(['revenue' => '0.00', 'orders' => 0])
+        ->and(collect($res->json('data.attributed.parts'))->sum(fn (array $part) => (float) $part['revenue']))->toEqualWithDelta((float) $order->total_ws, 0.01)
         ->and($res->json('data.attributed.share_pct'))->toBeGreaterThan(0);
 });
 

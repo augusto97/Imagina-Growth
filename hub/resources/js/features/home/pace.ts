@@ -1,5 +1,5 @@
 /*
- * «Cómo va el mes» en «Tu dinero del mes» del Inicio (0.61.0): lo generado este mes acumulado día por día contra el mes
+ * «Cómo va el mes» en «Generado este mes» del Inicio (0.61.0): lo generado este mes acumulado día por día contra el mes
  * pasado completo, de `money.daily` (`HomeOverview::moneyDaily`, la misma regla que la cifra). Funciones puras para la
  * gráfica en SVG (sin Recharts: el Inicio pinta primero) y la frase de debajo.
  */
@@ -25,9 +25,9 @@ export interface MonthPace {
     days: number;
     /** Hoy (el último día con dato de este mes), contado desde 1. */
     today: number;
-    /** Lo generado hasta hoy y lo del mes pasado hasta el mismo día. */
+    /** Lo generado hasta ahora y lo que llevaba el mes pasado a esta misma hora (la cifra de la flecha). */
     soFar: number;
-    sameDayLastMonth: number;
+    sameStretchLastMonth: number;
     /** El mes pasado completo. */
     lastMonth: number;
     /** El tope del eje vertical (con aire arriba). */
@@ -36,8 +36,14 @@ export interface MonthPace {
     trend: 'ahead' | 'behind' | 'even';
 }
 
-/** Lo que dibuja la gráfica; null si no hay nada que comparar (ni este mes ni el pasado generaron). */
-export function monthPace(daily: MoneyDaily | null | undefined): MonthPace | null {
+/**
+ * Lo que dibuja la gráfica; null si no hay nada que comparar (ni este mes ni el pasado generaron).
+ *
+ * `sameStretch` es lo del mes pasado hasta la misma hora (`money.previous.total`), la cifra con la que se compara la flecha
+ * de la tarjeta: con el día completo del mes pasado, a las 9 de la mañana la frase decía «vas por debajo» junto a una
+ * flecha de +50 % (0.84.0).
+ */
+export function monthPace(daily: MoneyDaily | null | undefined, sameStretch: number | null = null): MonthPace | null {
     if (!daily || (daily.current.length === 0 && daily.previous.length === 0)) {
         return null;
     }
@@ -49,16 +55,16 @@ export function monthPace(daily: MoneyDaily | null | undefined): MonthPace | nul
         return null;
     }
     const today = Math.max(1, current.length);
-    const sameDayLastMonth = previous[Math.min(today, previous.length) - 1] ?? 0;
-    const diff = soFar - sameDayLastMonth;
-    const even = sameDayLastMonth > 0 ? Math.abs(diff) / sameDayLastMonth < 0.02 : soFar === 0;
+    const sameStretchLastMonth = sameStretch ?? previous[Math.min(today, previous.length) - 1] ?? 0;
+    const diff = soFar - sameStretchLastMonth;
+    const even = sameStretchLastMonth > 0 ? Math.abs(diff) / sameStretchLastMonth < 0.02 : soFar === 0;
     return {
         current,
         previous,
         days: Math.max(daily.days_in_month, previous.length, current.length, 1),
         today,
         soFar,
-        sameDayLastMonth,
+        sameStretchLastMonth,
         lastMonth,
         max: Math.max(soFar, lastMonth) * 1.12 || 1,
         trend: even ? 'even' : diff > 0 ? 'ahead' : 'behind',

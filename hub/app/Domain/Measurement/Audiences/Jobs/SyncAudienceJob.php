@@ -22,7 +22,10 @@ final class SyncAudienceJob implements ShouldBeUnique, ShouldQueue, WorkspaceAwa
 
     public int $timeout = 1500;
 
-    public int $tries = 1;
+    /** Se repite solo si el proceso se corta (el servidor se reinicia); con un error espera a la próxima corrida (0.84.0). */
+    public int $tries = 3;
+
+    public int $maxExceptions = 1;
 
     public int $uniqueFor = 1800;
 

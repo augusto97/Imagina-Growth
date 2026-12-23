@@ -251,7 +251,29 @@ it('#15 no dice nada si el flujo de carrito abandonado está activo', function (
     app(CurrentWorkspace::class)->run($this->ws, fn () => Flow::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Carrito', 'status' => Flow::ACTIVE,
         'template_key' => 'abandoned_cart', 'trigger' => ['type' => 'event', 'event' => 'cart.abandoned']]));
     insightsRun($this, ['essential_flow_inactive']);
-    expect(insightsOf($this)->where('detector_key', 'essential_flow_inactive')->first()->status)->toBe('expired');
+    // Se prendió lo que pedía: queda atendida (con lo que venda), no vencida (0.84.0).
+    expect(insightsOf($this)->where('detector_key', 'essential_flow_inactive')->pluck('status')->all())->toBe(['actioned']);
+});
+
+it('#15 no cuenta los carritos que terminaron en compra (0.84.0, R7)', function () {
+    $cart = function (?string $order, string $status) {
+        DB::table('carts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'token' => Str::random(20),
+            'status' => $status, 'subtotal' => $order !== null ? 100000 : 40000, 'subtotal_ws' => $order !== null ? 100000 : 40000, 'currency' => 'COP', 'items_count' => 1, 'abandoned_at' => now()->subDays(1),
+            'order_id' => $order, 'recovered_order_id' => $order, 'last_activity_at' => now()->subDays(1), 'created_at' => now()->subDays(1), 'updated_at' => now()]);
+    };
+    for ($k = 0; $k < 8; $k++) {
+        $cart(strtoupper((string) Str::ulid()), 'recovered');
+    }
+    $cart(null, 'abandoned');
+    $cart(null, 'abandoned');
+    // Diez se abandonaron, ocho compraron: «dejas ir 10 al mes» no era cierto, y dos no dan para una recomendación.
+    expect(insightsFound($this, 'essential_flow_inactive'))->toBeNull();
+
+    for ($k = 0; $k < 4; $k++) {
+        $cart(null, 'expired');
+    }
+    $found = insightsFound($this, 'essential_flow_inactive');
+    expect($found->facts)->toMatchArray(['abandoned_carts' => 6, 'avg_cart' => 40000])->and($found->title)->toContain('dejas ir 6 carritos');
 });
 
 it('#16 avisa de la calidad baja del número y de una campaña con muchos bloqueos', function (bool $positive) {

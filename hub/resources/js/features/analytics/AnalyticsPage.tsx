@@ -1,4 +1,4 @@
-import { ArrowRight, BarChart3, Lock } from 'lucide-react';
+import { ArrowRight, BarChart3 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, NavLink, useNavigate, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -6,16 +6,19 @@ import { HScroll } from '@/components/ui/hscroll';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Select } from '@/components/ui/input';
 import { useSites } from '@/api/queries';
+import { NoAccess } from '@/app/NoAccess';
 import type { Site } from '@/api/types';
+import { StaleLine } from '@/components/StaleLine';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { SitesHealthNotice, trackerMissing } from '@/features/sites/SiteHealth';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
 import { useDashboard, useMetricCatalog } from './api';
 import type { DashboardDataMap, DashboardResponse, DashboardSlug, MetricDefinition } from './api';
 import { FilterBar } from './components/FilterBar';
 import { FilterNotes } from './components/FilterNotes';
 import { OrdersWithoutRate } from './components/OrdersWithoutRate';
-import { DashboardSkeleton } from './components/StatTile';
+import { ComparedAbove, DashboardSkeleton } from './components/StatTile';
 import { ChannelsDashboard } from './dashboards/ChannelsDashboard';
 import { CustomersDashboard } from './dashboards/CustomersDashboard';
 import { FunnelDashboard } from './dashboards/FunnelDashboard';
@@ -61,7 +64,7 @@ function DashboardView({
     noTracking: boolean;
 }) {
     const { workspace } = useWorkspace();
-    const common = { fmt: makeFormatters(workspace.locale, response.currency), base, catalog, noTracking };
+    const common = { fmt: makeFormatters(workspace.locale, response.currency, workspace.timezone), base, catalog, noTracking };
     switch (response.dashboard) {
         case 'overview':
             return <OverviewDashboard response={response} data={response.data} {...common} />;
@@ -90,44 +93,49 @@ function DashboardView({
     }
 }
 
+/** Hasta cuántos tableros caben como pestañas también en el celular. */
+const FEW = 4;
+
 /**
- * Navegación entre los tableros: agrupados (ventas, clientes, tráfico, leads, mensajes) y solo los que aplican al
- * negocio. En el celular, un selector con los grupos (doce pestañas no caben ni se entienden en 390 px).
+ * Navegación entre los tableros: solo los que aplican al negocio, en una fila de pestañas. El grupo (ventas, clientes, tráfico…) se nota
+ * por una línea entre ellos y lo oye un lector de pantalla: su nombre encima repetía el de la primera pestaña («Ventas» sobre «Ventas») y,
+ * con dos tableros, parecía un error (0.84.0). En el celular, con más de cuatro, un selector con los grupos.
  */
-function DashboardNav({ slug, groups, base, search }: { slug: DashboardSlug; groups: { key: string; dashboards: DashboardSlug[] }[]; base: string; search: string }) {
+export function DashboardNav({ slug, groups, base, search }: { slug: DashboardSlug; groups: { key: string; dashboards: DashboardSlug[] }[]; base: string; search: string }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const single = groups.length === 1 && (groups[0]?.dashboards.length ?? 0) <= 1;
-    if (single) {
+    const total = groups.reduce((sum, g) => sum + g.dashboards.length, 0);
+    const few = total <= FEW;
+    if (total <= 1) {
         return null;
     }
     return (
         <>
-            <div className="igr:mb-4 igr:md:hidden">
-                <label htmlFor="dashboard-picker" className="igr:mb-1 igr:block igr:text-caption igr:font-medium igr:text-muted-foreground">
-                    {t('analytics.picker')}
-                </label>
-                <Select id="dashboard-picker" value={slug} onChange={(e) => void navigate(dashboardHref(base, e.target.value as DashboardSlug, search))}>
-                    {groups.map((g) => (
-                        <optgroup key={g.key} label={t(`analytics.groups.${g.key}`)}>
-                            {g.dashboards.map((d) => (
-                                <option key={d} value={d}>
-                                    {t(`analytics.dashboards.${d}`)}
-                                </option>
-                            ))}
-                        </optgroup>
-                    ))}
-                </Select>
-            </div>
-            <nav aria-label={t('analytics.dashboardsLabel')} className="igr:mb-4 igr:hidden igr:md:block">
+            {few ? null : (
+                <div className="igr:mb-4 igr:md:hidden">
+                    <Select aria-label={t('analytics.picker')} value={slug} onChange={(e) => void navigate(dashboardHref(base, e.target.value as DashboardSlug, search))}>
+                        {groups.map((g) => (
+                            <optgroup key={g.key} label={t(`analytics.groups.${g.key}`)}>
+                                {g.dashboards.map((d) => (
+                                    <option key={d} value={d}>
+                                        {t(`analytics.dashboards.${d}`)}
+                                    </option>
+                                ))}
+                            </optgroup>
+                        ))}
+                    </Select>
+                </div>
+            )}
+            <nav aria-label={t('analytics.dashboardsLabel')} className={cn('igr:mb-4', !few && 'igr:hidden igr:md:block')}>
                 <HScroll className="igr:max-w-full igr:border-b">
-                <div className="igr:flex igr:w-max igr:gap-5 igr:px-0.5">
-                    {groups.map((g) => (
-                        <div key={g.key} role="group" aria-labelledby={`dash-group-${g.key}`} className="igr:shrink-0">
-                            <p id={`dash-group-${g.key}`} className="igr:px-2.5 igr:text-[11px] igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">
-                                {t(`analytics.groups.${g.key}`)}
-                            </p>
-                            <div className="igr:flex igr:gap-0.5">
+                    <div className="igr:flex igr:w-max igr:items-center">
+                        {groups.map((g, i) => (
+                            <div
+                                key={g.key}
+                                role={few ? undefined : 'group'}
+                                aria-label={few ? undefined : t(`analytics.groups.${g.key}`)}
+                                className={cn('igr:flex igr:shrink-0 igr:items-center igr:gap-1', !few && i > 0 && 'igr:before:mx-2 igr:before:h-4 igr:before:w-px igr:before:bg-border')}
+                            >
                                 {g.dashboards.map((d) => (
                                     <NavLink
                                         key={d}
@@ -135,7 +143,7 @@ function DashboardNav({ slug, groups, base, search }: { slug: DashboardSlug; gro
                                         to={dashboardHref(base, d, search)}
                                         className={({ isActive }) =>
                                             cn(
-                                                'igr:-mb-px igr:shrink-0 igr:rounded-t-md igr:border-b-2 igr:border-transparent igr:px-2.5 igr:py-2 igr:text-[13px] igr:font-medium igr:whitespace-nowrap igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                                'igr:-mb-px igr:flex igr:shrink-0 igr:items-center igr:rounded-t-md igr:border-b-2 igr:border-transparent igr:px-3 igr:py-2 igr:text-support igr:font-medium igr:whitespace-nowrap igr:text-muted-foreground igr:transition-colors igr:hover:text-foreground igr:focus-visible:-outline-offset-2 igr:pointer-coarse:min-h-10',
                                                 isActive && 'igr:border-primary igr:text-foreground',
                                             )
                                         }
@@ -144,10 +152,9 @@ function DashboardNav({ slug, groups, base, search }: { slug: DashboardSlug; gro
                                     </NavLink>
                                 ))}
                             </div>
-                        </div>
-                    ))}
-                </div>
-            </HScroll>
+                        ))}
+                    </div>
+                </HScroll>
             </nav>
         </>
     );
@@ -189,15 +196,16 @@ export function AnalyticsPage() {
     const canViewSites = useCan('viewSites');
     const sites = useSites(workspace.id, canViewSites);
     const base = `/w/${workspace.id}`;
-    const fmt = makeFormatters(workspace.locale, result.data?.currency ?? workspace.currency);
+    const fmt = makeFormatters(workspace.locale, result.data?.currency ?? workspace.currency, workspace.timezone);
 
     if (!canView) {
-        return <EmptyState icon={Lock} title={t('analytics.forbidden')} />;
+        return <NoAccess />;
     }
     if (slug === null) {
         return (
             <EmptyState
                 icon={BarChart3}
+                as="h1"
                 title={t('analytics.notFound')}
                 action={
                     <Button asChild variant="outline">
@@ -223,11 +231,12 @@ export function AnalyticsPage() {
         <>
             <PageHeader title={t(`analytics.dashboards.${slug}`)} description={t(`analytics.descriptions.${slug}`)} />
             <DashboardNav slug={slug} groups={visibleGroups(audience)} base={base} search={search} />
-            <FilterBar params={params} update={update} period={result.data?.period} fmt={fmt} periodOnly={slug === 'messaging'} />
+            <FilterBar params={params} update={update} period={result.data?.period} asOf={loaded?.as_of} fmt={fmt} periodOnly={slug === 'messaging'} />
             {TRAFFIC_PARTIAL.includes(slug) && response !== undefined ? <SitesHealthNotice sites={noTracker} base={base} className="igr:mb-4" /> : null}
             {response !== undefined ? <OrdersWithoutRate count={response.orders_without_rate} className="igr:mb-4" /> : null}
             {response !== undefined && slug !== 'messaging' ? <FilterNotes city={params.city} ordersWithoutDevice={response.orders_without_device} className="igr:mb-4" /> : null}
-            {result.isError ? (
+            <StaleLine query={result} />
+            {blockedByError(result) ? (
                 <ErrorState error={result.error} onRetry={() => void result.refetch()} />
             ) : response === undefined ? (
                 <DashboardSkeleton tiles={TILES[slug] ?? 0} />
@@ -250,7 +259,9 @@ export function AnalyticsPage() {
                 )
             ) : (
                 <div className={cn('igr:transition-opacity', result.isFetching && result.isPlaceholderData && 'igr:opacity-60')} aria-busy={result.isFetching}>
-                    <DashboardView response={response} base={base} catalog={catalog.data?.metrics} noTracking={noTracker.length > 0} />
+                    <ComparedAbove>
+                        <DashboardView response={response} base={base} catalog={catalog.data?.metrics} noTracking={noTracker.length > 0} />
+                    </ComparedAbove>
                 </div>
             )}
         </>

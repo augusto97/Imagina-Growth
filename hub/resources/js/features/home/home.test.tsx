@@ -8,7 +8,8 @@ import type { Workspace } from '@/api/types';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { agentNeedRows, awayHasNews, compactMoney, conversationsMode, firstWeekOpen, funnelSteps, mobileStrip, nightHasNews, salesSplit, savedTime, visibleToday } from './api';
+import { compactMoney } from '@/lib/format';
+import { agentNeedRows, awayHasNews, conversationsMode, firstWeekOpen, funnelSteps, mobileStrip, nightHasNews, salesSplit, savedTime } from './api';
 import { HomePage } from './HomePage';
 import type { Home, HomeConversations } from './types';
 
@@ -50,8 +51,8 @@ const conversations = (patch: Partial<HomeConversations> = {}): HomeConversation
         count: 4,
         oldest_since: '2026-12-06T13:00:00Z',
         top: [
-            { id: 'cnv_1', name: 'Laura Pérez', channel: 'whatsapp', since: '2026-12-06T13:00:00Z', handoff: true },
-            { id: 'cnv_2', name: 'Carlos Ruiz', channel: 'whatsapp', since: '2026-12-06T14:00:00Z', handoff: false },
+            { id: 'cnv_1', name: 'Laura Pérez', channel: 'whatsapp', since: '2026-12-06T13:00:00Z', handoff: true, last: { text: '¿Me cambian la talla?', type: 'text' } },
+            { id: 'cnv_2', name: 'Carlos Ruiz', channel: 'whatsapp', since: '2026-12-06T14:00:00Z', handoff: false, last: { text: null, type: 'image' } },
             { id: 'cnv_3', name: 'Marta Díaz', channel: 'web', since: '2026-12-06T14:30:00Z', handoff: false },
         ],
     },
@@ -155,8 +156,8 @@ function json(body: unknown, status = 200) {
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-/** Un `fetch` que responde por URL y anota cada llamada. */
-function server(data: Home) {
+/** Un `fetch` que responde por URL y anota cada llamada. `down`: el Inicio responde 502 (una actualización, mala señal). */
+function server(data: Home, down: () => boolean = () => false, connectionAlerts: unknown[] = []) {
     const calls: { url: string; method: string; body?: unknown }[] = [];
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -194,17 +195,18 @@ function server(data: Home) {
             );
         }
         if (url.includes('/home/today/dismiss')) return Promise.resolve(json({ key: 'insight:ins_1', until: '2027-01-05T00:00:00Z' }));
-        if (url.includes('/home')) return Promise.resolve(json(data));
-        if (url.includes('connections/alerts')) return Promise.resolve(json({ data: [] }));
+        if (url.includes('/home')) return Promise.resolve(down() ? json({ message: 'Bad Gateway' }, 502) : json(data));
+        if (url.includes('connections/alerts')) return Promise.resolve(json({ data: connectionAlerts }));
         return Promise.resolve(json({}));
     });
     vi.stubGlobal('fetch', fetchMock);
     return calls;
 }
 
-function wrap(node: ReactNode, platformAdmin = false, extra: string[] = []) {
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
+function wrap(node: ReactNode, platformAdmin = false, extra: string[] = [], client = newClient()) {
     const ws = { ...workspace, abilities: [...workspace.abilities, ...extra] } as typeof workspace;
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const who = platformAdmin ? { ...me, user: { ...me.user, is_platform_admin: true } } : me;
     return (
         <QueryClientProvider client={client}>
@@ -268,23 +270,13 @@ describe('el Inicio en el celular (0.29.0, R5)', () => {
         expect(compactMoney(850000, 'COP', 'es-CO')).toMatch(/^\$850/);
     });
 
-    it('los que esperan se dicen una vez: «Para hoy» y «Mientras no estabas» no los repiten', () => {
-        const reply = { kind: 'reply_conversations', key: 'reply', group: 'conversations', title: 'Responde 4 chats', why: '', action: 'Responder', to: 'bandeja', priority: 85, strategy: null } as const;
-        expect(visibleToday([reply], true)).toEqual([]);
-        expect(visibleToday([reply], false)).toEqual([reply]);
+    it('los que esperan se dicen una vez: «Mientras no estabas» no los repite', () => {
         const away = { from: 'x', attended: 0, resolved_alone: 0, sales: { total: '0', orders: 0 }, waiting: 2, new_chats: 0 };
         expect(awayHasNews(away, false)).toBe(false);
         expect(awayHasNews(away)).toBe(true);
     });
 
-    it('lo que ya dice un aviso o «Mientras dormías» no se repite más abajo (0.59.0)', () => {
-        const agent = { kind: 'strategy_attention', key: 'strategy_attention:ai_sales', group: 'strategy', title: 'Revisa el agente', why: '', action: 'Revisar', to: 'estrategias/ai_sales', priority: 95, strategy: null, problem: 'ai_unavailable' } as const;
-        const channel = { ...agent, key: 'strategy_attention:abandoned_cart', problem: 'channel_down' } as const;
-        // Con el aviso rojo de la IA arriba, la estrategia del agente no dice lo mismo; otro problema sí sale.
-        expect(visibleToday([agent, channel], false, [{ key: 'ai_off' }])).toEqual([channel]);
-        expect(visibleToday([agent, channel], false, [{ key: 'ai_budget' }])).toEqual([channel]);
-        expect(visibleToday([agent, channel], false, [{ key: 'ai_own_error' }])).toEqual([channel]);
-        expect(visibleToday([agent, channel], false, [{ key: 'whatsapp_down' }])).toEqual([agent, channel]);
+    it('lo que ya dice «Mientras dormías» no se repite más abajo (0.59.0)', () => {
         const night = { from: 'a', to: 'b', attended: 6, resolved_alone: 3, sales: { total: '0', orders: 0 }, minutes_saved: 3 };
         const away = { from: 'x', attended: 6, resolved_alone: 3, sales: { total: '0', orders: 0 }, waiting: 0, new_chats: 0 };
         // Las mismas cifras de la noche: una sola franja. Con algo más (un chat nuevo, una venta), las dos.
@@ -313,16 +305,88 @@ describe('el Inicio en el celular (0.29.0, R5)', () => {
     });
 
     it('sin nada hoy, una frase en lugar de ceros sueltos', async () => {
-        server(home({ conversations: conversations({ today: { attended: 0, resolved_alone: 0, replies: 0 } }) }));
+        const quiet = { today: { attended: 0, resolved_alone: 0, replies: 0 } };
+        server(home({ conversations: conversations({ ...quiet, waiting: { count: 0, oldest_since: null, top: [] } }) }));
         render(wrap(<HomePage />));
 
         expect(await screen.findByText(/Hoy la IA todavía no atendió chats/)).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Ver los chats que atendió la IA hoy/ })).toBeNull();
+        cleanup();
+
+        // Con alguien esperando, lo que importa es quién espera: la frase del día en cero sobra (0.84.0).
+        server(home({ conversations: conversations(quiet) }));
+        render(wrap(<HomePage />));
+        await screen.findByRole('link', { name: 'Atender: Laura Pérez' });
+        expect(screen.queryByText(/Hoy la IA todavía no atendió chats/)).toBeNull();
+    });
+
+    it('el orden en el celular: quién espera, «Para hoy», el dinero, los chats juntos y lo demás (0.84.0)', async () => {
+        server(home({ night: { from: '2026-12-10T23:00:00Z', to: '2026-12-11T13:00:00Z', attended: 6, resolved_alone: 4, sales: { total: '0', orders: 0 }, minutes_saved: 75 } }));
+        render(wrap(<HomePage />));
+        await screen.findByRole('heading', { name: 'Tus conversaciones hoy' });
+        // Cada bloque lleva su lugar en el celular (`max-lg:order-N`): se ordenan como los ve la persona.
+        const place = (el: HTMLElement) => Number(/max-lg:order-(\d+)/.exec(el.closest('[class*="max-lg:order-"]')?.className ?? '')?.[1] ?? NaN);
+        const heading = (name: RegExp | string) => place(screen.getByRole('heading', { name }));
+        expect([
+            heading('Tus conversaciones hoy'),
+            heading('Para hoy'),
+            place(screen.getByText('Generado este mes')),
+            heading(/^Mientras dormías/),
+            heading(/^Mientras no estabas/),
+            heading('Tus chats este mes'),
+            heading('Tu agente necesita'),
+            heading('La primera semana de tu agente'),
+            heading('Tus estrategias'),
+        ]).toEqual([1, 2, 3, 4, 4, 5, 6, 6, 7]);
+    });
+
+    it('lo que frena el negocio va arriba: un sitio que no manda datos o un canal caído; lo que solo avisa queda al final (0.84.0)', async () => {
+        const cause = { key: 'no_events', severity: 'error', params: {} };
+        server(
+            home({
+                alerts: [{ key: 'whatsapp_down', to: 'canales' }],
+                health: [
+                    { site_id: 'st_1', host: 'tienda.co', state: 'no_data', causes: [cause] },
+                    { site_id: 'st_2', host: 'mayoristas.co', state: 'lagging', causes: [cause] },
+                ],
+            }),
+            () => false,
+            [
+                { kind: 'channel', id: 'ch_1', provider: 'meta_whatsapp', subject: 'whatsapp', state: 'disconnected', name: '+57 300 123 4567', expires_at: null, message: 'Meta dejó de compartir la cuenta.' },
+                { kind: 'connection', id: 'con_2', provider: 'google', subject: 'workspace', state: 'expires_7d', name: 'Google', expires_at: '2026-12-20T00:00:00Z', message: null },
+            ],
+        );
+        render(wrap(<HomePage />, false, ['manageWorkspace']));
+        const chats = await screen.findByRole('heading', { name: 'Tus conversaciones hoy' });
+        const before = (el: HTMLElement) => (el.compareDocumentPosition(chats) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        expect(before(await screen.findByText(/\+57 300 123 4567/))).toBe(true);
+        expect(before(screen.getByText(/^Google vence el/))).toBe(false);
+        expect(before(screen.getByText('No están llegando datos de tienda.co'))).toBe(true);
+        expect(before(screen.getByText('mayoristas.co está enviando datos con retraso'))).toBe(false);
+        // El número caído se dice una vez: el aviso de la conexión ya dice cuál es y por qué.
+        expect(screen.queryByText('Tu WhatsApp está desconectado')).toBeNull();
+        // Todo lo que hay que arreglar va en una sola tarjeta, con la misma fila y su botón cada uno.
+        const now = screen.getByRole('region', { name: 'Lo que hay que arreglar ahora' });
+        expect(within(now).getAllByRole('alert')).toHaveLength(1);
+        expect(within(now).getAllByRole('listitem')).toHaveLength(2);
+        expect(within(now).getByRole('link', { name: 'Reconectar' })).toHaveAttribute('href', '/w/ws_1/conexiones?tarjeta=whatsapp');
+        expect(within(now).getByRole('link', { name: 'Ver qué hacer' })).toHaveAttribute('href', '/w/ws_1/sitios/st_1');
+    });
+
+    it('con muchos avisos se ven los primeros y un botón trae el resto (0.84.0)', async () => {
+        const down = (n: number) => ({ kind: 'channel', id: `ch_${n}`, provider: 'meta_whatsapp', subject: 'whatsapp', state: 'disconnected', name: `Número ${n}`, expires_at: null, message: null });
+        server(home({ alerts: [] }), () => false, [1, 2, 3, 4, 5].map(down));
+        render(wrap(<HomePage />, false, ['manageWorkspace']));
+        const now = await screen.findByRole('region', { name: 'Lo que hay que arreglar ahora' });
+        expect(within(now).getAllByRole('listitem')).toHaveLength(3);
+        await userEvent.click(within(now).getByRole('button', { name: 'Ver 2 avisos más' }));
+        expect(within(now).getAllByRole('listitem')).toHaveLength(5);
+        expect(within(now).queryByRole('button', { name: /avisos más/ })).toBeNull();
     });
 });
 
 describe('el Inicio (enfoque v3 §4)', () => {
-    it('pone primero lo que frena ventas y las conversaciones, con «Atender» y las ventas desde conversaciones', async () => {
+    it('pone primero lo que frena ventas y las conversaciones, con «Atender» y las ventas por tus chats', async () => {
         server(home());
         render(wrap(<HomePage />));
 
@@ -330,36 +394,37 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect(screen.getByRole('alert')).toHaveTextContent('Meta rechazó 2 plantillas de WhatsApp');
         expect(screen.getByRole('heading', { name: /^Mientras no estabas/ })).toBeInTheDocument();
 
-        // El orden: conversaciones, «Tu dinero del mes», tus chats y después «Para hoy».
         const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
         const at = (name: string) => headings.indexOf(name);
         expect(at('Tus conversaciones hoy')).toBeGreaterThan(-1);
-        expect(at('Tus conversaciones hoy')).toBeLessThan(at('Tus chats este mes'));
-        expect(at('Tus chats este mes')).toBeLessThan(at('Para hoy'));
-        const eyebrow = screen.getByText('Tu dinero del mes');
-        expect(eyebrow.compareDocumentPosition(screen.getByRole('heading', { name: 'Tus chats este mes' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(headings).toContain('Tu agente necesita');
         expect(headings).toContain('La primera semana de tu agente');
+        // «Para hoy» es lo primero de su columna (0.84.0): antes iba debajo de «Tu agente necesita» y «La primera semana».
+        expect(at('Para hoy')).toBeLessThan(at('Tu agente necesita'));
+        expect(at('Tu agente necesita')).toBeLessThan(at('La primera semana de tu agente'));
 
         // Quién espera, con «Atender» al chat (la que pasó la IA va marcada).
         expect(screen.getByRole('link', { name: 'Atender: Laura Pérez' })).toHaveAttribute('href', '/w/ws_1/bandeja/cnv_1');
         // El chat de la web se nombra como en la bandeja, no con la clave técnica «web».
         expect(screen.getByText(/^Chat de la web/)).toBeTruthy();
         expect(screen.getByText('Te la pasó la IA')).toBeInTheDocument();
+        // Y lo último que escribió, para saber qué quiere sin abrir el chat (0.84.0); sin ese dato, la fila sigue igual.
+        expect(screen.getByText('«¿Me cambian la talla?»')).toBeInTheDocument();
+        expect(screen.getByText('Mandó una foto')).toBeInTheDocument();
 
-        // «Tu dinero del mes» en sus partes (0.29.0, R2): los chats con la IA y el equipo debajo, las automatizaciones y
+        // «Generado este mes» en sus partes (0.29.0, R2): los chats con la IA y el equipo debajo, las automatizaciones y
         // lo demás; sin campañas que vendieran, no aparecen. Cada cifra abre sus ventas.
-        expect(screen.getAllByText('Desde tus chats').length).toBeGreaterThan(0);
-        expect(screen.getAllByRole('button', { name: /\$\s?1\.500\.000.*Ver las ventas desde conversaciones/ }).length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Por tus chats').length).toBeGreaterThan(0);
+        expect(screen.getAllByRole('button', { name: /\$\s?1\.500\.000.*Ver las ventas por tus chats/ }).length).toBeGreaterThan(0);
         expect(screen.getAllByRole('button', { name: /\$\s?900\.000.*Ver las ventas que cerró la IA/ }).length).toBeGreaterThan(0);
         expect(screen.getAllByText('Automatizaciones').length).toBeGreaterThan(0);
         expect(screen.queryByText('Campañas')).toBeNull();
-        expect(screen.getByRole('button', { name: /\$\s?2\.000\.000.*Ver todo el dinero generado este mes/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /\$\s?2\.000\.000.*Ver todo lo generado este mes/ })).toBeInTheDocument();
 
         // «Tus chats este mes» no repite el dinero: cuántas ventas, la comparación con el mismo tramo del mes anterior
         // (0.26.1) y el tiempo ahorrado con su supuesto.
         expect(screen.getByRole('heading', { name: 'Tus chats este mes' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /6 ventas desde tus chats/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /6 ventas por tus chats/ })).toBeInTheDocument();
         expect(screen.getByText(/el 25% de tus ventas del mes/)).toBeInTheDocument();
         expect(screen.getByText(/50% vs\. 1–10 nov\./)).toBeInTheDocument();
         expect(screen.getByText('4 h 30 min')).toBeInTheDocument();
@@ -367,6 +432,18 @@ describe('el Inicio (enfoque v3 §4)', () => {
 
         // «Tu agente necesita» lleva a cada parte de «Por revisar».
         expect(screen.getByRole('link', { name: '2 preguntas para ti' })).toHaveAttribute('href', '/w/ws_1/bandeja/agente?seccion=revisar&parte=preguntas');
+    });
+
+    it('quien no ve los contactos sabe cuántos esperan y desde cuándo, sin nombres (0.84.0)', async () => {
+        const base = conversations();
+        server(home({ conversations: { ...base, waiting: { ...base.waiting, top: [] } } }));
+        render(wrap(<HomePage />));
+
+        await screen.findByRole('heading', { name: 'Tus conversaciones hoy' });
+        expect(screen.getByText('chats esperan a una persona')).toBeInTheDocument();
+        expect(screen.getByText(/^Quien más lleva esperando escribió /)).toBeInTheDocument();
+        expect(screen.queryByText('Laura Pérez')).toBeNull();
+        expect(screen.queryByRole('link', { name: /^Atender:/ })).toBeNull();
     });
 
     it('sin IA el agente prendido no «atiende al instante» y el aviso dice el motivo con su acción solo a quien la resuelve (0.26.1)', async () => {
@@ -442,6 +519,29 @@ describe('el Inicio (enfoque v3 §4)', () => {
         expect((await within(sheet).findByText('2 pedidos')).closest('div')).toHaveTextContent('300.000');
         expect(within(sheet).getByText('1 cobro por enlace').closest('div')).toHaveTextContent('80.000');
         expect(within(sheet).getByText('Directa')).toBeInTheDocument();
+    });
+
+    it('una tasa se compara en puntos, con la misma cifra que Resultados, no en porcentaje de un porcentaje (0.84.0, R36)', async () => {
+        server(
+            home({
+                kpis: {
+                    ...home().kpis,
+                    kind: 'services',
+                    applicable: ['close_rate', 'leads'],
+                    definitions: {
+                        close_rate: { label: 'Tasa de cierre', help: 'Ganados entre los que cerraron.', unit: 'percent' },
+                        leads: { label: 'Contactos nuevos', help: 'Los que llegaron.', unit: 'count' },
+                    },
+                    metrics: { close_rate: { value: 33.3, previous: 57.1, change_pct: -41.7 }, leads: { value: 30, previous: 40, change_pct: -25 } },
+                },
+            }),
+        );
+        render(wrap(<HomePage />));
+
+        expect(await screen.findByText('−23,8 puntos')).toBeInTheDocument();
+        expect(screen.getByText(/^33,3\s?%$/)).toBeInTheDocument();
+        expect(screen.queryByText(/42/)).toBeNull();
+        expect(screen.getByText(/^−25\s?%$/)).toBeInTheDocument();
     });
 
     it('sin la bandeja la cifra de chats no se abre, pero la de ventas sí', async () => {
@@ -535,5 +635,54 @@ describe('sin ceros sueltos en el Inicio (0.33.0, R13)', () => {
         expect(screen.getByText(/Cuando la IA responda chats, aquí verás el tiempo/)).toBeInTheDocument();
         expect(screen.queryByText('0 min')).toBeNull();
         expect(screen.queryByText('Te escribieron')).toBeNull();
+    });
+});
+
+describe('una actualización que falla no borra el Inicio (0.84.0)', () => {
+    it('con los datos en pantalla, se quedan y una línea avisa; al volver la conexión, el aviso se va', async () => {
+        let down = false;
+        server(home(), () => down);
+        const client = newClient();
+        render(wrap(<HomePage />, false, [], client));
+        await screen.findByRole('heading', { name: 'Tus conversaciones hoy' });
+
+        down = true;
+        await client.invalidateQueries();
+        expect(await screen.findByText('Sin conexión, reintentando…')).toBeInTheDocument();
+        expect(screen.getByText(/^Ves lo de las /)).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Tus conversaciones hoy' })).toBeInTheDocument();
+        expect(screen.queryByText('Algo salió mal')).toBeNull();
+
+        down = false;
+        await client.invalidateQueries();
+        await waitFor(() => expect(screen.queryByText('Sin conexión, reintentando…')).toBeNull());
+    });
+
+    it('si nunca llegó nada, el error con «Reintentar»', async () => {
+        server(home(), () => true);
+        render(wrap(<HomePage />));
+        expect(await screen.findByText('Algo salió mal')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Reintentar/ })).toBeInTheDocument();
+        expect(screen.queryByText('Sin conexión, reintentando…')).toBeNull();
+    });
+});
+
+describe('«Cómo va el mes» dice lo mismo que la flecha (0.84.0)', () => {
+    it('compara con lo que llevaba el mes pasado a esta hora', async () => {
+        const base = home();
+        server(
+            home({
+                money: {
+                    ...base.money,
+                    total: '300000.00',
+                    previous: { total: '200000.00', orders: 2, share_pct: 0, from: '2026-11-01', to: '2026-11-03' },
+                    change_pct: 50,
+                    daily: { current: [100000, 100000, 100000], previous: [50000, 100000, 550000, 80000], days_in_month: 31 },
+                },
+            }),
+        );
+        render(wrap(<HomePage />));
+        const sentence = await screen.findByText(/^Vas /);
+        expect(sentence).toHaveTextContent(/^Vas \$\s?100\.000 por encima del mes pasado: el día 3 a esta hora llevaba \$\s?200\.000\.$/);
     });
 });

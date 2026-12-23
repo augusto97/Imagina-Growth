@@ -97,6 +97,22 @@ describe('qué escena lleva cada estrategia y cada herramienta', () => {
         }
     });
 
+    it('la historia sin el cupón también tiene sus textos, y sin descuento no se pinta el cupón (0.84.0, N7)', () => {
+        for (const [key, spec] of Object.entries(STRATEGY_SCENES)) {
+            if (!spec.plainStory) continue;
+            expect(storyFor(spec, 'store', 0), key).toBe(spec.plainStory);
+            for (const part of ['trigger', 'when', 'message']) {
+                expect(i18n.exists(`strategies.showcase.stories.${spec.plainStory}.${part}`), `${spec.plainStory}.${part}`).toBe(true);
+            }
+        }
+        expect(cardFor(strategyScene('winback', 'sell_again'), 'store', 0)).toBe('none');
+        expect(cardFor(strategyScene('winback', 'sell_again'), 'store')).toBe('coupon');
+        // Cada tarjeta de cupón dice su código.
+        for (const spec of Object.values(STRATEGY_SCENES)) {
+            if (spec.card === 'coupon') expect(i18n.exists(`strategies.showcase.stories.${spec.story}.code`), spec.story).toBe(true);
+        }
+    });
+
     it('tienda o servicios: la estrategia de un tipo se ve de ese tipo; la de los dos, según el negocio', () => {
         expect(strategyVariant({ business_types: ['store'] }, { store: false })).toBe('store');
         expect(strategyVariant({ business_types: ['services'] }, { store: true })).toBe('services');
@@ -120,6 +136,32 @@ describe('qué escena lleva cada estrategia y cada herramienta', () => {
 });
 
 describe('las maquetas se pintan', () => {
+    it('el cupón de la maqueta es el que se da, no otro (0.84.0, N7)', () => {
+        const store = (key: StrategyKey, goal: StrategyGoal, percent?: number | null) => {
+            const { container, unmount } = renderIn(workspace('store'), <StrategyShowcase strategy={{ key, goal, business_types: ['store'] }} size="large" percent={percent} />);
+            const text = container.textContent;
+            unmount();
+            return text;
+        };
+        // Los de fábrica: el de clientes dormidos da 15 %; el de cumpleaños y el del aniversario, 10 %.
+        expect(store('winback', 'sell_again')).toContain('15 % de descuento');
+        expect(store('birthday', 'loyalty')).toContain('10 % de descuento');
+        expect(store('birthday', 'loyalty')).toContain('CUMPLE10');
+        expect(store('first_purchase_anniversary', 'loyalty')).toContain('GRACIAS10');
+        // El que eligió la persona y, sin él, ni cupón ni regalo.
+        expect(store('winback', 'sell_again', 25)).toContain('VUELVE25');
+        expect(store('winback', 'sell_again', 0)).not.toMatch(/descuento|regalo|cupón/);
+        expect(store('welcome_popup', 'capture')).toContain('10 % en tu primera compra');
+        expect(store('welcome_popup', 'capture', 0)).toContain('Entérate antes que nadie');
+        expect(store('welcome_popup', 'capture', null)).toContain('Un regalo para tu primera compra');
+    });
+
+    it('en un negocio de servicios la ventana ofrece ayuda, no una guía que nadie manda (0.84.0, N7)', () => {
+        const { container } = renderIn(workspace('services'), <StrategyShowcase strategy={{ key: 'welcome_popup', goal: 'capture', business_types: ['store', 'services'] }} size="large" />);
+        expect(container.textContent).toContain('¿Te ayudamos?');
+        expect(container.textContent).not.toMatch(/guía|descuento/i);
+    });
+
     it('cada estrategia, en tienda y en servicios, sin textos faltantes; en servicios, sin carrito, pedido ni precios', () => {
         for (const type of ['store', 'services'] as const) {
             for (const s of STRATEGIES) {
@@ -228,6 +270,7 @@ describe('«La usan…» en la pestaña Herramientas (E21)', () => {
         c.unmount();
 
         const d = render(<UsedBy used={[]} base="/w/ws_1" />);
-        expect(d.container.textContent).toBe('Ninguna estrategia la usa todavía: puedes usarla sola.');
+        // Que ninguna la use no se dice (0.84.0): se repetía en casi todas las tarjetas.
+        expect(d.container).toBeEmptyDOMElement();
     });
 });

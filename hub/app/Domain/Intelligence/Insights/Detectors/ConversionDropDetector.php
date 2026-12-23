@@ -13,6 +13,7 @@ use App\Domain\Intelligence\Insights\Support\Impact;
 use App\Domain\Intelligence\Insights\Support\InsightActions;
 use App\Domain\Intelligence\Insights\Support\Term;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Dates\CalendarDays;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -80,7 +81,6 @@ final class ConversionDropDetector implements Detector
             $tests[] = [$key, 'checkout', $s['b_co_buy'], $s['b_co'], $s['r_co_buy'], $s['r_co']];
         }
         // Método de pago: pedidos creados que terminan pagados.
-        $tz = $workspace->timezone;
         $byMethod = DB::table('orders')->where('workspace_id', $workspace->id)->where('is_cod', false)->where('status', '<>', 'trash')
             ->where('created_at', '>=', $baseStart->utc())->where('created_at', '<', $recentEnd->utc())
             ->groupBy('payment_method_id')
@@ -115,7 +115,7 @@ final class ConversionDropDetector implements Detector
                 __('Si la conversión hubiera seguido en :before, la última semana habría tenido :orders pedidos más.', ['before' => Money::percent($before), 'orders' => number_format($lostOrders, 1, ',', '.')]),
             ];
             if ($changes !== []) {
-                $assumptions[] = __('Ese periodo coincide con cambios en el sitio: :list.', ['list' => implode(', ', array_map(fn ($c) => $c['name'].' ('.$c['date'].')', $changes))]);
+                $assumptions[] = __('Ese periodo coincide con cambios en el sitio: :list.', ['list' => implode(', ', array_map(fn ($c) => $c['name'].' ('.CalendarDays::inWords($c['date']).')', $changes))]);
             }
             $found[] = new InsightCandidate(
                 fingerprint: "{$metric}:{$segment}",
@@ -124,13 +124,14 @@ final class ConversionDropDetector implements Detector
                     'metric' => __('insight.metric.'.$metric),
                     'segment' => $dim === 'all' ? '' : ' ('.$this->segmentLabel($dim, $val).')',
                     'before' => Money::percent($before), 'after' => Money::percent($after),
-                ]).($changes !== [] ? __('; coincide con la actualización de :name (:date)', ['name' => $changes[0]['name'], 'date' => $changes[0]['date']]) : ''),
+                ]).($changes !== [] ? __('; coincide con la actualización de :name (:date)', ['name' => $changes[0]['name'], 'date' => CalendarDays::inWords($changes[0]['date'])]) : ''),
                 facts: [
                     'metric' => $metric, 'dimension' => $dim, 'value' => $val,
                     'baseline' => ['from' => $baseStart->toDateString(), 'to' => $recentStart->subDay()->toDateString(), 'hits' => $bHits, 'n' => $bN, 'rate' => round($before, 4)],
                     'recent' => ['from' => $recentStart->toDateString(), 'to' => $recentEnd->subDay()->toDateString(), 'hits' => $rHits, 'n' => $rN, 'rate' => round($after, 4)],
                     'relative_drop' => round($drop, 4), 'z' => round($test['z'], 3), 'p_value' => round($test['p'], 5),
-                    'aov' => round($aov, 2), 'lost_orders' => round($lostOrders, 1), 'site_changes' => $changes, 'timezone' => $tz,
+                    'aov' => round($aov, 2), 'lost_orders' => round($lostOrders, 1),
+                    'site_changes' => array_map(fn (array $c) => ['changed' => $c['name'], 'change' => $c['change'], 'to_version' => $c['to_version'], 'date' => $c['date']], $changes),
                 ],
                 assumptions: $assumptions,
                 formula: $formula,

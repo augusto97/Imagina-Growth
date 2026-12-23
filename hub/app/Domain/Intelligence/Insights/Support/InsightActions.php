@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Intelligence\Insights\Support;
 
+use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
@@ -81,6 +82,27 @@ final class InsightActions
     public static function link(string $label, string $to): array
     {
         return ['label' => $label, 'to' => $to];
+    }
+
+    /**
+     * La acción como botón fuera de la recomendación (el informe semanal, el análisis con IA; 0.84.0): `to`, la pantalla
+     * del panel donde se hace, y `url`, si se hace en otra página (el administrador del sitio, PageSpeed). Lo que el hub
+     * hace con un clic (y lo de afuera, para quien solo puede ir a una pantalla) lleva a la recomendación, que tiene
+     * «Hacer ahora» con sus datos.
+     *
+     * @return array{label: string, to: string, url?: string}|null
+     */
+    public static function button(Insight $insight): ?array
+    {
+        $action = $insight->recommended_action;
+        if (! is_array($action) || ! is_string($action['label'] ?? null) || $action['label'] === '') {
+            return null;
+        }
+        $kind = (string) ($action['kind'] ?? 'link');
+        $to = is_string($action['to'] ?? null) && $action['to'] !== '' && ! in_array($kind, self::ONE_CLICK, true) ? $action['to'] : 'hallazgos/'.$insight->publicId();
+        $url = is_string($action['url'] ?? null) && preg_match('~^https?://~i', $action['url']) === 1 ? $action['url'] : null;
+
+        return ['label' => $action['label'], 'to' => $to] + ($url !== null ? ['url' => $url] : []);
     }
 
     /** El sitio de WooCommerce conectado más antiguo (el de la tienda), o null. */

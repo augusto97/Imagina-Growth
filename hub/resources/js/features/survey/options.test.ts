@@ -53,8 +53,10 @@ describe('opciones de la encuesta', () => {
         ]);
         expect(answerLabel(survey, 'otro')).toBe('Otro');
         expect(answerLabel(survey, 'google')).toBe('Buscando en Google');
-        expect(answerLabel(survey, 'borrada')).toBe('borrada');
-        expect(answerLabel(undefined, 'google')).toBe('google');
+        // Nunca la clave interna (0.84.0): la opción que ya no está dice su texto y, si no se guardó, se lee como una frase.
+        expect(answerLabel({ ...survey, questions: { ...questions, retired: [{ key: 'volante', label: 'Un volante' }] } }, 'volante')).toBe('Un volante');
+        expect(answerLabel(survey, 'tienda_fisica')).toBe('Tienda fisica');
+        expect(answerLabel(undefined, 'google')).toBe('Google');
         expect(answerLabel(survey, null)).toBeNull();
     });
 });

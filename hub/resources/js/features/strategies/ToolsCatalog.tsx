@@ -48,7 +48,7 @@ export function UsedBy({ used, base }: { used: readonly { key: string; name: str
     const { t } = useTranslation();
     const [first, second] = used;
     if (!first) {
-        return <>{t('strategies.tools.standalone')}</>;
+        return null;
     }
     const link = (s: { key: string; name: string }) => (
         <Link to={`${base}/estrategias/${s.key}`} className="igr:font-medium igr:text-foreground igr:underline-offset-2 igr:hover:underline">
@@ -105,9 +105,12 @@ function ToolCard({ item, ctx, base, used, ws }: { item: NavItem; ctx: NavContex
                     <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{itemPurpose(t, item.key, ctx)}</p>
                 </div>
             </div>
-            <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">
-                <UsedBy used={used} base={base} />
-            </p>
+            {/* Que ninguna la use no se dice (0.84.0): salía igual en casi todas y no pedía nada. */}
+            {used.length > 0 ? (
+                <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">
+                    <UsedBy used={used} base={base} />
+                </p>
+            ) : null}
             <div className="igr:mt-auto igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:pt-4">
                 <Button asChild size="sm" variant="outline">
                     <Link to={itemPath(base, item)}>
@@ -159,7 +162,7 @@ export function ToolsCatalog({
     const inMenu = tools.filter((i) => itemInUse(i, ctx)).length;
 
     return (
-        <section aria-labelledby="str-tools" className="igr:mt-8">
+        <section aria-labelledby="str-tools">
             <div className="igr:mb-4">
                 <h2 id="str-tools" className="igr:text-section igr:font-semibold igr:text-foreground">
                     {t('strategies.tools.title')}

@@ -6,6 +6,7 @@ namespace App\Domain\Intelligence\Predictions\Queries;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Home\Queries\HomeConversations;
+use App\Domain\Intelligence\Predictions\Jobs\RunPredictionsJob;
 use App\Domain\Intelligence\Predictions\Models\PredictionRun;
 use App\Domain\Intelligence\Predictions\Support\MlClient;
 use App\Domain\Intelligence\Predictions\Support\PredictionSchedule;
@@ -15,8 +16,10 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Strategies\Support\StrategyContext;
+use App\Domain\Strategies\Support\StrategyDiscount;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -58,8 +61,11 @@ final class PredictionsOverview
                 'key' => $key,
                 'status' => $run !== null ? $run->status : 'never',
                 'trained_at' => $run?->trained_at?->toIso8601String(),
-                'reason' => $run !== null ? ($run->metrics['reason'] ?? null) : null,
-                'metrics' => $run !== null && $run->metrics !== null ? $run->metrics : (object) [],
+                // La última no se pudo calcular: siguen valiendo las de `trained_at` (0.84.0).
+                'failed_at' => $run?->failedAt?->toIso8601String(),
+                // El error de una que falló es para el registro, no para quien mira la pantalla (0.84.0).
+                'reason' => $run !== null && $run->status !== 'failed' ? ($run->metrics['reason'] ?? null) : null,
+                'metrics' => (object) Arr::except($run->metrics ?? [], $run?->status === 'failed' ? ['error', 'reason'] : ['error']),
                 'params' => $key === 'best_hour' ? ($run->params ?? null) : null,
                 'reliability' => Reliability::level($run),
                 'ready' => PredictionSchedule::readiness($key, $run, $ml, $import),
@@ -71,6 +77,8 @@ final class PredictionsOverview
         return [
             'models' => $models,
             'ml_configured' => $ml,
+            // `train` o `nightly` si se están calculando ahora: la pantalla lo dice y se pone al día sola (0.84.0).
+            'running' => RunPredictionsJob::running($workspace->id),
             'schedule' => [
                 'importing' => $import['importing'],
                 'imported_at' => $import['imported_at']?->toIso8601String(),
@@ -168,10 +176,10 @@ final class PredictionsOverview
     }
 
     /**
-     * La estrategia de cada predicción y atajo, con su nombre y estado; sin las que no existen, «Próximamente» o
+     * La estrategia de cada predicción y atajo, con su nombre, lo que hace y su estado; sin las que no existen, «Próximamente» o
      * fuera del plan (no hay nada que prender).
      *
-     * @return array<string, array{key: string, name: string, status: string, on: bool}>
+     * @return array<string, array{key: string, name: string, promise: string, status: string, on: bool}>
      */
     private function strategies(Workspace $workspace): array
     {
@@ -186,7 +194,10 @@ final class PredictionsOverview
             if (in_array($status, ['coming_soon', 'not_in_plan'], true)) {
                 continue;
             }
-            $out[$from] = ['key' => $key, 'name' => $this->catalog->texts($key, $ctx)['name'], 'status' => $status, 'on' => in_array($status, StrategyCatalog::ON, true)];
+            $text = $this->catalog->texts($key, $ctx);
+            $on = in_array($status, StrategyCatalog::ON, true);
+            // El cupón que daría, para decirlo (y dejar cambiarlo) antes de prenderla con un clic (0.84.0).
+            $out[$from] = ['key' => $key, 'name' => $text['name'], 'promise' => $text['promise'], 'status' => $status, 'on' => $on, 'discount' => $on ? null : StrategyDiscount::of($definition, $ctx)];
         }
 
         return $out;

@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import type { Ability } from '@/api/types';
 import { api, isApiError } from '@/lib/api';
@@ -56,6 +56,17 @@ export function useStrategy(ws: string, key: string | undefined) {
         queryKey: strategyKeys.detail(ws, key ?? ''),
         queryFn: ({ signal }) => api.get<StrategyDetail>(`${base(ws)}/${encodeURIComponent(key ?? '')}`, signal),
         enabled: key !== undefined && key !== '',
+    });
+}
+
+/** La estrategia como quedaría con otro descuento (0.84.0): la promesa, los pasos y la vista previa. Con el recomendado no pregunta. */
+export function useStrategyWith(ws: string, key: string | undefined, discount: number | null) {
+    return useQuery({
+        queryKey: [...strategyKeys.detail(ws, key ?? ''), { discount }],
+        queryFn: ({ signal }) => api.get<StrategyDetail>(`${base(ws)}/${encodeURIComponent(key ?? '')}?discount=${discount ?? ''}`, signal),
+        enabled: key !== undefined && key !== '' && discount !== null,
+        staleTime: 5 * 60_000,
+        placeholderData: keepPreviousData,
     });
 }
 

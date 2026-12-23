@@ -67,6 +67,7 @@ function crSummary($test, string $query = 'from=2026-11-01&to=2026-11-20&compare
 
 it('da lo vendido por los chats del periodo, partido en IA y equipo, con el embudo y la nota promedio', function () {
     crWorld($this);
+    $this->sellingSince('2026-08-03');
     $this->inWs(fn () => AgentSettings::query()->create(['workspace_id' => $this->ws->id, 'enabled' => true, 'default_mode' => 'auto', 'max_steps' => 6,
         'handoff_rules' => AgentSettings::defaultHandoff(), 'discount_rules' => ['enabled' => false]]));
 
@@ -199,6 +200,7 @@ it('«Tu dinero del mes» del Inicio es lo de Resultados con «Este mes» y lo d
 
 it('la gráfica del dinero generado suma lo mismo que la cifra, por día y por capa, en Resultados y en el Inicio (0.61.0)', function () {
     crWorld($this);
+    $this->sellingSince('2026-08-03');
     $ana = crChat($this, 'Ana');
     crMessage($this, $ana, 'in');
     $teamMsg = crMessage($this, $ana, 'out');

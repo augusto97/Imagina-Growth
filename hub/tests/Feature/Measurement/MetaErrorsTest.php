@@ -62,7 +62,7 @@ it('Business Messaging: sin el permiso whatsapp_business_manage_events dice cóm
 
     expect($r->status)->toBe(DeliveryResult::FAILED)
         ->and($r->message)->toBe(ErrorTranslator::messagingPermission())
-        ->and($r->message)->toContain('Ajustes → Canales → WhatsApp')
+        ->and($r->message)->toContain('Configuración → Conexiones → WhatsApp')
         ->and($limit->status)->toBe(DeliveryResult::RETRY)
         ->and($expired->status)->toBe(DeliveryResult::FAILED)->and($expired->message)->toContain('Conectar WhatsApp con un clic');
 });

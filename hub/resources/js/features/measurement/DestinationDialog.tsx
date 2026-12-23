@@ -100,12 +100,12 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
                     </div>
 
                     <fieldset className="igr:space-y-2">
-                        <legend className="igr:text-[13px] igr:font-medium">{t('measurement.form.mode')}</legend>
+                        <legend className="igr:text-support igr:font-medium">{t('measurement.form.mode')}</legend>
                         <div className="igr:grid igr:gap-2 igr:sm:grid-cols-3">
                             {MODES.map((m) => (
-                                <label key={m} className={cn('igr:cursor-pointer igr:rounded-md igr:border igr:p-2.5 igr:text-xs', mode === m && 'igr:border-primary igr:bg-primary/5')}>
+                                <label key={m} className={cn('igr:cursor-pointer igr:rounded-md igr:border igr:p-2.5 igr:text-caption', mode === m && 'igr:border-primary igr:bg-primary/5')}>
                                     <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} className="igr:sr-only" />
-                                    <span className="igr:block igr:text-[13px] igr:font-medium">{t(`measurement.mode.${m}.title`)}</span>
+                                    <span className="igr:block igr:text-support igr:font-medium">{t(`measurement.mode.${m}.title`)}</span>
                                     <span className="igr:mt-0.5 igr:block igr:text-muted-foreground">{t(`measurement.mode.${m}.help`)}</span>
                                 </label>
                             ))}
@@ -119,8 +119,8 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
                         }
                         return (
                             <fieldset key={group} className="igr:space-y-2">
-                                <legend className="igr:text-[13px] igr:font-medium">{t(`measurement.form.group.${group}`)}</legend>
-                                <p className="igr:text-xs igr:text-muted-foreground">{t(`measurement.form.groupHelp.${platform}_${group}`)}</p>
+                                <legend className="igr:text-support igr:font-medium">{t(`measurement.form.group.${group}`)}</legend>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t(`measurement.form.groupHelp.${platform}_${group}`)}</p>
                                 <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                                     {fields.map((field) => {
                                         const secret = field.secret ? (saved[field.key] ?? null) : null;
@@ -141,7 +141,7 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
                                                     aria-invalid={errors[errorKey] ? true : undefined}
                                                     onChange={(e) => setCredentials((c) => typeCredential(c, saved, field.key, e.target.value))}
                                                 />
-                                                {changed ? <p className="igr:text-xs igr:text-muted-foreground">{t(`measurement.form.changed.${field.key}`)}</p> : null}
+                                                {changed ? <p className="igr:text-caption igr:text-muted-foreground">{t(`measurement.form.changed.${field.key}`)}</p> : null}
                                                 <FieldError message={errors[errorKey]} />
                                             </div>
                                         );
@@ -152,13 +152,13 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
                     })}
 
                     <fieldset className="igr:space-y-2">
-                        <legend className="igr:text-[13px] igr:font-medium">{t('measurement.form.events')}</legend>
+                        <legend className="igr:text-support igr:font-medium">{t('measurement.form.events')}</legend>
                         <div className="igr:grid igr:gap-1.5 igr:sm:grid-cols-2">
                             {events.filter((e) => e[platform]).map((e) => (
-                                <label key={e.event} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                                <label key={e.event} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                     <input type="checkbox" checked={selected.includes(e.event)} onChange={() => toggleEvent(e.event)} />
                                     <span>{t(`measurement.events.${e.event.replace('.', '_')}`)}</span>
-                                    <span className="igr:text-xs igr:text-muted-foreground">→ {e[platform]}</span>
+                                    <span className="igr:text-caption igr:text-muted-foreground">→ {e[platform]}</span>
                                 </label>
                             ))}
                         </div>
@@ -168,17 +168,17 @@ export function DestinationDialog({ destination, events, onClose }: { destinatio
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="dst-test">{t('measurement.form.testCode')}</Label>
                             <Input id="dst-test" value={testCode} maxLength={64} onChange={(e) => setTestCode(e.target.value)} />
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('measurement.form.testCodeHelp')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('measurement.form.testCodeHelp')}</p>
                         </div>
                         {destination !== null ? (
-                            <label className="igr:flex igr:items-center igr:gap-2 igr:self-center igr:text-[13px]">
+                            <label className="igr:flex igr:items-center igr:gap-2 igr:self-center igr:text-support">
                                 <input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} />
                                 {t('measurement.form.pause')}
                             </label>
                         ) : null}
                     </div>
 
-                    {formError ? <p className="igr:text-xs igr:text-destructive">{formError}</p> : null}
+                    {formError ? <p className="igr:text-caption igr:text-destructive">{formError}</p> : null}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t('common.cancel')}

@@ -171,6 +171,12 @@ it('calcula el potencial con los datos reales: carritos, contraentregas y client
     DB::table('carts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'token' => 'viejo',
         'status' => 'abandoned', 'subtotal' => 999000, 'subtotal_ws' => 999000, 'abandoned_at' => now()->subDays(60), 'last_activity_at' => now()->subDays(60),
         'created_at' => now(), 'updated_at' => now()]);
+    // Los que terminaron en compra tampoco: ya no se están yendo (0.84.0, R7).
+    foreach (['pagado' => 'converted', 'recuperado' => 'recovered'] as $token => $status) {
+        DB::table('carts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'token' => $token,
+            'status' => $status, 'subtotal' => 700000, 'subtotal_ws' => 700000, 'abandoned_at' => now()->subDays(2), 'last_activity_at' => now()->subDays(2),
+            'order_id' => $order = strtoupper((string) Str::ulid()), 'recovered_order_id' => $status === 'recovered' ? $order : null, 'created_at' => now(), 'updated_at' => now()]);
+    }
     DB::table('orders')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => 'cod1',
         'status' => 'processing', 'is_paid' => false, 'is_cod' => true, 'currency' => 'COP', 'total' => 150000, 'total_ws' => 150000, 'created_at' => now()->subDay(), 'updated_at' => now()]);
     DB::table('contacts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'orders_count' => 1, 'aov_ws' => 80000,
@@ -340,4 +346,22 @@ it('una tienda + servicios intercala las recomendadas de la tienda y de su verti
     expect($catalog['business_type'])->toBe('both')
         ->and($catalog['recommended'])->toBe(['abandoned_cart', 'service_lead', 'periodic_service'])
         ->and($this->strategyIn($catalog, 'periodic_service')['relevant'])->toBeTrue();
+});
+
+it('una que ya está prendida y espera a Meta no vuelve a salir para prender (0.84.0, R10)', function () {
+    $this->strategyWorld(channels: ['whatsapp']);
+    DB::table('carts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'token' => 'c1',
+        'status' => 'abandoned', 'subtotal' => 300000, 'subtotal_ws' => 300000, 'abandoned_at' => now()->subDays(2), 'last_activity_at' => now()->subDays(2),
+        'created_at' => now(), 'updated_at' => now()]);
+    expect(strategyCatalog($this)['recommended'][0])->toBe('abandoned_cart');
+
+    // Se prendió: el flujo espera a que Meta apruebe sus textos y se activa solo.
+    $this->inWs(fn () => (new Flow)->forceFill(['workspace_id' => $this->ws->id, 'name' => 'Carrito', 'template_key' => 'abandoned_cart', 'status' => Flow::DRAFT, 'waiting_since' => now(),
+        'trigger' => ['type' => 'event', 'event' => 'cart.abandoned']])->save());
+    $catalog = strategyCatalog($this);
+    $home = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json();
+    expect($this->strategyIn($catalog, 'abandoned_cart')['status'])->toBe('waiting')
+        ->and($catalog['recommended'])->not->toContain('abandoned_cart')
+        ->and(collect($catalog['data'])->where('recommended', true)->pluck('key')->all())->not->toContain('abandoned_cart')
+        ->and(collect($home['strategies']['suggested'])->pluck('key')->all())->not->toContain('abandoned_cart');
 });

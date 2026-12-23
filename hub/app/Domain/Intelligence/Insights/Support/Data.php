@@ -7,6 +7,7 @@ namespace App\Domain\Intelligence\Insights\Support;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /** Consultas comunes de los detectores (con el espacio de trabajo activo). */
@@ -17,6 +18,16 @@ final class Data
     {
         return (float) DB::table('orders')->where('workspace_id', $workspace->id)->where('is_paid', true)
             ->where('created_at', '>=', $since->utc())->avg('total_ws');
+    }
+
+    /**
+     * Los carritos que la tienda dejó ir desde `$since` (0.84.0): se abandonaron y no terminaron en un pedido. El que ya
+     * compró —solo o por un recordatorio— conserva su fecha de abandono, pero no es una venta perdida.
+     */
+    public static function lostCarts(string $workspaceId, CarbonImmutable $since): Builder
+    {
+        return DB::table('carts')->where('workspace_id', $workspaceId)->whereNotNull('abandoned_at')->where('abandoned_at', '>=', $since->utc())
+            ->whereNull('order_id')->whereNull('recovered_order_id');
     }
 
     /** Fecha para los parámetros DateTime64(3) de ClickHouse. */

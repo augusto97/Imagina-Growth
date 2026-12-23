@@ -2,35 +2,46 @@
     "strategies": {
         "title": "Estrategia",
         "page": {
-            "description": "Prende lo que te hace vender más. Cada estrategia trabaja sola, respeta horarios y consentimiento, y te muestra lo que generó.",
-            "descriptionServices": "Prende lo que te trae más clientes. Cada estrategia trabaja sola, respeta horarios y consentimiento, y te muestra lo que generó.",
+            "description": "Prende lo que te hace vender más: cada estrategia trabaja sola y te muestra lo que generó.",
+            "descriptionServices": "Prende lo que te trae más clientes: cada estrategia trabaja sola y te muestra lo que generó.",
             "on": "Prendidas",
-            "onHint_one": "{{count}} trabajando por ti",
-            "onHint_other": "{{count}} trabajando por ti",
             "generated": "Generaron este mes",
             "generatedHelp": "Ventas o valor ganado que llegaron gracias a una estrategia prendida este mes (cada venta cuenta una sola vez).",
             "generatedHint": "Lo que trajeron tus estrategias",
+            "noRevenue": "Todavía no han generado ventas este mes",
+            "outside": "Fuera de tus estrategias, la plataforma generó {{amount}}: {{list}}.",
+            "outsideLink": "Ver de dónde salió",
             "ready": "Listas para prender",
             "forYou": "Recomendadas para ti",
             "forYouHint": "Las que más le sirven a {{vertical}}, en orden.",
             "all": "Todas las estrategias",
             "allHint": "Por lo que quieres lograr. Abre una para ver cómo funciona y qué necesita.",
             "vsPrevious": "frente al mismo tramo del mes anterior",
-            "working": "trabajando",
             "oneClick": "con un clic"
         },
         "yours": {
             "title": "Tus estrategias",
             "hint": "Lo que trajo cada una este mes y cómo va frente al mismo tramo del mes anterior.",
+            "hintEmpty": "Están prendidas: en cuanto haya ventas, aquí sale cuánto trajo cada una.",
+            "since": "Prendida desde el {{date}}",
             "orders_one": "Ver el pedido",
             "orders_other": "Ver los {{count}} pedidos",
             "ordersTitle": "Pedidos de «{{name}}»",
             "sales_one": "Ver la venta",
             "sales_other": "Ver las {{count}} ventas",
-            "salesTitle": "Ventas de «{{name}}»",
-            "colStrategy": "Estrategia",
-            "colMonth": "Este mes",
-            "colChange": "Cambio"
+            "salesTitle": "Ventas de «{{name}}»"
+        },
+        "work": {
+            "all_one": "{{count}} prendida y trabajando",
+            "all_other": "{{count}} prendidas y trabajando",
+            "mixed": "{{count}} prendidas: {{list}}",
+            "working": "trabajando",
+            "active_one": "{{count}} trabajando",
+            "active_other": "{{count}} trabajando",
+            "attention_one": "{{count}} por revisar",
+            "attention_other": "{{count}} por revisar",
+            "waiting_one": "{{count}} esperando a Meta",
+            "waiting_other": "{{count}} esperando a Meta"
         },
         "verticals": {
             "store": "una tienda online",
@@ -45,13 +56,14 @@
         },
         "filters": {
             "status": "Mostrar",
-            "all": "Todas",
+            "anyStatus": "Prendidas o no",
             "on": "Prendidas",
             "ready": "Listas para prender",
             "setup": "Les falta algo",
             "soon": "Próximamente",
             "goal": "Objetivo",
             "allGoals": "Todas",
+            "anyGoal": "Todos los objetivos",
             "emptyTitle": "Ninguna estrategia con ese filtro",
             "emptyBody": "Prueba con otro objetivo o muestra todas.",
             "clear": "Ver todas",
@@ -74,7 +86,6 @@
             "messages_one": "{{formatted}} mensaje enviado este mes",
             "messages_other": "{{formatted}} mensajes enviados este mes",
             "waitingResults": "Trabajando: los primeros resultados llegan pronto",
-            "forYou": "Recomendada",
             "inPlan": "Disponible en el plan {{plan}}",
             "needs": "Falta: {{what}}",
             "action": {
@@ -115,7 +126,11 @@
             "none": "Esta estrategia no envía mensajes: trabaja por dentro.",
             "more_one": "Y {{count}} mensaje más si no responde.",
             "more_other": "Y {{count}} mensajes más si no responde.",
-            "waUnofficial": "No sale por Imagina Whats"
+            "waUnofficial": "No sale por Imagina Whats",
+            "coupon": "Su cupón: {{value}}",
+            "emailOnly_one": "Si conectas tu correo antes de prenderla, también le llega otro mensaje por ahí.",
+            "emailOnly_other": "Si conectas tu correo antes de prenderla, también le llegan otros {{count}} mensajes por ahí.",
+            "connectEmail": "Conectar mi correo"
         },
         "requirement": {
             "met": "listo",
@@ -131,6 +146,7 @@
             "seePlans": "Ver planes",
             "plansWith": "La incluye: {{plans}}.",
             "thisMonth": "Lo que logró",
+            "workingSince": "Prendida desde el {{date}}. Los primeros resultados llegan pronto.",
             "potential": "Lo que hay en juego",
             "how": "Cómo funciona",
             "preview": "Así se ve",
@@ -207,7 +223,6 @@
             "usedBy_other": "La usan",
             "usedMany": "La usan {{count}} estrategias, como",
             "and": "y",
-            "standalone": "Ninguna estrategia la usa todavía: puedes usarla sola.",
             "open": "Abrir",
             "pin": "Fijar en el menú",
             "unpin": "Quitar del menú"
@@ -241,12 +256,25 @@
             "ai": "Escrito por la IA",
             "aiReads": "La IA lee su última conversación",
             "popup": {
-                "title": "10 % en tu primera compra",
-                "titleServices": "Recibe nuestra guía gratis",
-                "body": "Déjanos tu WhatsApp y recíbelo ya.",
                 "field": "Tu WhatsApp",
-                "cta": "Quiero mi descuento",
-                "ctaServices": "Quiero la guía"
+                "coupon": {
+                    "title": "{{percent}} % en tu primera compra",
+                    "body": "Déjanos tu WhatsApp y recíbelo ya.",
+                    "cta": "Quiero mi descuento"
+                },
+                "gift": {
+                    "title": "Un regalo para tu primera compra"
+                },
+                "plain": {
+                    "title": "Entérate antes que nadie",
+                    "body": "Déjanos tu WhatsApp y recibe las novedades.",
+                    "cta": "Quiero recibirlas"
+                },
+                "services": {
+                    "title": "¿Te ayudamos?",
+                    "body": "Déjanos tu WhatsApp y te contamos cómo.",
+                    "cta": "Quiero información"
+                }
             },
             "wheel": {
                 "title": "Gira la ruleta y gana",
@@ -329,8 +357,8 @@
             "cards": {
                 "cartItems": "2 productos",
                 "order": "Pedido #1043",
-                "coupon": "15 % de descuento",
-                "code": "VUELVE15",
+                "coupon": "{{percent}} % de descuento",
+                "couponPlain": "Tu cupón",
                 "rate": "Toca para calificar",
                 "month": "dic",
                 "when": "Jueves 18 · 10:00 a. m.",
@@ -387,7 +415,14 @@
                     "trigger": "No compra hace 90 días",
                     "when": "Cliente en riesgo",
                     "message": "Laura, te extrañamos. Te dejamos un regalo para tu próxima compra.",
-                    "cta": "Usar mi cupón"
+                    "cta": "Usar mi cupón",
+                    "code": "VUELVE"
+                },
+                "winback_plain": {
+                    "trigger": "No compra hace 90 días",
+                    "when": "Cliente en riesgo",
+                    "message": "Laura, te extrañamos. Mira lo que llegó desde tu última visita.",
+                    "cta": "Ver novedades"
                 },
                 "ai_reactivate": {
                     "trigger": "No escribe hace 60 días",
@@ -422,13 +457,15 @@
                     "trigger": "Cumple años hoy",
                     "when": "Saludo con regalo",
                     "message": "¡Feliz cumpleaños, Laura! Te dejamos un regalo para celebrar.",
-                    "cta": "Usar mi regalo"
+                    "cta": "Usar mi regalo",
+                    "code": "CUMPLE"
                 },
                 "first_purchase_anniversary": {
                     "trigger": "Un año de su primera compra",
                     "when": "Aniversario",
                     "message": "Laura, hoy cumplimos un año juntos. Gracias por elegirnos.",
-                    "cta": "Usar mi regalo"
+                    "cta": "Usar mi regalo",
+                    "code": "GRACIAS"
                 },
                 "new_client_welcome": {
                     "trigger": "Nuevo cliente",
@@ -645,10 +682,29 @@
             "action": "Ver cómo funciona"
         },
         "blocker": {
-            "label": "Lo que frena a varias estrategias",
-            "title_one": "A {{count}} estrategia le falta: {{what}}",
-            "title_other": "A {{count}} estrategias les falta lo mismo: {{what}}",
-            "body": "Resuélvelo una vez y quedan listas para prender."
+            "title_one": "{{count}} estrategia espera {{what}}",
+            "title_other": "{{count}} estrategias esperan {{what}}",
+            "body": "Resuélvelo una vez y quedan listas para prender.",
+            "wait": {
+                "module": "un plan que las incluya",
+                "site": "que conectes tu web",
+                "store": "que conectes tu tienda",
+                "history": "que termine de importarse tu historial",
+                "channel": "que conectes WhatsApp o tu correo",
+                "email": "que conectes tu correo",
+                "whatsapp": "que conectes tu WhatsApp",
+                "inbox_channel": "que conectes WhatsApp, Instagram o Messenger",
+                "wa_templates": "tus textos de WhatsApp",
+                "wa_official": "un número oficial de WhatsApp",
+                "ai": "la IA",
+                "ad_destination": "que conectes una cuenta de anuncios",
+                "booking_service": "un servicio en tu agenda",
+                "quote_calculator": "tu primer cotizador",
+                "qualification_set": "tus preguntas de calificación",
+                "agent_on": "que prendas tu agente con IA",
+                "google_url": "el enlace de tus reseñas en Google",
+                "wa_number": "tu número de WhatsApp"
+            }
         }
     }
 }

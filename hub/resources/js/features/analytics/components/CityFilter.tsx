@@ -2,10 +2,12 @@ import { X } from 'lucide-react';
 import { useId, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/input';
+import { TOUCH_ICON } from '@/components/ui/touch';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useCities } from '../api';
 
 /**
@@ -61,7 +63,7 @@ export function CityFilter({ id, value, onChange, stacked = false }: { id: strin
                 aria-autocomplete="list"
                 aria-activedescendant={open && options[active] ? `${listId}-${active}` : undefined}
                 autoComplete="off"
-                className={value !== '' ? 'igr:pr-8' : undefined}
+                className={value !== '' ? 'igr:pr-9 igr:pointer-coarse:pr-10' : undefined}
                 placeholder={open ? t('analytics.filters.citySearch') : t('analytics.filters.allCities')}
                 value={typed ?? value}
                 onFocus={() => setTyped('')}
@@ -75,7 +77,7 @@ export function CityFilter({ id, value, onChange, stacked = false }: { id: strin
             {value !== '' && !open ? (
                 <button
                     type="button"
-                    className="igr:absolute igr:top-0 igr:right-0 igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-md igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                    className={cn('igr:absolute igr:top-0 igr:right-0 igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-md igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring', TOUCH_ICON)}
                     aria-label={t('analytics.filters.allCities')}
                     onClick={() => pick('')}
                 >
@@ -91,7 +93,7 @@ export function CityFilter({ id, value, onChange, stacked = false }: { id: strin
                                 id={`${listId}-${i}`}
                                 role="option"
                                 aria-selected={i === active}
-                                className={cn('igr:flex igr:min-h-8 igr:cursor-pointer igr:items-center igr:justify-between igr:gap-2 igr:rounded igr:px-2 igr:text-[13px] igr:max-md:min-h-10', i === active && 'igr:bg-accent')}
+                                className={cn('igr:flex igr:min-h-8 igr:cursor-pointer igr:items-center igr:justify-between igr:gap-2 igr:rounded igr:px-2 igr:text-support igr:max-md:min-h-10', i === active && 'igr:bg-accent')}
                                 // Antes de que el campo pierda el foco: si no, la lista se cierra sin elegir.
                                 onMouseDown={(e) => {
                                     e.preventDefault();
@@ -101,16 +103,16 @@ export function CityFilter({ id, value, onChange, stacked = false }: { id: strin
                                 onMouseEnter={() => setActive(i)}
                             >
                                 <span className="igr:truncate">{c.city}</span>
-                                <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('analytics.filters.cityOrders', { count: c.orders, n: formatNumber(c.orders, workspace.locale) })}</span>
+                                <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('analytics.filters.cityOrders', { count: c.orders, n: formatNumber(c.orders, workspace.locale) })}</span>
                             </li>
                         ))}
                     </ul>
                     {options.length === 0 ? (
-                        <p className="igr:px-3 igr:pb-2 igr:text-xs igr:text-muted-foreground" role="status">
-                            {cities.isPending ? t('common.loading') : cities.isError ? t('analytics.filters.cityError') : t('analytics.filters.cityNone')}
+                        <p className="igr:px-3 igr:pb-2 igr:text-caption igr:text-muted-foreground" role="status">
+                            {cities.isPending ? t('common.loading') : blockedByError(cities) ? t('analytics.filters.cityError') : t('analytics.filters.cityNone')}
                         </p>
                     ) : null}
-                    <p className="igr:border-t igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">{t('analytics.filters.cityNote')}</p>
+                    <p className="igr:border-t igr:px-3 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('analytics.filters.cityNote')}</p>
                 </div>
             ) : null}
         </div>

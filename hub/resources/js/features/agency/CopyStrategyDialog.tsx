@@ -56,11 +56,11 @@ export default function CopyStrategyDialog({ onClose, initialSource = '' }: { on
                         </div>
                         {source !== '' ? (
                             <fieldset className="igr:space-y-1.5">
-                                <legend className="igr:mb-1 igr:text-[13px] igr:font-medium">{t('agency.copyStrategy.strategy')}</legend>
+                                <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('agency.copyStrategy.strategy')}</legend>
                                 {strategies.isPending ? (
                                     <Skeleton className="igr:h-20 igr:w-full" />
                                 ) : (strategies.data?.strategies ?? []).length === 0 ? (
-                                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('agency.copyStrategy.noStrategies')}</p>
+                                    <p className="igr:text-support igr:text-muted-foreground">{t('agency.copyStrategy.noStrategies')}</p>
                                 ) : (
                                     <div className="igr:max-h-56 igr:space-y-1.5 igr:overflow-y-auto">
                                         {(strategies.data?.strategies ?? []).map((s) => (
@@ -82,13 +82,13 @@ export default function CopyStrategyDialog({ onClose, initialSource = '' }: { on
                         {chosen?.partial ? <Callout tone="neutral">{t('agency.copyStrategy.partial')}</Callout> : null}
                         {chosen ? (
                             <fieldset className="igr:space-y-1.5">
-                                <legend className="igr:mb-1 igr:text-[13px] igr:font-medium">{t('agency.copyStrategy.targets')}</legend>
+                                <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('agency.copyStrategy.targets')}</legend>
                                 {options.length === 0 ? (
-                                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('agency.copyStrategy.noTargets')}</p>
+                                    <p className="igr:text-support igr:text-muted-foreground">{t('agency.copyStrategy.noTargets')}</p>
                                 ) : (
                                     <div className="igr:max-h-48 igr:space-y-1 igr:overflow-y-auto igr:rounded-md igr:border igr:p-2">
                                         {options.map((c) => (
-                                            <label key={c.id} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                                            <label key={c.id} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                                 <Checkbox checked={targets.includes(c.id)} onChange={() => setTargets(toggle(targets, c.id))} />
                                                 {c.name}
                                             </label>
@@ -141,12 +141,12 @@ function CopyResults({ results }: { results: StrategyCopyResult[] }) {
     const counts = copyCounts(results);
     return (
         <div className="igr:space-y-2">
-            <p className="igr:text-[13px] igr:text-muted-foreground">{t('agency.copyStrategy.summary', counts)}</p>
-            <ul className="igr:max-h-72 igr:space-y-2 igr:overflow-y-auto igr:text-[13px]">
+            <p className="igr:text-support igr:text-muted-foreground">{t('agency.copyStrategy.summary', counts)}</p>
+            <ul className="igr:max-h-72 igr:space-y-2 igr:overflow-y-auto igr:text-support">
                 {results.map((r) => (
                     <li key={r.workspace_id} className="igr:rounded-md igr:border igr:p-2">
                         <div className="igr:flex igr:items-center igr:gap-1.5 igr:font-medium">
-                            {r.ok ? <CircleCheck className="igr:size-4 igr:text-success" aria-hidden /> : <CircleX className="igr:size-4 igr:text-destructive" aria-hidden />}
+                            {r.ok ? <CircleCheck className="igr:size-4 igr:text-success-icon" aria-hidden /> : <CircleX className="igr:size-4 igr:text-destructive-icon" aria-hidden />}
                             {r.workspace}
                         </div>
                         <div className={r.ok ? 'igr:text-muted-foreground' : 'igr:text-destructive'}>
@@ -155,7 +155,7 @@ function CopyResults({ results }: { results: StrategyCopyResult[] }) {
                                 : t('agency.copyStrategy.resultError', { error: r.error ?? '' })}
                         </div>
                         {(r.warnings ?? []).length > 0 ? (
-                            <ul className="igr:mt-1 igr:list-disc igr:pl-4 igr:text-xs igr:text-muted-foreground">
+                            <ul className="igr:mt-1 igr:list-disc igr:pl-4 igr:text-caption igr:text-muted-foreground">
                                 {(r.warnings ?? []).map((w) => (
                                     <li key={w}>{w}</li>
                                 ))}

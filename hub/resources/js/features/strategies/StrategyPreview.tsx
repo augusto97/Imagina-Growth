@@ -1,5 +1,6 @@
 import { Mail, MessageCircle, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { cn } from '@/lib/cn';
 import type { StrategyPreview as Preview } from './types';
 
@@ -14,7 +15,7 @@ function WhatsAppBubble({ text, status, blocked }: { text: string; status: strin
     return (
         <figure className="igr:min-w-0">
             <figcaption className="igr:mb-1.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
-                <MessageCircle className="igr:size-3.5 igr:text-success" aria-hidden />
+                <MessageCircle className="igr:size-3.5 igr:text-success-icon" aria-hidden />
                 {t('strategies.preview.whatsapp')}
                 {blocked ? (
                     <span className="igr:font-medium igr:text-warning">· {t('strategies.preview.waUnofficial')}</span>
@@ -23,7 +24,7 @@ function WhatsAppBubble({ text, status, blocked }: { text: string; status: strin
                 ) : null}
             </figcaption>
             <div className={cn('igr:rounded-xl igr:bg-muted/60 igr:p-3', blocked && 'igr:opacity-60')}>
-                <p className="igr:max-w-[92%] igr:rounded-lg igr:rounded-tl-sm igr:bg-success/12 igr:px-3 igr:py-2 igr:text-support igr:whitespace-pre-line igr:text-foreground igr:shadow-xs">
+                <p className="igr:max-w-[92%] igr:rounded-lg igr:rounded-tl-sm igr:bg-success-soft igr:px-3 igr:py-2 igr:text-support igr:whitespace-pre-line igr:text-foreground igr:shadow-xs">
                     {text}
                 </p>
             </div>
@@ -31,12 +32,12 @@ function WhatsAppBubble({ text, status, blocked }: { text: string; status: strin
     );
 }
 
-function EmailCard({ subject, preheader, headline, intro, cta }: { subject?: string; preheader?: string; headline?: string; intro?: string; cta?: string }) {
+function EmailCard({ subject, preheader, headline, intro, cta, coupon }: { subject?: string; preheader?: string; headline?: string; intro?: string; cta?: string; coupon?: string | null }) {
     const { t } = useTranslation();
     return (
         <figure className="igr:min-w-0">
             <figcaption className="igr:mb-1.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
-                <Mail className="igr:size-3.5 igr:text-info" aria-hidden />
+                <Mail className="igr:size-3.5 igr:text-info-icon" aria-hidden />
                 {t('strategies.preview.email')}
             </figcaption>
             <div className="igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card">
@@ -47,6 +48,11 @@ function EmailCard({ subject, preheader, headline, intro, cta }: { subject?: str
                 <div className="igr:space-y-1.5 igr:px-4 igr:py-3">
                     {headline ? <p className="igr:text-body igr:font-semibold igr:text-foreground">{headline}</p> : null}
                     {intro ? <p className="igr:text-support igr:text-muted-foreground">{intro}</p> : null}
+                    {coupon ? (
+                        <p className="igr:rounded-md igr:border igr:border-dashed igr:border-primary/50 igr:bg-brand-soft/40 igr:px-3 igr:py-2 igr:text-center igr:text-support igr:font-semibold igr:text-foreground">
+                            {t('strategies.preview.coupon', { value: coupon })}
+                        </p>
+                    ) : null}
                     {cta ? <span className="igr:mt-1 igr:inline-flex igr:rounded-md igr:bg-primary igr:px-3 igr:py-1.5 igr:text-caption igr:font-medium igr:text-primary-foreground">{cta}</span> : null}
                 </div>
             </div>
@@ -67,8 +73,8 @@ function AiBubble({ text }: { text: string }) {
     );
 }
 
-/** Un mensaje o pieza de la vista previa; `compact` muestra solo la primera (el asistente y las tarjetas). */
-export function StrategyPreview({ preview, compact = false, className }: { preview: Preview | null; compact?: boolean; className?: string }) {
+/** Un mensaje o pieza de la vista previa; `compact` muestra solo la primera (el asistente y las tarjetas). Con `base`, lo que falta lleva a conectarlo. */
+export function StrategyPreview({ preview, compact = false, base, className }: { preview: Preview | null; compact?: boolean; base?: string; className?: string }) {
     const { t } = useTranslation();
     if (preview === null) {
         return <p className={cn('igr:text-support igr:text-muted-foreground', className)}>{t('strategies.preview.none')}</p>;
@@ -83,11 +89,23 @@ export function StrategyPreview({ preview, compact = false, className }: { previ
                     ) : m.channel === 'ai' ? (
                         <AiBubble key={i} text={m.text} />
                     ) : (
-                        <EmailCard key={i} subject={m.subject} preheader={m.preheader} headline={m.headline} intro={m.intro} cta={m.cta} />
+                        <EmailCard key={i} subject={m.subject} preheader={m.preheader} headline={m.headline} intro={m.intro} cta={m.cta} coupon={m.coupon} />
                     ),
                 )}
                 {compact && preview.messages.length > 1 ? (
                     <p className="igr:text-caption igr:text-muted-foreground">{t('strategies.preview.more', { count: preview.messages.length - 1 })}</p>
+                ) : null}
+                {/* Los que solo salen por correo no entran en la automatización si no está conectado al prenderla. */}
+                {base && preview.email_only ? (
+                    <p className="igr:flex igr:gap-2 igr:text-support igr:text-muted-foreground">
+                        <Mail className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
+                        <span className="igr:min-w-0">
+                            {t('strategies.preview.emailOnly', { count: preview.email_only })}{' '}
+                            <Link to={`${base}/conexiones/correo`} className="igr:font-medium igr:text-primary igr:underline-offset-2 igr:hover:underline">
+                                {t('strategies.preview.connectEmail')}
+                            </Link>
+                        </span>
+                    </p>
                 ) : null}
             </div>
         );

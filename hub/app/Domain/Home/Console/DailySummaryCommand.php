@@ -14,7 +14,7 @@ use Throwable;
 
 /**
  * El resumen de cada mañana de las conversaciones (0.15.0). Corre cada hora: a cada espacio de trabajo con chats en las
- * últimas 24 horas (o chats esperando) le toca desde las 7:00 de su zona, una vez al día por persona.
+ * últimas 24 horas (o chats esperando) le toca entre las 7:00 y las 11:00 de su zona, una vez al día por persona.
  */
 final class DailySummaryCommand extends Command
 {

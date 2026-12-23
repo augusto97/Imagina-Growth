@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Domain\Strategies\Queries;
 
+use App\Analytics\Semantic\HistoryStart;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Strategies\Blocks\BlockState;
 use App\Domain\Strategies\Blocks\FlowBlock;
+use App\Domain\Strategies\Blocks\GivesDiscount;
 use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Strategies\Support\Requirement;
 use App\Domain\Strategies\Support\Requirements;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Strategies\Support\StrategyDefinition;
+use App\Domain\Strategies\Support\StrategyDiscount;
 use App\Domain\Strategies\Support\StrategyPotential;
 use App\Domain\Strategies\Support\StrategyResults;
 use App\Domain\Workspaces\Models\Workspace;
@@ -36,7 +39,7 @@ use Carbon\CarbonImmutable;
  */
 final class StrategyCatalog
 {
-    public const STATUSES = ['available', 'needs_setup', 'active', 'paused', 'attention', 'not_in_plan', 'coming_soon'];
+    public const STATUSES = ['available', 'needs_setup', 'active', 'waiting', 'paused', 'attention', 'not_in_plan', 'coming_soon'];
 
     /**
      * Los estados de una estrategia prendida: funcionando, con algo que revisar o esperando que Meta apruebe sus textos
@@ -123,6 +126,9 @@ final class StrategyCatalog
             'month' => $results['month'],
             // El mismo tramo del mes anterior y lo que generaron ahí las estrategias que hoy tienen resultado.
             'previous' => ['from' => $previous['month']['from'], 'to' => $previous['month']['to'], 'revenue' => $before],
+            // Lo que generó la plataforma sin ser de ninguna estrategia (0.84.0, M4): con lo de las estrategias suma el Inicio.
+            'others' => array_values(array_map(fn (array $row) => ['bucket' => $row['bucket'], 'name' => (string) __('home.money.buckets.'.$row['bucket']), 'revenue' => $row['revenue'], 'orders' => $row['orders']],
+                array_filter($results['breakdown'], fn (array $row) => $row['strategy'] === null))),
             'goals' => array_map(fn (string $g) => ['key' => $g, 'name' => __('strategies.goals.'.$g.'.name'), 'description' => __('strategies.goals.'.$g.'.description')], StrategyRegistry::GOALS),
             'recommended' => $recommended,
             'for_you' => $this->recommended($ctx, self::FOR_YOU, false, $vertical),
@@ -130,8 +136,13 @@ final class StrategyCatalog
         ];
     }
 
-    /** @return array<string, mixed>|null el detalle de `GET strategies/{key}` */
-    public function detail(Workspace $workspace, string $key, ?StrategyContext $ctx = null): ?array
+    /**
+     * El detalle de `GET strategies/{key}`. Con `discount`, cómo queda si se prende con otro porcentaje o, con 0, sin el cupón
+     * (0.84.0): cambian la vista previa y «Cómo funciona», y `discount` sigue diciendo el recomendado.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function detail(Workspace $workspace, string $key, ?StrategyContext $ctx = null, ?int $percent = null): ?array
     {
         $definition = StrategyRegistry::find($key);
         if ($definition === null) {
@@ -140,8 +151,15 @@ final class StrategyCatalog
         $ctx ??= StrategyContext::for($workspace);
         $results = $this->results($ctx);
         $item = $this->present($definition, $ctx, $this->potential->forWorkspace($workspace), $results['strategies'], in_array($key, $this->recommended($ctx, 3), true));
+        $discount = StrategyDiscount::of($definition, $ctx);
+        $primary = $definition->primary();
+        $percent = ($discount['editable'] ?? false) ? $percent : null;
+        $text = $this->texts($key, $ctx, $discount !== null && $percent !== 0);
         $parts = [];
         foreach ($definition->blocks as $i => $block) {
+            if ($i > 0 && $block instanceof FlowBlock && ! $block->applies($ctx)) {
+                continue;
+            }
             $state = $block->state($ctx);
             $parts[] = [
                 'kind' => $block->kind(),
@@ -156,9 +174,10 @@ final class StrategyCatalog
             ];
         }
 
-        return $item + [
-            'steps' => $this->steps($definition, $ctx),
-            'preview' => $definition->primary()->preview($ctx),
+        return array_replace($item, ['promise' => $text['promise']]) + [
+            'steps' => $text['steps'],
+            'preview' => $percent !== null && $primary instanceof GivesDiscount ? $primary->previewWith($ctx, $percent) : $primary->preview($ctx),
+            'discount' => $discount,
             'parts' => $parts,
             'month' => $results['month'],
             'currency' => (string) ($workspace->currency ?: 'COP'),
@@ -203,7 +222,8 @@ final class StrategyCatalog
     /**
      * Las recomendadas que se pueden prender ya, en el orden de rankedOrder (contraentrega o pago pendiente según si
      * hay pedidos contraentrega), sin las de «Próximamente», las que el plan no incluye ni, salvo que `includeActive`
-     * (el paso 5 del asistente las muestra con su interruptor), las que ya están prendidas o en pausa.
+     * (el paso 5 del asistente las muestra con su interruptor), las que ya están prendidas (también la que espera a que
+     * Meta apruebe sus textos: 0.84.0) o en pausa.
      *
      * @return list<string>
      */
@@ -218,7 +238,7 @@ final class StrategyCatalog
                 continue;
             }
             $status = $this->evaluate($definition, $ctx)['status'];
-            if (in_array($status, ['not_in_plan', 'coming_soon'], true) || (! $includeActive && in_array($status, ['active', 'attention', 'paused'], true))) {
+            if (in_array($status, ['not_in_plan', 'coming_soon'], true) || (! $includeActive && in_array($status, [...self::ON, 'paused'], true))) {
                 continue;
             }
             $out[] = $key;
@@ -302,8 +322,12 @@ final class StrategyCatalog
      */
     public function previousResults(StrategyContext $ctx): array
     {
-        [$on, $afterHours] = $this->onStretches($ctx);
         [$from, $to] = MoneyGenerated::sameStretchLastMonth($ctx->workspace);
+        // Un negocio que empezó a mitad del mes pasado no se compara: sin resultados de antes no hay flecha (0.84.0).
+        if (! HistoryStart::covers(HistoryStart::of($ctx->workspace), $from, $to)) {
+            return ['month' => ['from' => $from->toDateString(), 'to' => $to->subSecond()->toDateString()], 'strategies' => [], 'breakdown' => []];
+        }
+        [$on, $afterHours] = $this->onStretches($ctx);
 
         return $this->results->forPeriod($ctx->workspace, $from, $to, $on, $afterHours);
     }
@@ -388,27 +412,28 @@ final class StrategyCatalog
     }
 
     /**
-     * Nombre y promesa en la versión del negocio (la de servicios si existe y el negocio solo vende servicios).
+     * Nombre y promesa en la versión del negocio: la de servicios si existe y el negocio solo vende servicios (o si promete un
+     * cupón y no hay una tienda que lo cree); con `coupon` en false, la que no habla de un cupón (0.84.0), si la estrategia tiene una.
      *
      * @return array{name: string, promise: string, steps: list<string>}
      */
-    public function texts(string $key, StrategyContext $ctx): array
+    public function texts(string $key, StrategyContext $ctx, bool $coupon = true): array
     {
         $base = (array) __('strategies.items.'.$key);
-        $services = $ctx->speaksServices() && is_array($base['services'] ?? null) ? $base['services'] : [];
-        $pick = fn (string $field) => $services[$field] ?? $base[$field] ?? null;
+        $services = is_array($base['services'] ?? null) ? $base['services'] : null;
+        $plain = is_array($base['no_coupon'] ?? null) ? $base['no_coupon'] : null;
+        $version = match (true) {
+            $services !== null && ($ctx->speaksServices() || ($plain !== null && ! $ctx->canGiveCoupons())) => $services,
+            ! $coupon && $plain !== null => $plain,
+            default => [],
+        };
+        $pick = fn (string $field) => $version[$field] ?? $base[$field] ?? null;
 
         return [
             'name' => (string) ($pick('name') ?? $key),
             'promise' => (string) ($pick('promise') ?? ''),
             'steps' => array_values(array_map('strval', (array) ($pick('steps') ?? []))),
         ];
-    }
-
-    /** @return list<string> «cómo funciona» en 3 pasos */
-    private function steps(StrategyDefinition $definition, StrategyContext $ctx): array
-    {
-        return $this->texts($definition->key, $ctx)['steps'];
     }
 
     /**

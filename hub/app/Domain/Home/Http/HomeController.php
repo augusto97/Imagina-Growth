@@ -11,7 +11,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
-/** GET /api/w/{workspace}/home: el Inicio del dueño (docs/diseno/rediseno-v2.md §5 y enfoque-v3.md §4). Permiso `viewDashboards`. */
+/**
+ * GET /api/w/{workspace}/home: el Inicio del dueño (docs/diseno/rediseno-v2.md §5 y enfoque-v3.md §4). Permiso `viewDashboards`.
+ * Con `prefetch=1` (la precarga al pasar el puntero por el menú, 0.84.0) responde lo mismo sin marcar la visita.
+ */
 final class HomeController
 {
     public function __invoke(Request $request, CurrentWorkspace $current, HomeOverview $home): JsonResponse
@@ -20,7 +23,7 @@ final class HomeController
         $user = $request->user();
 
         // 0.15.0: qué cifras se pueden abrir (los chats piden la bandeja; el nombre del cliente, ver todos los contactos).
-        return response()->json($home->handle($current->get(), $user instanceof User ? $user : null) + ['can' => [
+        return response()->json($home->handle($current->get(), $user instanceof User ? $user : null, visit: ! $request->boolean('prefetch')) + ['can' => [
             'open_chats' => Gate::allows('ws.useInbox'),
             'open_sales' => true,
             'see_names' => Gate::allows('ws.viewAllContacts'),

@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $workspace_id
  * @property string $kind
  * @property string $status
- * @property array{title?: string, question?: string, options?: list<array{key: string, label: string}>, allow_other?: bool, other_label?: string, thanks?: string} $questions
+ * @property array{title?: string, question?: string, options?: list<array{key: string, label: string}>, allow_other?: bool, other_label?: string, thanks?: string, retired?: list<array{key: string, label: string}>} $questions
  * @property array<string, mixed>|null $trigger
  */
 class SurveyDefinition extends Model

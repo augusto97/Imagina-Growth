@@ -50,7 +50,7 @@ describe('Inicio', () => {
         expect(heroMode({ money: money({ total: '80000.00', parts: parts({ chats }) }), potential })).toBe('money');
     });
 
-    it('«Tu dinero del mes» en sus partes: los chats primero con la IA y el equipo, solo lo que vendió (0.29.0, R2)', () => {
+    it('«Generado este mes» en sus partes: los chats primero con la IA y el equipo, solo lo que vendió (0.29.0, R2)', () => {
         expect(moneyPartRows(undefined)).toEqual([]);
         expect(moneyPartRows(parts())).toEqual([]);
         const rows = moneyPartRows(

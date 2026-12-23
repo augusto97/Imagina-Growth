@@ -1,17 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/insights.json';
+import { toast } from '@/stores/toast';
 import { CATEGORIES, type Insight, LIST_STATUSES, ONE_CLICK_KINDS } from './api';
 import { InsightActionButton, InsightOutcome, actionedHint, isOneClick, outcomeText, safeExternalUrl } from './components';
 import { SEVERITIES, SeverityBadge } from './severity';
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
 
 const workspace = {
     id: 'ws_1',
@@ -85,7 +90,7 @@ const DETECTORS = [
 /** Supuestos editables de config/igr-insights.php. */
 const ASSUMPTIONS = ['reactivation_rate', 'payment_recovery_rate', 'cart_recovery_rate', 'second_purchase_rate', 'product_fix_share', 'cart_fix_share', 'search_capture_rate', 'city_fix_share', 'chat_link_recovery_rate'];
 
-describe('Hallazgos: textos', () => {
+describe('Recomendaciones: textos', () => {
     it('tiene texto para cada severidad, estado, pestaña y detector', () => {
         const missing: string[] = [];
         const need = (key: string) => {
@@ -101,7 +106,7 @@ describe('Hallazgos: textos', () => {
         CATEGORIES.forEach((c) => need(`insights.category.${c}`));
         ASSUMPTIONS.forEach((a) => need(`insights.assumption.${a}`));
         [
-            'flow_activated', 'flow_draft', 'already_active', 'exists', 'campaign_created', 'campaign_exists', 'link',
+            'flow_activated', 'flow_draft', 'flow_waiting', 'flow_off', 'already_active', 'campaign_created', 'campaign_exists', 'channel_missing', 'link',
             'strategy_activated', 'strategy_already_on', 'strategy_needs_setup', 'segment_created', 'frequency_limited', 'frequency_already',
         ].forEach((r) => need(`insights.actionResult.${r}`));
         ONE_CLICK_KINDS.forEach((k) => need(`insights.oneClick.${k}`));
@@ -139,7 +144,7 @@ describe('Hallazgos: textos', () => {
                 <SeverityBadge severity="algo-raro" />
             </div>,
         );
-        expect(screen.getByText('Crítico')).toBeTruthy();
+        expect(screen.getByText('Urgente')).toBeTruthy();
         expect(screen.getByText('Oportunidad')).toBeTruthy();
         expect(screen.getByText('Información')).toBeTruthy();
     });
@@ -163,6 +168,53 @@ describe('Recomendaciones que resuelven (R11)', () => {
         void i18n.changeLanguage('es-CO');
         render(wrap(<InsightActionButton insight={insight({ action: { label: 'Prende «Avísame cuando llegue»', kind: 'activate_strategy', to: 'estrategias/back_in_stock' } })} />));
         expect(screen.getByRole('button', { name: /Prende «Avísame cuando llegue»/ })).toBeTruthy();
+    });
+
+    it('si no quedó prendida, avisa que sigue abierta en lugar de celebrarlo (0.84.0)', async () => {
+        void i18n.changeLanguage('es-CO');
+        const open = insight({ action: { label: 'Activa la automatización', kind: 'activate_flow', to: 'flujos' } });
+        const post = vi.spyOn(api, 'post');
+        const info = vi.spyOn(toast, 'info');
+        const success = vi.spyOn(toast, 'success');
+        render(wrap(<InsightActionButton insight={open} />));
+
+        post.mockResolvedValueOnce({ to: 'flujos/fl_1', result: 'flow_draft', insight: open });
+        fireEvent.click(screen.getByRole('button', { name: /Activa la automatización/ }));
+        await waitFor(() => expect(info).toHaveBeenCalledWith(expect.stringContaining('sigue abierta')));
+        expect(success).not.toHaveBeenCalled();
+
+        post.mockResolvedValueOnce({ to: 'flujos/fl_1', result: 'flow_activated', insight: { ...open, status: 'actioned' } });
+        fireEvent.click(screen.getByRole('button', { name: /Activa la automatización/ }));
+        await waitFor(() => expect(success).toHaveBeenCalledWith('Listo: la automatización quedó activa'));
+    });
+
+    it('lo que da un cupón se pregunta antes: de cuánto es y se puede cambiar (0.84.0, N6)', async () => {
+        void i18n.changeLanguage('es-CO');
+        const discount = { name: 'Recupera carritos abandonados', percent: 10, label: 'un cupón del 10 %', expires_in_days: 2, removable: true, editable: true, to: null };
+        const open = insight({ action: { label: 'Prende el recordatorio', kind: 'activate_flow', to: 'flujos', discount } });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ to: 'flujos/fl_1', result: 'flow_activated', insight: open });
+        render(wrap(<InsightActionButton insight={open} />));
+
+        fireEvent.click(screen.getByRole('button', { name: /Prende el recordatorio/ }));
+        const dialog = await screen.findByRole('dialog', { name: '¿Prender «Recupera carritos abandonados»?' });
+        expect(post).not.toHaveBeenCalled();
+        fireEvent.change(within(dialog).getByLabelText('Porcentaje de descuento'), { target: { value: '0' } });
+        expect(within(dialog).getByRole('alert').textContent).toContain('entre 1 y 100');
+        expect(within(dialog).getByRole('button', { name: 'Prender' })).toHaveProperty('disabled', true);
+        fireEvent.change(within(dialog).getByLabelText('Porcentaje de descuento'), { target: { value: '15' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Prender' }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/insights/ins_1/act', { discount: 15 }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('lo que no da un cupón se prende con un clic, sin preguntar', async () => {
+        void i18n.changeLanguage('es-CO');
+        const open = insight({ action: { label: 'Prende el aviso', kind: 'activate_flow', to: 'flujos', discount: null } });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ to: 'flujos/fl_1', result: 'flow_activated', insight: open });
+        render(wrap(<InsightActionButton insight={open} />));
+        fireEvent.click(screen.getByRole('button', { name: /Prende el aviso/ }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/insights/ins_1/act', {}));
+        expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it('lo que vendió una atendida: ventas, aún sin ventas o no se mide', () => {

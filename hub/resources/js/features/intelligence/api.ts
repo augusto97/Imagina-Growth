@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
+import type { WeeklyFacts } from './reportsApi';
 
 /* IA del panel (M17, Fase 4). Rutas en hub/routes/api/ai.php. */
 
@@ -10,9 +11,14 @@ export interface AiUsage {
     available: boolean;
     /** Por qué no está disponible (AiAvailability): apagada, fuera del plan o sin cupo; null si lo está. */
     reason?: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | 'own_budget' | null;
+    /** La paga la plataforma. No dice si hay IA: eso es `available` y `reason` (0.84.0). */
     configured: boolean;
+    /** Lo que paga la plataforma, frente al tope del plan. */
     spent_usd: number;
     budget_usd: number;
+    /** Lo gastado con la clave del negocio y el tope que él le puso (null = sin tope). */
+    own_usd?: number;
+    own_budget_usd?: number | null;
     features: { feature: string; requests: number; tokens_in: number; tokens_out: number; cost_usd: number }[];
 }
 
@@ -34,7 +40,7 @@ export interface AiReport {
     actions: ReportAction[];
     delivered_at: string | null;
     created_at: string | null;
-    facts?: Record<string, unknown>;
+    facts?: WeeklyFacts;
     validation?: { attempts?: { ok: boolean; checked: number; unknown: string[] }[]; fallback_reason?: string; words?: number } | null;
     model?: string | null;
 }
@@ -78,7 +84,12 @@ export interface AskAnswer {
     result: AskResult | null;
     source: AiSource;
     saved_as: 'segment' | 'dashboard' | null;
-    /** La IA no respondió esta vez (0.78.0): se puede volver a preguntar lo mismo. */
+    /** Fijada en «Tus datos con IA», y si ya se creó un grupo con ella: son dos cosas (0.84.0). */
+    pinned?: boolean;
+    segment_saved?: boolean;
+    /** La pregunta rápida que es, para repetirla sin IA. */
+    quick?: string | null;
+    /** La IA o los datos no respondieron esta vez (0.78.0): se puede volver a preguntar lo mismo. */
     retryable?: boolean;
     created_at: string | null;
 }
@@ -109,7 +120,7 @@ export function useAiUsage(ws: string) {
 }
 
 export function useAiReports(ws: string) {
-    return useQuery({ queryKey: keys.reports(ws), queryFn: async ({ signal }) => (await api.get<{ data: AiReport[] }>(`${wsPath(ws)}/ai/reports`, signal)).data });
+    return useQuery({ queryKey: keys.reports(ws), queryFn: ({ signal }) => api.get<{ data: AiReport[]; last_week: string }>(`${wsPath(ws)}/ai/reports`, signal) });
 }
 
 export function useAiReport(ws: string, id: string | null) {
@@ -133,7 +144,12 @@ export function useGenerateReport(ws: string) {
 }
 
 export function useSendReport(ws: string) {
-    return useMutation({ mutationFn: (id: string) => api.post<{ status: string; recipients: number }>(`${wsPath(ws)}/ai/reports/${encodeURIComponent(id)}/send`) });
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) => api.post<{ status: string; recipients: number }>(`${wsPath(ws)}/ai/reports/${encodeURIComponent(id)}/send`),
+        // Ya salió: la pantalla deja de decir «Sin enviar».
+        onSuccess: (_sent, id) => Promise.all([qc.invalidateQueries({ queryKey: keys.reports(ws) }), qc.invalidateQueries({ queryKey: keys.report(ws, id) })]),
+    });
 }
 
 export function useAskHistory(ws: string) {
@@ -186,7 +202,7 @@ export function useSaveAnswer(ws: string) {
         mutationFn: ({ id, as, name }: { id: string; as: 'segment' | 'dashboard'; name?: string }) =>
             api.post<AskAnswer & { segment_id?: string }>(`${wsPath(ws)}/ai/ask/${encodeURIComponent(id)}/save`, { as, name }),
         onSuccess: (answer) => {
-            qc.setQueryData<AskAnswer[]>(keys.history(ws), (old) => (old ?? []).map((a) => (a.id === answer.id ? { ...a, saved_as: answer.saved_as } : a)));
+            qc.setQueryData<AskAnswer[]>(keys.history(ws), (old) => (old ?? []).map((a) => (a.id === answer.id ? { ...a, saved_as: answer.saved_as, pinned: answer.pinned, segment_saved: answer.segment_saved } : a)));
             void qc.invalidateQueries({ queryKey: keys.saved(ws) });
         },
     });

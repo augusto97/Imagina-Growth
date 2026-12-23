@@ -49,7 +49,7 @@ final class RunPredictions
                     $out[$name] = (string) ($fn()['status'] ?? 'completed');
                 } catch (Throwable $e) {
                     Log::error('igr.predictions.step_failed', ['workspace' => $workspace->id, 'step' => $name, 'error' => Pii::error($e, 300)]);
-                    PredictionRun::record($workspace->id, $name === 'lifetime' ? 'clv' : $name, 'failed', ['reason' => mb_substr($e->getMessage(), 0, 300)]);
+                    PredictionRun::record($workspace->id, $name === 'lifetime' ? 'clv' : $name, 'failed', ['error' => Pii::error($e, 300)]);
                     $out[$name] = 'failed';
                 }
             };
@@ -60,8 +60,9 @@ final class RunPredictions
             if ($train && $want('lifetime')) {
                 $step('lifetime', fn () => $this->lifetime->handle($workspace));
             }
-            // Sin BG/NBD vigente, el abandono sale de la heurística de días sin comprar.
-            $churn = PredictionRun::query()->where('workspace_id', $workspace->id)->where('model', 'churn')->orderByDesc('trained_at')->orderByDesc('id')->first();
+            // Sin BG/NBD vigente, el abandono sale de la heurística de días sin comprar. Uno que falló hoy no quita el del
+            // domingo pasado (0.84.0): sus bandas siguen en los contactos.
+            $churn = PredictionRun::latestByModel($workspace->id)['churn'] ?? null;
             if (($want('edno') || $want('lifetime')) && ($churn === null || $churn->status !== 'completed')) {
                 $step('churn', fn () => $this->heuristic->handle($workspace, $this->edno->intervals()));
             }

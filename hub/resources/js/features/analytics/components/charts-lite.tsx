@@ -14,7 +14,7 @@ import { sequentialCell, useChartTheme } from '../theme';
  */
 export function Legend({ items }: { items: { label: string; color: string; kind?: 'rect' | 'line' | 'dashed' }[] }) {
     return (
-        <ul className="igr:mb-2 igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-1 igr:text-xs igr:text-muted-foreground">
+        <ul className="igr:mb-2 igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
             {items.map((item) => (
                 <li key={item.label} className="igr:flex igr:items-center igr:gap-1.5">
                     <LegendKey color={item.color} kind={item.kind ?? 'rect'} />
@@ -47,7 +47,7 @@ export function TrendMarkerList({ markers, formatDate }: { markers: { n: number;
             <ol className="igr:mt-1 igr:grid igr:gap-1 igr:text-caption igr:text-muted-foreground igr:sm:grid-cols-2">
                 {markers.map((m) => (
                     <li key={`${m.n}`} className="igr:flex igr:items-baseline igr:gap-1.5">
-                        <span className="igr:inline-flex igr:size-4 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:border igr:text-[10px] igr:font-semibold igr:text-foreground igr:tabular-nums">
+                        <span className="igr:inline-flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:border igr:text-caption igr:font-semibold igr:text-foreground igr:tabular-nums">
                             {m.n}
                         </span>
                         <span className="igr:min-w-0">
@@ -83,16 +83,17 @@ export function BarList<T>({
     const visible = rows.slice(0, maxRows);
     const top = Math.max(0, ...visible.map(value));
     if (visible.length === 0) {
-        return <p className="igr:py-6 igr:text-center igr:text-[13px] igr:text-muted-foreground">{t('analytics.table.empty')}</p>;
+        return <p className="igr:py-6 igr:text-center igr:text-support igr:text-muted-foreground">{t('analytics.table.empty')}</p>;
     }
     return (
-        <ul className="igr:space-y-1.5">
+        <ul className="igr:space-y-2.5">
             {visible.map((row, i) => {
                 const v = value(row);
                 const width = top > 0 ? Math.max(1, (v / top) * 100) : 0;
                 const content = (
-                    <div className={cn('igr:group igr:rounded-md igr:px-1 igr:py-1', onSelect && 'igr:cursor-pointer igr:hover:bg-muted/50')}>
-                        <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-[13px]">
+                    // La barra empieza donde empieza el título; el fondo de la que se toca sale por los lados.
+                    <div className={cn('igr:group', onSelect && 'igr:-mx-2 igr:cursor-pointer igr:rounded-md igr:px-2 igr:py-1 igr:transition-colors igr:hover:bg-accent/60')}>
+                        <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-support">
                             <span className="igr:truncate">{label(row)}</span>
                             <span className="igr:shrink-0 igr:font-medium igr:tabular-nums">{format(v)}</span>
                         </div>
@@ -132,7 +133,7 @@ export function Heatmap({
     const theme = useChartTheme();
     return (
         <div className="igr:w-full igr:overflow-x-auto">
-            <table className="igr:w-full igr:border-separate igr:border-spacing-0.5 igr:text-xs">
+            <table className="igr:w-full igr:border-separate igr:border-spacing-0.5 igr:text-caption">
                 <thead>
                     <tr>
                         <th className="igr:px-2 igr:py-1 igr:text-left igr:font-medium igr:text-muted-foreground">{corner}</th>
@@ -148,7 +149,7 @@ export function Heatmap({
                         <tr key={r.key}>
                             <th scope="row" className="igr:px-2 igr:py-1 igr:text-left igr:font-normal igr:whitespace-nowrap">
                                 <div>{r.label}</div>
-                                {r.sub ? <div className="igr:text-[11px] igr:text-muted-foreground">{r.sub}</div> : null}
+                                {r.sub ? <div className="igr:text-caption igr:text-muted-foreground">{r.sub}</div> : null}
                             </th>
                             {columns.map((c) => {
                                 const v = cell(r.key, c.key);

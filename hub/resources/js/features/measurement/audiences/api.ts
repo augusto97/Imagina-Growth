@@ -82,9 +82,9 @@ export interface DeleteAudienceResponse {
 }
 
 /** Borrar en el hub también la borra en la plataforma (Meta 0.69.9; Google y TikTok 0.80.0), si alcanzó a crearse. */
-export function deleteConfirmKey(a: Pick<Audience, 'platform' | 'platform_audience_id'>): string {
-    if (a.platform_audience_id === null) return 'audiences.table.deleteConfirmNew';
-    return a.platform !== null ? 'audiences.table.deleteConfirmPlatform' : 'audiences.table.deleteConfirm';
+export function deleteHelpKey(a: Pick<Audience, 'platform' | 'platform_audience_id'>): string {
+    if (a.platform_audience_id === null) return 'audiences.table.deleteHelpNew';
+    return a.platform !== null ? 'audiences.table.deleteHelpPlatform' : 'audiences.table.deleteHelp';
 }
 
 /** Lo que dice de cuánta gente reconoció Google (0.80.0). Un 0 es «aún no lo sabe»: tarda hasta 48 horas en contarlo. */

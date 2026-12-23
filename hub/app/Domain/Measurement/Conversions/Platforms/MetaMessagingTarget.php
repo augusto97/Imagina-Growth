@@ -122,7 +122,7 @@ final class MetaMessagingTarget implements ConversionTarget
         $token = $account?->credential('access_token');
         $waba = $account?->credential('waba_id');
         if (! is_array($event) || $account === null || ! self::eligible($account) || $token === null || $waba === null) {
-            return new DeliveryResult(DeliveryResult::FAILED, 0, 'meta_messaging:no_account', (string) __('El número de WhatsApp oficial por el que llegó el chat ya no está conectado. Vuelve a conectarlo en Ajustes → Canales → WhatsApp.'));
+            return new DeliveryResult(DeliveryResult::FAILED, 0, 'meta_messaging:no_account', (string) __('El número de WhatsApp oficial por el que llegó el chat ya no está conectado. Vuelve a conectarlo en Configuración → Conexiones → WhatsApp.'));
         }
         if (self::missingScope($account)) {
             return new DeliveryResult(DeliveryResult::FAILED, 0, 'meta_messaging:scope', ErrorTranslator::messagingPermission());

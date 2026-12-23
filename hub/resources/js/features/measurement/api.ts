@@ -181,6 +181,8 @@ export interface AdChatsResponse {
     fx: FxMeta | null;
     totals: { spend: string | null; chats: number; sales: AdChatsSales; return: number | null };
     campaigns: AdChatsCampaign[];
+    /** Cuántas campañas hay; el hub manda las 200 que más venden (0.84.0). */
+    campaigns_total?: number;
     unidentified: { chats: number; sales: AdChatsSales };
 }
 
@@ -275,22 +277,22 @@ export function useDeliveries(ws: string, filters: DeliveryFilters) {
 }
 
 /** Del anuncio al chat y a la venta: los últimos `days` días hasta hoy (en la zona del negocio, la arma el hub). */
-export function useAdChats(ws: string, days: number) {
+export function useAdChats(ws: string, days: number, timeZone: string) {
     return useQuery({
         queryKey: measurementKeys.adChats(ws, days),
-        queryFn: ({ signal }) => api.get<AdChatsResponse>(`${m(ws)}/ad-chats${query({ ...periodDates(days) })}`, signal),
+        queryFn: ({ signal }) => api.get<AdChatsResponse>(`${m(ws)}/ad-chats${query({ ...periodDates(days, timeZone) })}`, signal),
         placeholderData: keepPreviousData,
     });
 }
 
 /**
  * El gasto de los últimos `days` días con **los mismos** días que «Chats y ventas» (`periodDates`: hasta hoy, en la fecha
- * local). Antes iba hasta ayer y en UTC, y las dos pestañas daban gastos distintos para «30 días» (0.44.1).
+ * del negocio). Antes iba hasta ayer y en UTC, y las dos pestañas daban gastos distintos para «30 días» (0.44.1).
  */
-export function useSpend(ws: string, days: number) {
+export function useSpend(ws: string, days: number, timeZone: string) {
     return useQuery({
         queryKey: measurementKeys.spend(ws, days),
-        queryFn: ({ signal }) => api.get<SpendResponse>(`${m(ws)}/spend${query({ ...periodDates(days) })}`, signal),
+        queryFn: ({ signal }) => api.get<SpendResponse>(`${m(ws)}/spend${query({ ...periodDates(days, timeZone) })}`, signal),
     });
 }
 

@@ -19,7 +19,7 @@ function summary(patch: Partial<SummaryData> = {}): SummaryData {
         series: [],
         generated: { total: 1_764_900, orders: 3, store_total: 143_435_100, store_orders: 273, share_pct: 1.2, previous: { total: 0, orders: 0, share_pct: 0 }, change_pct: null },
         by_strategy: [{ key: 'abandoned_cart', strategy: 'abandoned_cart', bucket: 'other_flows', name: 'Recupera carritos abandonados', revenue: 1_764_900, orders: 3, previous: 0, conversions: null, messages: 0 }],
-        by_channel: [{ channel: 'whatsapp', revenue: 1_764_900, orders: 3, previous: 0 }],
+        by_channel: [{ channel: 'whatsapp', revenue: 1_764_900, orders: 3, chats: 0, previous: 0 }],
         insights: [],
         ...patch,
     };
@@ -52,8 +52,8 @@ describe('Resumen de Resultados: la frase que lo explica', () => {
         const data = summary({
             by_strategy: [{ key: 'welcome', strategy: 'welcome', bucket: 'other_flows', name: 'Bienvenida por correo', revenue: 900_000, orders: 1, previous: 0, conversions: null, messages: 0 }],
             by_channel: [
-                { channel: 'email', revenue: 400_000, orders: 1, previous: 0 },
-                { channel: 'whatsapp', revenue: 1_364_900, orders: 2, previous: 0 },
+                { channel: 'email', revenue: 400_000, orders: 1, chats: 0, previous: 0 },
+                { channel: 'whatsapp', revenue: 1_364_900, orders: 2, chats: 0, previous: 0 },
             ],
         });
         const items = storeNarrative(data, fmt, (c) => t(`analytics.summary.channels.${c}`), t('analytics.summary.against.previous'));

@@ -24,11 +24,17 @@ use Carbon\CarbonImmutable;
  * cuenta una vez. El gasto se pasa a la moneda del espacio de trabajo con la tasa de su día, y el retorno sale solo si hay
  * gasto de todo el periodo (`AdSpendInCurrency`, la misma regla de Canales; 0.75.0). Todo en lote: una consulta de chats,
  * dos de gasto y la lectura de ventas (en caché con la versión de los datos).
+ *
+ * Un chat cuenta en cada anuncio que lo trajo, pero una sola vez en su campaña y en el total (0.84.0): sumar las filas
+ * contaba dos veces a quien tocó dos anuncios.
  */
 final class AdChatsReport
 {
     /** Sin un nombre del anuncio ni de la campaña (los chats de WhatsApp de antes de la 0.29.0 no traían el anuncio). */
     public const UNKNOWN = '';
+
+    /** Las campañas que se mandan, las que más venden primero; `campaigns_total` dice cuántas hay. */
+    public const MAX_CAMPAIGNS = 200;
 
     public function __construct(private readonly MoneyGenerated $money, private readonly ExchangeRates $rates, private readonly AdSpendInCurrency $adSpend) {}
 
@@ -43,6 +49,7 @@ final class AdChatsReport
      *     totals: array{spend: string|null, chats: int, sales: array{revenue: string, orders: int}, return: float|null},
      *     campaigns: list<array{id: string|null, name: string|null, spend: string|null, chats: int, sales: array{revenue: string, orders: int}, return: float|null,
      *         ads: list<array{id: string|null, name: string|null, spend: string|null, chats: int, sales: array{revenue: string, orders: int}, return: float|null}>}>,
+     *     campaigns_total: int,
      *     unidentified: array{chats: int, sales: array{revenue: string, orders: int}}}
      */
     public function handle(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
@@ -119,6 +126,8 @@ final class AdChatsReport
         $covered = $coverage['meta']['complete'] ?? false;
 
         $campaigns = [];
+        /** @var array<string, array<string, true>> $chatsOf campaña → chats distintos */
+        $chatsOf = [];
         $ads = array_unique(array_merge(array_keys($spend), array_keys($chats), array_keys($sales)));
         foreach ($ads as $ad) {
             $ad = (string) $ad;
@@ -131,7 +140,8 @@ final class AdChatsReport
                 'spend' => '0.00', 'chats' => 0, 'sales' => ['revenue' => '0.00', 'orders' => 0], 'return' => null, 'ads' => []];
             $c = &$campaigns[$campaign];
             $c['spend'] = self::sum($c['spend'], $row['spend']);
-            $c['chats'] += $row['chats'];
+            $chatsOf[$campaign] = ($chatsOf[$campaign] ?? []) + ($chats[$ad] ?? []);
+            $c['chats'] = count($chatsOf[$campaign]);
             $c['sales'] = ['revenue' => Decimal::add($c['sales']['revenue'], $row['sales']['revenue']), 'orders' => $c['sales']['orders'] + $row['sales']['orders']];
             $c['return'] = $covered ? self::ratio($c['sales']['revenue'], $c['spend']) : null;
             $c['ads'][] = $row;
@@ -144,6 +154,10 @@ final class AdChatsReport
         unset($c);
         $campaigns = array_values($campaigns);
         usort($campaigns, $order);
+        $allChats = [];
+        foreach ($chats as $set) {
+            $allChats += $set;
+        }
 
         $unidentified = ['chats' => count($chats[self::UNKNOWN] ?? []), 'sales' => $sales[self::UNKNOWN] ?? ['revenue' => '0.00', 'orders' => 0]];
         $totalSpend = array_reduce($spend, self::sum(...), '0.00');
@@ -158,8 +172,9 @@ final class AdChatsReport
             'missing_rate' => $missingRate,
             'notes' => AdSpendInCurrency::notes($coverage),
             'fx' => $this->rates->conversionMeta($spendCurrencies, $currency),
-            'totals' => ['spend' => $totalSpend, 'chats' => array_sum(array_map('count', $chats)), 'sales' => $totalSales, 'return' => $covered ? self::ratio($totalSales['revenue'], $totalSpend) : null],
-            'campaigns' => array_slice($campaigns, 0, 50),
+            'totals' => ['spend' => $totalSpend, 'chats' => count($allChats), 'sales' => $totalSales, 'return' => $covered ? self::ratio($totalSales['revenue'], $totalSpend) : null],
+            'campaigns' => array_slice($campaigns, 0, self::MAX_CAMPAIGNS),
+            'campaigns_total' => count($campaigns),
             'unidentified' => $unidentified,
         ];
     }

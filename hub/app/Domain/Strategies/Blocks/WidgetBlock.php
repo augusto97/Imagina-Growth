@@ -11,6 +11,7 @@ use App\Domain\Onsite\Support\WidgetSchema;
 use App\Domain\Strategies\Support\Previews;
 use App\Domain\Strategies\Support\Requirements;
 use App\Domain\Strategies\Support\StrategyContext;
+use App\Domain\Strategies\Support\StrategyDiscount;
 use App\Domain\Strategies\Support\StrategyNotReady;
 use Illuminate\Validation\ValidationException;
 
@@ -20,7 +21,7 @@ use Illuminate\Validation\ValidationException;
  * mano): si ya hay uno activo, la estrategia está activa; si hay uno en pausa, activar lo reanuda. Si no, usa el borrador
  * que ya esté listo (el que copió la agencia, 0.31.0 A3; sin sitio, toma el de la tienda) antes de crear uno nuevo.
  */
-final class WidgetBlock implements StrategyBlock
+final class WidgetBlock implements GivesDiscount, StrategyBlock
 {
     /** @param list<string> $kinds tipos que cuentan; el primero es el que se crea */
     public function __construct(public readonly array $kinds) {}
@@ -60,7 +61,7 @@ final class WidgetBlock implements StrategyBlock
         $existing = $widgets->firstWhere('status', 'paused') ?? $widgets->firstWhere('status', 'draft');
         $widget = $existing !== null
             ? OnsiteWidget::query()->findOrFail((string) $existing->id)
-            : app(CreateWidget::class)->handle(__('strategies.widgets.'.$this->kinds[0]), $this->kinds[0], $ctx->siteId(true), $userId, $this->overrides($ctx, $options));
+            : $this->create($ctx, $options, $userId);
         if ($widget->status === 'draft') {
             $this->completeDraft($widget, $ctx, $options);
         }
@@ -71,6 +72,15 @@ final class WidgetBlock implements StrategyBlock
         }
 
         return ['widgets' => [$widget->id]];
+    }
+
+    /** @param  array<string, mixed>  $options */
+    private function create(StrategyContext $ctx, array $options, ?string $userId): OnsiteWidget
+    {
+        $overrides = $this->overrides($ctx, $options);
+        $name = $this->kinds[0].(($overrides['coupon_config']['enabled'] ?? true) ? '' : '_plain');
+
+        return app(CreateWidget::class)->handle(__('strategies.widgets.'.$name), $this->kinds[0], $ctx->siteId(true), $userId, $overrides);
     }
 
     public function pause(StrategyContext $ctx, ?string $userId): array
@@ -84,9 +94,71 @@ final class WidgetBlock implements StrategyBlock
 
     public function preview(StrategyContext $ctx): array
     {
-        $content = array_replace(WidgetSchema::defaults($this->kinds[0])['content'], $this->overrides($ctx, [])['content'] ?? []);
+        return $this->show($ctx, []);
+    }
 
-        return Previews::widget($this->kinds[0], $content);
+    public function previewWith(StrategyContext $ctx, int $percent): array
+    {
+        return $this->show($ctx, ['discount' => $percent]);
+    }
+
+    /** El cupón de la ventana que ya existe (se cambia allí) o el que va a dar la nueva; solo la bienvenida de una tienda da uno. */
+    public function discount(StrategyContext $ctx): ?array
+    {
+        $widget = $this->existing($ctx);
+        if ($widget !== null) {
+            $to = 'en-el-sitio?widget='.$widget->publicId();
+
+            return match (true) {
+                ! WidgetSchema::givesCoupon($widget) => null,
+                // Cada premio de la ruleta tiene el suyo.
+                $widget->kind === 'spin_wheel' => ['percent' => null, 'label' => __('strategies.discount.prizes'), 'expires_in_days' => 0, 'removable' => false, 'editable' => false, 'to' => $to],
+                default => StrategyDiscount::existing((array) $widget->coupon_config, $ctx, $to),
+            };
+        }
+        if ($this->kinds[0] !== 'popup' || ! $ctx->canGiveCoupons()) {
+            return null;
+        }
+        $coupon = WidgetSchema::defaults('popup')['coupon_config'];
+
+        return StrategyDiscount::recommended((int) $coupon['amount'], (int) $coupon['expires_in_days'], true);
+    }
+
+    /**
+     * El cupón que da la ventana, para que la bienvenida que la acompaña dé el mismo (`FlowBlock`); `null` si no da uno solo.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function coupon(StrategyContext $ctx): ?array
+    {
+        $widget = $this->existing($ctx);
+
+        return $widget !== null && $widget->kind !== 'spin_wheel' && WidgetSchema::givesCoupon($widget) ? (array) $widget->coupon_config : null;
+    }
+
+    /** La que está funcionando, en pausa o en borrador, con sus textos y su regalo; null si todavía no hay ninguna. */
+    private function existing(StrategyContext $ctx): ?OnsiteWidget
+    {
+        $widgets = $ctx->widgets()->whereIn('kind', $this->kinds)->values();
+        $row = $widgets->firstWhere('status', 'active') ?? $widgets->firstWhere('status', 'paused') ?? $widgets->firstWhere('status', 'draft');
+
+        return $row === null ? null : $ctx->remember('widget:'.$row->id, fn () => OnsiteWidget::query()->find((string) $row->id));
+    }
+
+    /**
+     * La que ya existe se ve como está; la nueva, con los valores recomendados y el descuento que se elija.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    private function show(StrategyContext $ctx, array $options): array
+    {
+        $widget = $this->existing($ctx);
+        if ($widget !== null) {
+            return Previews::widget($widget->kind, (array) $widget->content);
+        }
+
+        return Previews::widget($this->kinds[0], array_replace(WidgetSchema::defaults($this->kinds[0])['content'], $this->overrides($ctx, $options)['content'] ?? []));
     }
 
     /**
@@ -111,8 +183,9 @@ final class WidgetBlock implements StrategyBlock
 
     /**
      * Valores recomendados según lo que el negocio tiene conectado: el popup pide el WhatsApp si hay un número
-     * conectado (si no, el correo) y solo regala cupón con una tienda (el cupón lo crea WooCommerce); el botón de
-     * WhatsApp usa el número de la cuenta conectada o el que llega en la activación.
+     * conectado (si no, el correo) y solo regala cupón con una tienda (el cupón lo crea WooCommerce), con el descuento que
+     * se eligió al prenderla (`discount`; 0, ninguno: la ventana invita a recibir novedades). El botón de WhatsApp usa el
+     * número de la cuenta conectada o el que llega en la activación.
      *
      * @param  array<string, mixed>  $options
      * @return array{content?: array<string, mixed>, consent_config?: array<string, mixed>, coupon_config?: array<string, mixed>}
@@ -123,21 +196,36 @@ final class WidgetBlock implements StrategyBlock
         $defaults = WidgetSchema::defaults($kind);
         $out = [];
         if ($kind === 'popup') {
-            $store = $ctx->hasStore();
+            $store = $ctx->canGiveCoupons();
+            $recommended = (int) $defaults['coupon_config']['amount'];
+            $percent = $store ? (int) ($options['discount'] ?? $recommended) : 0;
             $byWhatsapp = $ctx->hasChannel('whatsapp') || ! $ctx->hasChannel('email');
             $name = ['key' => 'first_name', 'type' => 'text', 'required' => false, 'label' => __('Tu nombre')];
             $field = $byWhatsapp ? ['key' => 'phone', 'type' => 'tel', 'required' => true, 'label' => __('Tu WhatsApp')] : ['key' => 'email', 'type' => 'email', 'required' => true, 'label' => __('Tu correo')];
-            $out['content'] = ['fields' => [$name, $field]] + ($store ? [] : [
-                'title' => __('strategies.widgets.popup_services_title'), 'body' => __('strategies.widgets.popup_services_body'),
-                'cta' => __('strategies.widgets.popup_services_cta'), 'success' => __('strategies.widgets.popup_services_success'),
-            ]) + ($byWhatsapp ? [] : ['body' => $store ? __('strategies.widgets.popup_email_body') : __('strategies.widgets.popup_services_body')]);
+            $by = $byWhatsapp ? 'body' : 'email_body';
+            $out['content'] = ['fields' => [$name, $field]] + match (true) {
+                ! $store => self::texts('popup_services', $by),
+                $percent === 0 => self::texts('popup_plain', $by),
+                default => ($percent === $recommended ? [] : ['title' => __('strategies.widgets.popup_title', ['percent' => $percent])])
+                    + ($byWhatsapp ? [] : ['body' => __('strategies.widgets.popup_email_body')]),
+            };
             $out['consent_config'] = ['channels' => [$byWhatsapp ? 'whatsapp' : 'email']];
-            $out['coupon_config'] = ['enabled' => $store];
+            $out['coupon_config'] = ['enabled' => $percent > 0] + ($percent > 0 ? ['amount' => (string) $percent] : []);
         } elseif ($kind === 'wa_widget') {
             $number = Requirements::waNumber($ctx, $options);
             $out['content'] = ['wa' => ['number' => $number ?? '', 'text' => (string) ($defaults['content']['wa']['text'] ?? '')]];
         }
 
         return $out;
+    }
+
+    /**
+     * Los textos de una ventana que no regala un cupón.
+     *
+     * @return array{title: string, body: string, cta: string, success: string}
+     */
+    private static function texts(string $which, string $body): array
+    {
+        return ['title' => __("strategies.widgets.{$which}_title"), 'body' => __("strategies.widgets.{$which}_{$body}"), 'cta' => __("strategies.widgets.{$which}_cta"), 'success' => __("strategies.widgets.{$which}_success")];
     }
 }

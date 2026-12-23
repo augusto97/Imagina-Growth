@@ -80,19 +80,22 @@ function Site({ dim = false, x = 22, w = 276, products = 4, children }: { dim?: 
 
 function PopupScene() {
     const { t } = useTranslation();
-    const { variant } = useScope();
-    const services = variant === 'services';
+    const { variant, percent } = useScope();
+    // La ventana promete lo que de verdad da: un cupón en una tienda; sin él, las novedades; en un negocio de servicios, ayuda.
+    const kind = variant === 'services' ? 'services' : percent === 0 ? 'plain' : 'coupon';
     return (
         <Site dim>
             <Card x={98} y={38} w={124} className="igr:flex igr:flex-col igr:items-center igr:gap-[4px] igr:px-[10px] igr:pt-[10px] igr:pb-[9px] igr:text-center">
                 <At x={110} y={5} className="igr:text-muted-foreground">
                     <Ico icon={X} size={6} />
                 </At>
-                <Tile icon={Gift} size={17} />
-                <p className="igr:text-[8px] igr:leading-[10px] igr:font-semibold igr:text-foreground">{services ? t('strategies.showcase.popup.titleServices') : t('strategies.showcase.popup.title')}</p>
-                <p className="igr:text-[5.4px] igr:leading-[7px] igr:text-muted-foreground">{t('strategies.showcase.popup.body')}</p>
+                <Tile icon={kind === 'coupon' ? Gift : kind === 'plain' ? Sparkles : MessageCircle} size={17} />
+                <p className="igr:text-[8px] igr:leading-[10px] igr:font-semibold igr:text-foreground">
+                    {kind === 'coupon' && percent !== null ? t('strategies.showcase.popup.coupon.title', { percent }) : t(`strategies.showcase.popup.${kind === 'coupon' ? 'gift' : kind}.title`)}
+                </p>
+                <p className="igr:text-[5.4px] igr:leading-[7px] igr:text-muted-foreground">{t(`strategies.showcase.popup.${kind}.body`)}</p>
                 <Field className="igr:mt-[2px] igr:w-full igr:text-left">{t('strategies.showcase.popup.field')}</Field>
-                <Cta className="igr:w-full">{services ? t('strategies.showcase.popup.ctaServices') : t('strategies.showcase.popup.cta')}</Cta>
+                <Cta className="igr:w-full">{t(`strategies.showcase.popup.${kind}.cta`)}</Cta>
             </Card>
         </Site>
     );
@@ -511,17 +514,21 @@ function BannerScene() {
 /** Lo que va pegado al mensaje (dentro de la burbuja, arriba del texto). */
 function StoryCardView({ card, story }: { card: StoryCard; story: string }) {
     const { t, i18n } = useTranslation();
-    const box = 'igr:mb-[3px] igr:rounded-[4px] igr:bg-[#f0f2f5]';
+    const { percent } = useScope();
+    const box = 'igr:mb-[3px] igr:rounded-[4px] igr:bg-[#f0f2f5] igr:dark:bg-[#111b21]';
     switch (card) {
         case 'cart':
             return (
                 <div data-part="cart" className={cn(box, 'igr:flex igr:items-center igr:gap-[4px] igr:p-[3px]')}>
                     <span className="igr:flex">
                         <ProductImage hue={0} style={{ width: 15, height: 15 }} />
-                        <ProductImage hue={1} className="igr:-ml-[5px] igr:ring-1 igr:ring-[#f0f2f5]" style={{ width: 15, height: 15 }} />
+                        <ProductImage hue={1} className="igr:-ml-[5px] igr:ring-1 igr:ring-[#f0f2f5] igr:dark:ring-[#111b21]" style={{ width: 15, height: 15 }} />
                     </span>
-                    <span className="igr:flex-1 igr:text-[5.2px] igr:leading-[6.5px] igr:text-[#667781]">{t('strategies.showcase.cards.cartItems')}</span>
-                    <Price cop={219800} className="igr:text-[6px] igr:text-[#111b21]" />
+                    {/* El valor va encima de los productos: con los dos en la misma línea se salía de la burbuja. */}
+                    <span className="igr:flex igr:min-w-0 igr:flex-1 igr:flex-col">
+                        <Price cop={219800} className="igr:text-[6px] igr:leading-[7.5px] igr:text-[#111b21] igr:dark:text-[#e9edef]" />
+                        <span className="igr:text-[5.2px] igr:leading-[6.5px] igr:text-[#667781] igr:dark:text-[#8696a0]">{t('strategies.showcase.cards.cartItems')}</span>
+                    </span>
                 </div>
             );
         case 'pay':
@@ -530,8 +537,8 @@ function StoryCardView({ card, story }: { card: StoryCard; story: string }) {
                     <span className="igr:grid igr:size-[13px] igr:place-items-center igr:rounded-[3px] igr:bg-white igr:text-[#008069]">
                         <Ico icon={Receipt} size={7} />
                     </span>
-                    <span className="igr:flex-1 igr:text-[5.2px] igr:leading-[6.5px] igr:text-[#667781]">{t('strategies.showcase.cards.order')}</span>
-                    <Price cop={184900} className="igr:text-[6px] igr:text-[#111b21]" />
+                    <span className="igr:flex-1 igr:text-[5.2px] igr:leading-[6.5px] igr:text-[#667781] igr:dark:text-[#8696a0]">{t('strategies.showcase.cards.order')}</span>
+                    <Price cop={184900} className="igr:text-[6px] igr:text-[#111b21] igr:dark:text-[#e9edef]" />
                 </div>
             );
         case 'product':
@@ -539,23 +546,23 @@ function StoryCardView({ card, story }: { card: StoryCard; story: string }) {
                 <div className="igr:mb-[3px]">
                     <ProductImage hue={story.length} style={{ height: 34 }} />
                     <div className="igr:mt-[2px] igr:flex igr:items-center igr:justify-between">
-                        <span className="igr:h-[3px] igr:w-[40%] igr:rounded-full igr:bg-[#111b21]/15" />
-                        <Price cop={89900} className="igr:text-[6px] igr:text-[#111b21]" />
+                        <span className="igr:h-[3px] igr:w-[40%] igr:rounded-full igr:bg-[#111b21]/15 igr:dark:bg-white/20" />
+                        <Price cop={89900} className="igr:text-[6px] igr:text-[#111b21] igr:dark:text-[#e9edef]" />
                     </div>
                 </div>
             );
         case 'coupon':
             return (
-                <div className={cn('igr:mb-[3px] igr:flex igr:flex-col igr:items-center igr:rounded-[4px] igr:border igr:border-dashed igr:border-[#008069]/60 igr:bg-[#e7f6f1] igr:py-[3px]')}>
-                    <span className="igr:text-[7px] igr:leading-[8.5px] igr:font-bold igr:text-[#00684f]">{t('strategies.showcase.cards.coupon')}</span>
-                    <span className="igr:font-mono igr:text-[5px] igr:tracking-wider igr:text-[#00684f]/80">{t('strategies.showcase.cards.code')}</span>
+                <div className={cn('igr:mb-[3px] igr:flex igr:flex-col igr:items-center igr:rounded-[4px] igr:border igr:border-dashed igr:border-[#008069]/60 igr:bg-[#e7f6f1] igr:dark:border-[#00a884]/60 igr:dark:bg-[#0d2b26] igr:py-[3px]')}>
+                    <span className="igr:text-[7px] igr:leading-[8.5px] igr:font-bold igr:text-[#00684f] igr:dark:text-[#7be0c3]">{percent === null ? t('strategies.showcase.cards.couponPlain') : t('strategies.showcase.cards.coupon', { percent })}</span>
+                    <span className="igr:font-mono igr:text-[5px] igr:tracking-wider igr:text-[#00684f]/80 igr:dark:text-[#7be0c3]/80">{`${t(`strategies.showcase.stories.${story}.code`)}${percent ?? ''}`}</span>
                 </div>
             );
         case 'stars':
             return (
                 <div className={cn(box, 'igr:flex igr:flex-col igr:items-center igr:gap-[1px] igr:py-[3px]')}>
                     <Stars size={8} />
-                    <span className="igr:text-[4.8px] igr:text-[#667781]">{t('strategies.showcase.cards.rate')}</span>
+                    <span className="igr:text-[4.8px] igr:text-[#667781] igr:dark:text-[#8696a0]">{t('strategies.showcase.cards.rate')}</span>
                 </div>
             );
         case 'event':
@@ -566,8 +573,8 @@ function StoryCardView({ card, story }: { card: StoryCard; story: string }) {
                         <span className="igr:text-[7px] igr:leading-[9px] igr:font-bold igr:text-[#111b21]">18</span>
                     </span>
                     <span className="igr:flex igr:min-w-0 igr:flex-col">
-                        <span className="igr:text-[5.4px] igr:leading-[7px] igr:font-semibold igr:text-[#111b21]">{t('strategies.showcase.cards.when')}</span>
-                        <span className="igr:text-[4.8px] igr:leading-[6px] igr:text-[#667781]">{t('strategies.showcase.cards.where')}</span>
+                        <span className="igr:text-[5.4px] igr:leading-[7px] igr:font-semibold igr:text-[#111b21] igr:dark:text-[#e9edef]">{t('strategies.showcase.cards.when')}</span>
+                        <span className="igr:text-[4.8px] igr:leading-[6px] igr:text-[#667781] igr:dark:text-[#8696a0]">{t('strategies.showcase.cards.where')}</span>
                     </span>
                 </div>
             );
@@ -579,7 +586,7 @@ function StoryCardView({ card, story }: { card: StoryCard; story: string }) {
                         <span className="igr:absolute igr:bottom-[16px] igr:left-[15%] igr:h-0 igr:w-0 igr:border-x-[13px] igr:border-b-[9px] igr:border-x-transparent igr:border-b-white/85" />
                         <span className="igr:absolute igr:right-[14%] igr:bottom-0 igr:h-[22px] igr:w-[26%] igr:bg-white/60" />
                     </div>
-                    <span className="igr:mt-[2px] igr:block igr:text-[5px] igr:leading-[6.5px] igr:text-[#667781]">{t('strategies.showcase.cards.property')}</span>
+                    <span className="igr:mt-[2px] igr:block igr:text-[5px] igr:leading-[6.5px] igr:text-[#667781] igr:dark:text-[#8696a0]">{t('strategies.showcase.cards.property')}</span>
                 </div>
             );
         case 'doc': {
@@ -590,8 +597,8 @@ function StoryCardView({ card, story }: { card: StoryCard; story: string }) {
                         <Ico icon={FileText} size={7} />
                     </span>
                     <span className="igr:flex igr:min-w-0 igr:flex-col">
-                        <span className="igr:truncate igr:text-[5.4px] igr:leading-[7px] igr:font-semibold igr:text-[#111b21]">{name}</span>
-                        <span className="igr:text-[4.6px] igr:leading-[6px] igr:text-[#667781]">{t('strategies.showcase.cards.docMeta')}</span>
+                        <span className="igr:truncate igr:text-[5.4px] igr:leading-[7px] igr:font-semibold igr:text-[#111b21] igr:dark:text-[#e9edef]">{name}</span>
+                        <span className="igr:text-[4.6px] igr:leading-[6px] igr:text-[#667781] igr:dark:text-[#8696a0]">{t('strategies.showcase.cards.docMeta')}</span>
                     </span>
                 </div>
             );
@@ -604,10 +611,10 @@ function StoryCardView({ card, story }: { card: StoryCard; story: string }) {
 /** La historia: lo que pasó (a la izquierda) → el mensaje que le llega (en el celular). */
 function MessageScene({ spec }: SceneProps) {
     const { t, i18n } = useTranslation();
-    const { variant } = useScope();
-    const key = storyFor(spec, variant) ?? 'abandoned_cart';
+    const { variant, percent } = useScope();
+    const key = storyFor(spec, variant, percent) ?? 'abandoned_cart';
     const base = `strategies.showcase.stories.${key}`;
-    const card = cardFor(spec, variant);
+    const card = cardFor(spec, variant, percent);
     const buttons =
         card === 'buttons'
             ? [t(`${base}.b1`), t(`${base}.b2`)].slice(0, spec.buttons ?? 1)
@@ -746,19 +753,19 @@ function TemplatesScene() {
         <>
             {cards.map((c, i) => (
                 <Card key={i} x={c.x} y={c.y} w={92} className="igr:overflow-hidden">
-                    <div className="igr:flex igr:flex-col igr:gap-[2px] igr:bg-[#efeae2] igr:p-[5px]">
-                        <span className="igr:flex igr:w-[88%] igr:flex-col igr:gap-[2px] igr:rounded-[5px] igr:rounded-tl-[1.5px] igr:bg-white igr:p-[4px]">
+                    <div className="igr:flex igr:flex-col igr:gap-[2px] igr:bg-[#efeae2] igr:p-[5px] igr:dark:bg-[#0b141a]">
+                        <span className="igr:flex igr:w-[88%] igr:flex-col igr:gap-[2px] igr:rounded-[5px] igr:rounded-tl-[1.5px] igr:bg-white igr:p-[4px] igr:dark:bg-[#202c33]">
                             {i === 2 ? <span className="igr:h-[18px] igr:rounded-[3px] igr:brand-gradient" /> : null}
-                            <span className="igr:h-[2.5px] igr:w-[90%] igr:rounded-full igr:bg-[#111b21]/15" />
-                            <span className="igr:h-[2.5px] igr:w-[70%] igr:rounded-full igr:bg-[#111b21]/15" />
-                            <span className="igr:h-[2.5px] igr:w-[80%] igr:rounded-full igr:bg-[#111b21]/15" />
+                            <span className="igr:h-[2.5px] igr:w-[90%] igr:rounded-full igr:bg-[#111b21]/15 igr:dark:bg-white/20" />
+                            <span className="igr:h-[2.5px] igr:w-[70%] igr:rounded-full igr:bg-[#111b21]/15 igr:dark:bg-white/20" />
+                            <span className="igr:h-[2.5px] igr:w-[80%] igr:rounded-full igr:bg-[#111b21]/15 igr:dark:bg-white/20" />
                         </span>
-                        <span className="igr:w-[88%] igr:rounded-[4px] igr:bg-white igr:py-[2px] igr:text-center igr:text-[4.8px] igr:font-medium igr:text-[#027eb5]">{t('strategies.showcase.templates.button')}</span>
+                        <span className="igr:w-[88%] igr:rounded-[4px] igr:bg-white igr:py-[2px] igr:text-center igr:text-[4.8px] igr:font-medium igr:text-[#027eb5] igr:dark:bg-[#202c33] igr:dark:text-[#53bdeb]">{t('strategies.showcase.templates.button')}</span>
                     </div>
                     {/* La tarjeta de la izquierda queda medio tapada: su estado va al lado que se ve. */}
                     <div className={cn('igr:flex igr:items-center igr:justify-between igr:gap-[3px] igr:px-[5px] igr:py-[4px]', i === 0 && 'igr:flex-row-reverse')}>
                         <Bar w={34} h={3} className="igr:bg-foreground/20" />
-                        <Pill className={c.status === 'approved' ? 'igr:bg-success/12 igr:text-success' : 'igr:bg-warning/12 igr:text-warning'}>
+                        <Pill className={c.status === 'approved' ? 'igr:bg-success-soft igr:text-success' : 'igr:bg-warning-soft igr:text-warning'}>
                             {c.status === 'approved' ? t('strategies.showcase.templates.approved') : t('strategies.showcase.templates.review')}
                         </Pill>
                     </div>
@@ -853,10 +860,10 @@ function AiChatScene() {
                     ) : (
                         <>
                             {t('strategies.showcase.aiChat.answer')}
-                            <span className="igr:mt-[3px] igr:flex igr:items-center igr:gap-[4px] igr:rounded-[4px] igr:bg-[#f0f2f5] igr:p-[3px]">
+                            <span className="igr:mt-[3px] igr:flex igr:items-center igr:gap-[4px] igr:rounded-[4px] igr:bg-[#f0f2f5] igr:dark:bg-[#111b21] igr:p-[3px]">
                                 <ProductImage hue={1} style={{ width: 16, height: 16 }} />
-                                <span className="igr:h-[3px] igr:flex-1 igr:rounded-full igr:bg-[#111b21]/15" />
-                                <Price cop={129900} className="igr:text-[5.6px] igr:text-[#111b21]" />
+                                <span className="igr:h-[3px] igr:flex-1 igr:rounded-full igr:bg-[#111b21]/15 igr:dark:bg-white/20" />
+                                <Price cop={129900} className="igr:text-[5.6px] igr:text-[#111b21] igr:dark:text-[#e9edef]" />
                             </span>
                         </>
                     )}
@@ -979,7 +986,7 @@ function FlowScene() {
                     <Ico icon={icon} size={6} />
                 </span>
             ) : tone === 'success' ? (
-                <span className="igr:grid igr:size-[11px] igr:shrink-0 igr:place-items-center igr:rounded-[3px] igr:bg-success/15 igr:text-success">
+                <span className="igr:grid igr:size-[11px] igr:shrink-0 igr:place-items-center igr:rounded-[3px] igr:bg-success-soft igr:text-success">
                     <Ico icon={icon} size={6} />
                 </span>
             ) : (
@@ -989,7 +996,7 @@ function FlowScene() {
         </At>
     );
     return (
-        <Panel title={t('strategies.showcase.flow.title')} badge={<Pill className="igr:bg-success/12 igr:text-success">{t('strategies.showcase.flow.on')}</Pill>}>
+        <Panel title={t('strategies.showcase.flow.title')} badge={<Pill className="igr:bg-success-soft igr:text-success">{t('strategies.showcase.flow.on')}</Pill>}>
             <div
                 className="igr:absolute igr:inset-0 igr:text-foreground/10"
                 style={{ backgroundImage: 'radial-gradient(currentColor 0.7px, transparent 0.9px)', backgroundSize: '9px 9px' }}

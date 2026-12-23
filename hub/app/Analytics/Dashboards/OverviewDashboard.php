@@ -9,9 +9,11 @@ use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Intelligence\Insights\Queries\OpenInsights;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 
 /**
  * 1. Inicio (M05): ventas, pedidos, ticket, sesiones, conversión, nuevos frente a recurrentes y los 3 hallazgos
@@ -42,26 +44,21 @@ final class OverviewDashboard extends Dashboard
 
     /**
      * El dinero generado del periodo (CLAUDE.md §3.7), con la misma regla que el panel de agencia y el reporte
-     * mensual: cada venta cuenta una sola vez, en el primer módulo que la explica.
+     * mensual: cada venta cuenta una sola vez, en el primer módulo que la explica. Va en las mismas partes que el Inicio y
+     * Resultados (0.84.0, M3): por tus chats, automatizaciones, campañas y lo demás.
      *
-     * @return array{revenue: float, orders: int, share_pct: float, available: bool, modules: list<array{key: string, revenue: float, orders: int}>}
+     * @return array{revenue: float, orders: int, share_pct: float, available: bool, parts: array<string, array<string, mixed>>}
      */
     private function attributed(Workspace $workspace, Period $period): array
     {
         $m = $this->money->forWorkspace($workspace, $period->from, $period->to);
-        $modules = [];
-        foreach ($m['modules'] as $module) {
-            if ($module['orders'] > 0) {
-                $modules[] = ['key' => $module['key'], 'revenue' => (float) $module['revenue'], 'orders' => $module['orders']];
-            }
-        }
 
         return [
             'revenue' => (float) $m['total'],
             'orders' => $m['orders'],
             'share_pct' => $m['share_pct'],
             'available' => true,
-            'modules' => array_slice($modules, 0, 3),
+            'parts' => MoneyGenerated::shown($this->money->parts($workspace, $period->from, $period->to)),
         ];
     }
 
@@ -73,10 +70,7 @@ final class OverviewDashboard extends Dashboard
      */
     public static function topInsights(): array
     {
-        Insight::wakeSnoozed();
-
-        return array_values(Insight::query()->whereIn('status', ['new', 'seen'])->get()
-            ->sortByDesc(fn (Insight $i) => [Insight::SEVERITY_ORDER[$i->severity] ?? 0, (float) $i->estimated_impact_ws])
+        return array_values(app(OpenInsights::class)->get(app(CurrentWorkspace::class)->get())
             ->take(3)
             ->map(fn (Insight $i) => ['id' => $i->publicId(), 'severity' => (string) $i->severity, 'title' => (string) $i->title, 'impact' => $i->estimated_impact_ws === null ? null : (string) $i->estimated_impact_ws, 'detector' => (string) $i->detector_key])
             ->all());

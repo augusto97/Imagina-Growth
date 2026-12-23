@@ -1,6 +1,7 @@
 import { Gauge } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
@@ -8,6 +9,7 @@ import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber, formatPercent, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { type QualityStats, useDestinations, useQuality } from './api';
 import { PlatformMark } from './bits';
 
@@ -23,15 +25,16 @@ export function QualityTab() {
     if (quality.isPending || destinations.isPending) {
         return <Skeleton className="igr:h-48" />;
     }
-    if (quality.isError) {
+    if (blockedByError(quality)) {
         return <ErrorState error={quality.error} onRetry={() => void quality.refetch()} />;
     }
     const list = destinations.data?.destinations ?? [];
 
     return (
         <div className="igr:space-y-3">
+            <StaleLine query={quality} />
             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
-                <p className="igr:text-xs igr:text-muted-foreground">{t('measurement.quality.help')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('measurement.quality.help')}</p>
                 <Select aria-label={t('measurement.filters.period')} className="igr:w-auto" value={days} onChange={(e) => setDays(Number(e.target.value))}>
                     {[7, 30, 90].map((d) => (
                         <option key={d} value={d}>
@@ -50,11 +53,11 @@ export function QualityTab() {
                             <Card key={d.id}>
                                 <CardHeader className="igr:flex igr:flex-row igr:items-center igr:gap-2">
                                     <PlatformMark platform={d.platform} />
-                                    <CardTitle className="igr:text-sm">{d.name ?? t(`measurement.platform.${d.platform}`)}</CardTitle>
+                                    <CardTitle className="igr:text-body">{d.name ?? t(`measurement.platform.${d.platform}`)}</CardTitle>
                                 </CardHeader>
                                 <CardContent className="igr:space-y-3">
                                     {stats === undefined || stats.total + stats.retrying + stats.waiting === 0 ? (
-                                        <p className="igr:text-xs igr:text-muted-foreground">{t('measurement.quality.noData')}</p>
+                                        <p className="igr:text-caption igr:text-muted-foreground">{t('measurement.quality.noData')}</p>
                                     ) : (
                                         <>
                                             <div className="igr:grid igr:grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] igr:gap-2 igr:text-center">
@@ -68,7 +71,7 @@ export function QualityTab() {
                                             <div className="igr:space-y-2">
                                                 {RATES.map((rate) => (
                                                     <div key={rate} className="igr:space-y-1">
-                                                        <div className="igr:flex igr:justify-between igr:text-xs">
+                                                        <div className="igr:flex igr:justify-between igr:text-caption">
                                                             <span>{t(`measurement.quality.${rate}`)}</span>
                                                             <span className="igr:tabular-nums igr:text-muted-foreground">{stats[rate] === null ? '—' : formatPercent(stats[rate], workspace.locale)}</span>
                                                         </div>
@@ -78,9 +81,9 @@ export function QualityTab() {
                                             </div>
                                             {stats.last_errors.length > 0 ? (
                                                 <div className="igr:space-y-1.5">
-                                                    <p className="igr:text-xs igr:font-medium">{t('measurement.quality.lastErrors')}</p>
+                                                    <p className="igr:text-caption igr:font-medium">{t('measurement.quality.lastErrors')}</p>
                                                     {stats.last_errors.map((err) => (
-                                                        <p key={`${err.at}-${err.code}`} className="igr:text-xs igr:text-destructive">
+                                                        <p key={`${err.at}-${err.code}`} className="igr:text-caption igr:text-destructive">
                                                             <span className="igr:text-muted-foreground">{formatRelative(err.at, workspace.locale)} · {err.conversion}: </span>
                                                             {err.message}
                                                         </p>
@@ -102,8 +105,8 @@ export function QualityTab() {
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'success' | 'destructive' | undefined }) {
     return (
         <div className="igr:rounded-md igr:border igr:p-2">
-            <p className={`igr:text-lg igr:font-semibold igr:tabular-nums ${tone === 'success' ? 'igr:text-success' : tone === 'destructive' ? 'igr:text-destructive' : ''}`}>{value}</p>
-            <p className="igr:text-[11px] igr:text-muted-foreground">{label}</p>
+            <p className={`igr:text-section igr:font-semibold igr:tabular-nums ${tone === 'success' ? 'igr:text-success' : tone === 'destructive' ? 'igr:text-destructive' : ''}`}>{value}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{label}</p>
         </div>
     );
 }

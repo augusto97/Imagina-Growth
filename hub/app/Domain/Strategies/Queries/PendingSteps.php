@@ -151,7 +151,7 @@ final class PendingSteps
             return self::fromRequirement('requirement', $requirement, null);
         }
         foreach ($definition->blocks as $i => $block) {
-            if ($i === 0 || ! $block instanceof FlowBlock || $block->state($ctx)->status !== BlockState::OFF || ! $block->available()) {
+            if ($i === 0 || ! $block instanceof FlowBlock || $block->state($ctx)->status !== BlockState::OFF || ! $block->available() || ! $block->applies($ctx)) {
                 continue;
             }
             foreach ((new FlowBlock($block->libraryKey))->requirements($ctx) as $requirement) {

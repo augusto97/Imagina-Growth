@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 
 /*
  * Colores de los gráficos: los 6 del sistema de diseño v2 (`--chart-1…6` en resources/css/app.css), validados en
@@ -28,6 +28,21 @@ const DARK = {
     sequential: ['#0d366b', '#104281', '#184f95', '#1c5cab', '#256abf', '#2a78d6', '#3987e5', '#5598e7', '#6da7ec', '#86b6ef', '#9ec5f4', '#b7d3f6'],
 };
 
+/*
+ * Sobre la tarjeta de tinta (`hero-ink`, v5), en claro y en oscuro: las series del modo oscuro (validadas también contra
+ * esa tinta) y los grises como blanco con transparencia, para que la luz de la marca pase por debajo.
+ */
+const INK = {
+    ...DARK,
+    muted: 'rgb(255 255 255 / 0.72)',
+    grid: 'rgb(255 255 255 / 0.1)',
+    axis: 'rgb(255 255 255 / 0.22)',
+    surface: '#1b1830',
+};
+
+/** Dónde se pinta la gráfica: en una tarjeta (por defecto) o sobre la tarjeta de tinta (`<ChartSurface value="ink">`). */
+export const ChartSurface = createContext<'card' | 'ink'>('card');
+
 /** Estados reservados (nunca son una serie): siempre van con icono y texto. */
 export const STATUS = { good: '#0ca30c', warning: '#fab219', serious: '#ec835a', critical: '#d03b3b' } as const;
 
@@ -41,6 +56,10 @@ const isDark = () => document.documentElement.classList.contains('dark');
 
 export function useChartTheme() {
     const dark = useSyncExternalStore(subscribe, isDark, () => false);
+    const surface = useContext(ChartSurface);
+    if (surface === 'ink') {
+        return { ...INK, dark: true };
+    }
     return dark ? { ...DARK, dark } : { ...LIGHT, dark };
 }
 

@@ -1,15 +1,16 @@
 import { ArrowDownRight, ArrowRight, ArrowUpRight, LayoutGrid, Minus, Target } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Badge } from '@/components/ui/badge';
+import { StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
 import { HelpTip } from '@/components/ui/help-tip';
 import { changeTone } from '@/components/ui/stat-card';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatNumber, formatPercent } from '@/lib/format';
-import { GOAL_STYLE, statusBadge } from './presentation';
+import { formatChange, formatMoney, formatNumber } from '@/lib/format';
+import { GOAL_STYLE, type workCounts } from './presentation';
 import { LazyStrategyShowcase } from './showcase/lazy';
 import type { StrategyCatalog, StrategyGoal, StrategyRequirement, StrategySummary } from './types';
 
@@ -18,34 +19,60 @@ import type { StrategyCatalog, StrategyGoal, StrategyRequirement, StrategySummar
  * ninguna prendida, lo que frena a varias dicho una sola vez y la columna de objetivos del escritorio grande.
  */
 
-/** «Generaron este mes» como cifra principal, con el cambio, y debajo cuántas trabajan y cuántas están listas. */
-export function MonthSummary({ revenue, change, on, ready, className }: { revenue: string; change: number | null; on: number; ready: number; className?: string }) {
+/**
+ * «Generaron este mes» como cifra principal, con el cambio, y debajo cuántas trabajan y cuántas están listas. En cero lo dice
+ * con una frase: «$0» en grande parecía un error de la cuenta (0.84.0).
+ */
+export function MonthSummary({
+    revenue,
+    currency,
+    change,
+    work,
+    ready,
+    className,
+}: {
+    revenue: number;
+    currency: string;
+    change: number | null;
+    /** Las prendidas por estado (`workCounts`): «trabajando» solo si no hay ninguna por revisar ni esperando a Meta. */
+    work: ReturnType<typeof workCounts>;
+    ready: number;
+    className?: string;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const on = work.active + work.attention + work.waiting;
     const tone = changeTone(change);
     const Arrow = tone === 'flat' ? Minus : (change ?? 0) > 0 ? ArrowUpRight : ArrowDownRight;
+    const amount = formatMoney(revenue, currency, workspace.locale);
     return (
-        <Card className={cn('igr:hero-surface igr:flex igr:flex-col igr:p-5', className)}>
-            <div className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-medium igr:text-muted-foreground">
-                {t('strategies.page.generated')}
-                <HelpTip content={t('strategies.page.generatedHelp')} label={t('strategies.page.generated')} />
-            </div>
-            <p className="igr:mt-2 igr:truncate igr:text-hero igr:font-semibold igr:tracking-tight igr:text-foreground igr:tabular-nums" title={revenue}>
-                {revenue}
-            </p>
-            <p className="igr:mt-1 igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-0.5 igr:text-caption igr:text-muted-foreground">
+        <Card className={cn('igr:hero-surface igr:flex igr:flex-col igr:p-4 igr:sm:p-5', className)}>
+            {revenue > 0 ? (
+                <>
+                    <div className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-medium igr:text-muted-foreground">
+                        {t('strategies.page.generated')}
+                        <HelpTip content={t('strategies.page.generatedHelp')} label={t('strategies.page.generated')} />
+                    </div>
+                    <p className="igr:mt-1 igr:truncate igr:text-hero igr:font-semibold igr:tracking-[-0.03em] igr:text-foreground igr:tabular-nums" title={amount}>
+                        {amount}
+                    </p>
+                </>
+            ) : (
+                <p className="igr:text-section igr:font-semibold igr:text-balance igr:text-foreground">{t('strategies.page.noRevenue')}</p>
+            )}
+            <p className={cn('igr:mt-1 igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-0.5 igr:text-caption igr:text-muted-foreground', revenue <= 0 && change === null && 'igr:hidden')}>
                 {change !== null ? (
                     <>
                         <span
                             className={cn(
                                 'igr:inline-flex igr:items-center igr:gap-0.5 igr:rounded-full igr:px-1.5 igr:py-0.5 igr:font-medium igr:tabular-nums',
-                                tone === 'good' && 'igr:bg-success/10 igr:text-success',
-                                tone === 'bad' && 'igr:bg-destructive/10 igr:text-destructive',
+                                tone === 'good' && 'igr:bg-success-soft igr:text-success',
+                                tone === 'bad' && 'igr:bg-destructive-soft igr:text-destructive',
                                 tone === 'flat' && 'igr:bg-muted igr:text-muted-foreground',
                             )}
                         >
                             <Arrow className="igr:size-3.5" aria-hidden />
-                            {`${change > 0 ? '+' : ''}${formatPercent(change, workspace.locale)}`}
+                            {formatChange(change, workspace.locale)}
                         </span>
                         <span>{t('strategies.page.vsPrevious')}</span>
                     </>
@@ -53,15 +80,21 @@ export function MonthSummary({ revenue, change, on, ready, className }: { revenu
                     <span>{t('strategies.page.generatedHint')}</span>
                 )}
             </p>
-            <dl className="igr:mt-auto igr:grid igr:grid-cols-2 igr:gap-3 igr:border-t igr:border-border/70 igr:pt-4 igr:max-xl:mt-5">
+            <dl className="igr:mt-4 igr:grid igr:grid-cols-2 igr:gap-3 igr:border-t igr:pt-3 igr:xl:mt-auto igr:xl:pt-4">
                 <div className="igr:min-w-0">
                     <dt className="igr:text-caption igr:text-muted-foreground">{t('strategies.page.on')}</dt>
                     <dd className="igr:mt-0.5 igr:flex igr:items-baseline igr:gap-1.5">
                         <span className="igr:text-figure igr:font-semibold igr:text-foreground igr:tabular-nums">{formatNumber(on, workspace.locale)}</span>
-                        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:text-success">
-                            <span aria-hidden className="igr:size-1.5 igr:rounded-full igr:bg-success" />
-                            {t('strategies.page.working')}
-                        </span>
+                        {on > 0 ? (
+                            <span className="igr:ml-1 igr:inline-flex igr:min-w-0 igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground">
+                                <StatusDot tone={work.attention > 0 ? 'warning' : work.waiting > 0 ? 'info' : 'success'} />
+                                {work.attention > 0
+                                    ? t('strategies.work.attention', { count: work.attention })
+                                    : work.waiting > 0
+                                      ? t('strategies.work.waiting', { count: work.waiting })
+                                      : t('strategies.work.working')}
+                            </span>
+                        ) : null}
                     </dd>
                 </div>
                 <div className="igr:min-w-0">
@@ -76,6 +109,31 @@ export function MonthSummary({ revenue, change, on, ready, className }: { revenu
     );
 }
 
+/**
+ * Lo que generó la plataforma sin una estrategia (0.84.0, auditoría 84 M4): campañas, un cliente ganado por un formulario con
+ * «Responde al instante» apagada… Sin esta línea, «$0» parecía contradecir lo que dice el Inicio.
+ */
+export function OutsideStrategies({ others, currency, base, className }: { others: StrategyCatalog['others']; currency: string; base: string; className?: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const rows = (others ?? []).filter((o) => Number(o.revenue) > 0);
+    if (rows.length === 0) {
+        return null;
+    }
+    const total = rows.reduce((sum, o) => sum + Number(o.revenue), 0);
+    return (
+        <p className={cn('igr:text-support igr:text-muted-foreground', className)}>
+            {t('strategies.page.outside', {
+                amount: formatMoney(total, currency, workspace.locale),
+                list: new Intl.ListFormat(workspace.locale, { type: 'conjunction' }).format(rows.map((o) => o.name)),
+            })}{' '}
+            <Link to={`${base}/resultados`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
+                {t('strategies.page.outsideLink')}
+            </Link>
+        </p>
+    );
+}
+
 /** Sin ninguna prendida: la primera recomendada, con su maqueta, lo que se gana y el botón (en lugar de una tabla vacía). */
 export function StartHere({ strategy, to }: { strategy: StrategySummary; to: string }) {
     const { t } = useTranslation();
@@ -85,12 +143,9 @@ export function StartHere({ strategy, to }: { strategy: StrategySummary; to: str
                 <LazyStrategyShowcase strategy={strategy} className="igr:h-full" />
             </div>
             <div className="igr:flex igr:min-w-0 igr:flex-col igr:p-5">
-                <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-brand-soft-foreground igr:uppercase">{t('strategies.start.kicker')}</p>
-                <h2 className="igr:mt-1 igr:text-section igr:font-semibold igr:tracking-tight igr:text-foreground">{strategy.name}</h2>
-                <div className="igr:mt-1.5">
-                    <Badge variant={statusBadge(strategy.status)}>{t(`strategies.status.${strategy.status}`)}</Badge>
-                </div>
-                <p className="igr:mt-3 igr:text-support igr:text-muted-foreground">{strategy.promise}</p>
+                <p className="igr:text-caption igr:font-semibold igr:text-brand-soft-foreground">{t('strategies.start.kicker')}</p>
+                <h2 className="igr:mt-1 igr:text-section igr:font-semibold igr:text-balance igr:text-foreground">{strategy.name}</h2>
+                <p className="igr:mt-2 igr:text-support igr:text-muted-foreground">{strategy.promise}</p>
                 {strategy.potential ? (
                     <p className="igr:mt-3 igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:bg-brand-soft/70 igr:px-3 igr:py-2 igr:text-support igr:text-foreground">
                         <Target className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
@@ -110,31 +165,29 @@ export function StartHere({ strategy, to }: { strategy: StrategySummary; to: str
     );
 }
 
-/** Lo que frena a varias estrategias, una sola vez y con el botón que lo resuelve. */
+/** Lo que frena a varias estrategias, una sola vez, como una frase y con el botón que lo resuelve. */
 export function BlockerBanner({ blocker, base }: { blocker: { requirement: StrategyRequirement; count: number }; base: string }) {
     const { t } = useTranslation();
     const { requirement, count } = blocker;
     return (
-        <section
-            aria-label={t('strategies.blocker.label')}
-            className="igr:mt-4 igr:flex igr:flex-col igr:gap-3 igr:rounded-xl igr:border igr:border-warning/20 igr:bg-warning/7 igr:px-4 igr:py-3 igr:sm:flex-row igr:sm:items-center"
+        <Callout
+            tone="warning"
+            className="igr:mt-4 igr:sm:items-center igr:sm:px-4"
+            title={t('strategies.blocker.title', { count, what: t(`strategies.blocker.wait.${requirement.key}`, { defaultValue: requirement.label }) })}
+            action={
+                requirement.to && requirement.action ? (
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={`${base}/${requirement.to}`}>
+                            {requirement.action}
+                            <ArrowRight aria-hidden />
+                        </Link>
+                    </Button>
+                ) : undefined
+            }
         >
-            <div className="igr:flex igr:min-w-0 igr:flex-1 igr:items-start igr:gap-3">
-                <span className="igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-lg igr:bg-warning/15 igr:text-sm igr:font-semibold igr:text-warning igr:tabular-nums">{count}</span>
-                <div className="igr:min-w-0">
-                    <p className="igr:text-support igr:font-medium igr:text-foreground">{t('strategies.blocker.title', { count, what: requirement.label })}</p>
-                    <p className="igr:text-caption igr:text-muted-foreground">{requirement.hint ?? t('strategies.blocker.body')}</p>
-                </div>
-            </div>
-            {requirement.to && requirement.action ? (
-                <Button asChild size="sm" className="igr:shrink-0 igr:max-sm:w-full">
-                    <Link to={`${base}/${requirement.to}`}>
-                        {requirement.action}
-                        <ArrowRight aria-hidden />
-                    </Link>
-                </Button>
-            ) : null}
-        </section>
+            {/* El título ya dice qué hacer; el detalle solo suma cuando explica un motivo (el de la IA). */}
+            {(requirement.key === 'ai' ? requirement.hint : null) ?? t('strategies.blocker.body')}
+        </Callout>
     );
 }
 

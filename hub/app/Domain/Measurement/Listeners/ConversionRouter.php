@@ -45,6 +45,9 @@ use Illuminate\Support\Facades\Cache;
  */
 final class ConversionRouter
 {
+    /** Las horas que cada plataforma recibe hacia atrás, con un día para los reintentos (0.84.0): lo más viejo no se manda. */
+    private const MAX_LATE_HOURS = ['meta_capi' => 144, 'tiktok_events' => 144, 'ga4' => Ga4Target::MAX_AGE_HOURS];
+
     public function __construct(
         private readonly TargetRegistry $targets,
         private readonly ConversionInputFactory $inputs,
@@ -92,6 +95,9 @@ final class ConversionRouter
             foreach ($destinations as $destination) {
                 foreach ($this->targets->all() as $target) {
                     if (! $target->supports($destination, $event->event) || ($byChat && $target->key() === 'meta_capi')) {
+                        continue;
+                    }
+                    if (isset(self::MAX_LATE_HOURS[$target->key()]) && $event->lateBy(self::MAX_LATE_HOURS[$target->key()])) {
                         continue;
                     }
                     if ($target->key() === 'ga4' && $inBrowser !== null && $inBrowser === $destination->credential('measurement_id')) {

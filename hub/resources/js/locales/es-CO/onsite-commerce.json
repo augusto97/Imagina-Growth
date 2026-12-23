@@ -77,8 +77,8 @@
                 "noSalesHelp": "No hay ventas en los últimos {{days}} días para saber qué recomendar. Mientras tanto, los bloques muestran productos con stock; con los primeros pedidos aparecen los más vendidos y los que se compran juntos."
             },
             "auto": {
-                "title": "En tu tienda, sin shortcodes",
-                "help": "Encendidas, aparecen solas en las páginas de tu tienda. Si tu ficha está hecha con Elementor y no salen, pon ahí el widget «Recomendaciones» o su shortcode: no se muestran dos veces.",
+                "title": "En tu tienda, sin pegar códigos",
+                "help": "Encendidas, aparecen solas en las páginas de tu tienda. Si tu ficha está hecha con Elementor y no salen, pon ahí el widget «Recomendaciones» o su código: no se muestran dos veces.",
                 "product": "«Se compran juntos» en la ficha del producto",
                 "productHelp": "Con «Llévalos juntos»: el producto y los que se compran con él, con el total y un solo botón para agregarlos al carrito.",
                 "cart": "«Completa tu compra» en el carrito",
@@ -89,7 +89,7 @@
             },
             "blocks": {
                 "title": "Bloques",
-                "help": "Inserta cada bloque con su shortcode, el bloque de Gutenberg o el widget de Elementor. Apagar uno lo oculta en el sitio sin quitarlo de la página.",
+                "help": "Inserta cada bloque con su código, el bloque de Gutenberg o el widget de Elementor. Apagar uno lo oculta en el sitio sin quitarlo de la página.",
                 "personal": "Personal",
                 "shared": "Igual para todos",
                 "on": "Activo",
@@ -164,11 +164,12 @@
             "expired": "Venció sin poder avisar",
             "product_gone": "El producto ya no existe",
             "cancelled_by_team": "Cancelado por el equipo",
-            "disabled": "Los avisos están apagados"
+            "disabled": "Los avisos están apagados",
+            "other": "No se pudo avisar"
         },
         "watches": {
             "title": "Avisos de stock y precio",
-            "description": "Avisa a quien lo pidió cuando un producto vuelve o baja de precio, respetando su consentimiento y el horario legal.",
+            "description": "Avisa a quien lo pidió cuando un producto vuelve o baja de precio.",
             "range": "Periodo",
             "lastDays_one": "Último día",
             "lastDays_other": "Últimos {{count}} días",
@@ -187,38 +188,35 @@
                 "notifiedTotal_other": "{{count}} en total",
                 "buyers": "Compraron después",
                 "rate": "{{rate}} de los avisados",
-                "noRate": "Sin avisos en el periodo",
                 "revenue": "Ventas después del aviso",
                 "revenueHelp_one": "{{count}} pedido del producto en los {{days}} días siguientes",
-                "revenueHelp_other": "{{count}} pedidos del producto en los {{days}} días siguientes"
+                "revenueHelp_other": "{{count}} pedidos del producto en los {{days}} días siguientes",
+                "label": "Lo que va de los avisos"
             },
             "chart": {
                 "title": "Por semana",
-                "help": "Suscripciones nuevas y avisos enviados, de lunes a domingo.",
-                "created": "Suscripciones",
+                "created": "Pidieron aviso",
                 "notified": "Avisos enviados",
                 "week": "Semana",
-                "weekOf": "Semana del {{date}}",
-                "asTable": "Ver tabla",
-                "asChart": "Ver gráfico",
                 "metric": "Qué ver en la gráfica"
             },
             "top": {
                 "title": "Lo que más esperan",
-                "help": "Productos con más personas esperando. Reponer estos primero vende más.",
-                "empty": "Nadie está esperando productos ahora.",
-                "product": "Producto"
+                "help": "Repón estos primero: son los que más personas esperan.",
+                "product": "Producto",
+                "stock": "Que vuelva",
+                "price": "Que baje"
             },
             "list": {
-                "title": "Suscripciones",
+                "title": "Quién pidió un aviso",
                 "status": "Estado",
                 "kind": "Tipo",
                 "allStatuses": "Todos los estados",
                 "allKinds": "Todos los tipos",
                 "date": "Fecha",
-                "contact": "Contacto",
+                "contact": "Persona",
                 "noName": "Sin nombre",
-                "empty": "No hay suscripciones con estos filtros.",
+                "empty": "Nadie con estos filtros.",
                 "cancel": "Cancelar",
                 "notifiedAt": "Avisado el {{date}}",
                 "retry": "{{why}}. Se reintenta el {{date}}",
@@ -226,15 +224,13 @@
             },
             "settings": {
                 "title": "Ajustes de los avisos",
-                "help": "El aviso se trata como mensaje de marketing: solo sale con consentimiento del canal, dentro del horario legal y sin pasar el límite de frecuencia. A una persona no se le avisa del mismo producto más de una vez por semana.",
+                "help": "Salen solo a quien dio permiso por ese canal, dentro del horario legal y como mucho una vez por semana por producto.",
                 "enabled": "Avisos activos",
-                "channels": "Canales, en este orden de preferencia",
-                "template": "Aviso",
-                "templateFor": "Plantilla de {{kind}} por {{channel}}",
+                "channels": "Por dónde se avisa, en este orden",
                 "library": "La de la biblioteca",
                 "none": "Elige una plantilla",
                 "whatsappCreate": "Crear una plantilla de WhatsApp",
-                "whatsappNote": "Para WhatsApp elige una plantilla aprobada por Meta. Si un canal no tiene plantilla, se usa el siguiente que la persona haya autorizado.",
+                "whatsappNote": "Por WhatsApp hace falta una plantilla aprobada por Meta. Si un canal no tiene plantilla, se usa el siguiente que la persona haya aceptado.",
                 "pushOff": "Para avisar también en el navegador de quien lo pida, enciende los avisos del navegador.",
                 "pushOffLink": "Abrir avisos del navegador",
                 "push": {
@@ -270,7 +266,7 @@
                 "consent": "Quiero recibir novedades y promociones por correo",
                 "arrives": "Cuando vuelve, le llega:",
                 "message": "¡Hola, Ana! Volvió el producto que esperabas. Cómpralo antes de que se agote otra vez: tienda.co/p/123",
-                "settingsHint": "Los avisos salen por WhatsApp, correo o SMS según el permiso de cada persona, dentro del horario legal. Ajusta los mensajes más abajo."
+                "settingsHint": "Ajusta los mensajes más abajo."
             }
         },
         "banners": {
@@ -368,7 +364,7 @@
                 "title": "Empieza con una idea",
                 "description": "Elige una y ajústala: el mensaje, a quién y el color. Así se ve en el celular de tus clientes.",
                 "use": "Usar esta idea",
-                "useNamed": "Usar la idea «{{name}}»",
+                "useNamed": "Usar esta idea: {{name}}",
                 "thumb": "Vista de la tienda con el banner «{{name}}»"
             },
             "starters": {

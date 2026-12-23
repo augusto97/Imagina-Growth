@@ -31,6 +31,12 @@ class PredictionRun extends Model
 
     public const MODELS = ['edno', 'churn', 'clv', 'propensity', 'affinity', 'next_product', 'price_band', 'best_hour', 'engagement'];
 
+    /** Días que una corrida buena sigue valiendo aunque las siguientes fallen (tres domingos). */
+    public const KEEP_DAYS = 21;
+
+    /** Cuándo falló la última, si la que vale es una anterior (solo lo llena `latestByModel`). */
+    public ?Carbon $failedAt = null;
+
     protected $table = 'prediction_runs';
 
     protected $fillable = ['workspace_id', 'model', 'trained_at', 'metrics', 'params', 'status'];
@@ -52,14 +58,31 @@ class PredictionRun extends Model
         ]);
     }
 
-    /** @return array<string, self> la última corrida de cada modelo */
+    /**
+     * La corrida que vale de cada modelo: la última o, si esa falló, la buena anterior (hasta KEEP_DAYS días, 0.84.0).
+     * Sus cifras siguen guardadas en los contactos: una falla no las vuelve «—».
+     *
+     * @return array<string, self>
+     */
     public static function latestByModel(string $workspaceId): array
     {
         $out = [];
         foreach (self::query()->withoutGlobalScopes()->where('workspace_id', $workspaceId)->whereIn('model', self::MODELS)->orderByDesc('trained_at')->orderByDesc('id')->limit(200)->get() as $run) {
-            $out[$run->model] ??= $run;
+            $current = $out[$run->model] ?? null;
+            if ($current === null) {
+                $out[$run->model] = $run;
+            } elseif ($current->status === 'failed' && in_array($run->status, ['completed', 'heuristic'], true) && $run->trained_at->greaterThan(now()->subDays(self::KEEP_DAYS))) {
+                $run->failedAt = $current->trained_at;
+                $out[$run->model] = $run;
+            }
         }
 
         return $out;
+    }
+
+    /** La última corrida de ese modelo, también si falló. */
+    public static function latestOf(string $workspaceId, string $model): ?self
+    {
+        return self::query()->withoutGlobalScopes()->where('workspace_id', $workspaceId)->where('model', $model)->orderByDesc('trained_at')->orderByDesc('id')->first();
     }
 }

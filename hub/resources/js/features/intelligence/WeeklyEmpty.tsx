@@ -1,4 +1,4 @@
-import { ArrowRight, Mail } from 'lucide-react';
+import { Mail } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/card';
@@ -52,18 +52,18 @@ export function WeeklyEmpty({ action, canGenerate }: { action: ReactNode; canGen
                 <div className="igr:mx-auto igr:max-w-3xl igr:rounded-xl igr:border igr:bg-card igr:shadow-sm">
                     <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:border-b igr:px-5 igr:py-3">
                         <div className="igr:min-w-0">
-                            <p className="igr:truncate igr:text-[13px] igr:font-semibold">{t('intelligence.reports.example.subject', { name: workspace.name })}</p>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('intelligence.reports.example.when')}</p>
+                            <p className="igr:truncate igr:text-support igr:font-semibold">{t('intelligence.reports.example.subject', { name: workspace.name })}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('intelligence.reports.example.when')}</p>
                         </div>
-                        <span className="igr:shrink-0 igr:rounded-full igr:bg-muted igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium igr:text-muted-foreground">{t('intelligence.reports.example.badge')}</span>
+                        <span className="igr:shrink-0 igr:rounded-full igr:bg-muted igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('intelligence.reports.example.badge')}</span>
                     </div>
                     <div className="igr:space-y-4 igr:p-5">
                         <div>
-                            <p className="igr:text-[13px] igr:font-semibold">{t('intelligence.reports.example.whatTitle')}</p>
+                            <p className="igr:text-support igr:font-semibold">{t('intelligence.reports.example.whatTitle')}</p>
                             <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{t(`intelligence.reports.example.${kind}.what`)}</p>
                         </div>
                         {/* Las 5 cifras como llegan en el informe de verdad: cifra y cambio frente a la semana anterior. */}
-                        <ul className="igr:list-disc igr:space-y-1 igr:pl-5 igr:text-[13px]">
+                        <ul className="igr:list-disc igr:space-y-1 igr:pl-5 igr:text-support">
                             {FIGURES[kind].map((f) => (
                                 <li key={f.key}>
                                     <span className="igr:font-semibold">{t(`intelligence.reports.example.figures.${f.key}`)}</span>
@@ -71,7 +71,7 @@ export function WeeklyEmpty({ action, canGenerate }: { action: ReactNode; canGen
                                     <span className="igr:tabular-nums">{f.money ? formatMoney(f.value, currency, workspace.locale) : formatNumber(f.value, workspace.locale)}</span>{' '}
                                     <span className="igr:text-muted-foreground">
                                         (
-                                        <span className={f.change >= 0 ? 'igr:text-emerald-700 igr:dark:text-emerald-400' : 'igr:text-rose-700 igr:dark:text-rose-400'}>
+                                        <span className={f.change >= 0 ? 'igr:text-success' : 'igr:text-destructive'}>
                                             {f.change >= 0 ? '▲' : '▼'} {formatPercent(Math.abs(f.change), workspace.locale)}
                                         </span>{' '}
                                         {t('intelligence.reports.example.vsLastWeek')})
@@ -80,17 +80,11 @@ export function WeeklyEmpty({ action, canGenerate }: { action: ReactNode; canGen
                             ))}
                         </ul>
                         <div>
-                            <p className="igr:mb-1.5 igr:text-[13px] igr:font-semibold">{t('intelligence.reports.actions')}</p>
-                            <ol className="igr:space-y-1.5">
+                            <p className="igr:mb-1.5 igr:text-support igr:font-semibold">{t('intelligence.reports.actions')}</p>
+                            <ol className="igr:space-y-1.5 igr:text-support">
                                 {actions.map((a, i) => (
-                                    <li key={a} className="igr:flex igr:items-center igr:justify-between igr:gap-3 igr:rounded-md igr:border igr:px-3 igr:py-2 igr:text-[13px]">
-                                        <span className="igr:min-w-0">
-                                            {i + 1}. {a}
-                                        </span>
-                                        <span aria-hidden className="igr:inline-flex igr:shrink-0 igr:items-center igr:gap-1 igr:text-xs igr:text-muted-foreground">
-                                            {t('intelligence.reports.open')}
-                                            <ArrowRight className="igr:size-3" />
-                                        </span>
+                                    <li key={a}>
+                                        {i + 1}. {a}
                                     </li>
                                 ))}
                             </ol>

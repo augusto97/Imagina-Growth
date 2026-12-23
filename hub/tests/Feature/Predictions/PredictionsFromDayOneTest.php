@@ -147,6 +147,7 @@ it('ofrece la estrategia que pone a trabajar cada predicción y cada atajo de gr
         ->and($strategies['buying_soon']['key'])->toBe('replenishment')
         ->and($strategies['next_product']['key'])->toBe('cross_sell')
         ->and($strategies['churn']['name'])->toBeString()->not->toBe('winback')
+        ->and($strategies['churn']['promise'])->toBeString()->not->toBe('')
         ->and($strategies['churn']['on'])->toBeFalse()
         ->and($strategies)->not->toHaveKey('disengaged');
 });

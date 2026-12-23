@@ -1,3 +1,4 @@
+import { todayIn } from '@/features/analytics/params';
 import type { AdChatsResponse, AdChatsRow } from './api';
 
 /*
@@ -9,11 +10,12 @@ import type { AdChatsResponse, AdChatsRow } from './api';
 /** Los días que se pueden elegir. */
 export const AD_CHAT_PERIODS = [7, 30, 90] as const;
 
-/** Del día de hoy hacia atrás `days` días (incluido hoy), en la fecha del navegador, como `Y-m-d`. */
-export function periodDates(days: number, now: Date = new Date()): { from: string; to: string } {
-    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (Math.max(1, days) - 1));
-    return { from: iso(from), to: iso(now) };
+/** De hoy hacia atrás `days` días (incluido hoy), en la fecha del negocio, como `Y-m-d`. */
+export function periodDates(days: number, timeZone: string, now: Date = new Date()): { from: string; to: string } {
+    const to = todayIn(timeZone, now);
+    const from = new Date(`${to}T12:00:00Z`);
+    from.setUTCDate(from.getUTCDate() - (Math.max(1, days) - 1));
+    return { from: from.toISOString().slice(0, 10), to };
 }
 
 /**

@@ -14,6 +14,16 @@ import type { Formatters } from '../format';
 const AsList = createContext(false);
 
 /**
+ * La fila de filtros de la pantalla ya dice contra qué se compara, con sus fechas (0.84.0): las tarjetas no lo repiten en
+ * cada una (salía ocho veces en Ventas) y solo se lo dicen al lector de pantalla.
+ */
+const Above = createContext(false);
+
+export function ComparedAbove({ children }: { children: ReactNode }) {
+    return <Above.Provider value>{children}</Above.Provider>;
+}
+
+/**
  * Cifra principal con su comparación. El color del cambio usa los tonos de
  * estado del tema y siempre va con flecha y texto (nunca color solo).
  * `better` indica si subir es bueno («up»), malo («down») o neutro.
@@ -50,14 +60,16 @@ export function StatTile({
 }) {
     const { t } = useTranslation();
     const asList = useContext(AsList);
+    const above = useContext(Above);
     const change = compareMode && compareMode !== 'none' ? delta(value, previous, unit) : null;
     const changeText =
         change === null
             ? null
             : unit === 'ratio'
-              ? t('analytics.tile.points', { value: `${change > 0 ? '+' : ''}${fmt.decimal(change * 100, 2)}` })
-              : `${change > 0 ? '+' : ''}${fmt.percent(change, 1)}`;
+              ? t('common.changePoints', { points: fmt.points(change * 100) })
+              : fmt.change(change, 1);
 
+    const against = changeText !== null ? t(`analytics.tile.vs.${compareMode ?? 'previous'}`) : undefined;
     const text = display ?? fmt.byUnit(unit, value);
     const shown =
         detail && (value ?? 0) !== 0 ? (
@@ -92,7 +104,7 @@ export function StatTile({
             helpLabel={help ? `${t('analytics.tile.howCalculated')} ${label}` : undefined}
             change={change}
             changeLabel={changeText ?? undefined}
-            compareLabel={changeText !== null ? t(`analytics.tile.vs.${compareMode ?? 'previous'}`) : undefined}
+            compareLabel={against !== undefined && above ? <span className="igr:sr-only">{against}</span> : against}
             better={better}
             flat={unit === 'ratio' ? 0.0005 : 0.005}
             hint={hint}

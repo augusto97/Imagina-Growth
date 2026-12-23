@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Home\Queries;
 
+use App\Analytics\Dashboards\MessagingDashboard;
+use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
+use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Intelligence\Insights\Queries\OpenInsights;
 use App\Domain\Services\Leads\Assistant\TodayList;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -19,7 +24,7 @@ use Illuminate\Support\Facades\Gate;
  * (`sectionEntry.<sección>` en sus textos), así cada pantalla puede ajustar cómo lo dice sin tocar el servidor.
  *
  * Cada cifra es un conteo o una suma del espacio de trabajo (sin datos personales) y solo se calcula si el rol puede
- * ver lo que cuenta; el dinero generado sale de la misma caché que el Inicio (`home:money:<mes>`). `next` es lo primero
+ * ver lo que cuenta; el dinero generado sale de la misma caché que el Inicio (`home:money:<mes>` y `home:money-parts:<mes>`). `next` es lo primero
  * que conviene hacer, con su ruta relativa a /w/:ws y los números para su texto.
  *
  * @phpstan-type Figure array{key: string, value: float|int, unit: string, to: string|null}
@@ -29,14 +34,19 @@ final class SectionSummary
 {
     public const SECTIONS = ['customers', 'conversations', 'messages', 'onsite', 'results', 'settings'];
 
-    /** Lo que suma cada sección del dinero generado (MoneyGenerated::MODULES). */
+    /**
+     * Lo que suma cada sección del dinero generado, en las partes de «Tu dinero del mes» (`MoneyGenerated::parts`, 0.84.0):
+     * `parts` son sus partes y `other`, los módulos de «lo demás» que le tocan. Así Conversaciones dice lo mismo que los
+     * chats del Inicio (la IA, el equipo y los clientes ganados por un chat; antes solo sumaba los pedidos y una clínica
+     * veía $0) y ninguna venta cuenta en dos secciones.
+     */
     private const MONEY = [
-        'conversations' => ['inbox', 'ai_agent'],
-        'messages' => ['flows', 'campaigns', 'messages', 'recovered_carts'],
-        'onsite' => ['widgets', 'referrals', 'affiliates', 'quotes', 'recommendations', 'banners'],
+        'conversations' => ['parts' => ['ai', 'team', 'leads'], 'other' => []],
+        'messages' => ['parts' => ['flows', 'campaigns'], 'other' => ['messages', 'recovered_carts']],
+        'onsite' => ['parts' => [], 'other' => ['widgets', 'referrals', 'affiliates', 'quotes', 'recommendations', 'banners', 'leads', 'bookings']],
     ];
 
-    public function __construct(private readonly MoneyGenerated $money) {}
+    public function __construct(private readonly MoneyGenerated $money, private readonly OpenInsights $open, private readonly MetricQueryRunner $metrics) {}
 
     /**
      * @return array{section: string, business_type: string, currency: string, month: array{from: string, to: string}, figures: list<Figure>, next: Next|null}
@@ -85,7 +95,7 @@ final class SectionSummary
             $atRisk = $contacts()->whereIn('rfm_segment', ['at_risk', 'cant_lose'])->count();
             $figures[] = self::figure('people', $people, 'count', 'contactos');
             $figures[] = self::figure('customers', $contacts()->where('orders_count', '>', 0)->count(), 'count', 'contactos');
-            $figures[] = self::figure('new_customers', $contacts()->whereBetween('first_order_at', [$from, $to])->count(), 'count', 'contactos');
+            $figures[] = self::figure('new_customers', $this->newCustomers($workspace), 'count', 'contactos');
             $figures[] = self::figure('at_risk', $atRisk, 'count', 'estrategias/winback');
             $next = match (true) {
                 $people === 0 && ! $ctx->hasSite() => self::next('connect_site', 'sitios?conectar=1'),
@@ -119,6 +129,18 @@ final class SectionSummary
     }
 
     /**
+     * Los clientes nuevos del mes con la regla del Inicio y de Resultados (0.84.0, `Catalog::METRICS`): su primer pedido
+     * válido se pagó este mes. Por la fecha en que se hizo el pedido, la entrada Clientes decía 75 y el Inicio 81.
+     */
+    private function newCustomers(Workspace $workspace): int
+    {
+        $now = CarbonImmutable::now($workspace->timezone ?: 'America/Bogota');
+        $period = Period::make((string) $now->getTimezone()->getName(), $now->startOfMonth()->toDateString(), $now->toDateString(), 'none', 'day');
+
+        return (int) ($this->metrics->run($workspace, new MetricQuery(['new_customers'], [], $period))['totals']['new_customers'] ?? 0);
+    }
+
+    /**
      * Esperando respuesta, abiertas, sin asignar y resueltas del mes, con lo que generaron.
      *
      * @return array{0: list<Figure|null>, 1: Next|null}
@@ -130,7 +152,8 @@ final class SectionSummary
         }
         $ws = $workspace->id;
         $open = fn () => DB::table('conversations')->where('workspace_id', $ws)->where('status', '!=', 'closed');
-        $waiting = $open()->whereNotNull('awaiting_since')->count();
+        // La misma cifra del Inicio y de la bandeja (0.84.0): contaba también los chats en espera y los de familia y amigos.
+        $waiting = HomeConversations::waitingQuery($ws)->count();
         $unassigned = $open()->whereNull('assignee_id')->count();
         $figures = [
             self::figure('waiting', $waiting, 'count', 'bandeja'),
@@ -164,7 +187,7 @@ final class SectionSummary
         $figures = [
             self::figure('active_flows', $active, 'count', 'flujos'),
             self::figure('campaigns_month', DB::table('campaigns')->where('workspace_id', $ws)->whereBetween('started_at', [$from, $to])->count(), 'count', 'campanas'),
-            self::figure('sent_month', DB::table('messages')->where('workspace_id', $ws)->where('direction', 'outbound')->whereBetween('created_at', [$from, $to])->count(), 'count', null),
+            self::figure('sent_month', MessagingDashboard::sentBetween($ws, $from, $to), 'count', null),
             $this->moneyFigure($workspace, 'messages'),
         ];
         $next = match (true) {
@@ -234,7 +257,7 @@ final class SectionSummary
             return [[], null];
         }
         $money = $this->month($workspace);
-        $insights = DB::table('insights')->where('workspace_id', $workspace->id)->whereIn('status', ['new', 'seen'])->count();
+        $insights = $this->open->get($workspace, $ctx)->count();
         $services = $ctx->businessType() === 'services';
         $figures = [
             self::figure('money_month', (float) $money['total'], 'money', null),
@@ -283,13 +306,19 @@ final class SectionSummary
         if (! Gate::allows('ws.viewDashboards')) {
             return null;
         }
-        $modules = collect($this->month($workspace)['modules'])->keyBy('key');
-        $total = 0.0;
-        foreach (self::MONEY[$section] as $module) {
-            $total += (float) ($modules[$module]['revenue'] ?? 0);
+        [$from, $to] = MoneyGenerated::month($workspace);
+        $money = MetricQueryRunner::remember($workspace, 'home:money-parts:'.$from->toDateString(), fn () => $this->money->parts($workspace, $from, $to));
+        $total = '0.00';
+        foreach (self::MONEY[$section]['parts'] as $part) {
+            $total = Decimal::add($total, $money['parts'][$part]['revenue']);
+        }
+        foreach ($money['other_modules'] as $row) {
+            if (in_array($row['key'], self::MONEY[$section]['other'], true)) {
+                $total = Decimal::add($total, $row['revenue']);
+            }
         }
 
-        return self::figure('money', round($total, 2), 'money', 'analitica');
+        return self::figure('money', (float) $total, 'money', 'analitica');
     }
 
     /** @return array{total: string, store_total: string, share_pct: float, modules: list<array{key: string, revenue: string, orders: int}>} */

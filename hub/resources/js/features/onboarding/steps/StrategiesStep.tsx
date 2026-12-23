@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { IconTile } from '@/components/ui/icon-tile';
 import { Switch } from '@/components/ui/switch';
+import { chosenDiscount, type DiscountChoice, RECOMMENDED } from '@/features/discount/discount';
+import { DiscountLine } from '@/features/discount/DiscountField';
 import { blockingRequirements, isOn } from '@/features/strategies/api';
 import { strategyStyle } from '@/features/strategies/presentation';
 import { LazyStrategyShowcase } from '@/features/strategies/showcase/lazy';
@@ -29,6 +31,8 @@ function Row({
     strategy,
     checked,
     onChange,
+    discount,
+    onDiscount,
     result,
     base,
     disabled,
@@ -37,6 +41,9 @@ function Row({
     strategy: RecommendedStrategy;
     checked: boolean;
     onChange: (on: boolean) => void;
+    /** El descuento elegido, si da un cupón (0.84.0). */
+    discount: DiscountChoice;
+    onDiscount: (choice: DiscountChoice) => void;
     result: ActivationResult | undefined;
     base: string;
     disabled: boolean;
@@ -51,7 +58,7 @@ function Row({
     const blocking = on ? [] : blockingRequirements(strategy);
     const id = `wz-str-${strategy.key}`;
     return (
-        <li className={cn('igr:rounded-2xl igr:border igr:bg-card igr:p-4 igr:sm:p-5', on && 'igr:border-success/30')}>
+        <li className={cn('igr:rounded-2xl igr:border igr:bg-card igr:p-4 igr:sm:p-5', on && 'igr:border-success-line')}>
             <div className="igr:flex igr:items-start igr:gap-3">
                 <IconTile icon={style.icon} tone={style.tone} />
                 <div className="igr:min-w-0 igr:flex-1">
@@ -73,6 +80,18 @@ function Row({
                     </div>
                     <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">{strategy.promise}</p>
                     {strategy.potential ? <p className="igr:mt-1.5 igr:text-caption igr:font-medium igr:text-foreground">{strategy.potential.summary}</p> : null}
+                    {/* El cupón que da se dice antes de prenderla, y se cambia aquí mismo (0.84.0). */}
+                    {strategy.discount && !locked ? (
+                        <DiscountLine
+                            className="igr:mt-2"
+                            discount={{ ...strategy.discount, to: null }}
+                            name={strategy.name}
+                            choice={discount}
+                            onChoice={on || disabled || blocking.length > 0 || !checked ? undefined : onDiscount}
+                            base={base}
+                            without={strategy.key === 'welcome_popup' ? t('discount.withoutPopup') : undefined}
+                        />
+                    ) : null}
                 </div>
                 <Switch
                     id={id}
@@ -95,11 +114,11 @@ function Row({
                 </button>
                 {open ? (
                     <div id={`${id}-preview`} className="igr:mt-3 igr:grid igr:gap-4 igr:md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                        <LazyStrategyShowcase strategy={strategy} size="large" className="igr:md:col-span-2" />
+                        <LazyStrategyShowcase strategy={strategy} size="large" className="igr:md:col-span-2" percent={strategy.discount ? (chosenDiscount(discount).value ?? strategy.discount.percent) : 0} />
                         <ol className="igr:space-y-2">
                             {strategy.steps.map((step, i) => (
                                 <li key={i} className="igr:flex igr:gap-2 igr:text-support">
-                                    <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-[11px] igr:font-semibold igr:text-brand-soft-foreground">
+                                    <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-semibold igr:text-brand-soft-foreground">
                                         {i + 1}
                                     </span>
                                     <span className="igr:min-w-0 igr:text-foreground">{step}</span>
@@ -153,13 +172,20 @@ export function StrategiesStep({
         return step ? () => onGoTo(step) : null;
     };
     const [chosen, setChosen] = useState<Set<StrategyKey>>(() => new Set(pending.map((s) => s.key)));
+    const [discounts, setDiscounts] = useState<Partial<Record<StrategyKey, DiscountChoice>>>({});
     const [results, setResults] = useState<ActivationResult[] | null>(null);
     const canActivate = workspace.abilities.includes('manageMarketing');
     const toActivate = pending.filter((s) => chosen.has(s.key)).map((s) => s.key);
+    // El descuento de cada una: solo se manda el que se cambió. Con uno mal escrito no se sigue (su renglón lo dice).
+    const picked = pending.filter((s) => chosen.has(s.key) && s.discount?.editable).map((s) => ({ key: s.key, ...chosenDiscount(discounts[s.key] ?? RECOMMENDED) }));
+    const wrong = picked.some((p) => p.wrong);
     const summary = results ? summarizeActivation(results) : null;
 
     const run = () => {
-        activate.mutate(toActivate, { onSuccess: (res) => setResults(res.results) });
+        activate.mutate(
+            { keys: toActivate, discounts: Object.fromEntries(picked.flatMap((p) => (p.value === null ? [] : [[p.key, p.value]]))) },
+            { onSuccess: (res) => setResults(res.results) },
+        );
     };
 
     return (
@@ -176,6 +202,7 @@ export function StrategiesStep({
             onLater={results === null && toActivate.length > 0 && canActivate ? onNext : undefined}
             laterLabel={t('onboarding.wizard.strategies.later')}
             busy={busy || activate.isPending}
+            nextDisabled={wrong && results === null}
         >
             {summary ? (
                 <Callout
@@ -214,6 +241,8 @@ export function StrategiesStep({
                             else next.delete(s.key);
                             setChosen(next);
                         }}
+                        discount={discounts[s.key] ?? RECOMMENDED}
+                        onDiscount={(choice) => setDiscounts({ ...discounts, [s.key]: choice })}
                         result={results?.find((r) => r.key === s.key)}
                         base={base}
                         disabled={!canActivate || results !== null}

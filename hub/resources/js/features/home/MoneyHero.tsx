@@ -6,7 +6,7 @@ import { HeroCard } from '@/components/ui/hero-card';
 import { HelpTip } from '@/components/ui/help-tip';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatEstimate, formatMoney, formatPercent } from '@/lib/format';
+import { formatChange, formatEstimate, formatMoney, formatPercent } from '@/lib/format';
 import { heroMode, moneyPartRows, moneyTrend } from './api';
 import { Figure } from './Figure';
 import { MonthPace } from './MonthPace';
@@ -14,7 +14,7 @@ import { stretchLabel } from './greeting';
 import type { Home } from './types';
 
 /*
- * La tarjeta héroe del Inicio (docs/diseno/rediseno-v2.md §5.2): «Tu dinero del mes» (0.29.0, R2), cuánto generó la
+ * La tarjeta héroe del Inicio (docs/diseno/rediseno-v2.md §5.2): «Generado este mes» (0.29.0, R2), cuánto generó la
  * plataforma este mes, de dónde salió (los chats con la IA y el equipo, las automatizaciones, las campañas y lo demás:
  * `MoneyGenerated::parts`, la misma cifra de Resultados) y cómo va contra el mismo tramo del mes anterior. Cada cifra
  * abre sus ventas. En cero o muy bajo, el potencial con datos reales y el botón para
@@ -29,23 +29,22 @@ function Trend({ home }: { home: Pick<Home, 'money' | 'period' | 'workspace'> })
         return null;
     }
     const Arrow = trend === 'up' ? ArrowUpRight : trend === 'down' ? ArrowDownRight : Minus;
-    const pct = formatPercent(Math.abs(home.money.change_pct) / 100, workspace.locale, 0);
     return (
         <span
             className={cn(
                 'igr:inline-flex igr:items-center igr:gap-1 igr:rounded-full igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium igr:tabular-nums',
-                trend === 'up' && 'igr:bg-success/12 igr:text-success',
-                trend === 'down' && 'igr:bg-destructive/12 igr:text-destructive',
+                trend === 'up' && 'igr:bg-success-soft igr:text-success',
+                trend === 'down' && 'igr:bg-destructive-soft igr:text-destructive',
                 trend === 'flat' && 'igr:bg-muted igr:text-muted-foreground',
             )}
         >
             <Arrow className="igr:size-3.5" aria-hidden />
-            {trend === 'down' ? '−' : trend === 'up' ? '+' : ''}
-            {pct} {t('home.money.vs', { period: stretchLabel(home.money.previous.from, home.money.previous.to, workspace.locale) })}
+            {formatChange(home.money.change_pct / 100, workspace.locale)} {t('home.money.vs', { period: stretchLabel(home.money.previous.from, home.money.previous.to, workspace.locale) })}
         </span>
     );
 }
 
+/** De dónde salió el dinero: cada parte con su valor, su barra delgada y, debajo de los chats, quién cerró la venta. */
 function Parts({ home }: { home: Pick<Home, 'money' | 'workspace'> }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -55,17 +54,17 @@ function Parts({ home }: { home: Pick<Home, 'money' | 'workspace'> }) {
     }
     const money = (v: string) => formatMoney(v, home.workspace.currency, workspace.locale);
     return (
-        <div className="igr:max-w-xl">
-            <p className="igr:mb-2 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('home.money.byPart')}</p>
-            <ul className="igr:space-y-2.5">
+        <div>
+            <p className="igr:mb-2.5 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('home.money.byPart')}</p>
+            <ul className="igr:space-y-3">
                 {rows.map((row) => (
-                    <li key={row.label} className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-3 igr:gap-y-1">
+                    <li key={row.label} className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-3 igr:gap-y-1.5">
                         <span className="igr:truncate igr:text-support igr:text-foreground">{t(row.label)}</span>
-                        <Figure metric={row.metric} period="month" label={t(`home.detail.open.${row.metric}`)} className="igr:text-support igr:font-medium igr:text-foreground">
+                        <Figure metric={row.metric} period="month" label={t(`home.detail.open.${row.metric}`)} className="igr:text-support igr:font-semibold igr:text-foreground">
                             {money(row.revenue)}
                         </Figure>
-                        <span aria-hidden className="igr:col-span-2 igr:h-1.5 igr:overflow-hidden igr:rounded-full igr:bg-primary/10">
-                            <span className="igr:block igr:h-full igr:rounded-full igr:bg-primary" style={{ width: `${row.bar}%` }} />
+                        <span aria-hidden className="igr:col-span-2 igr:h-1 igr:overflow-hidden igr:rounded-full igr:bg-primary/15">
+                            <span className="igr:block igr:h-full igr:rounded-full igr:bg-primary/90" style={{ width: `${row.bar}%` }} />
                         </span>
                         {row.sub.length > 0 ? (
                             <ul className="igr:col-span-2 igr:flex igr:flex-wrap igr:gap-x-3 igr:gap-y-0.5 igr:text-caption igr:text-muted-foreground">
@@ -101,6 +100,7 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
     if (mode === 'money') {
         return (
             <HeroCard
+                tone="ink"
                 icon={Coins}
                 eyebrow={
                     <span className="igr:inline-flex igr:items-center igr:gap-1.5">
@@ -108,30 +108,22 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
                         <HelpTip content={t('home.money.help')} label={t('home.money.helpLabel')} />
                     </span>
                 }
-                value={
-                    <Figure metric="generated" period="month" label={t('home.detail.open.generated')}>
-                        {money(home.money.total)}
-                    </Figure>
-                }
-                description={
-                    Number(home.money.store_total) > 0
-                        ? t(services ? 'home.money.shareServices' : 'home.money.share', {
-                              total: money(home.money.store_total),
-                              pct: formatPercent(home.money.share_pct / 100, workspace.locale, home.money.share_pct < 10 ? 1 : 0),
-                          })
-                        : undefined
-                }
-                actions={
-                    <Button asChild variant="outline" size="sm" className="igr:bg-card/80">
+                corner={
+                    <Button asChild variant="ghost" size="sm" className="igr:text-foreground">
                         <Link to={`${base}/resultados`}>
                             {t('home.money.details')}
                             <ArrowRight aria-hidden />
                         </Link>
                     </Button>
                 }
+                value={
+                    <Figure metric="generated" period="month" label={t('home.detail.open.generated')}>
+                        {money(home.money.total)}
+                    </Figure>
+                }
                 aside={
                     moneyPartRows(home.money.parts).length > 0 ? (
-                        <div className="igr:w-64">
+                        <div className="igr:w-72">
                             <Parts home={home} />
                         </div>
                     ) : undefined
@@ -139,11 +131,19 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
                 asideWhenRoom
                 className="igr:h-full"
             >
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                <div className="igr:-mt-1 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2.5 igr:gap-y-1.5">
                     <Trend home={home} />
+                    {Number(home.money.store_total) > 0 ? (
+                        <span className="igr:text-caption igr:text-muted-foreground">
+                            {t(services ? 'home.money.shareServices' : 'home.money.share', {
+                                total: money(home.money.store_total),
+                                pct: formatPercent(home.money.share_pct / 100, workspace.locale, home.money.share_pct < 10 ? 1 : 0),
+                            })}
+                        </span>
+                    ) : null}
                 </div>
-                <MonthPace daily={home.money.daily} monthStart={home.period.from} currency={currency} />
-                <div className="igr:mt-5 igr:@2xl:hidden">
+                <MonthPace daily={home.money.daily} previousTotal={home.money.previous.total} monthStart={home.period.from} currency={currency} />
+                <div className="igr:mt-5 igr:border-t igr:pt-4 igr:@2xl:hidden">
                     <Parts home={home} />
                 </div>
             </HeroCard>
@@ -177,6 +177,7 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
                     </>
                 }
                 illustration="strategies"
+                asideWhenRoom
                 className="igr:h-full"
             />
         );
@@ -200,6 +201,7 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
                     </Button>
                 }
                 illustration="strategies"
+                asideWhenRoom
                 className="igr:h-full"
             />
         );
@@ -220,6 +222,7 @@ export function MoneyHero({ home, base }: { home: Home; base: string }) {
                 </Button>
             }
             illustration={hasSite ? 'strategies' : 'web'}
+            asideWhenRoom
             className="igr:h-full"
         />
     );

@@ -25,9 +25,10 @@ final class ActivateRecommendedStrategies
 
     /**
      * @param  list<string>|null  $keys  las elegidas (deben estar entre las recomendadas); null = todas las recomendadas
+     * @param  array<string, int>  $discounts  el descuento que se eligió para cada una (0, ninguno); sin el dato, el recomendado
      * @return list<array{key: string, result: string, message?: string, requirements?: list<array<string, mixed>>}>
      */
-    public function handle(Workspace $workspace, ?array $keys, ?string $userId): array
+    public function handle(Workspace $workspace, ?array $keys, ?string $userId, array $discounts = []): array
     {
         $recommended = $this->catalog->recommended(StrategyContext::for($workspace), 3, true);
         $chosen = $keys === null ? $recommended : array_values(array_intersect($recommended, $keys));
@@ -45,7 +46,7 @@ final class ActivateRecommendedStrategies
                 }
             }
             try {
-                $result = $this->activate->handle($workspace, $key, [], $userId);
+                $result = $this->activate->handle($workspace, $key, isset($discounts[$key]) ? ['discount' => $discounts[$key]] : [], $userId);
                 $out[] = ['key' => $key, 'result' => $result['activated'] ? 'activated' : 'already_active'];
             } catch (StrategyNotReady $e) {
                 $out[] = ['key' => $key, 'result' => $e->error === 'coming_soon' ? 'coming_soon' : 'needs_setup', 'message' => $e->getMessage(), 'requirements' => array_map(fn (Requirement $r) => $r->toArray(), $e->requirements)];

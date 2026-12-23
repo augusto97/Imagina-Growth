@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Strategies\Support;
 
+use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Flows\Library\LibraryAdapter;
+use App\Domain\Flows\Library\LibraryDiscount;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Liquid\LiquidSandbox;
 use App\Domain\Templates\Rendering\SampleData;
@@ -23,19 +25,27 @@ final class Previews
 
     /**
      * @param  array<string, mixed>  $definition  definición de FlowLibrary
-     * @return array{kind: string, messages: list<array<string, mixed>>}
+     * @param  bool  $new  todavía no existe: se dice cuántos mensajes suma conectar el correo antes de prenderla (`email_only`)
+     * @return array{kind: string, messages: list<array<string, mixed>>, email_only: int}
      */
-    public static function flow(StrategyContext $ctx, array $definition, bool $whatsapp): array
+    public static function flow(StrategyContext $ctx, array $definition, bool $whatsapp, bool $new = false): array
     {
         // Con solo un WhatsApp no oficial, sus recordatorios de marketing se ven marcados «No sale por Imagina Whats»
         // (`blocked`), en su lugar, y no forman parte del flujo que se crea (LibraryAdapter).
         $blocked = $whatsapp && $ctx->waMarketingBlocked();
         $original = (array) ($definition['graph']['nodes'] ?? []);
+        $emailOnly = $new && $whatsapp && ! $blocked && ! $ctx->hasChannel('email') ? self::emailOnly((array) $definition['graph']) : 0;
         $definition = LibraryAdapter::forWorkspace($definition, $ctx->id(), $whatsapp, $ctx->hasChannel('email'), ! $blocked);
         $kept = array_flip(array_map(fn ($n) => (string) ($n['id'] ?? ''), (array) ($definition['graph']['nodes'] ?? [])));
         $nodes = $blocked
             ? array_filter($original, fn ($n) => is_array($n) && (isset($kept[(string) ($n['id'] ?? '')]) || LibraryAdapter::isMarketingWhatsapp($n)))
             : (array) ($definition['graph']['nodes'] ?? []);
+        // El cupón de este recorrido, no el del ejemplo: «15%» en «Recuperación» y lo que el negocio elija (0.84.0).
+        $given = LibraryDiscount::coupon((array) ($definition['graph'] ?? []));
+        $coupon = $given === null ? [] : [
+            'descuento' => CampaignCoupon::discount((string) ($given['kind'] ?? 'percent'), (string) ($given['amount'] ?? '0'), (string) ($ctx->workspace->currency ?: 'COP')),
+            'vence' => now()->addDays((int) ($given['expires_in_days'] ?? 7))->toDateString(),
+        ];
         $messages = [];
         foreach ($nodes as $node) {
             $type = (string) ($node['type'] ?? '');
@@ -44,21 +54,49 @@ final class Previews
                 break;
             }
             if ($blocked && is_string($key) && ! isset($kept[(string) ($node['id'] ?? '')])) {
-                $messages[] = self::whatsapp($ctx, $key) + ['blocked' => 'unofficial'];
+                $messages[] = self::whatsapp($ctx, $key, $coupon) + ['blocked' => 'unofficial'];
             } elseif ($type === 'send_whatsapp' && is_string($key)) {
-                $messages[] = self::whatsapp($ctx, $key);
+                $messages[] = self::whatsapp($ctx, $key, $coupon);
             } elseif ($type === 'send_email' && is_string($key)) {
-                $messages[] = self::email($ctx, $key);
+                $messages[] = self::email($ctx, $key, $coupon);
             } elseif (in_array($type, ['lead_followup', 'ai_reactivate'], true)) {
                 $messages[] = ['channel' => 'ai', 'template' => null, 'text' => __('strategies.preview.ai_message')];
             }
         }
 
-        return ['kind' => 'messages', 'messages' => $messages];
+        return ['kind' => 'messages', 'messages' => $messages, 'email_only' => $emailOnly];
     }
 
-    /** @return array<string, mixed> el correo de la biblioteca de M08 con los ejemplos del espacio de trabajo */
-    public static function email(StrategyContext $ctx, string $key): array
+    /**
+     * Los mensajes de un recorrido con WhatsApp que solo salen por correo: los que no son la alternativa de un WhatsApp que no se pudo
+     * enviar ni la otra rama de una división por canal. Sin correo no entran en la automatización que se crea (LibraryAdapter).
+     *
+     * @param  array<string, mixed>  $graph
+     */
+    private static function emailOnly(array $graph): int
+    {
+        $types = array_column((array) ($graph['nodes'] ?? []), 'type', 'id');
+        if (! in_array('send_whatsapp', $types, true)) {
+            return 0;
+        }
+        $instead = [];
+        foreach ((array) ($graph['edges'] ?? []) as $edge) {
+            if (isset($edge['branch']) && in_array($types[$edge['from']] ?? '', ['send_whatsapp', 'channel_split'], true)) {
+                $instead[$edge['to']] = true;
+            }
+        }
+
+        return count(array_diff_key(array_filter($types, fn ($type) => $type === 'send_email'), $instead));
+    }
+
+    /**
+     * El correo de la biblioteca de M08 con los ejemplos del espacio de trabajo. `coupon`: de cuánto es el cupón que lleva («15%»), que en
+     * un correo va en su propio bloque, o null.
+     *
+     * @param  array<string, string>  $coupon
+     * @return array<string, mixed>
+     */
+    public static function email(StrategyContext $ctx, string $key, array $coupon = []): array
     {
         $entry = TemplateLibrary::entry($key);
         if ($entry === null) {
@@ -66,8 +104,8 @@ final class Previews
         }
         $industry = $ctx->workspace->getAttribute('industry');
         $copy = TemplateLibrary::copy($entry, is_string($industry) ? $industry : null);
-        $vars = self::vars($ctx);
-        $out = ['channel' => 'email', 'template' => $key];
+        $vars = self::vars($ctx, $coupon);
+        $out = ['channel' => 'email', 'template' => $key, 'coupon' => LibraryDiscount::shown($key) ? (string) ($vars['cupon']['descuento'] ?? '') : null];
         foreach (['subject', 'preheader', 'headline', 'intro', 'cta'] as $part) {
             $out[$part] = self::render($ctx, (string) ($copy[$part] ?? ''), $vars);
         }
@@ -75,8 +113,13 @@ final class Previews
         return $out;
     }
 
-    /** @return array<string, mixed> el texto de la plantilla de WhatsApp enlazada, el de la biblioteca o cuál falta */
-    public static function whatsapp(StrategyContext $ctx, string $key): array
+    /**
+     * El texto de la plantilla de WhatsApp enlazada, el de la biblioteca o cuál falta.
+     *
+     * @param  array<string, string>  $coupon
+     * @return array<string, mixed>
+     */
+    private static function whatsapp(StrategyContext $ctx, string $key, array $coupon): array
     {
         $status = $ctx->waTemplates()[$key] ?? null;
         $components = DB::table('templates as t')->join('wa_templates as w', 'w.id', '=', 't.wa_template_id')
@@ -95,7 +138,7 @@ final class Previews
         if ($entry !== null && $entry['channel'] === 'whatsapp') {
             $industry = $ctx->workspace->getAttribute('industry');
             $copy = TemplateLibrary::copy($entry, is_string($industry) ? $industry : null);
-            $library = self::render($ctx, (string) ($copy['text'] ?? ''), self::vars($ctx));
+            $library = self::render($ctx, (string) ($copy['text'] ?? ''), self::vars($ctx, $coupon));
             if ($library !== '' && ($text === null || str_contains($text, '{{'))) {
                 $text = $library;
             }
@@ -132,14 +175,19 @@ final class Previews
         return ['kind' => 'summary', 'lines' => array_values(array_filter($lines, fn ($l) => $l !== ''))];
     }
 
-    /** @return array<string, mixed> */
-    private static function vars(StrategyContext $ctx): array
+    /**
+     * @param  array<string, string>  $coupon
+     * @return array<string, mixed>
+     */
+    private static function vars(StrategyContext $ctx, array $coupon): array
     {
-        return $ctx->remember('preview_vars', function () use ($ctx): array {
+        $vars = $ctx->remember('preview_vars', function () use ($ctx): array {
             $store = TemplateVariables::store($ctx->workspace);
 
             return SampleData::forWorkspace($ctx->workspace, (string) $store['url']) + ['tienda' => $store];
         });
+
+        return $coupon === [] ? $vars : array_replace($vars, ['cupon' => $coupon + (array) ($vars['cupon'] ?? [])]);
     }
 
     /** @param array<string, mixed> $vars */

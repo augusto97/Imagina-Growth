@@ -1,6 +1,6 @@
 import { MessageCircle, RadioTower, Workflow } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/misc';
 import type { MessagingCounts, MessagingData } from '../api';
@@ -13,6 +13,7 @@ import { StatTile, TileGrid } from '../components/StatTile';
 import { messagingRevenue } from '../conclusions';
 import { compareModeOf, useConclusion, useExporter } from './shared';
 import type { DashboardProps } from './shared';
+import type { Formatters } from '../format';
 
 /* 9. Mensajería (docs/auditoria-2026-11.md F11): resultados reales de WhatsApp, correo y SMS. */
 
@@ -45,27 +46,30 @@ export function MessagingDashboard({ response, data, fmt, base }: DashboardProps
 
     if (data.empty) {
         return (
-            <EmptyState
-                icon={MessageCircle}
-                title={t('analytics.messaging.emptyTitle')}
-                description={t('analytics.messaging.emptyDescription')}
-                action={
-                    <div className="igr:flex igr:flex-wrap igr:justify-center igr:gap-2">
-                        <Button asChild variant="outline">
-                            <Link to={`${base}/canales`}>
-                                <RadioTower />
-                                {t('analytics.messaging.connectChannel')}
-                            </Link>
-                        </Button>
-                        <Button asChild>
-                            <Link to={`${base}/flujos?tab=biblioteca`}>
-                                <Workflow />
-                                {t('analytics.messaging.activateFlow')}
-                            </Link>
-                        </Button>
-                    </div>
-                }
-            />
+            <div className="igr:space-y-4">
+                <EmptyState
+                    icon={MessageCircle}
+                    title={t('analytics.messaging.emptyTitle')}
+                    description={t('analytics.messaging.emptyDescription')}
+                    action={
+                        <div className="igr:flex igr:flex-wrap igr:justify-center igr:gap-2">
+                            <Button asChild variant="outline">
+                                <Link to={`${base}/canales`}>
+                                    <RadioTower />
+                                    {t('analytics.messaging.connectChannel')}
+                                </Link>
+                            </Button>
+                            <Button asChild>
+                                <Link to={`${base}/flujos?tab=biblioteca`}>
+                                    <Workflow />
+                                    {t('analytics.messaging.activateFlow')}
+                                </Link>
+                            </Button>
+                        </div>
+                    }
+                />
+                {data.chats ? <SalesScope data={data} fmt={fmt} base={base} /> : null}
+            </div>
         );
     }
 
@@ -164,7 +168,7 @@ export function MessagingDashboard({ response, data, fmt, base }: DashboardProps
                         ) : (
                             <span className="igr:font-medium">{sourceName(row)}</span>
                         )}
-                        <span className="igr:block igr:text-xs igr:text-muted-foreground">
+                        <span className="igr:block igr:text-caption igr:text-muted-foreground">
                             {t(`analytics.messaging.source.type.${row.type}`)}
                             {row.channels.length > 0 ? ` · ${row.channels.map(channelName).join(', ')}` : ''}
                         </span>
@@ -222,6 +226,7 @@ export function MessagingDashboard({ response, data, fmt, base }: DashboardProps
                     }
                 />
             </TileGrid>
+            <SalesScope data={data} fmt={fmt} base={base} />
             <TileGrid className="igr:lg:grid-cols-5">
                 <StatTile label={t('analytics.messaging.readRate')} unit="ratio" value={wa ? messagingRates(wa).read : null} fmt={fmt} help={t('analytics.messaging.readHelp')} />
                 <StatTile
@@ -312,8 +317,32 @@ export function MessagingDashboard({ response, data, fmt, base }: DashboardProps
                 flush
             >
                 <DataTable columns={sourceColumns} rows={data.by_source} rowKey={(row, i) => `${row.type}-${row.id ?? i}`} limit={15} />
+                {data.by_source_total !== undefined && data.by_source_total > data.by_source.length ? (
+                    <p className="igr:px-4 igr:py-3 igr:text-caption igr:text-muted-foreground">
+                        {t('analytics.messaging.bySourceCut', { shown: fmt.number(data.by_source.length), total: fmt.number(data.by_source_total) })}
+                    </p>
+                ) : null}
             </Section>
             {!data.opens_exclude_mpp ? <Notice icon={MessageCircle}>{t('analytics.messaging.openedMppHelp')}</Notice> : null}
         </div>
+    );
+}
+
+/**
+ * Qué ventas suma este tablero, a la vista (0.84.0, R20): las que llegaron después de un mensaje enviado. Lo que se cerró
+ * hablando por los chats es otra cifra (la del Inicio) y está en Resultados, con el mismo periodo.
+ */
+function SalesScope({ data, fmt, base }: { data: MessagingData; fmt: Formatters; base: string }) {
+    const { t } = useTranslation();
+    const { search } = useLocation();
+    return (
+        <p className="igr:text-support igr:text-muted-foreground">
+            {t('analytics.messaging.scope')}{' '}
+            {data.chats ? (
+                <Link to={`${base}/resultados${search}`} className="igr:font-medium igr:text-foreground igr:underline igr:underline-offset-4">
+                    {t('analytics.messaging.scopeChats', { total: fmt.money(data.chats.total) })}
+                </Link>
+            ) : null}
+        </p>
     );
 }

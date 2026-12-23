@@ -6,16 +6,18 @@ import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { DiscountDialog } from '@/features/discount/DiscountDialog';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { makeFormatters } from '@/features/analytics/format';
 import { formatDate } from '@/lib/format';
 import { toast } from '@/stores/toast';
-import { type ImpactTerm, type Insight, type InsightsSummary, ONE_CLICK_KINDS, SNOOZE_DAYS, useRunInsightAction, useUpdateAssumption, useUpdateInsight } from './api';
+import { type ImpactTerm, type Insight, type InsightsSummary, ONE_CLICK_KINDS, PENDING_RESULTS, SNOOZE_DAYS, useRunInsightAction, useUpdateAssumption, useUpdateInsight } from './api';
 
 export function useInsightFormatters() {
     const { workspace } = useWorkspace();
-    return useMemo(() => makeFormatters(workspace.locale, workspace.currency), [workspace.locale, workspace.currency]);
+    return useMemo(() => makeFormatters(workspace.locale, workspace.currency, workspace.timezone), [workspace.locale, workspace.currency, workspace.timezone]);
 }
 
 /** Un factor de la fórmula con su unidad (las tasas en porcentaje). */
@@ -116,48 +118,65 @@ export function InsightActionButton({ insight, size = 'sm', className }: { insig
     );
 }
 
+/** El texto de la acción se lee entero: si no cabe en un renglón, ocupa dos (antes se cortaba con «…» y en el celular no se sabía qué hacía). */
+const WHOLE = 'igr:h-auto igr:min-h-8 igr:max-w-full igr:py-1.5';
+const LABEL = 'igr:min-w-0 igr:text-left igr:whitespace-normal';
+
 function InsightMainAction({ insight, size, className }: { insight: Insight; size: 'sm' | 'md'; className?: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const run = useRunInsightAction(workspace.id);
     const navigate = useNavigate();
+    const [asking, setAsking] = useState(false);
     const action = insight.action;
     const base = `/w/${workspace.id}`;
     if (!action) return null;
 
     if (isOneClick(insight) && canManage) {
+        // Lo que da un cupón dice antes de cuánto es y deja cambiarlo (0.84.0).
+        const offer = action.discount?.editable ? action.discount : null;
+        const act = (discount: number | null) =>
+            run.mutate(
+                { id: insight.id, discount },
+                {
+                    onSettled: () => setAsking(false),
+                    onSuccess: (res) => {
+                        const text = t(`insights.actionResult.${res.result}`, { defaultValue: t('insights.actionResult.link') });
+                        // Todavía no quedó prendido: la recomendación sigue abierta y lleva a completarlo.
+                        if (PENDING_RESULTS.includes(res.result)) toast.info(text);
+                        else toast.success(text);
+                        void navigate(`${base}/${res.to}`);
+                    },
+                    onError: (err) => toast.error(isApiError(err) ? err.message : t('errors.generic')),
+                },
+            );
         return (
-            <Button
-                size={size}
-                className={className}
-                title={action.label}
-                loading={run.isPending}
-                onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    run.mutate(insight.id, {
-                        onSuccess: (res) => {
-                            const text = t(`insights.actionResult.${res.result}`, { defaultValue: t('insights.actionResult.link') });
-                            // Le falta un paso a la estrategia: la recomendación sigue abierta y lleva a completarlo.
-                            if (res.result === 'strategy_needs_setup') toast.info(text);
-                            else toast.success(text);
-                            void navigate(`${base}/${res.to}`);
-                        },
-                        onError: (err) => toast.error(isApiError(err) ? err.message : t('errors.generic')),
-                    });
-                }}
-            >
-                <Zap />
-                <span className="igr:truncate">{action.label || t('insights.doNow')}</span>
-            </Button>
+            <>
+                <Button
+                    size={size}
+                    className={cn(WHOLE, className)}
+                    title={action.label}
+                    loading={run.isPending}
+                    onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (offer) setAsking(true);
+                        else act(null);
+                    }}
+                >
+                    <Zap />
+                    <span className={LABEL}>{action.label || t('insights.doNow')}</span>
+                </Button>
+                {offer ? <DiscountDialog name={offer.name} discount={offer} open={asking} pending={run.isPending} onClose={() => setAsking(false)} onConfirm={act} /> : null}
+            </>
         );
     }
     if (action.to) {
         return (
-            <Button asChild size={size} variant="outline" className={className}>
+            <Button asChild size={size} variant="outline" className={cn(WHOLE, className)}>
                 <Link to={`${base}/${action.to}`} onClick={(e) => e.stopPropagation()} title={action.label}>
-                    <span className="igr:truncate">{action.label || t('insights.go')}</span>
+                    <span className={LABEL}>{action.label || t('insights.go')}</span>
                     <ArrowRight />
                 </Link>
             </Button>
@@ -166,9 +185,9 @@ function InsightMainAction({ insight, size, className }: { insight: Insight; siz
     const url = safeExternalUrl(action.url);
     if (url) {
         return (
-            <Button asChild size={size} variant="outline" className={className}>
+            <Button asChild size={size} variant="outline" className={cn(WHOLE, className)}>
                 <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} title={action.label}>
-                    <span className="igr:truncate">{action.label || t('insights.open')}</span>
+                    <span className={LABEL}>{action.label || t('insights.open')}</span>
                     <ExternalLink />
                 </a>
             </Button>
@@ -238,7 +257,7 @@ export function ImpactFormula({ insight }: { insight: Insight }) {
 
     return (
         <div className="igr:space-y-2">
-            <ul className="igr:space-y-1.5 igr:text-[13px]" aria-label={t('insights.formula.title')}>
+            <ul className="igr:space-y-1.5 igr:text-support" aria-label={t('insights.formula.title')}>
                 {formula.terms.map((term, i) => (
                     <li key={i} className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                         {i > 0 ? (
@@ -252,11 +271,11 @@ export function ImpactFormula({ insight }: { insight: Insight }) {
                             <span className="igr:font-medium igr:tabular-nums">{format(term)}</span>
                         )}
                         <span className="igr:text-muted-foreground">{term.label}</span>
-                        {term.assumption ? <span className="igr:rounded igr:bg-muted igr:px-1 igr:py-px igr:text-[10px] igr:text-muted-foreground">{t('insights.formula.assumption')}</span> : null}
+                        {term.assumption ? <span className="igr:rounded igr:bg-muted igr:px-1 igr:py-px igr:text-caption igr:text-muted-foreground">{t('insights.formula.assumption')}</span> : null}
                     </li>
                 ))}
             </ul>
-            <p className="igr:border-t igr:pt-2 igr:text-[13px]">
+            <p className="igr:border-t igr:pt-2 igr:text-support">
                 = <span className="igr:font-semibold igr:tabular-nums">{fmt.money(formula.total)}</span>
             </p>
         </div>

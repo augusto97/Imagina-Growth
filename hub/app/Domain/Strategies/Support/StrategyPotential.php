@@ -10,6 +10,7 @@ use App\Analytics\Semantic\Period;
 use App\Domain\Intelligence\Insights\Detectors\FirstPurchaseStalledDetector;
 use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Intelligence\Insights\Support\Assumptions;
+use App\Domain\Intelligence\Insights\Support\Data;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -67,8 +68,7 @@ final class StrategyPotential
         $currency = (string) ($workspace->currency ?: 'COP');
         $out = [];
 
-        $carts = fn (bool $checkout) => self::sum(DB::table('carts')->where('workspace_id', $ws)->whereNotNull('abandoned_at')->where('abandoned_at', '>=', $since)
-            ->when($checkout, fn ($q) => $q->whereNotNull('checkout_started_at')), 'subtotal_ws');
+        $carts = fn (bool $checkout) => self::sum(Data::lostCarts($ws, $since)->when($checkout, fn ($q) => $q->whereNotNull('checkout_started_at')), 'subtotal_ws');
         $row = $carts(false);
         $out['abandoned_carts'] = $this->make('abandoned_carts', $currency, $row['n'], $row['v'], $row['t'], 'cart_recovery_rate');
         $row = $carts(true);

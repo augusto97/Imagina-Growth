@@ -1,25 +1,7 @@
 {
     "intelligence": {
         "title": "Tus datos con IA",
-        "description": "Pregúntale a tus datos en español y fija las respuestas que quieras seguir. Toda cifra sale de tus datos, nunca de la IA.",
-        "sections": {
-            "ask": {
-                "title": "Pregúntale a tus datos",
-                "description": "Escribe tu pregunta como se la harías a una persona: la IA arma la consulta, la plataforma la calcula con tus datos y te responde con la cifra, la tabla y el gráfico."
-            },
-            "reports": {
-                "title": "Informes de cada semana",
-                "description": "Cada lunes: qué pasó, por qué y 3 acciones para la semana."
-            },
-            "predictions": {
-                "title": "Predicciones",
-                "description": "Quién vuelve, quién se va y cuánto te dejará cada cliente, con qué tan confiable es."
-            },
-            "insights": {
-                "title": "Recomendaciones",
-                "description": "Lo que encontramos en tus datos, con el dinero en juego y qué hacer."
-            }
-        },
+        "description": "Pregunta en español y fija las respuestas que quieras seguir. Toda cifra sale de tus datos, nunca de la IA.",
         "source": {
             "ai": "Escrito con IA",
             "aiHelp": "Lo redactó la IA con tus cifras; cada número se verificó contra los datos antes de mostrarlo.",
@@ -75,27 +57,23 @@
         },
         "usage": {
             "title": "Uso de IA este mes",
-            "description": "Lo que va del mes frente al tope de gasto.",
-            "ofBudget": "de {{budget}} de tope mensual",
-            "thisMonth": "en lo que va del mes",
-            "requests_one": "{{count}} llamada",
-            "requests_other": "{{count}} llamadas",
-            "none": "Todavía no hay llamadas a la IA este mes.",
-            "notConfigured": "IA sin configurar: todo funciona con textos sin IA",
-            "budgetReached": "Tope del mes alcanzado: se usan los textos sin IA",
+            "ofPlan": "{{spent}} de {{budget}} de tope mensual de tu plan",
+            "own": "{{spent}} con la clave de tu negocio: lo pagas a tu proveedor.",
+            "ofOwn": "{{spent}} de {{budget}}, el tope mensual que le pusiste a tu clave",
             "details": "Ver el consumo del mes"
         },
         "saved": {
             "title": "Consultas fijadas",
-            "description": "Las respuestas que fijaste, con las cifras al día cada vez que entras: «este mes» es siempre el mes en que estás.",
-            "empty": "Haz una pregunta y fija la respuesta para seguirla aquí.",
-            "unpin": "Quitar"
+            "description": "Con las cifras al día cada vez que entras: «este mes» es siempre el mes en que estás.",
+            "empty": "Haz una pregunta y fija la respuesta para seguirla aquí, con las cifras al día.",
+            "unpin": "Quitar",
+            "unpinned": "Quitaste la consulta fijada"
         },
         "ask": {
             "title": "Pregúntale a tus datos",
-            "description": "Pregunta en español; la IA arma la consulta, el sistema la corre y la tabla sale de tus datos.",
+            "description": "Escribe como se lo dirías a una persona: te responde con la cifra, la tabla y el gráfico, siempre con tus datos.",
+            "answers": "Tus preguntas y respuestas",
             "label": "Tu pregunta",
-            "placeholder": "Por ejemplo: ¿cuánto vendí la semana pasada por canal?",
             "submit": "Preguntar",
             "examples": "Prueba con una de estas",
             "privacy": "La IA solo ve las cifras agregadas de la consulta, nunca datos personales.",
@@ -104,30 +82,32 @@
                 "title_disabled": "La IA está apagada",
                 "title_plan": "Tu plan no incluye la IA",
                 "title_budget": "Se acabó el cupo de IA de este mes",
-                "title_own_key": "Conecta tu clave de IA",
+                "title_own_key": "Falta conectar una clave de IA",
                 "title_own_models": "Elige el modelo de tu clave",
                 "title_own_error": "Tu clave de IA dejó de funcionar",
                 "title_own_budget": "Tu clave de IA llegó a su tope del mes",
-                "bodyAdmin": "Enciéndela para hacer preguntas. Mientras tanto, tus cifras están en Tableros.",
-                "body": "Pídele al administrador de la plataforma que la active. Mientras tanto, tus cifras están en Tableros.",
-                "body_plan": "Mejora tu plan para hacer preguntas. Mientras tanto, tus cifras están en Tableros.",
-                "body_budget": "Vuelve el 1 del mes o con un plan mayor. Mientras tanto, tus cifras están en Tableros.",
-                "body_own_key": "Falta conectar una clave de IA: puedes usar la de tu negocio (Ajustes → IA). Mientras tanto, tus cifras están en Tableros.",
-                "body_own_models": "Elige en Ajustes → IA qué modelo de tu clave responde. Mientras tanto, tus cifras están en Tableros.",
-                "body_own_budget": "Súbelo en Ajustes → IA o espera al 1 del mes. Mientras tanto, tus cifras están en Tableros.",
-                "body_own_error": "Revisa en Ajustes → IA qué le pasó a tu clave. Mientras tanto, tus cifras están en Tableros.",
+                "bodyAdmin": "Enciéndela para preguntar lo que quieras.",
+                "body": "Pídele al administrador de la plataforma que la active.",
+                "body_plan": "Mejora tu plan para preguntar lo que quieras.",
+                "body_budget": "Vuelve el 1 del mes o con un plan mayor.",
+                "body_own_key": "Puedes usar la de tu negocio para preguntar lo que quieras.",
+                "body_own_models": "Elige en Ajustes → IA qué modelo de tu clave responde.",
+                "body_own_budget": "Súbelo en Ajustes → IA o espera al 1 del mes.",
+                "body_own_error": "Revisa en Ajustes → IA qué le pasó a tu clave.",
+                "meanwhile": "Mientras tanto, las respuestas al instante no la necesitan.",
                 "turnOn": "Encender la IA",
                 "plan": "Ver tu plan",
-                "dashboards": "Ver Tableros",
                 "aiSettings": "Ir a Ajustes → IA"
             },
-            "empty": "Haz tu primera pregunta",
             "emptyHelp": "Tus preguntas y respuestas quedan aquí. Pregunta por ventas, pedidos, ticket, clientes nuevos, visitas o conversión, por fecha, canal, ciudad, dispositivo o medio de pago.",
             "failed": "No pudimos responder. Intenta de nuevo.",
             "retry": "Preguntar otra vez",
             "showTable": "Ver tabla",
             "showChart": "Ver gráfico",
-            "pin": "Fijar en Tus datos con IA",
+            "allRows_one": "Ver la fila",
+            "allRows_other": "Ver las {{count}} filas",
+            "fewerRows": "Ver menos filas",
+            "pin": "Fijar",
             "pinned": "Quedó fijada en Tus datos con IA",
             "saveSegment": "Guardar como grupo de clientes",
             "savedSegment": "Grupo de clientes creado",
@@ -154,26 +134,19 @@
             "noValue": "Sin dato"
         },
         "reports": {
-            "title": "Informes de cada semana",
-            "description": "Cada lunes a las 7:00 llega por correo a los dueños. Toda cifra se verifica contra tus datos.",
             "generate": "Escribir el de la última semana",
             "generated": "Informe listo",
             "failed": "No pudimos completar la acción.",
             "empty": "Todavía no hay informes",
             "emptyHelpWait": "El primero se escribe el próximo lunes.",
-            "weeks": "Semanas",
+            "weeks": "Semana",
             "week": "Semana del {{from}} al {{to}}",
-            "delivered": "Enviado por correo el {{date}}",
-            "notDelivered": "Todavía no se envió por correo",
             "resend": "Reenviar por correo",
             "sent_one": "Se envió a {{count}} persona",
             "sent_other": "Se envió a {{count}} personas",
-            "actions": "Tus 3 acciones de la semana",
-            "open": "Ir",
-            "openFlow": "Ver la automatización",
-            "checked_one": "{{count}} cifra verificada",
-            "checked_other": "{{count}} cifras verificadas",
-            "checkedHelp": "Cada número del texto se comparó con los datos de la semana.",
+            "actions": "Qué hacer esta semana",
+            "checked_one": "{{count}} cifra verificada con tus datos",
+            "checked_other": "{{count}} cifras verificadas con tus datos",
             "emptyHelpNow": "El primero llega el próximo lunes a las 7:00. Si no quieres esperar, escríbelo ahora con la semana que terminó.",
             "example": {
                 "label": "Ejemplo de cómo llega el informe de cada semana",
@@ -209,7 +182,13 @@
                     }
                 },
                 "vsLastWeek": "frente a la semana anterior"
-            }
+            },
+            "rewrite": "Escribirlo de nuevo",
+            "send": "Enviar por correo",
+            "sentNobody": "No se envió: ningún dueño tiene prendido este correo.",
+            "figures": "Tus cifras de la semana",
+            "vsPrevious": "frente a la semana anterior",
+            "chatSales": "Vendido por tus chats"
         },
         "profile": {
             "title": "Resumen del cliente"
@@ -222,35 +201,11 @@
         },
         "hub": {
             "title": "Informes",
-            "description": "Lo que te llega por correo sin entrar al panel: cada mes, cuánto generó la plataforma; cada semana, qué pasó y qué hacer.",
+            "description": "Lo que te llega por correo: cada mes, cuánto generó la plataforma; cada semana, cómo te fue y qué hacer.",
             "monthly": "Mensual",
             "weekly": "Semanal",
-            "includesTitle": "Qué incluye",
-            "when": "Cuándo llega:",
-            "who": "A quién le llega",
-            "nobody": "Nadie: este espacio de trabajo no tiene dueños con el aviso prendido.",
-            "whoHelp": "Llega a los dueños. Cada persona lo apaga o lo prende en sus avisos de",
-            "team": "Equipo",
-            "monthlyAbout": {
-                "includes": {
-                    "i1": "El dinero que generó la plataforma y de dónde salió (automatizaciones, campañas, tu web, referidos…).",
-                    "i2": "Tus cifras del mes frente al mes anterior.",
-                    "i3": "Las 3 recomendaciones con más dinero en juego.",
-                    "i4": "Un resumen en palabras: cada cifra se verifica contra tus datos.",
-                    "i5": "Un PDF con tu marca, listo para compartir."
-                },
-                "when": "el día 1 de cada mes, con el mes anterior."
-            },
-            "weeklyAbout": {
-                "includes": {
-                    "i1": "Tus 5 cifras de la semana frente a la anterior.",
-                    "i2": "Qué cambió y por qué, escrito por la IA.",
-                    "i3": "3 acciones concretas, cada una con su botón."
-                },
-                "when": "cada lunes a las 7:00, con la semana que terminó."
-            },
-            "previewTitle": "Así se verá tu primer informe",
-            "previewHelp": "Es una vista previa con tus cifras del mes pasado. El informe de verdad, con su resumen y su PDF, llega el día 1; también puedes generarlo ahora.",
+            "nobody": "Hoy no le llega a nadie: los dueños lo tienen apagado.",
+            "previewHelp": "Con tus cifras del mes pasado. El de verdad, con su PDF, llega el día 1.",
             "draft": "Vista previa",
             "notSent": "Sin enviar",
             "sentAt": "Enviado {{when}}",
@@ -263,37 +218,49 @@
             "sentOk_one": "Se envió a {{count}} persona",
             "sentOk_other": "Se envió a {{count}} personas",
             "history": "Informes anteriores",
-            "month": "Mes",
-            "generatedCol": "Generó la plataforma",
-            "changeCol": "Frente al mes anterior",
-            "statusCol": "Estado",
             "docTitle": "Informe de {{month}}",
             "generatedLabel": "Lo que generó la plataforma",
-            "generatedStore_one": "{{formatted}} venta con ayuda de la plataforma: el {{share}} de tus ventas ({{sales}}).",
-            "generatedStore_other": "{{formatted}} ventas con ayuda de la plataforma: el {{share}} de tus ventas ({{sales}}).",
-            "generatedServices_one": "{{formatted}} negocio ganado con ayuda de la plataforma, de {{sales}} en total.",
-            "generatedServices_other": "{{formatted}} negocios ganados con ayuda de la plataforma, de {{sales}} en total.",
-            "up": "{{change}} más que el mes anterior.",
-            "down": "{{change}} menos que el mes anterior.",
-            "upSameDays": "{{change}} más que en los mismos días del mes anterior.",
-            "downSameDays": "{{change}} menos que en los mismos días del mes anterior.",
+            "generatedStore_one": "{{formatted}} venta con ayuda de la plataforma: el {{share}} de todo lo que vendiste.",
+            "generatedStore_other": "{{formatted}} ventas con ayuda de la plataforma: el {{share}} de todo lo que vendiste.",
+            "generatedServices_one": "{{formatted}} negocio ganado con ayuda de la plataforma: el {{share}} de todo lo que vendiste.",
+            "generatedServices_other": "{{formatted}} negocios ganados con ayuda de la plataforma: el {{share}} de todo lo que vendiste.",
             "byModule": "De dónde salió",
-            "noModules": "Este mes la plataforma todavía no ayudó a cerrar ventas. El informe lo dirá igual, con lo que puedes prender para empezar.",
+            "noModules": "Ese mes la plataforma no ayudó a cerrar ventas.",
             "summary": "Resumen",
-            "aiNote": "Redactado con IA a partir de tus cifras; cada número se verificó contra los datos.",
             "kpis": "Tus cifras del mes",
-            "vsPrevious": "vs. mes anterior",
-            "vsSameDays": "vs. los mismos días del mes anterior",
+            "vsPrevious": "frente al mes anterior",
+            "vsSameDays": "frente a los mismos días del mes anterior",
             "todo": "Qué hacer",
-            "atStake": "{{amount}} en juego",
-            "pdfHelp": "El PDF lleva tu marca y llega por correo a los dueños."
+            "atStake": "unos {{amount}} en juego",
+            "monthlyWhen": "Llega por correo el día 1 de cada mes, con el mes anterior y su PDF, a {{who}}.",
+            "weeklyWhen": "Llega por correo cada lunes a las 7:00, con la semana que terminó, a {{who}}.",
+            "moreRecipients_one": "{{count}} persona más",
+            "moreRecipients_other": "{{count}} personas más",
+            "receive": "Recibirlo por correo",
+            "refresh": "Actualizar cifras",
+            "onlyModule": "Todo salió de {{module}}.",
+            "toStrategies": "Ver qué puedes prender",
+            "checked": "cada cifra se revisó con tus datos",
+            "chats": {
+                "label": "Por tus chats",
+                "ai": "la IA {{amount}}",
+                "team": "tu equipo {{amount}}",
+                "leads": "clientes ganados {{amount}}",
+                "only": {
+                    "ai": "todo lo cerró la IA",
+                    "team": "todo lo cerró tu equipo",
+                    "leads": "en clientes ganados"
+                }
+            },
+            "plan": {
+                "label": "Frente a lo que cuesta tu plan",
+                "price": "{{amount}} al mes",
+                "times": "{{times}} veces"
+            }
         },
-        "more": "Más de tus datos con IA",
         "quick": {
             "title": "Respuestas al instante",
-            "help": "Salen directo de tus cifras, sin usar IA.",
-            "instant": "Al instante · sin IA",
-            "running": "Calculando…"
+            "help": "Salen directo de tus cifras, sin usar IA."
         }
     }
 }

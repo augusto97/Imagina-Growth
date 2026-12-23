@@ -23,12 +23,16 @@ final class Period
         public readonly string $granularity,     // day | week | month
         public readonly ?Period $compare = null,
         public readonly string $compareMode = 'previous',
+        public readonly ?CarbonImmutable $historyFrom = null,   // desde cuándo hay datos, si por eso no se compara (`since`)
     ) {}
 
     /**
      * `$compare`: previous | year | month | none. Sin decirlo (0.76.0), un mes del calendario (este mes o uno cerrado) se
      * compara con los mismos días del mes pasado y lo demás con el periodo anterior: la misma regla en el Inicio,
      * Resultados, la API y las preguntas a los datos.
+     *
+     * Un periodo que llega hasta hoy se compara siempre hasta la misma hora (0.84.0): «7 días» a las 9:40 a. m. contra los
+     * 7 días anteriores hasta las 9:00. Contra el día completo, toda la mañana salía «peor» que antes.
      */
     public static function make(string $timezone, ?string $from, ?string $to, ?string $compare = null, ?string $granularity = null): self
     {
@@ -50,13 +54,39 @@ final class Period
             $compare = 'previous';
         }
         $cmp = match ($compare) {
-            'previous' => new self($start->subDays($days), $start, $tz, $gran),
-            'year' => new self($start->subYear(), $end->subYear(), $tz, $gran),
+            'previous' => new self(...[...self::toTheHour($start->subDays($days), $start, $start, $end), $tz, $gran]),
+            'year' => new self(...[...self::toTheHour($start->subYear(), $end->subYear(), $start, $end), $tz, $gran]),
             'month' => new self(...[...self::sameDaysLastMonth($start, $end), $tz, $gran]),
             default => null,
         };
 
         return new self($start, $end, $tz, $gran, $cmp, $compare);
+    }
+
+    /**
+     * El mismo periodo, sin comparación si el negocio todavía no tenía historia al empezar el tramo anterior (0.84.0). La
+     * pantalla dice desde cuándo hay datos (`history_from`) en lugar de un porcentaje que no significa nada.
+     */
+    public function since(?CarbonImmutable $history): self
+    {
+        if ($this->compare === null || HistoryStart::covers($history, $this->compare->from, $this->compare->to)) {
+            return $this;
+        }
+
+        return new self($this->from, $this->to, $this->timezone, $this->granularity, null, $this->compareMode, $history);
+    }
+
+    /**
+     * El tramo con el que se compara, cortado en la hora cerrada que va si el periodo (`$start` a `$end`) todavía corre.
+     * Al menos una hora: nunca un tramo vacío.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private static function toTheHour(CarbonImmutable $from, CarbonImmutable $to, CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        $now = CarbonImmutable::now($start->getTimezone());
+
+        return $now >= $start && $now < $end ? [$from, $from->addHours(max(1, (int) floor($start->diffInHours($now))))->min($to)] : [$from, $to];
     }
 
     /**
@@ -138,9 +168,10 @@ final class Period
             'compare' => $this->compare === null ? null : [
                 'mode' => $this->compareMode,
                 'from' => $this->compare->from->toDateString(),
-                // El tramo del mes pasado puede cortar a mitad de un día: ese día también cuenta.
+                // El tramo puede cortar a mitad de un día (hasta la misma hora): ese día también cuenta.
                 'to' => $this->compare->to->subSecond()->toDateString(),
             ],
+            'history_from' => $this->historyFrom?->toDateString(),
         ];
     }
 }

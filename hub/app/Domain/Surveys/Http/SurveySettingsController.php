@@ -6,6 +6,7 @@ namespace App\Domain\Surveys\Http;
 
 use App\Domain\Surveys\Actions\HdyhauSurvey;
 use App\Domain\Surveys\Models\SurveyResponse;
+use App\Domain\Surveys\Support\HdyhauAnswers;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -24,13 +25,14 @@ final class SurveySettingsController
         Gate::authorize('ws.viewDashboards');
         $survey = $this->hdyhau->for($this->current->get());
         $counts = SurveyResponse::query()->where('survey_id', $survey->id)
-            ->selectRaw('answer, COUNT(*) AS c')->groupBy('answer')->pluck('c', 'answer');
+            ->selectRaw('answer, COUNT(*) AS c')->groupBy('answer')->orderByDesc('c')->pluck('c', 'answer');
 
         return response()->json([
             'id' => $survey->publicId(),
             'status' => $survey->status,
             'questions' => $survey->questions,
-            'responses' => ['total' => (int) $counts->sum(), 'by_answer' => $counts->map(fn ($c) => (int) $c)],
+            // Lo que escriben en «Otro» (0.84.0): se guardaba y no se veía en ninguna parte.
+            'responses' => ['total' => (int) $counts->sum(), 'by_answer' => $counts->map(fn ($c) => (int) $c), 'others' => HdyhauAnswers::others($survey)],
         ]);
     }
 
@@ -66,6 +68,8 @@ final class SurveySettingsController
             'questions' => [
                 'title' => $data['title'], 'question' => $data['question'], 'options' => $options,
                 'allow_other' => (bool) ($data['allow_other'] ?? true), 'other_label' => $data['other_label'] ?? __('Otro'), 'thanks' => $data['thanks'],
+                // Las que se quitan siguen teniendo respuestas: su texto no se pierde (0.84.0).
+                'retired' => HdyhauAnswers::retired($survey->questions, $options),
             ],
         ])->save();
         $audit->handle('survey.updated', $survey, ['status' => $data['status'], 'options' => count($options)], $survey->workspace_id);

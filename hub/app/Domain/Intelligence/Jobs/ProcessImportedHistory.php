@@ -93,7 +93,8 @@ final class ProcessImportedHistory implements ShouldBeUnique, ShouldQueue, Works
         $kpi->build($workspace, 35);
         $rfm->run($workspace);
         $this->predictions($workspace, $predictions, $ml);
-        $insights->run($workspace);
+        // Todo, también lo semanal (0.84.0): lo que se revisó al conectar el sitio salió sin pedidos.
+        $insights->run($workspace, all: true);
         // K8 (0.32.0): los grupos con la historia importada, ya y sin disparar automatizaciones.
         app(ComputeSegmentsQuietly::class)->all($workspace);
     }

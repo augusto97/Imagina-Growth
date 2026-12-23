@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { SegmentedControl } from '@/components/ui/segmented';
 import { DetailSheet } from '@/features/home/DetailSheet';
 import { DetailOpenerProvider } from '@/features/home/Figure';
 import type { DetailMetric } from '@/features/home/types';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { cn } from '@/lib/cn';
 import { SeverityBadge } from '@/features/insights/severity';
 import type { MetricUnit, OverviewData } from '../api';
 import { TrendChart } from '../components/charts';
@@ -153,22 +153,14 @@ export function OverviewDashboard({ response, data, fmt, base, catalog, noTracki
                 help={catalog?.[metric.key]?.definition}
                 onExport={exporter(t('analytics.overview.trendTitle'), columns, data.series)}
                 actions={
-                    <div className="igr:mr-1 igr:flex igr:rounded-md igr:border igr:p-0.5" role="group" aria-label={t('analytics.overview.metricPicker')}>
-                        {TREND_METRICS.map((m) => (
-                            <button
-                                key={m.key}
-                                type="button"
-                                aria-pressed={metric.key === m.key}
-                                onClick={() => setMetric(m)}
-                                className={cn(
-                                    'igr:rounded igr:px-2 igr:py-0.5 igr:text-xs igr:font-medium igr:text-muted-foreground',
-                                    metric.key === m.key && 'igr:bg-secondary igr:text-foreground',
-                                )}
-                            >
-                                {labels.metric(m.key)}
-                            </button>
-                        ))}
-                    </div>
+                    <SegmentedControl
+                        size="sm"
+                        className="igr:mr-1"
+                        label={t('analytics.overview.metricPicker')}
+                        value={metric.key}
+                        onChange={(key) => setMetric(TREND_METRICS.find((m) => m.key === key) ?? metric)}
+                        options={TREND_METRICS.map((m) => ({ value: m.key, label: labels.metric(m.key) }))}
+                    />
                 }
                 chart={
                     <TrendChart
@@ -205,16 +197,16 @@ export function OverviewDashboard({ response, data, fmt, base, catalog, noTracki
                     </CardHeader>
                     <CardContent>
                         {data.insights.length === 0 ? (
-                            <p className="igr:py-4 igr:text-[13px] igr:text-muted-foreground">{t('analytics.overview.noInsights')}</p>
+                            <p className="igr:py-4 igr:text-support igr:text-muted-foreground">{t('analytics.overview.noInsights')}</p>
                         ) : (
                             <ul className="igr:divide-y">
                                 {data.insights.map((i) => (
                                     <li key={i.id}>
                                         <Link to={`${base}/hallazgos/${i.id}`} className="igr:flex igr:items-start igr:gap-3 igr:py-2.5 igr:hover:text-primary">
                                             <SeverityBadge severity={i.severity} />
-                                            <span className="igr:min-w-0 igr:flex-1 igr:text-[13px]">{i.title}</span>
+                                            <span className="igr:min-w-0 igr:flex-1 igr:text-support">{i.title}</span>
                                             {i.impact !== null && Number(i.impact) > 0 ? (
-                                                <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('common.about', { amount: fmt.estimate(i.impact) })}</span>
+                                                <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('common.about', { amount: fmt.estimate(i.impact) })}</span>
                                             ) : null}
                                         </Link>
                                     </li>

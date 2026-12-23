@@ -1,9 +1,10 @@
-import { ArrowDown, ArrowUp, CircleHelp } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { HelpTip } from '@/components/ui/help-tip';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
-import { Tooltip } from '@/components/ui/tooltip';
+import { TOUCH_LINE } from '@/components/ui/touch';
 import { cn } from '@/lib/cn';
 import type { CsvColumn, CsvValue } from '../csv';
 
@@ -82,18 +83,18 @@ export function DataTable<T>({
                                 <TH key={c.key} className={cn(c.align === 'right' && 'igr:text-right', 'igr:whitespace-nowrap')} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
                                     <span className={cn('igr:inline-flex igr:items-center igr:gap-1', c.align === 'right' && 'igr:flex-row-reverse')}>
                                         {sortable ? (
-                                            <button type="button" className="igr:inline-flex igr:items-center igr:gap-1 igr:hover:text-foreground" onClick={() => toggle(c.key)}>
+                                            <button
+                                                type="button"
+                                                className={cn('igr:inline-flex igr:items-center igr:gap-1 igr:rounded-sm igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:outline-none', TOUCH_LINE)}
+                                                onClick={() => toggle(c.key)}
+                                            >
                                                 {c.label}
                                                 {active ? sort.dir === 'desc' ? <ArrowDown className="igr:size-3" /> : <ArrowUp className="igr:size-3" /> : null}
                                             </button>
                                         ) : (
                                             c.label
                                         )}
-                                        {c.help ? (
-                                            <Tooltip content={c.help}>
-                                                <CircleHelp className="igr:size-3 igr:cursor-help igr:text-muted-foreground" aria-label={c.help} />
-                                            </Tooltip>
-                                        ) : null}
+                                        {c.help ? <HelpTip content={c.help} label={typeof c.label === 'string' ? c.label : undefined} /> : null}
                                     </span>
                                 </TH>
                             );
@@ -122,7 +123,7 @@ export function DataTable<T>({
             </Table>
             {limit !== undefined && sorted.length > limit ? (
                 <div className="igr:border-t igr:px-3 igr:py-2">
-                    <button type="button" className="igr:text-xs igr:font-medium igr:text-primary igr:hover:underline" onClick={() => setExpanded((v) => !v)}>
+                    <button type="button" className={cn('igr:text-caption igr:font-medium igr:text-primary igr:hover:underline', TOUCH_LINE)} onClick={() => setExpanded((v) => !v)}>
                         {expanded ? t('analytics.table.showLess') : t('analytics.table.showAll', { count: sorted.length })}
                     </button>
                 </div>

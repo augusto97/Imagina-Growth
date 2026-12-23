@@ -1,120 +1,101 @@
-import { BrainCircuit, Clock, UserRound } from 'lucide-react';
+import { BrainCircuit, Clock, UserRound, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { IconTile } from '@/components/ui/icon-tile';
+import { Card, CARD_ROW, CARD_ROW_LINK, CARD_ROWS, CardHeading } from '@/components/ui/card';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
+import { type IconTone, IconTile } from '@/components/ui/icon-tile';
 import { BarList } from '@/features/analytics/components/charts';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { formatDateTime, formatMoney, formatNumber, formatPercent } from '@/lib/format';
-import { daysSince, type PredictionsOverview, readinessText } from './api';
+import { cn } from '@/lib/cn';
+import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import type { ActionItem } from './actions';
+import { ActionRows } from './ActionRows';
+import { daysSince, type ModelKey, type PredictionsOverview, readinessText } from './api';
+import { HowReliable } from './HowReliable';
+import { localValues } from './summary';
 
 /*
- * Las piezas nuevas de Predicciones (0.61.0): la vista previa marcada «Ejemplo» cuando todavía no hay nada calculado
- * (en lugar de ceros y gráficas vacías), la lista de clientes valiosos en riesgo de irse (los de más valor primero,
- * con su perfil a un clic) y cuándo vuelven a comprar en barras.
+ * Las piezas de Predicciones (0.84.0): arriba las cifras que sí existen, dos tarjetas con la gente y lo que se hace con ella
+ * al pie, y la vista previa marcada «Ejemplo» cuando todavía no hay nada calculado (0.61.0).
  */
 
-/** Antes de la primera corrida: qué falta, el botón para calcular y cómo se verá. */
-export function NothingYet({ data, onRun, running, canRun }: { data: PredictionsOverview; onRun: () => void; running: boolean; canRun: boolean }) {
+const model = (data: PredictionsOverview, key: ModelKey) => data.models.find((m) => m.key === key);
+
+/** Las cifras que encabezan la pantalla: solo las que ya se calcularon, nunca un cero ni un guion en su lugar. */
+export function PredictionFigures({ data }: { data: PredictionsOverview }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const churn = data.models.find((m) => m.key === 'churn');
-    const ready = readinessText(churn?.ready);
-    const readyValues = ready
-        ? Object.fromEntries(
-              Object.entries(ready.values).map(([k, v]) => [k, typeof v === 'number' ? formatNumber(v, workspace.locale) : k === 'date' ? formatDateTime(v, workspace.locale, workspace.timezone) : v]),
-          )
-        : {};
-    const customers = data.coverage.customers;
+    const number = (v: number) => formatNumber(v, workspace.locale);
+    const money = (v: string | number) => formatMoney(v, workspace.currency, workspace.locale);
+    const { overdue, next_7, next_30 } = data.distributions.next_order;
+    const figure = (key: 'atRisk' | 'overdue' | 'soon' | 'clv', value: string, hint?: string) => (
+        <FigureItem key={key} size="lg" label={t(`predictions.figures.${key}`)} help={t(`predictions.figures.${key}Help`)} value={value} hint={hint ?? t(`predictions.figures.${key}Hint`)} />
+    );
     return (
         <Card className="igr:overflow-hidden">
-            <div className="igr:grid igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                <div className="igr:flex igr:flex-col igr:p-5 igr:sm:p-7">
-                    <IconTile icon={BrainCircuit} tone="brand" />
-                    <h2 className="igr:mt-4 igr:text-section igr:font-semibold igr:sm:text-[20px] igr:sm:leading-7">{t('predictions.nothingYet.title')}</h2>
-                    <p className="igr:mt-2 igr:text-body igr:text-muted-foreground">
-                        {customers > 0 ? t('predictions.nothingYet.body', { count: customers, formatted: formatNumber(customers, workspace.locale) }) : t('predictions.nothingYet.bodyNoCustomers')}
-                    </p>
-                    {ready ? (
-                        <p className="igr:mt-3 igr:flex igr:items-start igr:gap-1.5 igr:text-support">
-                            <Clock aria-hidden className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" />
-                            <span>{t(ready.key, readyValues)}</span>
-                        </p>
-                    ) : null}
-                    <ul className="igr:mt-5 igr:space-y-2 igr:text-support">
-                        {(['who', 'risk', 'value'] as const).map((k) => (
-                            <li key={k} className="igr:flex igr:gap-2">
-                                <span aria-hidden className="igr:mt-1.5 igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-primary" />
-                                {t(`predictions.nothingYet.${k}`)}
-                            </li>
-                        ))}
-                    </ul>
-                    {canRun && customers > 0 ? (
-                        <div className="igr:mt-6 igr:flex igr:flex-wrap igr:items-center igr:gap-3">
-                            <Button loading={running} onClick={onRun}>
-                                <BrainCircuit aria-hidden />
-                                {t('predictions.nothingYet.run')}
-                            </Button>
-                            <span className="igr:text-caption igr:text-muted-foreground">{t('predictions.nothingYet.runHelp')}</span>
-                        </div>
-                    ) : null}
-                </div>
-                <ExamplePreview />
-            </div>
+            <FigureStrip bleed label={t('predictions.figures.label')} className="igr:border-t-0">
+                {data.coverage.with_churn > 0
+                    ? figure('atRisk', number(data.at_risk?.count ?? data.distributions.churn.high ?? 0), data.at_risk ? t('predictions.figures.atRiskMoney', { revenue: money(data.at_risk.revenue) }) : undefined)
+                    : null}
+                {data.coverage.with_next_order > 0 ? [figure('overdue', number(overdue)), figure('soon', number(next_7 + next_30))] : null}
+                {model(data, 'clv')?.status === 'completed' ? figure('clv', money(data.distributions.clv_total)) : null}
+            </FigureStrip>
         </Card>
     );
 }
 
-/** Cómo se verá la pantalla con datos (cifras inventadas y marcadas «Ejemplo»). */
-function ExamplePreview() {
+/** A quién escribirle primero: de los que están por irse, los que más han comprado, con su perfil a un clic. */
+export function AtRiskCard({ data, actions }: { data: PredictionsOverview; actions: ActionItem[] }) {
     const { t } = useTranslation();
-    const { workspace } = useWorkspace();
-    const money = (v: number) => formatMoney(v, workspace.currency, workspace.locale);
-    const tiles: [string, string][] = [
-        [t('predictions.coverage.clvTotal'), money(48_500_000)],
-        [t('predictions.coverage.atRisk'), formatNumber(36, workspace.locale)],
-        [t('predictions.coverage.soon'), formatNumber(112, workspace.locale)],
-    ];
-    const rows = [
-        { name: 'María G.', revenue: 2_450_000, days: 96, alive: 0.18 },
-        { name: 'Andrés P.', revenue: 1_980_000, days: 120, alive: 0.12 },
-        { name: 'Laura M.', revenue: 1_310_000, days: 88, alive: 0.24 },
-    ];
+    const top = data.at_risk?.top ?? [];
+    const withAlive = top.some((c) => c.p_alive !== null);
     return (
-        <div className="igr:relative igr:border-t igr:bg-muted/40 igr:p-5 igr:sm:p-7 igr:lg:border-t-0 igr:lg:border-l" aria-label={t('predictions.nothingYet.exampleLabel')} role="group">
-            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
-                <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('predictions.nothingYet.exampleTitle')}</p>
-                <span className="igr:rounded-full igr:bg-card igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium igr:text-muted-foreground igr:ring-1 igr:ring-border">{t('predictions.nothingYet.example')}</span>
-            </div>
-            <dl className="igr:mt-3 igr:grid igr:grid-cols-3 igr:gap-2">
-                {tiles.map(([label, value]) => (
-                    <div key={label} className="igr:rounded-lg igr:border igr:bg-card igr:px-3 igr:py-2.5">
-                        <dt className="igr:text-caption igr:leading-4 igr:text-muted-foreground">{label}</dt>
-                        <dd className="igr:mt-1 igr:text-[17px] igr:font-semibold igr:tabular-nums">{value}</dd>
-                    </div>
-                ))}
-            </dl>
-            <div className="igr:mt-3 igr:rounded-lg igr:border igr:bg-card igr:p-3">
-                <p className="igr:text-[13px] igr:font-medium">{t('predictions.atRisk.title')}</p>
-                <ul className="igr:mt-2 igr:divide-y">
-                    {rows.map((r) => (
-                        <li key={r.name} className="igr:flex igr:items-center igr:gap-3 igr:py-2">
-                            <span className="igr:inline-flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted igr:text-[11px] igr:font-semibold igr:text-muted-foreground">
-                                {r.name.slice(0, 1)}
-                            </span>
-                            <span className="igr:min-w-0 igr:flex-1">
-                                <span className="igr:block igr:truncate igr:text-[13px]">{r.name}</span>
-                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('predictions.atRisk.lastOrder', { count: r.days })}</span>
-                            </span>
-                            <AliveMeter value={r.alive} />
-                            <span className="igr:w-24 igr:shrink-0 igr:text-right igr:text-[13px] igr:font-medium igr:tabular-nums">{money(r.revenue)}</span>
-                        </li>
+        <Card className="igr:flex igr:flex-col igr:overflow-hidden">
+            <CardHeading title={t('predictions.atRisk.title')} description={t(`predictions.atRisk.${top.length > 0 ? 'help' : 'none'}`)} />
+            {top.length > 0 ? (
+                <ul className={CARD_ROWS}>
+                    {top.map((c) => (
+                        <CustomerRow key={c.id} id={c.id} name={c.name} orders={c.orders} days={daysSince(c.last_order_at)} alive={withAlive ? c.p_alive : undefined} revenue={c.revenue} />
                     ))}
                 </ul>
-            </div>
-        </div>
+            ) : null}
+            <CardEnd run={model(data, 'churn')} actions={actions} />
+        </Card>
+    );
+}
+
+/** Una persona de la lista. Sin `id` es del ejemplo: se ve igual y no lleva a ninguna parte. */
+function CustomerRow({ id, name, orders, days, alive, revenue }: { id?: string; name: string | null; orders?: number; days: number | null; alive?: number | null; revenue: string | number }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const detail = [
+        orders !== undefined ? t('predictions.atRisk.orders', { count: orders, formatted: formatNumber(orders, workspace.locale) }) : null,
+        days !== null ? t('predictions.atRisk.lastOrder', { count: days }) : null,
+    ];
+    const row = (
+        <>
+            <Avatar name={name} seed={id ?? name ?? undefined} size="sm" />
+            <span className="igr:min-w-0 igr:flex-1">
+                <span className="igr:block igr:truncate igr:text-support igr:font-medium">{name ?? t('predictions.atRisk.hidden')}</span>
+                <span className="igr:block igr:text-caption igr:text-balance igr:text-muted-foreground">{detail.filter(Boolean).join(' · ')}</span>
+            </span>
+            {alive === undefined ? null : <AliveMeter value={alive} />}
+            <span className="igr:shrink-0 igr:text-right igr:text-support igr:font-semibold igr:tabular-nums igr:sm:min-w-24">{formatMoney(revenue, workspace.currency, workspace.locale)}</span>
+        </>
+    );
+    return (
+        <li className={id === undefined ? CARD_ROW : undefined}>
+            {id === undefined ? (
+                row
+            ) : (
+                <Link to={`/w/${workspace.id}/contactos/${id}`} className={cn(CARD_ROW, CARD_ROW_LINK)}>
+                    {row}
+                </Link>
+            )}
+        </li>
     );
 }
 
@@ -122,97 +103,126 @@ function ExamplePreview() {
 function AliveMeter({ value }: { value: number | null }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    if (value === null) {
-        return <span className="igr:hidden igr:w-28 igr:sm:block" />;
-    }
+    if (value === null) return <span className="igr:hidden igr:w-28 igr:sm:block" />;
     return (
         <span className="igr:hidden igr:w-28 igr:shrink-0 igr:sm:block" title={t('predictions.atRisk.aliveHelp')}>
             <span className="igr:block igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('predictions.atRisk.alive', { pct: formatPercent(value, workspace.locale, 0) })}</span>
             <span aria-hidden className="igr:mt-1 igr:block igr:h-1 igr:w-full igr:rounded-full igr:bg-muted">
-                <span className="igr:block igr:h-1 igr:rounded-full igr:bg-warning" style={{ width: `${Math.max(3, value * 100)}%` }} />
+                <span className="igr:block igr:h-1 igr:rounded-full igr:bg-muted-foreground/70" style={{ width: `${Math.max(3, value * 100)}%` }} />
             </span>
         </span>
     );
 }
 
-/** Los clientes valiosos con riesgo alto de irse, con su perfil a un clic, y lo que se hace con ellos. */
-export function AtRiskCard({ data, actions }: { data: PredictionsOverview; actions: ReactNode }) {
+const AHEAD = ['next_7', 'next_30', 'later'] as const;
+
+/** Cuándo vuelven a comprar, en barras. Los que ya se pasaron de su fecha van arriba, en las cifras. */
+export function NextOrderCard({ data, actions }: { data: PredictionsOverview; actions: ActionItem[] }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const risk = data.at_risk;
-    const money = (v: string | number) => formatMoney(v, workspace.currency, workspace.locale);
+    const rows = AHEAD.map((key) => ({ key, n: data.distributions.next_order[key] }));
+    const some = rows.some((r) => r.n > 0);
     return (
-        <Card className="igr:flex igr:flex-col">
-            <CardHeader className="igr:pb-2">
-                <CardTitle className="igr:text-sm">{t('predictions.atRisk.title')}</CardTitle>
-                <CardDescription className="igr:text-xs">
-                    {risk && risk.count > 0
-                        ? t('predictions.atRisk.summary', { count: risk.count, formatted: formatNumber(risk.count, workspace.locale), revenue: money(risk.revenue) })
-                        : t('predictions.atRisk.none')}
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="igr:flex igr:flex-1 igr:flex-col">
-                {risk && risk.top.length > 0 ? (
-                    <ul className="igr:divide-y">
-                        {risk.top.map((c) => {
-                            const days = daysSince(c.last_order_at);
-                            const label = c.name ?? t('predictions.atRisk.hidden');
-                            return (
-                                <li key={c.id}>
-                                    <Link
-                                        to={`/w/${workspace.id}/contactos/${c.id}`}
-                                        className="igr:-mx-2 igr:flex igr:items-center igr:gap-3 igr:rounded-md igr:px-2 igr:py-2 igr:outline-none igr:hover:bg-muted/60 igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                                    >
-                                        <span className="igr:inline-flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted igr:text-[11px] igr:font-semibold igr:text-muted-foreground">
-                                            {c.name ? c.name.slice(0, 1).toUpperCase() : <UserRound className="igr:size-3.5" aria-hidden />}
-                                        </span>
-                                        <span className="igr:min-w-0 igr:flex-1">
-                                            <span className="igr:block igr:truncate igr:text-[13px] igr:font-medium">{label}</span>
-                                            <span className="igr:block igr:text-caption igr:text-muted-foreground">
-                                                {[
-                                                    t('predictions.atRisk.orders', { count: c.orders, formatted: formatNumber(c.orders, workspace.locale) }),
-                                                    days !== null ? t('predictions.atRisk.lastOrder', { count: days }) : null,
-                                                ]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
-                                            </span>
-                                        </span>
-                                        <AliveMeter value={c.p_alive} />
-                                        <span className="igr:w-24 igr:shrink-0 igr:text-right igr:text-[13px] igr:font-semibold igr:tabular-nums">{money(c.revenue)}</span>
-                                    </Link>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                ) : (
-                    <p className="igr:py-6 igr:text-center igr:text-[13px] igr:text-muted-foreground">{t('predictions.atRisk.empty')}</p>
-                )}
-                <div className="igr:mt-auto igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:pt-3">{actions}</div>
-            </CardContent>
+        <Card className="igr:flex igr:flex-col igr:overflow-hidden">
+            <CardHeading title={t('predictions.nextOrder.title')} description={t(`predictions.nextOrder.${some ? 'help' : 'none'}`)} />
+            {some ? (
+                // 4 px menos a los lados: las barras traen los suyos para la zona que se toca.
+                <div className="igr:px-3 igr:pb-3 igr:sm:px-4 igr:sm:pb-4">
+                    <BarList rows={rows} label={(r) => t(`predictions.nextOrder.${r.key}`)} value={(r) => r.n} format={(v) => formatNumber(v, workspace.locale)} />
+                </div>
+            ) : null}
+            <CardEnd run={model(data, 'edno')} actions={actions} />
         </Card>
     );
 }
 
-/** Cuándo vuelven a comprar, en barras (los que ya se pasaron, los próximos 7 días, de 8 a 30 y después). */
-export function NextOrderCard({ data, action }: { data: PredictionsOverview; action?: ReactNode }) {
+/** El pie de las dos tarjetas: qué tan confiable es lo de arriba y qué hacer con esa gente. */
+function CardEnd({ run, actions }: { run: PredictionsOverview['models'][number] | undefined; actions: ActionItem[] }) {
+    return (
+        <div className="igr:mt-auto">
+            <HowReliable run={run} className="igr:border-t igr:px-4 igr:py-3 igr:sm:px-5" />
+            <ActionRows items={actions} className="igr:bg-muted/40" />
+        </div>
+    );
+}
+
+/** El bloque de presentación: a la izquierda de qué se trata, a la derecha cómo se ve, marcado «Ejemplo». */
+function Intro({ icon, tone, title, children, exampleTitle, example }: { icon: LucideIcon; tone: IconTone; title: string; children: ReactNode; exampleTitle: string; example: ReactNode }) {
+    const { t } = useTranslation();
+    return (
+        <Card className="igr:overflow-hidden">
+            <div className="igr:grid igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                <div className="igr:flex igr:flex-col igr:p-5 igr:sm:p-7">
+                    <IconTile icon={icon} tone={tone} />
+                    <h2 className="igr:mt-4 igr:text-section igr:font-semibold igr:sm:text-xl">{title}</h2>
+                    {children}
+                </div>
+                <div className="igr:border-t igr:bg-muted/40 igr:p-5 igr:sm:p-7 igr:lg:border-t-0 igr:lg:border-l" role="group" aria-label={t('predictions.nothingYet.exampleLabel')}>
+                    <p className="igr:text-support igr:text-muted-foreground">
+                        <span className="igr:font-medium igr:text-foreground">{t('predictions.nothingYet.example')}</span> · {exampleTitle}
+                    </p>
+                    <div className="igr:mt-3 igr:overflow-hidden igr:rounded-lg igr:border igr:bg-card igr:shadow-xs">{example}</div>
+                </div>
+            </div>
+        </Card>
+    );
+}
+
+/** Antes de la primera corrida: qué falta, el botón para calcular y cómo se verá. */
+export function NothingYet({ data, onRun, running, canRun }: { data: PredictionsOverview; onRun: () => void; running: boolean; canRun: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const d = data.distributions.next_order;
-    const rows = (['next_7', 'next_30', 'overdue', 'later'] as const).map((k) => ({ key: k, n: d[k] }));
-    const soon = d.next_7 + d.next_30;
+    const ready = readinessText(model(data, 'churn')?.ready);
+    const customers = data.coverage.customers;
     return (
-        <Card>
-            <CardHeader className="igr:pb-2">
-                <CardTitle className="igr:text-sm">{t('predictions.nextOrder.title')}</CardTitle>
-                <CardDescription className="igr:text-xs">
-                    {soon > 0 ? t('predictions.nextOrder.summary', { count: soon, formatted: formatNumber(soon, workspace.locale) }) : t('predictions.nextOrder.summaryNone')}
-                </CardDescription>
-            </CardHeader>
-            <CardContent>
-                <BarList rows={rows} label={(r) => t(`predictions.nextOrder.${r.key}`)} value={(r) => r.n} format={(v) => formatNumber(v, workspace.locale)} />
-                {soon > 0 && action ? <div className="igr:mt-3">{action}</div> : null}
-            </CardContent>
-        </Card>
+        <Intro icon={BrainCircuit} tone="brand" title={t('predictions.nothingYet.title')} exampleTitle={t('predictions.nothingYet.exampleTitle')} example={<ExamplePreview />}>
+            <p className="igr:mt-2 igr:text-body igr:text-muted-foreground">
+                {customers > 0 ? t('predictions.nothingYet.body', { count: customers, formatted: formatNumber(customers, workspace.locale) }) : t('predictions.nothingYet.bodyNoCustomers')}
+            </p>
+            {ready ? (
+                <p className="igr:mt-3 igr:flex igr:gap-2 igr:text-support">
+                    <Clock aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" />
+                    <span>{t(ready.key, localValues(ready.values, workspace))}</span>
+                </p>
+            ) : null}
+            <ul className="igr:mt-5 igr:space-y-2 igr:text-support">
+                {(['who', 'risk', 'value'] as const).map((k) => (
+                    <li key={k} className="igr:flex igr:gap-2">
+                        <span aria-hidden className="igr:mt-[7px] igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-primary" />
+                        {t(`predictions.nothingYet.${k}`)}
+                    </li>
+                ))}
+            </ul>
+            {canRun && customers > 0 ? (
+                <div className="igr:mt-6 igr:flex igr:flex-wrap igr:items-center igr:gap-3">
+                    <Button loading={running} onClick={onRun}>
+                        {t('predictions.nothingYet.run')}
+                    </Button>
+                    <span className="igr:text-caption igr:text-muted-foreground">{t('predictions.nothingYet.runHelp')}</span>
+                </div>
+            ) : null}
+        </Intro>
+    );
+}
+
+/** Cómo se verá la pantalla con datos (cifras inventadas y marcadas «Ejemplo»). */
+function ExamplePreview() {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const number = (v: number) => formatNumber(v, workspace.locale);
+    return (
+        <>
+            <FigureStrip bleed className="igr:border-t-0">
+                <FigureItem label={t('predictions.figures.atRisk')} value={number(36)} />
+                <FigureItem label={t('predictions.figures.overdue')} value={number(58)} />
+                <FigureItem label={t('predictions.figures.soon')} value={number(112)} />
+            </FigureStrip>
+            <ul className={CARD_ROWS}>
+                <CustomerRow name="María G." days={96} alive={0.18} revenue={2_450_000} />
+                <CustomerRow name="Andrés P." days={120} alive={0.12} revenue={1_980_000} />
+                <CustomerRow name="Laura M." days={88} alive={0.24} revenue={1_310_000} />
+            </ul>
+        </>
     );
 }
 
@@ -229,41 +239,32 @@ export function ServicesPredictions() {
         { name: 'Paula S.', why: t('predictions.services.sample.c'), score: 64 },
     ];
     return (
-        <Card className="igr:overflow-hidden">
-            <div className="igr:grid igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                <div className="igr:flex igr:flex-col igr:p-5 igr:sm:p-7">
-                    <IconTile icon={UserRound} tone="violet" />
-                    <h2 className="igr:mt-4 igr:text-section igr:font-semibold igr:sm:text-[20px] igr:sm:leading-7">{t('predictions.services.title')}</h2>
-                    <p className="igr:mt-2 igr:text-body igr:text-muted-foreground">{t('predictions.services.description')}</p>
-                    <div className="igr:mt-6">
-                        <Button asChild>
-                            <Link to={`/w/${workspace.id}/leads`}>{t('predictions.services.action')}</Link>
-                        </Button>
-                    </div>
-                </div>
-                <div className="igr:border-t igr:bg-muted/40 igr:p-5 igr:sm:p-7 igr:lg:border-t-0 igr:lg:border-l" role="group" aria-label={t('predictions.nothingYet.exampleLabel')}>
-                    <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
-                        <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('predictions.services.exampleTitle')}</p>
-                        <span className="igr:rounded-full igr:bg-card igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium igr:text-muted-foreground igr:ring-1 igr:ring-border">{t('predictions.nothingYet.example')}</span>
-                    </div>
-                    <ul className="igr:mt-3 igr:divide-y igr:rounded-lg igr:border igr:bg-card igr:px-3">
-                        {rows.map((r) => (
-                            <li key={r.name} className="igr:flex igr:items-center igr:gap-3 igr:py-2.5">
-                                <span className="igr:inline-flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted igr:text-[11px] igr:font-semibold igr:text-muted-foreground">
-                                    {r.name.slice(0, 1)}
-                                </span>
-                                <span className="igr:min-w-0 igr:flex-1">
-                                    <span className="igr:block igr:truncate igr:text-[13px] igr:font-medium">{r.name}</span>
-                                    <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{r.why}</span>
-                                </span>
-                                <span className="igr:shrink-0 igr:rounded-full igr:bg-primary/10 igr:px-2 igr:py-0.5 igr:text-caption igr:font-semibold igr:text-brand-soft-foreground igr:tabular-nums">
-                                    {t('predictions.services.score', { score: r.score })}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                </div>
+        <Intro
+            icon={UserRound}
+            tone="violet"
+            title={t('predictions.services.title')}
+            exampleTitle={t('predictions.services.exampleTitle')}
+            example={
+                <ul className={cn(CARD_ROWS, 'igr:border-t-0')}>
+                    {rows.map((r) => (
+                        <li key={r.name} className={CARD_ROW}>
+                            <Avatar name={r.name} seed={r.name} size="sm" />
+                            <span className="igr:min-w-0 igr:flex-1">
+                                <span className="igr:block igr:truncate igr:text-support igr:font-medium">{r.name}</span>
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{r.why}</span>
+                            </span>
+                            <span className="igr:shrink-0 igr:text-support igr:font-semibold igr:tabular-nums">{t('predictions.services.score', { score: r.score })}</span>
+                        </li>
+                    ))}
+                </ul>
+            }
+        >
+            <p className="igr:mt-2 igr:text-body igr:text-muted-foreground">{t('predictions.services.description')}</p>
+            <div className="igr:mt-6">
+                <Button asChild>
+                    <Link to={`/w/${workspace.id}/leads`}>{t('predictions.services.action')}</Link>
+                </Button>
             </div>
-        </Card>
+        </Intro>
     );
 }

@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleDashed, Pause, Play, Power, Settings2, Target, X } from 'lucide-react';
+import { ArrowRight, Check, CircleDashed, Pause, Play, Power, Settings2, Target, TicketPercent, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -13,14 +13,18 @@ import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton, SkeletonText } from '@/components/ui/skeleton';
+import { chosenDiscount, type DiscountChoice, discountText, RECOMMENDED } from '@/features/discount/discount';
+import { DiscountField, DiscountLine } from '@/features/discount/DiscountField';
+import { useDebounced } from '@/hooks/useDebounced';
 import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatNumber } from '@/lib/format';
+import { formatDate, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
-import { activationProblem, canActivate, canManage, inlineInputs, isOn, missingInputs, nextFix, useActivateStrategy, usePauseStrategy, useStrategy } from './api';
-import { statusBadge, strategyStyle } from './presentation';
+import { activationProblem, canActivate, canManage, inlineInputs, isOn, missingInputs, nextFix, useActivateStrategy, usePauseStrategy, useStrategy, useStrategyWith } from './api';
+import { hasAchieved, statusBadge, strategyStyle } from './presentation';
 import { ResultLine } from './StrategyCard';
 import { LazyStrategyShowcase } from './showcase/lazy';
 import { StrategyPreview } from './StrategyPreview';
@@ -36,7 +40,7 @@ import type { ActivateInput, ActivateResponse, StrategyDetail, StrategyKey, Stra
 function Block({ title, children, className }: { title: ReactNode; children: ReactNode; className?: string }) {
     return (
         <section className={cn('igr:space-y-2.5', className)}>
-            <h3 className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title}</h3>
+            <h3 className="igr:text-support igr:font-semibold igr:text-foreground">{title}</h3>
             {children}
         </section>
     );
@@ -47,11 +51,14 @@ export function RequirementList({
     requirements,
     base,
     compact = false,
+    said = null,
     resolve,
 }: {
     requirements: StrategyRequirement[];
     base: string;
     compact?: boolean;
+    /** Adónde ya manda el aviso de arriba: la fila que lleva al mismo lugar no repite el botón (0.84.0). */
+    said?: string | null;
     /** Para resolver un requisito sin salir de la pantalla (el asistente lleva a su paso); null: el enlace de siempre. */
     resolve?: (requirement: StrategyRequirement) => (() => void) | null;
 }) {
@@ -64,7 +71,7 @@ export function RequirementList({
                         aria-hidden
                         className={cn(
                             'igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full',
-                            r.met ? 'igr:bg-success/12 igr:text-success' : r.required ? 'igr:bg-warning/12 igr:text-warning' : 'igr:bg-muted igr:text-muted-foreground',
+                            r.met ? 'igr:bg-success-soft igr:text-success' : r.required ? 'igr:bg-warning-soft igr:text-warning' : 'igr:bg-muted igr:text-muted-foreground',
                         )}
                     >
                         {r.met ? <Check className="igr:size-3.5" strokeWidth={3} /> : <CircleDashed className="igr:size-3.5" />}
@@ -76,7 +83,7 @@ export function RequirementList({
                         </p>
                         {!r.met && r.hint ? <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{r.hint}</p> : null}
                     </div>
-                    {!r.met && r.action && resolve?.(r) ? (
+                    {!r.met && r.to !== null && r.to === said ? null : !r.met && r.action && resolve?.(r) ? (
                         <Button size="sm" variant={r.required ? 'default' : 'outline'} className="igr:max-sm:w-full" onClick={resolve(r) ?? undefined}>
                             {r.action}
                             <ArrowRight aria-hidden />
@@ -112,7 +119,7 @@ function SuccessView({ result, base, onClose }: { result: ActivateResponse; base
                 <ol className="igr:space-y-2">
                     {result.steps.map((step, i) => (
                         <li key={i} className="igr:flex igr:gap-2.5 igr:text-support">
-                            <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-[11px] igr:font-semibold igr:text-brand-soft-foreground igr:tabular-nums">
+                            <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-semibold igr:text-brand-soft-foreground igr:tabular-nums">
                                 {i + 1}
                             </span>
                             <span className="igr:min-w-0 igr:text-foreground">{step}</span>
@@ -172,7 +179,25 @@ function StepsTimeline({ steps }: { steps: string[] }) {
     );
 }
 
-function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: StrategySummary; detail: StrategyDetail | undefined; base: string; inputs: ActivateInput; setInputs: (i: ActivateInput) => void }) {
+function DetailBody({
+    strategy,
+    detail,
+    base,
+    inputs,
+    setInputs,
+    gift,
+    percent,
+}: {
+    strategy: StrategySummary;
+    detail: StrategyDetail | undefined;
+    base: string;
+    inputs: ActivateInput;
+    setInputs: (i: ActivateInput) => void;
+    /** El cupón que da (0.84.0): cuánto es y, antes de prenderla, cómo cambiarlo. */
+    gift: ReactNode;
+    /** El porcentaje que muestra la maqueta (0: sin cupón; null: no es un porcentaje; sin el dato, el de fábrica). */
+    percent: number | null | undefined;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     // 0.61.0: en el escritorio, dos columnas: a la izquierda qué logra, cómo funciona y qué necesita; a la derecha, fija,
@@ -182,6 +207,8 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
     const on = isOn(strategy.status);
     const fields = inlineInputs(strategy);
     const fix = strategy.problems.find((p) => p.to && p.action);
+    // Un módulo que ya viene en el plan no es algo que haga falta: no se lista (0.84.0).
+    const requirements = strategy.requirements.filter((r) => r.key !== 'module' || !r.met);
     const alerts = (
         <>
             {strategy.status === 'attention' && strategy.problems.length > 0 ? (
@@ -191,7 +218,8 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
                     action={
                         fix?.to ? (
                             <Button asChild size="sm" variant="outline">
-                                <Link to={`${base}/${fix.to}`}>{fix.action}</Link>
+                                {/* Lo que falta sabe mejor qué hay que hacer («Conectar mi clave de IA» y no «Ver la IA»). */}
+                                <Link to={`${base}/${fix.to}`}>{requirements.find((r) => !r.met && r.to === fix.to)?.action ?? fix.action}</Link>
                             </Button>
                         ) : undefined
                     }
@@ -207,7 +235,7 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
         </>
     );
     // Lo que pone a funcionar, antes de leer nada (pedido de clientes: «que se vea qué voy a activar»).
-    const showcase = <LazyStrategyShowcase strategy={strategy} size="large" />;
+    const showcase = <LazyStrategyShowcase strategy={strategy} size="large" percent={percent} />;
     const notices = (
         <>
             {strategy.status === 'coming_soon' ? (
@@ -233,8 +261,17 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
         </>
     );
     const figure =
-        on && strategy.result ? (
-            <div className="igr:rounded-xl igr:bg-success/8 igr:px-4 igr:py-3">
+        on && strategy.result && !hasAchieved(strategy) ? (
+            // Sin resultados todavía no hay nada que celebrar en verde: desde cuándo está prendida y qué esperar.
+            strategy.status === 'active' ? (
+                <p className="igr:text-support igr:text-muted-foreground">
+                    {strategy.activated_at
+                        ? t('strategies.detail.workingSince', { date: formatDate(strategy.activated_at, workspace.locale, workspace.timezone) })
+                        : t('strategies.card.waitingResults')}
+                </p>
+            ) : null
+        ) : on && strategy.result ? (
+            <div className="igr:rounded-xl igr:bg-success-soft igr:px-4 igr:py-3">
                 <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('strategies.detail.thisMonth')}</p>
                 <p className="igr:mt-0.5 igr:text-body igr:font-semibold igr:text-foreground igr:tabular-nums">
                     <ResultLine strategy={strategy} currency={currency} />
@@ -255,20 +292,20 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
             </div>
         ) : null;
     const how = <Block title={t('strategies.detail.how')}>{detail ? <StepsTimeline steps={detail.steps} /> : <SkeletonText lines={3} />}</Block>;
-    const preview = <Block title={t(previewTitle(detail?.preview ?? null))}>{detail ? <StrategyPreview preview={detail.preview} /> : <Skeleton className="igr:h-36 igr:rounded-xl" />}</Block>;
+    const preview = <Block title={t(previewTitle(detail?.preview ?? null))}>{detail ? <StrategyPreview preview={detail.preview} base={base} /> : <Skeleton className="igr:h-36 igr:rounded-xl" />}</Block>;
     const needs =
-        strategy.requirements.length > 0 ? (
+        requirements.length > 0 ? (
             <Block
                 title={
                     <span className="igr:flex igr:items-center igr:justify-between igr:gap-2">
                         {t('strategies.detail.needs')}
-                        <span className="igr:font-medium igr:tracking-normal igr:normal-case igr:tabular-nums">
-                            {t('strategies.detail.needsDone', { done: strategy.requirements.filter((r) => r.met).length, total: strategy.requirements.length })}
+                        <span className="igr:text-caption igr:font-normal igr:text-muted-foreground igr:tabular-nums">
+                            {t('strategies.detail.needsDone', { done: requirements.filter((r) => r.met).length, total: requirements.length })}
                         </span>
                     </span>
                 }
             >
-                <RequirementList requirements={strategy.requirements} base={base} />
+                <RequirementList requirements={requirements} base={base} said={strategy.status === 'attention' ? (fix?.to ?? null) : null} />
                 {fields.map((field) => (
                     <div key={field} className="igr:space-y-1.5 igr:pt-1">
                         <Label htmlFor={`str-${field}`}>{t(`strategies.detail.inputs.${field}`)}</Label>
@@ -291,7 +328,7 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
                         <li key={`${part.kind}-${part.key ?? i}`} className="igr:flex igr:items-center igr:gap-2.5 igr:px-3 igr:py-2 igr:text-support">
                             <span
                                 aria-hidden
-                                className={cn('igr:size-2 igr:shrink-0 igr:rounded-full', part.status === 'on' ? 'igr:bg-success' : part.status === 'paused' ? 'igr:bg-warning' : 'igr:bg-muted-foreground/40')}
+                                className={cn('igr:size-2 igr:shrink-0 igr:rounded-full', part.status === 'on' ? 'igr:bg-success-icon' : part.status === 'paused' ? 'igr:bg-warning-icon' : 'igr:bg-muted-foreground/40')}
                             />
                             <span className="igr:min-w-0 igr:flex-1 igr:text-foreground">
                                 {part.name}
@@ -312,6 +349,7 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
                     {notices}
                     {figure}
                     {how}
+                    {gift}
                     {needs}
                     {parts}
                 </div>
@@ -329,6 +367,7 @@ function DetailBody({ strategy, detail, base, inputs, setInputs }: { strategy: S
             {notices}
             {figure}
             {how}
+            {gift}
             {preview}
             {needs}
             {parts}
@@ -363,7 +402,13 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
     const [confirm, setConfirm] = useState<'activate' | 'pause' | null>(null);
     const [done, setDone] = useState<ActivateResponse | null>(null);
     const [inputs, setInputs] = useState<ActivateInput>({});
+    const [choice, setChoice] = useState<DiscountChoice>(RECOMMENDED);
     const strategy: StrategySummary | undefined = detail.data ?? summary;
+    // El cupón que da: con otro porcentaje (o sin él), la promesa, los pasos y la vista previa son los de esa elección.
+    const offer = detail.data?.discount ?? null;
+    const { value: discount, wrong } = offer?.editable ? chosenDiscount(choice) : { value: null, wrong: false };
+    const other = useStrategyWith(workspace.id, strategyKey ?? undefined, useDebounced(discount, 350));
+    const shown = detail.data && discount !== null && other.data?.key === detail.data.key ? { ...detail.data, promise: other.data.promise, steps: other.data.steps, preview: other.data.preview } : detail.data;
     const problem = activationProblem(activate.error);
 
     const close = (next: boolean) => {
@@ -372,13 +417,15 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
             setDone(null);
             setConfirm(null);
             setInputs({});
+            setChoice(RECOMMENDED);
             activate.reset();
         }
     };
 
     const doActivate = () => {
         if (!strategy) return;
-        const input = Object.fromEntries(Object.entries(inputs).filter(([, v]) => typeof v === 'string' && v.trim() !== '')) as ActivateInput;
+        const written = Object.fromEntries(Object.entries(inputs).filter(([, v]) => typeof v === 'string' && v.trim() !== '')) as ActivateInput;
+        const input: ActivateInput = discount === null ? written : { ...written, discount };
         activate.mutate(
             { key: strategy.key, input },
             {
@@ -409,6 +456,21 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
     const allowed = strategy ? canManage(strategy, workspace.abilities) : false;
     const on = strategy ? isOn(strategy.status) : false;
     const fix = strategy && strategy.status === 'needs_setup' ? nextFix(strategy) : null;
+    // Con algo por resolver en otra pantalla, el botón principal lleva allá: lo que se eligiera aquí se perdería.
+    const elsewhere = fix !== null && fix.to !== null && fix.action !== null && strategy !== undefined && inlineInputs(strategy).length === 0;
+    const gift =
+        strategy && offer ? (
+            <Block title={t('discount.title')}>
+                {offer.editable && allowed && !on && !elsewhere && canActivate(strategy) ? (
+                    <DiscountField discount={offer} choice={choice} onChoice={setChoice} without={strategy.key === 'welcome_popup' ? t('discount.withoutPopup') : undefined} />
+                ) : (
+                    <>
+                        <DiscountLine discount={allowed ? offer : { ...offer, to: null }} name={strategy.name} choice={RECOMMENDED} base={base} />
+                        {offer.editable && allowed && !on ? <p className="igr:text-caption igr:text-muted-foreground">{t(offer.removable ? 'discount.before' : 'discount.beforeFixed')}</p> : null}
+                    </>
+                )}
+            </Block>
+        ) : null;
 
     return (
         <Sheet open={open} onOpenChange={close}>
@@ -423,11 +485,11 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
                 }}
             >
                 {!strategy ? (
-                    detail.isError && isApiError(detail.error) && detail.error.status === 404 ? (
+                    blockedByError(detail) && isApiError(detail.error) && detail.error.status === 404 ? (
                         <SheetBody>
                             <NotFoundBody onBack={() => close(false)} />
                         </SheetBody>
-                    ) : detail.isError ? (
+                    ) : blockedByError(detail) ? (
                         <SheetBody>
                             <SheetTitle className="igr:sr-only">{t('strategies.title')}</SheetTitle>
                             <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
@@ -452,7 +514,7 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
                                     </div>
                                 </div>
                             </div>
-                            <SheetDescription className="igr:mt-2 igr:text-support igr:text-muted-foreground">{strategy.promise}</SheetDescription>
+                            <SheetDescription className="igr:mt-2 igr:text-support igr:text-muted-foreground">{shown?.promise ?? strategy.promise}</SheetDescription>
                         </SheetHeader>
                         <SheetBody className="igr:overflow-y-auto">
                             {done ? (
@@ -486,7 +548,7 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
                                     {activate.isError && !problem ? (
                                         <Callout tone="danger" title={t('errors.generic')} className="igr:mb-5" />
                                     ) : null}
-                                    <DetailBody strategy={strategy} detail={detail.data} base={base} inputs={inputs} setInputs={setInputs} />
+                                    <DetailBody strategy={strategy} detail={shown} base={base} inputs={inputs} setInputs={setInputs} gift={gift} percent={offer ? (discount ?? offer.percent) : detail.data ? 0 : undefined} />
                                 </>
                             )}
                         </SheetBody>
@@ -510,7 +572,7 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
                                             <Pause aria-hidden />
                                             {t('strategies.detail.pause')}
                                         </Button>
-                                    ) : fix && fix.to && fix.action && inlineInputs(strategy).length === 0 ? (
+                                    ) : elsewhere ? (
                                         // Le falta algo que se resuelve en otra pantalla: el botón principal lleva ahí (prender fallaría).
                                         <Button asChild className="igr:max-sm:flex-1">
                                             <Link to={`${base}/${fix.to}`}>
@@ -522,8 +584,8 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
                                         <Button
                                             onClick={() => setConfirm('activate')}
                                             loading={activate.isPending}
-                                            disabled={missingInputs(strategy, inputs).length > 0}
-                                            title={missingInputs(strategy, inputs).length > 0 ? t('strategies.detail.inputs.missing') : undefined}
+                                            disabled={wrong || missingInputs(strategy, inputs).length > 0}
+                                            title={wrong ? t('discount.wrong') : missingInputs(strategy, inputs).length > 0 ? t('strategies.detail.inputs.missing') : undefined}
                                             className="igr:max-sm:flex-1"
                                         >
                                             {strategy.status === 'paused' ? <Play aria-hidden /> : <Power aria-hidden />}
@@ -549,10 +611,16 @@ export function StrategySheet({ strategyKey, summary, open, onOpenChange, base }
                                     <ul className="igr:space-y-1.5 igr:text-support">
                                         {detail.data.parts.map((part, i) => (
                                             <li key={`${part.kind}-${part.key ?? i}`} className="igr:flex igr:gap-2">
-                                                <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
+                                                <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
                                                 <span className="igr:min-w-0">{part.name}</span>
                                             </li>
                                         ))}
+                                        {offer ? (
+                                            <li className="igr:flex igr:gap-2">
+                                                <TicketPercent className={cn('igr:mt-0.5 igr:size-4 igr:shrink-0', discount === 0 ? 'igr:text-muted-foreground' : 'igr:text-primary')} aria-hidden />
+                                                <span className="igr:min-w-0">{discountText(t, offer, discount)}</span>
+                                            </li>
+                                        ) : null}
                                     </ul>
                                 ) : null}
                                 <DialogFooter>

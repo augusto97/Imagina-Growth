@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/audiences.json';
-import { deleteConfirmKey, matchKey } from './api';
+import { deleteHelpKey, matchKey } from './api';
 
 const table: Record<string, string> = texts.audiences.table;
 
 describe('Audiencias: borrar (0.69.9)', () => {
     it('en las tres plataformas avisa que también se borra allá (0.80.0); sin cuenta de anuncios, que sigue en la plataforma', () => {
         for (const platform of ['meta', 'google', 'tiktok'] as const) {
-            expect(deleteConfirmKey({ platform, platform_audience_id: '1' })).toBe('audiences.table.deleteConfirmPlatform');
+            expect(deleteHelpKey({ platform, platform_audience_id: '1' })).toBe('audiences.table.deleteHelpPlatform');
         }
-        expect(deleteConfirmKey({ platform: 'google', platform_audience_id: null })).toBe('audiences.table.deleteConfirmNew');
-        expect(deleteConfirmKey({ platform: null, platform_audience_id: '1' })).toBe('audiences.table.deleteConfirm');
+        expect(deleteHelpKey({ platform: 'google', platform_audience_id: null })).toBe('audiences.table.deleteHelpNew');
+        expect(deleteHelpKey({ platform: null, platform_audience_id: '1' })).toBe('audiences.table.deleteHelp');
     });
 
-    it('los textos existen y nombran la plataforma', () => {
-        for (const key of ['deleteConfirm', 'deleteConfirmNew', 'deleteConfirmPlatform']) expect(table[key]).toContain('{{name}}');
-        expect(table.deleteConfirmPlatform).toContain('{{platform}}');
+    it('los textos existen y nombran la audiencia y la plataforma', () => {
+        expect(table.deleteTitle).toContain('{{name}}');
+        for (const key of ['deleteHelp', 'deleteHelpNew', 'deleteHelpPlatform']) expect(table[key]).toBeTruthy();
+        expect(table.deleteHelpPlatform).toContain('{{platform}}');
         expect(table.deletePlatformFailed).toContain('{{platform}}');
     });
 });

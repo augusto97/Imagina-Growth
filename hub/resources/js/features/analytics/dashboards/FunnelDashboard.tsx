@@ -23,16 +23,16 @@ function FunnelBars({ steps, compare, fmt }: { steps: FunnelData['steps']; compa
                 return (
                     <li key={s.step}>
                         {i > 0 ? (
-                            <p className="igr:mb-1 igr:text-xs igr:text-muted-foreground">
+                            <p className="igr:mb-1 igr:text-caption igr:text-muted-foreground">
                                 {t('analytics.funnel.passRate', { rate: fmt.percent(s.rate_from_previous, 1) })}
                                 {prev ? ` · ${t('analytics.funnel.before', { rate: fmt.percent(prev.rate_from_previous, 1) })}` : ''}
                             </p>
                         ) : null}
-                        <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-[13px]">
+                        <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-support">
                             <span className="igr:font-medium">{t(`analytics.funnel.step.${s.step}`)}</span>
                             <span className="igr:tabular-nums">
                                 <span className="igr:font-semibold">{fmt.number(s.value)}</span>
-                                <span className="igr:ml-2 igr:text-xs igr:text-muted-foreground">{fmt.percent(s.rate_from_start, 2)}</span>
+                                <span className="igr:ml-2 igr:text-caption igr:text-muted-foreground">{fmt.percent(s.rate_from_start, 2)}</span>
                             </span>
                         </div>
                         <div className="igr:mt-1 igr:h-3 igr:w-full igr:rounded igr:bg-muted">

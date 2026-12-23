@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -29,7 +30,9 @@ function wrap(node: ReactNode, path = '/w/ws_1/consumo', extra: string[] = []) {
     return (
         <QueryClientProvider client={client}>
             <MemoryRouter initialEntries={[path]}>
-                <WorkspaceContext.Provider value={{ workspace, me: { user: { id: 'usr_1' }, workspaces: [workspace] } } as never}>{node}</WorkspaceContext.Provider>
+                <WorkspaceContext.Provider value={{ workspace, me: { user: { id: 'usr_1' }, workspaces: [workspace] } } as never}>
+                    <TooltipProvider>{node}</TooltipProvider>
+                </WorkspaceContext.Provider>
             </MemoryRouter>
         </QueryClientProvider>
     );
@@ -119,6 +122,8 @@ describe('lógica de Consumo', () => {
 
     it('proyecta solo el mes en curso y desde el día 3', () => {
         expect(projectFactor({ current: true, days: { elapsed: 10, total: 30 } })).toBe(3);
+        // De hoy cuenta la parte que ya pasó: el día 3 a las 8:00 van 2,33 días, no 3.
+        expect(projectFactor({ current: true, days: { elapsed: 3, ran: 2.5, total: 30 } })).toBe(12);
         expect(projectFactor({ current: true, days: { elapsed: 2, total: 30 } })).toBeNull();
         expect(projectFactor({ current: false, days: { elapsed: 31, total: 31 } })).toBeNull();
         expect(projectFactor({ current: true, days: { elapsed: 30, total: 30 } })).toBeNull();
@@ -190,7 +195,7 @@ describe('pantalla de Consumo', () => {
         expect(screen.getByText('Sin costo de Meta')).toBeTruthy();
         expect(screen.getByText(/Las respuestas dentro de las 24 horas desde que te escribió son gratis hasta 1\.000/)).toBeTruthy();
         expect(screen.getByText('Otros canales')).toBeTruthy();
-        expect(screen.getByText('Meses anteriores')).toBeTruthy();
+        expect(screen.getByText('Mes a mes')).toBeTruthy();
         expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Mes' }).value).toBe('2026-11');
     });
 
@@ -218,7 +223,7 @@ describe('pantalla de Consumo', () => {
         cleanup();
         vi.spyOn(api, 'get').mockResolvedValue(sample({ ai: { ...sample().ai, requests: 0, spent_usd: 0, projected_usd: 0, features: [], people: [], automatic: part() } }));
         render(wrap(<ConsumptionPage />));
-        expect(await screen.findByText('Este mes todavía no se ha usado la IA.')).toBeTruthy();
+        expect(await screen.findByText(/Este mes todavía no se ha usado la IA\./)).toBeTruthy();
         // En cero no se proyecta «unos US$0,00».
         expect(screen.queryByText(/cerrarías en unos/)).toBeNull();
     });
@@ -236,6 +241,103 @@ describe('pantalla de Consumo', () => {
 
         render(wrap(<ConsumptionPage />, '/w/ws_1/consumo', ['manageWorkspace']));
         expect((await screen.findByRole('link', { name: 'Conectar mi clave de IA' })).getAttribute('href')).toBe('/w/ws_1/ia');
+    });
+
+    it('quién paga la IA se dice una vez y sin contradicciones: el plan, tu clave o nadie (0.84.0)', async () => {
+        const unused = { spent_usd: 0, spent_local: 0, pct: 0, projected_usd: null, projected_local: null, requests: 0, features: [], models: [], by_day: [], people: [], automatic: part() };
+        const show = (ai: Partial<Consumption['ai']>) => {
+            cleanup();
+            vi.spyOn(api, 'get').mockResolvedValue(sample({ ai: { ...sample().ai, ...unused, ...ai } }));
+            return render(wrap(<ConsumptionPage />)).container;
+        };
+
+        // La paga el negocio y falta su clave: lo dice el resumen de arriba y nada más. Antes, debajo, «incluida en tu plan».
+        let page = show({ configured: false, available: false, reason: 'own_key' });
+        expect(await screen.findByText(/falta conectar una clave de IA/)).toBeTruthy();
+        expect(page.textContent).not.toMatch(/incluida en tu plan/i);
+        expect(screen.queryByText(/Este mes todavía no se ha usado la IA\./)).toBeNull();
+
+        // Con su clave conectada y sin uso todavía.
+        page = show({ configured: false, available: true, reason: null });
+        expect(await screen.findByText(/Este mes todavía no se ha usado la IA\./)).toBeTruthy();
+        expect(page.textContent).toMatch(/Funciona con tu clave: lo que gaste lo pagas a tu proveedor\./);
+        expect(page.textContent).not.toMatch(/incluida en tu plan/i);
+
+        // El plan no trae IA: ni «incluida» ni «US$0,00».
+        page = show({ configured: true, available: false, budget_usd: 0, reason: 'plan' });
+        expect(await screen.findByText('Tu plan no incluye la IA: no hay consumo este mes.')).toBeTruthy();
+        expect(page.textContent).not.toMatch(/incluida en tu plan/i);
+        expect(screen.queryByText(/Este mes todavía no se ha usado la IA\./)).toBeNull();
+
+        // El plan la incluye.
+        page = show({ configured: true, available: true, reason: null });
+        expect(await screen.findByText(/Este mes todavía no se ha usado la IA\./)).toBeTruthy();
+        expect(page.textContent).toMatch(/incluida en tu plan/i);
+    });
+
+    describe('cada dato una vez (0.84.0)', () => {
+        const nothing = { spent_usd: 0, spent_local: 0, pct: 0, projected_usd: null, projected_local: null, requests: 0, features: [], models: [], by_day: [], people: [], automatic: part() };
+        const base = sample();
+        const unofficial = base.whatsapp.numbers.filter((n) => !n.official).map((n) => ({ ...n, messages: 11 }));
+        const show = async (patch: Partial<Consumption>) => {
+            cleanup();
+            vi.spyOn(api, 'get').mockResolvedValue(sample(patch));
+            const { container } = render(wrap(<ConsumptionPage />));
+            await screen.findByText('Lo cobra Meta');
+            return container;
+        };
+
+        it('con el mes en cero queda el resumen: ni la tabla por tipo ni la nota de los estimados', async () => {
+            const page = await show({
+                ai: { ...base.ai, ...nothing, configured: false, available: false, reason: 'own_key' },
+                whatsapp: { ...base.whatsapp, official: false, unofficial: true, numbers: unofficial, by_kind: [{ kind: 'service', messages: 11, cost: 0, cost_usd: 0 }] },
+                channels: [{ channel: 'whatsapp', messages: 11, cost: 0, cost_usd: 0, projected: 0 }],
+                calls: null,
+                history: [],
+            });
+            expect(page.textContent).toMatch(/Sin cobros de Meta este mes/);
+            // Por qué no hay cobro, junto a la cifra y una sola vez.
+            expect(page.textContent.match(/no pagan a Meta/g)).toHaveLength(1);
+            expect(screen.queryByText('Por tipo de mensaje')).toBeNull();
+            expect(screen.queryByText('Por número')).toBeNull();
+            expect(page.textContent).not.toMatch(/son estimados/);
+        });
+
+        it('sin número conectado lo dice arriba con su botón, y no «$0» y la misma falta en otra tarjeta', async () => {
+            const page = await show({
+                whatsapp: { ...base.whatsapp, connected: false, official: false, unofficial: false, numbers: [], by_kind: [] },
+                channels: [],
+                calls: null,
+            });
+            expect(page.textContent.match(/número de WhatsApp conectado/g)).toHaveLength(1);
+            expect(screen.getByRole('link', { name: 'Conectar WhatsApp' }).getAttribute('href')).toBe('/w/ws_1/conexiones');
+            expect(page.textContent).not.toMatch(/Sin cobros de Meta/);
+        });
+
+        it('un mes que ya cerró muestra lo que se cobró aunque el número ya no esté conectado', async () => {
+            await show({ current: false, days: { elapsed: 30, total: 30 }, whatsapp: { ...base.whatsapp, connected: false, official: false, unofficial: false, numbers: [] }, calls: null });
+            expect(screen.getByText('Por tipo de mensaje')).toBeTruthy();
+            expect(screen.queryByText(/Todavía no tienes un número/)).toBeNull();
+        });
+
+        it('si la IA se detuvo dice el motivo de verdad y lleva a donde se arregla', async () => {
+            await show({ ai: { ...base.ai, pct: 100, available: false, reason: 'budget' } });
+            expect(screen.getByText(/Llegaste al tope de este mes/)).toBeTruthy();
+            expect(screen.getByRole('link', { name: 'Ver tu plan' }).getAttribute('href')).toBe('/w/ws_1/facturacion');
+
+            // La clave propia sin saldo no es «el tope del plan».
+            cleanup();
+            vi.spyOn(api, 'get').mockResolvedValue(sample({ ai: { ...base.ai, configured: false, available: false, reason: 'own_error' } }));
+            render(wrap(<ConsumptionPage />, '/w/ws_1/consumo', ['manageWorkspace']));
+            expect(await screen.findByText(/Tu clave de IA dejó de funcionar/)).toBeTruthy();
+            expect(screen.queryByText(/Llegaste al tope/)).toBeNull();
+            expect(screen.getByRole('link', { name: 'Ir a Ajustes → IA' }).getAttribute('href')).toBe('/w/ws_1/ia');
+        });
+
+        it('cada mes de la historia se abre', async () => {
+            await show({});
+            expect(screen.getByRole('link', { name: /octubre de 2026/i }).getAttribute('href')).toContain('mes=2026-10');
+        });
     });
 
     it('separa lo de la clave propia por proveedor y avisa el modelo sin precio (0.71.0)', async () => {

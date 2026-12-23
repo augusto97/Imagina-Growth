@@ -49,6 +49,19 @@ afterEach(() => {
 });
 
 describe('Anuncios: qué parte falla', () => {
+    it('«Clics que valen» es un interruptor de la misma tarjeta: prenderlo guarda ese envío y las formas de medir son una lista', async () => {
+        const events = [{ event: 'order.paid', default: true, google: 'purchase' }, { event: 'cta.clicked', default: false, google: 'contact' }];
+        vi.spyOn(api, 'get').mockImplementation((path: string) => (path.endsWith('/destinations') ? Promise.resolve({ destinations: [google()], events }) : Promise.reject(new Error('x'))));
+        const save = vi.spyOn(api, 'patch').mockResolvedValue({ destination: google() });
+        mount(<DestinationsTab />);
+        const toggle = await screen.findByRole('switch', { name: 'Clics que valen' });
+        expect(toggle).not.toBeChecked();
+        expect(screen.queryByRole('button', { name: 'Prender' })).toBeNull();
+        fireEvent.click(toggle);
+        await waitFor(() => expect(save).toHaveBeenCalledWith(expect.stringContaining('/destinations/dst_1'), { events_enabled: ['order.paid', 'cta.clicked'] }));
+        expect(screen.getAllByRole('term').map((dt) => dt.textContent)).toEqual(['Solo servidor', 'Con un píxel que ya tienes', 'Completo (recomendado)']);
+    });
+
     it('«Qué se envía» muestra solo lo que sale y dice a qué le falta su acción (0.80.0)', async () => {
         const events = [{ event: 'order.paid', default: true, google: 'purchase' }, { event: 'form.submitted', default: true, google: 'generate_lead' }, { event: 'lead.won', default: true, google: 'close_convert_lead' }];
         const d = google({ events_enabled: ['order.paid', 'form.submitted', 'lead.won', 'page.viewed'], events_sent: ['order.paid'], events_missing: ['form.submitted', 'lead.won'] });

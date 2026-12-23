@@ -1,9 +1,9 @@
-import { ArrowRight, MessagesSquare, Phone, Star } from 'lucide-react';
+import { ArrowRight, Phone, Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeading } from '@/components/ui/card';
 import { Illustration } from '@/components/ui/illustrations';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
@@ -52,17 +52,33 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
     const steps = funnelSteps(data);
     const quality = data.quality;
     const change = data.change_pct;
+    const inbox = workspace.abilities.includes('useInbox');
 
     return (
-        <Card aria-labelledby="results-chats-title">
-            <CardContent className="igr:grid igr:gap-6 igr:py-5 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-                <div className="igr:min-w-0 igr:space-y-3">
-                    <p id="results-chats-title" className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
-                        <MessagesSquare className="igr:size-3.5" aria-hidden />
-                        {t('analytics.conversations.eyebrow')}
-                    </p>
+        <Card aria-labelledby="results-chats-title" className="igr:@container igr:overflow-hidden">
+            <CardHeading
+                id="results-chats-title"
+                title={t('analytics.conversations.eyebrow')}
+                description={
+                    data.orders > 0
+                        ? t('analytics.conversations.line', { count: data.orders, formatted: fmt.number(data.orders), share: fmt.percent(data.share_pct / 100, 1) })
+                        : t('analytics.conversations.noSales')
+                }
+                action={
+                    inbox ? (
+                        <Button asChild variant="ghost" size="sm">
+                            <Link to={`${base}/${QUALITY_LINK}`}>
+                                {t('analytics.conversations.performance')}
+                                <ArrowRight aria-hidden />
+                            </Link>
+                        </Button>
+                    ) : null
+                }
+            />
+            <div className="igr:grid igr:border-t igr:@4xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+                <div className="igr:min-w-0 igr:space-y-3 igr:p-4 igr:sm:p-5">
                     <div className="igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-3 igr:gap-y-1">
-                        <Figure metric="conversation_sales" period="range" label={t('home.detail.open.results_sales')} className="igr:text-hero igr:font-semibold">
+                        <Figure metric="conversation_sales" period="range" label={t('home.detail.open.results_sales')} className="igr:text-figure igr:font-semibold">
                             {fmt.money(data.total)}
                         </Figure>
                         {data.previous && change !== null ? (
@@ -74,20 +90,15 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
                             <Badge variant="info">{t('analytics.summary.new')}</Badge>
                         ) : null}
                     </div>
-                    <p className="igr:text-support igr:text-muted-foreground">
-                        {data.orders > 0
-                            ? t('analytics.conversations.line', { count: data.orders, formatted: fmt.number(data.orders), share: fmt.percent(data.share_pct / 100, 1) })
-                            : t('analytics.conversations.noSales')}
-                    </p>
                     {split.length > 0 ? (
-                        <ul className="igr:space-y-1.5" aria-label={t('analytics.conversations.splitLabel')}>
+                        <ul className="igr:space-y-2" aria-label={t('analytics.conversations.splitLabel')}>
                             {split.map((p) => (
                                 <li key={p.key} className="igr:flex igr:items-center igr:gap-3 igr:text-support">
                                     <span className="igr:w-28 igr:shrink-0 igr:text-muted-foreground">{t(`analytics.conversations.by.${p.key}`)}</span>
                                     <span className="igr:h-1.5 igr:flex-1 igr:rounded-full igr:bg-muted" aria-hidden>
                                         <span className={cn('igr:block igr:h-1.5 igr:rounded-full', p.key === 'ai' ? 'igr:bg-primary' : 'igr:bg-brand-2')} style={{ width: `${Math.max(2, p.share * 100)}%` }} />
                                     </span>
-                                    <Figure metric={SPLIT_DETAIL[p.key]} period="range" label={t(`home.detail.open.results_${p.key}`)} className="igr:shrink-0 igr:font-semibold">
+                                    <Figure metric={SPLIT_DETAIL[p.key]} period="range" label={t(`home.detail.open.results_${p.key}`)} className="igr:shrink-0 igr:font-medium">
                                         {fmt.money(p.revenue)}
                                     </Figure>
                                 </li>
@@ -96,11 +107,12 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
                     ) : null}
                 </div>
 
-                <div className="igr:min-w-0 igr:space-y-3">
-                    <ol className="igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:grid-cols-4" aria-label={t('analytics.conversations.funnelLabel')}>
-                        {steps.map((s) => (
-                            <li key={s.key} className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5">
-                                <p className="igr:text-figure igr:font-semibold igr:tabular-nums">
+                {/* El embudo en una sola franja: cada paso con su barra sobre el total de chats, sin cajas adentro. */}
+                <ol className="igr:grid igr:grid-cols-2 igr:gap-px igr:border-t igr:bg-border igr:@xl:grid-cols-4 igr:@4xl:border-t-0 igr:@4xl:border-l" aria-label={t('analytics.conversations.funnelLabel')}>
+                    {steps.map((s) => (
+                        <li key={s.key} className="igr:flex igr:min-w-0 igr:flex-col igr:bg-card igr:p-4 igr:sm:p-5">
+                            <p className="igr:flex igr:items-baseline igr:gap-2">
+                                <span className="igr:text-figure igr:font-semibold igr:tabular-nums">
                                     {s.value > 0 ? (
                                         <Figure metric={STEP_DETAIL[s.key]} period="range" label={t(`home.detail.open.results_${s.key}`)}>
                                             {fmt.number(s.value)}
@@ -108,62 +120,61 @@ export function ConversationsSummary({ data, fmt, base, compare }: { data: Conve
                                     ) : (
                                         fmt.number(s.value)
                                     )}
-                                </p>
-                                <p className="igr:text-caption igr:text-muted-foreground">
-                                    {t(`analytics.conversations.funnel.${s.key}`, { count: s.value })}
-                                    {s.pct !== null ? <span className="igr:tabular-nums"> · {fmt.percent(s.pct, 0)}</span> : null}
-                                </p>
-                            </li>
-                        ))}
-                    </ol>
-                    <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:text-support">
-                        <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-muted-foreground">
-                            <Star className="igr:size-3.5" aria-hidden />
-                            {quality.average !== null && quality.scored > 0
-                                ? t('analytics.conversations.quality', { average: fmt.decimal(quality.average, 1), count: quality.scored, formatted: fmt.number(quality.scored) })
-                                : t('analytics.conversations.qualityNone')}
+                                </span>
+                                {s.pct !== null ? <span className="igr:text-support igr:text-muted-foreground igr:tabular-nums">{fmt.percent(s.pct, 0)}</span> : null}
+                            </p>
+                            <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t(`analytics.conversations.funnel.${s.key}`, { count: s.value })}</p>
+                            <span className="igr:mt-auto igr:block igr:pt-3" aria-hidden>
+                                <span className="igr:block igr:h-1 igr:rounded-full igr:bg-muted">
+                                    <span
+                                        className={cn('igr:block igr:h-1 igr:rounded-full', s.key === 'bought' ? 'igr:bg-success-icon' : 'igr:bg-primary')}
+                                        style={{ width: `${s.pct === null ? (s.value > 0 ? 100 : 0) : Math.max(s.value > 0 ? 3 : 0, Math.min(100, s.pct * 100))}%` }}
+                                    />
+                                </span>
+                            </span>
+                        </li>
+                    ))}
+                </ol>
+            </div>
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-6 igr:gap-y-2 igr:border-t igr:px-4 igr:py-3 igr:text-caption igr:text-muted-foreground igr:sm:px-5">
+                <p className="igr:flex igr:items-center igr:gap-1.5">
+                    <Star className="igr:size-3.5 igr:shrink-0" aria-hidden />
+                    {quality.average !== null && quality.scored > 0
+                        ? t('analytics.conversations.quality', { average: fmt.decimal(quality.average, 1), count: quality.scored, formatted: fmt.number(quality.scored) })
+                        : t('analytics.conversations.qualityNone')}
+                </p>
+                {hasCalls(data.calls) || hasOutbound(data.calls) ? (
+                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2">
+                        <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5">
+                            <Phone className="igr:size-3.5 igr:shrink-0" aria-hidden />
+                            {hasCalls(data.calls)
+                                ? t('analytics.conversations.calls', {
+                                      count: data.calls.received,
+                                      formatted: fmt.number(data.calls.received),
+                                      answered: fmt.number(data.calls.answered),
+                                      missed: fmt.number(data.calls.missed),
+                                  })
+                                : null}
+                            {hasOutbound(data.calls) ? (
+                                <span>
+                                    {hasCalls(data.calls) ? '· ' : ''}
+                                    {t('analytics.conversations.callsMade', {
+                                        count: data.calls.outbound.made,
+                                        formatted: fmt.number(data.calls.outbound.made),
+                                        answered: fmt.number(data.calls.outbound.answered),
+                                    })}
+                                </span>
+                            ) : null}
                         </p>
-                        {workspace.abilities.includes('useInbox') ? (
-                            <Link to={`${base}/${QUALITY_LINK}`} className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium igr:text-primary igr:hover:underline">
-                                {t('analytics.conversations.performance')}
-                                <ArrowRight className="igr:size-3.5" aria-hidden />
+                        {inbox ? (
+                            <Link to={`${base}/${CALLS_LINK}`} className="igr:font-medium igr:text-primary igr:hover:underline">
+                                {t('analytics.conversations.callsLink')}
                             </Link>
                         ) : null}
                     </div>
-                    {hasCalls(data.calls) || hasOutbound(data.calls) ? (
-                        <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:text-support">
-                            <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:text-muted-foreground">
-                                <Phone className="igr:size-3.5" aria-hidden />
-                                {hasCalls(data.calls)
-                                    ? t('analytics.conversations.calls', {
-                                          count: data.calls.received,
-                                          formatted: fmt.number(data.calls.received),
-                                          answered: fmt.number(data.calls.answered),
-                                          missed: fmt.number(data.calls.missed),
-                                      })
-                                    : null}
-                                {hasOutbound(data.calls) ? (
-                                    <span>
-                                        {hasCalls(data.calls) ? '· ' : ''}
-                                        {t('analytics.conversations.callsMade', {
-                                            count: data.calls.outbound.made,
-                                            formatted: fmt.number(data.calls.outbound.made),
-                                            answered: fmt.number(data.calls.outbound.answered),
-                                        })}
-                                    </span>
-                                ) : null}
-                            </p>
-                            {workspace.abilities.includes('useInbox') ? (
-                                <Link to={`${base}/${CALLS_LINK}`} className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium igr:text-primary igr:hover:underline">
-                                    {t('analytics.conversations.callsLink')}
-                                    <ArrowRight className="igr:size-3.5" aria-hidden />
-                                </Link>
-                            ) : null}
-                        </div>
-                    ) : null}
-                    <p className="igr:text-caption igr:text-muted-foreground">{t('analytics.conversations.how', { count: data.window_days })}</p>
-                </div>
-            </CardContent>
+                ) : null}
+                <p>{t('analytics.conversations.how', { count: data.window_days })}</p>
+            </div>
         </Card>
     );
 }

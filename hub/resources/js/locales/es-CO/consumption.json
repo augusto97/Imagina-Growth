@@ -5,12 +5,12 @@
         "month": "Mes",
         "fxNote": "Los valores de los mensajes son estimados con las tarifas de cada proveedor y pasados a {{currency}} con la tasa de cada día. La factura final la manda cada proveedor.",
         "stat": {
-            "ai": "IA del mes",
-            "meta": "WhatsApp (Meta)",
+            "ai": "IA",
+            "meta": "WhatsApp",
             "metaHint_one": "{{n}} mensaje enviado",
             "metaHint_other": "{{n}} mensajes enviados",
-            "closing_early": "aún es pronto para el cierre",
-            "closing_closed": "el mes ya cerró"
+            "closing_early": "Aún es pronto para calcular el cierre.",
+            "closing_closed": "Lo que cobró Meta en el mes."
         },
         "ai": {
             "title": "Inteligencia artificial",
@@ -19,15 +19,17 @@
             "ofBudgetPct": "{{pct}} % de {{budget}} de tope del mes",
             "projected": "Al ritmo de este mes, cerrarías en unos {{value}}.",
             "budgetDay": "Al ritmo de este mes llegarías al tope el día {{day}} (unos {{value}} al cierre). Después la IA se detiene hasta el mes siguiente.",
-            "included": "La IA está incluida en tu plan hasta el tope. No se cobra aparte.",
-            "notConfigured": "La IA no está encendida en este momento.",
+            "stopped": "La IA está detenida",
             "off": "La IA no está encendida: no hay consumo este mes.",
             "offOwnKey": "Sin consumo: falta conectar una clave de IA. Con la de tu negocio, ese consumo lo pagas a tu proveedor.",
+            "offOwnModels": "Sin consumo: falta elegir qué modelo de tu clave usa la IA.",
+            "offPlan": "Tu plan no incluye la IA: no hay consumo este mes.",
             "offAsk": "Pídele al administrador de la plataforma que la active.",
-            "budgetReached": "Llegaste al tope de este mes: la IA vuelve a funcionar el primer día del mes siguiente o si subes de plan.",
+            "budgetReached": "Llegaste al tope de este mes: vuelve a funcionar el primer día del mes siguiente o si subes de plan.",
             "requests": "Llamadas",
             "tokensIn": "Tokens que leyó",
             "tokensOut": "Tokens que escribió",
+            "tokensHelp": "Un token es un pedazo de palabra: así cuentan y cobran los proveedores de IA.",
             "cached": "Leídos de la caché",
             "cachedHelp": "Lo que la IA ya había leído antes y vuelve a usar: cuesta una décima parte.",
             "tokens": "Tokens",
@@ -46,18 +48,19 @@
             "callsShort_other": "{{n}} llamadas",
             "models": "Modelos: {{list}}.",
             "none": "Este mes todavía no se ha usado la IA.",
+            "noneClosed": "Ese mes no se usó la IA.",
+            "ownPays": "Funciona con tu clave: lo que gaste lo pagas a tu proveedor.",
             "byDay": "Gasto por día",
             "goAgent": "Ver el agente",
             "peak": "El día que más: {{value}} ({{day}})",
             "byDayLabel": "Gasto de IA por día. El día que más gastó fue el {{day}}, con {{value}}.",
-            "ownKey": "De eso, {{value}} fue con tu propia clave: lo cobra tu proveedor y no cuenta para el cupo.",
-            "ownKeyPace": "De eso, {{value}} fue con tu propia clave (al cierre, unos {{projected}}): lo cobra tu proveedor y no cuenta para el cupo."
+            "ownKey": "{{value}} de lo que va fue con tu propia clave: lo cobra tu proveedor y no cuenta para el cupo.",
+            "ownKeyPace": "{{value}} de lo que va fue con tu propia clave (al cierre, unos {{projected}}): lo cobra tu proveedor y no cuenta para el cupo."
         },
         "wa": {
             "title": "WhatsApp",
             "description": "Un estimado de lo que Meta cobra a tu cuenta por los mensajes entregados.",
             "notConnected": "Todavía no tienes un número de WhatsApp conectado.",
-            "projected": "Al ritmo que vas, unos {{value}} al cierre.",
             "byKind": "Por tipo de mensaje",
             "kind": "Tipo",
             "messages": "Enviados",
@@ -73,7 +76,6 @@
             "metaNote": "Meta cobra los mensajes de marketing, utilidad y autenticación según el país de cada cliente. Las respuestas dentro de las 24 horas desde que te escribió son gratis hasta {{free}} por número al mes.",
             "unofficialNote": "Los números no oficiales (Imagina Whats, Zender) no pagan a Meta: cobran con su propio plan o créditos.",
             "connect": "Conectar WhatsApp",
-            "noneYet": "Este mes todavía no hay mensajes con costo.",
             "byMeta": {
                 "estimate": "Estimado",
                 "title": "Según Meta",
@@ -112,8 +114,7 @@
             "description": "SMS y correo: lo cobra el proveedor que conectaste."
         },
         "history": {
-            "title": "Meses anteriores",
-            "month": "Mes",
+            "title": "Mes a mes",
             "ai": "IA",
             "messages": "Mensajes"
         },
@@ -122,6 +123,7 @@
             "dayLabel": "Días que van del mes",
             "closed": "Mes cerrado",
             "included": "Incluida en tu plan",
+            "ownKey": "La pagas a tu proveedor",
             "used": "Usaste el {{pct}} % del tope",
             "projectedKey": "A dónde llegarías al cierre",
             "paidToMeta": "Lo cobra Meta",

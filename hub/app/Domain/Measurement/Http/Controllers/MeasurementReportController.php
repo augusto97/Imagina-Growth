@@ -48,7 +48,7 @@ final class MeasurementReportController
     public function quality(Request $request, SignalQualityQuery $query): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
-        $days = (int) $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:90']])['days'] ?: 7;
+        $days = (int) ($request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:90']])['days'] ?? 7);
         try {
             return response()->json(['days' => $days, 'destinations' => (object) $query->handle($this->current->get(), $days)]);
         } catch (Throwable) {

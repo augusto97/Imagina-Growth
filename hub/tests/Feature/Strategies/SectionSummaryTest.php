@@ -42,7 +42,11 @@ function sectionFigures(array $res): array
 
 it('Clientes de una tienda: personas, clientes, nuevos y en riesgo, y empieza por recuperar a los que se van', function () {
     $this->strategyWorld();
-    sectionContact($this, ['orders_count' => 2, 'first_order_at' => now()->subDays(2), 'rfm_segment' => 'loyal']);
+    // Nuevo de este mes: su primer pedido se pagó este mes, la regla del Inicio y de Resultados (0.84.0).
+    $new = sectionContact($this, ['orders_count' => 2, 'first_order_at' => now()->subDays(2), 'rfm_segment' => 'loyal']);
+    DB::table('orders')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'external_id' => '1', 'contact_id' => $new,
+        'status' => 'completed', 'is_paid' => true, 'paid_at' => now()->subDays(2), 'is_first_order' => true, 'order_index' => 1, 'currency' => 'COP', 'total' => 1000, 'total_ws' => 1000,
+        'created_at' => now()->subDays(2), 'updated_at' => now()]);
     sectionContact($this, ['orders_count' => 1, 'first_order_at' => now()->subYear(), 'rfm_segment' => 'at_risk']);
     sectionContact($this);
     $res = sectionSummary($this, 'customers');
@@ -93,6 +97,43 @@ it('Mensajes, Conversaciones, En tu web, Resultados y Configuración dicen sus c
     $this->channel('email');
     expect(sectionSummary($this, 'settings')['next'])->toMatchArray(['kind' => 'invite', 'to' => 'equipo?invitar=1'])
         ->and(sectionSummary($this, 'messages')['next']['kind'])->toBe('first_automation');
+});
+
+it('«Mensajes enviados» cuenta lo que salió este mes por la plataforma, como el tablero de mensajes (0.84.0, R36)', function () {
+    $this->strategyWorld();
+    $message = fn (array $attrs) => DB::table('messages')->insert($attrs + ['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => strtoupper((string) Str::ulid()),
+        'channel' => 'whatsapp', 'direction' => 'out', 'kind' => 'marketing', 'source_type' => 'flow', 'status' => 'delivered', 'sent_at' => now(), 'created_at' => now()->subDays(2), 'updated_at' => now()]);
+    $message([]);
+    $message(['channel' => 'email', 'source_type' => 'campaign']);
+    $message(['direction' => 'in', 'source_type' => 'inbox']);                              // lo escribió el cliente
+    $message(['status' => 'denied', 'sent_at' => null]);                                    // la política no lo dejó salir
+    $message(['status' => 'failed', 'sent_at' => null]);                                    // falló antes de salir
+    $message(['source_type' => 'business_app', 'sent_at' => null, 'status' => 'delivered']); // desde el celular, no por la plataforma
+    $message(['created_at' => now()->subMonths(2)]);
+    expect(sectionFigures(sectionSummary($this, 'messages'))['sent_month'])->toBe(2);
+});
+
+/** Un lead ganado este mes en el espacio de prueba, por donde llegó. */
+function sectionWon($test, string $origin, int $value): void
+{
+    DB::table('leads')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $test->ws->id, 'contact_id' => sectionContact($test), 'origin' => $origin, 'stage' => 'won',
+        'value_ws' => $value, 'won_at' => now()->subDays(2), 'created_at' => now()->subDays(9), 'updated_at' => now()]);
+}
+
+it('el dinero de cada entrada es el del Inicio: los clientes ganados por un chat cuentan en Conversaciones (0.84.0, R5)', function () {
+    $this->strategyWorld(site: false, channels: ['whatsapp']);
+    $this->ws->forceFill(['vertical' => 'health'])->save();
+    sectionWon($this, 'whatsapp', 8790000);
+    sectionWon($this, 'landing', 450000);
+    sectionWon($this, 'booking', 120000);
+    sectionWon($this, 'manual', 999000); // lo anotó una persona: es una venta, no dinero generado
+
+    $money = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json('money');
+    expect(sectionFigures(sectionSummary($this, 'conversations'))['money'])->toEqual(8790000)
+        ->and($money['parts']['chats']['revenue'])->toBe('8790000.00')
+        ->and(sectionFigures(sectionSummary($this, 'onsite'))['money'])->toEqual(570000)
+        ->and(sectionFigures(sectionSummary($this, 'messages'))['money'])->toEqual(0)
+        ->and($money['total'])->toBe('9360000.00');
 });
 
 it('En tu web, sin tienda, empieza por la página de captura (no pide la web) y la cuenta', function () {

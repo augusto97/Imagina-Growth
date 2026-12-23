@@ -9,7 +9,7 @@ import { strategyStyle } from '../presentation';
 import type { StrategySummary } from '../types';
 import { ScopeProvider, STAGE, type ShowcaseScope } from './kit';
 import { SCENES } from './Scenes';
-import { CANVAS_H, CANVAS_W, strategyScene, strategyVariant, toolScene, toolVariant, type SceneSpec, type ShowcasePlace, type ShowcaseVariant } from './scenes';
+import { CANVAS_H, CANVAS_W, SAMPLE_PERCENT, strategyScene, strategyVariant, toolScene, toolVariant, type SceneSpec, type ShowcasePlace, type ShowcaseVariant } from './scenes';
 
 /*
  * La vista previa de lo que pone a funcionar una estrategia o una herramienta (0.26.1): una maqueta propia por tipo de
@@ -121,15 +121,18 @@ export interface StrategyShowcaseProps {
     strategy: Pick<StrategySummary, 'key' | 'goal' | 'business_types'>;
     size?: ShowcaseSize;
     className?: string;
+    /** El descuento que da (0.84.0): 0, ninguno; null, no es un porcentaje; sin el dato, el de fábrica. */
+    percent?: number | null;
 }
 
 /** La vista previa de una estrategia del catálogo (tarjeta, hoja de detalle, asistente). */
-export function StrategyShowcase({ strategy, size = 'card', className }: StrategyShowcaseProps) {
+export function StrategyShowcase({ strategy, size = 'card', className, percent }: StrategyShowcaseProps) {
     const base = useScopeBase();
     const { icon, tone } = strategyStyle(strategy);
     const spec = strategyScene(strategy.key, strategy.goal);
     const variant: ShowcaseVariant = strategyVariant(strategy, { store: base.store });
-    return <Figure spec={spec} size={size} className={className} scope={{ variant, tone, icon, currency: base.currency, locale: base.locale, business: base.business }} />;
+    const given = percent === undefined ? (spec.percent ?? SAMPLE_PERCENT) : percent;
+    return <Figure spec={spec} size={size} className={className} scope={{ variant, tone, icon, currency: base.currency, locale: base.locale, business: base.business, percent: given }} />;
 }
 
 export interface ToolShowcaseProps {
@@ -146,5 +149,5 @@ export function ToolShowcase({ item, size = 'card', className, tone, store }: To
     const base = useScopeBase(store);
     const spec = toolScene(item.key, item.group);
     const variant = toolVariant(item, { store: base.store });
-    return <Figure spec={spec} size={size} className={className} scope={{ variant, tone: tone ?? item.tone ?? 'indigo', icon: item.icon, currency: base.currency, locale: base.locale, business: base.business }} />;
+    return <Figure spec={spec} size={size} className={className} scope={{ variant, tone: tone ?? item.tone ?? 'indigo', icon: item.icon, currency: base.currency, locale: base.locale, business: base.business, percent: spec.percent ?? SAMPLE_PERCENT }} />;
 }

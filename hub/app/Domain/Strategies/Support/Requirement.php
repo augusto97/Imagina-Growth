@@ -11,13 +11,17 @@ namespace App\Domain\Strategies\Support;
  */
 final class Requirement
 {
-    /** @param array<string, string|int> $params marcadores de los textos */
+    /**
+     * @param  array<string, string|int>  $params  marcadores de los textos
+     * @param  string|null  $variant  el motivo, si cambia lo que hay que hacer (`ai_own_key`); lo que no diga sale de `$key`
+     */
     public function __construct(
         public readonly string $key,
         public readonly bool $met,
         public readonly bool $required = true,
         public readonly ?string $to = null,
         public readonly array $params = [],
+        public readonly ?string $variant = null,
     ) {}
 
     public function blocks(): bool
@@ -28,17 +32,22 @@ final class Requirement
     /** @return array{key: string, met: bool, required: bool, label: string, hint: string|null, action: string|null, to: string|null} */
     public function toArray(): array
     {
-        $base = 'strategies.requirements.'.$this->key;
-
         return [
             'key' => $this->key,
             'met' => $this->met,
             'required' => $this->required,
-            'label' => self::text($base.'.label', $this->params) ?? $this->key,
-            'hint' => $this->met ? null : self::text($base.($this->required ? '.missing' : '.optional'), $this->params) ?? self::text($base.'.missing', $this->params),
-            'action' => $this->met ? null : self::text($base.'.action', $this->params),
+            'label' => $this->line('label') ?? $this->key,
+            'hint' => $this->met ? null : $this->line($this->required ? 'missing' : 'optional') ?? $this->line('missing'),
+            'action' => $this->met ? null : $this->line('action'),
             'to' => $this->met ? null : $this->to,
         ];
+    }
+
+    private function line(string $part): ?string
+    {
+        $own = $this->variant !== null ? self::text("strategies.requirements.{$this->variant}.{$part}", $this->params) : null;
+
+        return $own ?? self::text("strategies.requirements.{$this->key}.{$part}", $this->params);
     }
 
     /** @param array<string, string|int> $params */

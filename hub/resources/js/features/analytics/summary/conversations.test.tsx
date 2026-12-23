@@ -72,7 +72,7 @@ describe('lógica del bloque', () => {
 describe('ConversationsSummary', () => {
     it('muestra el total, quién lo cerró, el embudo, la nota y el enlace a Desempeño', () => {
         renderBlock(results());
-        expect(screen.getByText('Ventas desde tus chats')).toBeInTheDocument();
+        expect(screen.getByText('Ventas por tus chats')).toBeInTheDocument();
         expect(screen.getByText(/2\.190\.000/)).toBeInTheDocument();
         expect(screen.getByText(/↑ 50/)).toBeInTheDocument();
         expect(screen.getByText('La IA')).toBeInTheDocument();
@@ -122,7 +122,7 @@ describe('abrir cada cifra (0.33.0, R6)', () => {
     it('el total, quién lo cerró y cada paso del embudo abren su hoja', () => {
         const open = vi.fn<(metric: string) => void>();
         renderBlock(results(), undefined, { open, canChats: true });
-        fireEvent.click(screen.getByRole('button', { name: /Ver las ventas desde conversaciones del periodo/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Ver las ventas por tus chats del periodo/ }));
         fireEvent.click(screen.getByRole('button', { name: /Ver las ventas que cerró la IA en el periodo/ }));
         fireEvent.click(screen.getByRole('button', { name: /Ver los chats que tuvieron respuesta/ }));
         fireEvent.click(screen.getByRole('button', { name: /Ver los chats que recibieron un enlace o un carrito/ }));
@@ -133,6 +133,6 @@ describe('abrir cada cifra (0.33.0, R6)', () => {
     it('sin la bandeja, los chats son solo texto; el dinero se sigue abriendo', () => {
         renderBlock(results(), ['viewDashboards'], { open: vi.fn(), canChats: false });
         expect(screen.queryByRole('button', { name: /Ver los chats del periodo/ })).toBeNull();
-        expect(screen.getByRole('button', { name: /Ver las ventas desde conversaciones del periodo/ })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Ver las ventas por tus chats del periodo/ })).toBeInTheDocument();
     });
 });

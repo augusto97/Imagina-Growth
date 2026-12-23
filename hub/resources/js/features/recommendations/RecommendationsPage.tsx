@@ -2,6 +2,7 @@ import { Check, Copy, PackageSearch, RefreshCw, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useContacts } from '@/api/queries';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -16,6 +17,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatPercent, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
     type CatalogProduct,
@@ -58,12 +60,13 @@ export function RecommendationsPage() {
                     ) : null
                 }
             />
+            <StaleLine query={overview} />
             {overview.isPending ? (
                 <div className="igr:grid igr:gap-3">
                     <Skeleton className="igr:h-20" />
                     <Skeleton className="igr:h-64" />
                 </div>
-            ) : overview.isError ? (
+            ) : blockedByError(overview) ? (
                 <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
             ) : overview.data.site_id === null ? (
                 <EmptyState icon={PackageSearch} title={t('onsiteCommerce.reco.noSite.title')} description={t('onsiteCommerce.reco.noSite.description')} />
@@ -113,7 +116,7 @@ function StatusStrip({ overview }: { overview: RecoOverview }) {
             <Card>
                 <CardContent className="igr:flex igr:flex-col igr:gap-4 igr:py-4 igr:md:flex-row igr:md:items-center">
                     <dl className="igr:shrink-0 igr:md:w-44">
-                        <dt className="igr:text-xs igr:text-muted-foreground">{items[0]?.label}</dt>
+                        <dt className="igr:text-caption igr:text-muted-foreground">{items[0]?.label}</dt>
                         <dd className="igr:mt-0.5 igr:text-lg igr:font-semibold igr:tabular-nums">{items[0]?.value}</dd>
                     </dl>
                     <p className="igr:flex igr:flex-1 igr:items-start igr:gap-2 igr:text-support igr:text-muted-foreground igr:md:border-l igr:md:pl-4">
@@ -132,12 +135,12 @@ function StatusStrip({ overview }: { overview: RecoOverview }) {
                 <dl className="igr:grid igr:flex-1 igr:grid-cols-2 igr:gap-4 igr:md:grid-cols-4">
                     {items.map((item) => (
                         <div key={item.label}>
-                            <dt className="igr:text-xs igr:text-muted-foreground">{item.label}</dt>
+                            <dt className="igr:text-caption igr:text-muted-foreground">{item.label}</dt>
                             <dd className="igr:mt-0.5 igr:text-lg igr:font-semibold igr:tabular-nums">{item.value}</dd>
                         </div>
                     ))}
                 </dl>
-                <div className="igr:space-y-1.5 igr:text-xs igr:text-muted-foreground igr:md:shrink-0 igr:md:text-right">
+                <div className="igr:space-y-1.5 igr:text-caption igr:text-muted-foreground igr:md:shrink-0 igr:md:text-right">
                     <p className="igr:md:whitespace-nowrap">
                         {s.stats_computed_at
                             ? t('onsiteCommerce.reco.stats.updated', { when: formatRelative(s.stats_computed_at, workspace.locale) })
@@ -238,7 +241,7 @@ export function AutoCard({ overview }: { overview: RecoOverview }) {
                                 }
                             />
                             {auto[row.key] && !overview.settings.kinds[row.kind] ? (
-                                <p className="igr:mt-1 igr:ml-11 igr:text-xs igr:text-warning">{t('onsiteCommerce.reco.auto.kindOff')}</p>
+                                <p className="igr:mt-1 igr:ml-11 igr:text-caption igr:text-warning">{t('onsiteCommerce.reco.auto.kindOff')}</p>
                             ) : null}
                         </div>
                     </div>
@@ -269,10 +272,10 @@ function BlocksGrid({ overview }: { overview: RecoOverview }) {
 
     return (
         <section aria-labelledby="reco-blocks">
-            <h2 id="reco-blocks" className="igr:mb-2 igr:text-sm igr:font-semibold">
+            <h2 id="reco-blocks" className="igr:mb-2 igr:text-heading igr:font-semibold">
                 {t('onsiteCommerce.reco.blocks.title')}
             </h2>
-            <p className="igr:mb-3 igr:text-[13px] igr:text-muted-foreground">{t('onsiteCommerce.reco.blocks.help')}</p>
+            <p className="igr:mb-3 igr:text-support igr:text-muted-foreground">{t('onsiteCommerce.reco.blocks.help')}</p>
             <div className="igr:grid igr:grid-cols-1 igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
                 {overview.kinds.map((k) => (
                     <Card key={k.kind} className={k.enabled ? '' : 'igr:bg-muted/40'}>
@@ -289,14 +292,14 @@ function BlocksGrid({ overview }: { overview: RecoOverview }) {
                             <button
                                 type="button"
                                 onClick={() => copy(k.shortcode)}
-                                className="igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:rounded igr:bg-muted igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-[11px] igr:text-muted-foreground igr:hover:text-foreground"
+                                className="igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:rounded igr:bg-muted igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-caption igr:text-muted-foreground igr:hover:text-foreground"
                                 aria-label={t('onsiteCommerce.reco.blocks.copy', { code: k.shortcode })}
                             >
                                 <span className="igr:truncate">{k.shortcode}</span>
                                 {copied === k.shortcode ? <Check className="igr:size-3" /> : <Copy className="igr:size-3" />}
                             </button>
                             {canManage ? (
-                                <span className="igr:flex igr:shrink-0 igr:items-center igr:gap-2 igr:text-xs igr:text-muted-foreground">
+                                <span className="igr:flex igr:shrink-0 igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground">
                                     {k.enabled ? t('onsiteCommerce.reco.blocks.on') : t('onsiteCommerce.reco.blocks.off')}
                                     <Switch
                                         size="sm"
@@ -312,7 +315,7 @@ function BlocksGrid({ overview }: { overview: RecoOverview }) {
                                     />
                                 </span>
                             ) : (
-                                <span className="igr:text-xs igr:text-muted-foreground">
+                                <span className="igr:text-caption igr:text-muted-foreground">
                                     {k.enabled ? t('onsiteCommerce.reco.blocks.on') : t('onsiteCommerce.reco.blocks.off')}
                                 </span>
                             )}
@@ -365,13 +368,14 @@ function PreviewCard({ overview }: { overview: RecoOverview }) {
                     <div className="igr:space-y-1.5">
                         {needs === 'product' || needs === 'category' ? (
                             <>
-                                <Label>{needs === 'product' ? t('onsiteCommerce.reco.preview.product') : t('onsiteCommerce.reco.preview.productOptional')}</Label>
-                                <ProductPicker site={overview.site_id} value={product} onChange={setProduct} label={t('onsiteCommerce.reco.preview.product')} />
+                                <Label htmlFor="reco-product">{needs === 'product' ? t('onsiteCommerce.reco.preview.product') : t('onsiteCommerce.reco.preview.productOptional')}</Label>
+                                <ProductPicker id="reco-product" site={overview.site_id} value={product} onChange={setProduct} label={t('onsiteCommerce.reco.preview.product')} />
                             </>
                         ) : needs === 'cart' ? (
                             <>
-                                <Label>{t('onsiteCommerce.reco.preview.cart')}</Label>
+                                <Label htmlFor="reco-cart">{t('onsiteCommerce.reco.preview.cart')}</Label>
                                 <ProductPicker
+                                    id="reco-cart"
                                     site={overview.site_id}
                                     value={null}
                                     onChange={(p) => p && setCart((c) => (c.some((x) => x.id === p.id) ? c : [...c, p]))}
@@ -384,7 +388,7 @@ function PreviewCard({ overview }: { overview: RecoOverview }) {
                                                 key={p.id}
                                                 type="button"
                                                 onClick={() => setCart((c) => c.filter((x) => x.id !== p.id))}
-                                                className="igr:rounded-full igr:bg-muted igr:px-2 igr:py-0.5 igr:text-xs igr:hover:line-through"
+                                                className="igr:rounded-full igr:bg-muted igr:px-2 igr:py-0.5 igr:text-caption igr:hover:line-through"
                                             >
                                                 {p.name}
                                             </button>
@@ -409,7 +413,7 @@ function PreviewCard({ overview }: { overview: RecoOverview }) {
                                                     key={c.id}
                                                     type="button"
                                                     onClick={() => setContactId(c.id)}
-                                                    className={`igr:rounded-full igr:border igr:px-2 igr:py-0.5 igr:text-xs ${contactId === c.id ? 'igr:border-primary igr:bg-primary/10' : 'igr:hover:bg-accent'}`}
+                                                    className={`igr:rounded-full igr:border igr:px-2 igr:py-0.5 igr:text-caption ${contactId === c.id ? 'igr:border-primary igr:bg-primary/10' : 'igr:hover:bg-accent'}`}
                                                 >
                                                     {c.name || c.id}
                                                 </button>
@@ -418,19 +422,20 @@ function PreviewCard({ overview }: { overview: RecoOverview }) {
                                     ) : null}
                                 </>
                             ) : (
-                                <p className="igr:pt-6 igr:text-xs igr:text-muted-foreground">{t('onsiteCommerce.reco.preview.noContacts')}</p>
+                                <p className="igr:pt-6 igr:text-caption igr:text-muted-foreground">{t('onsiteCommerce.reco.preview.noContacts')}</p>
                             )
                         ) : (
-                            <p className="igr:pt-6 igr:text-xs igr:text-muted-foreground">{t('onsiteCommerce.reco.preview.nothingNeeded')}</p>
+                            <p className="igr:pt-6 igr:text-caption igr:text-muted-foreground">{t('onsiteCommerce.reco.preview.nothingNeeded')}</p>
                         )}
                     </div>
                 </div>
 
+                <StaleLine query={preview} />
                 {!ready ? (
-                    <p className="igr:rounded-md igr:border igr:border-dashed igr:p-6 igr:text-center igr:text-[13px] igr:text-muted-foreground">
+                    <p className="igr:rounded-md igr:border igr:border-dashed igr:p-6 igr:text-center igr:text-support igr:text-muted-foreground">
                         {t(`onsiteCommerce.reco.preview.need.${needs ?? 'product'}`)}
                     </p>
-                ) : preview.isError ? (
+                ) : blockedByError(preview) ? (
                     <ErrorState error={preview.error} onRetry={() => void preview.refetch()} />
                 ) : preview.isPending ? (
                     <div className="igr:grid igr:grid-cols-2 igr:gap-3 igr:md:grid-cols-4">
@@ -441,13 +446,13 @@ function PreviewCard({ overview }: { overview: RecoOverview }) {
                 ) : (
                     <div className="igr:space-y-2">
                         {preview.data.fallback ? (
-                            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground">
+                            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                                 <Sparkles className="igr:size-3.5" />
                                 {t('onsiteCommerce.reco.preview.fallback')}
                             </p>
                         ) : null}
                         {preview.data.products.length === 0 ? (
-                            <p className="igr:rounded-md igr:border igr:border-dashed igr:p-6 igr:text-center igr:text-[13px] igr:text-muted-foreground">
+                            <p className="igr:rounded-md igr:border igr:border-dashed igr:p-6 igr:text-center igr:text-support igr:text-muted-foreground">
                                 {t(`onsiteCommerce.reco.preview.empty.${kind}`)}
                             </p>
                         ) : (
@@ -490,12 +495,13 @@ function RulesCard({ overview }: { overview: RecoOverview }) {
                         label={t('onsiteCommerce.reco.rules.filter')}
                     />
                 </div>
-                {rules.isError ? (
+                <StaleLine query={rules} />
+                {blockedByError(rules) ? (
                     <ErrorState error={rules.error} onRetry={() => void rules.refetch()} />
                 ) : rules.isPending ? (
                     <Skeleton className="igr:h-40" />
                 ) : rules.data.data.length === 0 ? (
-                    <p className="igr:rounded-md igr:border igr:border-dashed igr:p-6 igr:text-center igr:text-[13px] igr:text-muted-foreground">
+                    <p className="igr:rounded-md igr:border igr:border-dashed igr:p-6 igr:text-center igr:text-support igr:text-muted-foreground">
                         {t('onsiteCommerce.reco.rules.empty', { min: overview.config.min_pair_orders })}
                     </p>
                 ) : (
@@ -532,7 +538,7 @@ function RulesCard({ overview }: { overview: RecoOverview }) {
                             </Table>
                         </div>
                         {pages > 1 ? (
-                            <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-xs igr:text-muted-foreground">
+                            <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-caption igr:text-muted-foreground">
                                 <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
                                     {t('common.previous')}
                                 </Button>

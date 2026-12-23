@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Home\Queries;
 
+use App\Analytics\Semantic\HistoryStart;
 use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Home\Actions\DismissTodayItem;
 use App\Domain\Intelligence\Insights\Money;
-use App\Domain\Intelligence\Models\Insight;
+use App\Domain\Intelligence\Insights\Queries\OpenInsights;
 use App\Domain\Onboarding\Queries\OnboardingState;
 use App\Domain\Services\Leads\Assistant\TodayList;
 use App\Domain\Services\Queries\ServicesKpis;
@@ -22,9 +23,9 @@ use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Strategies\Support\StrategyPotential;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Throwable;
 
 /**
@@ -33,8 +34,9 @@ use Throwable;
  * 1. `money`: el dinero generado del mes y del anterior (MoneyGenerated) con el desglose por estrategia y, desde la 0.29.0,
  *    en sus partes (`parts`: los chats con la IA, el equipo y los leads, automatizaciones, campañas y lo demás).
  * 2. `potential`: con el dinero en cero o bajo, el potencial más grande de una estrategia sin prender.
- * 3. `today`: hasta 5 acciones priorizadas (configuración pendiente, estrategias con problemas, conversaciones sin
- *    responder, contactos por atender, recomendaciones y la estrategia que más podría generar).
+ * 3. `today`: hasta 5 acciones priorizadas (configuración pendiente, estrategias con problemas, contactos por atender,
+ *    recomendaciones y la estrategia que más podría generar). Lo que ya dice otro bloque del Inicio (los chats que esperan
+ *    y la IA que no responde) no va aquí: antes ocupaba un lugar, la pantalla lo quitaba y quedaban 3 (0.84.0).
  * 4. `strategies`: las activas con su resultado del mes y las 2 o 3 siguientes sugeridas.
  * 5. `kpis`: ventas, pedidos, clientes nuevos y recurrentes del mes (o contactos y clientes ganados en servicios) con
  *    una serie de 30 días para la minigráfica.
@@ -67,10 +69,11 @@ final class HomeOverview
         private readonly OnboardingState $onboarding,
         private readonly SiteHealth $health,
         private readonly HomeConversations $conversations,
+        private readonly OpenInsights $insights,
     ) {}
 
     /** @return array<string, mixed> */
-    public function handle(Workspace $workspace, ?User $user): array
+    public function handle(Workspace $workspace, ?User $user, bool $visit = true): array
     {
         $ctx = StrategyContext::for($workspace);
         $tz = (string) ($workspace->timezone ?: 'America/Bogota');
@@ -82,6 +85,8 @@ final class HomeOverview
         $first = trim(explode(' ', trim((string) $user?->name))[0] ?? '');
         $chats = $ctx->module('inbox');
         $dismissed = DismissTodayItem::active($workspace, $user !== null ? (string) $user->getKey() : null);
+        $names = $user !== null && Gate::forUser($user)->allows('ws.viewAllContacts');
+        $texts = $user !== null && Gate::forUser($user)->allows('ws.useInbox');
 
         return [
             'workspace' => ['name' => $workspace->name, 'currency' => $currency, 'timezone' => $tz],
@@ -90,8 +95,8 @@ final class HomeOverview
             'business_type' => $ctx->businessType(),
             'setup' => $setup,
             'alerts' => $this->conversations->alerts($workspace, $ctx),
-            'conversations' => $chats ? $this->conversations->conversations($workspace, $ctx, $tz) : null,
-            'away' => $chats ? $this->conversations->away($workspace, $user, $tz) : null,
+            'conversations' => $chats ? $this->conversations->conversations($workspace, $ctx, $tz, $names, $texts) : null,
+            'away' => $chats ? $this->conversations->away($workspace, $user, $tz, $visit) : null,
             'night' => $chats && $ctx->module('ai_agent') ? $this->conversations->night($workspace) : null,
             'agent_needs' => $chats && $ctx->module('ai_agent') ? $this->conversations->agentNeeds() : null,
             'first_week' => $chats && $ctx->module('ai_agent') ? $this->conversations->firstWeek($workspace, $ctx) : null,
@@ -133,7 +138,10 @@ final class HomeOverview
         $previous = MetricQueryRunner::remember($workspace, 'home:money:'.MoneyGenerated::stretchKey($prevFrom, $prevTo), fn () => $this->money->forWorkspace($workspace, $prevFrom, $prevTo));
         $parts = MetricQueryRunner::remember($workspace, 'home:money-parts:'.$from->toDateString(), fn () => $this->money->parts($workspace, $from, $to));
         $total = (float) $month['total'];
-        $prev = (float) $previous['total'];
+        // Un negocio que empezó a mitad del mes pasado no tiene contra qué compararse (0.84.0).
+        $comparable = HistoryStart::covers(HistoryStart::of($workspace), $prevFrom, $prevTo);
+        $prev = $comparable ? (float) $previous['total'] : 0.0;
+        $daily = $this->moneyDaily($workspace, $from, $to, $prevFrom);
         $breakdown = [];
         foreach ($results['breakdown'] as $row) {
             if ((float) $row['revenue'] <= 0) {
@@ -151,8 +159,8 @@ final class HomeOverview
             'previous' => ['total' => $previous['total'], 'orders' => $previous['orders'], 'share_pct' => $previous['share_pct'], 'from' => $previous['from'], 'to' => $previous['to']],
             'change_pct' => $prev > 0 ? round(($total - $prev) / $prev * 100, 1) : null,
             'breakdown' => $breakdown,
-            'parts' => self::moneyParts($parts['parts'], $parts['other_modules'] ?? []),
-            'daily' => $this->moneyDaily($workspace, $from, $to, $prevFrom),
+            'parts' => MoneyGenerated::shown($parts),
+            'daily' => $comparable ? $daily : ['previous' => []] + $daily,
             'low' => $total <= 0 || $month['share_pct'] < self::LOW_SHARE_PCT,
         ];
     }
@@ -178,31 +186,6 @@ final class HomeOverview
             'current' => array_map(fn (array $row) => (float) $row['total'], $current),
             'previous' => array_map(fn (array $row) => (float) $row['total'], $previous),
             'days_in_month' => $from->daysInMonth,
-        ];
-    }
-
-    /**
-     * «Tu dinero del mes» (0.29.0, R2) en sus partes, con `MoneyGenerated::parts` (la suma es `total`): primero lo de los
-     * chats (`chats`, la cifra de `fromConversations`, con la IA, el equipo y los clientes ganados por un chat), después
-     * las automatizaciones, las campañas y lo demás, con lo demás por módulo (`other.modules`, 0.59.0).
-     *
-     * @param  array<string, array{revenue: string, orders: int}>  $parts
-     * @param  list<array{key: string, revenue: string, orders: int}>  $otherModules
-     * @return array{chats: array{revenue: string, orders: int, ai: array{revenue: string, orders: int}, team: array{revenue: string, orders: int}, leads: array{revenue: string, orders: int}},
-     *     flows: array{revenue: string, orders: int}, campaigns: array{revenue: string, orders: int}, other: array{revenue: string, orders: int, modules: list<array{key: string, revenue: string, orders: int}>}}
-     */
-    private static function moneyParts(array $parts, array $otherModules = []): array
-    {
-        $chats = ['revenue' => '0.00', 'orders' => 0];
-        foreach (['ai', 'team', 'leads'] as $key) {
-            $chats = ['revenue' => Decimal::add($chats['revenue'], $parts[$key]['revenue']), 'orders' => $chats['orders'] + $parts[$key]['orders']];
-        }
-
-        return [
-            'chats' => $chats + ['ai' => $parts['ai'], 'team' => $parts['team'], 'leads' => $parts['leads']],
-            'flows' => $parts['flows'],
-            'campaigns' => $parts['campaigns'],
-            'other' => $parts['other'] + ['modules' => $otherModules],
         ];
     }
 
@@ -263,13 +246,18 @@ final class HomeOverview
             $eval = $this->catalog->evaluate($definition, $ctx);
             if ($eval['status'] === 'attention') {
                 $problem = $eval['state']->problems[0] ?? 'channel_down';
+                // El aviso rojo de arriba (`alerts`) ya dice por qué no responde la IA y dónde se arregla.
+                if ($problem === 'ai_unavailable') {
+                    continue;
+                }
                 $items[] = $this->item('strategy_attention', 'strategy', 95, 'estrategias/'.$definition->key,
                     ['name' => $this->catalog->texts($definition->key, $ctx)['name']], ['strategy' => $definition->key, 'problem' => $problem, 'why' => __('strategies.problems.'.$problem)]);
             }
         }
-        // Conversaciones que esperan a una persona, con la misma regla de la tarjeta del Inicio y de la bandeja (0.26.1, E11).
+        // Conversaciones que esperan a una persona, con la misma regla de la tarjeta del Inicio y de la bandeja (0.26.1, E11):
+        // solo si esa tarjeta no está (un canal desconectado hace tiempo, sin chats este mes).
         $waiting = HomeConversations::waitingQuery($workspace->id);
-        $count = (clone $waiting)->count();
+        $count = $ctx->module('inbox') && ! $this->conversations->live($workspace, $ctx) ? (clone $waiting)->count() : 0;
         if ($count > 0) {
             $oldest = $waiting->min(DB::raw('COALESCE(conversations.awaiting_since, conversations.last_inbound_at)'));
             $items[] = $this->item('reply_conversations', 'conversations', 85, 'bandeja', ['count' => $count], ['count' => $count,
@@ -284,23 +272,14 @@ final class HomeOverview
                 $items[] = $this->item('contact_leads', 'leads', 82, $ctx->businessType() === 'store' ? 'hoy?ver=embudo' : 'hoy', ['count' => $n], ['count' => $n]);
             }
         }
-        // Recomendaciones (hallazgos) abiertas, de la más grave y con más impacto.
-        $insights = Insight::query()->whereIn('status', ['new', 'seen'])->get()
-            ->sortByDesc(fn (Insight $i) => [Insight::SEVERITY_ORDER[$i->severity] ?? 0, (float) $i->estimated_impact_ws]);
-        $shown = 0;
-        foreach ($insights as $insight) {
+        // Recomendaciones (hallazgos) abiertas, de la más grave y con más impacto (sin las que ya se hicieron, `OpenInsights`).
+        foreach ($this->insights->get($workspace, $ctx)->take(3) as $insight) {
             $action = (array) ($insight->recommended_action ?? []);
             $strategy = match ($action['kind'] ?? null) {
                 'activate_flow' => is_string($action['payload']['library_key'] ?? null) ? StrategyRegistry::forFlow($action['payload']['library_key']) : null,
                 'activate_strategy' => is_string($action['payload']['strategy_key'] ?? null) ? $action['payload']['strategy_key'] : null,
                 default => null,
             };
-            // Un hallazgo que pide prender una estrategia que ya está prendida no es para hoy (se resuelve solo en la noche).
-            $definition = $strategy !== null ? StrategyRegistry::find($strategy) : null;
-            if ($shown >= 3 || ($definition !== null && in_array($this->catalog->evaluate($definition, $ctx)['status'], StrategyCatalog::ON, true))) {
-                continue;
-            }
-            $shown++;
             $impact = $insight->estimated_impact_ws !== null ? (float) $insight->estimated_impact_ws : null;
             $items[] = [
                 'kind' => 'insight', 'key' => 'insight:'.$insight->publicId(), 'group' => 'insight',
@@ -347,6 +326,9 @@ final class HomeOverview
     private function item(string $kind, string $group, int $priority, string $to, array $params = [], array $extra = []): array
     {
         $count = (int) ($params['count'] ?? 1);
+        if (isset($params['count'])) {
+            $params['count'] = Money::number($count);   // «1.579 clientes», con su separador de miles
+        }
         $why = $extra['why'] ?? __('home.today.'.$kind.'.why', $params);
         unset($extra['why']);
 
@@ -406,9 +388,10 @@ final class HomeOverview
     {
         $now = CarbonImmutable::now($tz);
         // Contra el mismo tramo del mes anterior (del 1 al mismo día), no contra los días de antes (0.26.1).
-        $month = Period::make($tz, $now->startOfMonth()->toDateString(), $now->toDateString(), 'month', 'day');
-        $series = Period::make($tz, $now->subDays(29)->toDateString(), $now->toDateString(), 'none', 'day');
         $type = $ctx->businessType();
+        $month = Period::make($tz, $now->startOfMonth()->toDateString(), $now->toDateString(), 'month', 'day')
+            ->since($type === 'services' ? HistoryStart::services($workspace) : HistoryStart::of($workspace));
+        $series = Period::make($tz, $now->subDays(29)->toDateString(), $now->toDateString(), 'none', 'day');
         $parts = [];
         if ($type === 'store' || $type === 'both') {
             $parts[] = $this->storeKpis($workspace, $month, $series);

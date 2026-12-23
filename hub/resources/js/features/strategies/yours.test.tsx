@@ -7,6 +7,7 @@ import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { homeDetailUrl } from '@/features/home/api';
 import type { StrategySummary } from './types';
+import { OutsideStrategies } from './CatalogParts';
 import { YourStrategies } from './YourStrategies';
 
 /* «Tus estrategias» arriba del catálogo con su dinero, su cambio y «Ver los pedidos» (0.34.0, revisión de módulos A7). */
@@ -57,7 +58,11 @@ describe('«Tus estrategias» con su dinero (0.34.0, A7)', () => {
         // Sin pedidos, no hay nada que abrir ni flecha.
         expect(within(rows[1] as HTMLElement).queryByRole('button')).not.toBeInTheDocument();
 
-        await user.click(within(rows[0] as HTMLElement).getByRole('button', { name: 'Ver los 3 pedidos' }));
+        const orders = within(rows[0] as HTMLElement).getByRole('button', { name: 'Ver los 3 pedidos' });
+        // Con el dedo crece hacia abajo: hacia arriba le quitaba media línea al nombre, que abre la estrategia.
+        expect(orders).toHaveClass('igr:pointer-coarse:pb-3');
+        expect(orders).not.toHaveClass('igr:pointer-coarse:py-2.5');
+        await user.click(orders);
         expect(onOrders).toHaveBeenCalledWith(expect.objectContaining({ key: 'winback' }));
     });
 
@@ -72,5 +77,22 @@ describe('«Tus estrategias» con su dinero (0.34.0, A7)', () => {
     it('«Ver los pedidos» pide las ventas de esa estrategia', () => {
         expect(homeDetailUrl('ws_1', 'strategy_sales', 'month', null, 'winback')).toBe('/api/w/ws_1/home/detail?metric=strategy_sales&period=month&strategy=winback');
         expect(homeDetailUrl('ws_1', 'generated', 'month', null, 'winback')).toBe('/api/w/ws_1/home/detail?metric=generated&period=month');
+    });
+});
+
+describe('lo que se generó sin una estrategia (0.84.0, M4)', () => {
+    it('dice cuánto fue y de dónde, con el enlace a Resultados', () => {
+        const others = [
+            { bucket: 'leads', name: 'Contactos ganados', revenue: '8790000.00', orders: 1 },
+            { bucket: 'campaigns', name: 'Campañas', revenue: '210000.00', orders: 2 },
+        ];
+        render(wrap(<OutsideStrategies others={others} currency="COP" base="/w/ws_1" />));
+        expect(screen.getByText(/Fuera de tus estrategias, la plataforma generó \$\s?9\.000\.000: Contactos ganados y Campañas\./)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Ver de dónde salió' })).toHaveAttribute('href', '/w/ws_1/resultados');
+    });
+
+    it('sin nada por fuera no ocupa lugar', () => {
+        const { container } = render(wrap(<OutsideStrategies others={[]} currency="COP" base="/w/ws_1" />));
+        expect(container).toBeEmptyDOMElement();
     });
 });

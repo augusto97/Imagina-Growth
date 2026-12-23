@@ -1,9 +1,11 @@
 import { CircleAlert, Pause, Play, RefreshCw, ShieldCheck, Trash2, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
@@ -13,9 +15,10 @@ import { GuideHelpLink } from '@/features/guides/GuideHelpLink';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatNumber, formatPercent, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { PlatformMark } from '../bits';
-import { type Audience, type AudiencePreset, type AudiencePurpose, type AudiencesResponse, deleteConfirmKey, matchKey, useAudiences, useCreateAudience, useDeleteAudience, useSyncAudience, useUpdateAudience } from './api';
+import { type Audience, type AudiencePreset, type AudiencePurpose, type AudiencesResponse, deleteHelpKey, matchKey, useAudiences, useCreateAudience, useDeleteAudience, useSyncAudience, useUpdateAudience } from './api';
 
 const PURPOSES: AudiencePurpose[] = ['target', 'exclusion', 'lookalike_seed'];
 
@@ -28,7 +31,7 @@ export function AudiencesTab() {
     if (audiences.isPending) {
         return <Skeleton className="igr:h-48" />;
     }
-    if (audiences.isError) {
+    if (blockedByError(audiences)) {
         return <ErrorState error={audiences.error} onRetry={() => void audiences.refetch()} />;
     }
     const data = audiences.data;
@@ -36,7 +39,8 @@ export function AudiencesTab() {
 
     return (
         <div className="igr:space-y-4">
-            <div className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-[13px]">
+            <StaleLine query={audiences} />
+            <div className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-support">
                 <ShieldCheck aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" />
                 <div>
                     <p className="igr:font-medium">{t(`audiences.consent.${data.consent_rule}.title`)}</p>
@@ -89,12 +93,12 @@ function Creator({ data, usable }: { data: AudiencesResponse; usable: AudiencesR
     return (
         <Card>
             <CardHeader>
-                <CardTitle className="igr:text-sm">{t('audiences.create.title')}</CardTitle>
+                <CardTitle className="igr:text-body">{t('audiences.create.title')}</CardTitle>
                 <CardDescription>{t('audiences.create.help')}</CardDescription>
             </CardHeader>
             <CardContent className="igr:space-y-4">
                 {usable.length === 0 ? (
-                    <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-[13px] igr:text-muted-foreground">
+                    <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-support igr:text-muted-foreground">
                         <CircleAlert aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0" />
                         {t('audiences.create.noUsable')}
                     </p>
@@ -114,8 +118,8 @@ function Creator({ data, usable }: { data: AudiencesResponse; usable: AudiencesR
                             {data.presets.map((p) => (
                                 <div key={p.key} className="igr:flex igr:flex-col igr:justify-between igr:gap-3 igr:rounded-lg igr:border igr:p-3">
                                     <div>
-                                        <p className="igr:text-[13px] igr:font-medium">{t(`audiences.preset.${p.key}.title`)}</p>
-                                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t(`audiences.preset.${p.key}.help`)}</p>
+                                        <p className="igr:text-support igr:font-medium">{t(`audiences.preset.${p.key}.title`)}</p>
+                                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t(`audiences.preset.${p.key}.help`)}</p>
                                     </div>
                                     <Button variant="outline" size="sm" loading={create.isPending && create.variables.preset === p.key} onClick={() => run({ preset: p.key })}>
                                         {t('audiences.create.usePreset')}
@@ -162,7 +166,7 @@ function Creator({ data, usable }: { data: AudiencesResponse; usable: AudiencesR
                     </>
                 )}
                 {blocked.length > 0 ? (
-                    <ul className="igr:space-y-1 igr:text-xs igr:text-muted-foreground">
+                    <ul className="igr:space-y-1 igr:text-caption igr:text-muted-foreground">
                         {blocked.map((d) => (
                             <li key={d.id}>
                                 <span className="igr:font-medium">{d.name ?? d.platform}:</span> {d.missing}
@@ -182,8 +186,17 @@ function AudienceTable({ data }: { data: AudiencesResponse }) {
     const sync = useSyncAudience(workspace.id);
     const update = useUpdateAudience(workspace.id);
     const remove = useDeleteAudience(workspace.id);
+    const [deleting, setDeleting] = useState<Audience | null>(null);
     const onError = (e: unknown) => toast.error(t('errors.title'), isApiError(e) ? (Object.values(e.fieldErrors)[0] ?? e.message) : undefined);
     const platformName = (p: Audience['platform']) => (p !== null ? t(`measurement.platform.${p}`) : '');
+    const erase = (a: Audience) =>
+        remove.mutate(a.id, {
+            onError,
+            onSuccess: (res) => {
+                if (res.platform_deleted === false) toast.error(t('audiences.table.deletePlatformFailed', { platform: platformName(a.platform) }), res.message ?? undefined);
+            },
+            onSettled: () => setDeleting(null),
+        });
 
     return (
         <Card>
@@ -207,28 +220,28 @@ function AudienceTable({ data }: { data: AudiencesResponse }) {
                                         {a.platform ? <PlatformMark platform={a.platform} /> : null}
                                         <div className="igr:min-w-0">
                                             <p className="igr:truncate igr:font-medium">{a.name}</p>
-                                            <p className="igr:truncate igr:text-xs igr:text-muted-foreground">{t('audiences.table.from', { segment: a.segment?.name ?? '—', destination: a.destination?.name ?? '—' })}</p>
+                                            <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{t('audiences.table.from', { segment: a.segment?.name ?? '—', destination: a.destination?.name ?? '—' })}</p>
                                         </div>
                                     </div>
                                 </TD>
                                 <TD className="igr:whitespace-nowrap">{t(`audiences.purpose.${a.purpose}`)}</TD>
                                 <TD className="igr:min-w-64 igr:max-w-96">
                                     <StatusBadge audience={a} />
-                                    {a.last_error ? <p className={`igr:mt-1 igr:text-xs ${a.status === 'error' ? 'igr:text-destructive' : 'igr:text-muted-foreground'}`}>{a.last_error}</p> : null}
+                                    {a.last_error ? <p className={`igr:mt-1 igr:text-caption ${a.status === 'error' ? 'igr:text-destructive' : 'igr:text-muted-foreground'}`}>{a.last_error}</p> : null}
                                     {a.status === 'error' && a.platform ? <GuideHelpLink card={a.platform} problem="audiences" className="igr:mt-1" /> : null}
                                 </TD>
                                 <TD className="igr:text-right igr:whitespace-nowrap igr:tabular-nums">
                                     {formatNumber(a.members_count, workspace.locale)}
                                     {matchKey(a) !== null ? (
-                                        <span className="igr:block igr:text-[11px] igr:text-muted-foreground">{t(`audiences.table.${matchKey(a) ?? ''}`, { rate: formatPercent((a.match_rate ?? 0) / 100, workspace.locale) })}</span>
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`audiences.table.${matchKey(a) ?? ''}`, { rate: formatPercent((a.match_rate ?? 0) / 100, workspace.locale) })}</span>
                                     ) : null}
-                                    <span className="igr:block igr:text-[11px] igr:text-muted-foreground">
+                                    <span className="igr:block igr:text-caption igr:text-muted-foreground">
                                         {a.last_synced_at ? t('audiences.table.delta', { added: a.last_added, removed: a.last_removed }) : null}
                                     </span>
-                                    {a.skipped_no_consent > 0 ? <span className="igr:block igr:text-[11px] igr:text-muted-foreground">{t('audiences.table.skipped', { count: a.skipped_no_consent })}</span> : null}
-                                    {a.last_synced_at && a.members_count < data.min_recommended_size ? <span className="igr:block igr:text-[11px] igr:text-warning">{t('audiences.table.small', { min: data.min_recommended_size })}</span> : null}
+                                    {a.skipped_no_consent > 0 ? <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('audiences.table.skipped', { count: a.skipped_no_consent })}</span> : null}
+                                    {a.last_synced_at && a.members_count < data.min_recommended_size ? <span className="igr:block igr:text-caption igr:text-warning">{t('audiences.table.small', { min: data.min_recommended_size })}</span> : null}
                                 </TD>
-                                <TD className="igr:whitespace-nowrap igr:text-xs igr:text-muted-foreground">
+                                <TD className="igr:whitespace-nowrap igr:text-caption igr:text-muted-foreground">
                                     {a.last_synced_at ? formatRelative(a.last_synced_at, workspace.locale) : t('audiences.table.never')}
                                     {a.next_sync_at ? <span className="igr:block">{t('audiences.table.next', { when: formatRelative(a.next_sync_at, workspace.locale) })}</span> : null}
                                 </TD>
@@ -246,23 +259,7 @@ function AudienceTable({ data }: { data: AudiencesResponse }) {
                                             >
                                                 {a.status === 'paused' ? <Play /> : <Pause />}
                                             </Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                aria-label={t('audiences.table.delete')}
-                                                onClick={() => {
-                                                    if (window.confirm(t(deleteConfirmKey(a), { name: a.name, platform: platformName(a.platform) }))) {
-                                                        remove.mutate(a.id, {
-                                                            onError,
-                                                            onSuccess: (res) => {
-                                                                if (res.platform_deleted === false) {
-                                                                    toast.error(t('audiences.table.deletePlatformFailed', { platform: platformName(a.platform) }), res.message ?? undefined);
-                                                                }
-                                                            },
-                                                        });
-                                                    }
-                                                }}
-                                            >
+                                            <Button variant="ghost" size="icon" aria-label={t('audiences.table.delete')} onClick={() => setDeleting(a)}>
                                                 <Trash2 />
                                             </Button>
                                         </div>
@@ -273,6 +270,16 @@ function AudienceTable({ data }: { data: AudiencesResponse }) {
                     </TBody>
                 </Table>
             </CardContent>
+            <ConfirmDialog
+                open={deleting !== null}
+                onOpenChange={(o) => !o && setDeleting(null)}
+                tone="danger"
+                title={t('audiences.table.deleteTitle', { name: deleting?.name })}
+                description={deleting ? t(deleteHelpKey(deleting), { platform: platformName(deleting.platform) }) : undefined}
+                confirmLabel={t('audiences.table.delete')}
+                loading={remove.isPending}
+                onConfirm={() => deleting && erase(deleting)}
+            />
         </Card>
     );
 }

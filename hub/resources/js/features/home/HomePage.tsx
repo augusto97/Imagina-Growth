@@ -1,7 +1,8 @@
 import { ArrowRight, Sparkles } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { landingPath, navContext } from '@/components/layout/nav';
 import { ErrorState } from '@/components/ui/misc';
@@ -12,8 +13,10 @@ import { preloadAssistant } from '@/features/assistant/AssistantHost';
 import { useAssistant } from '@/features/assistant/model';
 import { useConnectionAlerts } from '@/features/connections/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { AgentNeedsCard, AwayCard, FirstWeekCard, HomeAlerts, NightCard } from './AgentCards';
-import { awayHasNews, conversationsMode, firstWeekOpen, nightHasNews, useHome, visibleToday } from './api';
+import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
+import { AgentNeedsCard, FirstWeekCard, RecapCard } from './AgentCards';
+import { awayHasNews, conversationsMode, firstWeekOpen, nightHasNews, useHome } from './api';
 import { BusinessKpis } from './BusinessKpis';
 import { ConversationSales } from './ConversationSales';
 import { ConnectWhatsAppHero, ConversationsHero } from './ConversationsHero';
@@ -21,10 +24,11 @@ import { DetailSheet } from './DetailSheet';
 import { DetailOpenerProvider } from './Figure';
 import { ForToday } from './ForToday';
 import { greetingKey, hourIn, monthName } from './greeting';
-import { HealthNotices } from './HealthNotices';
 import { HomeStrategies } from './HomeStrategies';
 import { MobileStrip } from './MobileStrip';
 import { MoneyHero } from './MoneyHero';
+import { noticesFor } from './noticeRules';
+import { HomeNotices } from './Notices';
 import { SetupCard } from './SetupCard';
 import type { DetailMetric, DetailPeriod, Home, HomeConversations } from './types';
 
@@ -35,11 +39,15 @@ import type { DetailMetric, DetailPeriod, Home, HomeConversations } from './type
  * La primera vez que una persona entra a un espacio de trabajo la lleva a la bienvenida.
  *
  * Desde la 0.15.0 «Enfoque» (docs/diseno/enfoque-v3.md §4) va primero lo que frena ventas, «Mientras no estabas» y tus
- * conversaciones (o conectar WhatsApp); después «Tu agente necesita», «Tu dinero del mes» (0.29.0, R2: el dinero
+ * conversaciones (o conectar WhatsApp); después «Tu agente necesita», «Generado este mes» (0.29.0, R2: el dinero
  * generado en sus partes, con los chats primero), «Tus chats este mes», «Para hoy» y tus estrategias. Cada cifra abre
  * sus chats o sus ventas en una hoja lateral. En el celular (0.29.0, R5), con las conversaciones en marcha, la primera
  * pantalla es una franja (`MobileStrip`: lo vendido por los chats, cuántos esperan y «Atender») en lugar del saludo, y
  * los que esperan se dicen una sola vez: ni «Para hoy» ni «Mientras no estabas» los repiten.
+ *
+ * Desde la 0.84.0 (auditoría 84, R26 y M1): arriba y en una sola tarjeta, lo que frena el negocio (también un sitio que dejó
+ * de mandar datos o un canal que se cayó); después quién espera y «Para hoy», que en el celular quedaba a tres pantallas; el dinero; los chats
+ * juntos («Mientras dormías», «Mientras no estabas» y el mes) y lo demás.
  */
 
 /** El Inicio mientras llegan sus datos: cada bloque en su lugar y con su alto, para que nada salte. */
@@ -49,10 +57,11 @@ function HomeSkeleton() {
             <div aria-busy>
                 <Skeleton className="igr:h-8 igr:w-64" />
                 <Skeleton className="igr:mt-2 igr:mb-6 igr:h-5 igr:w-80 igr:max-w-full" />
-                <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-                    <Skeleton className="igr:h-72 igr:rounded-2xl" />
-                    <Skeleton className="igr:h-72 igr:rounded-xl igr:lg:row-span-2" />
-                    <Skeleton className="igr:h-56 igr:rounded-xl" />
+                <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+                    <Skeleton className="igr:h-96 igr:rounded-xl" />
+                    <Skeleton className="igr:h-96 igr:rounded-xl" />
+                    <Skeleton className="igr:h-64 igr:rounded-xl" />
+                    <Skeleton className="igr:h-64 igr:rounded-xl" />
                 </div>
                 <Skeleton className="igr:mt-8 igr:h-6 igr:w-40" />
                 <div className="igr:mt-3 igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
@@ -65,46 +74,52 @@ function HomeSkeleton() {
     );
 }
 
+const COLUMNS = 'igr:grid igr:gap-4 igr:max-lg:contents igr:lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]';
+
 /**
- * Los bloques en dos columnas en el escritorio y, en el celular, en el orden de enfoque v3 §4 (las columnas pasan a
- * `display: contents` y cada bloque lleva su `order`).
+ * Los bloques (v5): arriba, a la misma altura, quién espera y cuánto dinero generó la plataforma (la única tarjeta oscura
+ * de la pantalla); debajo, dos columnas con lo del mes y lo que hay por hacer, con «Para hoy» primero. En el celular van en
+ * el orden de enfoque v3 §4.2: las filas y las columnas pasan a `display: contents` y cada bloque lleva su `order` (1 quién
+ * espera, 2 «Para hoy», 3 el dinero, 4 y 5 los chats, 6 el agente, 7 las estrategias).
  */
-function Blocks({ data, base }: { data: Home; base: string }) {
+function Blocks({ data, base, recap }: { data: Home; base: string; recap: ReactNode }) {
     const mode = conversationsMode(data.conversations);
     const conv = data.conversations;
     const live = mode === 'live' && conv !== null;
     const needs = data.agent_needs !== null && data.can.manage_agent ? <AgentNeedsCard needs={data.agent_needs} base={base} /> : null;
     const week = firstWeekOpen(data.first_week) && data.can.manage_agent ? <FirstWeekCard week={data.first_week} base={base} /> : null;
+    const first =
+        mode === 'connect' ? (
+            <ConnectWhatsAppHero base={base} setupOpen={data.setup.visible} canManage={data.can.manage_agent} />
+        ) : live ? (
+            <ConversationsHero home={data as Home & { conversations: HomeConversations }} base={base} />
+        ) : null;
     return (
-        <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-            <div className="igr:flex igr:min-w-0 igr:flex-col igr:gap-4 igr:max-lg:contents">
-                {mode === 'connect' ? (
-                    <div className="igr:max-lg:order-1">
-                        <ConnectWhatsAppHero base={base} setupOpen={data.setup.visible} canManage={data.can.manage_agent} />
-                    </div>
-                ) : null}
-                {live ? (
-                    <div className="igr:max-lg:order-1">
-                        <ConversationsHero home={data as Home & { conversations: HomeConversations }} base={base} />
-                    </div>
-                ) : null}
-                <div className="igr:max-lg:order-3">
+        <div className="igr:flex igr:flex-col igr:gap-4">
+            {recap ? <div className="igr:max-lg:order-4">{recap}</div> : null}
+            <div className={first ? COLUMNS : 'igr:max-lg:contents'}>
+                {first ? <div className="igr:min-w-0 igr:max-lg:order-1">{first}</div> : null}
+                <div className="igr:min-w-0 igr:max-lg:order-3">
                     <MoneyHero home={data} base={base} />
                 </div>
-                {live ? (
-                    <div className="igr:max-lg:order-4">
-                        <ConversationSales conversations={conv} currency={data.workspace.currency} services={data.business_type === 'services'} />
-                    </div>
-                ) : null}
-                <div className="igr:max-lg:order-6">
-                    <HomeStrategies home={data} base={base} />
-                </div>
             </div>
-            <div className="igr:flex igr:min-w-0 igr:flex-col igr:gap-4 igr:max-lg:contents">
-                {needs ? <div className="igr:max-lg:order-2">{needs}</div> : null}
-                {week ? <div className="igr:max-lg:order-2">{week}</div> : null}
-                <div className="igr:max-lg:order-5">
-                    <ForToday home={{ setup: data.setup, today: visibleToday(data.today, live, data.alerts) }} base={base} />
+            <div className={cn(COLUMNS, 'igr:items-start')}>
+                <div className="igr:flex igr:min-w-0 igr:flex-col igr:gap-4 igr:max-lg:contents">
+                    {live ? (
+                        <div className="igr:max-lg:order-5">
+                            <ConversationSales conversations={conv} currency={data.workspace.currency} services={data.business_type === 'services'} />
+                        </div>
+                    ) : null}
+                    <div className="igr:max-lg:order-7">
+                        <HomeStrategies home={data} base={base} />
+                    </div>
+                </div>
+                <div className="igr:flex igr:min-w-0 igr:flex-col igr:gap-4 igr:max-lg:contents">
+                    <div className="igr:max-lg:order-2">
+                        <ForToday home={{ setup: data.setup, today: data.today }} base={base} />
+                    </div>
+                    {needs ? <div className="igr:max-lg:order-6">{needs}</div> : null}
+                    {week ? <div className="igr:max-lg:order-6">{week}</div> : null}
                 </div>
             </div>
         </div>
@@ -134,11 +149,11 @@ function HomeContent() {
     const [detail, setDetail] = useState<{ metric: DetailMetric; period: DetailPeriod } | null>(null);
     const canChats = home.data?.can.open_chats ?? false;
     const opener = useMemo(() => ({ open: (metric: DetailMetric, period: DetailPeriod) => setDetail({ metric, period }), canChats }), [canChats]);
-    // Los avisos de conexiones salen abajo, con los de salud; se piden a la vez que el Inicio.
+    // Los avisos de conexiones salen con los demás: arriba lo que ya se cayó, abajo lo que está por vencer.
     const alerts = useConnectionAlerts(workspace.id);
     const base = `/w/${workspace.id}`;
 
-    if (home.isError) {
+    if (blockedByError(home)) {
         return <ErrorState error={home.error} onRetry={() => void home.refetch()} />;
     }
     if (!home.data) {
@@ -152,14 +167,15 @@ function HomeContent() {
 
     const name = data.greeting.name ?? me.user.name.split(' ')[0] ?? '';
     const greeting = t(`home.greeting.${greetingKey(hourIn(data.workspace.timezone))}`, { name });
-    // La clave de IA caída va una sola vez: arriba, si frena al agente, o aquí.
-    const hideAi = data.alerts.some((alert) => alert.key === 'ai_own_error');
-    const showHealth = data.health.length > 0 || (alerts.data?.data ?? []).some((alert) => !(hideAi && alert.kind === 'ai'));
+    const connections = alerts.data?.data ?? [];
     // Con las conversaciones en marcha, en el celular la franja reemplaza al saludo y sus dos botones (R5).
     const conv = conversationsMode(data.conversations) === 'live' ? data.conversations : null;
+    const night = nightHasNews(data.night) ? data.night : null;
+    const away = awayHasNews(data.away, conv === null, data.night) ? data.away : null;
 
     return (
         <>
+            <StaleLine query={home} />
             {conv ? (
                 <DetailOpenerProvider value={opener}>
                     <MobileStrip conversations={conv} currency={data.workspace.currency} base={base} canOpen={data.can.open_chats} title={greeting} />
@@ -187,28 +203,18 @@ function HomeContent() {
                 }
             />
 
-            <HomeAlerts alerts={data.alerts} base={base} />
+            <HomeNotices notices={noticesFor('urgent', data, connections)} base={base} label={t('home.health.urgent')} className="igr:mb-4" />
 
             <SetupCard setup={data.setup} base={base} />
 
             <DetailOpenerProvider value={opener}>
-                {nightHasNews(data.night) || awayHasNews(data.away, conv === null, data.night) ? (
-                    <div className="igr:mb-4 igr:flex igr:flex-col igr:gap-3">
-                        {nightHasNews(data.night) ? <NightCard night={data.night} currency={data.workspace.currency} /> : null}
-                        {awayHasNews(data.away, conv === null, data.night) ? <AwayCard away={data.away} currency={data.workspace.currency} withWaiting={conv === null} /> : null}
-                    </div>
-                ) : null}
-                <Blocks data={data} base={base} />
+                <Blocks data={data} base={base} recap={night || away ? <RecapCard night={night} away={away} currency={data.workspace.currency} withWaiting={conv === null} /> : null} />
                 <div className="igr:mt-8">
                     <BusinessKpis home={data} base={base} />
                 </div>
             </DetailOpenerProvider>
 
-            {showHealth ? (
-                <section aria-label={t('home.health.title')} className="igr:mt-8">
-                    <HealthNotices health={data.health} base={base} hideAi={hideAi} />
-                </section>
-            ) : null}
+            <HomeNotices notices={noticesFor('soon', data, connections)} base={base} label={t('home.health.title')} className="igr:mt-8" />
 
             <DetailSheet ws={workspace.id} base={base} metric={detail?.metric ?? null} period={detail?.period ?? 'month'} can={data.can} onClose={() => setDetail(null)} />
         </>

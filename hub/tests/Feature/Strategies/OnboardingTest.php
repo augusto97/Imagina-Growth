@@ -85,6 +85,26 @@ it('guarda el tipo de negocio, el paso, saltar, retomar y terminar; la bienvenid
     expect(strategyOnboarding($this)['welcome_seen'])->toBeFalse();
 });
 
+it('después de «Tu negocio» sigue lo que ese negocio necesita primero: servicios, su WhatsApp; una tienda, su web (0.84.0)', function () {
+    $this->strategyWorld(site: false, channels: []);
+    $services = strategyPutOnboarding($this, ['business_type' => 'services', 'vertical' => 'health', 'after' => 'business']);
+    expect($services['current_step'])->toBe('channels')->and(array_column($services['steps'], 'key')[1])->toBe('channels')
+        ->and(strategyOnboarding($this)['current_step'])->toBe('channels');
+    expect(strategyPutOnboarding($this, ['business_type' => 'store', 'vertical' => 'store', 'after' => 'business'])['current_step'])->toBe('connect')
+        // El último paso lleva al cierre.
+        ->and(strategyPutOnboarding($this, ['after' => 'strategies'])['current_step'])->toBe('done');
+    strategyPutOnboarding($this, ['after' => 'otro'], status: 422);
+});
+
+it('en «Listo» con pasos pendientes, el Inicio dice cuál sigue y no «ya casi» (0.84.0)', function () {
+    $this->strategyWorld(site: false, channels: []);
+    strategyPutOnboarding($this, ['business_type' => 'services', 'vertical' => 'health', 'current_step' => 'done']);
+    $setup = fn () => $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home")->assertOk()->json('setup');
+    expect($setup())->toMatchArray(['status' => 'in_progress', 'visible' => true, 'current_step' => 'channels', 'completed' => 1, 'total' => 6])
+        // El asistente se abre donde quedó: en «Listo», con la lista de lo que falta.
+        ->and(strategyOnboarding($this)['current_step'])->toBe('done');
+});
+
 it('el paso 5 prende las recomendadas de una vez y dice cuáles faltan por configurar', function () {
     $this->strategyWorld();
     $res = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/onboarding/strategies")->assertOk()->json();

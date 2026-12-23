@@ -7,10 +7,10 @@ namespace App\Domain\Reports;
 use App\Domain\Intelligence\Ai\Agent\Support\QualityTrends;
 use App\Domain\Intelligence\Ai\Features\Analyst\WeeklyAnalyst;
 use App\Domain\Reports\Mail\WeeklyReportMail;
+use App\Domain\Reports\Support\ReportEmails;
 use App\Domain\Services\Leads\Support\LeadFunnelReport;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Domain\Workspaces\Support\WorkspaceOwners;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\WorkspaceLocale;
 use Carbon\CarbonImmutable;
@@ -19,9 +19,8 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 /**
- * Envía el resumen semanal a los dueños del espacio de trabajo (`WorkspaceOwners`; que no lo
- * hayan desactivado en workspace_user.notifications.weekly_report) y lo
- * registra en report_deliveries. Idempotente por semana.
+ * Envía el resumen semanal a los dueños del espacio de trabajo que no lo apagaron (`ReportEmails`) y lo registra en
+ * report_deliveries. Idempotente por semana.
  */
 final class SendWeeklyReport
 {
@@ -43,19 +42,23 @@ final class SendWeeklyReport
             return ['status' => 'already_sent', 'recipients' => [], 'delivery_id' => (string) $existing->id];
         }
 
-        $recipients = WorkspaceOwners::users($workspace)
-            ->filter(fn (User $u) => (json_decode((string) $u->pivot?->getAttribute('notifications'), true)['weekly_report'] ?? true) !== false)
-            ->values();
-        $facts = $this->report->facts($workspace, $weekStart);
+        $recipients = ReportEmails::recipients($workspace, 'weekly');
+        // Reenviar manda lo que ya se escribió de esa semana (0.84.0): antes volvía a pagar la IA y le ponía a una semana vieja las
+        // recomendaciones de hoy. El texto es el que muestra Informes, también si alguien lo volvió a escribir.
+        $sent = $existing === null ? null : json_decode((string) $existing->facts, true);
+        $again = is_array($sent) && isset($sent['workspace'], $sent['numbers'], $sent['period'], $sent['action']);
+        $facts = $again ? $sent : $this->report->facts($workspace, $weekStart);
         // Fase 4: el análisis del analista con IA (o su plantilla sin IA) va en el mismo correo.
-        $analysis = $this->analyst->handle($workspace, $weekStart, $force, $facts);
+        $analysis = $this->analyst->handle($workspace, $weekStart, false, $facts);
         $facts['analysis'] = [
             'id' => $analysis->publicId(), 'body' => $analysis->body_markdown, 'actions' => $analysis->actions ?? [], 'source' => $analysis->source,
         ];
-        // El embudo de leads del lunes (M18): consultas → … → ganados, dónde se cae y por qué.
-        $facts['leads'] = $this->leads->forWeek($workspace, $weekStart);
-        // «Qué cambió esta semana» en los chats (0.18.0): solo si hubo chats calificados.
-        $facts['conversations'] = $this->conversations($workspace, $weekStart);
+        if (! $again) {
+            // El embudo de leads del lunes (M18): consultas → … → ganados, dónde se cae y por qué.
+            $facts['leads'] = $this->leads->forWeek($workspace, $weekStart);
+            // «Qué cambió esta semana» en los chats (0.18.0): solo si hubo chats calificados.
+            $facts['conversations'] = $this->conversations($workspace, $weekStart);
+        }
         foreach ($recipients as $user) {
             Mail::to($user->email)->locale(WorkspaceLocale::of($workspace))->queue(new WeeklyReportMail($facts, $user->name));
         }

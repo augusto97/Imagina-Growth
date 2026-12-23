@@ -47,6 +47,7 @@ it('un negocio nuevo: la tarjeta de progreso, conectar la web primero y nada de 
 
 it('el dinero generado del mes y del anterior con el desglose por estrategia', function () {
     $this->strategyWorld();
+    $this->sellingSince('2026-08-03');
     $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk();
     $flow = $this->inWs(fn () => Flow::query()->where('template_key', 'abandoned_cart')->value('id'));
     strategyPaidOrder($this, '300000.00', $flow);
@@ -70,6 +71,19 @@ it('el dinero generado del mes y del anterior con el desglose por estrategia', f
         ->and($res['kpis']['series'][29])->toHaveKeys(['date', 'revenue', 'orders']);
 });
 
+it('un número grande de «Para hoy» lleva su separador de miles (0.84.0, R36)', function () {
+    $this->strategyWorld(site: false);
+    $this->ws->forceFill(['vertical' => 'health'])->save();
+    $ids = array_map(fn () => [strtoupper((string) Str::ulid()), strtoupper((string) Str::ulid())], range(1, 1000));
+    foreach (array_chunk($ids, 500) as $chunk) {
+        DB::table('contacts')->insert(array_map(fn ($id) => ['id' => $id[0], 'workspace_id' => $this->ws->id, 'created_at' => now(), 'updated_at' => now()], $chunk));
+        DB::table('leads')->insert(array_map(fn ($id) => ['id' => $id[1], 'workspace_id' => $this->ws->id, 'contact_id' => $id[0], 'origin' => 'form', 'stage' => 'new', 'temperature' => 'hot',
+            'created_at' => now(), 'updated_at' => now(), 'last_activity_at' => now()], $chunk));
+    }
+    $item = collect(strategyHome($this)['today'])->firstWhere('kind', 'contact_leads');
+    expect($item)->toMatchArray(['count' => 1000, 'title' => '1.000 contactos por atender hoy']);
+});
+
 it('sin dinero generado muestra el potencial con datos reales y lo sugiere para hoy', function () {
     $this->strategyWorld();
     foreach (range(1, 6) as $i) {
@@ -85,7 +99,7 @@ it('sin dinero generado muestra el potencial con datos reales y lo sugiere para 
         ->and($suggest['why'])->toBe($res['potential']['summary']);
 });
 
-it('«Para hoy» prioriza estrategias con problemas y conversaciones esperando, máximo 5', function () {
+it('«Para hoy» prioriza estrategias con problemas y después las recomendaciones, máximo 5', function () {
     $this->strategyWorld(channels: ['email', 'whatsapp']);
     $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk();
     DB::table('channel_accounts')->where('workspace_id', $this->ws->id)->where('channel', 'email')->update(['status' => 'disconnected']);
@@ -103,16 +117,18 @@ it('«Para hoy» prioriza estrategias con problemas y conversaciones esperando, 
             'title' => 'Hallazgo '.$severity, 'facts' => json_encode([]), 'estimated_impact_ws' => 100000 * ($i + 1), 'status' => 'new', 'created_at' => now(), 'updated_at' => now()]);
     }
 
-    $today = strategyHome($this)['today'];
+    $res = strategyHome($this);
+    $today = $res['today'];
     expect($today)->toHaveCount(5)
         // El correo caído afecta al carrito abandonado y a los avisos de stock, que usan ese canal.
-        ->and(array_column($today, 'kind'))->toBe(['strategy_attention', 'strategy_attention', 'insight', 'reply_conversations', 'insight'])
+        ->and(array_column($today, 'kind'))->toBe(['strategy_attention', 'strategy_attention', 'insight', 'insight', 'insight'])
         ->and(array_column($today, 'strategy'))->toBe(['abandoned_cart', 'back_in_stock', null, null, null])
         ->and($today[0])->toMatchArray(['title' => '«Recupera carritos abandonados» necesita tu atención', 'to' => 'estrategias/abandoned_cart'])
         ->and($today[0]['why'])->toContain('desconectado')
         ->and($today[2])->toMatchArray(['title' => 'Hallazgo critical', 'severity' => 'critical'])
         ->and($today[2]['why'])->toBe('Impacto estimado: $100.000.')
-        ->and($today[3])->toMatchArray(['title' => '2 clientes esperan tu respuesta', 'to' => 'bandeja', 'count' => 2]);
+        // Quién espera va en su bloque, con «Atender»; aquí no ocupa un lugar (0.84.0).
+        ->and($res['conversations']['waiting']['count'])->toBe(2);
 });
 
 it('un negocio sin tienda ve contactos, primera respuesta, citas, cierre y valor ganado, sin pedidos ni carritos', function () {

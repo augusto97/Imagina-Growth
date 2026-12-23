@@ -10,6 +10,7 @@ use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Flows\Library\LibraryAdapter;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Intelligence\Ai\Contracts\AiGateway;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
@@ -92,6 +93,15 @@ final class StrategyContext
     public function hasStore(): bool
     {
         return $this->connectedSites()->contains('platform', 'woocommerce');
+    }
+
+    /**
+     * ¿Hay una tienda que cree los cupones (0.84.0)? Sin nada conectado todavía, la habrá si el negocio vende productos: la estrategia se
+     * describe como va a quedar al conectarla.
+     */
+    public function canGiveCoupons(): bool
+    {
+        return $this->hasStore() || (! $this->hasSite() && ! $this->speaksServices());
     }
 
     /** El primer sitio conectado (la tienda si se pide y existe). */
@@ -349,6 +359,18 @@ final class StrategyContext
                 return app(AiGateway::class)->available($this->id());
             } catch (Throwable) {
                 return false;
+            }
+        });
+    }
+
+    /** Por qué no hay IA (`AiAvailability::REASONS`), o null si la hay o no se pudo saber. */
+    public function aiReason(): ?string
+    {
+        return $this->remember('ai_reason', function (): ?string {
+            try {
+                return app(AiAvailability::class)->reason($this->id());
+            } catch (Throwable) {
+                return null;
             }
         });
     }

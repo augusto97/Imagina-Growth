@@ -8,11 +8,14 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentQuestion;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
+use App\Domain\Messaging\Data\DispatchResult;
+use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Strategies\Support\StrategyCache;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Tests\Feature\Strategies\Support\StrategyFixtures;
 
@@ -172,11 +175,12 @@ it('quién espera a una persona, lo que la IA atendió y resolvió hoy, las vent
     expect(homeGet($this)['conversations']['waiting']['count'])->toBe(5);
 });
 
-it('«Esperan a una persona», «Para hoy» y «Necesitan a una persona» de la bandeja cuentan con la regla de la lista', function () {
+it('«Esperan a una persona» es un solo número: el Inicio, Conversaciones, la lista de la bandeja y el del menú (0.84.0)', function () {
     homeAgentOn($this);
     $handoff = homeChat($this, 'Ana', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subMinutes(30)]);
     $review = homeChat($this, 'Beto', ['ai_hold' => 'review', 'awaiting_since' => now()->subMinutes(20)]);
-    homeChat($this, 'Caro', ['awaiting_since' => now()->subMinutes(10)]);                             // sin respuesta: solo en el Inicio
+    $silent = homeChat($this, 'Caro', ['awaiting_since' => now()->subMinutes(10)]);                   // nadie le ha respondido
+    homeChat($this, 'Gil', ['awaiting_since' => now()->subMinute()]);                                 // acaba de escribir: le toca a la IA
     homeChat($this, 'Dani', ['status' => 'pending', 'ai_hold' => 'handoff', 'awaiting_since' => now()->subHour()]); // en espera
     homeChat($this, 'Eva', ['status' => 'closed', 'ai_hold' => 'handoff', 'awaiting_since' => now()->subDay()]);
     $family = homeChat($this, 'Fer', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subHour()]);
@@ -184,16 +188,42 @@ it('«Esperan a una persona», «Para hoy» y «Necesitan a una persona» de la 
 
     $home = homeGet($this);
     $waiting = $home['conversations']['waiting']['count'];
-    $forToday = collect($home['today'])->firstWhere('kind', 'reply_conversations');
     expect($waiting)->toBe(3)
-        ->and($forToday['count'])->toBe($waiting);
+        // Lo dice el bloque de arriba, con «Atender»: «Para hoy» no lo repite.
+        ->and(collect($home['today'])->pluck('kind')->all())->not->toContain('reply_conversations');
 
+    // La lista de la bandeja abre los mismos, su número es el mismo y «Atender el siguiente» lleva al mismo chat.
     $inbox = "/api/w/{$this->ws->publicId()}/inbox";
     $list = $this->actingAs($this->owner)->getJson("{$inbox}/conversations?view=needs_person")->assertOk()->json();
-    expect(collect($list['data'])->pluck('id')->sort()->values()->all())->toBe(collect(['cnv_'.$handoff, 'cnv_'.$review])->sort()->values()->all())
-        ->and($list['counts']['needs_person'])->toBe(count($list['data']))
+    expect(collect($list['data'])->pluck('id')->sort()->values()->all())->toBe(collect(['cnv_'.$handoff, 'cnv_'.$review, 'cnv_'.$silent])->sort()->values()->all())
+        ->and($list['counts']['needs_person'])->toBe($waiting)
+        ->and($list['next_waiting'])->toBe($home['conversations']['waiting']['top'][0]['id'])
         ->and($list['counts']['ai_review'])->toBe(0);
-    expect($this->actingAs($this->owner)->getJson("{$inbox}/badge")->assertOk()->json('needs_person'))->toBe(2);
+    // El del menú (`waiting`); `needs_person` son los que pasó la IA, para avisar cuando pasa uno nuevo.
+    expect($this->actingAs($this->owner)->getJson("{$inbox}/badge")->assertOk()->json())->toMatchArray(['waiting' => $waiting, 'needs_person' => 2]);
+    // Y el de Conversaciones.
+    $section = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/sections/conversations")->assertOk()->json();
+    expect(collect($section['figures'])->firstWhere('key', 'waiting')['value'])->toBe($waiting);
+});
+
+it('«Para hoy» llena sus 5 lugares: lo que ya dice otro bloque del Inicio no ocupa uno (0.84.0)', function () {
+    homeAgentOn($this);
+    config(['igr-ai.monthly_budget_usd' => 0]); // el plan no trae IA: lo dice el aviso rojo de arriba
+    homeChat($this, 'Ana', ['awaiting_since' => now()->subHour()]); // espera: lo dice el bloque de conversaciones
+    foreach (range(1, 3) as $i) {
+        DB::table('insights')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'detector_key' => 'd'.$i, 'severity' => 'warning',
+            'title' => 'Recomendación '.$i, 'facts' => json_encode([]), 'status' => 'new', 'created_at' => now(), 'updated_at' => now()]);
+    }
+    DB::table('leads')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => strtoupper((string) Str::ulid()),
+        'origin' => 'manual', 'stage' => 'new', 'temperature' => 'hot', 'created_at' => now()->subHour(), 'updated_at' => now()]);
+    DB::table('sites')->where('id', $this->site->id)->update(['backfill_state' => json_encode(['status' => 'failed', 'entities' => []])]);
+
+    $home = homeGet($this);
+    expect(collect($home['alerts'])->pluck('key')->all())->toContain('ai_plan')
+        ->and($home['conversations']['waiting']['count'])->toBe(1)
+        // Los avisos de stock sin su plantilla sí van: ningún otro bloque lo dice.
+        ->and(collect($home['today'])->map(fn (array $i) => $i['kind'].($i['strategy'] ? ':'.$i['strategy'] : ''))->all())
+        ->toBe(['strategy_attention:back_in_stock', 'import_failed', 'contact_leads', 'insight', 'insight']);
 });
 
 it('sin un canal de conversación invita a conectar WhatsApp y un negocio de servicios ve leads y citas de hoy', function () {
@@ -245,6 +275,46 @@ it('abre los chats y las ventas de cada cifra con los permisos de cada rol', fun
     expect($res['total'])->toBe(0)->and($res['rows'])->toBe([]);
 });
 
+it('quien no puede ver los contactos ve cuántos esperan y desde cuándo, sin sus nombres ni sus chats (0.84.0)', function () {
+    homeAgentOn($this);
+    $chat = homeChat($this, 'Ana', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subMinutes(30)]);
+    $top = fn ($user) => homeGet($this, $user)['conversations']['waiting']['top'][0];
+
+    foreach ([WorkspaceRole::Owner, WorkspaceRole::Admin, WorkspaceRole::Marketing] as $role) {
+        $user = $role === WorkspaceRole::Owner ? $this->owner : $this->addMember($this->ws, $role, $role === WorkspaceRole::Admin);
+        expect($top($user))->toMatchArray(['id' => 'cnv_'.$chat, 'name' => 'Ana']);
+    }
+    $viewer = homeGet($this, $this->addMember($this->ws, WorkspaceRole::Viewer));
+    expect($viewer['can']['see_names'])->toBeFalse()
+        ->and($viewer['conversations']['waiting'])->toMatchArray(['count' => 1, 'top' => []])
+        ->and(CarbonImmutable::parse($viewer['conversations']['waiting']['oldest_since'])->equalTo(now()->subMinutes(30)))->toBeTrue()
+        ->and(json_encode($viewer))->not->toContain('Ana')->not->toContain($chat);
+});
+
+it('dice lo último que escribió cada persona que espera, solo a quien puede leer los chats (0.84.0)', function () {
+    homeAgentOn($this);
+    $wrote = fn (string $chat, array $payload, string $channel = 'whatsapp') => $this->inWs(fn () => Message::query()->create([
+        'workspace_id' => $this->ws->id, 'conversation_id' => $chat, 'contact_id' => DB::table('conversations')->where('id', $chat)->value('contact_id'),
+        'channel_account_id' => $this->wa, 'channel' => $channel, 'provider' => 'meta_cloud', 'direction' => 'in', 'kind' => 'service', 'source_type' => 'inbox',
+        'status' => 'received', 'payload' => $payload]));
+    $ana = homeChat($this, 'Ana', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subHours(3)]);
+    $beto = homeChat($this, 'Beto', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subHours(2)]);
+    $caro = homeChat($this, 'Caro', ['ai_hold' => 'handoff', 'awaiting_since' => now()->subHour()]);
+    $wrote($ana, ['type' => 'text', 'text' => "Hola,\n  ¿me cambian la talla?"]);
+    $wrote($beto, ['type' => 'image']);
+    // Lo último de Caro fue por otro canal: en este chat no se entendería.
+    $wrote($caro, ['type' => 'text', 'text' => 'Escribí por Instagram'], 'instagram');
+
+    $last = fn (array $home) => collect($home['conversations']['waiting']['top'])->pluck('last', 'name')->all();
+    expect($last(homeGet($this)))->toBe(['Ana' => ['text' => 'Hola, ¿me cambian la talla?', 'type' => 'text'], 'Beto' => ['text' => null, 'type' => 'image'], 'Caro' => null]);
+
+    // Quien ve los nombres pero no la bandeja (un perfil a la medida) no lee lo que escribieron.
+    Gate::before(fn ($user, string $ability) => $ability === 'ws.useInbox' ? false : null);
+    $noInbox = homeGet($this);
+    expect($last($noInbox))->toBe(['Ana' => null, 'Beto' => null, 'Caro' => null])
+        ->and(json_encode($noInbox, JSON_UNESCAPED_UNICODE))->not->toContain('la talla');
+});
+
 it('«No me sirve» descarta una sugerencia por persona durante 30 días y «Deshacer» la devuelve', function () {
     foreach (range(1, 6) as $i) {
         DB::table('carts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'token' => 'c'.$i,
@@ -293,6 +363,21 @@ it('«Mientras no estabas» cuenta desde la visita anterior; una recarga no lo r
 
     $this->travel(10)->days();
     expect(CarbonImmutable::parse(homeGet($this)['away']['from'])->equalTo(now()->subDays(7)))->toBeTrue();
+});
+
+it('pasar el puntero por «Inicio» en el menú (la precarga) no cuenta como visita', function () {
+    homeAgentOn($this);
+    homeGet($this);
+    $visit = CarbonImmutable::now();
+
+    // Dos horas después pasa el puntero por el menú y no entra; lo precargado ya trae el tramo correcto.
+    $this->travel(2)->hours();
+    $peek = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/home?prefetch=1")->assertOk()->json('away');
+    expect(CarbonImmutable::parse($peek['from'])->equalTo($visit))->toBeTrue();
+
+    // Tres horas más tarde sí lo abre: «Mientras no estabas» va desde la visita de verdad, no desde el puntero.
+    $this->travel(3)->hours();
+    expect(CarbonImmutable::parse(homeGet($this)['away']['from'])->equalTo($visit))->toBeTrue();
 });
 
 it('«Tu agente necesita», la primera semana del agente y lo que frena ventas', function () {
@@ -356,6 +441,7 @@ it('sin IA el agente prendido no sale como «atiende al instante»: el motivo co
 });
 
 it('las estrategias activas dicen cuánto cambiaron frente al mes anterior', function () {
+    $this->sellingSince('2026-08-03');
     $this->channel('email');
     $this->actingAs($this->owner)->postJson($this->strategies('/abandoned_cart/activate'))->assertOk();
     $flow = $this->inWs(fn () => Flow::query()->where('template_key', 'abandoned_cart')->value('id'));
@@ -386,8 +472,8 @@ it('el resumen de la mañana sale una vez a dueños y administradores con su avi
 
     // El administrador apagó el resumen en «Mis avisos».
     $this->actingAs($admin)->putJson("/api/w/{$this->ws->publicId()}/notices/preferences", ['settings' => ['daily_summary' => ['email' => false]]])->assertOk();
-    $run('2026-11-20 10:00');
-    $run('2026-11-20 11:00');                                                         // la hora siguiente no repite
+    $run('2026-11-20 08:00');
+    $run('2026-11-20 09:00');                                                         // la hora siguiente no repite
     expect($dispatcher->dispatched)->toHaveCount(1)
         ->and($dispatcher->dispatched[0]->to)->toBe($this->owner->email)
         ->and($dispatcher->dispatched[0]->context['aviso']['resumen'])->toContain('1 chat espera a una persona');
@@ -402,8 +488,30 @@ it('el resumen de la mañana sale una vez a dueños y administradores con su avi
             $facts++;
         }
     });
-    $run('2026-11-20 12:00');
+    $run('2026-11-20 10:00');
     expect($facts)->toBe(0)->and($dispatcher->dispatched)->toHaveCount(1);
+});
+
+it('«Buenos días» solo sale en la mañana, y si no pudo salir se intenta otra vez (0.84.0, R14)', function () {
+    $dispatcher = FakeMessageDispatcher::install();
+    homeAgentOn($this);
+    homeChat($this, 'Ana', ['last_message_at' => now()->subHour(), 'ai_hold' => 'handoff', 'awaiting_since' => now()->subHour()]);
+    $run = fn (string $at) => $this->artisan('igr:home:daily-summary', ['--now' => CarbonImmutable::parse($at, 'America/Bogota')->toIso8601String()])->assertSuccessful();
+
+    // El primer chat llegó por la tarde: el «Buenos días» espera a mañana.
+    foreach (['2026-11-20 11:09', '2026-11-20 15:09', '2026-11-20 21:09'] as $late) {
+        $run($late);
+    }
+    expect($dispatcher->dispatched)->toBe([]);
+
+    // A las 7:09 el correo no salió (la cuenta de envío falló): no se da por enviado y sale a la hora siguiente.
+    $dispatcher->respondWith(fn () => DispatchResult::denied('no_account'));
+    $run('2026-11-21 07:09');
+    expect($dispatcher->dispatched)->toBe([]);
+    $dispatcher->respondWith(null);
+    $run('2026-11-21 08:09');
+    $run('2026-11-21 09:09');
+    expect($dispatcher->dispatched)->toHaveCount(1)->and($dispatcher->dispatched[0]->context['aviso']['resumen'])->toStartWith('Buenos días');
 });
 
 /*

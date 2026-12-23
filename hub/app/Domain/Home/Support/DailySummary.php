@@ -27,15 +27,20 @@ use Throwable;
 
 /**
  * El resumen de cada mañana de las conversaciones (0.15.0, investigación de competencia #1, como el «morning briefing»
- * del agente de Meta): desde las 7:00 en la zona del negocio, una vez al día, a cada dueño o administrador que lo tenga
- * en «Mis avisos» (`daily_summary`: correo encendido de fábrica, WhatsApp si lo elige y tiene su número). Dice lo de
- * las últimas 24 horas: chats que atendió la IA, cuántos resolvió sola, ventas desde conversaciones y quién espera a una
- * persona, con el enlace al Inicio. Solo hechos calculados (principio 6) y sin datos de clientes: es un aviso interno
- * con la plantilla de utilidad `team_alert`. Si no pasó nada, no sale.
+ * del agente de Meta): entre las 7:00 y las 11:00 en la zona del negocio, una vez al día, a cada dueño o administrador
+ * que lo tenga en «Mis avisos» (`daily_summary`: correo encendido de fábrica, WhatsApp si lo elige y tiene su número).
+ * Dice lo de las últimas 24 horas: chats que atendió la IA, cuántos resolvió sola, ventas desde conversaciones y quién
+ * espera a una persona, con el enlace al Inicio. Solo hechos calculados (principio 6) y sin datos de clientes: es un aviso
+ * interno con la plantilla de utilidad `team_alert`. Si no pasó nada, no sale; y dice «Buenos días», así que el del primer
+ * chat de la tarde espera a la mañana siguiente. Solo cuenta como enviado el que salió: si no, lo intenta otra vez a la
+ * hora siguiente (0.84.0).
  */
 final class DailySummary
 {
     public const HOUR = 7;
+
+    /** Desde esta hora ya no es «Buenos días». */
+    public const UNTIL = 11;
 
     public function __construct(
         private readonly AgentPerformance $performance,
@@ -50,12 +55,12 @@ final class DailySummary
         $now ??= CarbonImmutable::now();
         $tz = (string) ($workspace->timezone ?: 'America/Bogota');
         $local = $now->setTimezone($tz);
-        if ($local->hour < self::HOUR) {
+        if ($local->hour < self::HOUR || $local->hour >= self::UNTIL) {
             return 0;
         }
 
         return $this->current->run($workspace, function () use ($workspace, $local): int {
-            // Primero a quién le falta el de hoy: corre cada hora desde las 7:00 y, si ya salió para todos, no se
+            // Primero a quién le falta el de hoy: corre cada hora de la mañana y, si ya salió para todos, no se
             // vuelven a calcular los hechos (chats de la IA, ventas y quién espera) en cada vuelta (0.42.0).
             $owners = $workspace->users()->wherePivotIn('role', [WorkspaceRole::Owner->value, WorkspaceRole::Admin->value])->get();
             $saved = NoticePreference::query()->whereIn('user_id', $owners->pluck('id')->all())->get()->keyBy('user_id');
@@ -79,12 +84,13 @@ final class DailySummary
             }
             $sent = 0;
             foreach ($due as [$user, $prefs, $row]) {
-                if (! Cache::add(self::sentKey($workspace, $local, $user), 1, now()->addHours(30))) {
-                    continue;
-                }
                 $text = self::text($user, $facts, (string) ($workspace->currency ?: 'COP'));
                 $phone = $prefs['whatsapp'] ? NoticePreferences::phone((string) $user->id, $row) : null;
-                $sent += $this->send($workspace, $user, $prefs['email'] ? $user->email : null, $phone, $text, $local->toDateString()) ? 1 : 0;
+                // La marca va después de enviar; la clave de cada envío ya impide que salga dos veces.
+                if ($this->send($workspace, $user, $prefs['email'] ? $user->email : null, $phone, $text, $local->toDateString())) {
+                    Cache::put(self::sentKey($workspace, $local, $user), 1, now()->addHours(30));
+                    $sent++;
+                }
             }
 
             return $sent;

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
+import type { Discount } from '@/features/discount/types';
 import type { StrategyKey } from '@/features/strategies/types';
 import { api } from '@/lib/api';
 
@@ -42,14 +43,20 @@ export interface Readiness {
 export interface PredictionStrategy {
     key: StrategyKey;
     name: string;
+    /** Qué hace, en una frase. */
+    promise: string;
     status: string;
     on: boolean;
+    /** El cupón que daría a cada persona, si todavía no está prendida (0.84.0). */
+    discount?: Discount | null;
 }
 
 export interface ModelRun {
     key: ModelKey;
     status: RunStatus;
     trained_at: string | null;
+    /** La última vez no se pudo calcular: siguen valiendo las de `trained_at` (0.84.0). */
+    failed_at?: string | null;
     reason: string | null;
     reliability: Reliability;
     ready?: Readiness | null;
@@ -96,6 +103,8 @@ export interface PredictionsOverview {
         clv_total: string;
     };
     holdout_days: number;
+    /** Se están calculando ahora: las de la noche o el entrenamiento (0.84.0). */
+    running?: 'train' | 'nightly' | null;
     /** Los clientes con riesgo alto de irse que más compraron (0.61.0); `name` null sin permiso para ver contactos. */
     at_risk?: { count: number; revenue: string; top: AtRiskCustomer[] };
     schedule?: { importing: boolean; imported_at: string | null; next_nightly_at: string; next_training_at: string };
@@ -116,13 +125,18 @@ export function usePredictions(ws: string) {
     return useQuery({
         queryKey: predictionsKey(ws),
         queryFn: ({ signal }) => api.get<PredictionsOverview>(base(ws), signal),
-        // Mientras se importa la historia o se calcula después, la pantalla se pone al día sola.
-        refetchInterval: (q) => (q.state.data && pendingNotice(q.state.data) !== null ? 60_000 : false),
+        // Mientras se importa la historia o se calculan, la pantalla se pone al día sola.
+        refetchInterval: (q) => (q.state.data?.running ? 15_000 : q.state.data && pendingNotice(q.state.data) !== null ? 60_000 : false),
     });
 }
 
+/** `queued: false` si ya se estaban calculando: no se encola otra vez (0.84.0). */
 export function useRunPredictions(ws: string) {
-    return useMutation({ mutationFn: (train: boolean) => api.post<{ queued: boolean }>(`${base(ws)}/run`, { train }) });
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: (train: boolean) => api.post<{ queued: boolean }>(`${base(ws)}/run`, { train }),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: predictionsKey(ws) }),
+    });
 }
 
 export function useCreatePresetSegment(ws: string) {
@@ -150,7 +164,7 @@ export function reliabilityFacts(run: ModelRun): { key: string; values: Record<s
         return { key: 'churn', values: { days: m.holdout_days ?? 90, auc: Math.round(m.auc * 100) } };
     }
     if (run.key === 'edno' && typeof m.within_15_days_pct === 'number') {
-        return { key: 'edno', values: { days: m.holdout_days ?? 90, within: m.within_15_days_pct, median: m.median_error_days ?? 0, precision: m.precision_pct ?? 0 } };
+        return { key: 'edno', values: { days: m.holdout_days ?? 90, within: Math.round(m.within_15_days_pct), median: m.median_error_days ?? 0, precision: m.precision_pct ?? 0 } };
     }
     return null;
 }
@@ -158,9 +172,10 @@ export function reliabilityFacts(run: ModelRun): { key: string; values: Record<s
 /** Las tres de arriba: las que dicen quién vuelve, quién se va y cuánto vale. */
 export const MAIN_MODELS: ModelKey[] = ['edno', 'churn', 'clv'];
 
-/** El aviso de arriba (R12): importando la historia o calculando después de importar; null si no hace falta. */
-export function pendingNotice(data: PredictionsOverview): 'importing' | 'soon' | null {
+/** El aviso de arriba (R12): importando la historia, calculándose ahora o después de importar; null si no hace falta. */
+export function pendingNotice(data: PredictionsOverview): 'importing' | 'running' | 'soon' | null {
     if (data.schedule?.importing) return 'importing';
+    if (data.running) return 'running';
     return data.models.some((m) => MAIN_MODELS.includes(m.key) && m.ready?.when === 'soon') ? 'soon' : null;
 }
 

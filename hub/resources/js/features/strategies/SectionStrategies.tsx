@@ -59,8 +59,8 @@ export function SectionStrategies({
         <>
             {items.length > 0 ? (
                 <section aria-label={t('strategySteps.section.label', { section: sectionName })} className={className}>
-                    <h2 className="igr:mb-2 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title ?? t('strategySteps.section.title')}</h2>
-                    <ul className={stacked ? 'igr:grid igr:gap-3 igr:md:grid-cols-3' : 'igr:grid igr:gap-3 igr:lg:grid-cols-2'}>
+                    <h2 className="igr:mb-2 igr:text-caption igr:font-medium igr:text-muted-foreground">{title ?? t('strategySteps.section.title')}</h2>
+                    <ul className={stacked ? 'igr:grid igr:gap-3 igr:md:grid-cols-3' : cn('igr:grid igr:gap-3', items.length > 1 && 'igr:lg:grid-cols-2')}>
                         {items.map((strategy) => (
                             <SuggestionCard key={strategy.key} strategy={strategy} stacked={stacked} onActivate={() => setOpen(strategy)} onLater={() => later(strategy)} />
                         ))}

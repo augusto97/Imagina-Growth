@@ -51,7 +51,41 @@ it('el mismo tramo del mes anterior llega hasta la misma hora y nunca pasa del f
         ->toBe(['mode' => 'month', 'from' => '2027-02-01', 'to' => '2027-02-28']);
 });
 
+it('7, 30 y 90 días y el año pasado también se cortan en la hora que va, y un periodo cerrado se compara completo (0.84.0)', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 09:40', 'America/Bogota'));
+    $compare = function (string $from, string $to, ?string $mode = null): array {
+        $c = Period::make('America/Bogota', $from, $to, $mode)->compare;
+
+        return [$c->from->format('Y-m-d H:i'), $c->to->format('Y-m-d H:i')];
+    };
+
+    expect($compare('2026-12-04', '2026-12-10'))->toBe(['2026-11-27 00:00', '2026-12-03 09:00'])          // últimos 7 días
+        ->and($compare('2026-11-11', '2026-12-10'))->toBe(['2026-10-12 00:00', '2026-11-10 09:00'])        // últimos 30 días
+        ->and($compare('2026-09-12', '2026-12-10'))->toBe(['2026-06-14 00:00', '2026-09-11 09:00'])        // últimos 90 días
+        ->and($compare('2026-12-04', '2026-12-10', 'year'))->toBe(['2025-12-04 00:00', '2025-12-10 09:00'])
+        // Hoy en la primera hora: una hora, nunca un tramo vacío.
+        ->and($compare('2026-12-10', '2026-12-10'))->toBe(['2026-12-09 00:00', '2026-12-09 09:00'])
+        // Ya cerrados: completos.
+        ->and($compare('2026-12-03', '2026-12-09'))->toBe(['2026-11-26 00:00', '2026-12-03 00:00'])
+        ->and($compare('2026-12-03', '2026-12-09', 'year'))->toBe(['2025-12-03 00:00', '2025-12-10 00:00']);
+    // Las fechas que se muestran son las mismas de antes.
+    expect(Period::make('America/Bogota', '2026-12-04', '2026-12-10')->toArray()['compare'])->toBe(['mode' => 'previous', 'from' => '2026-11-27', 'to' => '2026-12-03']);
+});
+
+it('por la mañana, «7 días» no compara lo que va de hoy con un día completo (0.84.0)', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 09:40', 'America/Bogota'));
+    $this->sellingSince('2026-08-03');
+    stretchSale($this, 100000, '2026-12-08 12:00');
+    stretchSale($this, 50000, '2026-12-01 12:00');   // en los 7 días de antes
+    stretchSale($this, 50000, '2026-12-03 08:59');   // el último de esos días, antes de esta hora
+    stretchSale($this, 400000, '2026-12-03 18:00');  // ese mismo día, más tarde: hoy todavía no llega ahí
+
+    $data = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/analytics/summary?from=2026-12-04&to=2026-12-10&compare=previous")->assertOk()->json('data');
+    expect((float) $data['generated']['previous']['total'])->toBe(100000.0)->and((float) $data['generated']['change_pct'])->toBe(0.0);
+});
+
 it('las ventas desde conversaciones, el dinero generado y «Tu negocio» se comparan con el mismo tramo de octubre', function () {
+    $this->sellingSince('2026-08-03');
     stretchSale($this, 100000, '2026-11-12 09:00');
     stretchSale($this, 50000, '2026-10-15 12:00');   // dentro del 1 al 20 de octubre a las 10:00
     stretchSale($this, 50000, '2026-10-20 09:59');   // justo antes de la misma hora

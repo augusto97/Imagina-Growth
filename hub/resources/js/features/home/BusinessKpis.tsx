@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { StatCard } from '@/components/ui/stat-card';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { formatChange, formatMoney, formatNumber, formatPercent, formatPoints } from '@/lib/format';
 import { kpiBetter, kpiSeries } from './api';
 import { Figure } from './Figure';
 import { stretchLabel } from './greeting';
@@ -30,7 +30,8 @@ export function formatKpi(value: number | null, unit: KpiUnit, currency: string,
         case 'money':
             return formatMoney(value, currency, locale);
         case 'percent':
-            return formatPercent(value / 100, locale, 0);
+            // Con un decimal, como en Resultados: 33,3% (0.84.0, R36).
+            return formatPercent(value / 100, locale, 1);
         case 'minutes':
             return value >= 120 ? t('home.kpis.hours', { count: Math.round(value / 60) }) : t('home.kpis.minutes', { count: Math.round(value) });
         default:
@@ -106,7 +107,9 @@ export function BusinessKpis({ home, base }: { home: Pick<Home, 'kpis' | 'worksp
                             const def = k.definitions[key];
                             const metric = k.metrics[key];
                             if (!def) return null;
-                            const change = metric?.change_pct ?? null;
+                            // Una tasa cambia en puntos, no en porcentaje de un porcentaje.
+                            const points = def.unit === 'percent' && metric && metric.value !== null && metric.previous !== null ? metric.value - metric.previous : null;
+                            const change = def.unit === 'percent' ? points : (metric?.change_pct ?? null);
                             const value = formatKpi(metric?.value ?? null, def.unit, home.workspace.currency, workspace.locale, t);
                             return (
                                 <StatCard
@@ -124,7 +127,14 @@ export function BusinessKpis({ home, base }: { home: Pick<Home, 'kpis' | 'worksp
                                         )
                                     }
                                     change={change === null ? null : change / 100}
-                                    changeLabel={change === null ? undefined : `${change > 0 ? '+' : change < 0 ? '−' : ''}${formatPercent(Math.abs(change) / 100, workspace.locale, 0)}`}
+                                    changeLabel={
+                                        change === null
+                                            ? undefined
+                                            : points !== null
+                                              ? t('common.changePoints', { points: formatPoints(points, workspace.locale) })
+                                              : formatChange(change / 100, workspace.locale)
+                                    }
+                                    flat={points !== null ? 0.0005 : undefined}
                                     compareLabel={k.period.compare ? t('home.kpis.vsPeriod', { period: stretchLabel(k.period.compare.from, k.period.compare.to, workspace.locale) }) : t('home.kpis.vsPrevious')}
                                     better={kpiBetter(key)}
                                     trend={kpiSeries(k, key)}

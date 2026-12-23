@@ -6,10 +6,15 @@ namespace App\Domain\Reports;
 
 use App\Analytics\Semantic\Catalog;
 use App\Analytics\Semantic\Filters;
+use App\Analytics\Semantic\HistoryStart;
 use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Intelligence\Insights\Money;
+use App\Domain\Intelligence\Insights\Queries\OpenInsights;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
+use App\Domain\Intelligence\Insights\Support\InsightPresenter;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Reports\Queries\ChatResults;
 use App\Domain\Services\Queries\ServicesKpis;
@@ -48,6 +53,7 @@ final class WeeklyReport
         private readonly MetricQueryRunner $runner,
         private readonly CurrentWorkspace $current,
         private readonly ChatResults $chats,
+        private readonly OpenInsights $open,
     ) {}
 
     /** Inicio (lunes) de la última semana completa. */
@@ -78,28 +84,57 @@ final class WeeklyReport
         return __('report.metric.'.$metric);
     }
 
+    /**
+     * Una cifra de la semana con la anterior. El cambio va en porcentaje y el de una tasa, en puntos: que la conversión pase de
+     * 2 % a 1 % es un punto menos, no «▼ 50 %» (inteligencia.md §1, 0.84.0).
+     *
+     * @return array{metric: string, value: float, previous: float, change: float|null, points: float|null}
+     */
+    public static function number(string $metric, float $value, float $previous): array
+    {
+        $rate = self::unit($metric) === 'percent';
+
+        return ['metric' => $metric, 'value' => $value, 'previous' => $previous,
+            'change' => $rate || $previous == 0.0 ? null : round(($value - $previous) / $previous, 4),
+            'points' => $rate && $previous != 0.0 ? round(($value - $previous) * 100, 2) : null];
+    }
+
+    /**
+     * El cambio como se escribe: «▲ 12,5 %», «▼ 0,3 puntos», «igual» o null si no hay con qué comparar.
+     *
+     * @param  float|null  $ratio  el cambio relativo (0,125)
+     */
+    public static function changeText(?float $ratio, ?float $points = null): ?string
+    {
+        if ($ratio === null && $points === null) {
+            return null;
+        }
+        if (round($points ?? $ratio * 100, 1) == 0.0) {
+            return __('igual');
+        }
+
+        return (($points ?? $ratio) > 0 ? '▲ ' : '▼ ').($points !== null ? Money::points($points) : Money::percent(abs((float) $ratio)));
+    }
+
     /** @return array<string, mixed> */
     public function facts(Workspace $workspace, CarbonImmutable $weekStart): array
     {
         return $this->current->run($workspace, function () use ($workspace, $weekStart): array {
             $kind = StrategyContext::for($workspace)->businessType();
             $metrics = self::metricsFor($kind);
-            $period = Period::make($workspace->timezone, $weekStart->toDateString(), $weekStart->addDays(6)->toDateString(), 'previous', 'day');
+            $period = Period::make($workspace->timezone, $weekStart->toDateString(), $weekStart->addDays(6)->toDateString(), 'previous', 'day')
+                ->since($kind === 'services' ? HistoryStart::services($workspace) : HistoryStart::of($workspace));
             $now = $this->totals($workspace, $period, $metrics);
             $before = $period->compare !== null ? $this->totals($workspace, $period->compare, $metrics) : [];
 
             $numbers = [];
             foreach ($metrics as $m) {
-                $value = (float) ($now[$m] ?? 0);
-                $prev = (float) ($before[$m] ?? 0);
-                $numbers[] = ['metric' => $m, 'value' => $value, 'previous' => $prev, 'change' => $prev == 0.0 ? null : round(($value - $prev) / $prev, 4)];
+                $numbers[] = self::number($m, (float) ($now[$m] ?? 0), (float) ($before[$m] ?? 0));
             }
 
-            $insights = Insight::query()->whereIn('status', ['new', 'seen'])->get()
-                ->sortByDesc(fn (Insight $i) => [Insight::SEVERITY_ORDER[$i->severity] ?? 0, (float) $i->estimated_impact_ws])
-                ->take(3)->values();
+            $insights = $this->open->get($workspace)->take(3)->values();
             $top = $insights->first();
-            $action = $top->recommended_action ?? ($kind === 'services'
+            $action = ($top !== null ? InsightActions::button($top) : null) ?? ($kind === 'services'
                 ? ['label' => __('Revisa a quién escribirle hoy y los contactos que esperan respuesta'), 'to' => 'hoy']
                 : ['label' => __('Revisa tus clientes en riesgo y prepara una campaña de recuperación'), 'to' => 'analitica/clientes']);
 
@@ -110,7 +145,7 @@ final class WeeklyReport
                 'numbers' => $numbers,
                 'insights' => $insights->map(fn (Insight $i) => [
                     'id' => $i->publicId(), 'severity' => $i->severity, 'title' => $i->title, 'impact' => $i->estimated_impact_ws,
-                    'action' => $i->recommended_action,
+                    'action' => InsightPresenter::action($i),
                 ])->all(),
                 'action' => $action,
                 'chats' => $this->chats->compare($workspace, $period->from, $period->to, $period->compare->from ?? $period->from->subWeek(), $period->compare->to ?? $period->from),

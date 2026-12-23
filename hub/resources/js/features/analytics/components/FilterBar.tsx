@@ -2,12 +2,14 @@ import { CalendarRange, SlidersHorizontal, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSites } from '@/api/queries';
+import { AsOf } from '@/components/AsOf';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import type { CompareMode, PeriodInfo } from '../api';
 import type { Formatters } from '../format';
 import { activeFilterCount, CHANNELS, compareOptions, DEVICES, RANGE_PRESETS } from '../params';
@@ -19,18 +21,23 @@ type Update = (patch: Partial<AnalyticsParams>) => void;
 /**
  * Los controles de los tableros y del Resumen, iguales en todas las pantallas de Resultados: periodo, comparación y,
  * donde aplican, sitio, canal de llegada, dispositivo y ciudad. En el celular el periodo y la comparación quedan en una
- * fila y los demás filtros se abren en un panel inferior («Filtros»), al alcance del pulgar.
+ * fila y los demás filtros se abren en un panel inferior («Filtros»), al alcance del pulgar. Debajo (o a la derecha, si solo
+ * hay periodo) van las fechas, contra qué se comparan y de cuándo son las cifras (0.84.0, M2): por eso las tarjetas ya no lo
+ * repiten (`ComparedAbove`).
  */
 export function FilterBar({
     params,
     update,
     period,
+    asOf,
     fmt,
     periodOnly = false,
 }: {
     params: AnalyticsParams;
     update: Update;
     period: PeriodInfo | undefined;
+    /** Cuándo se calcularon las cifras (`as_of` del tablero). */
+    asOf?: string;
     fmt: Formatters;
     /** Solo periodo y comparación (p. ej. el Resumen y mensajería, donde sitio, canal de llegada y ciudad no aplican). */
     periodOnly?: boolean;
@@ -81,15 +88,22 @@ export function FilterBar({
                         {t('analytics.filters.clear', { count: filters })}
                     </Button>
                 ) : null}
-                {/* Siempre está (vacía mientras carga): en el celular ocupa su propia línea y no debe empujar el tablero al llegar. */}
-                <span className="igr:min-h-8 igr:text-xs igr:text-muted-foreground igr:tabular-nums igr:max-md:w-full igr:md:ml-auto igr:md:min-h-0">
+                {/* Siempre está (vacía mientras carga): en su propia línea no debe empujar el tablero al llegar. */}
+                <p className={cn('igr:text-support igr:text-muted-foreground igr:tabular-nums igr:max-md:min-h-10 igr:max-md:w-full', periodOnly ? 'igr:md:ml-auto' : 'igr:md:min-h-5 igr:md:w-full')}>
                     {period ? (
                         <>
-                            {fmt.date(period.from)} – {fmt.date(period.to)}
-                            {period.compare ? ` · ${t('analytics.filters.vs')} ${fmt.date(period.compare.from)} – ${fmt.date(period.compare.to)}` : ''}
+                            {fmt.range(period.from, period.to)}
+                            {period.compare ? ` · ${t('analytics.filters.vs')} ${fmt.range(period.compare.from, period.compare.to, period.compare.to.slice(0, 4) !== period.to.slice(0, 4))}` : ''}
+                            {period.history_from ? ` · ${t('analytics.filters.noHistory', { date: fmt.date(period.history_from) })}` : ''}
+                            {asOf ? (
+                                <>
+                                    {' · '}
+                                    <AsOf at={asOf} />
+                                </>
+                            ) : null}
                         </>
                     ) : null}
-                </span>
+                </p>
             </div>
             {phone && !periodOnly ? (
                 <Sheet open={open} onOpenChange={setOpen}>

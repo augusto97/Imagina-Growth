@@ -16,13 +16,22 @@ export interface SurveyQuestions {
     allow_other: boolean;
     other_label: string;
     thanks: string;
+    /** Opciones que ya no están: lo que se respondió con ellas se sigue leyendo con su texto (0.84.0). */
+    retired?: SurveyOption[];
+}
+
+/** Lo que alguien escribió en «Otro» y cuántas personas dijeron lo mismo (sin correos ni teléfonos). */
+export interface OtherAnswer {
+    text: string;
+    count: number;
+    last_at: string | null;
 }
 
 export interface HdyhauSurvey {
     id: string;
     status: 'active' | 'paused';
     questions: SurveyQuestions;
-    responses: { total: number; by_answer: Record<string, number> };
+    responses: { total: number; by_answer: Record<string, number>; others?: OtherAnswer[] };
 }
 
 export interface SurveyUpdate {
@@ -57,16 +66,19 @@ export function useUpdateHdyhauSurvey(ws: string) {
     });
 }
 
-/** Etiqueta legible de una respuesta guardada (clave de opción u «otro»). */
+/** Una clave sin texto conocido, para leerla: «tienda_fisica» → «Tienda fisica». */
+const readable = (key: string) => (key.charAt(0).toLocaleUpperCase() + key.slice(1)).replaceAll('_', ' ');
+
+/** Etiqueta legible de una respuesta guardada (clave de opción u «otro»): nunca la clave interna. */
 export function answerLabel(survey: HdyhauSurvey | undefined, answer: string | null | undefined): string | null {
     if (answer === null || answer === undefined || answer === '') {
         return null;
     }
     if (survey === undefined) {
-        return answer;
+        return readable(answer);
     }
     if (answer === OTHER_KEY) {
         return survey.questions.other_label;
     }
-    return survey.questions.options.find((o) => o.key === answer)?.label ?? answer;
+    return [...survey.questions.options, ...(survey.questions.retired ?? [])].find((o) => o.key === answer)?.label ?? readable(answer);
 }

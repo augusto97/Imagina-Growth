@@ -32,7 +32,7 @@ final class Requirements
             'email' => new Requirement('email', $ctx->hasChannel('email'), true, 'canales'),
             'whatsapp' => new Requirement('whatsapp', $ctx->hasChannel('whatsapp'), true, 'canales'),
             'inbox_channel' => new Requirement('inbox_channel', $ctx->hasChannel('whatsapp', 'messenger', 'instagram'), true, 'canales'),
-            'ai' => new Requirement('ai', $ctx->aiAvailable(), true, 'inteligencia'),
+            'ai' => self::ai($ctx),
             'ad_destination' => new Requirement('ad_destination', self::count($ctx, 'ad_destinations') > 0, true, 'medicion'),
             'booking_service' => new Requirement('booking_service', self::bookingServices($ctx) > 0, true, 'agenda?pestana=servicios'),
             'quote_calculator' => new Requirement('quote_calculator', self::count($ctx, 'quote_calculators', fn ($q) => $q->whereIn('status', ['active', 'paused'])) > 0, true, 'en-el-sitio/cotizador'),
@@ -74,6 +74,20 @@ final class Requirements
         $given = preg_replace('/\D+/', '', (string) ($options['wa_number'] ?? '')) ?? '';
 
         return strlen($given) >= 8 && strlen($given) <= 15 ? $given : $ctx->whatsappNumber();
+    }
+
+    /**
+     * Lo que falta para tener IA depende del motivo (`AiAvailability`): la clave del negocio se pone en Ajustes → IA, y sin IA
+     * en el plan o sin cupo se va al plan. Decir siempre «pídela a la plataforma» dejaba sin salida a quien sí podía.
+     */
+    private static function ai(StrategyContext $ctx): Requirement
+    {
+        if ($ctx->aiAvailable()) {
+            return new Requirement('ai', true, true, 'ia');
+        }
+        $reason = $ctx->aiReason() ?? 'disabled';
+
+        return new Requirement('ai', false, true, in_array($reason, ['plan', 'budget'], true) ? 'facturacion' : 'ia', [], 'ai_'.$reason);
     }
 
     private static function siteLink(StrategyContext $ctx): string

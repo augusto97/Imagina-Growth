@@ -145,7 +145,7 @@ describe('estrategias sugeridas por sección (§2.2)', () => {
         expect(within(strip).getByText('Hay 12 pedidos sin pagar por $1.800.000.')).toBeInTheDocument();
         expect(get).toHaveBeenCalledWith('/api/w/ws_1/sections/conversations/strategies', expect.anything());
 
-        await user.click(within(strip).getByRole('button', { name: 'Activar' }));
+        await user.click(within(strip).getByRole('button', { name: 'Prender' }));
         expect(await screen.findByRole('dialog')).toHaveTextContent('Cobra los pagos pendientes');
         expect(get).toHaveBeenCalledWith('/api/w/ws_1/strategies/payment_pending', expect.anything());
     });

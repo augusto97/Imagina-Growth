@@ -2,6 +2,7 @@ import { Lock, Sparkles, Star, type LucideIcon } from 'lucide-react';
 import { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 import type { IconTone } from '@/components/ui/icon-tile';
 import { cn } from '@/lib/cn';
+import { WA_BAR, WA_CHAT, WA_FAINT, WA_LINK, WA_OWN, WA_SURFACE } from '@/features/templates/waColors';
 import { CANVAS_H, CANVAS_W, sampleAmount, type ShowcaseVariant } from './scenes';
 
 /*
@@ -21,9 +22,11 @@ export interface ShowcaseScope {
     tone: IconTone;
     /** El ícono de la estrategia o de la herramienta (lo que dispara el mensaje, el mosaico de la escena). */
     icon: LucideIcon;
+    /** El cupón que se ve (0.84.0): su porcentaje, 0 si no da uno o null si no es un porcentaje. */
+    percent: number | null;
 }
 
-const ScopeContext = createContext<ShowcaseScope>({ variant: 'store', currency: 'COP', locale: 'es-CO', business: '', tone: 'indigo', icon: Sparkles });
+const ScopeContext = createContext<ShowcaseScope>({ variant: 'store', currency: 'COP', locale: 'es-CO', business: '', tone: 'indigo', icon: Sparkles, percent: 10 });
 
 export const ScopeProvider = ScopeContext.Provider;
 
@@ -257,14 +260,14 @@ export function Phone({ x, y, w = 116, h = 160, title, children }: { x: number; 
     const name = title ?? business;
     return (
         <At x={x} y={y} w={w} h={h} className={cn('igr:overflow-hidden igr:rounded-[15px] igr:border-[3.5px] igr:border-slate-900 igr:bg-slate-900 igr:dark:border-slate-600', SHADOW)}>
-            <div className="igr:flex igr:h-[20px] igr:items-center igr:gap-[4px] igr:bg-[#008069] igr:px-[5px] igr:text-white">
+            <div className={cn('igr:flex igr:h-[20px] igr:items-center igr:gap-[4px] igr:px-[5px]', WA_BAR)}>
                 <span className="igr:grid igr:size-[11px] igr:shrink-0 igr:place-items-center igr:rounded-full igr:bg-white/25 igr:text-[4.5px] igr:font-semibold">{initials(name)}</span>
                 <div className="igr:min-w-0 igr:flex-1">
                     <p className="igr:truncate igr:text-[6px] igr:leading-[7px] igr:font-semibold">{name}</p>
                     <span className="igr:mt-[1.5px] igr:block igr:h-[2.5px] igr:w-[26px] igr:rounded-full igr:bg-white/45" />
                 </div>
             </div>
-            <div className="igr:flex igr:h-full igr:flex-col igr:gap-[3px] igr:bg-[#efeae2] igr:p-[5px]">{children}</div>
+            <div className={cn('igr:flex igr:h-full igr:flex-col igr:gap-[3px] igr:p-[5px]', WA_CHAT)}>{children}</div>
         </At>
     );
 }
@@ -274,19 +277,19 @@ export function Bubble({ from = 'business', time, children, className, ai = fals
     return (
         <div
             className={cn(
-                'igr:max-w-[90%] igr:px-[5px] igr:py-[3.5px] igr:text-[5.8px] igr:leading-[8px] igr:text-[#111b21] igr:shadow-[0_0.5px_0.6px_rgb(0_0_0/0.14)]',
-                from === 'business' ? 'igr:self-start igr:rounded-[6px] igr:rounded-tl-[1.5px] igr:bg-white' : 'igr:self-end igr:rounded-[6px] igr:rounded-tr-[1.5px] igr:bg-[#d9fdd3]',
+                'igr:max-w-[90%] igr:px-[5px] igr:py-[3.5px] igr:text-[5.8px] igr:leading-[8px] igr:shadow-[0_0.5px_0.6px_rgb(0_0_0/0.14)]',
+                from === 'business' ? cn('igr:self-start igr:rounded-[6px] igr:rounded-tl-[1.5px]', WA_SURFACE) : cn('igr:self-end igr:rounded-[6px] igr:rounded-tr-[1.5px]', WA_OWN),
                 className,
             )}
         >
             {ai && aiLabel ? (
-                <span className="igr:mb-[2px] igr:flex igr:items-center igr:gap-[2px] igr:text-[4.6px] igr:font-semibold igr:text-[#5b4bd8]">
+                <span className="igr:mb-[2px] igr:flex igr:items-center igr:gap-[2px] igr:text-[4.6px] igr:font-semibold igr:text-[#5b4bd8] igr:dark:text-[#b3a8ff]">
                     <Ico icon={Sparkles} size={5} />
                     {aiLabel}
                 </span>
             ) : null}
             {children}
-            {time ? <span className="igr:float-right igr:mt-[2px] igr:ml-[5px] igr:text-[4.3px] igr:leading-[6px] igr:text-[#667781]">{time}</span> : null}
+            {time ? <span className={cn('igr:float-right igr:mt-[2px] igr:ml-[5px] igr:text-[4.3px] igr:leading-[6px]', from === 'business' ? WA_FAINT : 'igr:text-[#667781] igr:dark:text-white/60')}>{time}</span> : null}
         </div>
     );
 }
@@ -296,7 +299,7 @@ export function WaButtons({ labels }: { labels: string[] }) {
     return (
         <div className="igr:flex igr:w-[90%] igr:flex-col igr:gap-[2px] igr:self-start">
             {labels.map((label) => (
-                <span key={label} className="igr:block igr:truncate igr:rounded-[5px] igr:bg-white igr:py-[3px] igr:text-center igr:text-[5.6px] igr:leading-[7px] igr:font-medium igr:text-[#027eb5] igr:shadow-[0_0.5px_0.6px_rgb(0_0_0/0.14)]">
+                <span key={label} className={cn('igr:block igr:truncate igr:rounded-[5px] igr:py-[3px] igr:text-center igr:text-[5.6px] igr:leading-[7px] igr:font-medium igr:shadow-[0_0.5px_0.6px_rgb(0_0_0/0.14)]', WA_SURFACE, WA_LINK)}>
                     {label}
                 </span>
             ))}

@@ -110,7 +110,8 @@ export interface Consumption {
     month: string;
     months: string[];
     current: boolean;
-    days: { elapsed: number; total: number };
+    /** `elapsed`: qué día va; `ran`: los días que ya pasaron con la parte de hoy (el día 3 a las 8:00 son 2,33). */
+    days: { elapsed: number; ran?: number; total: number };
     currency: string;
     ai: AiConsumption;
     whatsapp: {
@@ -165,13 +166,17 @@ export function shareOf(value: number, total: number): number {
     return total > 0 ? Math.max(0, Math.min(1, value / total)) : 0;
 }
 
-/** Cuánto se multiplica lo que va para llegar al cierre, o null si no se proyecta (mes cerrado o muy al comienzo). */
+/**
+ * Cuánto se multiplica lo que va para llegar al cierre, o null si no se proyecta (mes cerrado o muy al comienzo). De hoy
+ * cuenta solo la parte que ya pasó, igual que en el hub (0.84.0).
+ */
 export function projectFactor(data: Pick<Consumption, 'current' | 'days'>): number | null {
     const { elapsed, total } = data.days;
-    if (!data.current || elapsed < PROJECT_FROM_DAY || elapsed >= total || elapsed <= 0) {
+    const ran = data.days.ran ?? elapsed;
+    if (!data.current || elapsed < PROJECT_FROM_DAY || elapsed >= total || ran <= 0) {
         return null;
     }
-    return total / elapsed;
+    return total / ran;
 }
 
 /**
@@ -211,6 +216,41 @@ export function otherChannels(data: Pick<Consumption, 'channels'>): Consumption[
 /** ¿Hay algo de IA este mes? */
 export function hasAi(ai: AiConsumption): boolean {
     return ai.requests > 0 || ai.spent_usd > 0;
+}
+
+/**
+ * Quién paga la IA (0.84.0), una sola respuesta para toda la pantalla: el plan hasta su tope (`plan`), el negocio con su
+ * clave (`own`) o nadie, porque todavía no hay IA (`none`). Antes, sin clave, arriba decía «falta conectar una clave» y
+ * abajo «la IA está incluida en tu plan».
+ */
+export function aiPaidBy(ai: Pick<AiConsumption, 'configured' | 'available' | 'reason'>): 'plan' | 'own' | 'none' {
+    if (ai.reason === 'plan') return 'none';
+    if (ai.configured) return 'plan';
+    return ai.available ? 'own' : 'none';
+}
+
+/** Sin IA y sin nada gastado en el mes: no hay cifra que mostrar, sino cómo encenderla. */
+export function aiOff(ai: Pick<AiConsumption, 'configured' | 'available' | 'reason' | 'spent_usd'>): boolean {
+    return aiPaidBy(ai) === 'none' && ai.spent_usd <= 0;
+}
+
+/** Se usó este mes y ahora no responde (0.84.0): por el tope, por un cambio de plan o porque su clave dejó de servir. */
+export function aiStopped(data: { current: boolean; ai: Pick<AiConsumption, 'available' | 'requests' | 'spent_usd'> }): boolean {
+    return data.current && !data.ai.available && (data.ai.requests > 0 || data.ai.spent_usd > 0);
+}
+
+/**
+ * ¿Hay algo de Meta que detallar? Con un número no oficial Meta no cobra nunca: basta el resumen (0.84.0). Se mira lo que pasó en
+ * el mes y no si el número sigue conectado: antes, un mes que ya cerró decía «todavía no tienes un número».
+ */
+export function hasMetaDetail(data: Pick<Consumption, 'channels' | 'calls' | 'whatsapp'>): boolean {
+    const wa = data.whatsapp;
+    return channelRow(data, 'whatsapp').cost_usd > 0 || (data.calls?.made ?? 0) > 0 || Boolean(wa.by_meta) || (wa.official && wa.by_kind.length > 0);
+}
+
+/** ¿Hay en la pantalla algún valor estimado o pasado de una moneda a otra? Sin ninguno, la nota del pie sobra. */
+export function usesEstimates(data: Pick<Consumption, 'channels' | 'calls' | 'history' | 'ai'>): boolean {
+    return data.channels.some((c) => c.cost_usd > 0) || (data.calls?.cost ?? 0) > 0 || data.history.some((h) => h.messages_usd > 0) || (data.ai.spent_local ?? 0) > 0;
 }
 
 /** Quién usó la IA, de más a menos, con lo automático al final (solo lo que tiene algo). */

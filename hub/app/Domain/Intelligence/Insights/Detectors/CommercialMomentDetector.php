@@ -11,6 +11,7 @@ use App\Domain\Intelligence\Insights\Detector;
 use App\Domain\Intelligence\Insights\InsightCandidate;
 use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Dates\CalendarDays;
 use Carbon\CarbonImmutable;
 
 /**
@@ -18,8 +19,10 @@ use Carbon\CarbonImmutable;
  * momento del calendario comercial del país (Día de la Madre, Black Friday, inscripciones de enero, chequeo antes de
  * vacaciones…) que aplica al tipo de negocio y la vertical, y que todavía no tiene su campaña, avisa con la campaña
  * lista para crear en un clic (`calendar_campaign`). Sin dinero estimado: no hay con qué calcularlo sin inventar.
- * Vence el día del momento. El canal es el de `CalendarChannel` (0.28.0, M7): sin WhatsApp oficial ni correo, el aviso
- * lleva a Conexiones en lugar de crear una campaña que no podría salir.
+ * Vence el día del momento (`OpenInsights` la cierra ese día aunque la revisión de la noche no haya corrido) y dice la
+ * fecha, no los días que faltan: el título se guarda y al día siguiente ya serían otros (0.84.0). El canal es el de
+ * `CalendarChannel` (0.28.0, M7): sin WhatsApp oficial ni correo, el aviso lleva a Conexiones en lugar de crear una
+ * campaña que no podría salir.
  */
 final class CommercialMomentDetector implements Detector
 {
@@ -43,27 +46,25 @@ final class CommercialMomentDetector implements Detector
             if ($today->toDateString() < $m['notice_from'] || $today->greaterThanOrEqualTo($date) || (isset($created[$ref]) && $alive->has($created[$ref]))) {
                 continue;
             }
-            $daysLeft = (int) $today->diffInDays($date);
-            $sendOn = CarbonImmutable::parse((string) $m['starts_communicating'], $tz);
-            $campaign = CalendarChannel::apply($m['campaign'], $sending);
+            $sendOn = (string) $m['starts_communicating'];
+            $suggested = $sendOn > $today->toDateString() ? __('Sugerimos enviarla el :date.', ['date' => CalendarDays::inWords($sendOn)]) : __('Ya es buen momento para enviarla.');
+            $names = ['name' => $m['name'], 'date' => CalendarDays::inWords((string) $m['date'])];
             $out[] = new InsightCandidate(
                 fingerprint: $ref,
                 severity: 'opportunity',
                 title: $sending['channel'] === null
-                    ? __('En :n días es :name: conecta WhatsApp o un correo para enviar tu campaña', ['n' => $daysLeft, 'name' => $m['name']])
-                    : __('En :n días es :name: tu campaña ya está lista para revisar', ['n' => $daysLeft, 'name' => $m['name']]),
-                facts: [
-                    'moment' => $m['key'], 'moment_name' => $m['name'], 'date' => $m['date'], 'days_left' => $daysLeft,
-                    'send_on' => $m['starts_communicating'], 'channel' => $sending['channel'], 'template_key' => $campaign['template'],
-                    'audience' => $m['campaign']['segment'] ?? 'all_contacts', 'for' => $m['campaign']['for'],
-                ],
-                assumptions: [__('Sugerimos enviarla el :date. La campaña queda en borrador: revísala, ajusta el texto y apruébala.', ['date' => $sendOn->toDateString()])],
+                    ? __(':name, :date: conecta WhatsApp o un correo para enviar tu campaña', $names)
+                    : __(':name, :date: tu campaña ya está lista para revisar', $names),
+                facts: ['moment_name' => $m['name'], 'date' => $m['date'], 'send_on' => $sendOn, 'channel' => $sending['channel']],
+                assumptions: [$sending['channel'] === null
+                    ? __('Cuando lo conectes, te la dejamos en borrador para que la revises.').' '.$suggested
+                    : $suggested.' '.__('La campaña queda en borrador: revísala, ajusta el texto y apruébala.')],
                 action: $sending['channel'] === null
                     ? ['label' => __('Conectar WhatsApp o un correo'), 'to' => 'conexiones?tarjeta=whatsapp']
                     : ['label' => __('Crear la campaña de :name', ['name' => $m['name']]), 'to' => 'campanas?vista=calendario', 'kind' => 'calendar_campaign', 'payload' => ['moment' => $m['key'], 'year' => $m['year']]],
                 periodStart: $today->toDateString(),
                 periodEnd: $m['date'],
-                validDays: max(1, $daysLeft),
+                validDays: max(1, (int) $today->diffInDays($date)),
             );
         }
 

@@ -1,15 +1,15 @@
-import { ChevronRight, Receipt } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { IconTile } from '@/components/ui/icon-tile';
+import { TOUCH_BELOW } from '@/components/ui/touch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatMoney } from '@/lib/format';
+import { formatDate, formatMoney } from '@/lib/format';
 import { ChangeArrow } from '@/features/home/HomeStrategies';
-import { revenueShare, statusBadge, strategyStyle } from './presentation';
+import { hasAchieved, revenueShare, statusBadge, strategyStyle } from './presentation';
 import { ResultLine } from './StrategyCard';
 import type { StrategyKey, StrategySummary } from './types';
 
@@ -18,8 +18,9 @@ import type { StrategyKey, StrategySummary } from './types';
  * este mes (MoneyGenerated, la misma cifra del Inicio), la flecha del cambio frente al mismo tramo del mes anterior y
  * «Ver los pedidos», que abre la hoja con las ventas que forman la cifra (`home/detail?metric=strategy_sales`).
  *
- * 0.61.0: una tabla con columnas en el escritorio (la estrategia con su estado y lo que logró, el dinero con su barra
- * frente a la que más trajo, el cambio y la acción); en el celular cada fila baja a dos renglones.
+ * 0.84.0 (rediseño v5 §2.4): cada dato, una vez. La cifra y su barra salen solo en la que trajo algo (la barra compara, así que
+ * hace falta más de una); las demás dicen lo que lograron o desde cuándo están prendidas, sin una columna de «$0» ni la misma
+ * frase en todas.
  */
 export function YourStrategies({
     strategies,
@@ -42,78 +43,97 @@ export function YourStrategies({
     if (strategies.length === 0) {
         return null;
     }
+    const money = (s: StrategySummary) => Number(s.result?.revenue ?? 0);
+    const sold = strategies.filter((s) => money(s) > 0).length;
     return (
         <section className={cn('igr:min-w-0', className)} aria-labelledby="str-yours">
             <Card className="igr:h-full igr:overflow-hidden">
-                <div className="igr:flex igr:items-end igr:justify-between igr:gap-3 igr:px-4 igr:pt-4 igr:pb-3 igr:sm:px-5">
-                    <div className="igr:min-w-0">
-                        <h2 id="str-yours" className="igr:text-body igr:font-semibold igr:text-foreground">
-                            {t('strategies.yours.title')}
-                        </h2>
-                        <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t('strategies.yours.hint')}</p>
-                    </div>
-                </div>
-                <div
-                    aria-hidden
-                    className="igr:grid igr:grid-cols-[minmax(0,1fr)_9rem_4rem_8.5rem] igr:gap-4 igr:border-y igr:bg-muted/50 igr:px-5 igr:py-2 igr:text-caption igr:font-medium igr:text-muted-foreground igr:max-md:hidden"
-                >
-                    <span>{t('strategies.yours.colStrategy')}</span>
-                    <span>{t('strategies.yours.colMonth')}</span>
-                    <span>{t('strategies.yours.colChange')}</span>
-                    <span />
-                </div>
-                <ul className="igr:divide-y igr:divide-border/70 igr:max-md:border-t">
+                <CardHeading
+                    id="str-yours"
+                    className="igr:sm:pb-4"
+                    title={t('strategies.yours.title')}
+                    description={t(sold === 0 ? 'strategies.yours.hintEmpty' : 'strategies.yours.hint')}
+                />
+                <ul className={CARD_ROWS}>
                     {strategies.map((s) => {
                         const style = strategyStyle(s);
-                        const revenue = Number(s.result?.revenue ?? 0);
+                        const revenue = money(s);
                         const orders = s.result?.orders ?? 0;
                         return (
-                            <li
-                                key={s.key}
-                                className="igr:group/row igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-4 igr:gap-y-2 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-accent/40 igr:sm:px-5 igr:md:grid-cols-[minmax(0,1fr)_9rem_4rem_8.5rem]"
-                            >
-                                <Link
-                                    to={open(s.key)}
-                                    className="igr:flex igr:min-w-0 igr:items-center igr:gap-3 igr:rounded-md igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:max-md:col-span-2"
-                                >
-                                    <IconTile icon={style.icon} tone={style.tone} size="sm" />
-                                    <span className="igr:min-w-0 igr:flex-1">
-                                        <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-2">
-                                            <span className="igr:line-clamp-2 igr:text-support igr:font-medium igr:text-foreground igr:group-hover/row:text-primary">{s.name}</span>
-                                            {s.status !== 'active' ? (
-                                                <Badge variant={statusBadge(s.status)} className="igr:shrink-0">
-                                                    {t(`strategies.status.${s.status}`)}
-                                                </Badge>
-                                            ) : null}
-                                        </span>
-                                        <span className="igr:line-clamp-1 igr:block igr:text-caption igr:text-muted-foreground igr:tabular-nums">
-                                            {s.status === 'attention' && s.problems[0] ? s.problems[0].message : <ResultLine strategy={s} currency={currency} />}
-                                        </span>
+                            <li key={s.key} className={cn('igr:group/row igr:relative igr:transition-colors igr:hover:bg-accent/60', CARD_ROW)}>
+                                <IconTile icon={style.icon} tone={style.tone} size="sm" />
+                                <div className="igr:min-w-0 igr:flex-1">
+                                    <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-0.5">
+                                        {/* El enlace es el nombre, pero se toca en toda la fila. */}
+                                        <Link
+                                            to={open(s.key)}
+                                            className="igr:text-support igr:font-medium igr:text-foreground igr:after:absolute igr:after:inset-0 igr:focus-visible:outline-none igr:focus-visible:after:ring-2 igr:focus-visible:after:ring-ring igr:focus-visible:after:ring-inset"
+                                        >
+                                            {s.name}
+                                        </Link>
+                                        {s.status === 'active' ? null : <Badge variant={statusBadge(s.status)}>{t(`strategies.status.${s.status}`)}</Badge>}
+                                    </p>
+                                    <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                                        <SupportLine strategy={s} currency={currency} />
+                                        {orders > 0 ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => onOrders(s)}
+                                                className={cn(
+                                                    'igr:relative igr:z-10 igr:rounded-sm igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:outline-none',
+                                                    TOUCH_BELOW,
+                                                )}
+                                            >
+                                                {t(services ? 'strategies.yours.sales' : 'strategies.yours.orders', { count: orders })}
+                                            </button>
+                                        ) : null}
+                                    </p>
+                                </div>
+                                {revenue > 0 ? (
+                                    <div className="igr:shrink-0 igr:text-right igr:md:w-36">
+                                        <p className="igr:text-support igr:font-semibold igr:text-foreground igr:tabular-nums">{formatMoney(revenue, currency, workspace.locale)}</p>
+                                        {sold > 1 ? (
+                                            <span aria-hidden className="igr:mt-1 igr:hidden igr:h-1 igr:overflow-hidden igr:rounded-full igr:bg-muted igr:md:flex">
+                                                <span className="igr:h-full igr:rounded-full igr:bg-primary/70" style={{ width: `${Math.round(revenueShare(revenue, strategies) * 100)}%` }} />
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                ) : null}
+                                {sold > 0 ? (
+                                    <span className="igr:flex igr:w-12 igr:shrink-0 igr:justify-end igr:max-sm:hidden">
+                                        <ChangeArrow pct={s.change_pct} />
                                     </span>
-                                </Link>
-                                <span className="igr:flex igr:min-w-0 igr:flex-col igr:gap-1.5 igr:max-md:pl-10">
-                                    <span className="igr:text-support igr:font-semibold igr:text-foreground igr:tabular-nums">{formatMoney(revenue, currency, workspace.locale)}</span>
-                                    <span aria-hidden className="igr:h-1 igr:w-full igr:max-w-48 igr:overflow-hidden igr:rounded-full igr:bg-muted">
-                                        <span className="igr:block igr:h-full igr:rounded-full igr:bg-primary/70" style={{ width: `${Math.round(revenueShare(revenue, strategies) * 100)}%` }} />
-                                    </span>
-                                </span>
-                                <span className="igr:flex igr:items-center igr:max-md:justify-end">
-                                    <ChangeArrow pct={s.change_pct} />
-                                </span>
-                                <span className="igr:flex igr:items-center igr:justify-end igr:gap-1 igr:max-md:col-span-2 igr:max-md:pl-10 igr:max-md:justify-start">
-                                    {orders > 0 ? (
-                                        <Button variant="link" size="sm" className="igr:h-auto igr:px-0" onClick={() => onOrders(s)}>
-                                            <Receipt aria-hidden />
-                                            {t(services ? 'strategies.yours.sales' : 'strategies.yours.orders', { count: orders })}
-                                        </Button>
-                                    ) : null}
-                                    <ChevronRight aria-hidden className="igr:size-4 igr:text-muted-foreground/60 igr:max-md:hidden" />
-                                </span>
+                                ) : null}
+                                <ChevronRight aria-hidden className="igr:size-4 igr:shrink-0 igr:text-muted-foreground/60 igr:transition-transform igr:group-hover/row:translate-x-0.5 igr:max-sm:hidden" />
                             </li>
                         );
                     })}
                 </ul>
             </Card>
         </section>
+    );
+}
+
+/** La línea de apoyo de cada fila: lo que pide atención, lo que logró (sin repetir el dinero) o desde cuándo está prendida. */
+function SupportLine({ strategy, currency }: { strategy: StrategySummary; currency: string }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const orders = (strategy.result?.orders ?? 0) > 0;
+    let text = null;
+    if (strategy.status === 'attention' && strategy.problems[0]) {
+        text = strategy.problems[0].message;
+    } else if (strategy.status === 'waiting') {
+        text = t('strategies.waTemplates.waitingLine');
+    } else if (Number(strategy.result?.revenue ?? 0) === 0 && hasAchieved(strategy)) {
+        text = <ResultLine strategy={strategy} currency={currency} />;
+    } else if (strategy.activated_at && strategy.status !== 'paused') {
+        text = t('strategies.yours.since', { date: formatDate(strategy.activated_at, workspace.locale, workspace.timezone) });
+    }
+    if (text === null) return null;
+    return (
+        <>
+            {text}
+            {orders ? <span aria-hidden> · </span> : null}
+        </>
     );
 }

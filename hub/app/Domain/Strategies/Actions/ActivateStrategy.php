@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Strategies\Actions;
 
 use App\Domain\Strategies\Blocks\FlowBlock;
+use App\Domain\Strategies\Blocks\StrategyBlock;
+use App\Domain\Strategies\Blocks\WidgetBlock;
 use App\Domain\Strategies\Models\WorkspaceStrategy;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
@@ -30,7 +32,8 @@ final class ActivateStrategy
     public function __construct(private readonly StrategyCatalog $catalog, private readonly RecordAuditLog $audit) {}
 
     /**
-     * @param  array<string, mixed>  $options  ajustes de la activación (`google_review_url`, `wa_number`)
+     * @param  array<string, mixed>  $options  ajustes de la activación: `google_review_url`, `wa_number` y `discount` (el porcentaje del
+     *                                         cupón que da; 0, ninguno; sin el dato, el recomendado)
      * @return array{activated: bool, skipped: list<string>, detail: array<string, mixed>}
      *
      * @throws PlanRequired
@@ -61,15 +64,21 @@ final class ActivateStrategy
             $refs = $definition->primary()->activate($ctx, $options, $userId);
             $skipped = [];
             foreach (array_slice($definition->blocks, 1) as $block) {
-                if ($block instanceof FlowBlock && ! $block->ready($ctx->fresh())) {
+                $now = $ctx->fresh();
+                if ($block instanceof FlowBlock && ! $block->applies($now)) {
+                    continue;
+                }
+                if ($block instanceof FlowBlock && ! $block->ready($now)) {
                     $skipped[] = $block->libraryKey;
 
                     continue;
                 }
                 try {
-                    $refs = array_merge_recursive($refs, $block->activate($ctx->fresh(), $options, $userId));
-                } catch (StrategyNotReady) {
-                    $skipped[] = $block instanceof FlowBlock ? $block->libraryKey : $block->kind();
+                    $refs = array_merge_recursive($refs, $block->activate($now, self::supportOptions($definition->primary(), $now, $options), $userId));
+                } catch (StrategyNotReady $e) {
+                    if (! isset($e->issues['discount'])) {
+                        $skipped[] = $block instanceof FlowBlock ? $block->libraryKey : $block->kind();
+                    }
                 }
             }
 
@@ -85,6 +94,18 @@ final class ActivateStrategy
 
             return ['activated' => true, 'skipped' => $skipped, 'detail' => $this->catalog->detail($workspace, $definition->key) ?? []];
         });
+    }
+
+    /**
+     * El descuento que se elige es el del bloque principal. La bienvenida que acompaña a una ventana da el mismo cupón que ella, o
+     * ninguno si la ventana no da uno (0.84.0): antes daba el 10 % de la biblioteca sin decirlo.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    private static function supportOptions(StrategyBlock $primary, StrategyContext $ctx, array $options): array
+    {
+        return array_replace($options, ['discount' => $primary instanceof WidgetBlock ? ($primary->coupon($ctx) ?? 0) : null]);
     }
 
     /**

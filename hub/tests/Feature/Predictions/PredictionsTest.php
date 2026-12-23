@@ -289,6 +289,24 @@ it('API: ver con viewDashboards, recalcular y crear segmentos con manageMarketin
     $this->actingAs($this->owner)->postJson("{$this->api}/segments", ['preset' => 'otro'])->assertUnprocessable();
 });
 
+it('sin el valor a futuro, «Alto valor y en riesgo» se arma con lo que ya compró cada quien (0.84.0)', function () {
+    // Cuatro clientes con riesgo: el 25 % que más ha comprado es el de 400.000.
+    foreach ([100000, 200000, 300000, 400000] as $revenue) {
+        DB::table('contacts')->where('id', predictContact($this)->id)->update(['churn_band' => 'high', 'revenue_total_ws' => $revenue]);
+    }
+    $this->actingAs($this->owner)->getJson($this->api)->assertJsonPath('presets.high_value_at_risk', ['ready' => true, 'segment' => null]);
+    $id = $this->postJson("{$this->api}/segments", ['preset' => 'high_value_at_risk'])->assertCreated()->json('id');
+    $segment = app(CurrentWorkspace::class)->run($this->ws, fn () => Segment::findByPublicId($id));
+    expect($segment->description)->toContain('más te ha comprado')
+        ->and(collect($segment->definition['conditions'])->firstWhere('field', 'total_spent'))->toMatchArray(['type' => 'purchase', 'operator' => 'gte'])
+        ->and((float) collect($segment->definition['conditions'])->firstWhere('field', 'total_spent')['value'])->toBe(400000.0);
+
+    // Cuando ya se calcula el valor a futuro, el botón abre el mismo grupo: no crea otro igual.
+    DB::table('contacts')->where('workspace_id', $this->ws->id)->update(['predicted_clv_12m_ws' => 300000]);
+    $this->getJson($this->api)->assertJsonPath('presets.high_value_at_risk', ['ready' => true, 'segment' => $id]);
+    $this->postJson("{$this->api}/segments", ['preset' => 'high_value_at_risk'])->assertOk()->assertJsonPath('existing', true);
+});
+
 it('calibra las bandas de abandono con lo que de verdad volvió a comprar en la reserva', function () {
     $d = fn (int $i, float $max, float $rate) => ['decile' => $i, 'customers' => 100, 'p_alive_min' => $max - 0.05, 'p_alive_max' => $max, 'active_rate' => $rate];
     // Tasa general 0,2: los dos primeros deciles (≤ 0,1) son «alto» y el tercero (< 0,2) «medio».

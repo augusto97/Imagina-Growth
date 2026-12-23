@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Identity\SiteToken;
 use App\Domain\Loyalty\Contracts\LoyaltyLedger;
@@ -117,6 +118,7 @@ it('suscribe a «avísame» con consentimiento, una sola vez, y avisa si ya hay 
     // Mismo navegador en todos los intentos: el que dejó el correo puede sumar su WhatsApp después (0.67.0).
     commerceWatch($this, ['product_id' => '88', 'kind' => 'back_in_stock', 'email' => 'ana@ejemplo.com', 'consents' => ['email' => false], 'anonymous_id' => 'anon-ana-12345'])
         ->assertStatus(422)->assertJsonPath('errors.consents.0', 'Marca la casilla para que podamos avisarte por ese medio.');
+    expect($this->commerceRun(fn () => Contact::query()->count()))->toBe(0); // 0.84.0: sin la casilla no se guarda el correo de nadie
     commerceWatch($this, ['product_id' => '88', 'kind' => 'back_in_stock'])->assertStatus(422);
     commerceWatch($this, ['product_id' => 'no-existe', 'kind' => 'back_in_stock', 'email' => 'ana@ejemplo.com', 'consents' => ['email' => true]])->assertStatus(422);
 
@@ -141,6 +143,15 @@ it('suscribe a «avísame» con consentimiento, una sola vez, y avisa si ya hay 
     $drop = commerceWatch($this, ['product_id' => '91', 'kind' => 'price_drop', 'email' => 'leo@ejemplo.com', 'consents' => ['email' => true]])->assertOk();
     expect($drop->json('message'))->toBe('Listo. Te avisaremos si baja de precio.');
     expect($this->commerceRun(fn () => ProductWatch::query()->where('kind', 'price_drop')->value('threshold')))->toBe('10000.00');
+});
+
+it('sin marcar la casilla también se puede si la persona ya había aceptado ese medio', function () {
+    $this->commerceProduct('88', 'Pintura Azul', ['12'], ['stock_status' => 'outofstock']);
+    $this->commerceProduct('91', 'Rodillo', ['12'], ['stock_status' => 'outofstock']);
+    $ask = fn (string $product, bool $box) => commerceWatch($this, ['product_id' => $product, 'kind' => 'back_in_stock', 'email' => 'ana@ejemplo.com', 'consents' => ['email' => $box], 'anonymous_id' => 'anon-ana-12345']);
+    $ask('88', true)->assertOk();
+    $ask('91', false)->assertOk();
+    expect($this->commerceRun(fn () => ProductWatch::query()->count()))->toBe(2)->and($this->commerceRun(fn () => Contact::query()->count()))->toBe(1);
 });
 
 it('limita los «avísame» por IP y por navegador', function () {
@@ -203,6 +214,33 @@ it('«avísame» de una talla agotada (0.78.0): guarda esa opción y avisa cuand
     $this->runWorker();
     expect($this->fake->dispatched)->toHaveCount(1)
         ->and($this->fake->dispatched[0]->context['producto'])->toMatchArray(['nombre' => 'Camiseta - M', 'url' => 'https://tienda.co/p/70?attribute_talla=M']);
+});
+
+it('los avisos que siguen esperando no le tapan el turno al que ya se cumple (0.84.0)', function () {
+    $this->commerceProduct('50', 'Sin fecha de regreso', ['12'], ['stock_status' => 'outofstock']);
+    $this->commerceProduct('88', 'Pintura Azul', ['12'], ['stock_status' => 'instock']);
+    $contact = $this->commerceContact(['email' => 'ana@ejemplo.com'])->id;
+    $row = fn (string $product, string $kind, array $over = []): array => $over + [
+        'id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'contact_id' => $contact, 'external_product_id' => $product, 'kind' => $kind,
+        'threshold' => $kind === 'price_drop' ? '10000.00' : null, 'price_at_subscribe' => '10000.00', 'channel' => 'email', 'status' => 'active', 'next_attempt_at' => null, 'created_at' => now()->subDays(20), 'updated_at' => now(),
+    ];
+    foreach (array_chunk(array_map(fn (int $i): array => $row('50', 'back_in_stock'), range(1, 2050)), 500) as $chunk) {
+        DB::table('product_watches')->insert($chunk);
+    }
+    $mine = $row('88', 'back_in_stock', ['created_at' => now()->subDay()]);
+    DB::table('product_watches')->insert($mine);
+    // Los que ya no tienen sentido se cierran aunque haya miles esperando: el producto se borró o pasaron 120 días.
+    $gone = $row('no-existe', 'back_in_stock', ['created_at' => now()->subDay()]);
+    $old = $row('50', 'back_in_stock', ['created_at' => now()->subDays(121)]);
+    DB::table('product_watches')->insert([$gone, $old]);
+
+    DB::enableQueryLog();
+    $this->artisan('igr:watches:notify', ['--sync' => true])->assertSuccessful();
+    $status = fn (array $w) => DB::table('product_watches')->where('id', $w['id'])->first(['status', 'last_reason']);
+    expect($status($mine)->status)->toBe('notified')->and($status($gone)->last_reason)->toBe('product_gone')->and($status($old)->last_reason)->toBe('expired')
+        ->and(DB::table('product_watches')->where('external_product_id', '50')->where('status', 'active')->count())->toBe(2050)
+        ->and(count(DB::getQueryLog()))->toBeLessThan(80);
+    expect($this->fake->dispatched)->toHaveCount(1);
 });
 
 it('avisa si baja del precio al suscribirse, no si sube, y respeta el tope por persona y producto', function () {

@@ -2,7 +2,9 @@
 
 use App\Analytics\Ch;
 use App\Domain\Intelligence\Insights\InsightEngine;
+use App\Domain\Intelligence\Insights\Support\InsightFacts;
 use App\Domain\Intelligence\Models\Insight;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -23,9 +25,45 @@ function insightsSetUp($test): void
     $test->now = CarbonImmutable::now($test->ws->timezone);
 }
 
+/** Todas las recomendaciones del negocio; de paso revisa que cada dato que se le muestra a la persona tenga nombre (R9). */
 function insightsOf($test): Collection
 {
-    return app(CurrentWorkspace::class)->run($test->ws, fn () => Insight::query()->get());
+    return app(CurrentWorkspace::class)->run($test->ws, fn () => Insight::query()->get()
+        ->each(fn (Insight $i) => expect(insightsUnnamed(InsightFacts::of($i)))->toBe([], "«{$i->detector_key}» guarda datos sin nombre en insights.facts")));
+}
+
+/**
+ * Las claves de los datos (también las de sus tablas) que no tienen nombre en `insights.facts` de la SPA. Las que
+ * terminan en `_id` no se muestran.
+ *
+ * @param  array<array-key, mixed>  $facts
+ * @return list<string>
+ */
+function insightsUnnamed(array $facts): array
+{
+    static $names = null;
+    $names ??= json_decode((string) file_get_contents(resource_path('js/locales/es-CO/insights.json')), true)['insights']['facts'];
+    $out = [];
+    foreach ($facts as $key => $value) {
+        if (is_string($key) && ! str_ends_with($key, '_id') && ! isset($names[$key])) {
+            $out[] = $key;
+        }
+        if (is_array($value)) {
+            $out = [...$out, ...insightsUnnamed($value)];
+        }
+    }
+
+    return array_values(array_unique($out));
+}
+
+/** Un canal conectado por el que sí salen campañas. */
+function insightsChannel($test, string $channel, string $provider): ChannelAccount
+{
+    return app(CurrentWorkspace::class)->run($test->ws, fn () => ChannelAccount::query()->create([
+        'workspace_id' => $test->ws->id, 'channel' => $channel, 'provider' => $provider, 'display_name' => 'Cuenta '.$provider, 'status' => 'active',
+        'is_default' => true, 'external_id' => (string) random_int(1000, 999999),
+        'config' => $provider === 'meta_cloud' ? ['waba_id' => '2222', 'phone_number_id' => '1111', 'access_token' => 'token-de-prueba'] : [],
+    ]));
 }
 
 /** @param list<string>|null $only */

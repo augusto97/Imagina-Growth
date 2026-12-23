@@ -56,8 +56,8 @@ final class CustomersDashboard extends Dashboard
     }
 
     /**
-     * Retención mensual: de los clientes cuya primera compra fue en el mes X,
-     * qué parte volvió a comprar k meses después.
+     * Retención mensual: de los clientes cuyo primer pedido se pagó en el mes X (los
+     * mismos «Clientes nuevos» de ese mes, 0.84.0), qué parte volvió a comprar k meses después.
      *
      * @return list<array<string, mixed>>
      */
@@ -70,10 +70,10 @@ final class CustomersDashboard extends Dashboard
                 $j->on('f.contact_id', '=', 'o.contact_id')->where('f.is_first_order', true);
             })
             ->where('o.workspace_id', $workspace->id)->where('f.workspace_id', $workspace->id)->where('o.is_paid', true)
-            ->where('f.created_at', '>=', $start->utc())
+            ->where('f.is_paid', true)->whereNotNull('o.paid_at')->where('f.paid_at', '>=', $start->utc())
             ->groupByRaw('cohort, k')
-            ->selectRaw("DATE_FORMAT(DATE_ADD(f.created_at, INTERVAL ? SECOND), '%Y-%m') AS cohort,
-                PERIOD_DIFF(DATE_FORMAT(DATE_ADD(o.created_at, INTERVAL ? SECOND), '%Y%m'), DATE_FORMAT(DATE_ADD(f.created_at, INTERVAL ? SECOND), '%Y%m')) AS k,
+            ->selectRaw("DATE_FORMAT(DATE_ADD(f.paid_at, INTERVAL ? SECOND), '%Y-%m') AS cohort,
+                PERIOD_DIFF(DATE_FORMAT(DATE_ADD(o.paid_at, INTERVAL ? SECOND), '%Y%m'), DATE_FORMAT(DATE_ADD(f.paid_at, INTERVAL ? SECOND), '%Y%m')) AS k,
                 COUNT(DISTINCT o.contact_id) AS customers", [$offset, $offset, $offset])
             ->get();
         $table = [];
@@ -84,11 +84,13 @@ final class CustomersDashboard extends Dashboard
         $out = [];
         foreach ($table as $cohort => $ks) {
             $size = $ks[0] ?? 0;
+            // El dato del mes en curso va a medias: no entra en el promedio de cuántos vuelven (0.84.0).
+            $running = $this->monthsSince($cohort, $period->timezone);
             $retention = [];
             for ($k = 1; $k <= 11; $k++) {
-                $retention[] = isset($ks[$k]) || $k <= $this->monthsSince($cohort, $period->timezone) ? self::ratio($ks[$k] ?? 0, $size) : null;
+                $retention[] = isset($ks[$k]) || $k <= $running ? self::ratio($ks[$k] ?? 0, $size) : null;
             }
-            $out[] = ['cohort' => $cohort, 'customers' => $size, 'retention' => $retention];
+            $out[] = ['cohort' => $cohort, 'customers' => $size, 'retention' => $retention, 'running' => $running];
         }
 
         return $out;

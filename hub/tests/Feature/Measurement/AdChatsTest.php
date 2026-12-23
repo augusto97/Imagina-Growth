@@ -199,6 +199,35 @@ describe('la tabla del anuncio a la venta', function () {
             ->and($campaigns[1])->toMatchArray(['id' => 'C2', 'name' => 'Remarketing', 'spend' => '40000.00', 'chats' => 0, 'return' => 0.0]);
     });
 
+    it('quien llegó por dos anuncios cuenta una vez en su campaña y en el total (0.84.0)', function () {
+        // Ana, que ya llegó por el anuncio 1, vuelve a escribir en el mismo chat desde el anuncio 2 y desde el 3, de otra campaña.
+        foreach (['AD2', 'AD3'] as $ad) {
+            DB::table('ad_chat_arrivals')->insert(['workspace_id' => $this->ws->id, 'contact_id' => $this->people['ana']->id, 'conversation_id' => 'CVANA',
+                'message_id' => strtoupper((string) Str::ulid()), 'channel' => 'whatsapp', 'platform' => 'meta', 'source_type' => 'ad', 'ad_id' => $ad,
+                'has_click_id' => true, 'arrived_at' => '2026-12-13 14:00:00']);
+        }
+        $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/measurement/ad-chats")->assertOk();
+        $navidad = collect($res->json('campaigns'))->firstWhere('id', 'C1');
+
+        // Los chats son cuatro (Ana, Beto, Caro y Dani), aunque en las filas de los anuncios Ana salga tres veces.
+        expect($res->json('totals.chats'))->toBe(4)->and($navidad['chats'])->toBe(3)
+            ->and(collect($navidad['ads'])->pluck('chats', 'id')->all())->toEqual(['AD1' => 2, 'AD2' => 2])
+            ->and(collect($res->json('campaigns'))->firstWhere('id', 'C2')['chats'])->toBe(1);
+    });
+
+    it('dice cuántas campañas hay si no caben todas (0.84.0)', function () {
+        $rows = [];
+        for ($i = 1; $i <= AdChatsReport::MAX_CAMPAIGNS; $i++) {
+            $rows[] = ['workspace_id' => $this->ws->id, 'platform' => 'meta', 'date' => '2026-12-12', 'campaign_id' => 'X'.$i, 'campaign_name' => 'Campaña '.$i, 'adset_id' => 'S',
+                'ad_id' => 'XA'.$i, 'spend' => 1000, 'currency' => 'COP', 'impressions' => 1, 'clicks' => 1, 'created_at' => now(), 'updated_at' => now()];
+        }
+        DB::table('ad_spend_daily')->insert($rows);
+        $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/measurement/ad-chats")->assertOk();
+
+        expect($res->json('campaigns'))->toHaveCount(AdChatsReport::MAX_CAMPAIGNS)->and($res->json('campaigns.0.id'))->toBe('C1')
+            ->and($res->json('campaigns_total'))->toBe(AdChatsReport::MAX_CAMPAIGNS + 2);
+    });
+
     it('cada venta de la tabla es una venta desde conversaciones de MoneyGenerated', function () {
         $tz = 'America/Bogota';
         $to = CarbonImmutable::now($tz)->startOfDay()->addDay();

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
     cleanup,
+    fireEvent,
     render,
     renderHook,
     screen,
@@ -149,12 +150,12 @@ function show(data: AdChatsResponse, node: ReactNode = <AdChatsTab />) {
 afterEach(cleanup);
 
 describe("Chats y ventas: lógica", () => {
-    it("arma el periodo desde hoy hacia atrás en la fecha local", () => {
-        expect(periodDates(30, new Date(2026, 11, 15, 22, 30))).toEqual({
+    it("arma el periodo desde hoy hacia atrás en la fecha del negocio", () => {
+        expect(periodDates(30, "America/Bogota", new Date("2026-12-16T03:30:00Z"))).toEqual({
             from: "2026-11-16",
             to: "2026-12-15",
         });
-        expect(periodDates(1, new Date(2026, 0, 1, 8))).toEqual({
+        expect(periodDates(1, "America/Bogota", new Date("2026-01-01T13:00:00Z"))).toEqual({
             from: "2026-01-01",
             to: "2026-01-01",
         });
@@ -217,6 +218,24 @@ describe("Chats y ventas: pantalla", () => {
         expect(document.body.textContent).not.toMatch(
             /ROAS|ctwa|click ID|deduplic/i,
         );
+    });
+
+    it("con muchas campañas muestra 25 y «Ver más», y dice cuántas quedaron por fuera (0.84.0)", () => {
+        const many = Array.from({ length: 30 }, (_, i) => ({
+            id: `M${i}`,
+            name: `Campaña ${i + 1}`,
+            spend: "1000.00",
+            chats: 0,
+            sales: sales("0.00", 0),
+            return: 0,
+            ads: [],
+        }));
+        show({ ...report, campaigns: many, campaigns_total: 34 });
+        expect(screen.getByText("Campaña 25")).toBeTruthy();
+        expect(screen.queryByText("Campaña 26")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /Ver más \(quedan 5 campañas\)/ }));
+        expect(screen.getByText("Campaña 30")).toBeTruthy();
+        expect(screen.getByText("Estas son las 30 campañas con más ventas, de 34.")).toBeTruthy();
     });
 
     it("con gasto en dólares cita la tasa de cambio y su fuente (revisión 2026-12)", () => {
@@ -306,8 +325,8 @@ describe("Gasto en anuncios y Chats y ventas", () => {
                 {children}
             </QueryClientProvider>
         );
-        renderHook(() => useSpend("ws_1", 30), { wrapper });
-        renderHook(() => useAdChats("ws_1", 30), { wrapper });
+        renderHook(() => useSpend("ws_1", 30, "America/Bogota"), { wrapper });
+        renderHook(() => useAdChats("ws_1", 30, "America/Bogota"), { wrapper });
         await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
 
         const range = (url: string) =>
@@ -320,7 +339,7 @@ describe("Gasto en anuncios y Chats y ventas", () => {
             get.mock.calls.map(([u]) => u).find((u) => u.includes(part)) ?? "";
         const [spendUrl, chatsUrl] = [urlWith("/spend"), urlWith("/ad-chats")];
         expect(range(spendUrl)).toEqual(range(chatsUrl));
-        const { from, to } = periodDates(30);
+        const { from, to } = periodDates(30, "America/Bogota");
         expect(range(spendUrl)).toEqual([`from=${from}`, `to=${to}`]);
     });
 });

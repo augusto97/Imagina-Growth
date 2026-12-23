@@ -1,6 +1,7 @@
 import { ListChecks } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -11,6 +12,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { type DeliveryFilters, type DeliveryStatus, type Platform, useDeliveries, useDestinations } from './api';
 import { DeliveryBadge, PlatformName } from './bits';
 
@@ -59,9 +61,10 @@ export function DeliveriesTab() {
                 </Select>
             </div>
 
+            <StaleLine query={deliveries} />
             {deliveries.isPending ? (
                 <Skeleton className="igr:h-64" />
-            ) : deliveries.isError ? (
+            ) : blockedByError(deliveries) ? (
                 <ErrorState error={deliveries.error} onRetry={() => void deliveries.refetch()} />
             ) : deliveries.data.data.length === 0 ? (
                 <EmptyState icon={ListChecks} title={t('measurement.deliveries.emptyTitle')} description={t('measurement.deliveries.emptyHelp')} />
@@ -81,12 +84,12 @@ export function DeliveriesTab() {
                         <TBody>
                             {deliveries.data.data.map((row, i) => (
                                 <TR key={`${row.event_id}-${row.target}-${String(row.attempt)}-${String(i)}`}>
-                                    <TD className="igr:whitespace-nowrap igr:text-xs igr:text-muted-foreground">{formatDateTime(row.at, workspace.locale, workspace.timezone)}</TD>
-                                    <TD className="igr:text-xs">
+                                    <TD className="igr:whitespace-nowrap igr:text-caption igr:text-muted-foreground">{formatDateTime(row.at, workspace.locale, workspace.timezone)}</TD>
+                                    <TD className="igr:text-caption">
                                         {(row.destination_id !== null ? names.get(row.destination_id) : undefined) ?? <PlatformName platform={row.platform} />}
                                         <span className="igr:block igr:text-muted-foreground">{t(`measurement.endpoint.${row.target}`)}</span>
                                     </TD>
-                                    <TD className="igr:text-xs">
+                                    <TD className="igr:text-caption">
                                         <span className="igr:font-medium">{row.conversion}</span>
                                         <span className="igr:block igr:text-muted-foreground">{row.source_event}</span>
                                     </TD>
@@ -97,8 +100,8 @@ export function DeliveriesTab() {
                                             {row.test ? <Badge variant="warning">{t('measurement.destinations.testMode')}</Badge> : null}
                                         </div>
                                     </TD>
-                                    <TD className="igr:text-xs igr:text-muted-foreground">{row.match_keys.length > 0 ? row.match_keys.map((k) => t(`measurement.matchKey.${k}`)).join(', ') : '—'}</TD>
-                                    <TD className="igr:max-w-80 igr:text-xs">
+                                    <TD className="igr:text-caption igr:text-muted-foreground">{row.match_keys.length > 0 ? row.match_keys.map((k) => t(`measurement.matchKey.${k}`)).join(', ') : '—'}</TD>
+                                    <TD className="igr:max-w-80 igr:text-caption">
                                         {row.error ? (
                                             <Tooltip content={row.error_code ?? ''}>
                                                 <span className={row.status === 'failed' ? 'igr:text-destructive' : 'igr:text-muted-foreground'}>{row.error}</span>

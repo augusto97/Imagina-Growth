@@ -45,6 +45,7 @@ import {
     Zap,
     type LucideIcon,
 } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import type { IconTone } from '@/components/ui/icon-tile';
 import type { RequirementKey, StrategyCatalog, StrategyGoal, StrategyKey, StrategyRequirement, StrategyStatus, StrategySummary } from './types';
 
@@ -181,6 +182,29 @@ export function statusGroup(status: StrategyStatus): Exclude<StatusFilter, 'all'
     }
 }
 
+/** Los estados de una prendida, en el orden en que se dicen: primero las que trabajan y después lo que pide algo. */
+const ON_STATUSES = ['active', 'attention', 'waiting'] as const;
+
+/** Cuántas prendidas hay de cada estado (0.84.0, auditoría 84 M3): solo `active` está trabajando de verdad. */
+export function workCounts(strategies: readonly Pick<StrategySummary, 'status'>[]): Record<(typeof ON_STATUSES)[number], number> {
+    const out = { active: 0, attention: 0, waiting: 0 };
+    for (const { status } of strategies) {
+        if (status === 'active' || status === 'attention' || status === 'waiting') out[status]++;
+    }
+    return out;
+}
+
+/** «3 prendidas y trabajando» o «3 prendidas: 2 trabajando y 1 por revisar»; vacío sin ninguna prendida. */
+export function workLine(strategies: readonly Pick<StrategySummary, 'status'>[], t: TFunction, locale: string): string {
+    const counts = workCounts(strategies);
+    const groups = ON_STATUSES.filter((status) => counts[status] > 0);
+    const total = groups.reduce((sum, status) => sum + counts[status], 0);
+    if (total === 0) return '';
+    if (counts.active === total) return t('strategies.work.all', { count: total });
+    const list = groups.map((status) => t(`strategies.work.${status}`, { count: counts[status] }));
+    return list.length === 1 ? (list[0] ?? '') : t('strategies.work.mixed', { count: total, list: new Intl.ListFormat(locale, { type: 'conjunction' }).format(list) });
+}
+
 export interface CatalogFilter {
     goal: StrategyGoal | 'all';
     status: StatusFilter;
@@ -216,6 +240,12 @@ export function relevantGoals(catalog: Pick<StrategyCatalog, 'goals' | 'data'>, 
 /** Cuántas no aplican al tipo de negocio (para «Ver también las N que no aplican»). */
 export function hiddenCount(catalog: Pick<StrategyCatalog, 'data'>): number {
     return catalog.data.filter((s) => !s.relevant).length;
+}
+
+/** ¿Ya logró algo este mes (ventas, resultados o mensajes)? Si no, no se le pone una cifra ni una barra (0.84.0). */
+export function hasAchieved(strategy: Pick<StrategySummary, 'result'>): boolean {
+    const r = strategy.result;
+    return r !== null && (Number(r.revenue) > 0 || (r.conversions?.count ?? 0) > 0 || (r.messages ?? 0) > 0);
 }
 
 /** El dinero que generaron este mes las estrategias (también una que se pausó después de vender este mes). */

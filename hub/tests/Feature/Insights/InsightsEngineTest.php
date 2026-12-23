@@ -7,6 +7,7 @@ use App\Domain\Intelligence\Insights\Queries\TopInsights;
 use App\Domain\Intelligence\Insights\Stats;
 use App\Domain\Intelligence\Insights\Support\Impact;
 use App\Domain\Intelligence\Insights\Support\Term;
+use App\Domain\Intelligence\Jobs\ProcessImportedHistory;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Ids\PrefixedId;
@@ -56,7 +57,7 @@ it('#1 detecta la caída de conversión del checkout y la cruza con un cambio de
     expect($insight)->not->toBeNull()
         ->and($insight->facts['p_value'])->toBeLessThan(0.05)
         ->and($insight->facts['relative_drop'])->toBeGreaterThan(0.15)
-        ->and($insight->facts['site_changes'][0]['name'])->toBe('woo-pagos')
+        ->and($insight->facts['site_changes'][0]['changed'])->toBe('woo-pagos')
         ->and($insight->title)->toContain('woo-pagos')
         ->and((float) $insight->estimated_impact_ws)->toBeGreaterThan(0)
         ->and($insight->impact_assumptions['formula']['terms'][0]['unit'])->toBe('count');
@@ -147,6 +148,7 @@ it('el supuesto editado recalcula al instante el impacto, la fórmula y el hecho
 });
 
 it('«Hacer ahora»: crea la campaña con el segmento ya elegido y marca el hallazgo como atendido', function () {
+    insightsChannel($this, 'email', 'smtp');
     insightsAtRisk($this, 10);
     insightsRun($this, ['valuable_at_risk']);
     $insight = insightsOf($this)->firstWhere('detector_key', 'valuable_at_risk');
@@ -162,6 +164,35 @@ it('«Hacer ahora»: crea la campaña con el segmento ya elegido y marca el hall
         ->and(DB::table('audit_logs')->where('action', 'insight.actioned')->exists())->toBeTrue();
 });
 
+it('«Hacer ahora»: la campaña de recuperación sale por un canal que el negocio sí tiene (0.84.0)', function () {
+    insightsAtRisk($this, 10);
+    $act = function (): array {
+        $id = insightsOf($this)->firstWhere('detector_key', 'valuable_at_risk')->publicId();
+
+        return $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/insights/{$id}/act")->assertOk()->json();
+    };
+
+    // Sin ningún canal: la recomendación lo dice, el botón lleva a conectarlo y no crea una campaña que no podría salir.
+    insightsRun($this, ['valuable_at_risk']);
+    $insight = insightsOf($this)->firstWhere('detector_key', 'valuable_at_risk');
+    expect($insight->recommended_action)->toMatchArray(['label' => 'Conectar WhatsApp o un correo', 'to' => 'conexiones?tarjeta=whatsapp'])
+        ->and($insight->recommended_action)->not->toHaveKey('kind');
+
+    // Con solo WhatsApp, por WhatsApp; antes salía por correo aunque no hubiera uno conectado.
+    $whatsapp = insightsChannel($this, 'whatsapp', 'meta_cloud');
+    insightsRun($this, ['valuable_at_risk']);
+    expect($act()['result'])->toBe('campaign_created')
+        ->and(DB::table('campaigns')->where('workspace_id', $this->ws->id)->pluck('channel')->all())->toBe(['whatsapp']);
+
+    // Se desconectó después de la revisión de la noche: lleva a conectarlo y la recomendación sigue abierta.
+    DB::table('insights')->where('workspace_id', $this->ws->id)->update(['status' => 'new', 'dismissed_at' => null]);
+    $whatsapp->forceFill(['status' => 'disconnected'])->save();
+    $res = $act();
+    expect($res['result'])->toBe('channel_missing')->and($res['to'])->toBe('conexiones?tarjeta=whatsapp')
+        ->and($res['insight']['status'])->toBe('new')
+        ->and(DB::table('campaigns')->where('workspace_id', $this->ws->id)->count())->toBe(1);
+});
+
 it('«Hacer ahora»: activa el flujo de carrito abandonado de la biblioteca', function () {
     for ($i = 0; $i < 8; $i++) {
         DB::table('carts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site->id, 'token' => Str::random(20),
@@ -173,15 +204,16 @@ it('«Hacer ahora»: activa el flujo de carrito abandonado de la biblioteca', fu
     expect((float) $insight->estimated_impact_ws)->toBe(80000.0);   // 8 × 5 % × $200.000
 
     $res = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/insights/{$insight->publicId()}/act")->assertOk();
-    expect($res->json('to'))->toStartWith('flujos/fl_')->and($res->json('result'))->toBeIn(['flow_activated', 'flow_draft']);
+    expect($res->json('to'))->toStartWith('flujos/fl_')->and($res->json('result'))->toBe('flow_draft');
     expect(DB::table('flows')->where('workspace_id', $this->ws->id)->where('template_key', 'abandoned_cart')->exists())->toBeTrue();
 
-    // Con el flujo creado, el detector ya no lo propone (si quedó activo) o solo enlaza.
+    // Sin un canal conectado quedó en borrador: la recomendación sigue abierta y otro clic lleva al mismo borrador (0.84.0).
     $again = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/insights/{$insight->publicId()}/act")->assertOk();
-    expect($again->json('result'))->toBeIn(['already_active', 'exists']);
+    expect($again->json('result'))->toBe('flow_off')->and($again->json('to'))->toBe($res->json('to'))
+        ->and($again->json('insight.status'))->toBeIn(['new', 'seen']);
 });
 
-it('los semanales corren los lunes o si nunca corrieron; la vigencia vencida expira el hallazgo', function () {
+it('los semanales corren la noche antes del informe del lunes o si nunca corrieron; la vigencia vencida expira el hallazgo', function () {
     $tuesday = CarbonImmutable::parse('2026-11-17 03:00', $this->ws->timezone);
     insightsRun($this, null, $tuesday, false);
     $runs = InsightEngine::runs($this->ws);
@@ -192,6 +224,19 @@ it('los semanales corren los lunes o si nunca corrieron; la vigencia vencida exp
     $at = $runs['concentration']['at'];
     insightsRun($this, null, $tuesday->addDay(), false);
     expect(InsightEngine::runs($this->ws)['concentration']['at'])->toBe($at);
+
+    // La revisión del domingo a las 21:30 es la última antes del informe del lunes a las 7:00: ahí corren, no el lunes por
+    // la noche (0.84.0, R12: el informe llevaba las de hacía casi siete días).
+    $sunday = CarbonImmutable::parse('2026-11-22 21:30', $this->ws->timezone);
+    insightsRun($this, null, $sunday, false);
+    expect(InsightEngine::runs($this->ws)['concentration']['at'])->toBe($sunday->toIso8601String());
+    insightsRun($this, null, $sunday->addDay(), false);
+    expect(InsightEngine::runs($this->ws)['concentration']['at'])->toBe($sunday->toIso8601String());
+    // En un país donde esa revisión cae la madrugada del lunes, también antes del informe.
+    $this->ws->forceFill(['timezone' => 'Europe/Madrid'])->save();
+    $dawn = CarbonImmutable::parse('2026-11-30 03:30', 'Europe/Madrid');
+    insightsRun($this, null, $dawn, false);
+    expect(InsightEngine::runs($this->ws)['concentration']['at'])->toBe($dawn->toIso8601String());
 
     insightsAtRisk($this, 10);
     insightsRun($this, ['valuable_at_risk'], $tuesday);
@@ -276,4 +321,33 @@ it('aislamiento: los hallazgos y los supuestos de otro espacio de trabajo no se 
     $id = insightsOf($this)->first()->publicId();
     $this->actingAs($other)->getJson("/api/w/{$ws2->publicId()}/insights/{$id}")->assertNotFound();
     $this->actingAs($other)->postJson("/api/w/{$ws2->publicId()}/insights/{$id}/act")->assertNotFound();
+});
+
+it('al terminar la importación se revisa todo otra vez, también lo semanal (0.84.0, R12)', function () {
+    $wednesday = CarbonImmutable::parse('2026-11-18 10:00', $this->ws->timezone);
+    $this->travelTo($wednesday);
+    // El día que se conectó el sitio, sin pedidos todavía.
+    insightsRun($this, null, $wednesday, false);
+    $before = InsightEngine::runs($this->ws)['concentration']['at'];
+
+    $this->travelTo($wednesday->addHours(3));
+    ProcessImportedHistory::dispatchSync($this->ws->id);
+    expect(InsightEngine::runs($this->ws)['concentration']['at'])->not->toBe($before)
+        ->and(InsightEngine::runs($this->ws)['search_no_results']['at'])->toStartWith('2026-11-18T13:00');
+});
+
+it('sin ventas para calcularlo no dice «$0 en juego» (0.84.0, R12)', function () {
+    $events = array_map(fn (int $k) => insightsEvent($this, 'search.performed', $this->now->subDays(1 + $k), ['query' => 'vinilo', 'results_count' => 0]), range(0, 5));
+    insightsCh('events', $events);
+    insightsRun($this, ['search_no_results']);
+    // Todavía no hay visitas ni pedidos: «6 búsquedas × 0 % × 25 % × $0 = $0» no dice nada.
+    $insight = insightsOf($this)->sole();
+    expect($insight->estimated_impact_ws)->toBeNull()->and($insight->impact_assumptions['formula'])->toBeNull();
+    $row = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/insights")->assertOk()->json('data.0');
+    expect($row['impact'])->toBeNull()->and($row['formula'])->toBeNull();
+
+    // Las que ya estaban guardadas con «$0» también dejan de decirlo (migración).
+    $insight->forceFill(['estimated_impact_ws' => '0.00', 'impact_assumptions' => ['formula' => ['terms' => [], 'total' => 0], 'notes' => ['Crea el producto']]])->save();
+    (require database_path('migrations/2027_11_09_840201_clear_zero_insight_impacts.php'))->up();
+    expect($insight->refresh()->estimated_impact_ws)->toBeNull()->and($insight->impact_assumptions)->toEqual(['formula' => null, 'notes' => ['Crea el producto']]);
 });

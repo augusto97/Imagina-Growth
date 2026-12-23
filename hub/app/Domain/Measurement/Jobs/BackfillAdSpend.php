@@ -32,7 +32,10 @@ final class BackfillAdSpend implements ShouldQueue, WorkspaceAware
     /** Esperas después de cada fallo seguido, en segundos. */
     private const WAITS = [300, 1800, 7200];
 
-    public int $tries = 1;
+    /** Si el proceso se corta (el servidor se reinicia), la cadena sigue desde `spend_from` (0.84.0). */
+    public int $tries = 3;
+
+    public int $maxExceptions = 1;
 
     public int $timeout = 900;
 

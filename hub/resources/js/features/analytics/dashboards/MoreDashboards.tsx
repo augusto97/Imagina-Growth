@@ -1,5 +1,7 @@
-import { MessageCircle, Search, Sparkles, Ticket, Wallet } from 'lucide-react';
+import { ArrowRight, MessageCircle, Search, Sparkles, Ticket, Wallet } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { Button } from '@/components/ui/button';
 import { FxNote } from '@/components/ui/fx-note';
 import { EmptyState } from '@/components/ui/misc';
 import { SpendNotes } from '@/components/ui/spend-note';
@@ -11,6 +13,7 @@ import { Notice, Section } from '../components/Section';
 import { DashboardSkeleton, StatTile, TileGrid } from '../components/StatTile';
 import { regionName } from '@/lib/regions';
 import { useServicesResults } from '@/features/services/api';
+import { answerLabel, OTHER_KEY, useHdyhauSurvey } from '@/features/survey/api';
 import { leadSourceName } from '../summary/narrative';
 import { ServicesTiles } from '../summary/ServicesTiles';
 import { WebActivityEmpty } from './WebActivityEmpty';
@@ -112,9 +115,9 @@ export function GeographyDashboard({ response, data, fmt }: DashboardProps<'geog
                 title={conclude(cityTop(data.cities, fmt), t('analytics.geo.citiesTitle'))}
                 description={t('analytics.geo.citiesDescription')} onExport={exporter(t('analytics.geo.citiesTitle'), cityColumns, data.cities)} flush>
                 <DataTable columns={cityColumns} rows={data.cities} rowKey={(r) => `${r.city}-${r.region}`} limit={20} />
-                {data.conversion_unavailable ? <p className="igr:border-t igr:px-4 igr:py-3 igr:text-xs igr:text-muted-foreground">{t('analytics.geo.unlinked')}</p> : null}
+                {data.conversion_unavailable ? <p className="igr:border-t igr:px-4 igr:py-3 igr:text-caption igr:text-muted-foreground">{t('analytics.geo.unlinked')}</p> : null}
                 {data.sessions && data.sessions.without_city_share >= 0.05 ? (
-                    <p className="igr:border-t igr:px-4 igr:py-3 igr:text-xs igr:text-muted-foreground">
+                    <p className="igr:border-t igr:px-4 igr:py-3 igr:text-caption igr:text-muted-foreground">
                         {t('analytics.geo.withoutCity', { share: fmt.percent(data.sessions.without_city_share, 0) })}
                     </p>
                 ) : null}
@@ -130,7 +133,7 @@ export function CouponsDashboard({ response, data, fmt }: DashboardProps<'coupon
     const conclude = useConclusion();
     type Code = CouponsData['codes'][number];
     const codeColumns: Column<Code>[] = [
-        { key: 'code', label: t('analytics.coupons.code'), render: (r) => <code className="igr:text-xs">{r.code}</code>, value: (r) => r.code },
+        { key: 'code', label: t('analytics.coupons.code'), render: (r) => <code className="igr:text-caption">{r.code}</code>, value: (r) => r.code },
         { key: 'orders', label: t('analytics.metric.orders'), align: 'right', render: (r) => fmt.number(r.orders), value: (r) => r.orders },
         { key: 'discount', label: t('analytics.coupons.discount'), align: 'right', render: (r) => fmt.money(r.discount), value: (r) => r.discount },
         { key: 'revenue', label: t('analytics.metric.revenue'), align: 'right', render: (r) => fmt.money(r.revenue), value: (r) => r.revenue },
@@ -215,16 +218,16 @@ export function ProfitabilityDashboard({ response, data, fmt }: DashboardProps<'
             </TileGrid>
             <Section title={t('analytics.profit.adsTitle')} description={t('analytics.profit.adsDescription')}>
                 {platforms.length === 0 && state.notes.length === 0 ? (
-                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('analytics.profit.noSpend')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">{t('analytics.profit.noSpend')}</p>
                 ) : (
                     <div className="igr:space-y-3">
                         <SpendNotes notes={state.notes} missingRate={state.missing_rate} currency={response.currency} locale={workspace.locale} />
-                        <p className="igr:text-[13px]">
+                        <p className="igr:text-support">
                             {t('analytics.profit.mer')}: <span className="igr:font-semibold igr:tabular-nums">{data.mer === null ? '—' : `${fmt.decimal(data.mer, 2)}×`}</span>
                         </p>
                         <ul className="igr:grid igr:gap-2 igr:sm:grid-cols-3">
                             {platforms.map(([platform, spend]) => (
-                                <li key={platform} className="igr:rounded-md igr:border igr:p-3 igr:text-[13px]">
+                                <li key={platform} className="igr:rounded-md igr:border igr:p-3 igr:text-support">
                                     <p className="igr:font-medium">{t(`analytics.platform.${platform}`, { defaultValue: platform })}</p>
                                     <p className="igr:text-muted-foreground igr:tabular-nums">
                                         {t('analytics.profit.spendRoas', { spend: fmt.money(spend), roas: data.roas_by_platform[platform] == null ? '—' : `${fmt.decimal(data.roas_by_platform[platform], 2)}×` })}
@@ -280,7 +283,7 @@ export function ServicesDashboard({ response, data, fmt }: DashboardProps<'servi
     const formColumns: Column<Form>[] = [
         { key: 'form', label: t('analytics.services.form'), render: (r) => labels.orNone(r.form), value: (r) => r.form },
         { key: 'plugin', label: t('analytics.services.plugin'), render: (r) => labels.orNone(r.plugin), value: (r) => r.plugin },
-        { key: 'page', label: t('analytics.services.page'), render: (r) => <span className="igr:font-mono igr:text-xs">{r.page}</span>, value: (r) => r.page },
+        { key: 'page', label: t('analytics.services.page'), render: (r) => <span className="igr:font-mono igr:text-caption">{r.page}</span>, value: (r) => r.page },
         { key: 'submissions', label: t('analytics.services.submissions'), align: 'right', render: (r) => fmt.number(r.submissions), value: (r) => r.submissions },
     ];
     const channelColumns: Column<ByChannel>[] = [
@@ -290,7 +293,7 @@ export function ServicesDashboard({ response, data, fmt }: DashboardProps<'servi
         { key: 'phone', label: t('analytics.services.phone'), align: 'right', render: (r) => fmt.number(r.phone), value: (r) => r.phone },
     ];
     const pageColumns: Column<Page>[] = [
-        { key: 'path', label: t('analytics.services.page'), render: (r) => <span className="igr:font-mono igr:text-xs">{r.path}</span>, value: (r) => r.path },
+        { key: 'path', label: t('analytics.services.page'), render: (r) => <span className="igr:font-mono igr:text-caption">{r.path}</span>, value: (r) => r.path },
         { key: 'views', label: t('analytics.services.views'), align: 'right', render: (r) => fmt.number(r.views), value: (r) => r.views },
         { key: 'forms', label: t('analytics.services.submissions'), align: 'right', render: (r) => fmt.number(r.forms), value: (r) => r.forms },
         { key: 'whatsapp', label: t('analytics.services.whatsapp'), align: 'right', render: (r) => fmt.number(r.whatsapp), value: (r) => r.whatsapp },
@@ -364,17 +367,24 @@ export function ServicesDashboard({ response, data, fmt }: DashboardProps<'servi
 }
 
 /* 12. ¿Cómo nos conociste? */
-export function HdyhauDashboard({ response, data, fmt }: DashboardProps<'hdyhau'>) {
+export function HdyhauDashboard({ response, data, fmt, base }: DashboardProps<'hdyhau'>) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const labels = useLabels();
     const exporter = useExporter(response);
     const conclude = useConclusion();
+    // Cada respuesta con las palabras del negocio, no con la clave de la opción (0.84.0, R21).
+    const survey = useHdyhauSurvey(workspace.id, data.responses > 0);
     if (data.responses === 0) {
         return <EmptyState icon={MessageCircle} title={t('analytics.hdyhau.empty')} description={t('analytics.hdyhau.emptyHelp')} />;
     }
+    if (survey.isPending) {
+        return <DashboardSkeleton />;
+    }
+    const name = (answer: string) => answerLabel(survey.data, answer) ?? t('analytics.none');
     type Answer = HdyhauData['answers'][number];
     const answerColumns: Column<Answer>[] = [
-        { key: 'answer', label: t('analytics.hdyhau.answer'), render: (r) => labels.orNone(r.answer), value: (r) => r.answer },
+        { key: 'answer', label: t('analytics.hdyhau.answer'), render: (r) => name(r.answer), value: (r) => name(r.answer) },
         { key: 'responses', label: t('analytics.hdyhau.responses'), align: 'right', render: (r) => fmt.number(r.responses), value: (r) => r.responses },
         { key: 'share', label: t('analytics.hdyhau.share'), align: 'right', render: (r) => fmt.percent(r.share, 1), value: (r) => r.share },
         { key: 'revenue', label: t('analytics.hdyhau.revenue'), align: 'right', render: (r) => fmt.money(r.revenue), value: (r) => r.revenue },
@@ -388,7 +398,7 @@ export function HdyhauDashboard({ response, data, fmt }: DashboardProps<'hdyhau'
         return row;
     });
     const matrixColumns: Column<MatrixRow>[] = [
-        { key: 'answer', label: t('analytics.hdyhau.answer'), render: (r) => labels.orNone(r.answer), value: (r) => r.answer },
+        { key: 'answer', label: t('analytics.hdyhau.answer'), render: (r) => name(r.answer), value: (r) => name(r.answer) },
         ...channels.map((c): Column<MatrixRow> => ({ key: c, label: labels.channel(c), align: 'right', render: (r) => fmt.number(Number(r[c] ?? 0)), value: (r) => Number(r[c] ?? 0) })),
     ];
     return (
@@ -399,11 +409,19 @@ export function HdyhauDashboard({ response, data, fmt }: DashboardProps<'hdyhau'
             </TileGrid>
             <Section
                 kicker={t('analytics.hdyhau.answersTitle')}
-                title={conclude(hdyhauTop(data.answers, labels.orNone, fmt), t('analytics.hdyhau.answersTitle'))}
+                title={conclude(hdyhauTop(data.answers, name, fmt), t('analytics.hdyhau.answersTitle'))}
                 onExport={exporter(t('analytics.hdyhau.answersTitle'), answerColumns, data.answers)}
-                chart={<BarList rows={data.answers} label={(r) => labels.orNone(r.answer)} value={(r) => r.responses} format={(v) => fmt.number(v)} detail={(r) => t('analytics.hdyhau.detail', { share: fmt.percent(r.share, 1), revenue: fmt.money(r.revenue) })} />}
+                chart={<BarList rows={data.answers} label={(r) => name(r.answer)} value={(r) => r.responses} format={(v) => fmt.number(v)} detail={(r) => t('analytics.hdyhau.detail', { share: fmt.percent(r.share, 1), revenue: fmt.money(r.revenue) })} />}
                 table={<DataTable columns={answerColumns} rows={data.answers} rowKey={(r) => r.answer} />}
             />
+            {data.answers.some((a) => a.answer === OTHER_KEY) ? (
+                <Button asChild variant="link" size="sm" className="igr:h-auto igr:justify-start igr:whitespace-normal igr:p-0">
+                    <Link to={`${base}/encuesta`}>
+                        {t('analytics.hdyhau.others', { label: name(OTHER_KEY) })}
+                        <ArrowRight aria-hidden />
+                    </Link>
+                </Button>
+            ) : null}
             <Section title={t('analytics.hdyhau.matrixTitle')} description={t('analytics.hdyhau.matrixDescription')} onExport={exporter(t('analytics.hdyhau.matrixTitle'), matrixColumns, matrixRows)} flush>
                 <DataTable columns={matrixColumns} rows={matrixRows} rowKey={(r) => r.answer} />
             </Section>

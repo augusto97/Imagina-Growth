@@ -5,7 +5,7 @@ import i18n from '@/lib/i18n';
 import texts from '@/locales/es-CO/analytics.json';
 import { ATTRIBUTION_MODELS, DASHBOARDS, RFM_SEGMENTS } from './api';
 import { slugFromPath, DASHBOARD_PATHS } from './paths';
-import { StatTile } from './components/StatTile';
+import { ComparedAbove, StatTile } from './components/StatTile';
 import { cell, csvFilename, toCsv } from './csv';
 import { delta, makeFormatters } from './format';
 import { apiQuery, CHANNELS, COMPARE_MODES, compareOptions, DEFAULT_RANGE, DEVICES, presetRange, RANGE_PRESETS, readParams, saveRange, savedRange } from './params';
@@ -87,6 +87,9 @@ describe('Analítica: rango de fechas en la zona del negocio', () => {
         expect(presetRange('7d', 'America/Bogota', now)).toEqual({ from: '2026-11-11', to: '2026-11-17' });
         expect(presetRange('month', 'America/Bogota', now)).toEqual({ from: '2026-11-01', to: '2026-11-17' });
         expect(presetRange('last_month', 'America/Bogota', now)).toEqual({ from: '2026-10-01', to: '2026-10-31' });
+        // Doce meses del calendario, con el que va (0.84.0): antes la primera barra era un pedazo de otro mes.
+        expect(presetRange('12m', 'America/Bogota', now)).toEqual({ from: '2025-12-01', to: '2026-11-17' });
+        expect(presetRange('12m', 'America/Bogota', new Date('2027-01-31T15:00:00Z'))).toEqual({ from: '2026-02-01', to: '2027-01-31' });
     });
 
     it('lee la URL y arma la consulta de la API', () => {
@@ -194,6 +197,17 @@ describe('Analítica: cifras y comparación', () => {
         expect(screen.getByText(/1\.250\.000/)).toBeTruthy();
         expect(screen.getByText(/^\+25\s?%$/)).toBeTruthy();
         expect(screen.getByText('vs. periodo anterior')).toBeTruthy();
+    });
+
+    it('donde los filtros ya dicen contra qué se compara, las tarjetas no lo repiten (0.84.0)', () => {
+        const fmt = makeFormatters('es-CO', 'COP');
+        render(
+            <ComparedAbove>
+                <StatTile label="Ventas" value={380000} previous={250000} compareMode="month" unit="money" fmt={fmt} />
+            </ComparedAbove>,
+        );
+        // Solo para el lector de pantalla: «+52% vs. mismos días del mes pasado».
+        expect(screen.getByText('vs. mismos días del mes pasado')).toHaveClass('igr:sr-only');
     });
 
     it('dice con qué se compara y la cifra que tiene detalle se abre (0.76.0)', () => {

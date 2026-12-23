@@ -121,9 +121,15 @@ export function rfmTop(segments: CustomersData['rfm']['segments'], label: (segme
     return { key: 'rfmTop', values: { segment: label(top.segment), customers: fmt.number(top.customers), share: fmt.percent(top.revenue_share, 0) } };
 }
 
-/** Cuántos vuelven al mes siguiente de su primera compra (promedio de las cohortes con dato). */
+/**
+ * Cuántos vuelven al mes siguiente de su primera compra (promedio de las cohortes con dato). La del mes pasado no entra:
+ * su mes siguiente es este, que va a medias y bajaba el promedio (0.84.0).
+ */
 export function cohortsReturn(cohorts: CustomersData['cohorts'], fmt: Formatters): Conclusion | null {
-    const firstMonth = cohorts.map((c) => c.retention[0]).filter((v): v is number => typeof v === 'number');
+    const firstMonth = cohorts
+        .filter((c) => c.running !== 1)
+        .map((c) => c.retention[0])
+        .filter((v): v is number => typeof v === 'number');
     if (firstMonth.length === 0) {
         return null;
     }

@@ -2,7 +2,7 @@ import { CircleAlert, CircleCheck, Hourglass, Lightbulb, MessageCircle, Messages
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -19,16 +19,17 @@ import { DISMISS_REASONS, type DismissReason, type Home, type TodayItem, type To
  * con su motivo, sin preguntar: sale de la lista y el aviso trae «Deshacer».
  */
 
+/** El color solo dice algo: ámbar lo que está fallando; lo demás va neutro y lo distingue su ícono (v5). */
 const KIND_STYLE: Record<TodayKind, { icon: LucideIcon; tone: IconTone }> = {
-    connect_site: { icon: Plug, tone: 'indigo' },
-    import_running: { icon: Hourglass, tone: 'sky' },
+    connect_site: { icon: Plug, tone: 'slate' },
+    import_running: { icon: Hourglass, tone: 'slate' },
     import_failed: { icon: TriangleAlert, tone: 'amber' },
-    connect_channel: { icon: MessageCircle, tone: 'emerald' },
+    connect_channel: { icon: MessageCircle, tone: 'slate' },
     strategy_attention: { icon: CircleAlert, tone: 'amber' },
-    reply_conversations: { icon: MessagesSquare, tone: 'emerald' },
-    contact_leads: { icon: Users, tone: 'rose' },
-    insight: { icon: Lightbulb, tone: 'amber' },
-    activate_strategy: { icon: Rocket, tone: 'violet' },
+    reply_conversations: { icon: MessagesSquare, tone: 'slate' },
+    contact_leads: { icon: Users, tone: 'slate' },
+    insight: { icon: Lightbulb, tone: 'slate' },
+    activate_strategy: { icon: Rocket, tone: 'slate' },
 };
 
 /** «Descartar» con su motivo: «Ya lo hice», «No aplica a mi negocio» o «Más tarde». */
@@ -57,13 +58,13 @@ function Row({ item, base, setupOpen, onDismiss }: { item: TodayItem; base: stri
     const style = KIND_STYLE[item.kind];
     const blocking = isBlocking(item);
     return (
-        <li className="igr:flex igr:items-start igr:gap-3 igr:py-3 igr:first:pt-0 igr:last:pb-0">
+        <li className={cn(CARD_ROW, 'igr:items-start igr:py-3.5')}>
             <IconTile icon={style.icon} tone={item.kind === 'insight' && item.severity === 'critical' ? 'rose' : style.tone} size="sm" className="igr:mt-0.5" />
             <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:text-support igr:font-medium igr:text-foreground">{item.title}</p>
+                <p className="igr:text-support igr:font-medium igr:text-pretty igr:text-foreground">{item.title}</p>
                 <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{item.why}</p>
                 {/* El botón va debajo, en una sola línea: el texto largo de una recomendación se corta y se lee completo al pasar el cursor (0.59.0). */}
-                <Button asChild size="sm" variant={blocking ? 'default' : 'outline'} className="igr:mt-2 igr:max-w-full">
+                <Button asChild size="sm" variant={blocking ? 'default' : 'outline'} className="igr:mt-2.5 igr:max-w-full">
                     <Link to={`${base}/${todayLink(item, setupOpen)}`} title={item.action}>
                         <span className="igr:truncate">{item.action}</span>
                     </Link>
@@ -87,23 +88,24 @@ export function ForToday({ home, base, className }: { home: Pick<Home, 'today' |
             },
         );
     return (
-        <Card className={cn('igr:flex igr:flex-col igr:p-5', className)}>
-            <div className="igr:mb-4 igr:flex igr:items-baseline igr:justify-between igr:gap-2">
-                <h2 className="igr:text-body igr:font-semibold igr:text-foreground">{t('home.today.title')}</h2>
-                {home.today.length > 0 ? (
-                    <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('home.today.count', { count: home.today.length })}</span>
-                ) : null}
-            </div>
+        <Card className={cn('igr:flex igr:flex-col igr:overflow-hidden', className)}>
+            <CardHeading
+                className="igr:pb-3 igr:sm:pb-3"
+                title={t('home.today.title')}
+                action={home.today.length > 0 ? <span className="igr:text-caption igr:leading-6 igr:text-muted-foreground igr:tabular-nums">{t('home.today.count', { count: home.today.length })}</span> : null}
+            />
             {home.today.length === 0 ? (
-                <div className="igr:flex igr:flex-1 igr:flex-col igr:items-center igr:justify-center igr:py-6 igr:text-center">
-                    <span className="igr:flex igr:size-10 igr:items-center igr:justify-center igr:rounded-full igr:bg-success/12 igr:text-success">
-                        <CircleCheck className="igr:size-5" aria-hidden />
+                <div className="igr:flex igr:flex-1 igr:items-center igr:gap-3.5 igr:border-t igr:px-4 igr:py-5 igr:sm:px-5">
+                    <span className="igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-success-soft igr:text-success-icon">
+                        <CircleCheck className="igr:size-4.5" aria-hidden />
                     </span>
-                    <p className="igr:mt-3 igr:text-support igr:font-medium igr:text-foreground">{t('home.today.emptyTitle')}</p>
-                    <p className="igr:mt-1 igr:max-w-xs igr:text-caption igr:text-muted-foreground">{t('home.today.emptyBody')}</p>
+                    <div>
+                        <p className="igr:text-body igr:font-medium igr:text-foreground">{t('home.today.emptyTitle')}</p>
+                        <p className="igr:text-support igr:text-muted-foreground">{t('home.today.emptyBody')}</p>
+                    </div>
                 </div>
             ) : (
-                <ul className="igr:divide-y">
+                <ul className={CARD_ROWS}>
                     {home.today.map((item) => (
                         <Row key={item.key} item={item} base={base} setupOpen={home.setup.visible} onDismiss={onDismiss} />
                     ))}

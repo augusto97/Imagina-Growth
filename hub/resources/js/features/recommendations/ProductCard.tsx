@@ -20,10 +20,10 @@ export function ProductCard({ product }: { product: RecoProduct }) {
                 )}
             </div>
             <div className="igr:space-y-1 igr:p-2.5">
-                <p className="igr:line-clamp-2 igr:text-[13px] igr:font-medium" title={product.name}>
+                <p className="igr:line-clamp-2 igr:text-support igr:font-medium" title={product.name}>
                     {product.name}
                 </p>
-                <p className="igr:text-[13px] igr:tabular-nums">
+                <p className="igr:text-support igr:tabular-nums">
                     {formatMoney(product.sale_price ?? product.price, product.currency, workspace.locale)}
                     {onSale ? <span className="igr:ml-1.5 igr:text-xs igr:text-muted-foreground igr:line-through">{formatMoney(product.regular_price, product.currency, workspace.locale)}</span> : null}
                 </p>

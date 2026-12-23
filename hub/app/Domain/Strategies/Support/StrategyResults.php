@@ -6,6 +6,7 @@ namespace App\Domain\Strategies\Support;
 
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Intelligence\Ai\Agent\Queries\AgentBreakdown;
 use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
@@ -22,7 +23,12 @@ use Illuminate\Support\Facades\DB;
  * Lo que hizo un módulo por su cuenta solo es de su estrategia mientras estuvo encendida (0.75.0): `$on` trae los tramos
  * de cada una (StrategyCatalog::onStretches) y lo demás va al módulo, así el total sigue siendo el de MoneyGenerated.
  *
+ * Una venta que salió de un chat y cuya estrategia estaba apagada es de quien atendió ese chat (0.84.0, auditoría 84 M4): el
+ * agente de IA o la bandeja, si estaban encendidos (`owned`). Antes, en un negocio de servicios sin «Responde al instante a
+ * cada contacto», Estrategias decía $0 aunque el agente hubiera ganado al cliente.
+ *
  * @phpstan-type Stretches array<string, list<array{0: CarbonImmutable|null, 1: CarbonImmutable|null}>>
+ * @phpstan-type Sale array{kind: string, id: string, at: string|null, amount: string, module: string, source: string|null, conversation: string|null, contact_id: string|null}
  */
 final class StrategyResults
 {
@@ -74,7 +80,7 @@ final class StrategyResults
      */
     private static function cacheKey(Workspace $workspace, string $period, array $on, bool $afterHoursOwnsAgent): string
     {
-        return 'strategies:results:'.$period.':'.($afterHoursOwnsAgent ? 'ah' : 'ag').':'.substr(md5((string) json_encode($on)), 0, 12).':'.StrategyCache::version($workspace->id);
+        return 'strategies:results2:'.$period.':'.($afterHoursOwnsAgent ? 'ah' : 'ag').':'.substr(md5((string) json_encode($on)), 0, 12).':'.StrategyCache::version($workspace->id);
     }
 
     /**
@@ -87,11 +93,15 @@ final class StrategyResults
      */
     public function salesOf(Workspace $workspace, string $strategy, CarbonImmutable $from, CarbonImmutable $to, array $on, bool $afterHoursOwnsAgent = false, int $limit = 100): array
     {
-        $owner = $this->owner($workspace, $afterHoursOwnsAgent);
-        $rows = array_values(array_filter(
+        $mine = [];
+        foreach ($this->owned($workspace, $from, $to, $on, $afterHoursOwnsAgent) as [$owner, $sale]) {
+            if ($owner === $strategy) {
+                $mine[$sale['kind'].':'.$sale['id']] = true;
+            }
+        }
+        $rows = $mine === [] ? [] : array_values(array_filter(
             $this->money->listSales($workspace, $from, $to, 'generated', PHP_INT_MAX)['rows'],
-            fn (array $row) => $owner($row['module'], $row['source']) === $strategy
-                && (in_array($row['module'], ['flows', 'widgets'], true) || self::within($on[$strategy] ?? [], $row['at'])),
+            fn (array $row) => isset($mine[$row['kind'].':'.$row['id']]),
         ));
 
         return ['rows' => array_slice($rows, 0, max(1, $limit)), 'total' => count($rows)];
@@ -115,29 +125,76 @@ final class StrategyResults
     }
 
     /**
-     * Lo que generó un módulo mientras su estrategia estuvo encendida, dentro del periodo. Con la estrategia encendida todo
-     * el periodo es la suma que ya se tiene; si no, se piden solo esos tramos a la misma consulta del dinero generado.
+     * Cada venta generada del periodo con la estrategia que la ganó (null si no es de ninguna): la de su automatización, su
+     * widget o su módulo mientras estuvo encendida; y si salió de un chat y esa estaba apagada, la de quien lo atendió: el
+     * agente si la IA cerró la venta o respondió en un chat de esa persona antes de ganarla, y si no, la bandeja, cada una
+     * solo mientras estuvo encendida. De aquí salen la cifra (`compute`) y la lista (`salesOf`): siempre dicen lo mismo.
      *
-     * @param  list<array{0: CarbonImmutable|null, 1: CarbonImmutable|null}>  $stretches
-     * @param  array{revenue: string, orders: int}  $sum
-     * @return array{revenue: string, orders: int}|null
+     * @param  Stretches  $on
+     * @return \Generator<int, array{0: string|null, 1: Sale}>
      */
-    private function whileOn(Workspace $workspace, string $module, array $sum, array $stretches, CarbonImmutable $from, CarbonImmutable $to): ?array
+    private function owned(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, array $on, bool $afterHoursOwnsAgent): \Generator
     {
-        $mine = null;
-        foreach ($stretches as [$since, $until]) {
-            $a = $since !== null && $since->gt($from) ? $since : $from;
-            $b = $until !== null && $until->lt($to) ? $until : $to;
-            if ($a->eq($from) && $b->eq($to)) {
-                return $sum;
+        $owner = $this->owner($workspace, $afterHoursOwnsAgent);
+        $loose = [];
+        foreach ($this->money->generated($workspace, $from, $to) as $sale) {
+            $strategy = $owner($sale['module'], $sale['source']);
+            if ($strategy !== null && ! in_array($sale['module'], ['flows', 'widgets'], true) && ! self::within($on[$strategy] ?? [], $sale['at'])) {
+                $strategy = null;
             }
-            $part = $a->lt($b) ? ($this->money->bySource($workspace, $a, $b)['modules'][$module] ?? null) : null;
-            if ($part !== null) {
-                $mine = self::plus($mine, $part);
+            if ($strategy === null && $sale['conversation'] !== null) {
+                $loose[] = $sale;
+
+                continue;
+            }
+            yield [$strategy, $sale];
+        }
+        if ($loose === []) {
+            return;
+        }
+        $agent = $afterHoursOwnsAgent ? 'after_hours' : self::MODULE_OWNERS['ai_agent'];
+        $inbox = self::MODULE_OWNERS['inbox'];
+        $attended = self::attendedSince($workspace->id, array_values(array_unique(array_filter(array_map(
+            fn (array $sale) => $sale['conversation'] === 'leads' ? (string) $sale['contact_id'] : '', $loose)))));
+        foreach ($loose as $sale) {
+            $byAi = $sale['conversation'] === 'ai' || ($sale['conversation'] === 'leads' && $sale['at'] !== null
+                && isset($attended[(string) $sale['contact_id']]) && $attended[(string) $sale['contact_id']]->lte(CarbonImmutable::parse($sale['at'])));
+            $candidates = match (true) {
+                $sale['conversation'] === 'ai' => [$agent],     // la cerró la IA: nunca es de la bandeja
+                $byAi => [$agent, $inbox],
+                default => [$inbox],
+            };
+            $strategy = null;
+            foreach ($candidates as $key) {
+                if (self::within($on[$key] ?? [], $sale['at'])) {
+                    $strategy = $key;
+                    break;
+                }
+            }
+            yield [$strategy, $sale];
+        }
+    }
+
+    /**
+     * Desde cuándo atendió la IA a cada una de estas personas: el primer turno de verdad en alguno de sus chats (los
+     * mismos estados que «Chats atendidos por la IA», inteligencia.md §1).
+     *
+     * @param  list<string>  $contactIds
+     * @return array<string, CarbonImmutable>
+     */
+    private static function attendedSince(string $workspaceId, array $contactIds): array
+    {
+        $out = [];
+        foreach (array_chunk($contactIds, 500) as $chunk) {
+            $rows = DB::table('conversations as c')->join('ai_agent_turns as t', fn ($j) => $j->on('t.conversation_id', '=', 'c.id')->on('t.workspace_id', '=', 'c.workspace_id'))
+                ->where('c.workspace_id', $workspaceId)->whereIn('c.contact_id', $chunk)->where('t.is_test', false)->whereIn('t.status', AgentBreakdown::ATTENDED)
+                ->groupBy('c.contact_id')->selectRaw('c.contact_id AS contact_id, MIN(t.created_at) AS first_at')->get();
+            foreach ($rows as $row) {
+                $out[(string) $row->contact_id] = CarbonImmutable::parse((string) $row->first_at, 'UTC');
             }
         }
 
-        return $mine;
+        return $out;
     }
 
     /**
@@ -171,11 +228,7 @@ final class StrategyResults
     private function compute(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, array $on, bool $afterHoursOwnsAgent): array
     {
         $ws = $workspace->id;
-        $by = $this->money->bySource($workspace, $from, $to);
-        $owners = self::MODULE_OWNERS;
-        if ($afterHoursOwnsAgent) {
-            $owners['ai_agent'] = 'after_hours';
-        }
+        $agentOwner = $afterHoursOwnsAgent ? 'after_hours' : self::MODULE_OWNERS['ai_agent'];
         $flowKeys = DB::table('flows')->where('workspace_id', $ws)->whereNotNull('template_key')->pluck('template_key', 'id')->map(fn ($k) => (string) $k)->all();
         $widgetKinds = DB::table('onsite_widgets')->where('workspace_id', $ws)->pluck('kind', 'id')->map(fn ($k) => (string) $k)->all();
         $range = [$from->utc(), $to->utc()];
@@ -187,37 +240,20 @@ final class StrategyResults
         $captures = DB::table('widget_captures')->where('workspace_id', $ws)->whereBetween('captured_at', $range)
             ->groupBy('widget_id')->selectRaw('widget_id, COUNT(*) AS n')->pluck('n', 'widget_id')->all();
 
-        // Dinero por estrategia (y por fuente sin estrategia: campañas, afiliados, otras automatizaciones…).
-        $sources = [];
-        foreach ($by['flows'] as $flowId => $sum) {
-            $sources[] = [isset($flowKeys[$flowId]) ? StrategyRegistry::forFlow($flowKeys[$flowId]) : null, 'other_flows', $sum];
-        }
-        foreach ($by['widgets'] as $widgetId => $sum) {
-            $sources[] = [isset($widgetKinds[$widgetId]) ? StrategyRegistry::forWidget($widgetKinds[$widgetId]) : null, 'other_widgets', $sum];
-        }
-        foreach ($by['modules'] as $module => $sum) {
-            if (in_array($module, ['flows', 'widgets'], true)) {
-                continue;
-            }
-            $strategy = $owners[$module] ?? null;
-            $mine = $strategy !== null ? $this->whileOn($workspace, $module, $sum, $on[$strategy] ?? [], $from, $to) : null;
-            if ($mine !== null) {
-                $sources[] = [$strategy, $module, $mine];
-            }
-            // Lo que el módulo hizo con la estrategia apagada queda a nombre del módulo.
-            $rest = ['revenue' => Decimal::sub($sum['revenue'], $mine['revenue'] ?? '0'), 'orders' => $sum['orders'] - ($mine['orders'] ?? 0)];
-            if ($rest['orders'] > 0) {
-                $sources[] = [null, $module, $rest];
-            }
-        }
+        // Dinero por estrategia (y por fuente sin estrategia: campañas, afiliados, otras automatizaciones…), en una pasada.
         $money = [];
         $breakdown = [];
-        foreach ($sources as [$strategy, $bucket, $sum]) {
+        foreach ($this->owned($workspace, $from, $to, $on, $afterHoursOwnsAgent) as [$strategy, $sale]) {
+            $sum = ['revenue' => $sale['amount'], 'orders' => 1];
+            $bucket = match ($sale['module']) {
+                'flows' => 'other_flows', 'widgets' => 'other_widgets', default => $sale['module'],
+            };
             if ($strategy !== null) {
                 $money[$strategy] = self::plus($money[$strategy] ?? null, $sum);
             }
             $k = $strategy ?? 'other:'.$bucket;   // «referrals» es una estrategia y también un módulo
-            $breakdown[$k] = ['strategy' => $strategy, 'bucket' => $bucket] + self::plus(isset($breakdown[$k]) ? ['revenue' => $breakdown[$k]['revenue'], 'orders' => $breakdown[$k]['orders']] : null, $sum);
+            $breakdown[$k] = ['strategy' => $strategy, 'bucket' => $breakdown[$k]['bucket'] ?? $bucket]
+                + self::plus(isset($breakdown[$k]) ? ['revenue' => $breakdown[$k]['revenue'], 'orders' => $breakdown[$k]['orders']] : null, $sum);
         }
 
         // Conversiones y mensajes: los de sus flujos y widgets, o los de su módulo.
@@ -234,7 +270,7 @@ final class StrategyResults
                 $conversions[$definition->key] = ['kind' => 'captures', 'count' => array_sum(array_map(fn ($id) => (int) ($captures[$id] ?? 0), $widgets))];
             }
         }
-        foreach ($this->moduleCounts($ws, $range, $owners['ai_agent']) as $strategy => $extra) {
+        foreach ($this->moduleCounts($ws, $range, $agentOwner) as $strategy => $extra) {
             if (isset($extra['messages'])) {
                 $sent[$strategy] = $extra['messages'];
             }

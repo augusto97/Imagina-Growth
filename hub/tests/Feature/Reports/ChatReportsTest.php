@@ -114,12 +114,12 @@ it('el informe semanal dice lo vendido por chat, los chats, lo que hizo la IA y 
 
     // El correo la pone primero, después de las cifras de la tienda.
     $html = (new WeeklyReportMail($facts, 'Ana Dueña'))->render();
-    expect($html)->toContain('Lo que vendiste por chat')
+    expect($html)->toContain('Lo que vendiste por tus chats')
         ->and($html)->toContain(Money::format(100000, 'COP'))
         ->and($html)->toContain('la IA '.Money::format(70000, 'COP').' y tu equipo '.Money::format(30000, 'COP'))
         ->and($html)->toContain('2 chats con mensajes de tus clientes')
         ->and($html)->toContain('la IA atendió 2 y resolvió sola 1')
-        ->and(strpos($html, 'Lo que vendiste por chat'))->toBeLessThan(strpos($html, 'Tu acción de esta semana'));
+        ->and(strpos($html, 'Lo que vendiste por tus chats'))->toBeLessThan(strpos($html, 'Qué hacer esta semana'));
 });
 
 it('el analista semanal recibe lo de los chats como hechos y su texto sin IA empieza por ahí', function () {
@@ -133,8 +133,8 @@ it('el analista semanal recibe lo de los chats como hechos y su texto sin IA emp
         ->and(WeeklyAnalyst::system())->toContain('«conversaciones»');
 
     $text = WeeklyAnalyst::template($facts);
-    expect($text)->toContain('Vendido desde tus chats')->and($text)->toContain(Money::format(100000, 'COP'))
-        ->and(explode("\n", $text)[2])->toStartWith('- **Vendido desde tus chats**');
+    expect($text)->toContain('Vendido por tus chats')->and($text)->toContain(Money::format(100000, 'COP'))
+        ->and(explode("\n", $text)[2])->toStartWith('- **Vendido por tus chats**');
 
     // Con IA, una cifra de los chats que está en los hechos pasa la validación.
     FakeAiGateway::install()->replyJson([
@@ -179,13 +179,13 @@ it('el reporte mensual lleva lo de los chats en los hechos, en su texto sin IA y
     expect($facts['conversaciones']['mes']['vendido'])->toEqual(150000)
         ->and($facts['conversaciones']['mes_anterior']['vendido'])->toEqual(0)
         ->and($facts['conversaciones']['cambio_vendido_pct'])->toBeNull()
-        ->and($report->summary)->toContain('Desde los chats se vendieron '.Money::format(150000, 'COP'))
+        ->and($report->summary)->toContain('Por tus chats se vendieron '.Money::format(150000, 'COP'))
         ->and(MonthlyReportSummary::system())->toContain('«conversaciones»')
         ->and(json_encode($facts))->not->toContain('@');
 
     $html = view('agency.monthly-report-pdf', ['report' => $report, 'facts' => $facts, 'brand' => app(Branding::class)->for($this->ws),
         'logo' => null, 'barColor' => '#4F46E5', 'lang' => 'es'])->render();
-    expect($html)->toContain('Ventas desde conversaciones')->and($html)->toContain('La IA atendió 3 y resolvió sola 2');
+    expect($html)->toContain('Ventas por tus chats')->and($html)->toContain('La IA atendió 3 y resolvió sola 2');
 });
 
 it('una tienda sin chats recibe su informe de siempre, sin bloques vacíos', function () {
@@ -195,7 +195,7 @@ it('una tienda sin chats recibe su informe de siempre, sin bloques vacíos', fun
 
     expect($facts['chats'])->toBeNull()
         ->and(app(WeeklyFacts::class)->build($this->ws, $week, $facts))->not->toHaveKey('conversaciones')
-        ->and((new WeeklyReportMail($facts, 'Ana'))->render())->not->toContain('Lo que vendiste por chat')
+        ->and((new WeeklyReportMail($facts, 'Ana'))->render())->not->toContain('Lo que vendiste por tus chats')
         ->and(app(MonthlyReportFacts::class)->build($this->ws, CarbonImmutable::now('America/Bogota')))->not->toHaveKey('conversaciones');
 });
 

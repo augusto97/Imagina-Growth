@@ -102,7 +102,7 @@ final class ErrorTranslator
             return new DeliveryResult(DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, self::messagingPermission());
         }
         if ($code === 190) {
-            return new DeliveryResult(DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, __('El acceso del número de WhatsApp a Meta venció. Vuelve a conectarlo en Ajustes → Canales → WhatsApp → «Conectar WhatsApp con un clic».'));
+            return new DeliveryResult(DeliveryResult::FAILED, $response->status(), 'meta:'.$codeLabel, __('El acceso del número de WhatsApp a Meta venció. Vuelve a conectarlo en Configuración → Conexiones → WhatsApp → «Conectar WhatsApp con un clic».'));
         }
 
         return self::meta($response);
@@ -111,7 +111,7 @@ final class ErrorTranslator
     /** El texto cuando la conexión de WhatsApp no tiene el permiso para avisar las ventas del chat a Meta. */
     public static function messagingPermission(): string
     {
-        return (string) __('Meta no dejó avisar las ventas de los chats de WhatsApp: la conexión del número no tiene el permiso whatsapp_business_manage_events. Vuelve a conectar el número en Ajustes → Canales → WhatsApp → «Conectar WhatsApp con un clic» y acepta todos los permisos. Si la ventana de Meta no lo pide, quien administra la plataforma tiene que agregarlo a la app de Meta.');
+        return (string) __('Meta no dejó avisar las ventas de los chats de WhatsApp: la conexión del número no tiene el permiso whatsapp_business_manage_events. Vuelve a conectar el número en Configuración → Conexiones → WhatsApp → «Conectar WhatsApp con un clic» y acepta todos los permisos. Si la ventana de Meta no lo pide, quien administra la plataforma tiene que agregarlo a la app de Meta.');
     }
 
     /**

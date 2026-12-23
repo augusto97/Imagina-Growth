@@ -233,7 +233,7 @@ describe('BannersPage', () => {
         show(<BannersPage />);
         expect(await screen.findByText('Empieza con una idea')).toBeInTheDocument();
         expect(screen.getAllByRole('img', { name: /Vista de la tienda con el banner/ })).toHaveLength(BANNER_STARTERS.length);
-        await userEvent.click(screen.getByRole('button', { name: 'Usar la idea «Tus puntos te esperan»' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Usar esta idea: Tus puntos te esperan' }));
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).getByLabelText('Nombre interno')).toHaveValue('Tus puntos te esperan');
         expect(within(dialog).getByLabelText('Enlace del botón')).toHaveValue('https://andina.co/mi-cuenta/recompensas/');

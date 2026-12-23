@@ -1,8 +1,7 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import { formatNumber, tightCurrency } from '@/lib/format';
-import type { AgentNeeds, AgentSales, DetailMetric, DetailPeriod, DetailRange, DismissReason, FirstWeek, Home, HomeAlert, HomeAway, HomeConversations, HomeDetail, HomeKpis, HomeMoney, HomeNight, KpiKey, MoneyParts, TodayItem, WaitingChat } from './types';
+import type { AgentNeeds, AgentSales, DetailMetric, DetailPeriod, DetailRange, DismissReason, FirstWeek, Home, HomeAway, HomeConversations, HomeDetail, HomeKpis, HomeMoney, HomeNight, KpiKey, MoneyParts, TodayItem, WaitingChat } from './types';
 
 /* El Inicio nuevo: GET /api/w/{ws}/home. Lo caro viene en caché del servidor; aquí se refresca cada minuto. */
 
@@ -12,9 +11,28 @@ export const homeKeys = {
         ['ws', ws, 'home', 'detail', metric, period, range?.from ?? null, range?.to ?? null, strategy ?? null] as const,
 };
 
-/** El Inicio (también para precargarlo al pasar el puntero por el menú). */
+/** El Inicio. */
 export function homeQuery(ws: string) {
     return queryOptions({ queryKey: homeKeys.home(ws), queryFn: ({ signal }) => api.get<Home>(`${wsPath(ws)}/home`, signal), staleTime: 30_000 });
+}
+
+/**
+ * La precarga al pasar el puntero por el menú (0.84.0, auditoría 84 R27): pide el Inicio con `prefetch=1`, que no cuenta como
+ * visita («Mientras no estabas» contaba desde el puntero). El dato queda por renovar: la pantalla se ve al momento y su propio
+ * pedido marca la visita.
+ */
+export async function prefetchHome(qc: QueryClient, ws: string): Promise<void> {
+    // Con el Inicio a la vista no hace falta: se renueva solo cada minuto.
+    const queryKey = homeKeys.home(ws);
+    if (qc.getQueryCache().find({ queryKey, exact: true })?.isActive()) {
+        return;
+    }
+    const answers = () => qc.getQueryState(queryKey)?.dataUpdateCount ?? 0;
+    const before = answers();
+    await qc.query({ ...homeQuery(ws), queryFn: ({ signal }) => api.get<Home>(`${wsPath(ws)}/home?prefetch=1`, signal) });
+    if (answers() > before) {
+        await qc.invalidateQueries({ queryKey, exact: true });
+    }
 }
 
 export function useHome(ws: string, enabled = true) {
@@ -88,14 +106,12 @@ export function awayHasNews(away: HomeAway | null, withWaiting = true, night: Ho
     if (away === null || away.attended + away.new_chats + away.sales.orders + (withWaiting ? away.waiting : 0) === 0) {
         return false;
     }
-    const sameAsNight =
-        nightHasNews(night) &&
-        away.attended === night.attended &&
-        away.resolved_alone === night.resolved_alone &&
-        away.sales.orders === night.sales.orders &&
-        away.new_chats === 0 &&
-        (!withWaiting || away.waiting === 0);
-    return !sameAsNight;
+    return !(sameAsNight(away, night) && away.sales.orders === night?.sales.orders && away.new_chats === 0 && (!withWaiting || away.waiting === 0));
+}
+
+/** Lo que atendió y resolvió la IA mientras no estabas es lo mismo que ya dice «Mientras dormías»: no se repite. */
+export function sameAsNight(away: HomeAway, night: HomeNight | null): boolean {
+    return nightHasNews(night) && away.attended === night.attended && away.resolved_alone === night.resolved_alone;
 }
 
 /** «Mientras dormías» solo si la IA atendió o vendió algo fuera del horario del equipo. */
@@ -269,7 +285,7 @@ const CHAT_PART_METRIC = { ai: 'ai_sales', team: 'team_sales', leads: 'lead_sale
 const sold = (p: { revenue: string; orders: number }) => p.orders > 0 || Number(p.revenue) > 0;
 
 /**
- * «Tu dinero del mes» en filas (0.29.0, R2): primero los chats (con la IA y el equipo debajo), después las
+ * «Generado este mes» en filas (0.29.0, R2): primero los chats (con la IA y el equipo debajo), después las
  * automatizaciones, las campañas y lo demás; solo las partes que vendieron algo, en ese orden fijo (el dueño las ubica
  * siempre en el mismo lugar). Sin partes (un servidor de antes) no hay filas.
  *
@@ -322,23 +338,4 @@ export function mobileStrip(conv: Pick<HomeConversations, 'sales' | 'waiting'>, 
         waiting: conv.waiting.count,
         next: canOpen && conv.waiting.count > 0 ? (conv.waiting.top[0] ?? null) : null,
     };
-}
-
-/** Una cifra de dinero corta para el celular: «$2,19 M», «$850 k». */
-export function compactMoney(value: string | number, currency: string, locale: string): string {
-    const amount = Number(value);
-    try {
-        return tightCurrency(new Intl.NumberFormat(locale, { style: 'currency', currency, notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number.isFinite(amount) ? amount : 0));
-    } catch {
-        return `${currency} ${formatNumber(amount, locale)}`;
-    }
-}
-
-/**
- * «Para hoy» sin lo que ya dice otro bloque del Inicio: los chats que esperan van con «Atender» arriba (R5) y, con el
- * aviso rojo de la IA apagada, sin el cupo o fuera del plan, la estrategia del agente no repite que la IA no responde (0.59.0).
- */
-export function visibleToday(items: TodayItem[], conversationsLive: boolean, alerts: Pick<HomeAlert, 'key'>[] = []): TodayItem[] {
-    const aiAlert = alerts.some((alert) => alert.key.startsWith('ai_'));
-    return items.filter((item) => !(conversationsLive && item.kind === 'reply_conversations') && !(aiAlert && item.kind === 'strategy_attention' && item.problem === 'ai_unavailable'));
 }

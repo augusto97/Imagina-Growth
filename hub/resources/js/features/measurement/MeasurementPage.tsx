@@ -26,7 +26,7 @@ export function MeasurementPage() {
     const { workspace } = useWorkspace();
     const [params, setParams] = useSearchParams();
     const destinations = useDestinations(workspace.id);
-    const adChats = useAdChats(workspace.id, 30);
+    const adChats = useAdChats(workspace.id, 30, workspace.timezone);
     const tabs = visibleMeasurementTabs(destinations.data?.destinations ?? [], adChats.data?.totals.chats);
     const tab = measurementTab(params.get('tab'), tabs);
     const setTab = (next: string) => {

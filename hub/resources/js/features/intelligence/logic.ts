@@ -1,4 +1,5 @@
 import { isOwnKeyReason } from '@/features/agent/aiUnavailable';
+import type { AiUsage } from './api';
 
 /* Lógica pura de las pantallas de IA (probada con Vitest). */
 
@@ -42,6 +43,26 @@ export const EXAMPLE_KEYS = { store: ['q1', 'q2', 'q3', 'q4', 'q5'], services: [
 export function examplesFor(audience: { store: boolean }): { kind: 'store' | 'services'; keys: readonly string[] } {
     const kind = audience.store ? 'store' : 'services';
     return { kind, keys: EXAMPLE_KEYS[kind] };
+}
+
+/**
+ * El uso del mes en partes (0.84.0, R25): el total, lo del plan frente a su tope, lo de la clave del negocio frente al que él le
+ * puso y, si la IA no está, el motivo real. Nunca «sin configurar» solo porque no la paga la plataforma.
+ */
+export function usageParts(usage: Pick<AiUsage, 'available' | 'reason' | 'configured' | 'spent_usd' | 'budget_usd' | 'own_usd' | 'own_budget_usd'>): {
+    total: number;
+    plan: { spent: number; limit: number } | null;
+    own: { spent: number; limit: number | null } | null;
+    off: AiOffReason | null;
+} {
+    const own = usage.own_usd ?? 0;
+    const platform = (usage.configured && own <= 0) || usage.spent_usd > 0;
+    return {
+        total: usage.spent_usd + own,
+        plan: platform && usage.budget_usd > 0 ? { spent: usage.spent_usd, limit: usage.budget_usd } : null,
+        own: own > 0 ? { spent: own, limit: usage.own_budget_usd ?? null } : null,
+        off: usage.reason ?? (usage.available ? null : 'disabled'),
+    };
 }
 
 /** Parte del presupuesto usada, de 0 a 1. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Strategies\Http;
 
+use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Strategies\Actions\ActivateStrategy;
 use App\Domain\Strategies\Actions\PauseStrategy;
@@ -37,22 +38,35 @@ final class StrategyController
         return response()->json($this->catalog->catalog($this->current->get(), $data['vertical'] ?? null));
     }
 
-    /** GET strategies/{key} */
-    public function show(string $key): JsonResponse
+    /** Cuánto descuento da la estrategia: 0, ninguno; sin el dato, el recomendado (0.84.0). */
+    public const DISCOUNT = ['sometimes', 'nullable', 'integer', 'min:0', 'max:100'];
+
+    /** GET strategies/{key}?discount=: con otro porcentaje, cómo queda antes de prenderla (vista previa y pasos) */
+    public function show(Request $request, string $key): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
+        $data = $request->validate(['discount' => self::DISCOUNT], attributes: ['discount' => __('descuento')]);
+        try {
+            $detail = $this->catalog->detail($this->current->get(), $key, null, isset($data['discount']) ? (int) $data['discount'] : null);
+        } catch (InvalidFlow $e) {
+            throw $e->toValidationException();
+        }
 
-        return response()->json($this->catalog->detail($this->current->get(), $key) ?? abort(404));
+        return response()->json($detail ?? abort(404));
     }
 
-    /** POST strategies/{key}/activate {google_review_url?, wa_number?} */
+    /** POST strategies/{key}/activate {google_review_url?, wa_number?, discount?} */
     public function activate(Request $request, string $key, ActivateStrategy $activate): JsonResponse
     {
         $this->authorizeChange($key);
         $options = $request->validate([
             'google_review_url' => ['sometimes', 'nullable', 'url:https', 'max:500'],
             'wa_number' => ['sometimes', 'nullable', 'string', 'max:20'],
-        ]);
+            'discount' => self::DISCOUNT,
+        ], attributes: ['discount' => __('descuento')]);
+        if (isset($options['discount'])) {
+            $options['discount'] = (int) $options['discount'];
+        }
         try {
             $result = $activate->handle($this->current->get(), $key, $options, $this->userId($request));
         } catch (PlanRequired $e) {

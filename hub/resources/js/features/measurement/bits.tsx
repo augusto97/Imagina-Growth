@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
+import { BrandMark } from '@/components/ui/brand-mark';
 import type { DeliveryStatus, DestinationMode, Platform } from './api';
 
 export function PlatformName({ platform }: { platform: Platform }) {
@@ -18,12 +19,7 @@ export function DeliveryBadge({ status }: { status: DeliveryStatus }) {
     return <Badge variant={variant}>{t(`measurement.status.${status}`)}</Badge>;
 }
 
-/** Iniciales de la plataforma con su color, sin depender de logos de marca. */
+/** El logo de la plataforma, del tamaño que llevan las tarjetas y las tablas de anuncios. */
 export function PlatformMark({ platform }: { platform: Platform }) {
-    const tone = { meta: 'igr:bg-blue-600', google: 'igr:bg-emerald-600', tiktok: 'igr:bg-zinc-900 igr:dark:bg-zinc-100 igr:dark:text-zinc-900', linkedin: 'igr:bg-sky-700' }[platform];
-    return (
-        <span aria-hidden className={`igr:inline-flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:text-xs igr:font-semibold igr:text-white ${tone}`}>
-            {{ meta: 'M', google: 'G', tiktok: 'T', linkedin: 'in' }[platform]}
-        </span>
-    );
+    return <BrandMark brand={platform} className="igr:size-8" />;
 }

@@ -12,20 +12,18 @@ final class InsightPresenter
 {
     /**
      * `outcome`: lo que vendió una atendida desde que se atendió (ActionedSales, R11), o null si no se mide en ventas;
-     * `done`: el resultado de «Hacer ahora» y cuándo (sin los IDs internos de lo que creó).
+     * `done`: el resultado de «Hacer ahora» y cuándo (sin los IDs internos de lo que creó). `action.discount`: el cupón que daría el
+     * botón a cada persona, para decirlo antes de prender nada (`InsightDiscount`).
      *
      * @param  array{revenue: string, orders: int, since: string}|null  $outcome
+     * @param  array<string, mixed>|null  $discount
      * @return array<string, mixed>
      */
-    public static function make(Insight $i, string $currency, ?array $outcome = null): array
+    public static function make(Insight $i, string $currency, ?array $outcome = null, ?array $discount = null): array
     {
         [$formula, $notes] = self::assumptions($i);
         $entry = DetectorCatalog::find((string) $i->detector_key);
-        $action = $i->recommended_action;
-        $done = is_array($action) && is_array($action['done'] ?? null) ? $action['done'] : null;
-        if (is_array($action)) {
-            unset($action['done']);
-        }
+        $done = is_array($i->recommended_action['done'] ?? null) ? $i->recommended_action['done'] : null;
 
         return [
             'id' => $i->publicId(),
@@ -34,11 +32,11 @@ final class InsightPresenter
             'category' => $entry['category'] ?? 'sales',
             'severity' => $i->severity,
             'title' => $i->title,
-            'facts' => $i->facts,
+            'facts' => InsightFacts::of($i),
             'impact' => $i->estimated_impact_ws,
             'formula' => $formula === null ? null : $formula->toArray() + ['text' => $formula->text($currency)],
             'assumptions' => $notes,
-            'action' => $action,
+            'action' => ($action = self::action($i)) === null || $discount === null ? $action : $action + ['discount' => $discount],
             'done' => $done === null ? null : ['result' => (string) ($done['result'] ?? ''), 'at' => is_string($done['at'] ?? null) ? $done['at'] : null],
             'outcome' => $i->status === 'actioned' ? $outcome : null,
             'status' => $i->status,
@@ -49,6 +47,16 @@ final class InsightPresenter
             'created_at' => $i->created_at?->toIso8601String(),
             'updated_at' => $i->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * La acción sugerida sin lo que el hub anota para sí (`done` con los IDs internos de lo que creó y `started`).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function action(Insight $i): ?array
+    {
+        return $i->recommended_action === null ? null : array_diff_key($i->recommended_action, ['done' => true, 'started' => true]);
     }
 
     /**

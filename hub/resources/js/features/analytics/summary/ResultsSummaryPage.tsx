@@ -24,13 +24,17 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CARD_LINK, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { lockResolution } from '@/components/layout/LockedPage';
 import { navContext, SECTIONS, sectionLock, sectionName, sectionPurpose } from '@/components/layout/nav';
+import { NoAccess } from '@/app/NoAccess';
 import { useIntentPrefetch } from '@/app/prefetch';
+import { AsOf } from '@/components/AsOf';
+import { StaleLine } from '@/components/StaleLine';
 import { DetailSheet } from '@/features/home/DetailSheet';
 import { DetailOpenerProvider, Figure } from '@/features/home/Figure';
 import type { DetailMetric } from '@/features/home/types';
@@ -39,6 +43,7 @@ import { useServicesResults } from '@/features/services/api';
 import type { ServicesResults } from '@/features/services/types';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
 import { useSummary, type CompareMode, type DashboardSlug, type PeriodInfo, type SummaryData } from '../api';
 import { dashboardHref } from '../paths';
 import { BarList, TrendChart } from '../components/charts';
@@ -46,7 +51,7 @@ import { DataTable, type Column } from '../components/DataTable';
 import { FilterBar } from '../components/FilterBar';
 import { OrdersWithoutRate } from '../components/OrdersWithoutRate';
 import { Section } from '../components/Section';
-import { StatTile, TileGrid } from '../components/StatTile';
+import { ComparedAbove, StatTile, TileGrid } from '../components/StatTile';
 import { biggestDrop, trendConclusion, type Conclusion } from '../conclusions';
 import { makeFormatters, type Formatters } from '../format';
 import { useAnalyticsParams } from '../params';
@@ -66,6 +71,9 @@ import { leadSourceName, servicesDrop, servicesNarrative, storeNarrative } from 
  *
  * Cada cifra de dinero y de chats se abre con la hoja del Inicio (0.33.0, R6): `GET home/detail` con las fechas del
  * periodo, así la lista suma lo mismo que la cifra.
+ *
+ * El orden (0.84.0, auditoría 84 M1): la cifra principal y, justo debajo, «Qué hacer ahora» si hay algo por hacer; después los
+ * chats, las cifras y las gráficas. Antes las recomendaciones quedaban al final, después de todas las gráficas.
  */
 export function ResultsSummaryPage() {
     const { t } = useTranslation();
@@ -83,19 +91,22 @@ export function ResultsSummaryPage() {
     const summary = useSummary(workspace.id, `from=${params.from}&to=${params.to}&compare=${params.compare}`, canView && lock === null);
     const services = useServicesResults(workspace.id, { from: params.from, to: params.to, compare: params.compare }, canView && lock === null && audience.services);
     const base = `/w/${workspace.id}`;
-    const fmt = makeFormatters(workspace.locale, summary.data?.currency ?? workspace.currency);
+    const fmt = makeFormatters(workspace.locale, summary.data?.currency ?? workspace.currency, workspace.timezone);
     const dashboards = visibleDashboards(audience);
     const firstDashboard = dashboards[0] ?? 'overview';
     // En «tienda y servicios», el bloque de servicios solo aparece si hay contactos (una tienda sin leads no lo necesita).
     const showServices = audience.services && (!audience.store || (services.data !== undefined && (services.data.leads.total > 0 || services.data.won.count > 0)));
 
     if (!canView) {
-        return <EmptyState illustration="locked" title={t('analytics.forbidden')} />;
+        return <NoAccess />;
     }
     const purpose = audience.store ? sectionPurpose(t, 'results', workspace.vertical) : t('analytics.summary.servicesPurpose');
     // Las ventas desde los chats van justo después de lo que generó la plataforma (0.61.0): la cifra grande es una sola.
     const conversations = summary.data?.data.conversations ?? null;
     const chats = conversations ? <ConversationsSummary data={conversations} fmt={fmt} base={base} compare={params.compare} /> : null;
+    const recommendations = summary.data ? <Recommendations data={summary.data.data} fmt={fmt} base={base} /> : null;
+    // Sin nada por hacer (o si el resumen de servicios no cargó) van al final: no empujan las cifras.
+    const todo = (summary.data?.data.insights.length ?? 0) > 0 && (audience.store || !showServices || services.data !== undefined) ? recommendations : null;
     const header = <PageHeader title={sectionName(t, 'results', workspace.vertical)} description={purpose} icon={TrendingUp} tone="emerald" />;
     if (lock !== null) {
         const fix = lockResolution(lock);
@@ -143,32 +154,37 @@ export function ResultsSummaryPage() {
                     </>
                 }
             />
-            <FilterBar params={params} update={update} period={summary.data?.period} fmt={fmt} periodOnly />
+            <FilterBar params={params} update={update} period={summary.data?.period} asOf={summary.data?.as_of} fmt={fmt} periodOnly />
             <OrdersWithoutRate count={summary.data?.orders_without_rate} className="igr:mb-4" />
-            {summary.isError ? (
+            <StaleLine query={summary} />
+            {blockedByError(summary) ? (
                 <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
             ) : summary.data === undefined || (showServices && services.isPending) ? (
                 <SummarySkeleton />
             ) : (
                 <div className={cn('igr:space-y-6 igr:transition-opacity', summary.isFetching && summary.isPlaceholderData && 'igr:opacity-60')} aria-busy={summary.isFetching}>
-                    <DetailOpenerProvider value={opener}>
-                        {audience.store || !showServices ? (
-                            <StoreSummary data={summary.data.data} period={summary.data.period} fmt={fmt} base={base} compare={params.compare} chats={chats} />
-                        ) : null}
-                        {showServices && services.data ? (
-                            <ServicesSummary
-                                results={services.data}
-                                summary={summary.data.data}
-                                period={summary.data.period}
-                                fmt={fmt}
-                                base={base}
-                                standalone={!audience.store}
-                                chats={audience.store ? null : chats}
-                            />
-                        ) : null}
-                    </DetailOpenerProvider>
-                    {services.isError && showServices ? <ErrorState error={services.error} onRetry={() => void services.refetch()} /> : null}
-                    <Recommendations data={summary.data.data} fmt={fmt} base={base} />
+                    <ComparedAbove>
+                        <DetailOpenerProvider value={opener}>
+                            {audience.store || !showServices ? (
+                                <StoreSummary data={summary.data.data} period={summary.data.period} fmt={fmt} base={base} compare={params.compare} todo={todo} chats={chats} />
+                            ) : null}
+                            {showServices && services.data ? (
+                                <ServicesSummary
+                                    results={services.data}
+                                    summary={summary.data.data}
+                                    period={summary.data.period}
+                                    fmt={fmt}
+                                    base={base}
+                                    standalone={!audience.store}
+                                    todo={audience.store ? null : todo}
+                                    chats={audience.store ? null : chats}
+                                />
+                            ) : null}
+                        </DetailOpenerProvider>
+                    </ComparedAbove>
+                    <StaleLine query={services} />
+                    {blockedByError(services) && showServices ? <ErrorState error={services.error} onRetry={() => void services.refetch()} /> : null}
+                    {todo === null ? recommendations : null}
                     <ExploreDashboards dashboards={dashboards} base={base} search={search} />
                 </div>
             )}
@@ -184,6 +200,12 @@ export function ResultsSummaryPage() {
         </>
     );
 }
+
+/** Con tan pocas filas, dos tarjetas lado a lado no se estiran para emparejarse: la corta quedaba medio vacía. */
+const SHORT_LIST = 2;
+
+/** Una de las dos columnas; en el celular sus tarjetas se acomodan con las de la otra (`order`). */
+const COLUMN = 'igr:contents igr:lg:block igr:lg:space-y-4';
 
 function SummarySkeleton() {
     return (
@@ -224,35 +246,56 @@ function Change({ now, before, fmt }: { now: number; before: number | null | und
     );
 }
 
-/** Una fila con barra (estrategia, canal, fuente): nombre, cifra, barra proporcional al mayor y su detalle. */
-function BarRow({ name, value, ratio, detail, change, to }: { name: ReactNode; value: string; ratio: number; detail?: ReactNode; change?: ReactNode; to?: string }) {
+/**
+ * Una fila con barra (estrategia, canal, fuente): nombre (entero, en varias líneas si no cabe), cifra, barra proporcional al mayor y su
+ * detalle. Sin `ratio` no lleva barra: con una sola fila siempre está llena y no compara nada.
+ */
+function BarRow({ name, value, ratio, detail, change, to }: { name: ReactNode; value: string; ratio?: number | undefined; detail?: ReactNode; change?: ReactNode; to?: string }) {
     const intent = useIntentPrefetch();
     const label = to ? (
         <Link to={to} {...intent(to)} className="igr:group igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:font-medium igr:hover:text-primary igr:focus-visible:underline igr:outline-none">
-            <span className="igr:truncate">{name}</span>
+            <span className="igr:min-w-0 igr:break-words">{name}</span>
             <ArrowUpRight className="igr:size-3.5 igr:shrink-0 igr:opacity-0 igr:transition-opacity igr:group-hover:opacity-100" aria-hidden />
         </Link>
     ) : (
-        <span className="igr:truncate igr:font-medium">{name}</span>
+        <span className="igr:min-w-0 igr:font-medium igr:break-words">{name}</span>
     );
     return (
         <li className="igr:py-2.5">
-            <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-[13px]">
+            <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-support">
                 <span className="igr:flex igr:min-w-0 igr:items-baseline igr:gap-2">{label}</span>
                 <span className="igr:flex igr:shrink-0 igr:items-baseline igr:gap-2">
                     {change}
                     <span className="igr:font-semibold igr:tabular-nums">{value}</span>
                 </span>
             </div>
-            <div className="igr:mt-1.5 igr:h-1.5 igr:w-full igr:rounded-full igr:bg-muted" aria-hidden>
-                <div className="igr:h-1.5 igr:rounded-full igr:bg-primary" style={{ width: `${Math.max(ratio > 0 ? 2 : 0, Math.min(1, ratio) * 100)}%` }} />
-            </div>
+            {ratio === undefined ? null : (
+                <div className="igr:mt-1.5 igr:h-1.5 igr:w-full igr:rounded-full igr:bg-muted" aria-hidden>
+                    <div className="igr:h-1.5 igr:rounded-full igr:bg-primary" style={{ width: `${Math.max(ratio > 0 ? 2 : 0, Math.min(1, ratio) * 100)}%` }} />
+                </div>
+            )}
             {detail ? <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{detail}</p> : null}
         </li>
     );
 }
 
-function StoreSummary({ data, period, fmt, base, compare, chats }: { data: SummaryData; period: PeriodInfo; fmt: Formatters; base: string; compare: CompareMode; chats: ReactNode }) {
+function StoreSummary({
+    data,
+    period,
+    fmt,
+    base,
+    compare,
+    todo,
+    chats,
+}: {
+    data: SummaryData;
+    period: PeriodInfo;
+    fmt: Formatters;
+    base: string;
+    compare: CompareMode;
+    todo: ReactNode;
+    chats: ReactNode;
+}) {
     const { t } = useTranslation();
     const labels = useLabels();
     const conclude = useConclusion();
@@ -330,6 +373,8 @@ function StoreSummary({ data, period, fmt, base, compare, chats }: { data: Summa
                 emptyAction={canManage ? <StartStrategyButton base={base} /> : null}
             />
 
+            {todo}
+
             {chats}
 
             <TileGrid>
@@ -349,7 +394,7 @@ function StoreSummary({ data, period, fmt, base, compare, chats }: { data: Summa
                 <StatTile label={labels.metric('new_customers')} unit="count" value={totals.new_customers} previous={prev?.new_customers} compareMode={mode} fmt={fmt} help={t('analytics.summary.help.newCustomers')} />
             </TileGrid>
 
-            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
+            <div className={cn('igr:grid igr:gap-4 igr:lg:grid-cols-2', Math.min(strategies.length, channels.length) <= SHORT_LIST && 'igr:items-start')}>
                 <Card>
                     <CardHeader>
                         <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.byStrategy')}</p>
@@ -367,7 +412,7 @@ function StoreSummary({ data, period, fmt, base, compare, chats }: { data: Summa
                                         key={r.key}
                                         name={r.name}
                                         value={fmt.money(r.revenue)}
-                                        ratio={maxStrategy > 0 ? r.revenue / maxStrategy : 0}
+                                        ratio={strategies.length > 1 ? r.revenue / maxStrategy : undefined}
                                         to={r.strategy ? `${base}/estrategias/${r.strategy}` : undefined}
                                         change={<Change now={r.revenue} before={r.previous} fmt={fmt} />}
                                         detail={[
@@ -391,6 +436,7 @@ function StoreSummary({ data, period, fmt, base, compare, chats }: { data: Summa
                         <CardTitle>
                             {channels[0] ? t('analytics.summary.byChannelTop', { channel: channelName(channels[0].channel), share: fmt.percent(g.total > 0 ? channels[0].revenue / g.total : 0, 0) }) : t('analytics.summary.byChannelEmpty')}
                         </CardTitle>
+                        {channels.some((r) => r.chats > 0) ? <CardDescription>{t('analytics.summary.byChannelNote')}</CardDescription> : null}
                     </CardHeader>
                     <CardContent>
                         {channels.length === 0 ? (
@@ -402,9 +448,14 @@ function StoreSummary({ data, period, fmt, base, compare, chats }: { data: Summa
                                         key={r.channel}
                                         name={channelName(r.channel)}
                                         value={fmt.money(r.revenue)}
-                                        ratio={maxChannel > 0 ? r.revenue / maxChannel : 0}
+                                        ratio={channels.length > 1 ? r.revenue / maxChannel : undefined}
                                         change={<Change now={r.revenue} before={r.previous} fmt={fmt} />}
-                                        detail={t(`analytics.summary.channelHelp.${r.channel}`)}
+                                        detail={[
+                                            t(`analytics.summary.channelHelp.${r.channel}`),
+                                            r.chats > 0 ? t(r.chats < r.revenue ? 'analytics.summary.channelChats' : 'analytics.summary.channelAllChats', { amount: fmt.money(r.chats) }) : '',
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' ')}
                                     />
                                 ))}
                             </ul>
@@ -456,6 +507,7 @@ function ServicesSummary({
     fmt,
     base,
     standalone,
+    todo,
     chats,
 }: {
     results: ServicesResults;
@@ -464,6 +516,7 @@ function ServicesSummary({
     fmt: Formatters;
     base: string;
     standalone: boolean;
+    todo: ReactNode;
     chats: ReactNode;
 }) {
     const { t } = useTranslation();
@@ -473,6 +526,9 @@ function ServicesSummary({
     const generated = summary.generated;
     const groups = results.attribution.groups.filter((g) => g.count > 0).sort((a, b) => Number(b.value) - Number(a.value));
     const maxGroup = Number(groups[0]?.value ?? 0);
+    const groupCount = (g: (typeof groups)[number]) => t(`analytics.summary.services.${g.key === 'charges' ? 'chargesN' : 'wonN'}`, { count: g.count, formatted: fmt.number(g.count) });
+    // Los mensajes que ayudaron no son otra parte de la suma (0.84.0): cada venta ya está arriba, por donde llegó.
+    const helped = [...results.attribution.flows.map((f) => ({ ...f, to: `flujos/${f.id}` })), ...results.attribution.campaigns.map((c) => ({ ...c, to: `campanas/${c.id}` }))].sort((a, b) => b.count - a.count);
     const stages = results.leads.funnel.stages.filter((s) => s.kind !== 'lost');
     const lost = results.leads.funnel.stages.find((s) => s.kind === 'lost');
     const top = stages[0]?.leads ?? 0;
@@ -521,7 +577,7 @@ function ServicesSummary({
                             ...(generated.store_total > 0 ? [{ value: fmt.percent(generated.share_pct / 100, 0), label: t('analytics.summary.services.platformShare') }] : []),
                         ]}
                         actions={
-                            <Button asChild variant="outline" className="igr:bg-card/80">
+                            <Button asChild variant="outline">
                                 <Link to={`${base}/leads`}>
                                     {t('analytics.summary.services.openLeads')}
                                     <ArrowRight aria-hidden />
@@ -529,6 +585,7 @@ function ServicesSummary({
                             </Button>
                         }
                     />
+                    {todo}
                     {chats}
                 </>
             ) : (
@@ -537,129 +594,127 @@ function ServicesSummary({
 
             <ServicesTiles results={results} fmt={fmt} />
 
-            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
-                <Card>
-                    <CardHeader>
-                        <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.funnel', { name: results.leads.funnel.pipeline.name })}</p>
-                        <CardTitle>{drop ? t(`analytics.summary.say.${drop.key}`, drop.values) : t('analytics.summary.services.funnelEmpty')}</CardTitle>
-                        {drop ? <CardDescription>{t('analytics.summary.services.funnelCohort')}</CardDescription> : null}
-                    </CardHeader>
-                    <CardContent>
-                        <ol className="igr:space-y-3">
-                            {stages.map((s) => (
-                                <li key={s.stage}>
-                                    <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-[13px]">
-                                        <span className="igr:font-medium">{s.label}</span>
-                                        <span className="igr:tabular-nums">
-                                            <span className="igr:font-semibold">{fmt.number(s.leads)}</span>
-                                            <span className="igr:ml-2 igr:text-caption igr:text-muted-foreground">{fmt.percent(s.rate, 0)}</span>
-                                        </span>
-                                    </div>
-                                    <div className="igr:mt-1 igr:h-2.5 igr:w-full igr:rounded igr:bg-muted" aria-hidden>
-                                        <div className={cn('igr:h-2.5 igr:rounded', s.kind === 'won' ? 'igr:bg-success' : 'igr:bg-primary')} style={{ width: `${top > 0 ? Math.max(s.leads > 0 ? 1 : 0, (s.leads / top) * 100) : 0}%` }} />
-                                    </div>
-                                </li>
-                            ))}
-                        </ol>
-                        {lost && lost.leads > 0 ? <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">{t('analytics.summary.services.lost', { count: lost.leads, label: lost.label })}</p> : null}
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader>
-                        <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.attribution')}</p>
-                        <CardTitle>
-                            {groups[0] && Number(groups[0].value) > 0
-                                ? t('analytics.summary.services.attributionTop', { source: groups[0].label, amount: fmt.money(Number(groups[0].value)) })
-                                : t('analytics.summary.services.attributionEmpty')}
-                        </CardTitle>
-                        <CardDescription>{t('analytics.summary.services.attributionHelp', { days: results.attribution.window_days })}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        {groups.length === 0 ? (
-                            <p className="igr:text-support igr:text-muted-foreground">{t('analytics.summary.services.attributionNone')}</p>
-                        ) : (
-                            <ul className="igr:divide-y">
-                                {groups.map((g) => (
-                                    <BarRow
-                                        key={g.key}
-                                        name={g.label}
-                                        value={fmt.money(Number(g.value))}
-                                        ratio={maxGroup > 0 ? Number(g.value) / maxGroup : 0}
-                                        detail={t(`analytics.summary.services.${g.key === 'charges' ? 'chargesN' : 'wonN'}`, { count: g.count, formatted: fmt.number(g.count) })}
-                                    />
-                                ))}
-                            </ul>
-                        )}
-                        {results.attribution.flows.length + results.attribution.campaigns.length > 0 ? (
-                            <ul className="igr:mt-3 igr:space-y-1 igr:border-t igr:pt-3 igr:text-caption igr:text-muted-foreground">
-                                {[...results.attribution.flows.map((f) => ({ ...f, to: `flujos/${f.id}` })), ...results.attribution.campaigns.map((c) => ({ ...c, to: `campanas/${c.id}` }))].map((row) => (
-                                    <li key={row.id} className="igr:flex igr:justify-between igr:gap-2">
-                                        <Link to={`${base}/${row.to}`} className="igr:truncate igr:hover:text-foreground igr:hover:underline">
-                                            {row.name}
-                                        </Link>
-                                        <span className="igr:tabular-nums">{fmt.money(Number(row.value))}</span>
+            {/* Dos columnas que se llenan solas (0.84.0): con una sola fila, «De dónde salió lo ganado» dejaba media tarjeta en blanco al lado
+                del embudo. En el celular van en orden: el embudo, lo ganado, las citas y las cotizaciones. */}
+            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2 igr:lg:items-start">
+                <div className={COLUMN}>
+                    <Card>
+                        <CardHeader>
+                            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.funnel', { name: results.leads.funnel.pipeline.name })}</p>
+                            <CardTitle>{drop ? t(`analytics.summary.say.${drop.key}`, drop.values) : t('analytics.summary.services.funnelEmpty')}</CardTitle>
+                            {drop ? <CardDescription>{t('analytics.summary.services.funnelCohort')}</CardDescription> : null}
+                        </CardHeader>
+                        <CardContent>
+                            <ol className="igr:space-y-3">
+                                {stages.map((s) => (
+                                    <li key={s.stage}>
+                                        <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-support">
+                                            <span className="igr:font-medium">{s.label}</span>
+                                            <span className="igr:tabular-nums">
+                                                <span className="igr:font-semibold">{fmt.number(s.leads)}</span>
+                                                <span className="igr:ml-2 igr:text-caption igr:text-muted-foreground">{fmt.percent(s.rate, 0)}</span>
+                                            </span>
+                                        </div>
+                                        <div className="igr:mt-1 igr:h-2.5 igr:w-full igr:rounded igr:bg-muted" aria-hidden>
+                                            <div className={cn('igr:h-2.5 igr:rounded', s.kind === 'won' ? 'igr:bg-success-icon' : 'igr:bg-primary')} style={{ width: `${top > 0 ? Math.max(s.leads > 0 ? 1 : 0, (s.leads / top) * 100) : 0}%` }} />
+                                        </div>
                                     </li>
                                 ))}
-                            </ul>
-                        ) : null}
-                    </CardContent>
-                </Card>
-            </div>
-
-            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
-                <Card>
-                    <CardHeader>
-                        <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.appointments')}</p>
-                        <CardTitle>
-                            {appts.booked > 0 && appts.attendance_rate !== null
-                                ? t('analytics.summary.services.attendance', { rate: fmt.percent(appts.attendance_rate, 0), noShow: fmt.number(appts.no_show), count: appts.no_show })
-                                : t('analytics.summary.services.appointmentsEmpty')}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border igr:sm:grid-cols-4">
-                            {(['booked', 'completed', 'no_show', 'cancelled'] as const).map((key) => (
-                                <div key={key} className="igr:bg-card igr:px-3 igr:py-2.5">
-                                    <dt className="igr:text-caption igr:text-muted-foreground">{t(`analytics.summary.services.appt.${key}`)}</dt>
-                                    <dd className="igr:text-[17px] igr:font-semibold igr:tabular-nums">{fmt.number(appts[key])}</dd>
-                                </div>
-                            ))}
-                        </dl>
-                        {appts.upcoming > 0 ? <p className="igr:mt-2 igr:text-caption igr:text-muted-foreground">{t('analytics.summary.services.upcoming', { count: appts.upcoming })}</p> : null}
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader>
-                        <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.quotes')}</p>
-                        <CardTitle>
-                            {quotes.sent > 0
-                                ? t('analytics.summary.services.quotesTitle', { accepted: fmt.number(quotes.accepted), sent: fmt.number(quotes.sent), count: quotes.sent, amount: fmt.money(Number(quotes.accepted_value)) })
-                                : t('analytics.summary.services.quotesEmpty')}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border igr:sm:grid-cols-4">
-                            {(
-                                [
-                                    ['sent', fmt.number(quotes.sent)],
-                                    ['from_calculator', fmt.number(quotes.from_calculator)],
-                                    ['accepted', fmt.number(quotes.accepted)],
-                                    ['acceptance_rate', fmt.percent(quotes.acceptance_rate, 0)],
-                                ] as const
-                            ).map(([key, value]) => (
-                                <div key={key} className="igr:bg-card igr:px-3 igr:py-2.5">
-                                    <dt className="igr:text-caption igr:text-muted-foreground">{t(`analytics.summary.services.quote.${key}`)}</dt>
-                                    <dd className="igr:text-[17px] igr:font-semibold igr:tabular-nums">{value}</dd>
-                                </div>
-                            ))}
-                        </dl>
+                            </ol>
+                            {lost && lost.leads > 0 ? <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">{t('analytics.summary.services.lost', { count: lost.leads, label: lost.label })}</p> : null}
+                        </CardContent>
+                    </Card>
+                    <Card className="igr:overflow-hidden igr:max-lg:order-3">
+                        <CardHeader className="igr:pb-4 igr:sm:pb-4">
+                            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.quotes')}</p>
+                            <CardTitle>
+                                {quotes.sent > 0
+                                    ? t('analytics.summary.services.quotesTitle', { accepted: fmt.number(quotes.accepted), sent: fmt.number(quotes.sent), count: quotes.sent, amount: fmt.money(Number(quotes.accepted_value)) })
+                                    : t('analytics.summary.services.quotesEmpty')}
+                            </CardTitle>
+                        </CardHeader>
                         {quotes.sent === 0 ? (
-                            <Button asChild size="sm" variant="outline" className="igr:mt-3">
-                                <Link to={`${base}/en-el-sitio/cotizador`}>{t('analytics.summary.services.setupQuotes')}</Link>
-                            </Button>
+                            <CardContent>
+                                <Button asChild size="sm" variant="outline">
+                                    <Link to={`${base}/en-el-sitio/cotizador`}>{t('analytics.summary.services.setupQuotes')}</Link>
+                                </Button>
+                            </CardContent>
+                        ) : (
+                            <FigureStrip bleed label={t('analytics.summary.services.quotes')}>
+                                {(
+                                    [
+                                        ['sent', fmt.number(quotes.sent)],
+                                        ['from_calculator', fmt.number(quotes.from_calculator)],
+                                        ['accepted', fmt.number(quotes.accepted)],
+                                        ['acceptance_rate', fmt.percent(quotes.acceptance_rate, 0)],
+                                    ] as const
+                                ).map(([key, value]) => (
+                                    <FigureItem key={key} label={t(`analytics.summary.services.quote.${key}`)} value={value} />
+                                ))}
+                            </FigureStrip>
+                        )}
+                    </Card>
+                </div>
+                <div className={COLUMN}>
+                    <Card className="igr:max-lg:order-1">
+                        <CardHeader>
+                            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.attribution')}</p>
+                            <CardTitle>
+                                {groups[0] && Number(groups[0].value) > 0
+                                    ? t('analytics.summary.services.attributionTop', { source: groups[0].label, amount: fmt.money(Number(groups[0].value)) })
+                                    : t('analytics.summary.services.attributionEmpty')}
+                            </CardTitle>
+                            <CardDescription>{t('analytics.summary.services.attributionHelp')}</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            {groups.length === 0 ? (
+                                <p className="igr:text-support igr:text-muted-foreground">{t('analytics.summary.services.attributionNone')}</p>
+                            ) : groups.length === 1 ? (
+                                // Una sola: el título ya dice cuál y cuánto; aquí solo cuántos fueron.
+                                <p className="igr:text-support">{groups.map(groupCount)}</p>
+                            ) : (
+                                <ul className="igr:divide-y">
+                                    {groups.map((g) => (
+                                        <BarRow key={g.key} name={g.label} value={fmt.money(Number(g.value))} ratio={maxGroup > 0 ? Number(g.value) / maxGroup : 0} detail={groupCount(g)} />
+                                    ))}
+                                </ul>
+                            )}
+                            {helped.length > 0 ? (
+                                <div className="igr:mt-3 igr:border-t igr:pt-3">
+                                    <p className="igr:text-caption igr:text-muted-foreground">{t('analytics.summary.services.helped', { days: results.attribution.window_days })}</p>
+                                    <ul className="igr:mt-1.5 igr:space-y-1 igr:text-support">
+                                        {helped.map((row) => (
+                                            <li key={row.id} className="igr:flex igr:justify-between igr:gap-3">
+                                                <Link to={`${base}/${row.to}`} className="igr:truncate igr:hover:underline">
+                                                    {row.name}
+                                                </Link>
+                                                <span className="igr:shrink-0 igr:text-muted-foreground igr:tabular-nums">{t('analytics.summary.services.wonN', { count: row.count, formatted: fmt.number(row.count) })}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            ) : null}
+                        </CardContent>
+                    </Card>
+                    <Card className="igr:overflow-hidden igr:max-lg:order-2">
+                        <CardHeader className="igr:pb-4 igr:sm:pb-4">
+                            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('analytics.summary.services.appointments')}</p>
+                            <CardTitle>
+                                {appts.booked > 0 && appts.attendance_rate !== null
+                                    ? t('analytics.summary.services.attendance', { rate: fmt.percent(appts.attendance_rate, 0), noShow: fmt.number(appts.no_show), count: appts.no_show })
+                                    : t('analytics.summary.services.appointmentsEmpty')}
+                            </CardTitle>
+                        </CardHeader>
+                        <FigureStrip bleed label={t('analytics.summary.services.appointments')}>
+                            {(['booked', 'completed', 'no_show', 'cancelled'] as const).map((key) => (
+                                <FigureItem key={key} label={t(`analytics.summary.services.appt.${key}`)} value={fmt.number(appts[key])} />
+                            ))}
+                        </FigureStrip>
+                        {appts.upcoming > 0 ? (
+                            <p className="igr:border-t igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground igr:sm:px-5">{t('analytics.summary.services.upcoming', { count: appts.upcoming })}</p>
                         ) : null}
-                    </CardContent>
-                </Card>
+                    </Card>
+                </div>
             </div>
 
             <Section
@@ -694,10 +749,12 @@ function Recommendations({ data, fmt, base }: { data: SummaryData; fmt: Formatte
             <div className="igr:mb-3 igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-2">
                 <div className="igr:min-w-0">
                     <h2 id="results-recommendations" className="igr:flex igr:items-center igr:gap-1.5 igr:text-section igr:font-semibold">
-                        <Lightbulb className="igr:size-4 igr:text-warning" aria-hidden />
+                        <Lightbulb className="igr:size-4 igr:text-warning-icon" aria-hidden />
                         {t('analytics.summary.recommendations')}
                     </h2>
-                    <p className="igr:text-support igr:text-muted-foreground">{t('analytics.summary.recommendationsHelp')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">
+                        {t('analytics.summary.recommendationsHelp')} <AsOf at={data.insights_at} of="review" nightly />
+                    </p>
                 </div>
                 <Button asChild variant="ghost" size="sm">
                     <Link to={`${base}/hallazgos`}>
@@ -708,7 +765,7 @@ function Recommendations({ data, fmt, base }: { data: SummaryData; fmt: Formatte
             </div>
             {items.length === 0 ? (
                 <p className="igr:flex igr:items-center igr:gap-2 igr:rounded-xl igr:border igr:border-dashed igr:bg-card igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground">
-                    <CheckCircle2 className="igr:size-4 igr:text-success" aria-hidden />
+                    <CheckCircle2 className="igr:size-4 igr:text-success-icon" aria-hidden />
                     {t('analytics.summary.noRecommendations')}
                 </p>
             ) : (
@@ -730,7 +787,7 @@ function Recommendations({ data, fmt, base }: { data: SummaryData; fmt: Formatte
                                             <span className="igr:text-caption igr:text-muted-foreground">{t('analytics.summary.atStakeLabel')}</span>
                                         </p>
                                     ) : null}
-                                    <p className="igr:line-clamp-3 igr:text-[13px] igr:leading-5 igr:text-foreground">{i.title}</p>
+                                    <p className="igr:line-clamp-3 igr:text-support igr:leading-5 igr:text-foreground">{i.title}</p>
                                     <span className="igr:mt-auto igr:inline-flex igr:items-center igr:gap-1 igr:text-support igr:font-medium igr:text-primary">
                                         {t('analytics.summary.whatToDo')}
                                         <ArrowRight className="igr:size-3.5 igr:transition-transform igr:group-hover:translate-x-0.5" aria-hidden />
@@ -778,12 +835,12 @@ function ExploreDashboards({ dashboards, base, search }: { dashboards: Dashboard
                             key={d}
                             to={to}
                             {...intent(to)}
-                            className="igr:group igr:flex igr:min-w-0 igr:flex-col igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:transition-[box-shadow,border-color] igr:outline-none igr:hover:border-primary/25 igr:hover:shadow-md igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                            className={cn('igr:group igr:flex igr:min-w-0 igr:flex-col igr:rounded-xl igr:border igr:bg-card igr:p-4 igr:shadow-xs igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring', CARD_LINK)}
                         >
-                            <span className="igr:flex igr:items-center igr:gap-2.5 igr:text-[14px] igr:font-semibold">
+                            <span className="igr:flex igr:gap-2.5 igr:text-body igr:font-semibold igr:max-sm:flex-col igr:sm:items-center">
                                 <IconTile icon={DASHBOARD_ICON[d][0]} tone={DASHBOARD_ICON[d][1]} size="sm" />
-                                <span className="igr:min-w-0 igr:flex-1 igr:truncate">{t(`analytics.dashboards.${d}`)}</span>
-                                <ArrowUpRight className="igr:size-4 igr:text-muted-foreground igr:opacity-0 igr:transition-opacity igr:group-hover:opacity-100" aria-hidden />
+                                <span className="igr:min-w-0 igr:flex-1 igr:sm:truncate">{t(`analytics.dashboards.${d}`)}</span>
+                                <ArrowUpRight className="igr:size-4 igr:text-muted-foreground igr:opacity-0 igr:transition-opacity igr:group-hover:opacity-100 igr:max-sm:hidden" aria-hidden />
                             </span>
                             <span className="igr:mt-1 igr:hidden igr:text-support igr:text-muted-foreground igr:sm:block">{t(`analytics.descriptions.${d}`)}</span>
                         </Link>

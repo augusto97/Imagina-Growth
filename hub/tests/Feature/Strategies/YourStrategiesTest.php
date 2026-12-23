@@ -34,6 +34,7 @@ function strategyOrder($test, int $amount, string $at, array $attribution): void
 }
 
 it('cada estrategia trae su dinero y su cambio frente al mismo tramo del mes anterior', function () {
+    $this->sellingSince('2026-08-03');
     $flow = ['attributed_flow_id' => $this->flow->id];
     strategyOrder($this, 282000, '2026-11-12 09:00', $flow);
     strategyOrder($this, 100000, '2026-11-19 18:00', $flow);

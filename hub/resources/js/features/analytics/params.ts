@@ -104,8 +104,12 @@ export function presetRange(preset: Exclude<RangePreset, 'custom'>, timeZone: st
             return { from: shift(today, -6), to: today };
         case '90d':
             return { from: shift(today, -89), to: today };
-        case '12m':
-            return { from: shift(today, -364), to: today };
+        case '12m': {
+            // Doce meses del calendario, contando el que va: así ninguna barra es un pedazo de mes (0.84.0).
+            const start = new Date(`${today.slice(0, 7)}-01T12:00:00Z`);
+            start.setUTCMonth(start.getUTCMonth() - 11);
+            return { from: start.toISOString().slice(0, 10), to: today };
+        }
         case 'month':
             return { from: `${today.slice(0, 8)}01`, to: today };
         case 'last_month': {
@@ -171,6 +175,14 @@ export function activeFilterCount(p: AnalyticsParams): number {
     return (['site', 'channel', 'device', 'city'] as const).filter((k) => p[k] !== '').length;
 }
 
+/**
+ * «Personalizado» empieza en el periodo y la comparación que se están viendo (0.84.0): sin fechas en la dirección, el rango a
+ * mano no existe y el selector volvía a «Este mes». Nada cambia en la pantalla hasta que la persona mueva una fecha.
+ */
+export function startCustom(seen: AnalyticsParams, patch: Partial<AnalyticsParams>): Partial<AnalyticsParams> {
+    return { from: seen.from, to: seen.to, compare: seen.compare, ...patch };
+}
+
 export function useAnalyticsParams(timeZone: string, workspaceId?: string) {
     const [search, setSearch] = useSearchParams();
     const [fallback, setFallback] = useState(() => (workspaceId !== undefined ? savedRange(workspaceId) : null) ?? DEFAULT_RANGE);
@@ -186,7 +198,7 @@ export function useAnalyticsParams(timeZone: string, workspaceId?: string) {
             setSearch(
                 (prev) => {
                     const next = new URLSearchParams(prev);
-                    for (const [key, value] of Object.entries(patch) as [string, string | undefined][]) {
+                    for (const [key, value] of Object.entries(patch.range === 'custom' ? startCustom(readParams(prev, timeZone, new Date(), fallback), patch) : patch) as [string, string | undefined][]) {
                         if (value === '' || value === undefined) {
                             next.delete(key);
                         } else {

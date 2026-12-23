@@ -192,10 +192,10 @@ it('«Pregúntale a tus datos» responde cuánto se vendió desde los chats con 
     $res = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/ai/ask", ['question' => '¿Cuánto vendí por los chats la semana pasada?'])->assertCreated();
     expect($res->json('status'))->toBe('answered')->and($res->json('source'))->toBe('ai')->and($res->json('answer'))->toBe($answer)
         ->and($res->json('result.totals'))->toBe(['chat_sales' => 160000, 'ai_chat_sales' => 90000])
-        ->and(collect($res->json('result.columns'))->pluck('label')->all())->toContain('Ventas desde los chats');
+        ->and(collect($res->json('result.columns'))->pluck('label')->all())->toContain('Ventas por tus chats');
 
     // El modelo sabe que existen y cómo se piden.
-    expect(AskYourData::system())->toContain('chat_sales (Ventas desde los chats, money)')->toContain('leads_won')->toContain('appointments_no_show')
+    expect(AskYourData::system())->toContain('chat_sales (Ventas por tus chats, money)')->toContain('leads_won')->toContain('appointments_no_show')
         ->toContain('solo se parten por fecha')
         ->and(MetricQueryTool::schema()['properties']['metrics']['items']['enum'])->toContain('chats', 'leads_new', 'appointments_booked');
     expect($ai->requests)->toHaveCount(1);

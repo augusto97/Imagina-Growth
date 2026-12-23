@@ -76,12 +76,12 @@ function PushTextsForm({ settings, canManage }: { settings: WatchSettings; canMa
     };
 
     return (
-        <section aria-labelledby="watch-push-texts" className="igr:space-y-3 igr:rounded-lg igr:border igr:p-4" data-watch-push>
+        <section aria-labelledby="watch-push-texts" className="igr:space-y-3 igr:border-t igr:pt-5" data-watch-push>
             <div>
-                <h3 id="watch-push-texts" className="igr:text-[13px] igr:font-semibold">
+                <h3 id="watch-push-texts" className="igr:text-support igr:font-medium">
                     {t('onsiteCommerce.watches.settings.push.title')}
                 </h3>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('onsiteCommerce.watches.settings.push.help')}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{t('onsiteCommerce.watches.settings.push.help')}</p>
             </div>
             <SegmentedControl
                 size="sm"

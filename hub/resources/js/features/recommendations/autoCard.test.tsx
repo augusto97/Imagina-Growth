@@ -75,7 +75,7 @@ describe('AutoCard', () => {
     it('enciende la ficha, avisa del bloque apagado y del plugin anterior', async () => {
         const user = userEvent.setup();
         show(overview());
-        expect(screen.getByText('En tu tienda, sin shortcodes')).toBeTruthy();
+        expect(screen.getByText('En tu tienda, sin pegar códigos')).toBeTruthy();
         expect(screen.getByText('Este bloque está apagado abajo: enciéndelo para que aparezca.')).toBeTruthy();
         expect(screen.getByText(/Actualiza el plugin a la 0\.1\.12 en tienda\.co/)).toBeTruthy();
         const product = screen.getByRole('switch', { name: '«Se compran juntos» en la ficha del producto' });

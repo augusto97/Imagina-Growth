@@ -6,6 +6,8 @@ namespace App\Domain\Measurement\Console;
 
 use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Console\WorkspaceOption;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
@@ -32,9 +34,10 @@ final class AdChatArrivalsCommand extends Command
     {
         $since = now()->subDays(max(1, (int) $this->option('days')));
         $pending = (bool) $this->option('pending');
-        foreach (WorkspaceOption::resolve((array) $this->option('workspace')) as $workspace) {
+        // El que falla se queda sin marcar y se intenta en la siguiente vuelta; los demás siguen (0.84.0).
+        KeepGoing::each('ads.chat_arrivals', WorkspaceOption::resolve((array) $this->option('workspace')), function (Workspace $workspace) use ($current, $since, $pending): void {
             if ($pending && $workspace->setting(self::COUNTED) !== null) {
-                continue;
+                return;
             }
             $added = $current->run($workspace, function () use ($since): int {
                 $added = 0;
@@ -48,7 +51,7 @@ final class AdChatArrivalsCommand extends Command
             // Solo esta clave, sin pisar los demás ajustes que alguien guarde al mismo tiempo.
             DB::update("UPDATE workspaces SET settings = JSON_SET(COALESCE(settings, '{}'), '$.".self::COUNTED."', ?) WHERE id = ?", [now()->toIso8601String(), $workspace->id]);
             $this->line(sprintf('%s: %d chats de anuncios.', $workspace->name, $added));
-        }
+        }, fn (Workspace $workspace): array => ['workspace' => $workspace->id]);
 
         return self::SUCCESS;
     }

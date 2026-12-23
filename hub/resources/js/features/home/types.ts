@@ -91,13 +91,17 @@ export type DismissReason = (typeof DISMISS_REASONS)[number];
 
 // ── Conversaciones (0.15.0, enfoque v3 §4) ─────────────────────────────────
 
-/** Un chat que espera a una persona: la IA lo pasó al equipo (`handoff`) o sigue sin respuesta. */
+/**
+ * Un chat que espera a una persona: la IA lo pasó al equipo (`handoff`) o sigue sin respuesta. `last` es lo último que escribió
+ * por ese canal, solo para quien usa la bandeja (0.84.0).
+ */
 export interface WaitingChat {
     id: string;
     name: string;
     channel: string | null;
     since: string | null;
     handoff: boolean;
+    last?: { text: string | null; type: string } | null;
 }
 
 export interface SalesPart {

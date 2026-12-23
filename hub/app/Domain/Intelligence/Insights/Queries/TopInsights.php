@@ -6,6 +6,8 @@ namespace App\Domain\Intelligence\Insights\Queries;
 
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Intelligence\Insights\DetectorCatalog;
+use App\Domain\Intelligence\Insights\Support\InsightActions;
+use App\Domain\Intelligence\Insights\Support\InsightFacts;
 use App\Domain\Intelligence\Insights\Support\InsightPresenter;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Workspaces\Models\Workspace;
@@ -29,14 +31,13 @@ final class TopInsights
     {
         $currency = (string) ($workspace->currency ?: 'COP');
 
-        $out = Insight::withoutWorkspaceScope()->where('workspace_id', $workspace->id)->whereIn('status', ['new', 'seen'])
-            ->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>=', now()))
-            ->get()
+        $out = app(OpenInsights::class)->get($workspace)
+            ->filter(fn (Insight $i) => $i->getAttribute('valid_until') === null || $i->getAttribute('valid_until')->greaterThanOrEqualTo(now()))
             ->sortByDesc(fn (Insight $i) => [(float) ($i->estimated_impact_ws ?? 0), Insight::SEVERITY_ORDER[$i->severity] ?? 0])
             ->take(max(1, $limit))
             ->map(function (Insight $i) use ($currency): array {
                 [$formula, $notes] = InsightPresenter::assumptions($i);
-                $action = $i->recommended_action;
+                $button = InsightActions::button($i);
 
                 return [
                     'id' => $i->publicId(),
@@ -48,8 +49,8 @@ final class TopInsights
                     'impact' => $i->estimated_impact_ws === null ? null : round((float) $i->estimated_impact_ws, 2),
                     'impact_formula' => $formula?->text($currency),
                     'assumptions' => PiiScrubber::scrub($notes),
-                    'facts' => PiiScrubber::scrub((array) $i->facts),
-                    'action' => is_array($action) ? ['label' => (string) ($action['label'] ?? ''), 'to' => isset($action['to']) ? (string) $action['to'] : null] : null,
+                    'facts' => PiiScrubber::scrub(InsightFacts::of($i)),
+                    'action' => $button === null ? null : ['label' => $button['label'], 'to' => $button['to']],
                     'period' => ['start' => $i->getAttribute('period_start')?->toDateString(), 'end' => $i->getAttribute('period_end')?->toDateString()],
                 ];
             })->values()->all();

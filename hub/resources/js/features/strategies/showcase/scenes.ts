@@ -66,7 +66,14 @@ export interface SceneSpec {
     ai?: boolean;
     /** La historia para un negocio de servicios, si cambia (estrategias que sirven a los dos). */
     servicesStory?: string;
+    /** El descuento con el que viene (el de la biblioteca del hub), cuando la escena muestra un cupón. */
+    percent?: number;
+    /** La historia sin el cupón, si se puede quitar (0.84.0). */
+    plainStory?: string;
 }
+
+/** El descuento de las escenas que no dicen otro. */
+export const SAMPLE_PERCENT = 10;
 
 /** Un mensaje que sale solo: la historia con su tarjeta. */
 function story(key: string, card: StoryCard, extra: Partial<SceneSpec> = {}): SceneSpec {
@@ -82,7 +89,7 @@ export const STRATEGY_SCENES: Record<StrategyKey, SceneSpec> = {
     browse_abandonment: story('browse_abandonment', 'product'),
     second_purchase: story('second_purchase', 'product'),
     replenishment: story('replenishment', 'product'),
-    winback: story('winback', 'coupon'),
+    winback: story('winback', 'coupon', { percent: 15, plainStory: 'winback_plain' }),
     ai_reactivate: story('ai_reactivate', 'none', { ai: true, servicesStory: 'ai_reactivate_services' }),
     back_in_stock: { scene: 'backInStock', place: 'web' },
     periodic_service: story('periodic_service', 'buttons', { buttons: 2 }),
@@ -184,8 +191,9 @@ export function strategyVariant(strategy: Pick<StrategySummary, 'business_types'
 }
 
 /** La clave de la historia (`strategies.showcase.stories.<clave>`) en esa variante. */
-export function storyFor(spec: SceneSpec, variant: ShowcaseVariant): string | null {
+export function storyFor(spec: SceneSpec, variant: ShowcaseVariant, percent: number | null = spec.percent ?? SAMPLE_PERCENT): string | null {
     if (!spec.story) return null;
+    if (percent === 0 && spec.plainStory) return spec.plainStory;
     return variant === 'services' && spec.servicesStory ? spec.servicesStory : spec.story;
 }
 
@@ -196,9 +204,10 @@ export function toolVariant(item: { audience?: NavAudience }, business: { store:
     return business.store ? 'store' : 'services';
 }
 
-/** La tarjeta de la historia en esa variante: en servicios, lo de tienda (carrito, pago, producto) no se pinta. */
-export function cardFor(spec: SceneSpec, variant: ShowcaseVariant): StoryCard {
+/** La tarjeta de la historia en esa variante: en servicios, lo de tienda (carrito, pago, producto) no se pinta; sin descuento, el cupón tampoco. */
+export function cardFor(spec: SceneSpec, variant: ShowcaseVariant, percent: number | null = spec.percent ?? SAMPLE_PERCENT): StoryCard {
     const card = spec.card ?? 'none';
+    if (card === 'coupon' && percent === 0) return 'none';
     return variant === 'services' && STORE_ONLY_CARDS.includes(card) ? 'none' : card;
 }
 

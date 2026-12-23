@@ -29,15 +29,17 @@ final class PredictionController
         return response()->json($overview->handle($this->current->get(), Gate::allows('ws.viewAllContacts')));
     }
 
-    /** POST predictions/run {train} — recalcula en la cola. */
+    /** POST predictions/run {train} — recalcula en la cola; `queued` false si ya se estaban calculando (0.84.0). */
     public function run(Request $request, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $train = $request->boolean('train');
-        RunPredictionsJob::dispatch($this->current->id(), $train);
-        $audit->handle('predictions.run', null, ['train' => $train], $this->current->id());
+        $queued = RunPredictionsJob::start($this->current->id(), $train);
+        if ($queued) {
+            $audit->handle('predictions.run', null, ['train' => $train], $this->current->id());
+        }
 
-        return response()->json(['queued' => true], 202);
+        return response()->json(['queued' => $queued], 202);
     }
 
     /** POST predictions/segments {preset} — crea el segmento con las condiciones de predicción, o devuelve el que ya existe. */

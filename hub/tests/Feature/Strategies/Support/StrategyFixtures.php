@@ -6,6 +6,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -35,6 +36,14 @@ trait StrategyFixtures
     public function importDone(): void
     {
         app(CurrentWorkspace::class)->run($this->ws, fn () => Site::query()->whereKey($this->site?->id)->update(['backfill_state' => json_encode(['status' => 'completed', 'entities' => []])]));
+    }
+
+    /** El negocio ya vendía desde esa fecha: uno que empezó a mitad del tramo anterior no se compara (0.84.0, `HistoryStart`). */
+    public function sellingSince(string $date): void
+    {
+        $at = CarbonImmutable::parse($date.' 09:00', 'America/Bogota')->utc();
+        DB::table('orders')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'site_id' => $this->site?->id, 'external_id' => (string) Str::uuid(),
+            'status' => 'completed', 'is_paid' => true, 'paid_at' => $at, 'currency' => 'COP', 'total' => 10000, 'total_ws' => 10000, 'created_at' => $at, 'updated_at' => $at]);
     }
 
     public function channel(string $channel, string $status = 'active', ?string $workspaceId = null): string

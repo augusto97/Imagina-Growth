@@ -7,6 +7,7 @@ import { Select } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type Destination, useCreateLinkedInRule, useLinkedInRules, useSaveDestination } from './api';
 import { linkedinRows, ruleLabel, rulesFor } from './logic';
@@ -50,7 +51,7 @@ export function LinkedInRules({ destination, canManage }: { destination: Destina
                 <p className="igr:text-caption igr:text-muted-foreground">{t('measurement.linkedin.help')}</p>
             </div>
             {!connected ? <Callout tone="warning">{t('measurement.linkedin.reconnect')}</Callout> : null}
-            {rules.isError ? <Callout tone="warning">{isApiError(rules.error) ? rules.error.message : t('measurement.linkedin.error')}</Callout> : null}
+            {blockedByError(rules) ? <Callout tone="warning">{isApiError(rules.error) ? rules.error.message : t('measurement.linkedin.error')}</Callout> : null}
             <ul className="igr:divide-y igr:rounded-lg igr:border">
                 {rows.map((row) => {
                     const options = rulesFor(list, row.type);

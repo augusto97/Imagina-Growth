@@ -1,6 +1,8 @@
 import { Monitor, MousePointerClick, Pause, Play, Plus, ShoppingCart, Smartphone, Star, Trash2, UserRoundX, Users } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
+import { StoreOnly } from '@/components/StoreOnly';
 import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -20,10 +22,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { ScaleToFit } from '@/features/onsite/ScaleToFit';
 import { BANNER_SHORTCODES } from '@/features/onsite/where';
+import { useAudience } from '@/features/onsite/audience';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatPercent } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type Banner, type BannerAudience, type BannerStats, type BannersResponse, type BannerStyle, bannerColors, type StoreColor, useBanners, useBannerStats, useDeleteBanner, useSaveBanner } from './api';
 import { BannerScene, SCENE_WIDTH, type SceneDevice } from './BannerScene';
@@ -84,6 +88,7 @@ export function BannersPage() {
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const canView = useCan('viewDashboards');
+    const { store } = useAudience();
     const banners = useBanners(workspace.id);
     const has = (banners.data?.data.length ?? 0) > 0;
     const stats = useBannerStats(workspace.id, 30, canView && has);
@@ -117,13 +122,16 @@ export function BannersPage() {
                     ) : null
                 }
             />
-            {banners.isPending ? (
+            <StaleLine query={banners} />
+            {!store && !has ? (
+                <StoreOnly />
+            ) : banners.isPending ? (
                 <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2 igr:xl:grid-cols-4">
                     {[0, 1, 2, 3].map((i) => (
                         <Skeleton key={i} className="igr:h-80 igr:rounded-xl" />
                     ))}
                 </div>
-            ) : banners.isError ? (
+            ) : blockedByError(banners) ? (
                 <ErrorState error={banners.error} onRetry={() => void banners.refetch()} />
             ) : !has ? (
                 <StarterGallery
@@ -243,7 +251,7 @@ function StarterGallery({
                             </div>
                             <div className="igr:flex igr:flex-1 igr:flex-col igr:gap-3 igr:p-4">
                                 <div className="igr:space-y-1">
-                                    <p className="igr:text-sm igr:font-semibold">{form.name}</p>
+                                    <p className="igr:text-body igr:font-semibold">{form.name}</p>
                                     <p className="igr:text-support igr:text-muted-foreground">{t(`${k}.why`)}</p>
                                 </div>
                                 <div className="igr:flex igr:flex-wrap igr:gap-1.5">
@@ -368,7 +376,7 @@ function BannerRow({
                 <PlacementGlyph placement={banner.placement} colors={scene.colors} />
                 <div className="igr:min-w-0 igr:flex-1 igr:space-y-2">
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
-                        <span className="igr:truncate igr:text-sm igr:font-semibold">{banner.name}</span>
+                        <span className="igr:truncate igr:text-body igr:font-semibold">{banner.name}</span>
                         <Badge variant={banner.live ? 'success' : 'outline'}>
                             <StatusDot tone={banner.live ? 'success' : 'muted'} />
                             {banner.live ? t('onsiteCommerce.banners.live') : t('onsiteCommerce.banners.paused')}
@@ -381,7 +389,7 @@ function BannerRow({
                     {scene.text !== null ? (
                         <div
                             data-testid="banner-preview"
-                            className="igr:flex igr:max-w-3xl igr:min-w-0 igr:items-center igr:justify-center igr:gap-3 igr:rounded-md igr:px-3 igr:py-1.5 igr:text-[13px]"
+                            className="igr:flex igr:max-w-3xl igr:min-w-0 igr:items-center igr:justify-center igr:gap-3 igr:rounded-md igr:px-3 igr:py-1.5 igr:text-support"
                             style={scene.colors}
                         >
                             <span className="igr:line-clamp-2 igr:min-w-0">{scene.text}</span>
@@ -415,7 +423,7 @@ function BannerRow({
                                 {banner.status === 'active' ? t('onsiteCommerce.banners.pause') : t('onsiteCommerce.banners.activate')}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onSelect={onDelete} className="igr:text-destructive igr:[&_svg]:text-destructive">
+                            <DropdownMenuItem onSelect={onDelete} className="igr:text-destructive igr:[&_svg]:text-destructive-icon">
                                 <Trash2 />
                                 {t('onsiteCommerce.banners.delete')}
                             </DropdownMenuItem>
@@ -431,7 +439,7 @@ function Figure({ label, value }: { label: string; value: string }) {
     return (
         <div className="igr:min-w-14">
             <dt className="igr:text-caption igr:text-muted-foreground">{label}</dt>
-            <dd className="igr:text-sm igr:font-semibold igr:tabular-nums">{value}</dd>
+            <dd className="igr:text-body igr:font-semibold igr:tabular-nums">{value}</dd>
         </div>
     );
 }
@@ -610,7 +618,7 @@ function BannerEditor({
                                                 key={v}
                                                 type="button"
                                                 onClick={() => addVariable(v)}
-                                                className="igr:rounded-md igr:bg-muted igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-[11px] igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                                                className="igr:rounded-md igr:bg-muted igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-caption igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                                             >
                                                 {`{{${v}}}`}
                                             </button>
@@ -669,7 +677,7 @@ function BannerEditor({
 
                         <EditorSection title={t('onsiteCommerce.banners.editor.look')}>
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3">
-                                <span className="igr:text-[13px] igr:font-medium">{t('onsiteCommerce.banners.field.placement')}</span>
+                                <span className="igr:text-support igr:font-medium">{t('onsiteCommerce.banners.field.placement')}</span>
                                 <SegmentedControl
                                     size="sm"
                                     label={t('onsiteCommerce.banners.field.placement')}
@@ -682,7 +690,7 @@ function BannerEditor({
                                 />
                             </div>
                             <fieldset className="igr:space-y-2">
-                                <legend className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('onsiteCommerce.banners.field.style')}</legend>
+                                <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('onsiteCommerce.banners.field.style')}</legend>
                                 <div className="igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:grid-cols-4">
                                     {STYLES.map((s) => {
                                         const c = bannerColors(s, options.store_color);
@@ -691,7 +699,7 @@ function BannerEditor({
                                             <label
                                                 key={s}
                                                 className={cn(
-                                                    'igr:flex igr:cursor-pointer igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:bg-card igr:px-2.5 igr:py-2 igr:text-[13px] igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
+                                                    'igr:flex igr:cursor-pointer igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:bg-card igr:px-2.5 igr:py-2 igr:text-support igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring',
                                                     on ? 'igr:border-primary igr:bg-brand-soft/40 igr:font-medium' : 'igr:hover:border-primary/40',
                                                 )}
                                             >
@@ -726,7 +734,7 @@ function BannerEditor({
 
                     <aside className="igr:space-y-3 igr:border-t igr:bg-muted/40 igr:px-6 igr:py-5 igr:lg:overflow-y-auto igr:lg:border-t-0 igr:lg:border-l" aria-label={t('onsiteCommerce.banners.editor.preview')}>
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
-                            <p className="igr:text-sm igr:font-semibold">{t('onsiteCommerce.banners.editor.preview')}</p>
+                            <p className="igr:text-body igr:font-semibold">{t('onsiteCommerce.banners.editor.preview')}</p>
                             <div className="igr:flex igr:flex-wrap igr:gap-2">
                                 <SegmentedControl
                                     size="sm"
@@ -808,7 +816,7 @@ function previewUrl(options: BannersResponse, placement: Banner['placement']): s
 function EditorSection({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="igr:space-y-3">
-            <h3 className="igr:text-[13px] igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title}</h3>
+            <h3 className="igr:text-support igr:font-medium igr:text-muted-foreground">{title}</h3>
             {children}
         </section>
     );

@@ -3,7 +3,7 @@
         "section": {
             "title": "Estrategias que te ayudan aquí",
             "label": "Estrategias sugeridas para {{section}}",
-            "activate": "Activar",
+            "activate": "Prender",
             "later": "Ahora no",
             "laterLabel": "Ahora no: {{name}}",
             "dismissed": "Listo, no te la mostramos en 30 días",

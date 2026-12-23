@@ -4,7 +4,8 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { compactMoney, mobileStrip } from './api';
+import { compactMoney } from '@/lib/format';
+import { mobileStrip } from './api';
 import { Figure } from './Figure';
 import type { HomeConversations } from './types';
 

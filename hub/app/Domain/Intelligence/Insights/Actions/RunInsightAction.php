@@ -9,6 +9,8 @@ use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Support\InvalidFlow;
+use App\Domain\Intelligence\Insights\Support\CampaignChannel;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Segments\Actions\SaveSegment;
 use App\Domain\Segments\Models\Segment;
@@ -28,11 +30,19 @@ use Illuminate\Validation\ValidationException;
  * hallazgo como atendido y devuelve a dónde llevar a la persona. Los enlaces simples solo marcan.
  *
  * Lo que dejó la acción queda en `recommended_action.done` (`result`, `at` y `refs` con los flujos, campañas o grupos
- * que creó o prendió): con eso `ActionedSales` dice cuánto vendió cada recomendación atendida (0.33.0, R11). Una
- * estrategia a la que le falta un paso (conectar algo, el plan) no marca nada: lleva a la estrategia para terminarlo.
+ * que creó o prendió): con eso `ActionedSales` dice cuánto vendió cada recomendación atendida (0.33.0, R11). Lo que no
+ * quedó funcionando (`PENDING`) no la cierra: lleva a terminarlo y la recomendación sigue abierta con `started`, hasta
+ * que se prenda (`OpenInsights`, 0.84.0).
  */
 final class RunInsightAction
 {
+    /**
+     * Todavía no quedó hecho: a la estrategia le falta un paso (conectar algo, el plan), la automatización quedó en
+     * borrador con algo pendiente (`flow_draft`) o ya existía apagada, en pausa o en borrador (`flow_off`), o no hay un
+     * canal por donde enviar la campaña (`channel_missing`). La SPA repite la lista en `features/insights/api.ts`.
+     */
+    public const PENDING = ['strategy_needs_setup', 'flow_draft', 'flow_off', 'channel_missing'];
+
     public function __construct(
         private readonly CreateFlowFromLibrary $flows,
         private readonly RecordAuditLog $audit,
@@ -41,25 +51,34 @@ final class RunInsightAction
         private readonly SaveSegment $segments,
     ) {}
 
-    /** @return array{to: string, result: string} */
-    public function handle(Insight $insight, User $user): array
+    /**
+     * @param  int|null  $discount  el porcentaje del cupón que da lo que se prende; 0, ninguno; null, el recomendado (0.84.0)
+     * @return array{to: string, result: string}
+     *
+     * @throws InvalidFlow si sin el descuento no queda ningún mensaje
+     */
+    public function handle(Insight $insight, User $user, ?int $discount = null): array
     {
         $action = (array) ($insight->recommended_action ?? []);
         $payload = (array) ($action['payload'] ?? []);
         $kind = (string) ($action['kind'] ?? 'link');
         $workspaceId = (string) $insight->workspace_id;
         [$to, $result, $refs] = match ($kind) {
-            'activate_flow' => $this->activateFlow((string) ($payload['library_key'] ?? ''), $user),
+            'activate_flow' => $this->activateFlow((string) ($payload['library_key'] ?? ''), $user, $insight, $discount),
             'create_campaign' => $this->createCampaign($payload, $user, $workspaceId),
             'calendar_campaign' => $this->calendarCampaign($payload, $user, $workspaceId),
-            'activate_strategy' => $this->activateStrategy((string) ($payload['strategy_key'] ?? ''), $user, $workspaceId),
+            'activate_strategy' => $this->activateStrategy((string) ($payload['strategy_key'] ?? ''), $user, $workspaceId, $discount),
             'create_segment' => $this->createSegment($payload, $user),
             'limit_frequency' => $this->limitFrequency($payload, $user, $workspaceId),
             default => [(string) ($action['to'] ?? 'hallazgos'), 'link', []],
         };
-        if ($result === 'strategy_needs_setup') {
+        if (in_array($result, self::PENDING, true)) {
+            $action['started'] = now()->toIso8601String();
+            $insight->forceFill(['recommended_action' => $action])->save();
+
             return ['to' => $to, 'result' => $result];
         }
+        unset($action['started']);
         $action['done'] = ['result' => $result, 'at' => now()->toIso8601String(), 'refs' => $refs];
         $insight->forceFill(['status' => 'actioned', 'dismissed_at' => now(), 'recommended_action' => $action])->save();
         $this->audit->handle('insight.actioned', $insight, ['detector' => $insight->detector_key, 'action' => $kind, 'result' => $result], $workspaceId);
@@ -68,21 +87,30 @@ final class RunInsightAction
     }
 
     /**
-     * Un flujo que ya estaba activo no cuenta como lo que hizo la recomendación (sus ventas no son de ella).
+     * Un flujo que ya estaba activo antes de la recomendación no cuenta como lo que hizo (sus ventas no son de ella).
+     * Uno que existe apagado no se prende desde aquí: su pantalla pregunta qué hacer con quienes quedaron a medias.
      *
      * @return array{0: string, 1: string, 2: array<string, list<string>>}
      */
-    private function activateFlow(string $key, User $user): array
+    private function activateFlow(string $key, User $user, Insight $insight, ?int $discount): array
     {
-        $existing = Flow::query()->where('template_key', $key)->where('status', '!=', Flow::ARCHIVED)->orderByRaw("status = 'active' DESC")->first();
+        $existing = Flow::query()->where('template_key', $key)->where('status', '!=', Flow::ARCHIVED)
+            ->orderByRaw("status = 'active' DESC, waiting_since IS NOT NULL DESC")->first();
         if ($existing !== null) {
-            $active = $existing->status === Flow::ACTIVE;
+            $refs = ['flows' => [(string) $existing->id]];
+            $after = $existing->activated_at !== null && $insight->created_at !== null && $existing->activated_at->greaterThanOrEqualTo($insight->created_at);
+            [$result, $refs] = match (true) {
+                $existing->status === Flow::ACTIVE => ['already_active', $after ? $refs : []],
+                $existing->status === Flow::DRAFT && $existing->waiting_since !== null => ['flow_waiting', $refs],
+                default => ['flow_off', $refs],
+            };
 
-            return ['flujos/'.$existing->publicId(), $active ? 'already_active' : 'exists', $active ? [] : ['flows' => [(string) $existing->id]]];
+            return ['flujos/'.$existing->publicId(), $result, $refs];
         }
-        $created = $this->flows->handle($key, true, $user->id);
+        $created = $this->flows->handle($key, true, $user->id, null, $discount);
+        $result = $created['activated'] ? 'flow_activated' : ($created['waiting'] ? 'flow_waiting' : 'flow_draft');
 
-        return ['flujos/'.$created['flow']->publicId(), $created['activated'] ? 'flow_activated' : 'flow_draft', ['flows' => [(string) $created['flow']->id]]];
+        return ['flujos/'.$created['flow']->publicId(), $result, ['flows' => [(string) $created['flow']->id]]];
     }
 
     /**
@@ -91,15 +119,19 @@ final class RunInsightAction
      *
      * @return array{0: string, 1: string, 2: array<string, list<string>>}
      */
-    private function activateStrategy(string $key, User $user, string $workspaceId): array
+    private function activateStrategy(string $key, User $user, string $workspaceId, ?int $discount): array
     {
         if (StrategyRegistry::find($key) === null) {
             throw ValidationException::withMessages(['action' => __('No encontramos la estrategia de esta acción.')]);
         }
         $workspace = Workspace::query()->findOrFail($workspaceId);
         try {
-            $result = $this->strategies->handle($workspace, $key, [], $user->id);
-        } catch (StrategyNotReady|PlanRequired) {
+            $result = $this->strategies->handle($workspace, $key, $discount === null ? [] : ['discount' => $discount], $user->id);
+        } catch (StrategyNotReady|PlanRequired $e) {
+            if ($e instanceof StrategyNotReady && isset($e->issues['discount'])) {
+                throw new InvalidFlow(['discount' => $e->issues['discount']]);
+            }
+
             return ['estrategias/'.$key, 'strategy_needs_setup', []];
         }
         if (! $result['activated']) {
@@ -166,6 +198,8 @@ final class RunInsightAction
     }
 
     /**
+     * La campaña con el grupo ya elegido, por un canal que el negocio tiene (`CampaignChannel`); sin ninguno, a conectarlo.
+     *
      * @param  array<string, mixed>  $payload
      * @return array{0: string, 1: string, 2: array<string, list<string>>}
      */
@@ -175,7 +209,10 @@ final class RunInsightAction
         if ($segment === null) {
             throw ValidationException::withMessages(['action' => __('No encontramos el grupo de clientes de esta acción.')]);
         }
-        $channel = in_array($payload['channel'] ?? null, Campaign::CHANNELS, true) ? (string) $payload['channel'] : 'email';
+        $channel = CampaignChannel::for($workspaceId);
+        if ($channel === null) {
+            return [CampaignChannel::connect()['to'], 'channel_missing', []];
+        }
         $campaign = Campaign::query()->create([
             'workspace_id' => $workspaceId,
             'name' => mb_substr((string) ($payload['name'] ?? $segment->name), 0, 160),

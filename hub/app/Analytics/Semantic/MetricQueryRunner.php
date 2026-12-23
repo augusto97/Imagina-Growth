@@ -10,6 +10,7 @@ use App\Domain\Commerce\Support\CurrencyChange;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Cache\RequestMemo;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -319,9 +320,14 @@ final class MetricQueryRunner
     private function trafficRows(Workspace $workspace, MetricQuery $q, Period $period, array $metrics): array
     {
         $kpiDims = array_diff($q->dimensions, ['date', 'channel', 'device']) === [];
-        // `kpi_daily` va por días enteros: el tramo del mes pasado que corta a una hora (0.76.0) sale de las sesiones.
-        $wholeDays = $period->to->equalTo($period->to->startOfDay());
-        $useKpi = $kpiDims && $wholeDays && $q->filters->site === null && $q->filters->city === null && ! in_array('users', $metrics, true);
+        // `kpi_daily` va por días enteros: el tramo con el que se compara puede cortar en una hora (0.76.0).
+        $cut = $period->to->startOfDay();
+        $wholeDays = $period->to->equalTo($cut);
+        $kpiOk = $kpiDims && $q->filters->site === null && $q->filters->city === null && ! in_array('users', $metrics, true);
+        if ($kpiOk && ! $wholeDays && $q->dimensions === [] && $cut->greaterThan($period->from)) {
+            return $this->trafficToTheHour($workspace, $q, $period, $cut, $metrics);
+        }
+        $useKpi = $kpiOk && $wholeDays;
         $tz = $period->timezone;
         $select = [];
         $group = [];
@@ -350,8 +356,9 @@ final class MetricQueryRunner
             'add_to_carts' => $sum('added_to_cart'), 'checkouts' => $sum('started_checkout'), 'purchase_sessions' => $sum('purchased'),
             'conversion_rate' => 'if(count() = 0, 0, sum(purchased) / count())',
         ];
+        // Con prefijo, por lo mismo: `sum(sessions) AS sessions` choca con el `sum(sessions)` de la conversión.
         foreach ($metrics as $m) {
-            $select[] = $exprs[$m]." AS {$m}";
+            $select[] = $exprs[$m]." AS m_{$m}";
         }
         [$filterSql, $params] = $q->filters->sessionsSql();
         if ($useKpi) {
@@ -376,12 +383,36 @@ final class MetricQueryRunner
         }, Ch::forWorkspace($workspace)->select($sql, $params));
         foreach ($rows as &$row) {
             foreach ($metrics as $m) {
-                $row[$m] = $m === 'conversion_rate' ? round((float) $row[$m], 5) : (int) $row[$m];
+                $row[$m] = $m === 'conversion_rate' ? round((float) $row['m_'.$m], 5) : (int) $row['m_'.$m];
+                unset($row['m_'.$m]);
             }
         }
         unset($row);
 
         return $rows;
+    }
+
+    /**
+     * Los totales de un tramo que corta en una hora (0.84.0): los días enteros salen de `kpi_daily` y solo el último, a
+     * medias, de las sesiones. Con «12 meses», leer todo de las sesiones sería leer un año para comparar una mañana.
+     *
+     * @param  list<string>  $metrics
+     * @return list<array<string, mixed>>
+     */
+    private function trafficToTheHour(Workspace $workspace, MetricQuery $q, Period $period, CarbonImmutable $cut, array $metrics): array
+    {
+        $parts = array_values(array_unique([...array_diff($metrics, ['conversion_rate']), ...(in_array('conversion_rate', $metrics, true) ? ['sessions', 'purchase_sessions'] : [])]));
+        $sum = array_fill_keys($parts, 0);
+        foreach ([[$period->from, $cut], [$cut, $period->to]] as [$from, $to]) {
+            $row = $this->trafficRows($workspace, $q, new Period($from, $to, $period->timezone, $period->granularity), $parts)[0] ?? [];
+            foreach ($parts as $m) {
+                $sum[$m] += (int) ($row[$m] ?? 0);
+            }
+        }
+        $sessions = $sum['sessions'] ?? 0;
+
+        return [[...array_intersect_key($sum, array_flip($metrics)),
+            ...(in_array('conversion_rate', $metrics, true) ? ['conversion_rate' => $sessions > 0 ? round(($sum['purchase_sessions'] ?? 0) / $sessions, 5) : 0.0] : [])]];
     }
 
     /**

@@ -12,6 +12,7 @@ import { useFormatters } from '@/features/analytics/format';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { type OnsiteStatsBase, type OnsiteStatsRow, STATS_RANGES, type StatsRange, hasActivity, useBannerStats, useRecoStats } from './api';
 
 type Metric = 'views' | 'clicks' | 'revenue';
@@ -57,8 +58,8 @@ export function OnsiteResults({ scope }: { scope: 'recommendations' | 'banners' 
                         </StatGrid>
                         <Skeleton className="igr:h-56 igr:rounded-lg" />
                     </>
-                ) : q.isError ? (
-                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('onsiteCommerce.results.error')}</p>
+                ) : blockedByError(q) ? (
+                    <p className="igr:text-support igr:text-muted-foreground">{t('onsiteCommerce.results.error')}</p>
                 ) : (
                     <>
                         <OldPlugin plugin={q.data.plugin} />
@@ -83,7 +84,7 @@ export function OnsiteResults({ scope }: { scope: 'recommendations' | 'banners' 
                             </>
                         ) : (
                             // Sin actividad, una sola explicación en lugar de cuatro cifras en cero (0.61.0).
-                            <p className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:bg-muted/60 igr:px-4 igr:py-3 igr:text-[13px] igr:text-muted-foreground">
+                            <p className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:bg-muted/60 igr:px-4 igr:py-3 igr:text-support igr:text-muted-foreground">
                                 <Eye className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
                                 {t(`onsiteCommerce.results.empty.${scope}`)}
                             </p>
@@ -125,20 +126,18 @@ function Totals({ stats }: { stats: OnsiteStatsBase }) {
     const s = stats.totals;
     return (
         <StatGrid>
-            <StatCard label={t('onsiteCommerce.results.views')} value={formatNumber(s.views, workspace.locale)} help={t('onsiteCommerce.results.viewsHelp')} icon={Eye} tone="sky" />
+            <StatCard label={t('onsiteCommerce.results.views')} value={formatNumber(s.views, workspace.locale)} help={t('onsiteCommerce.results.viewsHelp')} icon={Eye} />
             <StatCard
                 label={t('onsiteCommerce.results.clicks')}
                 value={formatNumber(s.clicks, workspace.locale)}
                 hint={s.ctr === null ? undefined : t('onsiteCommerce.results.ctr', { rate: ctrText(s.ctr, workspace.locale) })}
                 icon={MousePointerClick}
-                tone="violet"
             />
             <StatCard
                 label={t('onsiteCommerce.results.added')}
                 value={formatNumber(s.added, workspace.locale)}
                 help={t('onsiteCommerce.results.addedHelp', { days: stats.window_days })}
                 icon={ShoppingCart}
-                tone="emerald"
             />
             <StatCard
                 label={t('onsiteCommerce.results.revenue')}
@@ -146,7 +145,6 @@ function Totals({ stats }: { stats: OnsiteStatsBase }) {
                 hint={t('onsiteCommerce.results.orders', { count: s.orders })}
                 help={t('onsiteCommerce.results.revenueHelp', { days: stats.window_days })}
                 icon={ShoppingBag}
-                tone="amber"
             />
         </StatGrid>
     );

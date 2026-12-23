@@ -240,6 +240,7 @@
             "lastErrors": "Últimos errores"
         },
         "spend": {
+            "title": "Gasto por plataforma",
             "help": "Gasto importado cada día de tus cuentas de Meta, Google y TikTok, por campaña. El de LinkedIn todavía no se trae.",
             "emptyTitle": "Aún no hay gasto importado",
             "emptyHelp": "Agrega la cuenta publicitaria y un token de informes en la plataforma para traer el gasto de cada día y calcular cuánto te devolvió cada anuncio.",
@@ -290,8 +291,6 @@
             "title": "Clics que valen",
             "on": "Prendido",
             "off": "Apagado",
-            "turnOn": "Prender",
-            "turnOff": "Apagar",
             "turnedOn": "Listo: los clics en WhatsApp, llamar o escribir se envían como conversión",
             "turnedOff": "Los clics ya no se envían como conversión",
             "help": {
@@ -346,7 +345,7 @@
             "spend": "Gasto en anuncios",
             "spendHelp": "Lo que gastaste en Meta en el periodo, en la moneda de tu negocio con la tasa de cada día.",
             "chats": "Chats que llegaron",
-            "chatsHelp": "Conversaciones que empezaron tocando un anuncio de Meta (WhatsApp, Messenger o Instagram).",
+            "chatsHelp": "Conversaciones que empezaron tocando un anuncio de Meta (WhatsApp, Messenger o Instagram). Quien tocó dos anuncios sale en los dos, pero cuenta una vez en el total.",
             "sales": "Ventas de esos chats",
             "salesHelp_one": "Ventas cerradas desde esas conversaciones (las mismas del Inicio), hasta {{count}} día después de que la persona escribió desde el anuncio.",
             "salesHelp_other": "Ventas cerradas desde esas conversaciones (las mismas del Inicio), hasta {{count}} días después de que la persona escribió desde el anuncio.",
@@ -363,6 +362,7 @@
                 "sales": "Ventas de esos chats",
                 "return": "Retorno"
             },
+            "cut": "Estas son las {{shown}} campañas con más ventas, de {{total}}.",
             "unnamedCampaign": "Campaña sin nombre",
             "noCampaign": "Anuncios sin campaña conocida",
             "unnamedAd": "Anuncio sin nombre",
