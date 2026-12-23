@@ -16,7 +16,9 @@ use Throwable;
  * la campaña sugerida para cada uno (`campaigns`: plantilla de la galería con sus textos, canal y grupo de clientes).
  *
  * `lead` = días antes de la fecha en que conviene enviar (la campaña se programa ese día, `starts_communicating`);
- * `notice` = días antes del envío en que se avisa en «Recomendaciones» y «Para hoy» (14 por defecto).
+ * `notice` = días antes del envío en que se avisa en «Recomendaciones» y «Para hoy» (14 por defecto);
+ * `whatsapp` = la plantilla de WhatsApp de la biblioteca que nombra la fecha (0.85.0, `CalendarWhatsApp`): la misma para la fecha
+ * que cambia de día según el país. Sin ella (vacaciones, impuestos, cierre de año), la campaña sale con la de su objetivo.
  *
  * Las fechas que el organizador fija cada año sin una regla (Hot Sale de la AMVO, El Buen Fin, los CyberLunes de la
  * CCCE) o las temporadas que se mueven se corrigen desde Plataforma → Calendario comercial
@@ -34,11 +36,11 @@ final class CommercialCalendar
      * rule: fixed {month, day} · nth {month, n, dow (1 = lunes … 7 = domingo; n = -1 es el último)} ·
      * black_friday {offset (días)} · buen_fin · hot_sale · easter {offset (días)}. `days` = duración.
      *
-     * @var array<string, array{name: string, countries: list<string>, rule: array<string, int|string>, days: int, lead: int, notice?: int, ideas: list<string>, ideas_services?: list<string>,
+     * @var array<string, array{name: string, countries: list<string>, rule: array<string, int|string>, days: int, lead: int, notice?: int, whatsapp?: string, ideas: list<string>, ideas_services?: list<string>,
      *     audiences: list<string>, campaigns: list<array{for: string, template: string, channel?: string, segment?: string, copy?: array<string, string>}>}>
      */
     private const EVENTS = [
-        'ano_nuevo' => ['name' => 'Año Nuevo', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'fixed', 'month' => 1, 'day' => 1], 'days' => 1, 'lead' => 3, 'notice' => 10,
+        'ano_nuevo' => ['name' => 'Año Nuevo', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'fixed', 'month' => 1, 'day' => 1], 'days' => 1, 'lead' => 3, 'notice' => 10, 'whatsapp' => 'wa_date_ano_nuevo',
             'ideas' => ['Saludo de año nuevo a los clientes de todo el año', 'Lo que viene este año en el negocio'],
             'audiences' => ['store', 'services'],
             'campaigns' => [
@@ -52,14 +54,14 @@ final class CommercialCalendar
                 ['for' => 'education', 'template' => 'gal_promotion', 'copy' => ['subject' => 'Inscripciones abiertas: empieza el año aprendiendo', 'headline' => 'Este año, aprende algo nuevo', 'intro' => 'Abrimos las inscripciones de enero. Los cupos por grupo son limitados: reserva el tuyo.']],
                 ['for' => 'health', 'template' => 'gal_promotion', 'copy' => ['subject' => 'Empieza el año cuidándote', 'headline' => 'Tu propósito de este año empieza aquí', 'intro' => 'Agenda tu primera cita del año y empieza a cuidarte desde enero.']],
             ]],
-        'regreso_clases_a' => ['name' => 'Regreso a clases (calendario A)', 'countries' => ['CO'], 'rule' => ['type' => 'fixed', 'month' => 1, 'day' => 19], 'days' => 14, 'lead' => 14,
+        'regreso_clases_a' => ['name' => 'Regreso a clases (calendario A)', 'countries' => ['CO'], 'rule' => ['type' => 'fixed', 'month' => 1, 'day' => 19], 'days' => 14, 'lead' => 14, 'whatsapp' => 'wa_date_regreso_clases',
             'ideas' => ['Listas escolares armadas por grado', 'Envío gratis en compras de útiles', 'Combo morral + cuadernos'],
             'audiences' => ['store', 'education'],
             'campaigns' => [
                 ['for' => 'store', 'template' => 'gal_promotion', 'copy' => ['subject' => 'Regreso a clases: todo listo en un solo pedido', 'headline' => 'Que no falte nada para el regreso a clases', 'intro' => 'Arma la lista escolar con nosotros y recíbela a tiempo.']],
                 ['for' => 'education', 'template' => 'gal_reminder', 'copy' => ['subject' => 'Últimos cupos antes del regreso a clases', 'headline' => 'Asegura tu cupo antes de empezar', 'intro' => 'Se acerca el regreso a clases y los grupos se están llenando. Reserva tu cupo a tiempo.']],
             ]],
-        'san_valentin' => ['name' => 'San Valentín', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'fixed', 'month' => 2, 'day' => 14], 'days' => 1, 'lead' => 10,
+        'san_valentin' => ['name' => 'San Valentín', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'fixed', 'month' => 2, 'day' => 14], 'days' => 1, 'lead' => 10, 'whatsapp' => 'wa_date_san_valentin',
             'ideas' => ['Regalos para la pareja por presupuesto', 'Planes para dos', 'Fecha límite de envío para llegar a tiempo'],
             'ideas_services' => ['Plan o tratamiento para dos', 'Bono de regalo para la pareja', 'Agenda abierta la semana del 14'],
             'audiences' => ['store', 'hospitality', 'health'],
@@ -74,7 +76,7 @@ final class CommercialCalendar
             'campaigns' => [
                 ['for' => 'professional', 'template' => 'gal_reminder', 'copy' => ['subject' => 'Declara el ISLR a tiempo y sin estrés', 'headline' => 'Se acerca el plazo del ISLR', 'intro' => 'Te ayudamos a preparar tu declaración antes del 31 de marzo. Agenda una cita.']],
             ]],
-        'semana_santa' => ['name' => 'Semana Santa', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'easter', 'offset' => -7], 'days' => 8, 'lead' => 21,
+        'semana_santa' => ['name' => 'Semana Santa', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'easter', 'offset' => -7], 'days' => 8, 'lead' => 21, 'whatsapp' => 'wa_date_semana_santa',
             'ideas' => ['Reservas para el puente', 'Revisión del carro antes de viajar', 'Citas antes de las vacaciones'],
             'audiences' => ['hospitality', 'automotive', 'health'],
             'campaigns' => [
@@ -88,31 +90,31 @@ final class CommercialCalendar
             'campaigns' => [
                 ['for' => 'professional', 'template' => 'gal_reminder', 'copy' => ['subject' => 'Presenta tu declaración anual a tiempo', 'headline' => 'Abril es mes de declaración anual', 'intro' => 'Te ayudamos a presentar tu declaración y a aprovechar tus deducciones. Agenda una cita.']],
             ]],
-        'dia_nino_co' => ['name' => 'Día del Niño', 'countries' => ['CO'], 'rule' => ['type' => 'nth', 'month' => 4, 'n' => -1, 'dow' => 6], 'days' => 1, 'lead' => 10,
+        'dia_nino_co' => ['name' => 'Día del Niño', 'countries' => ['CO'], 'rule' => ['type' => 'nth', 'month' => 4, 'n' => -1, 'dow' => 6], 'days' => 1, 'lead' => 10, 'whatsapp' => 'wa_date_dia_nino',
             'ideas' => ['Guía de regalos por edad', 'Planes en familia', 'Envoltura gratis'],
             'audiences' => ['store', 'hospitality', 'education'],
             'campaigns' => self::KIDS],
-        'dia_nino_mx' => ['name' => 'Día del Niño', 'countries' => ['MX'], 'rule' => ['type' => 'fixed', 'month' => 4, 'day' => 30], 'days' => 1, 'lead' => 10,
+        'dia_nino_mx' => ['name' => 'Día del Niño', 'countries' => ['MX'], 'rule' => ['type' => 'fixed', 'month' => 4, 'day' => 30], 'days' => 1, 'lead' => 10, 'whatsapp' => 'wa_date_dia_nino',
             'ideas' => ['Guía de regalos por edad', 'Envoltura gratis'],
             'audiences' => ['store', 'hospitality', 'education'],
             'campaigns' => self::KIDS],
-        'dia_madre' => ['name' => 'Día de la Madre', 'countries' => ['CO', 'VE'], 'rule' => ['type' => 'nth', 'month' => 5, 'n' => 2, 'dow' => 7], 'days' => 1, 'lead' => 15,
+        'dia_madre' => ['name' => 'Día de la Madre', 'countries' => ['CO', 'VE'], 'rule' => ['type' => 'nth', 'month' => 5, 'n' => 2, 'dow' => 7], 'days' => 1, 'lead' => 15, 'whatsapp' => 'wa_date_dia_madre',
             'ideas' => ['Guía de regalos por presupuesto', 'Fecha límite de envío para llegar a tiempo', 'Recordatorio a quien compró regalo el año pasado'],
             'ideas_services' => ['Bono de regalo para mamá', 'Plan especial para ella', 'Recordatorio a quien lo regaló el año pasado'],
             'audiences' => ['store', 'health', 'hospitality'],
             'campaigns' => self::MOTHERS],
-        'dia_madre_mx' => ['name' => 'Día de la Madre', 'countries' => ['MX'], 'rule' => ['type' => 'fixed', 'month' => 5, 'day' => 10], 'days' => 1, 'lead' => 15,
+        'dia_madre_mx' => ['name' => 'Día de la Madre', 'countries' => ['MX'], 'rule' => ['type' => 'fixed', 'month' => 5, 'day' => 10], 'days' => 1, 'lead' => 15, 'whatsapp' => 'wa_date_dia_madre',
             'ideas' => ['Guía de regalos por presupuesto', 'Fecha límite de envío para llegar el 10 de mayo', 'Tarjeta de regalo de última hora'],
             'ideas_services' => ['Bono de regalo para mamá', 'Plan especial para ella antes del 10 de mayo'],
             'audiences' => ['store', 'health', 'hospitality'],
             'campaigns' => self::MOTHERS],
-        'hot_sale' => ['name' => 'Hot Sale', 'countries' => ['MX'], 'rule' => ['type' => 'hot_sale'], 'days' => 9, 'lead' => 7,
+        'hot_sale' => ['name' => 'Hot Sale', 'countries' => ['MX'], 'rule' => ['type' => 'hot_sale'], 'days' => 9, 'lead' => 7, 'whatsapp' => 'wa_date_hot_sale',
             'ideas' => ['Acceso anticipado para clientes VIP', 'Descuento escalonado por día', 'Meses sin intereses'],
             'audiences' => ['store'],
             'campaigns' => [
                 ['for' => 'store', 'template' => 'gal_promotion', 'copy' => ['subject' => 'Hot Sale en {{ tienda.nombre }}: acceso anticipado', 'headline' => 'Llega el Hot Sale', 'intro' => 'Prepárate: estos son los días con los mejores precios del año en línea. Te avisamos primero.']],
             ]],
-        'dia_padre' => ['name' => 'Día del Padre', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'nth', 'month' => 6, 'n' => 3, 'dow' => 7], 'days' => 1, 'lead' => 14,
+        'dia_padre' => ['name' => 'Día del Padre', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'nth', 'month' => 6, 'n' => 3, 'dow' => 7], 'days' => 1, 'lead' => 14, 'whatsapp' => 'wa_date_dia_padre',
             'ideas' => ['Regalos por pasatiempo', 'Combos de regalo con envoltura', 'Último día para pedir con entrega a tiempo'],
             'ideas_services' => ['Bono de regalo para papá', 'Revisión o mantenimiento como regalo'],
             'audiences' => ['store', 'hospitality', 'automotive'],
@@ -125,7 +127,7 @@ final class CommercialCalendar
             'ideas' => ['Chequeo antes de vacaciones', 'Revisión del carro antes del viaje', 'Cursos vacacionales'],
             'audiences' => self::VACATION_AUDIENCES,
             'campaigns' => self::VACATIONS],
-        'prima_junio' => ['name' => 'Pago de prima (junio)', 'countries' => ['CO'], 'rule' => ['type' => 'fixed', 'month' => 6, 'day' => 30], 'days' => 1, 'lead' => 15,
+        'prima_junio' => ['name' => 'Pago de prima (junio)', 'countries' => ['CO'], 'rule' => ['type' => 'fixed', 'month' => 6, 'day' => 30], 'days' => 1, 'lead' => 15, 'whatsapp' => 'wa_date_prima',
             'ideas' => ['«Date un gusto con tu prima»: productos de mayor valor', 'Financiación o pago en cuotas', 'Recuperar carritos de productos caros'],
             'ideas_services' => ['El tratamiento o servicio que venías aplazando, ahora con la prima', 'Pago en cuotas', 'Seguimiento a cotizaciones pendientes'],
             'audiences' => ['store', 'services'],
@@ -134,7 +136,7 @@ final class CommercialCalendar
             'ideas' => ['Chequeo antes de vacaciones', 'Revisión del carro antes del viaje', 'Cursos de verano'],
             'audiences' => self::VACATION_AUDIENCES,
             'campaigns' => self::VACATIONS],
-        'dia_nino_ve' => ['name' => 'Día del Niño', 'countries' => ['VE'], 'rule' => ['type' => 'nth', 'month' => 7, 'n' => 3, 'dow' => 7], 'days' => 1, 'lead' => 10,
+        'dia_nino_ve' => ['name' => 'Día del Niño', 'countries' => ['VE'], 'rule' => ['type' => 'nth', 'month' => 7, 'n' => 3, 'dow' => 7], 'days' => 1, 'lead' => 10, 'whatsapp' => 'wa_date_dia_nino',
             'ideas' => ['Guía de regalos por edad', 'Planes en familia'],
             'audiences' => ['store', 'hospitality', 'education'],
             'campaigns' => self::KIDS],
@@ -148,15 +150,15 @@ final class CommercialCalendar
             'campaigns' => [
                 ['for' => 'professional', 'template' => 'gal_reminder', 'copy' => ['subject' => 'Declara renta a tiempo con nosotros', 'headline' => 'Empiezan los plazos de la DIAN', 'intro' => 'Revisamos si debes declarar y te ayudamos a presentarla antes de tu fecha. Agenda una cita.']],
             ]],
-        'regreso_clases_mx' => ['name' => 'Regreso a clases', 'countries' => ['MX'], 'rule' => ['type' => 'nth', 'month' => 8, 'n' => -1, 'dow' => 1], 'days' => 14, 'lead' => 21,
+        'regreso_clases_mx' => ['name' => 'Regreso a clases', 'countries' => ['MX'], 'rule' => ['type' => 'nth', 'month' => 8, 'n' => -1, 'dow' => 1], 'days' => 14, 'lead' => 21, 'whatsapp' => 'wa_date_regreso_clases',
             'ideas' => ['Listas de útiles por grado', 'Meses sin intereses en tecnología escolar', 'Uniformes y calzado escolar'],
             'audiences' => ['store', 'education'],
             'campaigns' => self::BACK_TO_SCHOOL],
-        'regreso_clases_ve' => ['name' => 'Regreso a clases', 'countries' => ['VE'], 'rule' => ['type' => 'fixed', 'month' => 9, 'day' => 16], 'days' => 14, 'lead' => 21,
+        'regreso_clases_ve' => ['name' => 'Regreso a clases', 'countries' => ['VE'], 'rule' => ['type' => 'fixed', 'month' => 9, 'day' => 16], 'days' => 14, 'lead' => 21, 'whatsapp' => 'wa_date_regreso_clases',
             'ideas' => ['Útiles y uniformes', 'Pagos en cuotas', 'Combos por grado'],
             'audiences' => ['store', 'education'],
             'campaigns' => self::BACK_TO_SCHOOL],
-        'amor_amistad' => ['name' => 'Amor y Amistad', 'countries' => ['CO'], 'rule' => ['type' => 'nth', 'month' => 9, 'n' => 3, 'dow' => 6], 'days' => 1, 'lead' => 14,
+        'amor_amistad' => ['name' => 'Amor y Amistad', 'countries' => ['CO'], 'rule' => ['type' => 'nth', 'month' => 9, 'n' => 3, 'dow' => 6], 'days' => 1, 'lead' => 14, 'whatsapp' => 'wa_date_amor_amistad',
             'ideas' => ['Regalos para el «amigo secreto» por precio', 'Dos por uno para compartir', 'Mensaje de cariño a los clientes fieles'],
             'ideas_services' => ['Bono de regalo para el amigo secreto', 'Plan para dos', 'Mensaje de cariño a los clientes fieles'],
             'audiences' => ['store', 'hospitality', 'health'],
@@ -165,13 +167,13 @@ final class CommercialCalendar
                 ['for' => 'hospitality', 'template' => 'gal_promotion', 'copy' => ['subject' => 'Celebra Amor y Amistad con nosotros', 'headline' => 'Un plan para compartir', 'intro' => 'Reserva para celebrar Amor y Amistad con tu pareja o tus amigos.']],
                 ['for' => 'health', 'template' => 'gal_promotion', 'copy' => ['subject' => 'Regala bienestar en Amor y Amistad', 'headline' => 'Un regalo que cuida', 'intro' => 'Un tratamiento o una sesión: el regalo de Amor y Amistad que de verdad se disfruta.']],
             ]],
-        'halloween' => ['name' => 'Halloween', 'countries' => ['CO', 'MX'], 'rule' => ['type' => 'fixed', 'month' => 10, 'day' => 31], 'days' => 1, 'lead' => 14,
+        'halloween' => ['name' => 'Halloween', 'countries' => ['CO', 'MX'], 'rule' => ['type' => 'fixed', 'month' => 10, 'day' => 31], 'days' => 1, 'lead' => 14, 'whatsapp' => 'wa_date_halloween',
             'ideas' => ['Disfraces y decoración', 'Dulces y empaques temáticos'],
             'audiences' => ['store'],
             'campaigns' => [
                 ['for' => 'store', 'template' => 'gal_promotion', 'copy' => ['subject' => 'Todo para Halloween', 'headline' => 'Prepárate para Halloween', 'intro' => 'Disfraces, decoración y dulces: todo para este 31 de octubre.']],
             ]],
-        'buen_fin' => ['name' => 'El Buen Fin', 'countries' => ['MX'], 'rule' => ['type' => 'buen_fin'], 'days' => 4, 'lead' => 10,
+        'buen_fin' => ['name' => 'El Buen Fin', 'countries' => ['MX'], 'rule' => ['type' => 'buen_fin'], 'days' => 4, 'lead' => 10, 'whatsapp' => 'wa_date_buen_fin',
             'ideas' => ['Acceso anticipado para clientes VIP', 'Meses sin intereses', 'Recordatorio el último día'],
             'ideas_services' => ['Beneficio por agendar o contratar esos días', 'Meses sin intereses en tratamientos y planes', 'Recordatorio el último día'],
             'audiences' => ['store', 'services'],
@@ -186,7 +188,7 @@ final class CommercialCalendar
                 ['for' => 'b2b', 'template' => 'gal_news', 'copy' => ['subject' => 'Planea el próximo año antes del cierre', 'headline' => 'Cierra el año con tu presupuesto listo', 'intro' => 'Si quieres incluirnos en el presupuesto del próximo año, pídenos la cotización antes del cierre.']],
                 ['for' => 'professional', 'template' => 'gal_news', 'copy' => ['subject' => 'Cierra el año en orden', 'headline' => 'Prepara el próximo año con tiempo', 'intro' => 'Revisemos juntos lo pendiente antes del cierre y planeemos el próximo año.']],
             ]],
-        'black_friday' => ['name' => 'Black Friday', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'black_friday', 'offset' => 0], 'days' => 3, 'lead' => 10,
+        'black_friday' => ['name' => 'Black Friday', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'black_friday', 'offset' => 0], 'days' => 3, 'lead' => 10, 'whatsapp' => 'wa_date_black_friday',
             'ideas' => ['Acceso anticipado para VIP (sin regalar descuento a los campeones)', 'Cuenta regresiva por WhatsApp a quien lo pidió', 'Excluir a quien compró en los últimos 7 días'],
             'ideas_services' => ['Beneficio por agendar o contratar esos días', 'Primero a tus clientes de siempre', 'Seguimiento a cotizaciones pendientes'],
             'audiences' => ['store', 'services'],
@@ -194,7 +196,7 @@ final class CommercialCalendar
                 ['for' => 'store', 'template' => 'gal_promotion', 'copy' => ['subject' => 'Black Friday en {{ tienda.nombre }}: tú te enteras primero', 'headline' => 'Llega el Black Friday', 'intro' => 'Prepárate: te contamos antes que a nadie nuestras ofertas de Black Friday.']],
                 ['for' => 'services', 'template' => 'gal_promotion', 'copy' => ['subject' => 'Black Friday en {{ tienda.nombre }}', 'headline' => 'Condiciones especiales por Black Friday', 'intro' => 'Solo por estos días: agenda o contrata con un beneficio especial.']],
             ]],
-        'cyberlunes' => ['name' => 'CyberLunes', 'countries' => ['CO'], 'rule' => ['type' => 'black_friday', 'offset' => 3], 'days' => 1, 'lead' => 5,
+        'cyberlunes' => ['name' => 'CyberLunes', 'countries' => ['CO'], 'rule' => ['type' => 'black_friday', 'offset' => 3], 'days' => 1, 'lead' => 5, 'whatsapp' => 'wa_date_cyberlunes',
             'ideas' => ['Ofertas solo en línea por 24 horas', 'Envío gratis el día del evento'],
             'audiences' => ['store'],
             'campaigns' => [
@@ -204,12 +206,12 @@ final class CommercialCalendar
             'ideas' => ['Chequeo antes de vacaciones', 'Revisión del carro antes del viaje', 'Reservas de temporada alta'],
             'audiences' => self::VACATION_AUDIENCES,
             'campaigns' => self::VACATIONS],
-        'prima_diciembre' => ['name' => 'Pago de prima (diciembre)', 'countries' => ['CO'], 'rule' => ['type' => 'fixed', 'month' => 12, 'day' => 20], 'days' => 1, 'lead' => 15,
+        'prima_diciembre' => ['name' => 'Pago de prima (diciembre)', 'countries' => ['CO'], 'rule' => ['type' => 'fixed', 'month' => 12, 'day' => 20], 'days' => 1, 'lead' => 15, 'whatsapp' => 'wa_date_prima',
             'ideas' => ['Regalos de Navidad con la prima', 'Productos de mayor valor en cuotas'],
             'ideas_services' => ['El servicio que venías aplazando, con la prima', 'Pago en cuotas'],
             'audiences' => ['store', 'services'],
             'campaigns' => self::BONUS],
-        'navidad' => ['name' => 'Navidad', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'fixed', 'month' => 12, 'day' => 24], 'days' => 1, 'lead' => 24,
+        'navidad' => ['name' => 'Navidad', 'countries' => ['CO', 'MX', 'VE'], 'rule' => ['type' => 'fixed', 'month' => 12, 'day' => 24], 'days' => 1, 'lead' => 24, 'whatsapp' => 'wa_date_navidad',
             'ideas' => ['Guía de regalos y fecha límite de envío', 'Tarjetas de regalo de última hora', 'Novenas (Colombia): ideas para compartir en familia'],
             'ideas_services' => ['Saludo de Navidad a tus clientes del año', 'Horario de atención de fin de año', 'Bono de regalo de última hora'],
             'audiences' => ['store', 'services'],
@@ -271,6 +273,22 @@ final class CommercialCalendar
         return array_keys(self::events());
     }
 
+    /** El país del calendario de un negocio: uno de otro país usa el de Colombia. */
+    public static function country(?string $country): string
+    {
+        return in_array(strtoupper((string) $country), self::COUNTRIES, true) ? strtoupper((string) $country) : 'CO';
+    }
+
+    /**
+     * La plantilla de WhatsApp que nombra cada fecha (0.85.0), de las que tienen una propia.
+     *
+     * @return array<string, string>
+     */
+    public static function whatsapps(): array
+    {
+        return array_filter(array_map(fn (array $e): ?string => $e['whatsapp'] ?? null, self::events()));
+    }
+
     public static function name(string $key): ?string
     {
         return isset(self::events()[$key]) ? self::t(self::events()[$key]['name']) : null;
@@ -329,14 +347,16 @@ final class CommercialCalendar
 
     /**
      * Próximos momentos para un negocio: los de su país que aplican a su tipo de negocio y vertical, que todavía no
-     * terminan y empiezan dentro de `$days` días, cada uno con la campaña sugerida para él.
+     * terminan y empiezan dentro de `$days` días, cada uno con la campaña sugerida para él (`campaign.whatsapp`: la plantilla de
+     * WhatsApp que nombra la fecha, o null).
      *
      * @return list<array<string, mixed>>
      */
     public static function upcoming(string $country, string $businessType, ?string $vertical, CarbonImmutable $today, int $days = 120): array
     {
-        $country = in_array(strtoupper($country), self::COUNTRIES, true) ? strtoupper($country) : 'CO';
+        $country = self::country($country);
         $limit = $today->addDays($days)->toDateString();
+        $whatsapps = self::whatsapps();
         $out = [];
         foreach ([...self::forYear($today->year, $country), ...self::forYear($today->year + 1, $country)] as $event) {
             if ($event['ends'] < $today->toDateString() || $event['date'] > $limit || ! self::appliesTo($event['audiences'], $businessType, $vertical)) {
@@ -349,10 +369,26 @@ final class CommercialCalendar
             if ($campaign['for'] !== 'store' && is_array($event['ideas_services'] ?? null)) {
                 $event['ideas'] = $event['ideas_services'];
             }
-            $out[] = ['year' => (int) substr($event['date'], 0, 4), 'campaign' => $campaign] + $event;
+            $out[] = ['year' => (int) substr($event['date'], 0, 4), 'campaign' => $campaign + ['whatsapp' => $whatsapps[$event['key']] ?? null]] + $event;
         }
 
         return $out;
+    }
+
+    /**
+     * El próximo momento con esa clave (el de ese año, si se dice) que aplica a un negocio, o null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function next(string $key, string $country, string $businessType, ?string $vertical, CarbonImmutable $today, ?int $year = null): ?array
+    {
+        foreach (self::upcoming($country, $businessType, $vertical, $today, 400) as $moment) {
+            if ($moment['key'] === $key && ($year === null || $moment['year'] === $year)) {
+                return $moment;
+            }
+        }
+
+        return null;
     }
 
     /** @param list<string> $audiences */

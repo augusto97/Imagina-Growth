@@ -25,10 +25,10 @@ use Illuminate\Validation\ValidationException;
  * ya con los textos del momento, su grupo de clientes (o todos los contactos; el consentimiento se revisa al enviar)
  * y programada para el día sugerido a las 10:00 (nunca sale sin que la persona la revise y la apruebe). Idempotente por
  * momento y año: la segunda vez devuelve la misma (`settings.calendar_campaigns`), salvo que se haya cancelado.
- * El canal sale de `CalendarChannel` (0.28.0, M7): por WhatsApp, la plantilla de WhatsApp de la galería con
- * `InstallLibraryTemplate` (a revisión de Meta la primera vez); por correo, la de la galería con los textos del momento;
- * sin canal para enviarla, no crea nada y dice qué conectar. Desde la 0.62.0 el mensaje es de la campaña
- * (`CampaignMessages`): no llena Plantillas.
+ * El canal sale de `CalendarChannel` (0.28.0, M7): por WhatsApp, la plantilla que nombra la fecha si Meta ya la aprobó
+ * (0.85.0, `CalendarWhatsApp`) o, si no, la de la galería con `InstallLibraryTemplate` (a revisión de Meta la primera
+ * vez); por correo, la de la galería con los textos del momento; sin canal para enviarla, no crea nada y dice qué
+ * conectar. Desde la 0.62.0 el mensaje es de la campaña (`CampaignMessages`): no llena Plantillas.
  */
 final class CreateCalendarCampaign
 {
@@ -50,14 +50,7 @@ final class CreateCalendarCampaign
         $tz = (string) ($workspace->timezone ?: 'America/Bogota');
         $today ??= CarbonImmutable::now($tz)->startOfDay();
         $profile = VerticalCatalog::forWorkspace($workspace);
-        $moment = null;
-        foreach (CommercialCalendar::upcoming((string) $workspace->country, $profile['business_type'], $profile['vertical'], $today, 400) as $m) {
-            if ($m['key'] === $key && ($year === null || $m['year'] === $year)) {
-                $moment = $m;
-
-                break;
-            }
-        }
+        $moment = CommercialCalendar::next($key, (string) $workspace->country, $profile['business_type'], $profile['vertical'], $today, $year);
         if ($moment === null) {
             throw ValidationException::withMessages(['moment' => __('Ese momento del calendario no aplica a tu negocio o ya pasó.')]);
         }
@@ -87,12 +80,13 @@ final class CreateCalendarCampaign
         if ($choice['channel'] === null) {
             throw ValidationException::withMessages(['channel' => CalendarChannel::missingMessage($choice['notice'])]);
         }
-        /** @var array{for: string, template: string, channel: string, segment: string|null, copy: array<string, string>} $suggested */
+        /** @var array{for: string, template: string, channel: string, segment: string|null, copy: array<string, string>, whatsapp?: string|null} $suggested */
         $suggested = CalendarChannel::apply($moment['campaign'], $choice);
         $name = mb_substr($moment['name'].' '.$moment['year'], 0, 160);
-        // WhatsApp: la de la galería se instala en Plantillas (a revisión de Meta la primera vez) y la campaña lleva una copia
-        // enlazada a esa misma aprobación.
-        $shared = $suggested['channel'] === 'email' ? null : $this->install->handle($workspace, $suggested['template'], null, $userId)['template'];
+        // WhatsApp: la de la fecha que Meta ya aprobó o, si no, la de la galería, que se instala en Plantillas (a revisión de Meta la
+        // primera vez). La campaña lleva una copia enlazada a esa misma aprobación.
+        $shared = $suggested['channel'] === 'email' ? null
+            : $choice['whatsapp']?->approved($suggested['template']) ?? $this->install->handle($workspace, $suggested['template'], null, $userId)['template'];
         $segment = $suggested['segment'] !== null ? Segment::query()->where('system_key', $suggested['segment'])->first() : null;
         $send = CarbonImmutable::parse((string) $moment['starts_communicating'], $tz)->setTime(10, 0);
         $campaign = Campaign::query()->create([

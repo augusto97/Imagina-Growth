@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Library;
 
+use App\Domain\Services\Verticals\VerticalCatalog;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\SampleTexts;
 use App\Domain\Workspaces\Models\Workspace;
@@ -28,6 +29,10 @@ use InvalidArgumentException;
  *
  * La **galería** (rediseño v2 §11.5) es la misma biblioteca filtrada por
  * objetivo (`goal`) y vertical (`verticals`, `all` = todos).
+ *
+ * Las `wa_date_*` (0.85.0) son el WhatsApp propio de cada fecha comercial grande: nombran la fecha (`mention`, con su artículo) y se
+ * aprueban una vez para todos los años, así que su texto no lleva año, cifras ni promesas. Son de unos países (`countries`) y, si la
+ * fecha es de tiendas y de servicios, traen además el texto para servicios (`copy.services`, `forServices`).
  *
  * El texto de una plantilla que usa una automatización sale tal cual a los clientes de quien la prende con un clic: tiene que estar
  * listo para enviar, sin guías («Escribe aquí…») ni promesas que el negocio no hizo (0.84.0). Solo la galería puede traer guías.
@@ -78,6 +83,14 @@ final class TemplateLibrary
         return null;
     }
 
+    /** Las que nombran una fecha comercial grande (0.85.0): el prefijo es el contrato con el calendario y con la SPA. */
+    public const DATE_PREFIX = 'wa_date_';
+
+    public static function isDate(string $key): bool
+    {
+        return str_starts_with($key, self::DATE_PREFIX);
+    }
+
     /** Objetivos de la galería (rediseño v2 §11.5) y el de los flujos de seguimiento. */
     public const GOALS = ['welcome', 'promotion', 'news', 'reminder', 'event_invite', 'seasonal', 'survey', 'review', 'follow_up'];
 
@@ -92,11 +105,13 @@ final class TemplateLibrary
     }
 
     /**
-     * La galería: las plantillas con objetivo, filtradas por objetivo, vertical y canal.
+     * La galería: las plantillas con objetivo, filtradas por objetivo, vertical, canal y país (solo las de una fecha son de unos
+     * países). `$for` es el negocio que mira: con él, el texto de tienda o de servicios es el que se le instala.
      *
+     * @param  array{business_type: string, vertical: string|null, ...}|null  $for
      * @return list<array<string, mixed>>
      */
-    public static function gallery(?string $goal = null, ?string $vertical = null, ?string $channel = null, ?string $industry = null): array
+    public static function gallery(?string $goal = null, ?string $vertical = null, ?string $channel = null, ?string $industry = null, ?string $country = null, ?array $for = null): array
     {
         $out = [];
         foreach (self::manifest()['templates'] as $entry) {
@@ -107,7 +122,10 @@ final class TemplateLibrary
             if ($vertical !== null && ! in_array('all', $verticals, true) && ! in_array($vertical, $verticals, true)) {
                 continue;
             }
-            $out[] = self::present($entry, $industry);
+            if ($country !== null && is_array($entry['countries'] ?? null) && ! in_array($country, $entry['countries'], true)) {
+                continue;
+            }
+            $out[] = self::present($entry, $industry, $for !== null && self::forServices($entry, $for['business_type'], $for['vertical']));
         }
 
         return $out;
@@ -117,9 +135,9 @@ final class TemplateLibrary
      * @param  array<string, mixed>  $entry
      * @return array<string, mixed>
      */
-    private static function present(array $entry, ?string $industry): array
+    private static function present(array $entry, ?string $industry, bool $services = false): array
     {
-        $copy = self::copy($entry, $industry);
+        $copy = self::copy($entry, $industry, $services);
         $wa = $entry['channel'] === 'whatsapp' ? WhatsAppLibrary::compile($entry, (string) ($copy['text'] ?? '')) : null;
 
         return [
@@ -143,15 +161,16 @@ final class TemplateLibrary
      * Atributos de la plantilla ya con la copia de la industria (sin guardar).
      * `$copyOverride` reemplaza textos de la copia (asunto, titular, introducción…;
      * lo usa el copiloto de la Fase 4); los vacíos se ignoran. `$brandColor` (`#RRGGBB`, el del kit de marca,
-     * `BrandKit::color`) pinta el botón de los correos; sin color, el botón es casi negro como siempre.
+     * `BrandKit::color`) pinta el botón de los correos; sin color, el botón es casi negro como siempre. Con `$services`
+     * (`servicesFor`), el texto para un negocio de servicios si la plantilla lo trae.
      *
      * @param  array<string, string|null>  $copyOverride
      * @return array<string, mixed>
      */
-    public static function attributes(string $key, ?string $industry = null, array $copyOverride = [], ?string $brandColor = null): array
+    public static function attributes(string $key, ?string $industry = null, array $copyOverride = [], ?string $brandColor = null, bool $services = false): array
     {
         $entry = self::entry($key) ?? throw new InvalidArgumentException(__('La plantilla «:key» no existe en la biblioteca.', ['key' => $key]));
-        $copy = array_replace(self::copy($entry, $industry), array_map('strval', array_filter($copyOverride, fn ($v) => is_string($v) && trim($v) !== '')));
+        $copy = array_replace(self::copy($entry, $industry, $services), array_map('strval', array_filter($copyOverride, fn ($v) => is_string($v) && trim($v) !== '')));
         $attributes = [
             'channel' => $entry['channel'],
             'name' => $entry['name'],
@@ -199,7 +218,7 @@ final class TemplateLibrary
                 }
             }
             $industry ??= is_string($workspace->getAttribute('industry')) ? $workspace->getAttribute('industry') : null;
-            $attributes = self::attributes($key, $industry, $copyOverride, BrandKit::color($workspace));
+            $attributes = self::attributes($key, $industry, $copyOverride, BrandKit::color($workspace), self::servicesFor($workspace, $key));
             if ($name !== null && trim($name) !== '') {
                 $attributes['name'] = mb_substr(trim($name), 0, 160);
             }
@@ -209,12 +228,46 @@ final class TemplateLibrary
     }
 
     /**
+     * ¿A este negocio le va el texto para servicios (`copy.services`) de la plantilla? Es la misma elección del calendario comercial
+     * (`CommercialCalendar::campaignFor`): a uno de servicios, siempre; a una tienda, nunca; y a uno que hace las dos cosas, solo si la
+     * plantilla también es para sus servicios.
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    public static function forServices(array $entry, string $businessType, ?string $vertical): bool
+    {
+        if (! is_array($entry['copy']['services'] ?? null) || $businessType === 'store') {
+            return false;
+        }
+        $verticals = (array) ($entry['verticals'] ?? []);
+
+        return $businessType === 'services' || in_array('all', $verticals, true) || ($vertical !== null && $vertical !== 'store' && in_array($vertical, $verticals, true));
+    }
+
+    /** Lo mismo para un espacio de trabajo: solo mira a qué se dedica si la plantilla trae los dos textos. */
+    public static function servicesFor(Workspace $workspace, string $key): bool
+    {
+        $entry = self::entry($key);
+        if ($entry === null || ! is_array($entry['copy']['services'] ?? null)) {
+            return false;
+        }
+        $profile = VerticalCatalog::forWorkspace($workspace);
+
+        return self::forServices($entry, $profile['business_type'], $profile['vertical']);
+    }
+
+    /**
+     * Los textos: los de siempre, encima los de servicios si aplican y encima los de la industria.
+     *
      * @param  array<string, mixed>  $entry
      * @return array<string, string>
      */
-    public static function copy(array $entry, ?string $industry): array
+    public static function copy(array $entry, ?string $industry, bool $services = false): array
     {
         $copy = (array) ($entry['copy']['default'] ?? []);
+        if ($services && is_array($entry['copy']['services'] ?? null)) {
+            $copy = array_replace($copy, $entry['copy']['services']);
+        }
         if ($industry !== null && is_array($entry['copy'][$industry] ?? null)) {
             $copy = array_replace($copy, $entry['copy'][$industry]);
         }
