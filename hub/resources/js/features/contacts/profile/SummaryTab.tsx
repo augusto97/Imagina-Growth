@@ -53,7 +53,7 @@ export function SummaryTab({
                 {totals === undefined ? (
                     <Skeleton className="igr:h-14 igr:rounded-lg" />
                 ) : (
-                    <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border igr:sm:grid-cols-4">
+                    <dl className="igr:flex igr:flex-wrap igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border">
                         <Stat label={t('contacts.services.kpi.won')} title={t('contacts.services.kpi.wonHelp')}>
                             {money(totals.won_value)}
                         </Stat>
@@ -71,7 +71,7 @@ export function SummaryTab({
     return (
         <div className="igr:space-y-4">
             {/* Lo que no dicen los destacados (K7): cuánto ha comprado, la última compra y la próxima van solo allá. */}
-            <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border igr:sm:grid-cols-3 igr:xl:grid-cols-5">
+            <dl className="igr:flex igr:flex-wrap igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border">
                 <Stat label={t('contacts.profile.stats.aov')}>{s.orders_count > 0 ? formatMoney(s.aov_ws, profile.currency, locale) : '—'}</Stat>
                 <Stat label={t('contacts.profile.stats.avgDays')}>
                     {avgDays !== null && Number.isFinite(avgDays) ? t('contacts.profile.stats.days', { count: Math.round(avgDays) }) : '—'}
@@ -94,7 +94,7 @@ export function SummaryTab({
 
 function Stat({ label, hint, title, children }: { label: string; hint?: string | undefined; title?: string; children: ReactNode }) {
     return (
-        <div className="igr:bg-card igr:px-3 igr:py-2.5" title={title}>
+        <div className="igr:min-w-0 igr:flex-1 igr:basis-32 igr:bg-card igr:px-3 igr:py-2.5" title={title}>
             <dt className="igr:text-xs igr:text-muted-foreground">{label}</dt>
             <dd className="igr:mt-0.5 igr:text-sm igr:font-semibold igr:tabular-nums">
                 {children}

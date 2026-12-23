@@ -12,6 +12,7 @@ use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Support\Dates\CalendarDays;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -161,9 +162,10 @@ final class ContactHighlights
      * Los destacados como hechos para el resumen (sin nombres de personas ni datos de contacto).
      *
      * @param  array{kind: 'store'|'services', items: list<array{key: string, value: array<string, mixed>|null, empty?: string}>}  $highlights
+     * @param  string  $timezone  el día de la cita es el del negocio: a las 7:00 p. m. en Colombia, en UTC ya es mañana (0.83.0)
      * @return array<string, mixed>
      */
-    public static function facts(array $highlights): array
+    public static function facts(array $highlights, string $timezone): array
     {
         $out = ['tipo' => $highlights['kind'] === 'store' ? 'tienda' : 'servicios'];
         foreach ($highlights['items'] as $item) {
@@ -174,7 +176,7 @@ final class ContactHighlights
             match ($item['key']) {
                 'lead_stage' => $out += array_filter(['etapa_del_lead' => $v['label'] ?? null, 'servicio_de_interes' => $v['service'] ?? null, 'lead_abierto' => $v['open'] ?? null], fn ($x) => $x !== null),
                 'lead_value' => $out['valor_del_lead'] = $v['amount'],
-                'next_appointment' => $out += array_filter(['proxima_cita' => substr((string) $v['starts_at'], 0, 10), 'servicio_de_la_cita' => $v['service'] ?? null], fn ($x) => $x !== null),
+                'next_appointment' => $out += array_filter(['proxima_cita' => CarbonImmutable::parse((string) $v['starts_at'])->setTimezone($timezone)->toDateString(), 'servicio_de_la_cita' => $v['service'] ?? null], fn ($x) => $x !== null),
                 'temperature' => $out += ['temperatura' => $v['temperature'], 'puntaje' => $v['score']],
                 'last_contact' => $out['dias_desde_el_ultimo_contacto'] = $v['days'],
                 'origin' => $out['como_llego'] = $v['channel'],

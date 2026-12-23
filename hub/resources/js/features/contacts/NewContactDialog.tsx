@@ -89,8 +89,8 @@ export default function NewContactDialog({
                     <FieldError message={tried && (problem === 'reach' || problem === 'email') ? t(`contacts.manual.problems.${problem}`) : undefined} />
 
                     <fieldset className="igr:space-y-3 igr:rounded-lg igr:bg-muted/60 igr:p-3">
-                        <legend className="igr:text-support igr:font-medium">{t('contacts.manual.permission.title')}</legend>
-                        <p className="igr:text-caption igr:text-muted-foreground">{t('contacts.manual.permission.help')}</p>
+                        <legend className="igr:float-left igr:w-full igr:text-support igr:font-medium">{t('contacts.manual.permission.title')}</legend>
+                        <p className="igr:clear-both igr:text-caption igr:text-muted-foreground">{t('contacts.manual.permission.help')}</p>
                         {MANUAL_CHANNELS.map((channel) => {
                             const p = form.permissions[channel];
                             const available = hasAddress(form, channel);

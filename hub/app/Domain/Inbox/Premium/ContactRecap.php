@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Premium;
 
+use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Features\Summaries\ProfileSummary;
@@ -11,6 +12,7 @@ use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\NumberStyle;
 use App\Support\Tenancy\RedisKey;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -42,7 +44,8 @@ final class ContactRecap
             /** @var array{lines: list<string>, source: string, generated_at: string, kind: string}|null $cached */
             $cached = Cache::get($key);
             if ($cached !== null) {
-                return $cached;
+                // Lo escrito sin IA se arma cada vez: no cuesta nada y toma los textos de hoy.
+                return $cached['source'] === 'ai' ? $cached : ['lines' => self::template($facts, (string) $workspace->currency)] + $cached;
             }
         }
         $result = $this->writer->write(
@@ -79,7 +82,7 @@ final class ContactRecap
             unset($profile['pedidos'], $profile['gasto_total'], $profile['ticket_promedio']);
         }
 
-        return $profile + ContactHighlights::facts($highlights);
+        return $profile + ContactHighlights::facts($highlights, $workspace->timezone ?: 'America/Bogota');
     }
 
     public static function system(): string
@@ -107,6 +110,14 @@ final class ContactRecap
         };
     }
 
+    /** «30 de diciembre», y con el año si es otro. */
+    private static function day(mixed $date): string
+    {
+        $day = CarbonImmutable::parse((string) $date);
+
+        return PublicBooking::es($day)->isoFormat($day->isSameYear(CarbonImmutable::now()) ? 'D [de] MMMM' : 'D [de] MMMM [de] YYYY');
+    }
+
     /**
      * Las tres líneas sin IA, con los mismos hechos.
      *
@@ -120,7 +131,7 @@ final class ContactRecap
                 ? (isset($facts['servicio_de_interes']) ? __('Lead en «:stage», interesado en :service.', ['stage' => $facts['etapa_del_lead'], 'service' => $facts['servicio_de_interes']]) : __('Lead en «:stage».', ['stage' => $facts['etapa_del_lead']]))
                 : __('Todavía no tiene un lead abierto.');
             $now = isset($facts['proxima_cita'])
-                ? __('Tiene una cita el :date.', ['date' => $facts['proxima_cita']])
+                ? __('Tiene una cita el :date.', ['date' => self::day($facts['proxima_cita'])])
                 : (isset($facts['dias_desde_el_ultimo_contacto']) ? self::lastContact((int) $facts['dias_desde_el_ultimo_contacto']) : __('No tiene cita agendada.'));
             $next = isset($facts['proxima_cita']) ? __('Confírmale la cita y lo que debe traer.') : (($facts['temperatura'] ?? null) === 'hot' ? __('Llámalo o escríbele hoy: está caliente.') : __('Proponle una cita o el siguiente paso.'));
 
@@ -130,7 +141,7 @@ final class ContactRecap
         $now = match ($facts['riesgo_de_abandono'] ?? null) {
             'high' => __('Tiene riesgo alto de no volver a comprar.'),
             'medium' => __('Tiene riesgo medio de no volver a comprar.'),
-            default => isset($facts['proxima_compra_esperada']) ? __('Se espera su próxima compra cerca del :date.', ['date' => $facts['proxima_compra_esperada']]) : __('Sin señales de riesgo por ahora.'),
+            default => isset($facts['proxima_compra_esperada']) ? __('Se espera su próxima compra cerca del :date.', ['date' => self::day($facts['proxima_compra_esperada'])]) : __('Sin señales de riesgo por ahora.'),
         };
         $next = (int) ($facts['pedidos'] ?? 0) === 0
             ? __('Ayúdalo a hacer su primera compra.')
