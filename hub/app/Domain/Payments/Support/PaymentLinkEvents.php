@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments\Support;
 
+use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
@@ -24,10 +25,13 @@ final class PaymentLinkEvents
     /**
      * Sin persona no hay a quién escribirle; el de una cita ya lo avisa la agenda al soltar la hora; y si la persona tiene
      * otro enlace por lo mismo, pendiente o pagado, recordarle el viejo la confunde. Tampoco a quien ya pagó una parte
-     * (0.81.0): lo resuelve el equipo.
+     * (0.81.0): lo resuelve el equipo. El del saldo de una cita (0.82.0) sale solo si esa cita todavía debe algo.
      */
     public static function expired(Workspace $workspace, PaymentLink $link): void
     {
+        if ($link->balance_for !== null && ! Appointment::query()->whereKey($link->balance_for)->where('balance_due', '>', 0)->exists()) {
+            return;
+        }
         if ($link->contact_id === null || $link->booking_id !== null || $link->received_amount !== null || PaymentLink::query()->where('contact_id', $link->contact_id)->whereKeyNot($link->id)
             ->where('concept', $link->concept)->whereIn('status', ['pending', 'paid'])->where('created_at', '>=', $link->created_at)->exists()) {
             return;

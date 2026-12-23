@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments\Actions;
 
+use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Support\InboxAlerts;
@@ -17,6 +18,7 @@ use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Support\Facades\Cache;
@@ -26,6 +28,8 @@ use Illuminate\Support\Facades\Cache;
  * aprobado, o una cita que ya estaba paga recibió el de otro enlace. No es otra venta: queda en la auditoría
  * (`payments.duplicate`) y el equipo recibe un aviso con el número del pago que tiene que devolver. Una vez por pago. La
  * devolución la hace una persona en la pasarela.
+ *
+ * También lo que llega de más del saldo de una cita (0.82.0, `BalanceBook`): ya no debía nada, debía menos o se canceló.
  */
 final class ReportDuplicatePayment
 {
@@ -53,7 +57,19 @@ final class ReportDuplicatePayment
         $this->report($link, (string) $link->provider_payment_id, Decimal::of((string) ($link->paid_amount ?? $link->amount)));
     }
 
-    private function report(PaymentLink $link, string $paymentId, string $amount): void
+    /**
+     * Pagó el saldo de una cita que ya no lo debía (0.82.0): lo que cuenta ya lo dejó `BalanceBook`; aquí solo se avisa.
+     *
+     * @param  string  $amount  lo que sobra: es lo que hay que devolver
+     * @param  bool  $cancelled  la cita se canceló, no llegó o ya se le devolvió su pago
+     */
+    public function forBalance(PaymentLink $link, string $amount, bool $cancelled): void
+    {
+        $this->report($link, (string) $link->provider_payment_id, Decimal::of($amount), $cancelled ? 'balance_cancelled' : 'balance');
+    }
+
+    /** @param 'duplicate'|'balance'|'balance_cancelled' $why */
+    private function report(PaymentLink $link, string $paymentId, string $amount, string $why = 'duplicate'): void
     {
         $workspace = Workspace::query()->find($link->workspace_id);
         // Mercado Pago manda cada aviso dos veces, casi a la vez.
@@ -64,18 +80,29 @@ final class ReportDuplicatePayment
         $link->forceFill(['review_reason' => 'duplicate'])->save();
         $this->audit->handle('payments.duplicate', $link, [
             'link' => $link->publicId(), 'provider' => $link->provider, 'payment' => $paymentId, 'amount' => $amount, 'currency' => $link->currency,
-        ], $link->workspace_id);
+        ] + ($why !== 'duplicate' ? ['why' => $why] : []), $link->workspace_id);
 
         $conversation = $link->conversation_id !== null ? Conversation::query()->find($link->conversation_id) : null;
         $targets = InboxAlerts::targets($workspace, $conversation?->assignee_id, $conversation?->getAttribute('team_id'));
         $name = $link->contact_id !== null ? Contact::query()->find($link->contact_id)?->displayName() : null;
+        $vars = ['concept' => $link->concept, 'amount' => OrderActions::money($amount, $link->currency), 'provider' => PaymentTexts::provider($link->provider), 'payment' => $paymentId];
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'payment.duplicate', group: 'conversations',
-            title: $name !== null && $name !== '' ? __(':name pagó dos veces', ['name' => $name]) : __('Pagaron dos veces lo mismo'),
-            body: __('Pagó dos veces «:concept» (:amount). Devuélvele uno en :provider: pago :payment.', [
-                'concept' => $link->concept, 'amount' => OrderActions::money($amount, $link->currency), 'provider' => PaymentTexts::provider($link->provider), 'payment' => $paymentId,
-            ]),
-            path: $conversation !== null ? 'bandeja/'.$conversation->publicId() : ($link->booking_id !== null ? 'agenda' : 'bandeja'),
+            title: match (true) {
+                $why === 'balance_cancelled' => $name !== null && $name !== '' ? __(':name pagó el saldo de una cita que no va', ['name' => $name]) : __('Pagaron el saldo de una cita que no va'),
+                $why === 'balance' => $name !== null && $name !== '' ? __(':name pagó de más', ['name' => $name]) : __('Pagaron de más'),
+                default => $name !== null && $name !== '' ? __(':name pagó dos veces', ['name' => $name]) : __('Pagaron dos veces lo mismo'),
+            },
+            body: match ($why) {
+                'balance_cancelled' => __('Llegó un pago de «:concept», pero esa cita ya no está en pie. Devuélvele :amount en :provider: pago :payment.', $vars),
+                'balance' => __('Llegó un pago de «:concept» y ya no debía tanto. Devuélvele :amount en :provider: pago :payment.', $vars),
+                default => __('Pagó dos veces «:concept» (:amount). Devuélvele uno en :provider: pago :payment.', $vars),
+            },
+            path: match (true) {
+                $conversation !== null => 'bandeja/'.$conversation->publicId(),
+                $link->balance_for !== null => 'agenda?cita='.PrefixedId::encode(Appointment::ID_PREFIX, $link->balance_for),
+                default => $link->booking_id !== null ? 'agenda' : 'bandeja',
+            },
             dedupe: 'pyl:'.$link->id.':dup:'.sha1($paymentId), subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null),
             subjectId: $conversation !== null ? $conversation->id : $link->contact_id,
             userIds: array_values(array_unique(array_filter([...$targets, $link->created_by], fn ($id) => is_string($id) && $id !== ''))), contactId: $link->contact_id,

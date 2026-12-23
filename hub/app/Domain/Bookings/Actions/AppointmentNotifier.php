@@ -149,9 +149,10 @@ final class AppointmentNotifier
         return match (str_starts_with($kind, self::REMINDER) ? self::REMINDER : $kind) {
             'confirmation' => __('¡Hola! :pagoTu cita con :business quedó agendada: :servicio, el :when. Para verla, cambiarla o cancelarla: :url',
                 ['pago' => $paid, 'business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => $v['enlace']]),
-            self::REMINDER => __($confirmed ? 'Te recordamos tu cita con :business: :servicio, el :when. Responde «Reprogramar» si necesitas otra hora.'
-                : 'Te recordamos tu cita con :business: :servicio, el :when. Responde «Confirmo» para confirmarla o «Reprogramar» si necesitas otra hora.',
-                ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when]),
+            // Si le falta pagar una parte (0.82.0), cuánto y dónde: el recordatorio no llevaba el enlace de la cita.
+            self::REMINDER => __($confirmed ? 'Te recordamos tu cita con :business: :servicio, el :when. :pagoResponde «Reprogramar» si necesitas otra hora.'
+                : 'Te recordamos tu cita con :business: :servicio, el :when. :pagoResponde «Confirmo» para confirmarla o «Reprogramar» si necesitas otra hora.',
+                ['pago' => $paid !== '' ? $paid.__('Puedes pagarlos aquí: :url', ['url' => $v['enlace']]).' ' : '', 'business' => $business, 'servicio' => $v['servicio'], 'when' => $when]),
             'rescheduled' => __('Tu cita con :business cambió de hora: :servicio, el :when. Para verla o cambiarla: :url',
                 ['business' => $business, 'servicio' => $v['servicio'], 'when' => $when, 'url' => $v['enlace']]),
             self::NEW_LINK => __('Tu cita con :business sigue a la misma hora: :servicio, el :when. El enlace que te enviamos antes ya no sirve; los datos de tu cita están aquí: :url',
@@ -162,14 +163,19 @@ final class AppointmentNotifier
     }
 
     /**
-     * Lo que el aviso dice del dinero (0.79.0): que el pago entró o, si se cancela, si se le devuelve. Con una plantilla de
-     * WhatsApp no cabe: su texto lo aprobó Meta.
+     * Lo que el aviso dice del dinero (0.79.0): que el pago entró, cuánto queda si fue un anticipo (0.82.0, también en los
+     * recordatorios) o, si se cancela, si se le devuelve. Con una plantilla de WhatsApp no cabe, porque su texto lo aprobó Meta:
+     * ahí va con la variable `cita.saldo`.
      */
     private static function payment(Appointment $appointment, BookingService $service, string $kind): ?string
     {
+        $money = fn (string $amount): string => OrderActions::money($amount, (string) $appointment->currency);
+        $left = (float) $appointment->balance_due > 0 ? (string) __('Quedan :left por pagar.', ['left' => $money((string) $appointment->balance_due)]) : null;
+
         return match (true) {
             $kind === 'cancelled' => RefundPolicy::told($appointment, $service),
-            $kind === 'confirmation' && RefundPolicy::paid($appointment) => (string) __('Recibimos tu pago de :amount.', ['amount' => OrderActions::money((string) $appointment->price, (string) $appointment->currency)]),
+            $kind === 'confirmation' && RefundPolicy::paid($appointment) => trim(__('Recibimos tu pago de :amount.', ['amount' => $money(RefundPolicy::pending($appointment))]).' '.$left),
+            str_starts_with($kind, self::REMINDER) => $left,
             default => null,
         };
     }
@@ -202,6 +208,8 @@ final class AppointmentNotifier
             'lugar' => $meeting !== null ? __('en línea por :app', ['app' => $meeting]) : __('booking.location.'.$service->location),
             // El enlace de la reunión de Meet o Teams de esta cita (0.60.0); vacío si no tiene.
             'reunion' => (string) ($appointment->meeting_url ?? ''),
+            // Lo que falta por pagar si se reservó con un anticipo (0.82.0), para el filtro `moneda`; vacío si no debe nada.
+            'saldo' => (float) $appointment->balance_due > 0 ? (string) $appointment->balance_due : '',
             'enlace' => BookingSettings::manageUrl($workspace, (string) $appointment->manage_token),
             'calendario' => BookingSettings::manageUrl($workspace, (string) $appointment->manage_token).'/calendario.ics',
         ];
@@ -240,7 +248,8 @@ final class AppointmentNotifier
             default => [__('Tu cita fue cancelada: :servicio', ['servicio' => $v['servicio']]), __('Cancelamos tu cita.')],
         };
         $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => self::place($kind, $v, $service)]);
-        $action = $kind === 'cancelled' ? __('Agendar otra cita') : __('Ver, reprogramar o cancelar');
+        // Con algo por pagar (0.82.0), el botón también lo dice: se paga en la página de la cita.
+        $action = $kind === 'cancelled' ? __('Agendar otra cita') : ($v['saldo'] !== '' ? __('Ver mi cita o pagar lo que falta') : __('Ver, reprogramar o cancelar'));
         $text = $lead."\n\n".$v['servicio']."\n".$when."\n\n".($paid !== null ? $paid."\n\n" : '').$action.': '.$v['enlace']."\n\n".$business;
         $color = $brand->primaryColor;
         $html = '<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#111827">'

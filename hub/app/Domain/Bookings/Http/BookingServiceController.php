@@ -10,6 +10,7 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
+use App\Domain\Bookings\Rules\DepositAmount;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Payments\Models\PaymentAccount;
@@ -17,6 +18,7 @@ use App\Domain\Payments\Support\Gateways;
 use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -67,7 +69,10 @@ final class BookingServiceController
             'hold_minutes' => ['sometimes', 'integer', Rule::in(BookingService::HOLD_OPTIONS)],
             'payment_account_id' => ['sometimes', 'nullable', 'string', 'max:40'],
             'refund_hours' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:720'],
-        ]);
+            // Cuánto se paga para reservar (0.82.0). El tipo y su valor van juntos.
+            'deposit_type' => ['sometimes', Rule::in(BookingService::DEPOSIT_TYPES)],
+            'deposit_value' => ['required_if:deposit_type,percent', 'required_if:deposit_type,fixed', 'nullable', 'numeric', 'min:0', 'max:999999999'],
+        ], ['deposit_value.required_if' => __('Escribe cuánto paga para reservar.')]);
         if (array_key_exists('questions', $data)) {
             $data['questions'] = self::questions((array) ($data['questions'] ?? []));
         }
@@ -142,7 +147,9 @@ final class BookingServiceController
     {
         return [
             'service' => ['id' => $s->publicId(), 'name' => $s->name, 'duration_min' => $s->duration_min, 'location' => $s->location, 'color' => $s->color],
+            // `total` y `balance` (0.82.0): lo que vale y lo que queda después de reservar; sin anticipo, `balance` es «0.00».
             'decision' => ['allowed' => $d->allowed, 'reason' => $d->reason, 'payment' => $d->payment, 'amount' => $d->amount, 'currency' => $d->currency,
+                'total' => $d->total, 'balance' => $d->balance(),
                 'hold_minutes' => $d->holdMinutes, 'because' => $d->because],
         ];
     }
@@ -175,7 +182,11 @@ final class BookingServiceController
             $data['payment_account_id'] = $data['payment_account_id'] === null ? null
                 : (PaymentAccount::findByPublicId($data['payment_account_id'])->id ?? throw ValidationException::withMessages(['payment_account_id' => __('Esa cuenta de cobros ya no existe. Elige otra.')]));
         }
-        $after = (clone $model)->fill(array_intersect_key($data, array_flip(['access', 'access_rule', 'price', 'payment_mode', 'payment_account_id'])));
+        if (array_key_exists('deposit_type', $data) || array_key_exists('deposit_value', $data)) {
+            $data['deposit_type'] ??= $model->deposit_type;
+            $data['deposit_value'] = $data['deposit_type'] === 'full' ? null : ($data['deposit_value'] ?? $model->deposit_value);
+        }
+        $after = (clone $model)->fill(array_intersect_key($data, array_flip(['access', 'access_rule', 'price', 'payment_mode', 'payment_account_id', 'deposit_type', 'deposit_value'])));
         if ($after->access === 'restricted' && $after->isDirty(['access', 'access_rule']) && BookingRules::emptyRule($after->access_rule)) {
             throw ValidationException::withMessages(['access_rule' => __('Elige al menos una etiqueta o un grupo.')]);
         }
@@ -197,7 +208,33 @@ final class BookingServiceController
             }
         }
 
+        self::checkDeposit($after, $this->current->get());
+
         return $data;
+    }
+
+    /**
+     * El anticipo que se acaba de poner (0.82.0): un porcentaje entero de 10 a 90 o un valor menor que el precio. Bajar el precio
+     * por debajo de un valor fijo que ya estaba no se bloquea: ese servicio cobra todo y su tarjeta lo avisa.
+     */
+    private static function checkDeposit(BookingService $after, Workspace $workspace): void
+    {
+        $value = (float) $after->deposit_value;
+        if ($after->deposit_type === 'percent' && $after->isDirty(['deposit_type', 'deposit_value'])) {
+            [$min, $max] = BookingService::DEPOSIT_PERCENT;
+            if ($value < $min || $value > $max || floor($value) !== $value) {
+                throw ValidationException::withMessages(['deposit_value' => __('Escribe un porcentaje entero, de :min a :max.', ['min' => $min, 'max' => $max])]);
+            }
+        }
+        if ($after->deposit_type !== 'fixed' || ! $after->isDirty(['deposit_type', 'deposit_value', 'payment_mode'])) {
+            return;
+        }
+        if ($value <= 0) {
+            throw ValidationException::withMessages(['deposit_value' => __('Escribe un valor mayor que cero.')]);
+        }
+        if ($after->payment_mode === 'before' && (float) DepositAmount::for($after, $workspace) >= (float) $after->price) {
+            throw ValidationException::withMessages(['deposit_value' => __('El anticipo tiene que ser menor que el precio. Si quieres cobrar todo, elige «Todo».')]);
+        }
     }
 
     /**
@@ -253,6 +290,8 @@ final class BookingServiceController
     /** @return array<string, mixed> */
     public static function service(BookingService $s): array
     {
+        $workspace = app(CurrentWorkspace::class)->get();
+
         return [
             'id' => $s->publicId(), 'name' => $s->name, 'slug' => $s->slug, 'description' => $s->description,
             'duration_min' => $s->duration_min, 'buffer_min' => $s->buffer_min, 'price' => $s->price !== null ? (string) $s->price : null,
@@ -266,7 +305,9 @@ final class BookingServiceController
             'max_per_contact' => $s->max_per_contact, 'max_per_contact_days' => $s->max_per_contact_days,
             'payment_mode' => $s->payment_mode, 'hold_minutes' => $s->hold_minutes, 'free_rule' => self::shownRule($s->free_rule),
             'payment_account_id' => $s->payment_account_id !== null ? PrefixedId::encode(PaymentAccount::ID_PREFIX, $s->payment_account_id) : null,
-            'refund_hours' => $s->refund_hours, 'issue' => app(BookingRules::class)->issue(app(CurrentWorkspace::class)->get(), $s),
+            'refund_hours' => $s->refund_hours, 'issue' => app(BookingRules::class)->issue($workspace, $s),
+            // Cuánto se paga para reservar (0.82.0). `above_price`: el valor fijo ya no es menor que el precio y se cobra todo.
+            'deposit' => DepositAmount::present($s, $workspace),
         ];
     }
 

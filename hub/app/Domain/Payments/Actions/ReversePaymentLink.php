@@ -43,6 +43,8 @@ use Illuminate\Support\Facades\DB;
  *   `payment.refunded`. Auditoría `payments.link_refunded` con el motivo de la pasarela.
  * - Si era de una cita (0.79.0), `PaymentLinkReversed` se lo dice a la agenda. `byTeam` es «Ya la devolví»: el equipo la
  *   devolvió en la pasarela y el aviso no llegó.
+ * - El saldo de una cita (0.82.0) vuelve a quedar por cobrar (`BalanceBook`): la cita no se cancela. `undo` deshace un pago en el
+ *   negocio que se registró mal: no se devolvió nada, así que queda `cancelled` y nadie recibe un aviso.
  */
 final class ReversePaymentLink
 {
@@ -60,6 +62,14 @@ final class ReversePaymentLink
         return $this->reverse($link, 'team', $userId);
     }
 
+    /** Un pago en el negocio que se registró mal (0.82.0). Quien llama pone al día el saldo y lo deja en la auditoría. */
+    public function undo(PaymentLink $link): bool
+    {
+        $workspace = $link->provider === PaymentLink::MANUAL ? Workspace::query()->find($link->workspace_id) : null;
+
+        return $workspace !== null && $this->take($workspace, $link, 'cancelled')[0];
+    }
+
     /** @param 'refunded'|'charged_back'|'voided'|'team' $reason */
     private function reverse(PaymentLink $link, string $reason, ?string $userId): bool
     {
@@ -67,28 +77,12 @@ final class ReversePaymentLink
         if ($workspace === null) {
             return false;
         }
-        $reopened = null;
-        $reversed = Cache::lock(RedisKey::for($link->workspace_id, 'paylink:'.$link->id), 30)->block(10, function () use ($link, $workspace, &$reopened): bool {
-            $link->refresh();
-            if ($link->status !== 'paid') {
-                return false;
-            }
-
-            return DB::transaction(function () use ($link, $workspace, &$reopened): bool {
-                $link->forceFill(['status' => 'refunded', 'review_reason' => null])->save();
-                $lead = $link->counts_in === 'lead' && $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
-                if ($lead !== null) {
-                    $reopened = $this->undoLead($workspace, $lead, $link);
-                }
-
-                return true;
-            });
-        });
+        [$reversed, $reopened] = $this->take($workspace, $link, 'refunded');
         if (! $reversed) {
             return false;
         }
 
-        PaymentLinkReversed::dispatch($link->workspace_id, $link->id, $link->booking_id, $userId);
+        PaymentLinkReversed::dispatch($link->workspace_id, $link->id, $link->booking_id, $userId, $link->balance_for);
         $this->tell($workspace, $link, $reason, $reopened);
         $this->audit->handle('payments.link_refunded', $link, [
             'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
@@ -97,6 +91,35 @@ final class ReversePaymentLink
         ], $link->workspace_id, null, $userId);
 
         return true;
+    }
+
+    /**
+     * Deja de estar pagado y de contar en su lead, una sola vez.
+     *
+     * @param  'refunded'|'cancelled'  $status
+     * @return array{0: bool, 1: string|null} si lo hizo ahora y la etapa abierta a la que volvió el lead
+     */
+    private function take(Workspace $workspace, PaymentLink $link, string $status): array
+    {
+        $reopened = null;
+        $done = Cache::lock(RedisKey::for($link->workspace_id, 'paylink:'.$link->id), 30)->block(10, function () use ($link, $workspace, $status, &$reopened): bool {
+            $link->refresh();
+            if ($link->status !== 'paid') {
+                return false;
+            }
+
+            return DB::transaction(function () use ($link, $workspace, $status, &$reopened): bool {
+                $link->forceFill(['status' => $status, 'review_reason' => null])->save();
+                $lead = $link->counts_in === 'lead' && $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
+                if ($lead !== null) {
+                    $reopened = $this->undoLead($workspace, $lead, $link);
+                }
+
+                return true;
+            });
+        });
+
+        return [$done === true, $reopened];
     }
 
     /**
@@ -122,7 +145,7 @@ final class ReversePaymentLink
         if ($lead->won_at === null || $lead->won_order_id !== null) {
             return null;
         }
-        $left = Decimal::of((string) PaymentLink::query()->where('lead_id', $lead->id)->where('status', 'paid')->sum('paid_amount'));
+        $left = Decimal::of((string) PaymentLink::query()->where('lead_id', $lead->id)->where('status', 'paid')->where('counts_in', 'lead')->sum('paid_amount'));
         $before = Decimal::add($left, Decimal::of((string) ($link->paid_amount ?? $link->amount)));
         // El valor lo puso el equipo (mayor que lo pagado): se queda como está.
         if ((float) Decimal::of((string) ($lead->value_ws ?? '0')) > (float) Decimal::add($before, ApplyGatewayPayment::TOLERANCE)) {

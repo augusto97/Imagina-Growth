@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments\Queries;
 
+use App\Domain\Bookings\Balance\BalancePresenter;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Contacts\Http\ContactAccess;
@@ -119,8 +120,8 @@ final class ChargeList
         $openIds = array_flip($open->pluck('id')->all());
         $users = User::query()->whereIn('id', $ids('created_by'))->pluck('name', 'id')->all();
         $chats = $this->chats($links, $userId, $seesAll);
-        $bookings = $ids('booking_id');
-        // La cita que nació de una hora pagada lleva el mismo ID de la hora apartada.
+        // La cita que nació de una hora pagada lleva el mismo ID de la hora apartada; el saldo (0.82.0) dice de qué cita es.
+        $bookings = array_values(array_unique([...$ids('booking_id'), ...$ids('balance_for')]));
         $dates = $bookings === [] ? [] : BookingHold::query()->whereIn('id', $bookings)->pluck('starts_at', 'id')->all();
         $booked = $bookings === [] ? [] : Appointment::query()->whereIn('id', $bookings)->pluck('starts_at', 'id')->all();
         $leads = Lead::query()->whereIn('id', $ids('lead_id'))->when(! $seesAll, fn (Builder $q) => $q->where('owner_id', $userId))->pluck('id')->flip()->all();
@@ -128,22 +129,27 @@ final class ChargeList
         return array_map(function (PaymentLink $l) use ($people, $openIds, $users, $chats, $dates, $booked, $leads, $timezone, $userId, $seesAll): array {
             $contact = $people->get($l->contact_id);
             $chat = $chats[$l->id] ?? null;
-            $starts = $booked[$l->booking_id ?? ''] ?? $dates[$l->booking_id ?? ''] ?? null;
+            $booking = $l->booking_id ?? $l->balance_for;
+            $starts = $booked[$booking ?? ''] ?? $dates[$booking ?? ''] ?? null;
 
             return PaymentLinks::present($l) + [
                 'review' => $l->review_reason,
                 'received_amount' => $l->received_amount !== null ? (string) $l->received_amount : null,
+                // Del saldo de una cita (0.82.0) sí se sabe cuánto llegó de más y hay que devolver.
+                'extra_amount' => $l->balance_for !== null && $l->review_reason === 'duplicate' ? BalancePresenter::extra($l) : null,
                 'missing_amount' => $l->received_amount !== null && $l->status !== 'paid' ? ReportShortPayment::missing($l) : null,
                 'processing' => $l->status === 'pending' && $l->processing_at !== null,
-                'payment_id' => $l->provider_payment_id,
+                'payment_id' => $l->provider !== PaymentLink::MANUAL ? $l->provider_payment_id : null,
                 'contact' => $contact instanceof Contact ? [
                     'id' => $contact->publicId(), 'name' => $contact->displayName() !== '' ? $contact->displayName() : null,
                     'phone' => ContactAccess::phone($contact->phone !== null ? (string) $contact->phone : null), 'can_open' => isset($openIds[$contact->id]),
                 ] : null,
                 'sent_by' => self::sentBy($l, $users),
-                'origin' => $l->booking_id !== null ? 'booking' : $l->created_via,
-                'booking' => $l->booking_id !== null && $starts !== null ? [
-                    'appointment_id' => isset($booked[$l->booking_id]) ? PrefixedId::encode(Appointment::ID_PREFIX, $l->booking_id) : null,
+                'origin' => $booking !== null ? 'booking' : $l->created_via,
+                // Lo que se pagó en el negocio (0.82.0): sin enlace ni pasarela.
+                'manual' => $l->provider === PaymentLink::MANUAL,
+                'booking' => $booking !== null && $starts !== null ? [
+                    'appointment_id' => isset($booked[$booking]) ? PrefixedId::encode(Appointment::ID_PREFIX, $booking) : null,
                     'starts_at' => $starts->toIso8601String(), 'date' => $starts->copy()->setTimezone($timezone)->format('Y-m-d'),
                 ] : null,
                 'lead_id' => $l->lead_id !== null && isset($leads[$l->lead_id]) ? PrefixedId::encode(Lead::ID_PREFIX, $l->lead_id) : null,
@@ -185,8 +191,9 @@ final class ChargeList
         // Lo que falta por cobrar de un enlace al que ya le llegó una parte es el resto.
         $value = fn (string $state): string => match ($state) {
             'pending' => 'amount - COALESCE(received_amount, 0)',
-            // Por menos: lo que falta. Pagado dos veces: lo que entró de más no se sabe aquí; se muestra el valor del cobro.
-            'review' => "CASE WHEN review_reason = 'short' THEN amount - COALESCE(received_amount, 0) ELSE amount END",
+            // Por menos: lo que falta. Pagado dos veces: lo que entró de más no se sabe aquí; se muestra el valor del cobro. En el saldo
+            // de una cita sí se sabe (0.82.0): lo que llegó menos lo que contó.
+            'review' => "CASE WHEN review_reason = 'short' THEN amount - COALESCE(received_amount, 0) WHEN balance_for IS NOT NULL AND received_amount IS NOT NULL THEN received_amount - COALESCE(paid_amount, 0) ELSE amount END",
             'paid', 'refunded' => 'COALESCE(paid_amount, amount)',
             default => 'amount',
         };

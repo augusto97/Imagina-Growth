@@ -17,7 +17,8 @@ use Illuminate\Database\Eloquent\Model;
  * `location_detail` queda de respaldo.
  *
  * Reglas (0.79.0, docs/diseno/acciones-chat-citas-pago.md §3.1 y §10): quién puede reservarlo, dónde se muestra, cuántas
- * veces y si se paga antes. Solo las interpreta `Rules\BookingRules`; nadie más las lee para decidir.
+ * veces y si se paga antes. Solo las interpreta `Rules\BookingRules`; nadie más las lee para decidir. Desde la 0.82.0, un
+ * servicio que se paga antes puede reservarse con una parte (`deposit_type`, `Rules\DepositAmount`).
  *
  * @property string $id
  * @property string $workspace_id
@@ -51,6 +52,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property array{tags?: list<string>, segments?: list<string>}|null $free_rule quién no lo paga
  * @property string|null $payment_account_id null: la cuenta de cobros preferida
  * @property int|null $refund_hours se devuelve si cancela con esas horas o más; null: no se devuelve
+ * @property string $deposit_type full (todo) | percent | fixed: cuánto se paga para reservar (0.82.0)
+ * @property string|null $deposit_value el porcentaje (10 a 90) o el valor fijo; null con `full`
  */
 class BookingService extends Model
 {
@@ -71,6 +74,12 @@ class BookingService extends Model
     /** Cuándo se paga (0.79.0): no se cobra al agendar o se paga antes. */
     public const PAYMENT_MODES = ['none', 'before'];
 
+    /** Cuánto se paga para reservar (0.82.0): todo, un porcentaje del precio o un valor fijo. */
+    public const DEPOSIT_TYPES = ['full', 'percent', 'fixed'];
+
+    /** El porcentaje que se puede pedir de anticipo. */
+    public const DEPOSIT_PERCENT = [10, 90];
+
     /** Minutos para pagar de fábrica (0.79.0). */
     public const HOLD_MINUTES = 30;
 
@@ -84,19 +93,20 @@ class BookingService extends Model
     public const INTERVALS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
 
     /** Lo mismo que la base: un servicio recién creado ya trae sus reglas de fábrica sin volver a leerlo. */
-    protected $attributes = ['access' => 'public', 'on_page' => true, 'on_chat' => true, 'payment_mode' => 'none', 'hold_minutes' => self::HOLD_MINUTES, 'refund_hours' => 24];
+    protected $attributes = ['access' => 'public', 'on_page' => true, 'on_chat' => true, 'payment_mode' => 'none', 'hold_minutes' => self::HOLD_MINUTES, 'refund_hours' => 24, 'deposit_type' => 'full'];
 
     protected $fillable = ['workspace_id', 'name', 'slug', 'description', 'duration_min', 'buffer_min', 'buffer_before_min', 'price', 'location', 'color',
         'location_detail', 'meeting_provider', 'staff_ids', 'min_notice_hours', 'max_days_ahead', 'slot_interval_min', 'max_per_day', 'questions', 'active',
         'access', 'access_rule', 'on_page', 'on_chat', 'offer_when', 'max_per_contact', 'max_per_contact_days', 'payment_mode', 'hold_minutes',
-        'free_rule', 'payment_account_id', 'refund_hours'];
+        'free_rule', 'payment_account_id', 'refund_hours', 'deposit_type', 'deposit_value'];
 
     protected function casts(): array
     {
         return ['staff_ids' => 'array', 'questions' => 'array', 'active' => 'boolean', 'duration_min' => 'integer', 'buffer_min' => 'integer',
             'buffer_before_min' => 'integer', 'min_notice_hours' => 'integer', 'max_days_ahead' => 'integer', 'slot_interval_min' => 'integer',
             'max_per_day' => 'integer', 'price' => 'decimal:2', 'access_rule' => 'array', 'on_page' => 'boolean', 'on_chat' => 'boolean',
-            'max_per_contact' => 'integer', 'max_per_contact_days' => 'integer', 'hold_minutes' => 'integer', 'free_rule' => 'array', 'refund_hours' => 'integer'];
+            'max_per_contact' => 'integer', 'max_per_contact_days' => 'integer', 'hold_minutes' => 'integer', 'free_rule' => 'array', 'refund_hours' => 'integer',
+            'deposit_value' => 'decimal:2'];
     }
 
     /** Cada cuánto se ofrece un horario: el del servicio o el de la instalación (`IGR_BOOKING_STEP_MIN`, 15). */

@@ -109,7 +109,8 @@ final class RemindPaymentLink
     {
         $vars = ['concept' => $link->concept, 'amount' => OrderActions::money((string) $link->amount, $link->currency)];
 
-        return ($link->kind === 'deposit'
+        // El de una cita (0.82.0) ya dice «Anticipo · …» o «Saldo · …» en el concepto.
+        return ($link->kind === 'deposit' && $link->booking_id === null
             ? __('Te recuerdo el anticipo de :concept (:amount). Lo puedes pagar aquí:', $vars)
             : __('Te recuerdo el pago de :concept (:amount). Lo puedes hacer aquí:', $vars))."\n".$link->url;
     }

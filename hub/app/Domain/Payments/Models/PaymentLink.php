@@ -14,16 +14,17 @@ use Illuminate\Database\Eloquent\Model;
  * lead (`counts_in = lead`) o, si la persona no tiene lead, cuenta solo (`counts_in = charge`) en las ventas desde
  * conversaciones. Sin datos personales: el concepto lo escribe el equipo y del pagador no se guarda nada.
  * El de una cita que se paga antes (0.79.0, `created_via = booking`) lleva `booking_id`: el del apartado, que también es el
- * de la cita.
+ * de la cita. El del saldo (0.82.0, docs/diseno/anticipos-citas.md §5.3) no lleva `booking_id`, que es el pago que confirma la
+ * cita, sino `balance_for`; lo que se pagó en el negocio es la misma fila, ya pagada, con `provider = manual` y sin URL ni cuenta.
  *
  * @property string $id
  * @property string $workspace_id
- * @property string $payment_account_id
- * @property string $provider
+ * @property string|null $payment_account_id null solo en lo pagado en el negocio (0.82.0)
+ * @property string $provider mercadopago | wompi | manual (0.82.0)
  * @property string|null $contact_id null si la persona se borró (`DeleteContactData`)
  * @property string|null $conversation_id
  * @property string|null $lead_id
- * @property string $kind payment | deposit
+ * @property string $kind payment | deposit | balance (0.82.0, el saldo de una cita)
  * @property string $concept
  * @property string $amount
  * @property string $currency
@@ -43,8 +44,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $booking_id la hora apartada (y la cita) que paga (0.79.0)
  * @property CarbonInterface|null $processing_at cuándo avisó la pasarela que el pago está en proceso, como un PSE (0.79.0)
  * @property string|null $review_reason short (llegó un pago por menos) | duplicate (pagaron dos veces): qué hay que revisar (0.81.0)
- * @property string|null $received_amount lo que ha entrado de un enlace que no se completó (0.81.0)
+ * @property string|null $received_amount lo que ha entrado de un enlace que no se completó (0.81.0) o, en un saldo pagado de más, todo lo que entró (0.82.0)
  * @property CarbonInterface|null $reminded_at el último «Recordar» (0.81.0)
+ * @property string|null $balance_for la cita cuyo saldo paga (0.82.0)
+ * @property string|null $note la nota de quien registró un pago en el negocio (0.82.0), cifrada
  * @property CarbonInterface|null $created_at
  */
 class PaymentLink extends Model
@@ -53,7 +56,14 @@ class PaymentLink extends Model
 
     public const ID_PREFIX = 'pyl';
 
+    /** Los que elige una persona al cobrar; el del saldo lo pone la agenda. */
     public const KINDS = ['payment', 'deposit'];
+
+    /** Lo que falta de una cita que se reservó con un anticipo (0.82.0). */
+    public const BALANCE = 'balance';
+
+    /** Lo que se pagó en el negocio, sin pasarela (0.82.0). */
+    public const MANUAL = 'manual';
 
     public const STATUSES = ['pending', 'paid', 'expired', 'cancelled', 'refunded'];
 
@@ -61,6 +71,7 @@ class PaymentLink extends Model
         'workspace_id', 'payment_account_id', 'provider', 'contact_id', 'conversation_id', 'lead_id', 'kind', 'concept', 'amount', 'currency', 'url',
         'external_id', 'status', 'expires_at', 'paid_at', 'paid_amount', 'provider_payment_id', 'payment_method', 'counts_in', 'message_id',
         'created_via', 'created_by', 'checked_at', 'booking_id', 'processing_at', 'review_reason', 'received_amount', 'reminded_at',
+        'balance_for', 'note',
     ];
 
     protected function casts(): array
@@ -74,11 +85,18 @@ class PaymentLink extends Model
             'processing_at' => 'datetime',
             'received_amount' => 'decimal:2',
             'reminded_at' => 'datetime',
+            'note' => 'encrypted',
         ];
     }
 
     public function isPending(): bool
     {
         return $this->status === 'pending';
+    }
+
+    /** El de una cita, la reserva o su saldo: se anota si su pago está en proceso (un PSE), para no cobrarlo otra vez. */
+    public function forAppointment(): bool
+    {
+        return $this->booking_id !== null || $this->balance_for !== null;
     }
 }

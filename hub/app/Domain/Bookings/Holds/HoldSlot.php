@@ -41,6 +41,9 @@ use Throwable;
  * el mismo enlace; en los demás casos la anterior se suelta (`replaced`). Tocar dos veces la misma devuelve la misma. Lo que
  * alguien escribe en la página no prueba quién es (`typed`): no ve ni mueve la hora que otro apartó, y solo reemplaza las
  * que también salieron de la página.
+ *
+ * Con anticipo (0.82.0, docs/diseno/anticipos-citas.md §5.2) el enlace cobra una parte (`price`) y el apartado guarda lo que
+ * vale (`total`): mover la hora lo conserva. El lead nace con lo que cobra el enlace, no con el total.
  */
 final class HoldSlot
 {
@@ -72,7 +75,7 @@ final class HoldSlot
 
         [$hold, $isNew, $dropped] = AgendaLock::run($ws->id, function () use ($ws, $service, $start, $contact, $request, $decision, $slots): array {
             if (! $request->skipRule && $this->rules->reachedMax($service, $contact)) {
-                throw new BookingNotAllowed(new BookingDecision(false, 'max_reached', $decision->payment, $decision->amount, $decision->currency, $decision->holdMinutes));
+                throw new BookingNotAllowed($decision->denied('max_reached'));
             }
             $live = $this->liveOf($contact, $request);
             // En el chat de la web tampoco se sabe quién es, pero sigue siendo el mismo chat: sus horas de ahí sí se mueven.
@@ -83,8 +86,11 @@ final class HoldSlot
             if ($same !== null) {
                 return [$same, false, []];
             }
+            // Con un anticipo, también tiene que valer lo mismo (0.82.0): si subieron el precio, lo que se le acaba de decir es lo nuevo.
+            $total = (float) $decision->balance() > 0 ? $decision->total : null;
             $moved = $unknown ? null : $live->first(fn (BookingHold $h) => $h->service_id === $service->id && $h->payment_link_id !== null
-                && $h->pay_until->gte(now()->addMinutes(self::MOVE_MIN)) && $h->currency === $decision->currency && (float) $h->price === (float) $decision->amount);
+                && $h->pay_until->gte(now()->addMinutes(self::MOVE_MIN)) && $h->currency === $decision->currency && (float) $h->price === (float) $decision->amount
+                && (float) $h->total === (float) $total);
             $dropped = $live->reject(fn (BookingHold $h) => $h->is($moved))->values();
             foreach ($dropped as $old) {
                 $old->forceFill(['status' => 'released', 'end_reason' => 'replaced'])->save();
@@ -110,6 +116,7 @@ final class HoldSlot
             return [BookingHold::query()->create($at + $said + [
                 'workspace_id' => $ws->id, 'contact_id' => $contact->id, 'service_id' => $service->id, 'site_id' => $request->siteId, 'created_by' => $request->userId,
                 'status' => 'held', 'channel' => $request->channel, 'price' => (string) $decision->amount, 'currency' => (string) $decision->currency,
+                'total' => $total,
                 'pay_until' => $payUntil, 'held_until' => $payUntil->addMinutes((int) config('igr-bookings.holds.margin_min', 5)),
                 'source' => $request->source !== [] ? $request->source : null, 'manage_token' => ManageToken::generate(),
             ]), true, $dropped->all()];
@@ -162,7 +169,8 @@ final class HoldSlot
             $lead = $this->lead($ws, $service, $contact, $hold, $request);
             try {
                 $link = $this->links->handle($contact, $request->conversation, $lead, [
-                    'concept' => $service->name, 'amount' => $hold->price, 'account_id' => $this->rules->account($service)?->publicId(), 'expires_at' => $hold->pay_until,
+                    ...($hold->total !== null ? ['kind' => 'deposit', 'concept' => __('Anticipo · :service', ['service' => $service->name])] : ['concept' => $service->name]),
+                    'amount' => $hold->price, 'account_id' => $this->rules->account($service)?->publicId(), 'expires_at' => $hold->pay_until,
                     'booking_id' => $hold->id, 'return_url' => BookingSettings::manageUrl($ws, (string) $hold->manage_token), 'lead' => false,
                 ], 'booking', $request->userId);
             } catch (Throwable $e) {

@@ -73,7 +73,17 @@
     "price": {
       "type": "string",
       "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
-      "description": "v20: lo que valía el servicio al agendar"
+      "description": "v20: lo que valía el servicio al agendar. Si se reservó con un anticipo (v23), lo que pagó para reservar."
+    },
+    "total": {
+      "type": "string",
+      "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+      "description": "v23: lo que vale la cita completa; solo si se reservó con un anticipo"
+    },
+    "balance_due": {
+      "type": "string",
+      "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+      "description": "v23: lo que falta por pagar al agendar; solo si se reservó con un anticipo"
     },
     "currency": {
       "type": [
@@ -108,6 +118,22 @@
       "lead_id": null,
       "paid": true,
       "price": "80000.00",
+      "currency": "COP"
+    },
+    {
+      "appointment_id": "ap_01JG",
+      "service_id": "bs_01JF",
+      "service_name": "Soporte por horas",
+      "staff_id": null,
+      "starts_at": "2027-01-08T20:00:00Z",
+      "duration_min": 60,
+      "location": "onsite",
+      "channel": "page",
+      "lead_id": null,
+      "paid": true,
+      "price": "24000.00",
+      "total": "80000.00",
+      "balance_due": "56000.00",
       "currency": "COP"
     }
   ],

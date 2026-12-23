@@ -8,6 +8,7 @@ use App\Domain\Bookings\Contracts\BookingChatMessages;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Support\BookingMail;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
@@ -44,7 +45,8 @@ final class HoldNotifier
         }
 
         return $this->email($ws, $hold, 'held:'.$hold->starts_at->getTimestamp().($again ? ':'.now()->format('YmdHi') : ''), fn (array $v) => [
-            __('Paga para confirmar tu cita: :service', $v), __('Tu hora está apartada'), __('Paga :amount antes de las :until para confirmarla.', $v), __('Pagar :amount', $v),
+            __('Paga para confirmar tu cita: :service', $v), __('Tu hora está apartada'),
+            __('Paga :amount antes de las :until para confirmarla.', $v).self::later($v), __('Pagar :amount', $v),
         ]);
     }
 
@@ -73,9 +75,19 @@ final class HoldNotifier
         if (! $this->chat->unplaced($ws, $hold)) {
             $this->email($ws, $hold, 'unplaced', fn (array $v) => [
                 __('Recibimos tu pago: elige otra hora para :service', $v), __('¡Recibimos tu pago de :amount!', $v),
-                __('Tu hora se ocupó mientras llegaba. No tienes que pagar otra vez: elige otra aquí.'), __('Elegir otra hora'),
+                __('Tu hora se ocupó mientras llegaba. No tienes que pagar otra vez: elige otra aquí.').self::later($v), __('Elegir otra hora'),
             ]);
         }
+    }
+
+    /**
+     * Con un anticipo (0.82.0), lo que queda para después; vacío si el enlace cobra todo.
+     *
+     * @param  array<string, string>  $v
+     */
+    private static function later(array $v): string
+    {
+        return $v['left'] !== '' ? ' '.__('Quedan :left para el día de la cita.', $v) : '';
     }
 
     /**
@@ -95,22 +107,14 @@ final class HoldNotifier
             $vars = [
                 'service' => $service->name, 'amount' => OrderActions::money($hold->price, $hold->currency),
                 'until' => PublicBooking::time(CarbonImmutable::instance($hold->pay_until), $tz),
+                'left' => (float) $hold->balance() > 0 ? OrderActions::money($hold->balance(), $hold->currency) : '',
             ];
             [$subject, $title, $why, $action] = $text($vars);
             $when = __(':day a las :time', ['day' => PublicBooking::day($start, $tz), 'time' => PublicBooking::time($start, $tz)]);
             $url = BookingSettings::manageUrl($ws, (string) $hold->manage_token);
-            $business = (string) ($ws->getAttribute('legal_name') ?: $ws->name);
-            $html = '<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#111827">'
-                .'<p style="font-size:13px;color:#6B7280;margin:0 0 16px">'.e($business).'</p>'
-                .'<h1 style="font-size:20px;margin:0 0 8px">'.e($title).'</h1>'
-                .'<p style="font-size:16px;font-weight:600;margin:16px 0 4px">'.e($service->name).'</p>'
-                .'<p style="font-size:15px;margin:0 0 12px">'.e($when).'</p>'
-                .'<p style="font-size:15px;margin:0 0 20px">'.e($why).'</p>'
-                .'<p style="margin:24px 0"><a href="'.e($url).'" style="background:'.e($this->branding->for($ws)->primaryColor).';color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600">'.e($action).'</a></p>'
-                .'</div>';
             $result = $this->dispatcher->dispatch(new OutboundMessage(
                 workspaceId: $ws->id, contactId: $contact->id, channel: Channel::Email, kind: MessageKind::Transactional, sourceType: 'system', sourceId: $hold->publicId(),
-                context: ['subject' => $subject, 'text' => $title."\n\n".$service->name."\n".$when."\n\n".$why."\n\n".$action.': '.$url."\n\n".$business, 'html' => $html],
+                context: ['subject' => $subject] + BookingMail::body($ws, $this->branding->for($ws)->primaryColor, $title, $service->name, $when, $why, $action, $url),
                 idempotencyKey: 'hold:'.$hold->id.':'.$key.':email',
             ));
 

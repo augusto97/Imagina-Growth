@@ -1,0 +1,47 @@
+<?php
+
+use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Bookings\Balance\ApplyBalancePayment;
+use App\Domain\Bookings\Balance\AppointmentMoney;
+use App\Domain\Payments\Models\PaymentLink;
+use Carbon\CarbonImmutable;
+
+require_once __DIR__.'/../Feature/Bookings/BalanceFixtures.php';
+
+/*
+ * El saldo de una cita (0.82.0) no cruza negocios: ni verlo, ni cobrarlo, ni marcarlo pagado, ni deshacerlo, ni perdonarlo, ni
+ * mover la cuenta con un trabajo que lleve el espacio de trabajo de otro.
+ */
+
+it('un negocio no ve ni toca el saldo de otro', function () {
+    balanceSetup($this); // el otro negocio, con una cita que debe
+    $a = balanceBooked($this);
+    $cash = balanceCash($this, $a, '20000');
+    $link = balanceLink($this, $a);
+    $me = $this->userWith2fa();
+    $mine = $this->workspaceFor($me, 'Mi negocio');
+
+    $this->actingAs($me);
+    $theirs = "/api/w/{$this->ws->publicId()}/bookings/appointments/{$a->publicId()}";
+    $api = "/api/w/{$mine->publicId()}/bookings/appointments";
+    foreach (["{$api}/{$a->publicId()}", $theirs] as $url) {
+        $this->postJson("{$url}/balance-link")->assertNotFound();
+        $this->postJson("{$url}/balance-paid", ['amount' => 1000, 'method' => 'cash'])->assertNotFound();
+        $this->deleteJson("{$url}/balance-paid/{$cash->publicId()}")->assertNotFound();
+        $this->postJson("{$url}/waive-balance", ['reason' => 'x'])->assertNotFound();
+        $this->getJson($url)->assertNotFound();
+    }
+    $this->getJson("{$api}?payment=balance")->assertOk()->assertJsonPath('data', [])->assertJsonPath('counts.balance', 0);
+    $this->getJson("/api/w/{$mine->publicId()}/bookings/metrics")->assertOk()->assertJsonPath('payments.collected', '0.00')->assertJsonPath('payments.due', '0.00');
+    $this->getJson("/api/w/{$mine->publicId()}/payments/links?state=all")->assertOk()->assertJsonPath('data', []);
+
+    // Ni por la ficha de la persona, ni en lo que se le manda a un webhook mío (0.82.0).
+    $this->getJson("/api/w/{$mine->publicId()}/services/contacts/{$this->ana->publicId()}")->assertNotFound();
+    expect(AppointmentMoney::webhook($mine->id, $a->id))->toBe([])->and(AppointmentMoney::webhook($this->ws->id, $a->id)['balance_due'])->toBe('36000.00');
+
+    // Un trabajo con mi espacio de trabajo y su cita no hace nada.
+    ApplyBalancePayment::dispatch($mine->id, $a->id, $link->id);
+    expect(balanceOf($a))->toBe(balanceIs('36000.00', '20000.00'))
+        ->and(app(MoneyGenerated::class)->forWorkspace($mine, CarbonImmutable::now()->startOfMonth(), CarbonImmutable::now()->addDay())['store_total'])->toBe('0.00')
+        ->and(bookingIn($mine, fn () => PaymentLink::query()->count()))->toBe(0);
+});

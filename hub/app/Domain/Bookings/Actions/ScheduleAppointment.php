@@ -11,7 +11,6 @@ use App\Domain\Bookings\Exceptions\BookingNotAllowed;
 use App\Domain\Bookings\Exceptions\PaymentLinkFailed;
 use App\Domain\Bookings\Holds\HoldSlot;
 use App\Domain\Bookings\Models\BookingService;
-use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\SlotTaken;
 use App\Domain\Contacts\Models\Contact;
@@ -56,7 +55,7 @@ final class ScheduleAppointment
         }
         // «Agendar de todas formas» no salta el cobro: la regla se detiene en lo primero que falla, así que se revisa aparte.
         if ($skipped && $charges && $this->rules->paymentProblem($ws, $service) !== null) {
-            throw new BookingNotAllowed(new BookingDecision(false, 'payment_off', $decision->payment, $decision->amount, $decision->currency, $decision->holdMinutes));
+            throw new BookingNotAllowed($decision->denied('payment_off'));
         }
 
         if ($charges) {
@@ -65,7 +64,7 @@ final class ScheduleAppointment
             // Dos toques a la vez en un servicio con máximo: se vuelve a contar dentro del candado.
             $guard = function () use ($service, $contact, $request, $decision): void {
                 if (! $request->skipRule && $this->rules->reachedMax($service, $contact)) {
-                    throw new BookingNotAllowed(new BookingDecision(false, 'max_reached', $decision->payment, $decision->amount, $decision->currency, $decision->holdMinutes));
+                    throw new BookingNotAllowed($decision->denied('max_reached'));
                 }
             };
             $outcome = BookingOutcome::booked($this->book->handle($ws, $service, $start, $request->staffId, $contact->id, $request->channel, $request->notes, $request->source,
@@ -77,7 +76,7 @@ final class ScheduleAppointment
             $this->audit->handle('appointment.rule_skipped', $subject, ['service' => $service->publicId(), 'reason' => $decision->reason], $ws->id, null, $request->userId);
         }
         if ($request->waive && $decision->payment === 'before') {
-            $this->audit->handle('appointment.payment_waived', $subject, ['service' => $service->publicId(), 'amount' => $decision->amount, 'currency' => $decision->currency,
+            $this->audit->handle('appointment.payment_waived', $subject, ['service' => $service->publicId(), 'amount' => $decision->total ?? $decision->amount, 'currency' => $decision->currency,
                 'why' => mb_substr((string) $request->waiveReason, 0, 200)], $ws->id, null, $request->userId);
         }
 

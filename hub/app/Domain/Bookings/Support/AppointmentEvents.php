@@ -24,7 +24,9 @@ final class AppointmentEvents
             'duration_min' => $service->duration_min, 'location' => $service->location, 'channel' => $a->channel,
             'lead_id' => $a->lead_id !== null ? PrefixedId::encode('ld', $a->lead_id) : null,
             // Lo que valía al agendar y si ya lo pagó (0.79.0); sin precio no van.
-        ] + ($a->price !== null ? ['paid' => $a->payment_status === 'paid', 'price' => (string) $a->price, 'currency' => $a->currency] : []),
+        ] + ($a->price !== null ? ['paid' => $a->payment_status === 'paid', 'price' => (string) $a->price, 'currency' => $a->currency] : [])
+            // Se reservó con un anticipo (v23, 0.82.0): `price` es lo que pagó, `total` lo que vale y lo que falta.
+            + ($a->hasDeposit() ? ['total' => (string) $a->total, 'balance_due' => (string) $a->balance_due] : []),
             $a->contact_id, BookingSettings::site($workspace), eventId: self::id($a, 'booked'));
     }
 

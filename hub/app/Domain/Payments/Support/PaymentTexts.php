@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Payments\Support;
 
 use App\Domain\Payments\Models\PaymentAccount;
+use App\Domain\Payments\Models\PaymentLink;
 
 /**
  * Los nombres que ve el equipo (0.51.0): la pasarela y el medio con que pagó el cliente, en palabras y no en el código que
@@ -36,13 +37,22 @@ final class PaymentTexts
         'atm' => 'cajero',
         'bank_transfer' => 'transferencia',
         'pcol' => 'Puntos Colombia',
+        // Lo que se paga en el negocio (0.82.0).
+        'cash' => 'efectivo',
+        'transfer' => 'transferencia',
+        'card_reader' => 'datáfono',
+        'other' => 'otro medio',
     ];
+
+    /** Con qué se paga en el negocio (0.82.0): lo elige quien lo registra. */
+    public const MANUAL_METHODS = ['cash', 'transfer', 'card_reader', 'other'];
 
     public static function provider(string $provider): string
     {
         return match ($provider) {
             PaymentAccount::MERCADO_PAGO => 'Mercado Pago',
             PaymentAccount::WOMPI => 'Wompi',
+            PaymentLink::MANUAL => __('En el negocio'),
             default => $provider,
         };
     }

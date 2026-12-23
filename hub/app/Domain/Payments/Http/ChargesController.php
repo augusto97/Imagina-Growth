@@ -133,14 +133,16 @@ final class ChargesController
                 $by = ChargeList::sentBy($l, $users);
                 fputcsv($out, Csv::row([
                     $l->publicId(), $at($l->created_at), self::state($l->status), $c instanceof Contact ? $c->displayName() : '', $c->email ?? '', $c->phone ?? '',
-                    $l->concept, $l->kind === 'deposit' ? __('Anticipo') : __('Pago'), (string) $l->amount, $l->currency, (string) ($l->paid_amount ?? $l->received_amount ?? ''),
+                    $l->concept, match ($l->kind) {
+                        'deposit' => __('Anticipo'), PaymentLink::BALANCE => __('Saldo'), default => __('Pago'),
+                    }, (string) $l->amount, $l->currency, (string) ($l->paid_amount ?? $l->received_amount ?? ''),
                     $l->received_amount !== null && $l->status !== 'paid' ? ReportShortPayment::missing($l) : '', $at($l->paid_at),
-                    $l->payment_method !== null ? PaymentTexts::method($l->payment_method) : '', PaymentTexts::provider($l->provider), $l->provider_payment_id ?? '', $at($l->expires_at),
+                    $l->payment_method !== null ? PaymentTexts::method($l->payment_method) : '', PaymentTexts::provider($l->provider), $l->provider !== PaymentLink::MANUAL ? ($l->provider_payment_id ?? '') : '', $at($l->expires_at),
                     match ($by['kind']) {
                         'user' => $by['name'] ?? '', 'ai' => __('El agente con IA'), 'api' => __('Otro sistema'), 'booking', 'chat_booking' => __('Reserva de cita'), default => '',
                     },
                     match ($l->review_reason) {
-                        'short' => __('Pagó menos'), 'duplicate' => __('Pagó dos veces'), default => '',
+                        'short' => __('Pagó menos'), 'duplicate' => $l->balance_for !== null ? __('Pagó de más') : __('Pagó dos veces'), default => '',
                     },
                 ]), ',', '"', '');
             }

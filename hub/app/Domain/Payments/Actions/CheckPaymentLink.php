@@ -36,7 +36,7 @@ final class CheckPaymentLink
         if ($payment !== null && $this->apply->handle($account, $payment)?->status === 'paid') {
             return true;
         }
-        if ($link->booking_id !== null) {
+        if ($link->forAppointment()) {
             $processing = $gateway->processing($account, $link);
             if ($processing !== ($link->processing_at !== null)) {
                 $link->forceFill(['processing_at' => $processing ? now() : null])->save();

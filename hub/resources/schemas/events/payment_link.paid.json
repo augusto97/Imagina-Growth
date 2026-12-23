@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://growth.imagina.cloud/schemas/events/payment_link.paid.json",
   "title": "payment_link.paid",
-  "description": "Generado en el hub (v22, docs/eventos.md §4.6): pagaron un enlace de cobro de Mercado Pago o Wompi. `amount` es lo que se pagó. Sin el concepto, que lo escribe el equipo.",
+  "description": "Generado en el hub (v22, docs/eventos.md §4.6): pagaron un enlace de cobro de Mercado Pago o Wompi, o el saldo de una cita (v23, `kind = balance`), también en el negocio (`provider = manual`). `amount` es lo que se pagó. Sin el concepto, que lo escribe el equipo.",
   "type": "object",
   "required": [
     "payment_link_id",
@@ -19,7 +19,8 @@
       "type": "string",
       "enum": [
         "payment",
-        "deposit"
+        "deposit",
+        "balance"
       ]
     },
     "amount": {
@@ -60,6 +61,15 @@
       "provider": "wompi",
       "source": "inbox",
       "payment_method": "pse"
+    },
+    {
+      "payment_link_id": "pyl_01JF",
+      "kind": "balance",
+      "amount": "56000.00",
+      "currency": "COP",
+      "provider": "manual",
+      "source": "booking",
+      "payment_method": "cash"
     }
   ],
   "x-invalid-examples": [

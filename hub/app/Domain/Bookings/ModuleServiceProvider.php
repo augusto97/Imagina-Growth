@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings;
 
+use App\Domain\Bookings\Balance\ApplyBalancePayment;
 use App\Domain\Bookings\Chat\ChatBookingReply;
 use App\Domain\Bookings\Chat\HoldChatMessages;
 use App\Domain\Bookings\Console\BookingHoldsCommand;
@@ -38,15 +39,21 @@ final class ModuleServiceProvider extends ServiceProvider
     {
         Event::listen(InboundMessageReceived::class, AppointmentReply::class);
         Event::listen(InboundMessageReceived::class, ChatBookingReply::class);
-        // El dinero de una cita (0.79.0): cobros avisa y la agenda le busca hora o la suelta.
+        // El dinero de una cita (0.79.0): cobros avisa y la agenda le busca hora o la suelta. El de su saldo (0.82.0) solo cambia lo que falta.
         Event::listen(PaymentLinkSettled::class, function (PaymentLinkSettled $event): void {
             if ($event->bookingId !== null) {
                 ConfirmPaidHold::dispatch($event->workspaceId, $event->linkId);
+            }
+            if ($event->balanceFor !== null) {
+                ApplyBalancePayment::dispatch($event->workspaceId, $event->balanceFor, $event->linkId);
             }
         });
         Event::listen(PaymentLinkReversed::class, function (PaymentLinkReversed $event): void {
             if ($event->bookingId !== null) {
                 RefundPaidBooking::dispatch($event->workspaceId, $event->linkId, $event->userId);
+            }
+            if ($event->balanceFor !== null) {
+                ApplyBalancePayment::dispatch($event->workspaceId, $event->balanceFor, $event->linkId, $event->userId);
             }
         });
 

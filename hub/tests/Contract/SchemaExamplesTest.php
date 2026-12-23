@@ -287,9 +287,25 @@ it('v20: una cita que se pagó antes y la que se cancela porque devolvieron el p
         ->and($check('appointment.cancelled', ['appointment_id' => 'ap_1', 'by' => 'system', 'reason' => 'refunded']))->toBeNull();
 });
 
+it('v23: una cita que se reservó con un anticipo y el saldo que se pagó después, con enlace o en el negocio', function () {
+    $registry = app(SchemaRegistry::class);
+    $check = fn (string $event, array $props) => $registry->validateProperties($event, json_decode((string) json_encode($props)));
+    expect(SchemaRegistry::VERSION)->toBe(23);
+    $booked = ['appointment_id' => 'ap_1', 'service_id' => 'bs_1', 'starts_at' => '2027-01-07T20:00:00Z', 'duration_min' => 60, 'paid' => true, 'price' => '24000.00', 'currency' => 'COP'];
+    $link = ['payment_link_id' => 'pyl_1', 'kind' => 'balance', 'amount' => '56000.00', 'currency' => 'COP', 'provider' => 'manual', 'source' => 'booking'];
+
+    expect($check('appointment.booked', $booked + ['total' => '80000.00', 'balance_due' => '56000.00']))->toBeNull()
+        ->and($check('appointment.booked', $booked))->toBeNull('sin anticipo no van')
+        ->and($check('appointment.booked', $booked + ['balance_due' => 56000]))->not->toBeNull()
+        ->and($check('payment_link.paid', $link + ['payment_method' => 'cash']))->toBeNull()
+        ->and($check('payment_link.expired', ['provider' => 'wompi'] + $link))->toBeNull()
+        ->and($check('payment_link.paid', ['kind' => 'saldo'] + $link))->not->toBeNull();
+    $envelope = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.json')), true);
+    expect(max($envelope['properties']['schema_version']['enum']))->toBe(SchemaRegistry::VERSION);
+});
+
 it('v22: una suscripción que se pausó, que pidió cancelar o que se reactivó', function () {
     $registry = app(SchemaRegistry::class);
-    expect(SchemaRegistry::VERSION)->toBe(22);
     foreach (['cancel_requested' => 'pending-cancel', 'paused' => 'on-hold', 'reactivated' => 'active'] as $kind => $status) {
         $props = (object) ['subscription_id' => '700', 'status' => $status, 'next_payment_at' => null, 'total' => '89000.00', 'currency' => 'COP',
             'billing_period' => 'month', 'customer_ref' => 'wc:77', 'parent_order_id' => '690'];

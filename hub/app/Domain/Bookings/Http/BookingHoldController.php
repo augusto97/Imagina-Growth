@@ -9,6 +9,7 @@ use App\Domain\Bookings\Holds\HoldNotifier;
 use App\Domain\Bookings\Holds\HoldPresenter;
 use App\Domain\Bookings\Holds\PlacePaidHold;
 use App\Domain\Bookings\Holds\RefundPaidBooking;
+use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Holds\ReleaseHold;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
@@ -117,6 +118,12 @@ final class BookingHoldController
         }
         if (! in_array($model->payment_status, ['paid', 'refund_due'], true)) {
             throw ValidationException::withMessages(['status' => __('Esa cita no tiene un pago por devolver.')]);
+        }
+        // Lo que pagó del saldo (0.82.0) se marca una por una, y de último el pago que la reservó: con ese la cita queda devuelta.
+        foreach (RefundPolicy::payments($model) as $payment) {
+            if ($payment->id !== $model->payment_link_id) {
+                $reverse->byTeam($payment, (string) self::userId($request));
+            }
         }
         $this->refund($request, $model->payment_link_id, $reverse);
         $model->refresh();

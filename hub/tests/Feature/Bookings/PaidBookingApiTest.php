@@ -64,7 +64,7 @@ it('desde el panel aparta la hora, manda el enlace y la agenda la muestra con su
     expect($made['id'])->toStartWith('hd_')->and($made['payment_url'])->toContain('mercadopago.com')->and(paidAppointments($this))->toBe([]);
 
     $list = fn (string $query) => $this->actingAs($this->owner)->getJson("{$this->base}/appointments?{$query}")->assertOk();
-    $list('from=2027-01-04&to=2027-01-11')->assertJsonPath('data', [])->assertJsonPath('holds.0.id', $made['id'])->assertJsonPath('counts', ['held' => 1, 'unplaced' => 0, 'refund_due' => 0]);
+    $list('from=2027-01-04&to=2027-01-11')->assertJsonPath('data', [])->assertJsonPath('holds.0.id', $made['id'])->assertJsonPath('counts', ['held' => 1, 'unplaced' => 0, 'refund_due' => 0, 'balance' => 0]);
     $list('from=2027-02-01&to=2027-02-08')->assertJsonPath('holds', [])->assertJsonPath('counts.held', 1);
     // El filtro no depende de la fecha que se esté mirando.
     $list('payment=held')->assertJsonPath('holds.0.id', $made['id']);
@@ -334,7 +334,7 @@ it('el resumen dice cuántas pagaron, cuánto entró y cuántas no pagaron; el d
     $this->travel(40)->minutes();
     paidMinute($this);
 
-    $this->actingAs($this->owner)->getJson("{$this->base}/metrics")->assertOk()->assertJsonPath('payments', ['paid' => 2, 'collected' => '160000.00', 'currency' => 'COP', 'unpaid' => 1]);
+    $this->actingAs($this->owner)->getJson("{$this->base}/metrics")->assertOk()->assertJsonPath('payments', ['paid' => 2, 'collected' => '160000.00', 'due' => '0.00', 'currency' => 'COP', 'unpaid' => 1]);
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
     $this->actingAs($agent)->getJson("{$this->base}/metrics")->assertOk()->assertJsonPath('payments.paid', 2)->assertJsonPath('payments.collected', null);
     // Lo que se devolvió deja de sumar.

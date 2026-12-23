@@ -146,6 +146,10 @@ final class ConfirmPaidHold implements ShouldQueue, WorkspaceAware
                 $own->forceFill(['payment_link_id' => null, 'status' => $own->status === 'held' ? 'expired' : $own->status])->save();
                 $link->forceFill(['booking_id' => $other->id])->save();
                 $other->payment_link_id = $link->id;
+                if ($other->total !== null && (float) $link->paid_amount > (float) $other->price) {
+                    // Pagó más que el anticipo de esa hora (la otra se cobraba completa): lo que ya entró no se vuelve a pedir (0.82.0).
+                    $other->price = (float) $link->paid_amount < (float) $other->total ? (string) $link->paid_amount : $other->total;
+                }
                 PaidAppointment::create($other);
 
                 return $other;

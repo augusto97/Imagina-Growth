@@ -70,7 +70,7 @@ final class ApplyGatewayPayment
 
             return $link;
         }
-        if ($link->booking_id !== null && ! in_array($link->status, ['paid', 'refunded'], true) && in_array($payment->status, ['pending', 'rejected'], true)) {
+        if ($link->forAppointment() && ! in_array($link->status, ['paid', 'refunded'], true) && in_array($payment->status, ['pending', 'rejected'], true)) {
             $link->forceFill(['processing_at' => $payment->status === 'pending' ? ($link->processing_at ?? now()) : null])->save();
         }
         if ($payment->approved() && $link->status === 'paid' && $payment->id !== $link->provider_payment_id) {

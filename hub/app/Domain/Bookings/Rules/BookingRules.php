@@ -30,7 +30,7 @@ class BookingRules
 {
     /**
      * Si `$contact` puede agendar `$service` y si lo paga. No lanza excepciones: el «no» va en `reason`. Aunque no pueda,
-     * `payment` y `amount` dicen lo que pagaría: el panel lo necesita para «Agendar de todas formas». Corre con el espacio
+     * `payment`, `amount` y `total` dicen lo que pagaría: el panel lo necesita para «Agendar de todas formas». Corre con el espacio
      * de trabajo activo.
      *
      * @param  Contact|null  $contact  null: todavía no se sabe quién es (la página pública)
@@ -184,10 +184,12 @@ class BookingRules
             allowed: $reason === null,
             reason: $reason,
             payment: ! $paid ? 'none' : ($charged ? 'before' : 'free'),
-            amount: $charged && $service->price !== null ? (string) $service->price : null,
+            // Un anticipo (0.82.0) cobra ahora una parte; sin precio no hay nada que cobrar (`payment_off`).
+            amount: $charged ? DepositAmount::for($service, $ws) ?? $service->price : null,
             currency: $charged ? self::currency($ws) : null,
             holdMinutes: (int) ($service->hold_minutes ?: BookingService::HOLD_MINUTES),
             because: $free ?? $access,
+            total: $charged ? $service->price : null,
         );
     }
 

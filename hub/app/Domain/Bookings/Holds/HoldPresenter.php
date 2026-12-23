@@ -39,7 +39,8 @@ final class HoldPresenter
                 'staff_id' => $hold->staff_id !== null ? PrefixedId::encode(BookingStaff::ID_PREFIX, $hold->staff_id) : null,
                 'contact' => $contact !== null ? ['id' => $contact->publicId(), 'name' => trim($contact->first_name.' '.$contact->last_name) ?: null,
                     'email' => ContactAccess::email($contact->email), 'phone' => ContactAccess::phone($contact->phone)] : null,
-                'price' => $hold->price, 'currency' => $hold->currency, 'pay_until' => $hold->pay_until->toIso8601ZuluString(),
+                // Con anticipo (0.82.0), `price` es lo que cobra el enlace y `total` lo que vale; null: cobra todo.
+                'price' => $hold->price, 'total' => $hold->total, 'currency' => $hold->currency, 'pay_until' => $hold->pay_until->toIso8601ZuluString(),
                 'processing' => $hold->status === 'held' && $link?->processing_at !== null,
                 'payment_url' => $hold->isLive() && $link?->status === 'pending' ? $link->url : null,
                 'conversation_id' => $hold->conversation_id !== null ? PrefixedId::encode(Conversation::ID_PREFIX, $hold->conversation_id) : null,
@@ -61,7 +62,7 @@ final class HoldPresenter
             'status' => $status, 'amount' => $link !== null ? ($link->paid_amount ?? $price) : $price, 'currency' => $link !== null ? $link->currency : $currency,
             'provider' => $link !== null ? PaymentTexts::provider($link->provider) : null,
             'method' => $link?->payment_method !== null ? PaymentTexts::method($link->payment_method) : null,
-            'paid_at' => $link?->paid_at?->toIso8601ZuluString(), 'payment_id' => $link?->provider_payment_id,
+            'paid_at' => $link?->paid_at?->toIso8601ZuluString(), 'payment_id' => $link?->provider !== PaymentLink::MANUAL ? $link?->provider_payment_id : null,
         ];
     }
 

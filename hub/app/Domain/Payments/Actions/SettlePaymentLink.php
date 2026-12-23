@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments\Actions;
 
+use App\Domain\Bookings\Balance\BalanceBook;
+use App\Domain\Bookings\Balance\BalanceNotifier;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Commerce\Support\OrderChat;
@@ -30,6 +32,7 @@ use App\Domain\Services\Leads\Support\LeadEvents;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Support\Facades\Cache;
@@ -54,6 +57,10 @@ use Illuminate\Support\Facades\DB;
  * - El de una cita (0.79.0, `booking_id`) solo cuenta en el lead que nació de ella: no busca otro. El cliente y el equipo no
  *   reciben estos mensajes: la agenda manda uno solo con el pago y la cita (`PaymentLinkSettled`). Si esa cita ya se había
  *   pagado con otro enlace, no cuenta como otra venta.
+ * - El del saldo de una cita (0.82.0, `balance_for`) sigue a su anticipo: suma en el mismo lead o cuenta aparte igual que él, y
+ *   no le manda otra compra a Meta. Al cliente se le dice cuánto pagó y si queda algo (`BalanceNotifier`). Si esa cita ya no debe nada (o se canceló), no cuenta: hay que devolverlo. Lo que baja
+ *   del saldo lo decide la agenda (`BalanceBook`). Lo que se registra en el negocio (`provider = manual`) entra por aquí mismo,
+ *   sin mensajes: quien lo registró está con el cliente.
  */
 final class SettlePaymentLink
 {
@@ -62,6 +69,7 @@ final class SettlePaymentLink
         private readonly OrderChat $chat,
         private readonly RecordAuditLog $audit,
         private readonly ChatConversions $chats,
+        private readonly BalanceNotifier $balance,
     ) {}
 
     /** @return bool si lo marcó pagado ahora (false: ya estaba pagado o cancelado, o el pago no está aprobado) */
@@ -92,13 +100,15 @@ final class SettlePaymentLink
                     // Llegó lo que faltaba (0.81.0): ya no hay nada que revisar.
                     'received_amount' => null, 'review_reason' => null,
                 ]);
+                $owes = $link->balance_for === null || BalanceBook::owes($link->balance_for);
                 $lead = $this->leadFor($link);
                 $link->lead_id = $lead !== null ? $lead->id : $link->lead_id;
                 $link->counts_in = match (true) {
-                    self::alreadyPaid($link) => null,
+                    self::alreadyPaid($link), ! $owes => null,
                     $lead !== null && $lead->won_order_id === null => 'lead',
                     default => 'charge',
                 };
+                $link->review_reason = $owes ? null : 'duplicate';
                 $link->save();
                 if ($link->counts_in === 'lead' && $lead !== null) {
                     $this->win($workspace, $lead, $link);
@@ -112,8 +122,11 @@ final class SettlePaymentLink
         }
 
         // Primero la agenda: si algo de lo que sigue falla, la cita ya quedó en camino.
-        PaymentLinkSettled::dispatch($link->workspace_id, $link->id, $link->booking_id);
-        $this->tell($workspace, $link);
+        $manual = $link->provider === PaymentLink::MANUAL;
+        PaymentLinkSettled::dispatch($link->workspace_id, $link->id, $link->booking_id, $manual ? null : $link->balance_for);
+        if (! $manual) {
+            $this->tell($workspace, $link);
+        }
         $this->audit->handle('payments.link_paid', $link, [
             'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
             'currency' => $link->currency, 'counts_in' => $link->counts_in,
@@ -128,7 +141,7 @@ final class SettlePaymentLink
 
     private function reportCharge(Workspace $workspace, PaymentLink $link): void
     {
-        $contact = $link->counts_in === 'charge' && $link->contact_id !== null ? Contact::query()->find($link->contact_id) : null;
+        $contact = $link->counts_in === 'charge' && $link->balance_for === null && $link->contact_id !== null ? Contact::query()->find($link->contact_id) : null;
         if ($contact !== null) {
             $this->chats->sale($workspace, $contact, 'order.paid', LeadEvents::eventId($workspace->id, 'charge:'.$link->id),
                 ($link->paid_at ?? now())->getTimestamp(), (string) $link->paid_amount, $link->currency, $link->publicId(), 'charge:'.$link->id);
@@ -138,6 +151,9 @@ final class SettlePaymentLink
     /** El lead del enlace (si sigue vivo), el abierto de esa persona o el que ya se ganó a mano (ninguno si la persona se borró). */
     private function leadFor(PaymentLink $link): ?Lead
     {
+        if ($link->balance_for !== null) {
+            return BalanceBook::leadOf($link->balance_for);
+        }
         $lead = $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
 
         if ($lead !== null || $link->contact_id === null || $link->booking_id !== null) {
@@ -157,7 +173,7 @@ final class SettlePaymentLink
     /** Gana el lead con lo pagado por sus enlaces (o su valor, si es mayor). */
     private function win(Workspace $workspace, Lead $lead, PaymentLink $link): void
     {
-        $paid = Decimal::of((string) PaymentLink::query()->where('lead_id', $lead->id)->where('status', 'paid')->sum('paid_amount'));
+        $paid = Decimal::of((string) PaymentLink::query()->where('lead_id', $lead->id)->where('status', 'paid')->where('counts_in', 'lead')->sum('paid_amount'));
         $value = (float) ($lead->value_ws ?? 0) > (float) $paid ? (string) $lead->value_ws : $paid;
         $pipeline = Pipelines::for($lead);
         $current = $pipeline->stage($lead->stage);
@@ -165,7 +181,8 @@ final class SettlePaymentLink
         if ($to === null) {
             return;
         }
-        $why = $link->kind === 'deposit' ? __('Pagó el anticipo «:concept»', ['concept' => $link->concept]) : __('Pagó «:concept»', ['concept' => $link->concept]);
+        // El concepto del anticipo de una cita ya dice «Anticipo · …» (0.82.0).
+        $why = $link->kind === 'deposit' && $link->booking_id === null ? __('Pagó el anticipo «:concept»', ['concept' => $link->concept]) : __('Pagó «:concept»', ['concept' => $link->concept]);
         $this->stage->handle($workspace, $lead, $to, 'system', 'system', $value, null, null, $why);
     }
 
@@ -190,11 +207,19 @@ final class SettlePaymentLink
 
             return;
         }
-        if ($conversation !== null) {
-            $this->chat->say($conversation, $link->kind === 'deposit'
-                ? __('¡Recibimos tu anticipo de :amount por :concept! Gracias, seguimos con lo tuyo.', ['amount' => $amount, 'concept' => $link->concept])
-                : __('¡Recibimos tu pago de :amount por :concept! Gracias.', ['amount' => $amount, 'concept' => $link->concept]),
+        if ($link->balance_for !== null && $link->counts_in === null) {
+            return; // no debía nada: el aviso de devolverlo lo manda la agenda (0.82.0)
+        }
+        if ($link->balance_for !== null) {
+            $this->balance->paid($workspace, $link, $conversation); // cuánto pagó y si queda algo: por el chat o por correo (0.82.0)
+        } elseif ($conversation !== null) {
+            $this->chat->say($conversation, match ($link->kind) {
+                'deposit' => __('¡Recibimos tu anticipo de :amount por :concept! Gracias, seguimos con lo tuyo.', ['amount' => $amount, 'concept' => $link->concept]),
+                default => __('¡Recibimos tu pago de :amount por :concept! Gracias.', ['amount' => $amount, 'concept' => $link->concept]),
+            },
                 null, 'pyl:'.$link->id.':paid', 'auto');
+        }
+        if ($conversation !== null) {
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
         }
 
@@ -219,7 +244,11 @@ final class SettlePaymentLink
                 default => __(':name pagó :amount', ['name' => $who, 'amount' => $amount]),
             },
             body: __('«:concept»: :provider aprobó el pago.', ['concept' => $link->concept, 'provider' => $provider]),
-            path: $conversation !== null ? 'bandeja/'.$conversation->publicId() : ($link->lead_id !== null ? 'leads?lead='.Lead::query()->find($link->lead_id)?->publicId() : 'bandeja'),
+            path: $conversation !== null ? 'bandeja/'.$conversation->publicId() : match (true) {
+                $link->lead_id !== null => 'leads?lead='.Lead::query()->find($link->lead_id)?->publicId(),
+                $link->balance_for !== null => 'agenda?cita='.PrefixedId::encode(Appointment::ID_PREFIX, $link->balance_for),
+                default => 'bandeja',
+            },
             dedupe: 'pyl:'.$link->id.':paid', subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null), subjectId: $conversation !== null ? $conversation->id : $link->contact_id,
             userIds: $targets, contactId: $link->contact_id,
         ));

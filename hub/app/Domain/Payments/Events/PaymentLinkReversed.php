@@ -19,11 +19,13 @@ final class PaymentLinkReversed implements ShouldDispatchAfterCommit
      * @param  string  $linkId  ULID de `payment_links`
      * @param  string|null  $userId  quien lo marcó devuelto a mano; null: lo dijo la pasarela
      * @param  string|null  $bookingId  ULID del apartado (el mismo de la cita); null: no es de una cita
+     * @param  string|null  $balanceFor  ULID de la cita cuyo saldo había pagado (0.82.0); null: no es un saldo
      */
     public function __construct(
         public readonly string $workspaceId,
         public readonly string $linkId,
         public readonly ?string $bookingId = null,
         public readonly ?string $userId = null,
+        public readonly ?string $balanceFor = null,
     ) {}
 }

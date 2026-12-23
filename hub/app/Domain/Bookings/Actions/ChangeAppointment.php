@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Actions;
 
+use App\Domain\Bookings\Balance\BalanceBook;
 use App\Domain\Bookings\Exceptions\BookingBusy;
 use App\Domain\Bookings\Holds\AgendaLock;
 use App\Domain\Bookings\Holds\RefundPolicy;
@@ -25,6 +26,9 @@ use InvalidArgumentException;
  * cambiar quién atiende (0.78.0), cancelar y marcar cumplida o no asistida. Cada cambio emite su evento, mueve
  * el calendario de quien atiende (`AppointmentCalendar`) y avisa a la persona cuando corresponde. Lo que ocupa otra hora
  * pasa por el mismo candado que agendar (0.79.0, `AgendaLock`). Mover una cita pagada no la cobra otra vez.
+ *
+ * Cancelar y marcar «no asistió» dejan en cero lo que faltaba por cobrar y cierran su enlace (0.82.0, `BalanceBook`), con la
+ * fila de la cita bloqueada: un pago que entra a la vez espera, y dos personas que cancelan juntas avisan una sola vez.
  */
 final class ChangeAppointment
 {
@@ -33,6 +37,7 @@ final class ChangeAppointment
         private readonly AppointmentNotifier $notifier,
         private readonly AppointmentCalendar $calendar,
         private readonly RecordAuditLog $audit,
+        private readonly BalanceBook $balance,
     ) {}
 
     /**
@@ -150,24 +155,32 @@ final class ChangeAppointment
     /**
      * Una cita pagada (0.79.0) queda «por devolver» (`refund_due`) si corresponde: cuando cancela el cliente, según la
      * anticipación del servicio (`RefundPolicy`); cuando cancela el negocio, sí, salvo que diga que no. La devolución la hace
-     * una persona en la pasarela.
+     * una persona en la pasarela. Lo que se devuelve incluye lo que haya pagado del saldo (0.82.0, `RefundPolicy::pending`).
      *
      * @param  'contact'|'staff'|'system'  $by
      * @param  bool|null  $refund  lo que respondió el equipo a «¿Le devuelves el pago?»; null: lo que corresponda
      */
     public function cancel(Workspace $workspace, Appointment $appointment, string $by, ?string $reason = null, bool $confirmedInChat = false, ?bool $refund = null): Appointment
     {
-        if ($appointment->status === 'cancelled') {
+        $service = BookingService::query()->find($appointment->service_id);
+        $due = false;
+        $cancelled = $this->balance->update($workspace, $appointment, function () use ($appointment, $service, $by, $refund, &$due): bool {
+            if ($appointment->status === 'cancelled') {
+                return false;
+            }
+            if (! $appointment->isActive()) {
+                throw new InvalidArgumentException(__('Esta cita ya no se puede cancelar.'));
+            }
+            $due = RefundPolicy::paid($appointment) && ($by === 'contact' ? RefundPolicy::onCancel($appointment, $service) : ($refund ?? true));
+            $appointment->forceFill(['status' => 'cancelled'] + ($due ? ['payment_status' => 'refund_due'] : []));
+
+            return true;
+        });
+        if (! $cancelled) {
             return $appointment;
         }
-        if (! $appointment->isActive()) {
-            throw new InvalidArgumentException(__('Esta cita ya no se puede cancelar.'));
-        }
-        $service = BookingService::query()->find($appointment->service_id);
-        $due = RefundPolicy::paid($appointment) && ($by === 'contact' ? RefundPolicy::onCancel($appointment, $service) : ($refund ?? true));
-        $appointment->forceFill(['status' => 'cancelled'] + ($due ? ['payment_status' => 'refund_due'] : []))->save();
         if ($due) {
-            $this->audit->handle('appointment.refund_due', $appointment, ['amount' => $appointment->price, 'currency' => $appointment->currency, 'by' => $by], $workspace->id);
+            $this->audit->handle('appointment.refund_due', $appointment, ['amount' => RefundPolicy::pending($appointment), 'currency' => $appointment->currency, 'by' => $by], $workspace->id);
         }
         AppointmentEvents::cancelled($workspace, $appointment, $by, $reason !== null ? mb_substr($reason, 0, 120) : null);
         SyncAppointmentCalendar::dispatch($workspace->id, $appointment->id)->afterCommit();
@@ -182,16 +195,23 @@ final class ChangeAppointment
      */
     public function mark(Workspace $workspace, Appointment $appointment, string $status, string $by = 'staff'): Appointment
     {
-        if ($appointment->status === $status) {
+        $marked = $this->balance->update($workspace, $appointment, function () use ($appointment, $status): bool {
+            if ($appointment->status === $status) {
+                return false;
+            }
+            if ($status === 'confirmed' && ! $appointment->isActive()) {
+                throw new InvalidArgumentException(__('Esta cita ya no se puede confirmar.'));
+            }
+            if ($status !== 'confirmed' && $appointment->status === 'cancelled') {
+                throw new InvalidArgumentException(__('Una cita cancelada no se puede marcar como cumplida ni como no asistida.'));
+            }
+            $appointment->status = $status;
+
+            return true;
+        });
+        if (! $marked) {
             return $appointment;
         }
-        if ($status === 'confirmed' && ! $appointment->isActive()) {
-            throw new InvalidArgumentException(__('Esta cita ya no se puede confirmar.'));
-        }
-        if ($status !== 'confirmed' && $appointment->status === 'cancelled') {
-            throw new InvalidArgumentException(__('Una cita cancelada no se puede marcar como cumplida ni como no asistida.'));
-        }
-        $appointment->forceFill(['status' => $status])->save();
         if ($status === 'confirmed') {
             AppointmentEvents::confirmed($workspace, $appointment, $by);
         } else {

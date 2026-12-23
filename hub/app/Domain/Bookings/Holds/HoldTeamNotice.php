@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Bookings\Holds;
 
 use App\Domain\Bookings\Http\Public\PublicBooking;
+use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
@@ -18,6 +19,7 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -77,15 +79,45 @@ final class HoldTeamNotice
         };
     }
 
+    /** Devolvieron una parte de lo que pagó por una cita que no va (0.82.0): cuál falta y dónde. Uno por lo que falta. */
+    public static function refundLeft(Workspace $ws, Appointment $appointment): void
+    {
+        $name = Contact::query()->find($appointment->contact_id)?->displayName() ?: __('Un cliente');
+        $staff = $appointment->staff_id !== null ? BookingStaff::query()->find($appointment->staff_id)?->user_id : null;
+        $left = RefundPolicy::pending($appointment);
+        DeliverTeamNotice::for($ws, new TeamNotice(
+            kind: 'appointment.unplaced', group: 'appointments', title: __('Falta devolverle :amount a :name', ['amount' => OrderActions::money($left, (string) $appointment->currency), 'name' => $name]),
+            body: __('Se le devolvió una parte de lo que pagó por su cita. Falta: :payments. Márcalo en la cita cuando salga.', ['payments' => self::payments($appointment)]),
+            path: 'agenda?cita='.$appointment->publicId(), dedupe: 'appointment:'.$appointment->id.':refund-left:'.$left, subjectType: 'appointment', subjectId: $appointment->id,
+            userIds: array_values(array_filter([$staff], fn ($id) => is_string($id) && $id !== '')), contactId: $appointment->contact_id,
+        ));
+    }
+
+    /** «$24.000 en Mercado Pago (pago 123) y $56.000 en el negocio (efectivo)»: lo que hay que devolver y por dónde entró. */
+    public static function payments(Appointment $appointment): string
+    {
+        $parts = array_map(fn (PaymentLink $l): string => $l->provider === PaymentLink::MANUAL
+            ? (string) __(':amount que pagó en el negocio (:method)', ['amount' => OrderActions::money((string) $l->paid_amount, $l->currency), 'method' => PaymentTexts::method((string) $l->payment_method)])
+            : (string) __(':amount en :provider (pago :payment)', [
+                'amount' => OrderActions::money((string) $l->paid_amount, $l->currency), 'provider' => PaymentTexts::provider($l->provider), 'payment' => (string) $l->provider_payment_id,
+            ]), RefundPolicy::payments($appointment));
+
+        return Arr::join($parts, ', ', ' '.__('y').' ');
+    }
+
     /** El pago de alguien cuyos datos se borraron, antes o después de pagar: no hay cita que darle, hay que devolverlo. */
     public static function orphan(Workspace $ws, PaymentLink $link): void
     {
         DeliverTeamNotice::for($ws, new TeamNotice(
             kind: 'appointment.unplaced', group: 'appointments', title: __('Hay un pago por devolver de alguien que borraron'),
-            body: __('Pagó :amount por una cita y sus datos se borraron. Devuélvelo en :provider: pago :payment.', [
-                'amount' => OrderActions::money((string) $link->paid_amount, $link->currency),
-                'provider' => PaymentTexts::provider($link->provider), 'payment' => (string) $link->provider_payment_id,
-            ]),
+            body: $link->provider === PaymentLink::MANUAL
+                ? __('Pagó :amount en el negocio (:method) por una cita y sus datos se borraron. Devuélveselo.', [
+                    'amount' => OrderActions::money((string) $link->paid_amount, $link->currency), 'method' => PaymentTexts::method((string) $link->payment_method),
+                ])
+                : __('Pagó :amount por una cita y sus datos se borraron. Devuélvelo en :provider: pago :payment.', [
+                    'amount' => OrderActions::money((string) ($link->received_amount ?? $link->paid_amount), $link->currency),
+                    'provider' => PaymentTexts::provider($link->provider), 'payment' => (string) $link->provider_payment_id,
+                ]),
             path: 'agenda', dedupe: 'pyl:'.$link->id.':orphan', userIds: array_values(array_filter([$link->created_by], fn ($id) => is_string($id) && $id !== '')),
         ));
     }

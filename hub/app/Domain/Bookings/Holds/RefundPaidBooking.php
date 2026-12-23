@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Bookings\Holds;
 
 use App\Domain\Bookings\Actions\ChangeAppointment;
+use App\Domain\Bookings\Balance\BalanceBook;
 use App\Domain\Bookings\Exceptions\BookingBusy;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
@@ -53,7 +54,7 @@ final class RefundPaidBooking implements ShouldQueue, WorkspaceAware
     }
 
     /** @throws BookingBusy se reintenta */
-    public function handle(ChangeAppointment $change, RecordAuditLog $audit): void
+    public function handle(ChangeAppointment $change, BalanceBook $book, RecordAuditLog $audit): void
     {
         $ws = Workspace::query()->find($this->workspaceIdValue);
         $link = PaymentLink::query()->find($this->linkId);
@@ -61,17 +62,10 @@ final class RefundPaidBooking implements ShouldQueue, WorkspaceAware
             return;
         }
         $id = $link->booking_id;
-        AgendaLock::hold($id, function () use ($ws, $id, $link, $change, $audit): void {
+        AgendaLock::hold($id, function () use ($ws, $id, $link, $change, $book, $audit): void {
             $appointment = Appointment::query()->where('payment_link_id', $link->id)->find($id);
             if ($appointment !== null) {
-                if (! in_array($appointment->payment_status, ['paid', 'refund_due'], true)) {
-                    return;
-                }
-                $appointment->forceFill(['payment_status' => 'refunded'])->save();
-                $audit->handle('appointment.refunded', $appointment, ['amount' => $appointment->price, 'currency' => $appointment->currency], $ws->id, null, $this->userId);
-                if ($appointment->isActive() && CarbonImmutable::instance($appointment->starts_at)->isFuture()) {
-                    $change->cancel($ws, $appointment, 'system', 'refunded');
-                }
+                $this->appointment($ws, $appointment, $change, $book, $audit);
 
                 return;
             }
@@ -79,5 +73,38 @@ final class RefundPaidBooking implements ShouldQueue, WorkspaceAware
             BookingHold::query()->whereKey($id)->where('payment_link_id', $link->id)->whereIn('status', ['held', 'unplaced'])
                 ->update(['status' => 'refunded', 'finished_at' => now(), 'updated_at' => now()]);
         });
+    }
+
+    /**
+     * La cita cuyo pago se devolvió. Si se reservó con un anticipo y ya había pagado algo del saldo (0.82.0), una que todavía no
+     * pasa, o que ya estaba «por devolver», sigue así hasta que se devuelvan los dos. Una que ya se atendió no: lo que pagó en
+     * ella es del negocio, y si se quiere devolver, lo decide una persona.
+     */
+    private function appointment(Workspace $ws, Appointment $appointment, ChangeAppointment $change, BalanceBook $book, RecordAuditLog $audit): void
+    {
+        $cancel = false;
+        $done = $book->update($ws, $appointment, function () use ($appointment, $book, &$cancel): bool {
+            if (! in_array($appointment->payment_status, ['paid', 'refund_due'], true)) {
+                return false;
+            }
+            $book->recount($appointment);
+            $cancel = $appointment->isActive() && CarbonImmutable::instance($appointment->starts_at)->isFuture();
+            $owed = (float) $appointment->balance_paid > 0 && ($cancel || $appointment->payment_status === 'refund_due');
+            $appointment->payment_status = $owed ? 'refund_due' : 'refunded';
+
+            return true;
+        });
+        if (! $done) {
+            return;
+        }
+        $left = $appointment->payment_status === 'refund_due';
+        $audit->handle('appointment.refunded', $appointment, [
+            'amount' => $left ? $appointment->price : RefundPolicy::returned($appointment), 'currency' => $appointment->currency,
+        ] + ($left ? ['left' => $appointment->balance_paid] : []), $ws->id, null, $this->userId);
+        if ($cancel) {
+            $change->cancel($ws, $appointment, 'system', 'refunded'); // su aviso ya dice lo que falta devolver
+        } elseif ($left && $this->userId === null) {
+            HoldTeamNotice::refundLeft($ws, $appointment);
+        }
     }
 }

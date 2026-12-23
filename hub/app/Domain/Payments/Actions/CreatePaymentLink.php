@@ -30,7 +30,7 @@ use Illuminate\Validation\ValidationException;
  *
  * El de una hora apartada (0.79.0, `via = booking`) vence justo cuando se acaba el tiempo para pagar (`expires_at`), dice de
  * qué cita es (`booking_id`), vuelve a su página al terminar (`return_url`) y no busca lead (`lead: false`): solo lleva el que
- * nació de esa cita.
+ * nació de esa cita. El del saldo de una cita (0.82.0, `balance_for`) tampoco lo busca: va con el de su anticipo.
  */
 final class CreatePaymentLink
 {
@@ -46,7 +46,7 @@ final class CreatePaymentLink
     public function __construct(private readonly Gateways $gateways, private readonly RecordAuditLog $audit) {}
 
     /**
-     * @param  array{kind?: string, concept: string, amount: string|int|float, hours?: int|null, account_id?: string|null, expires_at?: CarbonInterface|null, booking_id?: string|null, return_url?: string|null, lead?: false}  $input
+     * @param  array{kind?: string, concept: string, amount: string|int|float, hours?: int|null, account_id?: string|null, expires_at?: CarbonInterface|null, booking_id?: string|null, balance_for?: string|null, return_url?: string|null, lead?: false}  $input
      */
     public function handle(Contact $contact, ?Conversation $conversation, ?Lead $lead, array $input, string $via, ?string $userId): PaymentLink
     {
@@ -59,7 +59,11 @@ final class CreatePaymentLink
         if ($concept === '') {
             throw ValidationException::withMessages(['concept' => __('Escribe qué se cobra.')]);
         }
-        $kind = in_array($input['kind'] ?? 'payment', PaymentLink::KINDS, true) ? (string) ($input['kind'] ?? 'payment') : 'payment';
+        $kind = match (true) {
+            isset($input['balance_for']) => PaymentLink::BALANCE,
+            in_array($input['kind'] ?? null, PaymentLink::KINDS, true) => (string) ($input['kind'] ?? 'payment'),
+            default => 'payment',
+        };
         $hours = max(1, min(self::MAX_HOURS, (int) ($input['hours'] ?? self::DEFAULT_HOURS)));
         if (($input['lead'] ?? null) !== false) {
             $lead ??= UpdateLeadBrief::openLead($contact->id) ?? self::depositLead($contact);
@@ -70,7 +74,7 @@ final class CreatePaymentLink
             'contact_id' => $contact->id, 'conversation_id' => $conversation?->id, 'lead_id' => $lead?->id,
             'kind' => $kind, 'concept' => mb_substr($concept, 0, 120), 'amount' => $amount, 'currency' => $account->currency,
             'status' => 'pending', 'expires_at' => $input['expires_at'] ?? now()->addHours($hours), 'created_via' => $via, 'created_by' => $userId,
-            'booking_id' => $input['booking_id'] ?? null,
+            'booking_id' => $input['booking_id'] ?? null, 'balance_for' => $input['balance_for'] ?? null,
         ]);
         try {
             $made = $this->gateways->for($account->provider)->createLink($account, $link, PaymentUrls::webhook($account), $input['return_url'] ?? null);
@@ -91,11 +95,12 @@ final class CreatePaymentLink
 
     /**
      * El saldo de un anticipo: sin lead abierto, el lead que ganó el último anticipo pagado de la persona en los últimos
-     * `BALANCE_DAYS` días (si no lo ganó un pedido), para que el saldo sume en ese mismo lead.
+     * `BALANCE_DAYS` días (si no lo ganó un pedido), para que el saldo sume en ese mismo lead. El anticipo de una cita no
+     * cuenta aquí (0.82.0): su saldo se cobra desde ella, y otro cobro de esa persona no es de esa venta.
      */
     private static function depositLead(Contact $contact): ?Lead
     {
-        $leadId = PaymentLink::query()->where('contact_id', $contact->id)->where('kind', 'deposit')->where('status', 'paid')
+        $leadId = PaymentLink::query()->where('contact_id', $contact->id)->where('kind', 'deposit')->whereNull('booking_id')->where('status', 'paid')
             ->where('counts_in', 'lead')->whereNotNull('lead_id')->where('paid_at', '>=', now()->subDays(self::BALANCE_DAYS))
             ->orderByDesc('paid_at')->value('lead_id');
         $lead = is_string($leadId) ? Lead::query()->find($leadId) : null;

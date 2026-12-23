@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Console;
 
+use App\Domain\Bookings\Balance\ApplyBalancePayment;
 use App\Domain\Bookings\Contracts\BookingChatMessages;
 use App\Domain\Bookings\Exceptions\BookingBusy;
 use App\Domain\Bookings\Holds\ConfirmPaidHold;
 use App\Domain\Bookings\Holds\RefundPaidBooking;
 use App\Domain\Bookings\Holds\ReviewHold;
 use App\Domain\Bookings\Models\BookingHold;
+use App\Domain\Payments\Actions\ApplyGatewayPayment;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
+use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +93,24 @@ final class BookingHoldsCommand extends Command
         }
     }
 
+    /**
+     * Citas cuyo saldo no cuadra con sus pagos (0.82.0): entró uno, o lo devolvieron, y la agenda no lo vio. La cuenta entera la
+     * hace `BalanceBook`; aquí solo se buscan las que tienen un movimiento reciente.
+     */
+    private function balances(CarbonInterface $wait): int
+    {
+        $rows = DB::table('appointments as a')->whereNotNull('a.total')
+            ->leftJoin('payment_links as l', fn ($j) => $j->on('l.workspace_id', '=', 'a.workspace_id')->on('l.balance_for', '=', 'a.id')->where('l.status', 'paid')->whereNotNull('l.counts_in'))
+            ->whereIn('a.id', DB::table('payment_links')->select('balance_for')->whereNotNull('balance_for')->where('updated_at', '>=', now()->subDays(self::REPAIR_DAYS))->where('updated_at', '<=', $wait))
+            ->groupBy('a.workspace_id', 'a.id', 'a.balance_paid')->havingRaw('ABS(a.balance_paid - COALESCE(SUM(l.paid_amount), 0)) > ?', [(float) ApplyGatewayPayment::TOLERANCE])
+            ->limit(100)->get(['a.workspace_id', 'a.id']);
+        foreach ($rows as $row) {
+            ApplyBalancePayment::dispatch((string) $row->workspace_id, (string) $row->id);
+        }
+
+        return $rows->count();
+    }
+
     /** Pagadas que nadie confirmó, confirmadas a las que les faltó un paso y devoluciones que la agenda no vio. */
     private function repair(): int
     {
@@ -106,13 +127,17 @@ final class BookingHoldsCommand extends Command
         }
         $refunded = DB::table('payment_links as l')->where('l.status', 'refunded')->where('l.created_at', '>=', now()->subDays(90))->whereNotNull('l.booking_id')
             ->where('l.updated_at', '<=', $wait)->where(fn ($q) => $q
-            ->whereExists(fn ($q) => $q->from('appointments as a')->whereColumn('a.id', 'l.booking_id')->whereColumn('a.payment_link_id', 'l.id')->whereIn('a.payment_status', ['paid', 'refund_due']))
+            ->whereExists(fn ($q) => $q->from('appointments as a')->whereColumn('a.id', 'l.booking_id')->whereColumn('a.payment_link_id', 'l.id')
+                // La que ya sabe que le devolvieron el anticipo y espera lo del saldo (0.82.0) no se repite.
+                ->where(fn ($q) => $q->where('a.payment_status', 'paid')->orWhere(fn ($q) => $q->where('a.payment_status', 'refund_due')->where('a.balance_paid', '<=', 0))))
             ->orWhereExists(fn ($q) => $q->from('booking_holds as h')->whereColumn('h.id', 'l.booking_id')->whereColumn('h.payment_link_id', 'l.id')->whereIn('h.status', ['held', 'unplaced'])))
             ->limit(100)->get(['l.workspace_id', 'l.id']);
         foreach ($refunded as $link) {
             RefundPaidBooking::dispatch((string) $link->workspace_id, (string) $link->id);
         }
 
-        return $paid->count() + $unfinished->count() + $refunded->count();
+        $balances = $this->balances($wait);
+
+        return $paid->count() + $unfinished->count() + $refunded->count() + $balances;
     }
 }

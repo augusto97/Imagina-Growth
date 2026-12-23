@@ -7,6 +7,7 @@ namespace App\Domain\Bookings\Http;
 use App\Domain\Bookings\Actions\ChangeAppointment;
 use App\Domain\Bookings\Actions\HandOverAppointments;
 use App\Domain\Bookings\Actions\ScheduleAppointment;
+use App\Domain\Bookings\Balance\BalancePresenter;
 use App\Domain\Bookings\Calendars\CalendarSwitch;
 use App\Domain\Bookings\Calendars\MeetingLinks;
 use App\Domain\Bookings\Calendars\StaffCalendar;
@@ -17,6 +18,7 @@ use App\Domain\Bookings\Exceptions\PaymentLinkFailed;
 use App\Domain\Bookings\Google\BusyTimes;
 use App\Domain\Bookings\Google\GoogleCalendar;
 use App\Domain\Bookings\Holds\HoldPresenter;
+use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingAvailability;
 use App\Domain\Bookings\Models\BookingHold;
@@ -324,12 +326,12 @@ final class BookingController
     /**
      * GET bookings/appointments?from=&to=&staff=&status= — las citas y las horas apartadas de ese rango, y cuántas hay en
      * cada filtro de pago (0.79.0). Con `payment` (`held` esperando pago, `unplaced` pagó y le falta hora, `refund_due` por
-     * devolver) trae todas las de ese filtro, sin importar la fecha.
+     * devolver, `balance` falta por cobrar, 0.82.0) trae todas las de ese filtro, sin importar la fecha, las más viejas primero.
      */
     public function appointments(Request $request): JsonResponse
     {
         Gate::authorize('ws.useLeads');
-        $data = $request->validate(['payment' => ['sometimes', 'nullable', Rule::in(['held', 'unplaced', 'refund_due'])],
+        $data = $request->validate(['payment' => ['sometimes', 'nullable', Rule::in(['held', 'unplaced', 'refund_due', 'balance'])],
             'from' => ['required_without:payment', 'date'], 'to' => ['required_without:payment', 'date', 'after:from'], 'staff' => ['nullable', 'string'], 'status' => ['nullable', 'string']]);
         $only = $data['payment'] ?? null;
         $staff = isset($data['staff']) ? (BookingStaff::findByPublicId((string) $data['staff'])->id ?? '-') : null;
@@ -343,6 +345,7 @@ final class BookingController
         $rows = match ($only) {
             null => $query->where('starts_at', '>=', $from)->where('starts_at', '<', $to)->get(),
             'refund_due' => $query->where('payment_status', 'refund_due')->get(),
+            'balance' => $query->where('balance_due', '>', 0)->get(),
             default => $query->whereRaw('1 = 0')->get(),
         };
         $held = self::visible(BookingHold::query(), $staff)->orderBy('starts_at')->limit(500);
@@ -362,6 +365,7 @@ final class BookingController
                 'held' => self::visible(BookingHold::query(), $staff)->live()->count(),
                 'unplaced' => self::visible(BookingHold::query(), $staff)->where('status', 'unplaced')->count(),
                 'refund_due' => self::visible(Appointment::query(), $staff)->where('payment_status', 'refund_due')->count(),
+                'balance' => self::visible(Appointment::query(), $staff)->where('balance_due', '>', 0)->count(),
             ],
         ]);
     }
@@ -380,7 +384,7 @@ final class BookingController
         $staff = $model->staff_id !== null ? BookingStaff::query()->find($model->staff_id) : null;
         $wanted = $service?->meetingProvider();
 
-        return response()->json(self::appointment($model, Contact::query()->find($model->contact_id), $service) + [
+        return response()->json([
             'notes' => $model->notes,
             'answers' => array_values(array_map(fn ($a) => ['label' => (string) ($a['label'] ?? ''), 'value' => (string) ($a['value'] ?? '')], (array) ($model->answers ?? []))),
             'created_at' => $model->created_at?->toIso8601ZuluString(),
@@ -392,7 +396,12 @@ final class BookingController
                 ? ($service !== null ? MeetingLinks::blocker($service, $staff) : null) ?? 'pending' : null,
             'payment' => $model->payment_status === null ? null : HoldPresenter::payment($model->payment_status,
                 $model->payment_link_id !== null ? PaymentLink::query()->find($model->payment_link_id) : null, $model->price, $model->currency),
-        ]);
+            // Lo que falta (0.82.0): el enlace vigente, cada pago y qué puede hacer quien mira. Aquí manda sobre el resumen de la lista.
+            'balance' => BalancePresenter::detail($model),
+            // Lo que hay que devolver y por dónde entró cada pago; null si no hay nada por devolver.
+            'refund' => $model->payment_status !== 'refund_due' ? null : ['amount' => RefundPolicy::pending($model), 'currency' => $model->currency,
+                'payments' => array_map(fn (PaymentLink $l) => HoldPresenter::payment('paid', $l, null, $model->currency) + ['kind' => $l->kind], RefundPolicy::payments($model))],
+        ] + self::appointment($model, Contact::query()->find($model->contact_id), $service));
     }
 
     /**
@@ -539,18 +548,21 @@ final class BookingController
 
     /**
      * «Citas pagadas», «Cobrado por citas» y «Apartadas que no pagaron» (0.79.0). Lo devuelto y lo pagado dos veces no cuenta;
-     * el dinero, solo para quien ve los tableros.
+     * el dinero, solo para quien ve los tableros. Una cita que se reservó con un anticipo (0.82.0) es una cita pagada, y lo cobrado
+     * incluye su saldo cuando entra. `due` es «Por cobrar»: lo que falta de las que ya se cumplieron, de cualquier fecha.
      *
-     * @return array{paid: int, collected: string|null, currency: string, unpaid: int}
+     * @return array{paid: int, collected: string|null, due: string|null, currency: string, unpaid: int}
      */
     private function paymentMetrics(CarbonInterface $since): array
     {
         $currency = (string) $this->current->get()->currency;
-        $paid = PaymentLink::query()->whereNotNull('booking_id')->where('status', 'paid')->whereNotNull('counts_in')->where('currency', $currency)->where('paid_at', '>=', $since);
+        $paid = PaymentLink::query()->where('status', 'paid')->whereNotNull('counts_in')->where('currency', $currency)->where('paid_at', '>=', $since);
+        $money = Gate::allows('ws.viewDashboards');
 
         return [
-            'paid' => (clone $paid)->count(),
-            'collected' => Gate::allows('ws.viewDashboards') ? Decimal::of((string) $paid->sum('paid_amount')) : null, 'currency' => $currency,
+            'paid' => (clone $paid)->whereNotNull('booking_id')->count(),
+            'collected' => $money ? Decimal::of((string) $paid->where(fn ($q) => $q->whereNotNull('booking_id')->orWhereNotNull('balance_for'))->sum('paid_amount')) : null,
+            'due' => $money ? Decimal::of((string) Appointment::query()->where('status', 'completed')->where('currency', $currency)->sum('balance_due')) : null, 'currency' => $currency,
             'unpaid' => BookingHold::query()->whereIn('status', ['expired', 'released'])->where('created_at', '>=', $since)
                 ->where(fn ($q) => $q->whereNull('end_reason')->orWhereNotIn('end_reason', ['replaced', 'link_failed']))->count(),
         ];
@@ -645,6 +657,8 @@ final class BookingController
             'lead_id' => $a->lead_id !== null ? PrefixedId::encode('ld', $a->lead_id) : null,
             'calendar_synced' => $a->external_calendar_event_id !== null,
             'payment_status' => $a->payment_status,
+            // Se reservó con un anticipo (0.82.0): cuánto vale, cuánto pagó y cuánto falta; null si pagó todo o no paga.
+            'balance' => BalancePresenter::summary($a),
         ];
     }
 }

@@ -32,8 +32,8 @@ it('lo apartado y lo pagado de un negocio no se ve ni se toca desde otro', funct
 
     $api = "/api/w/{$mine->publicId()}/bookings";
     $this->actingAs($me);
-    foreach (['held', 'unplaced', 'refund_due'] as $filter) {
-        $this->getJson("{$api}/appointments?payment={$filter}")->assertOk()->assertJsonPath('data', [])->assertJsonPath('holds', [])->assertJsonPath('counts', ['held' => 0, 'unplaced' => 0, 'refund_due' => 0]);
+    foreach (['held', 'unplaced', 'refund_due', 'balance'] as $filter) {
+        $this->getJson("{$api}/appointments?payment={$filter}")->assertOk()->assertJsonPath('data', [])->assertJsonPath('holds', [])->assertJsonPath('counts', ['held' => 0, 'unplaced' => 0, 'refund_due' => 0, 'balance' => 0]);
     }
     $this->getJson("{$api}/metrics")->assertOk()->assertJsonPath('payments.paid', 0)->assertJsonPath('payments.unpaid', 0);
     foreach ([['resend', $held], ['release', $held], ['place', $unplaced], ['refunded', $unplaced]] as [$action, $hold]) {

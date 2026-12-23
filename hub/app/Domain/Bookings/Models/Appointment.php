@@ -17,7 +17,8 @@ use Illuminate\Database\Eloquent\Model;
  * recordatorio, por la hora elegida, y el aviso del último cambio de hora). `manage_token` firma el enlace para reprogramar o
  * cancelar sin iniciar sesión: se lee en claro, se guarda cifrado y se busca por
  * `manage_token_hash` (`ManageToken`). Una cita que nació de una hora apartada (0.79.0, `BookingHold`) comparte con ella el
- * `id` y el `manage_token`; `price` y `currency` son lo que valía al agendar.
+ * `id` y el `manage_token`; `price` y `currency` son lo que valía al agendar. Si se reservó con un anticipo (0.82.0), `price`
+ * es lo que se pagó para reservar, `total` lo que vale y `balance_*` lo que falta: esas cuatro las escribe solo `BalanceBook`.
  *
  * @property string $id
  * @property string $workspace_id
@@ -44,6 +45,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $price
  * @property string|null $currency
  * @property string|null $payment_link_id
+ * @property string|null $total el precio completo; null: no hubo anticipo (0.82.0)
+ * @property string $balance_due lo que falta por cobrar
+ * @property string $balance_paid lo que ya se pagó del saldo
+ * @property string $balance_waived lo que el negocio decidió no cobrar
  */
 class Appointment extends Model
 {
@@ -59,16 +64,20 @@ class Appointment extends Model
     /** Estados del pago de una cita (0.79.0); null: no se cobraba antes. */
     public const PAYMENT_STATUSES = ['waived', 'paid', 'refund_due', 'refunded'];
 
+    /** Lo mismo que la base: una cita recién creada ya trae su saldo sin volver a leerla. */
+    protected $attributes = ['balance_due' => 0, 'balance_paid' => 0, 'balance_waived' => 0];
+
     protected $fillable = ['workspace_id', 'contact_id', 'service_id', 'staff_id', 'lead_id', 'starts_at', 'ends_at', 'status', 'channel',
         'manage_token', 'external_calendar_event_id', 'meeting_url', 'meeting_provider', 'reminders', 'notes', 'answers',
-        'payment_status', 'price', 'currency', 'payment_link_id', 'calendar_start_at', 'calendar_change', 'calendar_invited_at'];
+        'payment_status', 'price', 'currency', 'payment_link_id', 'total', 'calendar_start_at', 'calendar_change', 'calendar_invited_at'];
 
     protected $hidden = ['manage_token', 'manage_token_hash', 'notes', 'answers', 'meeting_url'];
 
     protected function casts(): array
     {
         return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'reminders' => 'array', 'notes' => 'encrypted', 'answers' => 'encrypted:array', 'meeting_url' => 'encrypted',
-            'price' => 'decimal:2', 'calendar_start_at' => 'datetime', 'calendar_change' => 'array', 'calendar_invited_at' => 'datetime'];
+            'price' => 'decimal:2', 'total' => 'decimal:2', 'balance_due' => 'decimal:2', 'balance_paid' => 'decimal:2', 'balance_waived' => 'decimal:2',
+            'calendar_start_at' => 'datetime', 'calendar_change' => 'array', 'calendar_invited_at' => 'datetime'];
     }
 
     /** @return Attribute<string|null, string|null> */
@@ -85,6 +94,12 @@ class Appointment extends Model
     public function isActive(): bool
     {
         return in_array($this->status, self::ACTIVE, true);
+    }
+
+    /** ¿Se reservó con una parte del precio (0.82.0)? */
+    public function hasDeposit(): bool
+    {
+        return $this->total !== null;
     }
 
     /** Al borrar el evento en Outlook se fue su reunión de Teams: si la cita sigue, el cliente necesita otro enlace (0.80.0). */

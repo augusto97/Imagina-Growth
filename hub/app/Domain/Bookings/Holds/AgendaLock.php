@@ -42,6 +42,8 @@ final class AgendaLock
      * @param  Closure(): T  $work
      * @return T
      *
+     * @param-immediately-invoked-callable $work
+     *
      * @throws BookingBusy si alguien más la está cambiando y no terminó a tiempo
      */
     public static function hold(string $holdId, Closure $work): mixed
