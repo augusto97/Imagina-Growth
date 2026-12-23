@@ -20,6 +20,7 @@ final class PaymentLinkReversed implements ShouldDispatchAfterCommit
      * @param  string|null  $userId  quien lo marcó devuelto a mano; null: lo dijo la pasarela
      * @param  string|null  $bookingId  ULID del apartado (el mismo de la cita); null: no es de una cita
      * @param  string|null  $balanceFor  ULID de la cita cuyo saldo había pagado (0.82.0); null: no es un saldo
+     * @param  string|null  $packageFor  ULID de la compra del paquete que había pagado (0.83.0); null: no es un paquete
      */
     public function __construct(
         public readonly string $workspaceId,
@@ -27,5 +28,6 @@ final class PaymentLinkReversed implements ShouldDispatchAfterCommit
         public readonly ?string $bookingId = null,
         public readonly ?string $userId = null,
         public readonly ?string $balanceFor = null,
+        public readonly ?string $packageFor = null,
     ) {}
 }

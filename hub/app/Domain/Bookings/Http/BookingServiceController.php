@@ -8,6 +8,7 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingAccessLink;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Rules\DepositAmount;
@@ -150,7 +151,12 @@ final class BookingServiceController
             // `total` y `balance` (0.82.0): lo que vale y lo que queda después de reservar; sin anticipo, `balance` es «0.00».
             'decision' => ['allowed' => $d->allowed, 'reason' => $d->reason, 'payment' => $d->payment, 'amount' => $d->amount, 'currency' => $d->currency,
                 'total' => $d->total, 'balance' => $d->balance(),
-                'hold_minutes' => $d->holdMinutes, 'because' => $d->because],
+                'hold_minutes' => $d->holdMinutes, 'because' => $d->because,
+                // Usa una sesión de su paquete (0.83.0): cuál, cuántas le quedan y hasta cuándo puede agendar; null si no.
+                'package' => ($package = $d->package()) === null ? null : ['id' => $package->publicId(), 'name' => $package->name, 'left_text' => PackageTexts::left($package),
+                    'available' => $package->remaining, 'bookable_until' => $d->bookableUntil()?->toIso8601ZuluString()],
+                // Lo que pagaría sin usarlo: «No usar el paquete».
+                'without_package' => $d->otherwise === null ? null : ['payment' => $d->otherwise->payment, 'amount' => $d->otherwise->amount, 'currency' => $d->otherwise->currency]],
         ];
     }
 

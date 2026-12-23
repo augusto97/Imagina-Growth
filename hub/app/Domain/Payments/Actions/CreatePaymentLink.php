@@ -30,7 +30,8 @@ use Illuminate\Validation\ValidationException;
  *
  * El de una hora apartada (0.79.0, `via = booking`) vence justo cuando se acaba el tiempo para pagar (`expires_at`), dice de
  * qué cita es (`booking_id`), vuelve a su página al terminar (`return_url`) y no busca lead (`lead: false`): solo lleva el que
- * nació de esa cita. El del saldo de una cita (0.82.0, `balance_for`) tampoco lo busca: va con el de su anticipo.
+ * nació de esa cita. El del saldo de una cita (0.82.0, `balance_for`) tampoco lo busca: va con el de su anticipo. El de un paquete de
+ * sesiones (0.83.0, `package_purchase_id`, `SellPackage`) busca lead como cualquier cobro.
  */
 final class CreatePaymentLink
 {
@@ -46,7 +47,7 @@ final class CreatePaymentLink
     public function __construct(private readonly Gateways $gateways, private readonly RecordAuditLog $audit) {}
 
     /**
-     * @param  array{kind?: string, concept: string, amount: string|int|float, hours?: int|null, account_id?: string|null, expires_at?: CarbonInterface|null, booking_id?: string|null, balance_for?: string|null, return_url?: string|null, lead?: false}  $input
+     * @param  array{kind?: string, concept: string, amount: string|int|float, hours?: int|null, account_id?: string|null, expires_at?: CarbonInterface|null, booking_id?: string|null, balance_for?: string|null, package_purchase_id?: string|null, return_url?: string|null, lead?: false}  $input
      */
     public function handle(Contact $contact, ?Conversation $conversation, ?Lead $lead, array $input, string $via, ?string $userId): PaymentLink
     {
@@ -74,7 +75,7 @@ final class CreatePaymentLink
             'contact_id' => $contact->id, 'conversation_id' => $conversation?->id, 'lead_id' => $lead?->id,
             'kind' => $kind, 'concept' => mb_substr($concept, 0, 120), 'amount' => $amount, 'currency' => $account->currency,
             'status' => 'pending', 'expires_at' => $input['expires_at'] ?? now()->addHours($hours), 'created_via' => $via, 'created_by' => $userId,
-            'booking_id' => $input['booking_id'] ?? null, 'balance_for' => $input['balance_for'] ?? null,
+            'booking_id' => $input['booking_id'] ?? null, 'balance_for' => $input['balance_for'] ?? null, 'package_purchase_id' => $input['package_purchase_id'] ?? null,
         ]);
         try {
             $made = $this->gateways->for($account->provider)->createLink($account, $link, PaymentUrls::webhook($account), $input['return_url'] ?? null);

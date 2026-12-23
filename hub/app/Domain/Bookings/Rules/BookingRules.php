@@ -8,6 +8,7 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Segments\Compiler\SegmentCompiler;
@@ -23,6 +24,12 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * El orden: plan → servicio activo → lugar → restricción → máximo por persona → pago. Ante la duda (un grupo que ya no
  * existe, una cuenta de cobros desconectada) la respuesta es no: un servicio nunca queda abierto ni gratis por un fallo.
+ *
+ * Quien tiene un paquete vigente para ese servicio (0.83.0, docs/diseno/paquetes-sesiones.md §4) usa una sesión (`payment = package`): va
+ * después de «No lo pagan» y antes de «Se paga antes», cobre como cobre el servicio. Ya la pagó, así que no la frenan ni la
+ * restricción, ni que el servicio no salga en la página, ni una cuenta de cobros desconectada, ni un máximo «una sola vez»; el máximo
+ * por días sí, que es el ritmo que puso el negocio. Solo si sabemos quién es: lo que alguien escribe en la página nunca gasta el
+ * paquete de otra persona.
  *
  * Sin `final` para que una prueba del cobro o del chat ponga la decisión que necesita.
  */
@@ -41,7 +48,7 @@ class BookingRules
     {
         $contact = self::current($ws, $contact);
 
-        return $this->judge($ws, $service, $contact, $identity, $place, $this->matcher($ws, $contact), $this->inPlan($ws));
+        return $this->judge($ws, $service, $contact, $identity, $place, $this->matcher($ws, $contact), $this->inPlan($ws), self::packages($contact, $identity));
     }
 
     /**
@@ -57,9 +64,10 @@ class BookingRules
         $contact = self::current($ws, $contact);
         $matcher = $this->matcher($ws, $contact);
         $plan = $this->inPlan($ws);
+        $packages = self::packages($contact, $identity);
         $out = [];
         foreach (BookingService::query()->where('active', true)->orderBy('name')->get() as $service) {
-            $out[] = ['service' => $service, 'decision' => $this->judge($ws, $service, $contact, $identity, $place, $matcher, $plan)];
+            $out[] = ['service' => $service, 'decision' => $this->judge($ws, $service, $contact, $identity, $place, $matcher, $plan, $packages)];
         }
 
         return $out;
@@ -130,20 +138,26 @@ class BookingRules
         return $groups !== [] && Segment::query()->whereKey($groups)->count() < count($groups) ? 'missing_rule' : null;
     }
 
-    /** ¿El negocio tiene algo que solo abre un enlace personal? Entonces la página ofrece «Pide tu enlace». */
-    public function usesLinks(): bool
+    /** ¿El negocio tiene algo que solo abre un enlace personal, o alguien con un paquete por usar (0.83.0)? Entonces la página ofrece «Pide tu enlace». */
+    public function usesLinks(bool $withPackages = true): bool
     {
-        return BookingService::query()->where('active', true)->get()->contains(fn (BookingService $s) => self::restricted($s) || ($s->payment_mode === 'before' && $s->on_page && ! self::emptyRule($s->free_rule)));
+        return ($withPackages && $this->packagesInUse()) || BookingService::query()->where('active', true)->get()->contains(fn (BookingService $s) => self::restricted($s) || ($s->payment_mode === 'before' && $s->on_page && ! self::emptyRule($s->free_rule)));
+    }
+
+    /** ¿Alguien tiene un paquete por usar (0.83.0)? */
+    public function packagesInUse(): bool
+    {
+        return PackagePurchase::query()->usable()->exists();
     }
 
     /**
-     * ¿Su enlace personal le abre a esta persona algo que la página no: un servicio para algunas personas o uno que a ella no
-     * se le cobra? Si no, no hay enlace que mandarle.
+     * ¿Su enlace personal le abre a esta persona algo que la página no: un servicio para algunas personas, uno que a ella no
+     * se le cobra o una sesión de su paquete (0.83.0)? Si no, no hay enlace que mandarle.
      */
     public function linkHelps(Workspace $ws, Contact $contact): bool
     {
         foreach ($this->offered($ws, $contact, 'link', 'link') as $row) {
-            if ($row['decision']->payment === 'free' || (self::restricted($row['service']) && in_array($row['decision']->reason, [null, 'max_reached'], true))) {
+            if (in_array($row['decision']->payment, ['free', 'package'], true) || (self::restricted($row['service']) && in_array($row['decision']->reason, [null, 'max_reached'], true))) {
                 return true;
             }
         }
@@ -161,9 +175,28 @@ class BookingRules
         return array_filter((array) ($rule['tags'] ?? []), fn ($t) => is_string($t) && trim($t) !== '') === [] && ContactRuleMatcher::segmentIds($rule) === [];
     }
 
-    /** @param 'chat'|'link'|'team'|'typed' $identity */
-    private function judge(Workspace $ws, BookingService $service, ?Contact $contact, string $identity, ?string $place, ContactRuleMatcher $who, bool $plan): BookingDecision
+    /**
+     * @param  'chat'|'link'|'team'|'typed'  $identity
+     * @param  list<PackagePurchase>  $packages  los de esa persona que se pueden usar hoy
+     */
+    private function judge(Workspace $ws, BookingService $service, ?Contact $contact, string $identity, ?string $place, ContactRuleMatcher $who, bool $plan, array $packages = []): BookingDecision
     {
+        $mine = array_values(array_filter($packages, fn (PackagePurchase $p): bool => $p->covers($service->id)));
+        if ($mine !== [] && $contact !== null) {
+            $plain = $this->judge($ws, $service, $contact, $identity, $place, $who, $plan);
+            if ($plain->payment !== 'free') {
+                $reason = match (true) {
+                    ! $plan => 'plan',
+                    ! $service->active => 'inactive',
+                    $place === 'chat' && ! $service->on_chat => 'place',
+                    $service->max_per_contact_days !== null && $this->reachedMax($service, $contact) => 'max_reached',
+                    default => null,
+                };
+
+                return new BookingDecision(allowed: $reason === null, reason: $reason, payment: 'package', packages: $mine, otherwise: $plain,
+                    holdMinutes: $plain->holdMinutes, because: $plain->because);
+            }
+        }
         // Lo que alguien escribe en la página no prueba quién es: ni abre un servicio restringido ni deja de pagar.
         $known = $identity !== 'typed';
         $access = $known && self::restricted($service) ? $who->match($service->access_rule) : null;
@@ -223,7 +256,18 @@ class BookingRules
         $days = $service->max_per_contact_days;
 
         return Appointment::query()->where('contact_id', $contact->id)->where('service_id', $service->id)->where('status', '!=', 'cancelled')
-            ->when($days !== null, fn (Builder $q) => $q->where('starts_at', '>', now()->subDays((int) $days)));
+            // Sin días es «una sola vez»: las sesiones de un paquete (0.83.0) no la gastan. Con días es un ritmo, y cuentan todas.
+            ->when($days !== null, fn (Builder $q) => $q->where('starts_at', '>', now()->subDays((int) $days)), fn (Builder $q) => $q->whereNull('package_purchase_id'));
+    }
+
+    /**
+     * Los paquetes que esa persona puede usar hoy, primero el que vence antes. Lo que alguien escribe en la página no prueba quién es.
+     *
+     * @return list<PackagePurchase>
+     */
+    private static function packages(?Contact $contact, string $identity): array
+    {
+        return $contact === null || $identity === 'typed' ? [] : array_values(PackagePurchase::query()->where('contact_id', $contact->id)->usable()->get()->all());
     }
 
     /** El perfil que quedó si a esa persona la unieron con otra; null si no es de este negocio. */

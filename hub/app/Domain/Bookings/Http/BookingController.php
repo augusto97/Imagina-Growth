@@ -24,6 +24,8 @@ use App\Domain\Bookings\Models\BookingAvailability;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Bookings\Models\PackagePurchase;
+use App\Domain\Bookings\Packages\PackagePresenter;
 use App\Domain\Bookings\Support\BookingImages;
 use App\Domain\Bookings\Support\BookingPagePreview;
 use App\Domain\Bookings\Support\BookingSettings;
@@ -394,10 +396,12 @@ final class BookingController
             'meeting' => $model->meeting_url !== null ? ['url' => $model->meeting_url, 'provider' => $model->meeting_provider] : null,
             'meeting_issue' => $wanted !== null && $model->meeting_url === null && $model->isActive()
                 ? ($service !== null ? MeetingLinks::blocker($service, $staff) : null) ?? 'pending' : null,
-            'payment' => $model->payment_status === null ? null : HoldPresenter::payment($model->payment_status,
+            'payment' => in_array($model->payment_status, [null, 'package'], true) ? null : HoldPresenter::payment($model->payment_status,
                 $model->payment_link_id !== null ? PaymentLink::query()->find($model->payment_link_id) : null, $model->price, $model->currency),
             // Lo que falta (0.82.0): el enlace vigente, cada pago y qué puede hacer quien mira. Aquí manda sobre el resumen de la lista.
             'balance' => BalancePresenter::detail($model),
+            // La sesión de su paquete (0.83.0): qué número es, cuántas quedan y si volvió; null si no usa uno.
+            'package' => PackagePresenter::forAppointment($model),
             // Lo que hay que devolver y por dónde entró cada pago; null si no hay nada por devolver.
             'refund' => $model->payment_status !== 'refund_due' ? null : ['amount' => RefundPolicy::pending($model), 'currency' => $model->currency,
                 'payments' => array_map(fn (PaymentLink $l) => HoldPresenter::payment('paid', $l, null, $model->currency) + ['kind' => $l->kind], RefundPolicy::payments($model))],
@@ -415,7 +419,7 @@ final class BookingController
         Gate::authorize('ws.useLeads');
         $data = $request->validate(['contact_id' => ['required', 'string'], 'service_id' => ['required', 'string'], 'start' => ['required', 'date'],
             'staff_id' => ['nullable', 'string'], 'notes' => ['nullable', 'string', 'max:2000'], 'other_time' => ['sometimes', 'boolean'],
-            'skip_rule' => ['sometimes', 'boolean'], 'waive' => ['sometimes', 'boolean'], 'waive_reason' => ['exclude_unless:waive,true', 'required', 'string', 'max:200']]);
+            'skip_rule' => ['sometimes', 'boolean'], 'use_package' => ['sometimes', 'boolean'], 'waive' => ['sometimes', 'boolean'], 'waive_reason' => ['exclude_unless:waive,true', 'required', 'string', 'max:200']]);
         $skip = (bool) ($data['skip_rule'] ?? false);
         $waive = (bool) ($data['waive'] ?? false);
         if ($skip || $waive) {
@@ -430,7 +434,8 @@ final class BookingController
                 // El enlace de pago le llega al chat donde está escribiendo; si no hay, al correo.
                 conversation: $service->payment_mode === 'before' && ! $waive ? BookingHoldController::openChat($contact->id) : null,
                 userId: is_string($userId = $request->user()?->getAuthIdentifier()) ? $userId : null,
-                teamSlots: true, otherTime: (bool) ($data['other_time'] ?? false), skipRule: $skip, waive: $waive, waiveReason: $data['waive_reason'] ?? null));
+                teamSlots: true, otherTime: (bool) ($data['other_time'] ?? false), skipRule: $skip, waive: $waive, waiveReason: $data['waive_reason'] ?? null,
+                usePackage: (bool) ($data['use_package'] ?? true)));
         } catch (SlotTaken|BookingBusy $e) {
             throw ValidationException::withMessages(['start' => $e->getMessage()]);
         } catch (PaymentLinkFailed $e) {
@@ -471,6 +476,8 @@ final class BookingController
 
         return match ($reason) {
             'max_reached' => __(':name ya llegó al máximo de citas de «:service».', ['name' => $name, 'service' => $service->name]),
+            'package_expires' => __('El paquete de :name vence antes de esa fecha.', ['name' => $name]),
+            'package_used' => __(':name ya usó todas las sesiones de su paquete.', ['name' => $name]),
             'payment_off' => __('«:service» se paga antes, pero no se puede cobrar: revisa la cuenta de cobros y el precio en Servicios.', ['service' => $service->name]),
             'plan' => __('Tu plan no incluye la agenda.'),
             default => __('«:service» está apagado. Enciéndelo en Servicios.', ['service' => $service->name]),
@@ -550,14 +557,18 @@ final class BookingController
      * «Citas pagadas», «Cobrado por citas» y «Apartadas que no pagaron» (0.79.0). Lo devuelto y lo pagado dos veces no cuenta;
      * el dinero, solo para quien ve los tableros. Una cita que se reservó con un anticipo (0.82.0) es una cita pagada, y lo cobrado
      * incluye su saldo cuando entra. `due` es «Por cobrar»: lo que falta de las que ya se cumplieron, de cualquier fecha.
+     * `packages` es «Vendido en paquetes» (0.83.0), con las mismas reglas: va aparte y nunca está dentro de `collected`; no viene si no se
+     * vendió ninguno en esos días.
      *
-     * @return array{paid: int, collected: string|null, due: string|null, currency: string, unpaid: int}
+     * @return array{paid: int, collected: string|null, due: string|null, currency: string, unpaid: int, packages?: array{count: int, sold: string|null}}
      */
     private function paymentMetrics(CarbonInterface $since): array
     {
         $currency = (string) $this->current->get()->currency;
         $paid = PaymentLink::query()->where('status', 'paid')->whereNotNull('counts_in')->where('currency', $currency)->where('paid_at', '>=', $since);
         $money = Gate::allows('ws.viewDashboards');
+        $packages = (clone $paid)->whereNotNull('package_purchase_id');
+        $sold = (clone $packages)->count();
 
         return [
             'paid' => (clone $paid)->whereNotNull('booking_id')->count(),
@@ -565,7 +576,7 @@ final class BookingController
             'due' => $money ? Decimal::of((string) Appointment::query()->where('status', 'completed')->where('currency', $currency)->sum('balance_due')) : null, 'currency' => $currency,
             'unpaid' => BookingHold::query()->whereIn('status', ['expired', 'released'])->where('created_at', '>=', $since)
                 ->where(fn ($q) => $q->whereNull('end_reason')->orWhereNotIn('end_reason', ['replaced', 'link_failed']))->count(),
-        ];
+        ] + ($sold > 0 ? ['packages' => ['count' => $sold, 'sold' => $money ? Decimal::of((string) $packages->sum('paid_amount')) : null]] : []);
     }
 
     /**
@@ -659,6 +670,8 @@ final class BookingController
             'payment_status' => $a->payment_status,
             // Se reservó con un anticipo (0.82.0): cuánto vale, cuánto pagó y cuánto falta; null si pagó todo o no paga.
             'balance' => BalancePresenter::summary($a),
+            // Usa una sesión de un paquete (0.83.0), `payment_status` = `package`: de cuál compra.
+            'package_purchase_id' => $a->package_purchase_id !== null ? PrefixedId::encode(PackagePurchase::ID_PREFIX, $a->package_purchase_id) : null,
         ];
     }
 }

@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/package.purchased.json",
+  "title": "package.purchased",
+  "description": "Generado en el hub (v24, docs/eventos.md §4.6): compró un paquete de sesiones: pagó el enlace o el equipo lo registró. No sale si se registró sin contar como venta o con una fecha de hace más de dos días. `amount` es lo que pagó; las citas que haga con el paquete no suman.",
+  "type": "object",
+  "required": [
+    "purchase_id",
+    "package_id",
+    "sessions",
+    "amount",
+    "currency"
+  ],
+  "properties": {
+    "purchase_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "La compra (pku_…)."
+    },
+    "package_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "El paquete que se vende (pkg_…)."
+    },
+    "package_name": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "El nombre que tenía al venderse."
+    },
+    "sessions": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999
+    },
+    "amount": {
+      "$ref": "_defs.json#/$defs/money"
+    },
+    "currency": {
+      "$ref": "_defs.json#/$defs/currency"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "inbox",
+        "booking",
+        "api",
+        "ai"
+      ],
+      "description": "Quién lo vendió: un chat, la agenda (la página o el panel), otro sistema o el agente con IA."
+    },
+    "manual": {
+      "type": "boolean",
+      "description": "Lo pagó en el negocio y lo registró el equipo."
+    },
+    "expires_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "El final del día en que vence; null, no vence."
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "purchase_id": "pku_01JE",
+      "package_id": "pkg_01JE",
+      "package_name": "10 clases de yoga",
+      "sessions": 10,
+      "amount": "450000.00",
+      "currency": "COP",
+      "source": "inbox",
+      "manual": false,
+      "expires_at": "2027-03-22T04:59:59Z"
+    },
+    {
+      "purchase_id": "pku_01JE",
+      "package_id": "pkg_01JE",
+      "package_name": "10 clases de yoga",
+      "sessions": 4,
+      "amount": "200000.00",
+      "currency": "COP",
+      "source": "booking",
+      "manual": true,
+      "expires_at": null
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "purchase_id": "pku_01JE",
+      "package_id": "pkg_01JE",
+      "package_name": "10 clases de yoga",
+      "sessions": 10,
+      "amount": "$450.000",
+      "currency": "COP"
+    },
+    {
+      "purchase_id": "pku_01JE",
+      "package_id": "pkg_01JE",
+      "package_name": "10 clases de yoga",
+      "sessions": 10,
+      "amount": "450000.00",
+      "currency": "COP",
+      "email": "ana@correo.co"
+    }
+  ]
+}

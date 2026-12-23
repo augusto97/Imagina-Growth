@@ -7,6 +7,7 @@ namespace App\Domain\Payments\Queries;
 use App\Domain\Bookings\Balance\BalancePresenter;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
+use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Queries\ContactSearch;
@@ -132,7 +133,7 @@ final class ChargeList
             $booking = $l->booking_id ?? $l->balance_for;
             $starts = $booked[$booking ?? ''] ?? $dates[$booking ?? ''] ?? null;
 
-            return PaymentLinks::present($l) + [
+            return PaymentLinks::present($l) + self::package($l) + [
                 'review' => $l->review_reason,
                 'received_amount' => $l->received_amount !== null ? (string) $l->received_amount : null,
                 // Del saldo de una cita (0.82.0) sí se sabe cuánto llegó de más y hay que devolver.
@@ -160,6 +161,16 @@ final class ChargeList
                 'can_cancel' => $l->status === 'pending' && ($seesAll || $l->created_by === $userId),
             ];
         }, $links);
+    }
+
+    /**
+     * La compra del paquete de sesiones que paga (0.83.0): se abre en Agenda → Paquetes.
+     *
+     * @return array<string, mixed> `{package: {purchase_id}|null}`
+     */
+    private static function package(PaymentLink $l): array
+    {
+        return ['package' => $l->package_purchase_id !== null ? ['purchase_id' => PrefixedId::encode(PackagePurchase::ID_PREFIX, $l->package_purchase_id)] : null];
     }
 
     /**

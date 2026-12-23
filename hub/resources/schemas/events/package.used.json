@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/package.used.json",
+  "title": "package.used",
+  "description": "Generado en el hub (v24, docs/eventos.md §4.6): una cita usó una sesión de un paquete. Mover la cita no usa otra.",
+  "type": "object",
+  "required": [
+    "purchase_id",
+    "package_id",
+    "appointment_id",
+    "sessions_left"
+  ],
+  "properties": {
+    "purchase_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "La compra (pku_…)."
+    },
+    "package_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "El paquete que se vende (pkg_…)."
+    },
+    "package_name": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "El nombre que tenía al venderse."
+    },
+    "appointment_id": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "sessions_left": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999,
+      "description": "Las que le quedan después de esta."
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "purchase_id": "pku_01JE",
+      "package_id": "pkg_01JE",
+      "package_name": "10 clases de yoga",
+      "appointment_id": "ap_01JE",
+      "sessions_left": 6
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "purchase_id": "pku_01JE",
+      "package_id": "pkg_01JE",
+      "package_name": "10 clases de yoga",
+      "appointment_id": "ap_01JE",
+      "sessions_left": -1
+    }
+  ]
+}

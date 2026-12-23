@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Payments\Actions;
 
 use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Support\InboxAlerts;
@@ -101,6 +102,7 @@ final class ReportDuplicatePayment
             path: match (true) {
                 $conversation !== null => 'bandeja/'.$conversation->publicId(),
                 $link->balance_for !== null => 'agenda?cita='.PrefixedId::encode(Appointment::ID_PREFIX, $link->balance_for),
+                $link->package_purchase_id !== null => 'agenda?paquete='.PrefixedId::encode(PackagePurchase::ID_PREFIX, $link->package_purchase_id),
                 default => $link->booking_id !== null ? 'agenda' : 'bandeja',
             },
             dedupe: 'pyl:'.$link->id.':dup:'.sha1($paymentId), subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null),

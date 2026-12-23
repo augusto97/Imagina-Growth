@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Model;
  * `manage_token_hash` (`ManageToken`). Una cita que nació de una hora apartada (0.79.0, `BookingHold`) comparte con ella el
  * `id` y el `manage_token`; `price` y `currency` son lo que valía al agendar. Si se reservó con un anticipo (0.82.0), `price`
  * es lo que se pagó para reservar, `total` lo que vale y `balance_*` lo que falta: esas cuatro las escribe solo `BalanceBook`.
+ * Si gastó una sesión de un paquete (0.83.0), `payment_status` es `package`, `package_purchase_id` dice de cuál y no lleva precio: la venta
+ * ya contó al comprar el paquete. Si la sesión vuelve al cancelarla, sigue siendo `package` (lo dice el libro, `PackageMovement`).
  *
  * @property string $id
  * @property string $workspace_id
@@ -41,10 +43,11 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, string>|null $reminders
  * @property string|null $notes
  * @property list<array{id: string, label: string, value: string}>|null $answers respuestas a las preguntas del servicio (cifradas)
- * @property string|null $payment_status null (no se cobraba antes) | waived | paid | refund_due | refunded (0.79.0)
+ * @property string|null $payment_status null (no se cobraba antes) | waived | paid | refund_due | refunded (0.79.0) | package (0.83.0)
  * @property string|null $price
  * @property string|null $currency
  * @property string|null $payment_link_id
+ * @property string|null $package_purchase_id la compra del paquete del que salió su sesión (0.83.0)
  * @property string|null $total el precio completo; null: no hubo anticipo (0.82.0)
  * @property string $balance_due lo que falta por cobrar
  * @property string $balance_paid lo que ya se pagó del saldo
@@ -61,15 +64,15 @@ class Appointment extends Model
 
     public const STATUSES = ['booked', 'confirmed', 'rescheduled', 'cancelled', 'completed', 'no_show'];
 
-    /** Estados del pago de una cita (0.79.0); null: no se cobraba antes. */
-    public const PAYMENT_STATUSES = ['waived', 'paid', 'refund_due', 'refunded'];
+    /** Estados del pago de una cita (0.79.0); null: no se cobraba antes. `package` (0.83.0): usó una sesión de su paquete. */
+    public const PAYMENT_STATUSES = ['waived', 'paid', 'refund_due', 'refunded', 'package'];
 
     /** Lo mismo que la base: una cita recién creada ya trae su saldo sin volver a leerla. */
     protected $attributes = ['balance_due' => 0, 'balance_paid' => 0, 'balance_waived' => 0];
 
     protected $fillable = ['workspace_id', 'contact_id', 'service_id', 'staff_id', 'lead_id', 'starts_at', 'ends_at', 'status', 'channel',
         'manage_token', 'external_calendar_event_id', 'meeting_url', 'meeting_provider', 'reminders', 'notes', 'answers',
-        'payment_status', 'price', 'currency', 'payment_link_id', 'total', 'calendar_start_at', 'calendar_change', 'calendar_invited_at'];
+        'payment_status', 'price', 'currency', 'payment_link_id', 'package_purchase_id', 'total', 'calendar_start_at', 'calendar_change', 'calendar_invited_at'];
 
     protected $hidden = ['manage_token', 'manage_token_hash', 'notes', 'answers', 'meeting_url'];
 

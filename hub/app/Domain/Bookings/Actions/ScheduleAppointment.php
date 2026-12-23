@@ -8,9 +8,13 @@ use App\Domain\Bookings\Data\BookingOutcome;
 use App\Domain\Bookings\Data\BookingRequest;
 use App\Domain\Bookings\Exceptions\BookingBusy;
 use App\Domain\Bookings\Exceptions\BookingNotAllowed;
+use App\Domain\Bookings\Exceptions\PackageEmpty;
 use App\Domain\Bookings\Exceptions\PaymentLinkFailed;
 use App\Domain\Bookings\Holds\HoldSlot;
+use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Packages\PackageLedger;
+use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\SlotTaken;
 use App\Domain\Contacts\Models\Contact;
@@ -23,16 +27,20 @@ use Carbon\CarbonImmutable;
  * aquí la cita y ninguna entrada nueva se salta las reglas del servicio (`tests/Feature/Bookings/BookingArchitectureTest.php`).
  * `BookingRules` decide si la persona puede y si paga antes; `BookAppointment` (la cita) y `HoldSlot` (la hora apartada con su
  * enlace) quedan internos.
+ *
+ * Quien tiene un paquete (0.83.0, docs/diseno/paquetes-sesiones.md §4) no paga: la cita gasta una sesión en la misma transacción que la
+ * crea. Si alguien usó la última mientras tanto, se usa el siguiente paquete y, si no hay, la cita no queda (`package_used`).
  */
 final class ScheduleAppointment
 {
-    /** Lo que se salta con «Agendar de todas formas»: la restricción y el máximo por persona. */
-    private const SKIPPABLE = ['restricted', 'max_reached'];
+    /** Lo que se salta con «Agendar de todas formas»: la restricción, el máximo por persona y el vencimiento de su paquete (0.83.0). */
+    private const SKIPPABLE = ['restricted', 'max_reached', 'package_expires'];
 
     public function __construct(
         private readonly BookingRules $rules,
         private readonly BookAppointment $book,
         private readonly HoldSlot $holds,
+        private readonly PackageLedger $ledger,
         private readonly RecordAuditLog $audit,
     ) {}
 
@@ -48,6 +56,10 @@ final class ScheduleAppointment
     public function handle(Workspace $ws, BookingService $service, CarbonImmutable $start, Contact $contact, BookingRequest $request): BookingOutcome
     {
         $decision = $this->rules->decide($ws, $service, $contact, $request->identity, $request->place());
+        if ($request->waive || ! $request->usePackage) {
+            $decision = $decision->otherwise ?? $decision;
+        }
+        $decision = $decision->at($start);
         $skipped = ! $decision->allowed && $request->skipRule && in_array($decision->reason, self::SKIPPABLE, true);
         $charges = $decision->payment === 'before' && ! $request->waive;
         if (! $decision->allowed && ! $skipped && ! ($request->waive && $decision->reason === 'payment_off')) {
@@ -62,14 +74,19 @@ final class ScheduleAppointment
             $outcome = $this->holds->handle($ws, $service, $start, $contact, $request, $decision);
         } else {
             // Dos toques a la vez en un servicio con máximo: se vuelve a contar dentro del candado.
-            $guard = function () use ($service, $contact, $request, $decision): void {
-                if (! $request->skipRule && $this->rules->reachedMax($service, $contact)) {
+            $package = $decision->payment === 'package';
+            $guard = function () use ($service, $contact, $request, $decision, $package): void {
+                if (! $request->skipRule && ! ($package && $service->max_per_contact_days === null) && $this->rules->reachedMax($service, $contact)) {
                     throw new BookingNotAllowed($decision->denied('max_reached'));
                 }
             };
             $outcome = BookingOutcome::booked($this->book->handle($ws, $service, $start, $request->staffId, $contact->id, $request->channel, $request->notes, $request->source,
                 $request->siteId, $request->confirmedInChat, $request->answers, team: $request->teamSlots, otherTime: $request->otherTime, guard: $guard,
-                payment: $decision->payment !== 'none' ? ['payment_status' => 'waived', 'price' => $service->price, 'currency' => strtoupper((string) ($ws->currency ?: 'COP'))] : []));
+                payment: match ($decision->payment) {
+                    'none', 'package' => [],
+                    default => ['payment_status' => 'waived', 'price' => $service->price, 'currency' => strtoupper((string) ($ws->currency ?: 'COP'))],
+                },
+                created: $package ? fn (Appointment $appointment) => $this->spend($appointment, $decision, $request) : null));
         }
         $subject = $outcome->appointment ?? $outcome->hold;
         if ($skipped) {
@@ -81,5 +98,21 @@ final class ScheduleAppointment
         }
 
         return $outcome;
+    }
+
+    /** La sesión que gasta la cita que se acaba de crear, del primero de sus paquetes que la tenga. */
+    private function spend(Appointment $appointment, BookingDecision $decision, BookingRequest $request): void
+    {
+        foreach ($decision->packages as $package) {
+            try {
+                $this->ledger->use($package, $appointment, $request->userId);
+            } catch (PackageEmpty) {
+                continue;
+            }
+            $appointment->forceFill(['payment_status' => 'package', 'package_purchase_id' => $package->id])->save();
+
+            return;
+        }
+        throw new BookingNotAllowed($decision->denied('package_used'));
     }
 }

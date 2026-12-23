@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth.imagina.cloud/schemas/events/package.expiring.json",
+  "title": "package.expiring",
+  "description": "Generado en el hub (v24, docs/eventos.md §4.6): faltan 30, 15, 7, 3 o 1 días para que venza un paquete con sesiones por usar. Sale una vez por cada aviso; si le cambian el vencimiento, vuelve a contar.",
+  "type": "object",
+  "required": [
+    "purchase_id",
+    "package_id",
+    "days_left",
+    "sessions_left",
+    "expires_at"
+  ],
+  "properties": {
+    "purchase_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "La compra (pku_…)."
+    },
+    "package_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "El paquete que se vende (pkg_…)."
+    },
+    "package_name": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "El nombre que tenía al venderse."
+    },
+    "days_left": {
+      "type": "integer",
+      "enum": [
+        30,
+        15,
+        7,
+        3,
+        1
+      ]
+    },
+    "sessions_left": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "purchase_id": "pku_01JE",
+      "package_id": "pkg_01JE",
+      "package_name": "10 clases de yoga",
+      "days_left": 7,
+      "sessions_left": 6,
+      "expires_at": "2027-03-22T04:59:59Z"
+    }
+  ],
+  "x-invalid-examples": [
+    {
+      "purchase_id": "pku_01JE",
+      "package_id": "pkg_01JE",
+      "package_name": "10 clases de yoga",
+      "days_left": 8,
+      "sessions_left": 6,
+      "expires_at": "2027-03-22T04:59:59Z"
+    }
+  ]
+}

@@ -12,7 +12,8 @@ use App\Support\Tenancy\CurrentWorkspace;
 
 /**
  * El dinero de una cita para otros sistemas (0.82.0, docs/api-publica.md §7): lo que vale, lo que ha pagado (sin lo devuelto) y lo
- * que falta. Si la agenda no le cobra (`payment_status` null), lo pagado y lo que falta no se saben: van en null.
+ * que falta. Si la agenda no le cobra (`payment_status` null, o `package`: gastó una sesión de su paquete, 0.83.0), lo pagado y lo que
+ * falta van en null.
  */
 final class AppointmentMoney
 {
@@ -20,7 +21,7 @@ final class AppointmentMoney
     public static function of(Appointment $a): array
     {
         $value = $a->total ?? $a->price;
-        $charged = $a->payment_status !== null;
+        $charged = self::charged($a);
 
         return [
             'total' => $value !== null ? Decimal::of($value) : null,
@@ -42,9 +43,14 @@ final class AppointmentMoney
         $money = $ws === null ? null : app(CurrentWorkspace::class)->run($ws, function () use ($appointmentId): ?array {
             $a = Appointment::query()->find($appointmentId);
 
-            return $a?->payment_status === null ? null : self::of($a);
+            return $a === null || ! self::charged($a) ? null : self::of($a);
         });
 
         return $money === null ? [] : ['total' => $money['total'], 'paid_amount' => $money['paid'], 'balance_due' => $money['balance_due'], 'currency' => $money['currency']];
+    }
+
+    private static function charged(Appointment $a): bool
+    {
+        return $a->payment_status !== null && $a->payment_status !== 'package';
     }
 }

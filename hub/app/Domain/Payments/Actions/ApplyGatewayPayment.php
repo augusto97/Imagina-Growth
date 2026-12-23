@@ -30,7 +30,8 @@ use Brick\Math\Exception\MathException;
  *
  * 0.79.0: otro pago aprobado de un enlace que ya estaba pagado, si lo aprobado en la pasarela supera su valor, es un pago
  * repetido (`ReportDuplicatePayment`): no suma otra venta y el equipo sabe cuál devolver. En el enlace de una cita, un pago en
- * proceso (un PSE) queda anotado en `processing_at` para guardarle la hora un poco más; si lo rechazan, se quita.
+ * proceso (un PSE) queda anotado en `processing_at` para guardarle la hora un poco más; si lo rechazan, se quita. También en el de
+ * un paquete (0.83.0), para no venderlo dos veces.
  */
 final class ApplyGatewayPayment
 {

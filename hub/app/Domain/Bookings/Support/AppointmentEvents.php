@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Bookings\Support;
 
 use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\BookingPackage;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use App\Support\Ids\PrefixedId;
@@ -26,7 +28,9 @@ final class AppointmentEvents
             // Lo que valía al agendar y si ya lo pagó (0.79.0); sin precio no van.
         ] + ($a->price !== null ? ['paid' => $a->payment_status === 'paid', 'price' => (string) $a->price, 'currency' => $a->currency] : [])
             // Se reservó con un anticipo (v23, 0.82.0): `price` es lo que pagó, `total` lo que vale y lo que falta.
-            + ($a->hasDeposit() ? ['total' => (string) $a->total, 'balance_due' => (string) $a->balance_due] : []),
+            + ($a->hasDeposit() ? ['total' => (string) $a->total, 'balance_due' => (string) $a->balance_due] : [])
+            // Usó una sesión de su paquete (v24, 0.83.0): cuál y cuántas le quedan.
+            + self::package($a),
             $a->contact_id, BookingSettings::site($workspace), eventId: self::id($a, 'booked'));
     }
 
@@ -65,6 +69,14 @@ final class AppointmentEvents
         $event = $status === 'no_show' ? 'appointment.no_show' : 'appointment.completed';
         app(HubEvents::class)->emit($workspace, $event, ['appointment_id' => $a->publicId(), 'service_id' => PrefixedId::encode('bs', $a->service_id)],
             $a->contact_id, BookingSettings::site($workspace), eventId: self::id($a, $status));
+    }
+
+    /** @return array{package_id?: string, sessions_left?: int} */
+    private static function package(Appointment $a): array
+    {
+        $purchase = $a->package_purchase_id !== null ? PackagePurchase::query()->find($a->package_purchase_id) : null;
+
+        return $purchase !== null ? ['package_id' => PrefixedId::encode(BookingPackage::ID_PREFIX, $purchase->package_id), 'sessions_left' => $purchase->remaining] : [];
     }
 
     /** UUID determinista: el mismo cambio nunca se emite dos veces. */

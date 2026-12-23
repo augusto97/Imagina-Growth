@@ -7,6 +7,7 @@ namespace App\Domain\Payments\Actions;
 use App\Domain\Bookings\Balance\BalanceBook;
 use App\Domain\Bookings\Balance\BalanceNotifier;
 use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Commerce\Support\OrderChat;
 use App\Domain\Contacts\Models\Contact;
@@ -61,6 +62,9 @@ use Illuminate\Support\Facades\DB;
  *   no le manda otra compra a Meta. Al cliente se le dice cuánto pagó y si queda algo (`BalanceNotifier`). Si esa cita ya no debe nada (o se canceló), no cuenta: hay que devolverlo. Lo que baja
  *   del saldo lo decide la agenda (`BalanceBook`). Lo que se registra en el negocio (`provider = manual`) entra por aquí mismo,
  *   sin mensajes: quien lo registró está con el cliente.
+ * - El de un paquete de sesiones (0.83.0, `package_purchase_id`) es una venta como cualquier otra, completa y una sola vez: las citas
+ *   que se hagan con él no suman. El mensaje al cliente lo manda la agenda cuando lo activa (`ApplyPackagePayment`). Uno que el equipo
+ *   registra con una fecha de antes (`registeredLate`) no gana el lead abierto de hoy ni sale a automatizaciones o a Meta.
  */
 final class SettlePaymentLink
 {
@@ -123,7 +127,7 @@ final class SettlePaymentLink
 
         // Primero la agenda: si algo de lo que sigue falla, la cita ya quedó en camino.
         $manual = $link->provider === PaymentLink::MANUAL;
-        PaymentLinkSettled::dispatch($link->workspace_id, $link->id, $link->booking_id, $manual ? null : $link->balance_for);
+        PaymentLinkSettled::dispatch($link->workspace_id, $link->id, $link->booking_id, $manual ? null : $link->balance_for, $manual ? null : $link->package_purchase_id);
         if (! $manual) {
             $this->tell($workspace, $link);
         }
@@ -131,6 +135,9 @@ final class SettlePaymentLink
             'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
             'currency' => $link->currency, 'counts_in' => $link->counts_in,
         ], $link->workspace_id, null, null);
+        if ($link->registeredLate()) {
+            return true;
+        }
         // «Cobro pagado» para las automatizaciones y los grupos (0.80.0).
         rescue(fn () => PaymentLinkEvents::paid($workspace, $link));
         // El pago ya quedó registrado: un problema con el aviso a Meta no puede hacerlo ver como fallido.
@@ -160,7 +167,7 @@ final class SettlePaymentLink
             return $lead;
         }
 
-        return UpdateLeadBrief::openLead($link->contact_id)
+        return ($link->registeredLate() ? null : UpdateLeadBrief::openLead($link->contact_id))
             ?? HandWonLead::for($link->contact_id, $link->paid_at ?? now(), (string) $link->paid_amount, $link->kind === 'deposit' ? 'deposit' : 'payment');
     }
 
@@ -212,7 +219,7 @@ final class SettlePaymentLink
         }
         if ($link->balance_for !== null) {
             $this->balance->paid($workspace, $link, $conversation); // cuánto pagó y si queda algo: por el chat o por correo (0.82.0)
-        } elseif ($conversation !== null) {
+        } elseif ($conversation !== null && $link->package_purchase_id === null) {
             $this->chat->say($conversation, match ($link->kind) {
                 'deposit' => __('¡Recibimos tu anticipo de :amount por :concept! Gracias, seguimos con lo tuyo.', ['amount' => $amount, 'concept' => $link->concept]),
                 default => __('¡Recibimos tu pago de :amount por :concept! Gracias.', ['amount' => $amount, 'concept' => $link->concept]),
@@ -247,6 +254,7 @@ final class SettlePaymentLink
             path: $conversation !== null ? 'bandeja/'.$conversation->publicId() : match (true) {
                 $link->lead_id !== null => 'leads?lead='.Lead::query()->find($link->lead_id)?->publicId(),
                 $link->balance_for !== null => 'agenda?cita='.PrefixedId::encode(Appointment::ID_PREFIX, $link->balance_for),
+                $link->package_purchase_id !== null => 'agenda?paquete='.PrefixedId::encode(PackagePurchase::ID_PREFIX, $link->package_purchase_id),
                 default => 'bandeja',
             },
             dedupe: 'pyl:'.$link->id.':paid', subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null), subjectId: $conversation !== null ? $conversation->id : $link->contact_id,

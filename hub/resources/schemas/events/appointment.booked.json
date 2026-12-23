@@ -85,6 +85,17 @@
       "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
       "description": "v23: lo que falta por pagar al agendar; solo si se reservó con un anticipo"
     },
+    "package_id": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "v24: el paquete de sesiones que usó (pkg_…); solo si usó uno. Sin `paid` ni `price`: ya se pagó al comprarlo."
+    },
+    "sessions_left": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999,
+      "description": "v24: las sesiones que le quedan en ese paquete después de esta cita"
+    },
     "currency": {
       "type": [
         "string",
@@ -135,6 +146,19 @@
       "total": "80000.00",
       "balance_due": "56000.00",
       "currency": "COP"
+    },
+    {
+      "appointment_id": "ap_01JH",
+      "service_id": "bs_01JH",
+      "service_name": "Clase de yoga",
+      "staff_id": "sf_01JE",
+      "starts_at": "2027-01-14T23:00:00Z",
+      "duration_min": 60,
+      "location": "onsite",
+      "channel": "page",
+      "lead_id": null,
+      "package_id": "pkg_01JE",
+      "sessions_left": 6
     }
   ],
   "x-invalid-examples": [

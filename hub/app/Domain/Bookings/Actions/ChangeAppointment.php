@@ -6,12 +6,16 @@ namespace App\Domain\Bookings\Actions;
 
 use App\Domain\Bookings\Balance\BalanceBook;
 use App\Domain\Bookings\Exceptions\BookingBusy;
+use App\Domain\Bookings\Exceptions\PackageExpires;
 use App\Domain\Bookings\Holds\AgendaLock;
 use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Jobs\SyncAppointmentCalendar;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Bookings\Packages\PackageLedger;
+use App\Domain\Bookings\Packages\PackageReturn;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Support\AppointmentEvents;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
@@ -29,6 +33,9 @@ use InvalidArgumentException;
  *
  * Cancelar y marcar «no asistió» dejan en cero lo que faltaba por cobrar y cierran su enlace (0.82.0, `BalanceBook`), con la
  * fila de la cita bloqueada: un pago que entra a la vez espera, y dos personas que cancelan juntas avisan una sola vez.
+ *
+ * Una cita de un paquete (0.83.0, docs/diseno/paquetes-sesiones.md §4): moverla no gasta otra sesión, pero el cliente no la puede dejar
+ * para después del vencimiento; cancelarla la devuelve según `PackageReturn`, y siempre si cancela el negocio; no asistir la gasta.
  */
 final class ChangeAppointment
 {
@@ -38,6 +45,7 @@ final class ChangeAppointment
         private readonly AppointmentCalendar $calendar,
         private readonly RecordAuditLog $audit,
         private readonly BalanceBook $balance,
+        private readonly PackageLedger $packages,
     ) {}
 
     /**
@@ -49,6 +57,7 @@ final class ChangeAppointment
      *
      * @throws SlotTaken
      * @throws BookingBusy
+     * @throws PackageExpires el cliente la quiere para después de que vence su paquete (0.83.0)
      * @throws InvalidArgumentException ya se canceló o ya pasó
      */
     public function reschedule(Workspace $workspace, Appointment $appointment, CarbonImmutable $start, string $by, bool $confirmedInChat = false,
@@ -61,6 +70,10 @@ final class ChangeAppointment
         $start = $start->utc()->startOfMinute();
         $from = CarbonImmutable::instance($appointment->starts_at);
         $before = $appointment->staff_id;
+        $package = $by === 'contact' ? PackageReturn::purchase($appointment) : null;
+        if ($package !== null && $start->isAfter($from) && ! $package->allowsAt($start)) {
+            throw new PackageExpires(PackageTexts::tooLate($workspace, $package));
+        }
         // Mientras se revisa, la cita no ocupa su propio horario.
         $slots = ($team ? $this->slots->forTeam() : $this->slots)->ignoring($appointment)->askingOnce();
         $same = $slots->keeper($service, $before);
@@ -156,6 +169,7 @@ final class ChangeAppointment
      * Una cita pagada (0.79.0) queda «por devolver» (`refund_due`) si corresponde: cuando cancela el cliente, según la
      * anticipación del servicio (`RefundPolicy`); cuando cancela el negocio, sí, salvo que diga que no. La devolución la hace
      * una persona en la pasarela. Lo que se devuelve incluye lo que haya pagado del saldo (0.82.0, `RefundPolicy::pending`).
+     * La sesión de un paquete vuelve en la misma transacción (0.83.0).
      *
      * @param  'contact'|'staff'|'system'  $by
      * @param  bool|null  $refund  lo que respondió el equipo a «¿Le devuelves el pago?»; null: lo que corresponda
@@ -164,7 +178,7 @@ final class ChangeAppointment
     {
         $service = BookingService::query()->find($appointment->service_id);
         $due = false;
-        $cancelled = $this->balance->update($workspace, $appointment, function () use ($appointment, $service, $by, $refund, &$due): bool {
+        $cancelled = $this->balance->update($workspace, $appointment, function () use ($appointment, $service, $by, $refund, $reason, &$due): bool {
             if ($appointment->status === 'cancelled') {
                 return false;
             }
@@ -172,6 +186,9 @@ final class ChangeAppointment
                 throw new InvalidArgumentException(__('Esta cita ya no se puede cancelar.'));
             }
             $due = RefundPolicy::paid($appointment) && ($by === 'contact' ? RefundPolicy::onCancel($appointment, $service) : ($refund ?? true));
+            if ($by !== 'contact' || PackageReturn::onCancel($appointment, PackageReturn::purchase($appointment))) {
+                $this->packages->giveBack($appointment, byBusiness: $by !== 'contact', reason: $by !== 'contact' ? $reason : null);
+            }
             $appointment->forceFill(['status' => 'cancelled'] + ($due ? ['payment_status' => 'refund_due'] : []));
 
             return true;

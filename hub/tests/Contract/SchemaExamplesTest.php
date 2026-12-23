@@ -290,7 +290,6 @@ it('v20: una cita que se pagó antes y la que se cancela porque devolvieron el p
 it('v23: una cita que se reservó con un anticipo y el saldo que se pagó después, con enlace o en el negocio', function () {
     $registry = app(SchemaRegistry::class);
     $check = fn (string $event, array $props) => $registry->validateProperties($event, json_decode((string) json_encode($props)));
-    expect(SchemaRegistry::VERSION)->toBe(23);
     $booked = ['appointment_id' => 'ap_1', 'service_id' => 'bs_1', 'starts_at' => '2027-01-07T20:00:00Z', 'duration_min' => 60, 'paid' => true, 'price' => '24000.00', 'currency' => 'COP'];
     $link = ['payment_link_id' => 'pyl_1', 'kind' => 'balance', 'amount' => '56000.00', 'currency' => 'COP', 'provider' => 'manual', 'source' => 'booking'];
 
@@ -300,6 +299,32 @@ it('v23: una cita que se reservó con un anticipo y el saldo que se pagó despu�
         ->and($check('payment_link.paid', $link + ['payment_method' => 'cash']))->toBeNull()
         ->and($check('payment_link.expired', ['provider' => 'wompi'] + $link))->toBeNull()
         ->and($check('payment_link.paid', ['kind' => 'saldo'] + $link))->not->toBeNull();
+});
+
+it('v24: comprar un paquete de sesiones, usarlo, que esté por vencer, que se termine y que venza', function () {
+    $registry = app(SchemaRegistry::class);
+    $check = fn (string $event, array $props) => $registry->validateProperties($event, json_decode((string) json_encode($props)));
+    expect(SchemaRegistry::VERSION)->toBe(24);
+    $package = ['purchase_id' => 'pku_1', 'package_id' => 'pkg_1', 'package_name' => '10 clases de yoga'];
+    $all = [
+        'purchased' => ['sessions' => 10, 'amount' => '450000.00', 'currency' => 'COP', 'source' => 'ai', 'manual' => false, 'expires_at' => null],
+        'used' => ['appointment_id' => 'ap_1', 'sessions_left' => 0],
+        'expiring' => ['days_left' => 30, 'sessions_left' => 4, 'expires_at' => '2027-03-22T04:59:59Z'],
+        'finished' => ['sessions' => 10],
+        'expired' => ['sessions_lost' => 3],
+    ];
+    foreach ($all as $name => $props) {
+        expect($check("package.{$name}", $package + $props))->toBeNull($name)
+            ->and($check("package.{$name}", $props))->not->toBeNull("{$name} sin su compra")
+            ->and($check("package.{$name}", $package + $props + ['contact_name' => 'Ana']))->not->toBeNull("{$name} con un dato personal")
+            ->and($registry->isKnownEvent("package.{$name}"))->toBeTrue($name)
+            ->and($registry->isIngestible("package.{$name}"))->toBeFalse("{$name} solo lo genera el hub");
+    }
+
+    $booked = ['appointment_id' => 'ap_1', 'service_id' => 'bs_1', 'starts_at' => '2027-01-07T20:00:00Z', 'duration_min' => 60];
+    expect($check('appointment.booked', $booked + ['package_id' => 'pkg_1', 'sessions_left' => 6]))->toBeNull()
+        ->and($check('appointment.booked', $booked))->toBeNull('sin paquete no van')
+        ->and($check('appointment.booked', $booked + ['sessions_left' => -1]))->not->toBeNull();
     $envelope = json_decode((string) file_get_contents(resource_path('schemas/events/_envelope.json')), true);
     expect(max($envelope['properties']['schema_version']['enum']))->toBe(SchemaRegistry::VERSION);
 });

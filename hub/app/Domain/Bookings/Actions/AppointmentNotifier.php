@@ -9,6 +9,8 @@ use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Packages\PackageReturn;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Support\AppointmentNoticeLog;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Commerce\Support\OrderActions;
@@ -96,6 +98,7 @@ final class AppointmentNotifier
         $messageKind = str_starts_with($kind, self::REMINDER) ? MessageKind::Utility : MessageKind::Transactional;
         $vars = self::vars($workspace, $appointment, $service);
         $paid = self::payment($appointment, $service, $kind);
+        $package = self::package($appointment, $kind);
         $key = self::key($appointment, $kind);
         $templateKey = self::templateKey($kind);
         $waTemplate = ($settings['whatsapp_templates'][$templateKey] ?? null);
@@ -106,7 +109,7 @@ final class AppointmentNotifier
             // WhatsApp no oficial: no hay plantillas de Meta, el aviso va como texto (transaccional o de utilidad, nunca marketing).
             $result = $this->dispatcher->dispatch(new OutboundMessage(
                 workspaceId: $workspace->id, contactId: $contact->id, channel: Channel::WhatsApp, kind: $messageKind,
-                sourceType: 'system', sourceId: $appointment->publicId(), context: ['cita' => $vars, 'text' => self::whatsAppText($workspace, $kind, $vars, $service, $paid, $appointment->status === 'confirmed')],
+                sourceType: 'system', sourceId: $appointment->publicId(), context: ['cita' => $vars, 'text' => self::whatsAppText($workspace, $kind, $vars, $service, $paid, $appointment->status === 'confirmed', $package)],
                 idempotencyKey: $key.':wa', channelAccountId: $waAccount->id,
             ));
             if ($result->sent()) {
@@ -124,7 +127,7 @@ final class AppointmentNotifier
         if ($contact->email === null) {
             return null;
         }
-        [$subject, $text, $html] = $this->email($workspace, $kind, $vars, $service, CarbonImmutable::instance($appointment->starts_at), $paid);
+        [$subject, $text, $html] = $this->email($workspace, $kind, $vars, $service, CarbonImmutable::instance($appointment->starts_at), $paid ?? $package);
 
         return $this->dispatcher->dispatch(new OutboundMessage(
             workspaceId: $workspace->id, contactId: $contact->id, channel: Channel::Email, kind: $messageKind, sourceType: 'system',
@@ -139,12 +142,13 @@ final class AppointmentNotifier
      *
      * @param  array<string, string>  $v
      * @param  string|null  $paid  lo que se dice de su pago (`payment`)
+     * @param  string|null  $package  qué sesión de su paquete es (0.83.0, `package`): va después de la hora
      */
-    public static function whatsAppText(Workspace $workspace, string $kind, array $v, BookingService $service, ?string $paid = null, bool $confirmed = false): string
+    public static function whatsAppText(Workspace $workspace, string $kind, array $v, BookingService $service, ?string $paid = null, bool $confirmed = false, ?string $package = null): string
     {
         $paid = $paid !== null ? $paid.' ' : '';
         $business = (string) ($workspace->getAttribute('legal_name') ?: $workspace->name);
-        $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => self::place($kind, $v, $service)]);
+        $when = __(':fecha a las :hora (:lugar)', ['fecha' => $v['fecha'], 'hora' => $v['hora'], 'lugar' => self::place($kind, $v, $service)]).($package !== null ? '. '.rtrim($package, '.') : '');
 
         return match (str_starts_with($kind, self::REMINDER) ? self::REMINDER : $kind) {
             'confirmation' => __('¡Hola! :pagoTu cita con :business quedó agendada: :servicio, el :when. Para verla, cambiarla o cancelarla: :url',
@@ -173,11 +177,18 @@ final class AppointmentNotifier
         $left = (float) $appointment->balance_due > 0 ? (string) __('Quedan :left por pagar.', ['left' => $money((string) $appointment->balance_due)]) : null;
 
         return match (true) {
-            $kind === 'cancelled' => RefundPolicy::told($appointment, $service),
+            // La de un paquete (0.83.0): si recuperó la sesión y cuántas le quedan.
+            $kind === 'cancelled' => PackageReturn::after($appointment) ?? RefundPolicy::told($appointment, $service),
             $kind === 'confirmation' && RefundPolicy::paid($appointment) => trim(__('Recibimos tu pago de :amount.', ['amount' => $money(RefundPolicy::pending($appointment))]).' '.$left),
             str_starts_with($kind, self::REMINDER) => $left,
             default => null,
         };
+    }
+
+    /** «Es la 4 de 10 de tu paquete.», en la confirmación y los recordatorios (0.83.0); null si no usa un paquete. */
+    private static function package(Appointment $appointment, string $kind): ?string
+    {
+        return $kind === 'confirmation' || str_starts_with($kind, self::REMINDER) ? PackageTexts::position($appointment) : null;
     }
 
     /**
@@ -210,6 +221,8 @@ final class AppointmentNotifier
             'reunion' => (string) ($appointment->meeting_url ?? ''),
             // Lo que falta por pagar si se reservó con un anticipo (0.82.0), para el filtro `moneda`; vacío si no debe nada.
             'saldo' => (float) $appointment->balance_due > 0 ? (string) $appointment->balance_due : '',
+            // «Es la 4 de 10 de tu paquete.» (0.83.0): la frase completa; vacío si no usa un paquete.
+            'paquete' => PackageTexts::position($appointment) ?? '',
             'enlace' => BookingSettings::manageUrl($workspace, (string) $appointment->manage_token),
             'calendario' => BookingSettings::manageUrl($workspace, (string) $appointment->manage_token).'/calendario.ics',
         ];
