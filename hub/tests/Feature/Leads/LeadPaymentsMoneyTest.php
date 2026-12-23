@@ -354,6 +354,13 @@ it('la actualización marca los que ya había ganado un pago y no toca los demá
         ->and(DB::table('leads')->where('updated_at', '!=', '2026-11-01 00:00:00')->count())->toBe(0);
 });
 
+it('sumar lo vendido busca los pagos de cada lead por su índice, sin depender de las estadísticas de la tabla', function () {
+    ($this->pay)('150000.00', 'deposit');
+    $query = DB::table('leads')->where('workspace_id', $this->ws->id)->selectRaw('SUM('.LeadMoney::SOLD.') AS sold');
+    $links = collect(DB::select('EXPLAIN '.$query->toSql(), $query->getBindings()))->firstWhere('table', 'lm');
+    expect($links->key)->toBe('payment_links_ws_lead_idx')->and((float) $query->value('sold'))->toBe(150000.0);
+});
+
 it('solo cuenta lo del negocio', function () {
     ($this->pay)('150000.00', 'deposit');
     $other = $this->workspaceFor($this->userWith2fa(), 'Otro negocio');

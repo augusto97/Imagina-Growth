@@ -25,8 +25,12 @@ use Illuminate\Support\Facades\DB;
  */
 final class LeadMoney
 {
-    /** Lo que vendió cada lead ganado (de la tabla `leads`), para sumarlo o mostrarlo. */
-    public const SOLD = '(CASE WHEN leads.won_by_payment = 1 THEN (SELECT COALESCE(SUM(lm.paid_amount), 0) FROM payment_links lm WHERE lm.workspace_id = leads.workspace_id '
+    /**
+     * Lo que vendió cada lead ganado (de la tabla `leads`), para sumarlo o mostrarlo. Con el índice fijo: con las estadísticas de la tabla
+     * atrasadas, la base de datos leía todos los cobros del negocio por cada lead (minutos en vez de 0,3 s con 30.000 ganados).
+     */
+    public const SOLD = '(CASE WHEN leads.won_by_payment = 1 THEN (SELECT COALESCE(SUM(lm.paid_amount), 0) FROM payment_links lm '
+        .'FORCE INDEX (payment_links_ws_lead_idx) WHERE lm.workspace_id = leads.workspace_id '
         ."AND lm.lead_id = leads.id AND lm.status = 'paid' AND lm.counts_in = 'lead') ELSE COALESCE(leads.value_ws, 0) END)";
 
     /**
