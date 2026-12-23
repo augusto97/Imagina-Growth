@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Campaigns\Http;
 
 use App\Domain\Campaigns\Actions\CreateCalendarCampaign;
+use App\Domain\Campaigns\Actions\PrepareCalendarWhatsApp;
 use App\Domain\Campaigns\Audience\AudienceReach;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CalendarChannel;
@@ -27,7 +28,8 @@ use Illuminate\Support\Facades\Gate;
  * cuándo enviarla y desde cuándo se avisa) y, si ya la creó, su ID. `POST calendar/{clave}/campaign` la deja lista en
  * borrador (CreateCalendarCampaign, idempotente). El canal lo decide `CalendarChannel` (0.28.0, M7): WhatsApp con un
  * número oficial, correo si no y solo si está conectado, o ninguno (`sending.channel` null) con el motivo en
- * `sending.notice` para que la pantalla diga qué conectar.
+ * `sending.notice` para que la pantalla diga qué conectar. Con un número oficial, cada fecha grande dice en qué va su
+ * WhatsApp propio (`whatsapp`, 0.85.0) y `POST calendar/{clave}/whatsapp` lo manda a revisión de Meta cuando alguien lo pide.
  */
 final class CalendarController
 {
@@ -42,7 +44,7 @@ final class CalendarController
         $tz = (string) ($ws->timezone ?: 'America/Bogota');
         $today = CarbonImmutable::now($tz)->startOfDay();
         $profile = VerticalCatalog::forWorkspace($ws);
-        $country = in_array($ws->country, CommercialCalendar::COUNTRIES, true) ? (string) $ws->country : 'CO';
+        $country = CommercialCalendar::country($ws->country);
         $created = (array) ($ws->setting('calendar_campaigns') ?? []);
         $campaigns = Campaign::query()->whereIn('id', array_values(array_filter($created, 'is_string')))->get(['id', 'status'])->keyBy('id');
         $segments = Segment::query()->whereNotNull('system_key')->pluck('name', 'system_key');
@@ -53,10 +55,10 @@ final class CalendarController
             'business_type' => $profile['business_type'],
             'vertical' => $profile['vertical'],
             // Todas las fechas van a quienes aceptaron promociones por ese canal: se dice cuántas personas son (0.84.0, revisión M22).
-            'sending' => $sending + ['people' => $sending['channel'] !== null ? $reach->accepted($ws, $sending['channel']) : null],
+            'sending' => ['channel' => $sending['channel'], 'notice' => $sending['notice'], 'people' => $sending['channel'] !== null ? $reach->accepted($ws, $sending['channel']) : null],
             // Los festivos del país desde este mes hasta el año siguiente (0.61.0): ese día no sale marketing (LegalWindow).
             'holidays' => self::holidays($country, $today),
-            'data' => array_map(function (array $m) use ($today, $created, $campaigns, $segments, $sending): array {
+            'data' => array_map(function (array $m) use ($ws, $profile, $today, $created, $campaigns, $segments, $sending): array {
                 $id = $created[$m['key'].':'.$m['year']] ?? null;
                 $campaign = is_string($id) ? $campaigns->get($id) : null;
                 $m['campaign'] = CalendarChannel::apply($m['campaign'], $sending);
@@ -83,6 +85,7 @@ final class CalendarController
                         'segment_name' => $m['campaign']['segment'] !== null ? ($segments[$m['campaign']['segment']] ?? null) : null,
                     ],
                     'campaign_id' => $campaign !== null && $campaign->status !== Campaign::CANCELLED ? PrefixedId::encode(Campaign::ID_PREFIX, $campaign->id) : null,
+                    'whatsapp' => $sending['whatsapp']?->present($m['campaign']['whatsapp'] ?? null, $ws, $profile),
                 ];
             }, CommercialCalendar::upcoming($country, $profile['business_type'], $profile['vertical'], $today, (int) ($data['days'] ?? 180))),
         ]);
@@ -120,5 +123,18 @@ final class CalendarController
         $result = $create->handle($this->current->get(), $key, isset($data['year']) ? (int) $data['year'] : null, $user->id);
 
         return response()->json(CampaignPresenter::make($result['campaign']) + ['created' => $result['created']], $result['created'] ? 201 : 200);
+    }
+
+    /** POST /api/w/{ws}/calendar/{key}/whatsapp — prepara el WhatsApp que nombra esa fecha: a revisión de Meta, una sola vez. */
+    public function whatsapp(Request $request, string $key, PrepareCalendarWhatsApp $prepare): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        if (! in_array($key, CommercialCalendar::keys(), true)) {
+            abort(404);
+        }
+        /** @var User $user */
+        $user = $request->user();
+
+        return response()->json(['key' => $key] + $prepare->handle($this->current->get(), $key, $user->id));
     }
 }

@@ -19,10 +19,13 @@ import { useCommercialCalendar } from './api';
 import { MOMENT_KINDS, momentKind, type MomentKind } from './kinds';
 import { CalendarChannelNotice } from './CalendarChannelNotice';
 import { reachText } from './channel';
+import { DatesWhatsAppNotice, DateWhatsAppLine } from './DateWhatsApp';
 import { MomentRow, momentDate, todayIn, useCreateMomentCampaign } from './MomentCard';
 import { calendarView, clampMonth, monthBounds, type CalendarView } from './month';
 import { MonthView } from './MonthView';
+import { PrepareWhatsAppDialog } from './PrepareWhatsAppDialog';
 import type { CalendarMoment, Holiday } from './types';
+import { datesToPrepare, type OwnDate } from './whatsapp';
 
 /** Los momentos agrupados por el mes en que ocurren («diciembre de 2026»). */
 export function groupMoments(moments: CalendarMoment[]): { month: string; items: CalendarMoment[] }[] {
@@ -42,7 +45,8 @@ export function groupMoments(moments: CalendarMoment[]): { month: string; items:
 /**
  * Calendario comercial (modulos.md M10, rediseño v2 §11.5): los próximos momentos del país del negocio que le sirven a
  * su tipo de negocio y vertical, cada uno con la campaña sugerida lista para crear en un clic. Se ve como lista o, desde
- * la 0.34.0 (revisión de módulos M13), por mes con las campañas del negocio (`?vista=mes&mes=2027-01`).
+ * la 0.34.0 (revisión de módulos M13), por mes con las campañas del negocio (`?vista=mes&mes=2027-01`). En la lista, con un número
+ * oficial, cada fecha grande dice en qué va el WhatsApp que la nombra y se puede preparar una o todas las que faltan (0.85.0).
  */
 export function CalendarPage() {
     const { t } = useTranslation();
@@ -55,7 +59,9 @@ export function CalendarPage() {
     const campaigns = useBasicCampaigns(workspace.id, { perPage: 500, enabled: view === 'mes' });
     const { run, pending } = useCreateMomentCampaign();
     const [kind, setKind] = useState<MomentKind | 'all'>('all');
+    const [preparing, setPreparing] = useState<OwnDate[] | null>(null);
     const next = calendar.data?.data[0] ?? null;
+    const [nextOwn] = datesToPrepare(next ? [next] : []);
     // La próxima va arriba, destacada: abajo no se repite (0.84.0).
     const rest = (calendar.data?.data ?? []).slice(1);
     const months = groupMoments(rest.filter((m) => kind === 'all' || momentKind(m.key) === kind));
@@ -150,14 +156,25 @@ export function CalendarPage() {
                                     <Link to={`/w/${workspace.id}/campanas/${next.campaign_id}`}>{t('campaigns.moments.open')}</Link>
                                 </Button>
                             ) : canManage && next.campaign.channel !== null ? (
-                                <Button variant="brand" loading={pending} onClick={() => run(next)}>
-                                    {t('campaigns.moments.createHero')}
-                                </Button>
+                                <>
+                                    <Button variant="brand" loading={pending} onClick={() => run(next)}>
+                                        {t('campaigns.moments.createHero')}
+                                    </Button>
+                                    {nextOwn ? (
+                                        <Button variant="outline" onClick={() => setPreparing([nextOwn])}>
+                                            {t('campaigns.dateWa.prepare', { of: nextOwn.whatsapp.mention_of })}
+                                        </Button>
+                                    ) : null}
+                                </>
                             ) : null
                         }
                     >
-                        <p className="igr:text-support igr:text-muted-foreground">{reachText(t, calendar.data.sending, workspace.locale)}</p>
+                        <div className="igr:space-y-1.5">
+                            <p className="igr:text-support igr:text-muted-foreground">{reachText(t, calendar.data.sending, workspace.locale)}</p>
+                            <DateWhatsAppLine moment={next} meanwhile />
+                        </div>
                     </HeroCard>
+                    <DatesWhatsAppNotice moments={calendar.data.data} onPrepare={setPreparing} />
                     {rest.length > 0 ? (
                     <ChipGroup label={t('campaigns.moments.kindFilter')} scroll>
                         {(['all', ...MOMENT_KINDS] as const).map((k) => {
@@ -178,7 +195,7 @@ export function CalendarPage() {
                             <Card>
                                 <ul className="igr:divide-y">
                                     {items.map((m) => (
-                                        <MomentRow key={`${m.key}-${m.year}`} moment={m} />
+                                        <MomentRow key={`${m.key}-${m.year}`} moment={m} onPrepare={setPreparing} />
                                     ))}
                                 </ul>
                             </Card>
@@ -187,6 +204,7 @@ export function CalendarPage() {
                     <UpcomingHolidays holidays={calendar.data.holidays} today={today} />
                 </div>
             )}
+            {preparing ? <PrepareWhatsAppDialog dates={preparing} onClose={() => setPreparing(null)} /> : null}
         </>
     );
 }

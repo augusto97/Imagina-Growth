@@ -200,7 +200,7 @@ final class CampaignMessages
     public static function designAttributes(Workspace $workspace, string $key, array $copy = []): array
     {
         $industry = is_string($workspace->getAttribute('industry')) ? $workspace->getAttribute('industry') : null;
-        $attributes = TemplateLibrary::attributes($key, $industry, $copy, BrandKit::color($workspace));
+        $attributes = TemplateLibrary::attributes($key, $industry, $copy, BrandKit::color($workspace), TemplateLibrary::servicesFor($workspace, $key));
         if ($attributes['channel'] === 'whatsapp') {
             $attributes['wa_compose'] = SubmitWhatsAppTemplate::compose(new Template(['channel' => 'whatsapp', 'library_key' => $key]));
         }

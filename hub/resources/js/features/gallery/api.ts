@@ -56,6 +56,8 @@ export function useInstallFromGallery(ws: string) {
         mutationFn: ({ key, ...input }: GalleryInstallInput) => api.post<GalleryInstallResult>(`${base(ws)}/library/${encodeURIComponent(key)}`, input),
         onSuccess: () => {
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'templates'] });
+            // El calendario comercial dice en qué va el WhatsApp de cada fecha (0.85.0).
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'calendar'] });
         },
     });
 }

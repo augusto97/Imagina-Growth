@@ -58,6 +58,28 @@ export interface SuggestedCampaign {
     segment_name: string | null;
 }
 
+/**
+ * En qué va el WhatsApp que nombra una fecha grande (0.85.0, `CalendarWhatsApp` en el hub). `missing`: no se ha mandado a Meta;
+ * `paused`: Meta lo pausó, lo desactivó o lo archivó por no usarse.
+ */
+export type DateWhatsAppStatus = 'missing' | 'review' | 'approved' | 'rejected' | 'paused';
+
+export interface DateWhatsApp {
+    status: DateWhatsAppStatus;
+    /** Su plantilla de la galería (wa_date_navidad). Dos fechas pueden compartirla: la prima de junio y la de diciembre. */
+    template_key: string;
+    /** La de Plantillas (`tpl_…`), si el negocio ya la tiene. */
+    template_id: string | null;
+    /** El nombre de la fecha: «Navidad», «Prima». */
+    name: string;
+    /** Para decir de cuál es: «de Navidad», «del Día de la Madre», «de la prima». */
+    mention_of: string;
+    /** Por qué la rechazó Meta, en palabras; null si no lo dijo. */
+    reason: string | null;
+    /** Lo que se mandaría a revisión (con variables Liquid); solo mientras falta mandarlo. */
+    message: { text: string; footer: string | null; buttons: { type: 'QUICK_REPLY' | 'URL' | 'VOICE_CALL'; text: string }[] } | null;
+}
+
 export interface CalendarMoment {
     key: MomentKey;
     year: number;
@@ -76,6 +98,8 @@ export interface CalendarMoment {
     campaign: SuggestedCampaign;
     /** La campaña ya creada desde el calendario (`cmp_…`, en borrador o programada); null si no hay o se canceló. */
     campaign_id: string | null;
+    /** Su WhatsApp propio (0.85.0); null si la fecha no tiene uno o si el WhatsApp del negocio no pasa por Meta. */
+    whatsapp?: DateWhatsApp | null;
 }
 
 /**
@@ -109,6 +133,13 @@ export interface Holiday {
 
 /** POST calendar/{clave}/campaign: la campaña en borrador (201 nueva, 200 ya existía). */
 export type CalendarCampaignResult = CampaignSummary & { created: boolean };
+
+/** POST calendar/{clave}/whatsapp: en qué quedó; `sent` false si Meta ya lo tenía. */
+export interface PrepareDateResult {
+    key: MomentKey;
+    sent: boolean;
+    whatsapp: DateWhatsApp | null;
+}
 
 // ── Plataforma (superadmin con 2FA) ─────────────────────────────────────────
 

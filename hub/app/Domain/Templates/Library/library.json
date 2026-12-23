@@ -3510,6 +3510,556 @@
           "text": "Hola {{ contacto.nombre | default: 'hola' }}, gracias por elegir a {{ tienda.nombre }}. Si te gustó tu experiencia, nos ayudas mucho con una reseña en Google. Te toma un minuto."
         }
       }
+    },
+    {
+      "key": "wa_date_ano_nuevo",
+      "name": "Año Nuevo",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Saluda por el año nuevo y da las gracias. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "all"
+      ],
+      "countries": [
+        "CO",
+        "MX",
+        "VE"
+      ],
+      "mention": "el Año Nuevo",
+      "mention_of": "de Año Nuevo",
+      "whatsapp": {
+        "name": "igr_date_ano_nuevo",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, en {{ tienda.nombre }} queremos desearte un feliz año nuevo y darte las gracias por acompañarnos. Si quieres ver lo que viene, responde a este mensaje y te contamos."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, en {{ tienda.nombre }} queremos desearte un feliz año nuevo y darte las gracias por confiar en nosotros. Si quieres empezarlo con algo pendiente ya resuelto, responde a este mensaje y te ayudamos."
+        }
+      }
+    },
+    {
+      "key": "wa_date_regreso_clases",
+      "name": "Regreso a clases",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Ayuda a preparar el regreso a clases. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "store",
+        "education"
+      ],
+      "countries": [
+        "CO",
+        "MX",
+        "VE"
+      ],
+      "mention": "el regreso a clases",
+      "whatsapp": {
+        "name": "igr_date_regreso_clases",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca el regreso a clases y en {{ tienda.nombre }} queremos ayudarte a tener todo listo con tiempo. Responde a este mensaje, cuéntanos qué necesitas y te ayudamos a encontrarlo."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca el regreso a clases. Si quieres inscribirte o resolver una duda antes de empezar, en {{ tienda.nombre }} te ayudamos: responde a este mensaje y te contamos cómo."
+        }
+      }
+    },
+    {
+      "key": "wa_date_san_valentin",
+      "name": "San Valentín",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Invita a celebrar San Valentín. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "store",
+        "hospitality",
+        "health"
+      ],
+      "countries": [
+        "CO",
+        "MX",
+        "VE"
+      ],
+      "mention": "San Valentín",
+      "whatsapp": {
+        "name": "igr_date_san_valentin",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca San Valentín y en {{ tienda.nombre }} queremos ayudarte a sorprender a esa persona especial. Responde a este mensaje y te damos ideas de regalo."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca San Valentín y en {{ tienda.nombre }} podemos ayudarte a celebrarlo con un momento para dos. Responde a este mensaje y te contamos las opciones."
+        }
+      }
+    },
+    {
+      "key": "wa_date_semana_santa",
+      "name": "Semana Santa",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Invita a reservar o a agendar antes de la Semana Santa. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "hospitality",
+        "automotive",
+        "health"
+      ],
+      "countries": [
+        "CO",
+        "MX",
+        "VE"
+      ],
+      "mention": "la Semana Santa",
+      "mention_of": "de Semana Santa",
+      "whatsapp": {
+        "name": "igr_date_semana_santa",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca la Semana Santa. Si quieres dejar lista tu reserva o tu cita antes de esos días, en {{ tienda.nombre }} te ayudamos. Responde a este mensaje y buscamos el momento que mejor te quede."
+        }
+      }
+    },
+    {
+      "key": "wa_date_dia_nino",
+      "name": "Día del Niño",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Invita a celebrar el Día del Niño. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "store",
+        "hospitality",
+        "education"
+      ],
+      "countries": [
+        "CO",
+        "MX",
+        "VE"
+      ],
+      "mention": "el Día del Niño",
+      "whatsapp": {
+        "name": "igr_date_dia_nino",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca el Día del Niño y en {{ tienda.nombre }} te ayudamos a elegir el regalo. Responde a este mensaje, cuéntanos para quién es y te damos ideas."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca el Día del Niño y en {{ tienda.nombre }} podemos ayudarte a celebrarlo con los más pequeños de la casa. Responde a este mensaje y te contamos las opciones."
+        }
+      }
+    },
+    {
+      "key": "wa_date_dia_madre",
+      "name": "Día de la Madre",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Invita a celebrar el Día de la Madre. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "store",
+        "health",
+        "hospitality"
+      ],
+      "countries": [
+        "CO",
+        "MX",
+        "VE"
+      ],
+      "mention": "el Día de la Madre",
+      "whatsapp": {
+        "name": "igr_date_dia_madre",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca el Día de la Madre y en {{ tienda.nombre }} queremos ayudarte a sorprenderla. Responde a este mensaje, cuéntanos qué le gusta y te damos ideas de regalo."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca el Día de la Madre y en {{ tienda.nombre }} podemos ayudarte a darle un momento especial. Responde a este mensaje y te contamos las opciones."
+        }
+      }
+    },
+    {
+      "key": "wa_date_hot_sale",
+      "name": "Hot Sale",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Avisa que llega el Hot Sale. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "store"
+      ],
+      "countries": [
+        "MX"
+      ],
+      "mention": "el Hot Sale",
+      "whatsapp": {
+        "name": "igr_date_hot_sale",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, llega el Hot Sale a {{ tienda.nombre }} y queremos que te enteres primero. Responde a este mensaje y te contamos lo que tendremos esos días."
+        }
+      }
+    },
+    {
+      "key": "wa_date_dia_padre",
+      "name": "Día del Padre",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Invita a celebrar el Día del Padre. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "store",
+        "hospitality",
+        "automotive"
+      ],
+      "countries": [
+        "CO",
+        "MX",
+        "VE"
+      ],
+      "mention": "el Día del Padre",
+      "whatsapp": {
+        "name": "igr_date_dia_padre",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca el Día del Padre y en {{ tienda.nombre }} queremos ayudarte a encontrar algo que papá sí va a usar. Responde a este mensaje, cuéntanos qué le gusta y te damos ideas."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca el Día del Padre y en {{ tienda.nombre }} podemos ayudarte a darle algo que de verdad disfrute. Responde a este mensaje y te contamos las opciones."
+        }
+      }
+    },
+    {
+      "key": "wa_date_prima",
+      "name": "Prima",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Invita a aprovechar la prima de junio o de diciembre. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "all"
+      ],
+      "countries": [
+        "CO"
+      ],
+      "mention": "la prima",
+      "whatsapp": {
+        "name": "igr_date_prima",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca la prima y en {{ tienda.nombre }} podemos ayudarte a aprovecharla en eso que tenías en la lista. Responde a este mensaje y te contamos las opciones."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca la prima y en {{ tienda.nombre }} podemos ayudarte con ese servicio que venías aplazando. Responde a este mensaje y te contamos las opciones."
+        }
+      }
+    },
+    {
+      "key": "wa_date_amor_amistad",
+      "name": "Amor y Amistad",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Invita a celebrar Amor y Amistad. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "store",
+        "hospitality",
+        "health"
+      ],
+      "countries": [
+        "CO"
+      ],
+      "mention": "Amor y Amistad",
+      "whatsapp": {
+        "name": "igr_date_amor_amistad",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca Amor y Amistad y en {{ tienda.nombre }} te ayudamos a encontrar el detalle para tu amigo secreto o para esa persona especial. Responde a este mensaje y te damos ideas."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca Amor y Amistad y en {{ tienda.nombre }} podemos ayudarte a celebrarlo con quien más quieres. Responde a este mensaje y te contamos las opciones."
+        }
+      }
+    },
+    {
+      "key": "wa_date_halloween",
+      "name": "Halloween",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Invita a prepararse para Halloween. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "store"
+      ],
+      "countries": [
+        "CO",
+        "MX"
+      ],
+      "mention": "Halloween",
+      "whatsapp": {
+        "name": "igr_date_halloween",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, se acerca Halloween y en {{ tienda.nombre }} podemos ayudarte a tener todo listo para celebrarlo. Responde a este mensaje y te damos ideas."
+        }
+      }
+    },
+    {
+      "key": "wa_date_buen_fin",
+      "name": "El Buen Fin",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Avisa que llega El Buen Fin. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "all"
+      ],
+      "countries": [
+        "MX"
+      ],
+      "mention": "El Buen Fin",
+      "whatsapp": {
+        "name": "igr_date_buen_fin",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, llega El Buen Fin a {{ tienda.nombre }} y queremos que te enteres primero. Responde a este mensaje y te contamos lo que tendremos esos días."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, llega El Buen Fin y en {{ tienda.nombre }} queremos que te enteres primero. Si tienes un servicio en mente, responde a este mensaje y te contamos las opciones."
+        }
+      }
+    },
+    {
+      "key": "wa_date_black_friday",
+      "name": "Black Friday",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Avisa que llega el Black Friday. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "all"
+      ],
+      "countries": [
+        "CO",
+        "MX",
+        "VE"
+      ],
+      "mention": "el Black Friday",
+      "mention_of": "de Black Friday",
+      "whatsapp": {
+        "name": "igr_date_black_friday",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, llega el Black Friday a {{ tienda.nombre }} y queremos que te enteres primero. Responde a este mensaje y te contamos lo que tendremos esos días."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, llega el Black Friday y en {{ tienda.nombre }} queremos que te enteres primero. Si tienes un servicio en mente, responde a este mensaje y te contamos las opciones."
+        }
+      }
+    },
+    {
+      "key": "wa_date_cyberlunes",
+      "name": "CyberLunes",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Avisa que llega el CyberLunes. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "store"
+      ],
+      "countries": [
+        "CO"
+      ],
+      "mention": "el CyberLunes",
+      "mention_of": "de CyberLunes",
+      "whatsapp": {
+        "name": "igr_date_cyberlunes",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, llega el CyberLunes a {{ tienda.nombre }} y queremos que te enteres primero. Responde a este mensaje y te contamos lo que tendremos ese día."
+        }
+      }
+    },
+    {
+      "key": "wa_date_navidad",
+      "name": "Navidad",
+      "flow": null,
+      "channel": "whatsapp",
+      "category": "marketing",
+      "description": "Acompaña la temporada de Navidad. Sirve todos los años.",
+      "goal": "seasonal",
+      "verticals": [
+        "all"
+      ],
+      "countries": [
+        "CO",
+        "MX",
+        "VE"
+      ],
+      "mention": "la Navidad",
+      "mention_of": "de Navidad",
+      "whatsapp": {
+        "name": "igr_date_navidad",
+        "footer": "Responde BAJA si no quieres recibir más mensajes.",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Quiero saber más",
+            "payload": "promo_info"
+          }
+        ]
+      },
+      "copy": {
+        "default": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, ya se siente la Navidad en {{ tienda.nombre }}. Si todavía te faltan regalos, responde a este mensaje y te ayudamos a encontrar algo para cada persona."
+        },
+        "services": {
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, en {{ tienda.nombre }} queremos desearte una feliz Navidad y darte las gracias por confiar en nosotros. Si quieres dejar algo listo antes de que termine el año, responde a este mensaje y te contamos cómo."
+        }
+      }
     }
   ]
 }
