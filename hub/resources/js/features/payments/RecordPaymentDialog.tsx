@@ -22,20 +22,22 @@ interface FormProps {
     onChange?: () => void;
     onSubmit: (payment: RecordedPayment) => void;
     onClose: () => void;
+    notice?: ReactNode;
     children?: ReactNode;
 }
 
 /**
- * Anotar un pago que se recibió por fuera de la plataforma (0.85.0): cuánto, con qué y una nota para el equipo. `children` va entre el
- * valor y el medio, para lo que solo pregunta una pantalla. Aquí no se guarda nada: lo hace quien lo abre.
+ * Anotar un pago que se recibió por fuera de la plataforma (0.85.0): cuánto, con qué y una nota para el equipo. Lo usan los leads y las
+ * citas. `notice` va arriba, si hay algo que saber antes; `children`, entre el valor y el medio, para lo que solo pregunta una pantalla.
+ * Aquí no se guarda nada: lo hace quien lo abre.
  */
-export function RecordPaymentDialog({ open, help, onClose, ...form }: FormProps & { open: boolean; help: ReactNode }) {
+export function RecordPaymentDialog({ open, title, help, onClose, ...form }: FormProps & { open: boolean; title?: string; help: ReactNode }) {
     const { t } = useTranslation();
     return (
         <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="igr:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{t('payments.record.title')}</DialogTitle>
+                    <DialogTitle>{title ?? t('payments.record.title')}</DialogTitle>
                     <DialogDescription>{help}</DialogDescription>
                 </DialogHeader>
                 {/* Vive mientras está abierto: cada vez empieza en blanco. */}
@@ -45,7 +47,7 @@ export function RecordPaymentDialog({ open, help, onClose, ...form }: FormProps 
     );
 }
 
-function PaymentForm({ currency, initial = '', problem = null, loading, onChange, onSubmit, onClose, children }: FormProps) {
+function PaymentForm({ currency, initial = '', problem = null, loading, onChange, onSubmit, onClose, notice, children }: FormProps) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const id = useId();
@@ -62,6 +64,7 @@ function PaymentForm({ currency, initial = '', problem = null, loading, onChange
     };
     return (
         <form className="igr:space-y-4" onSubmit={submit}>
+            {notice}
             <div className="igr:space-y-1.5">
                 <Label htmlFor={`${id}-amount`}>{t('payments.record.amount', { currency })}</Label>
                 <MoneyInput

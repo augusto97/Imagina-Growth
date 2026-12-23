@@ -95,12 +95,6 @@
                     "open": "Ya lo pagó aquí",
                     "title": "Ya lo pagó aquí",
                     "help": "Faltan {{due}}. Si pagó solo una parte, cambia el valor.",
-                    "amount": "Cuánto pagó ({{currency}})",
-                    "amountNeeded": "Escribe cuánto pagó.",
-                    "method": "Con qué pagó",
-                    "note": "Nota para tu equipo (opcional)",
-                    "notePlaceholder": "Número de la transferencia, quién recibió…",
-                    "submit": "Registrar el pago",
                     "done": "Listo: el pago quedó registrado.",
                     "processing": "Tiene un pago en proceso con el enlace. Si registras este y el otro también entra, te diremos cuánto devolverle."
                 },
