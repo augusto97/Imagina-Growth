@@ -1,19 +1,20 @@
 {{-- El calendario del mes con los días libres y las horas del día elegido. Funciona sin JavaScript: cada día y cada hora son enlaces (`_script` los carga sin recargar). --}}
 @php
+    $free = collect($weeks)->flatten(1)->filter(fn (array $d) => $d['url'] !== null)->count();
     $periods = ['morning' => __('Mañana'), 'afternoon' => __('Tarde'), 'evening' => __('Noche')];
 @endphp
-<div class="picker {{ $selectedDay ? 'has-times' : '' }}" id="picker" data-picker>
+<div class="picker {{ $selectedDay ? 'has-times' : '' }}" id="picker" data-picker data-status="{{ $monthLabel }}: {{ trans_choice('{0} sin horarios libres|{1} :count día con horarios libres|[2,*] :count días con horarios libres', $free, ['count' => $free]) }}">
     <div class="cal">
         <div class="cal-head">
-            <strong aria-live="polite">{{ $monthLabel }}</strong>
+            <strong data-month tabindex="-1">{{ $monthLabel }}</strong>
             <span class="arrows">
                 @if ($prevUrl)
-                    <a class="arrow" href="{{ $prevUrl }}" data-nav aria-label="{{ __('Mes anterior') }}">@include('bookings._icon', ['name' => 'left'])</a>
+                    <a class="arrow" href="{{ $prevUrl }}" data-nav data-dir="prev" aria-label="{{ __('Mes anterior') }}">@include('bookings._icon', ['name' => 'left'])</a>
                 @else
                     <span class="arrow" aria-disabled="true">@include('bookings._icon', ['name' => 'left'])</span>
                 @endif
                 @if ($nextUrl)
-                    <a class="arrow" href="{{ $nextUrl }}" data-nav aria-label="{{ __('Mes siguiente') }}">@include('bookings._icon', ['name' => 'right'])</a>
+                    <a class="arrow" href="{{ $nextUrl }}" data-nav data-dir="next" aria-label="{{ __('Mes siguiente') }}">@include('bookings._icon', ['name' => 'right'])</a>
                 @else
                     <span class="arrow" aria-disabled="true">@include('bookings._icon', ['name' => 'right'])</span>
                 @endif
@@ -42,7 +43,7 @@
         @if (! empty($tooLate))
             <p class="empty">{{ $tooLate }}</p>
         @elseif ($monthEmpty)
-            <p class="empty">{{ __('No hay horarios libres este mes.') }}@if ($nextUrl) <a href="{{ $nextUrl }}" data-nav>{{ __('Ver el mes siguiente') }}</a>@endif</p>
+            <p class="empty">{{ __('No hay horarios libres este mes.') }}@if ($nextUrl) <a href="{{ $nextUrl }}" data-nav>{{ __('Ver el mes siguiente') }}</a>@endif @if ($othersUrl ?? null)· <a href="{{ $othersUrl }}">{{ __('Ver las horas de los demás') }}</a>@endif</p>
         @endif
         @unless ($selectedDay)
             <p class="tz">@include('bookings._icon', ['name' => 'globe']){{ __('Horas de :zone', ['zone' => $zone]) }}</p>

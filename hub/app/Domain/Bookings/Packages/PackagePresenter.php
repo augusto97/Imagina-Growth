@@ -146,7 +146,7 @@ final class PackagePresenter
                 'spent' => ! $back->has($a->id), 'returnable' => ! $back->has($a->id) && in_array($a->status, ['no_show', 'cancelled'], true) && $p->status !== 'refunded',
             ])->all(),
             'refund' => in_array($p->status, ['pending', 'refunded'], true) ? null : [
-                'suggested' => PackagePrices::refund($p), 'max' => $kept, 'currency' => $p->currency,
+                'suggested' => PackagePrices::refund($p), 'max' => $kept, 'returned' => PackagePrices::returned($p), 'currency' => $p->currency,
                 // Las citas que ya tiene agendadas con este paquete: devolverlo no las cancela.
                 'scheduled' => self::scheduled($p),
             ],

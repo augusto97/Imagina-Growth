@@ -52,24 +52,29 @@ final class BookingHoldPage
         $day = PublicBooking::day($start, $tz);
         $time = PublicBooking::time($start, $tz);
 
-        $picker = [];
+        $picker = $carry = [];
         $newStart = null;
         if ($state === 'unplaced' && $service !== null) {
             $options = $this->parts->staffOptions($service);
-            $staff = is_string($persona = $request->query('persona')) && array_key_exists($persona, $options) ? BookingStaff::findByPublicId($persona) : null;
+            // Arranca con la persona que tenía (0.84.0), como al cambiar una cita.
+            $keeper = $this->finder->keeper($service, $hold->staff_id);
+            $staff = BookingPageParts::chosenPerson($request, $options, $keeper);
+            $carry = BookingPageParts::choice($options, $staff, $keeper);
             try {
                 $hora = $request->query('hora');
                 $newStart = is_string($hora) && $hora !== '' && ! isset($errors['start']) ? BookingPageParts::instant($hora) : null;
             } catch (InvalidArgumentException) {
                 $newStart = null;
             }
-            if ($newStart !== null && $this->finder->freeAt($workspace, $service, $newStart, $staff?->id) === false) {
+            $who = $newStart !== null ? BookingPageParts::whoAt($this->finder, $workspace, $service, $newStart, $staff, $keeper) : null;
+            if ($newStart !== null && $who === false) {
                 $request->query->set('dia', $newStart->setTimezone($tz)->format('Y-m-d'));
                 $errors['start'] = __('Ese horario ya no está disponible. Elige otro.');
                 $newStart = null;
             }
-            $picker = $this->parts->picker($request, $workspace, $service, $staff, $options, $base, []);
-            $picker['persona'] = $staff?->publicId();
+            $picker = $this->parts->picker($request, $workspace, $service, $staff, $options, $base, $carry);
+            $picker = ($newStart !== null ? BookingPageParts::attends(is_string($who) ? $who : null, $hold->staff_id, paid: true) : []) + $picker
+                + ['pickUrl' => $base.BookingPageParts::query($carry), 'listChoice' => BookingPageParts::query($carry)];
         }
 
         return $this->public->view('bookings.hold', $workspace, $picker + $this->parts->brand($workspace, $key) + [
@@ -106,7 +111,7 @@ final class BookingHoldPage
             'newLabel' => $newStart !== null ? Str::ucfirst(PublicBooking::day($newStart, $tz)).' · '.PublicBooking::time($newStart, $tz) : null,
             'base' => $base,
             'errors' => $errors,
-            'carry' => [],
+            'carry' => $carry,
         ], $status);
     }
 

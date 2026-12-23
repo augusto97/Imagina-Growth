@@ -161,7 +161,7 @@ function BulkDialog({
                     ) : null}
                     <FieldError message={save.isError ? errorMessage(save.error, t) : undefined} />
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={onClose}>
+                        <Button type="button" variant="ghost" onClick={onClose}>
                             {t('common.cancel')}
                         </Button>
                         <Button type="submit" loading={save.isPending} disabled={value === ''}>

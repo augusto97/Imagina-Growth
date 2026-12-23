@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Quotes\Support;
 
 use App\Domain\Quotes\Models\QuoteCalculator;
+use App\Support\Money\NumberStyle;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -275,7 +276,7 @@ final class QuoteEngine
 
     private static function plain(float $value): string
     {
-        return rtrim(rtrim(number_format($value, 2, ',', '.'), '0'), ',');
+        return rtrim(rtrim(NumberStyle::format($value, 2), '0'), ',.');
     }
 
     private static function num(mixed $value): ?float

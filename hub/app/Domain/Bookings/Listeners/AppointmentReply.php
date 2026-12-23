@@ -7,20 +7,23 @@ namespace App\Domain\Bookings\Listeners;
 use App\Domain\Bookings\Actions\ChangeAppointment;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Support\BookingSettings;
+use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Messaging\Support\ProviderMessages;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Str;
 
 /**
  * Respuestas al recordatorio de la cita por WhatsApp (M18): «Confirmo» (texto o
- * botón de respuesta rápida con el payload `appt_confirm`) confirma la próxima
- * cita del contacto en las siguientes 48 horas; «Reprogramar» (`appt_reschedule`)
+ * botón de respuesta rápida con el payload `appt_confirm`) confirma la cita del
+ * mensaje al que respondió (0.84.0) o, si no se sabe, la próxima del contacto en las
+ * siguientes 48 horas; «Reprogramar» (`appt_reschedule`)
  * le responde con el enlace para elegir otro horario. La respuesta va como mensaje
  * de servicio: la persona acaba de escribir, la ventana de 24 h está abierta.
  */
@@ -65,7 +68,7 @@ final class AppointmentReply
             if ($intent === null) {
                 return;
             }
-            $appointment = Appointment::query()->where('contact_id', $event->contactId)->whereIn('status', Appointment::ACTIVE)
+            $appointment = self::repliedTo($message) ?? Appointment::query()->where('contact_id', $event->contactId)->whereIn('status', Appointment::ACTIVE)
                 ->where('starts_at', '>', now())->where('starts_at', '<=', now()->addHours(BookingSettings::MAX_REMINDER_HOURS))->orderBy('starts_at')->first();
             if ($appointment === null) {
                 return;
@@ -82,5 +85,20 @@ final class AppointmentReply
                 idempotencyKey: 'appt:'.$appointment->id.':reply:'.$event->messageId,
             ));
         });
+    }
+
+    /** La cita del mensaje que citó (un recordatorio de la agenda o de una automatización), si sigue en pie. */
+    private static function repliedTo(Message $inbound): ?Appointment
+    {
+        $context = ((array) $inbound->payload)['context_id'] ?? null;
+        $sent = is_string($context) ? ProviderMessages::find((string) $inbound->channel_account_id, $context, $inbound->contact_id, ['direction', 'source_type', 'source_id', 'idempotency_key']) : null;
+        if ($sent?->direction !== 'out') {
+            return null;
+        }
+        $props = (array) (((array) PurchaseSinceTrigger::run($sent)?->context)['props'] ?? []);
+        $id = $sent->source_type === 'system' ? $sent->source_id : ($props['appointment_id'] ?? null);
+        $appointment = is_string($id) ? Appointment::findByPublicId($id) : null;
+
+        return $appointment !== null && $appointment->contact_id === $inbound->contact_id && $appointment->isActive() && $appointment->starts_at->isFuture() ? $appointment : null;
     }
 }

@@ -72,7 +72,7 @@ export function HoldPanel({ hold, tz, today, color, onClose }: { hold: BookingHo
                             <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.pay.place.help')}</p>
                         </SheetBody>
                         <SheetFooter>
-                            <Button variant="outline" onClick={() => setPlacing(false)}>
+                            <Button variant="ghost" onClick={() => setPlacing(false)}>
                                 {t('common.cancel')}
                             </Button>
                             <Button
@@ -118,7 +118,7 @@ export function HoldPanel({ hold, tz, today, color, onClose }: { hold: BookingHo
                                 </div>
                             ) : null}
                             <div className="igr:flex igr:gap-3 igr:text-support">
-                                {paid ? <CircleAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden /> : <Clock className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />}
+                                {paid ? <CircleAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning-icon" aria-hidden /> : <Clock className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />}
                                 <div className="igr:min-w-0 igr:space-y-1">
                                     {paid && hold.payment ? <PaymentLine payment={hold.payment} /> : <p className="igr:font-medium">{holdText(hold, tz, workspace.locale, t)}</p>}
                                     <p className="igr:text-muted-foreground">{t(paid ? 'agenda.pay.hold.unplacedHelp' : `agenda.pay.hold.${hold.processing ? 'processing' : 'waits'}${hold.total ? 'Part' : ''}Help`, {

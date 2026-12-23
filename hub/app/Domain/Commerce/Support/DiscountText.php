@@ -17,15 +17,17 @@ final class DiscountText
     public static function describe(string $kind, string $amount, string $currency, string $locale = 'es-CO'): string
     {
         return match ($kind) {
-            'percent' => __(':n % de descuento', ['n' => self::percent($amount)]),
+            'percent' => __(':n % de descuento', ['n' => self::percent($amount, $locale)]),
             'free_shipping' => __('Envío gratis'),
             default => __(':amount de descuento', ['amount' => MoneyText::format($amount, $currency, $locale)]),
         };
     }
 
-    /** «10», «12,5»: el porcentaje sin ceros de más. */
-    public static function percent(string $amount): string
+    /** «10», «12,5» («12.5» en México, 0.84.0): el porcentaje sin ceros de más. */
+    public static function percent(string $amount, string $locale = 'es-CO'): string
     {
-        return rtrim(rtrim(number_format((float) $amount, 2, ',', ''), '0'), ',');
+        $point = str_replace('_', '-', $locale) === 'es-MX' ? '.' : ',';
+
+        return rtrim(rtrim(number_format((float) $amount, 2, $point, ''), '0'), $point);
     }
 }

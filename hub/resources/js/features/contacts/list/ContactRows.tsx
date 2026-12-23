@@ -6,6 +6,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/input';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { TemperatureTag } from '@/features/leads/TemperatureTag';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber, formatRelative } from '@/lib/format';
@@ -16,8 +17,6 @@ import { type ColumnKey, defaultColumns } from './columns';
 import { ConsentIcons } from './ConsentIcons';
 import { shortDateTime } from './dates';
 import { lastMessageSummary } from './lastMessage';
-
-export const TEMPERATURE_TONE = { hot: 'destructive', warm: 'warning', cold: 'secondary' } as const;
 
 interface RowsProps {
     rows: ContactListRow[];
@@ -57,8 +56,10 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage, column
     const pageIds = rows.map((r) => r.id);
     const chosen = selected === null ? 0 : pageIds.filter((id) => selected.has(id)).length;
     const shown = columns ?? defaultColumns(business);
-    // En la tableta, las tres primeras; el resto desde el escritorio (la tabla igual desplaza de lado).
-    const reach = (i: number) => (i < 3 ? undefined : 'igr:hidden igr:lg:table-cell');
+    // En la tableta, las tres primeras; el resto desde el escritorio (la tabla igual desplaza de lado). La ciudad, desde 1536 px: en
+    // 1280 la lista se cortaba. A quien eligió sus columnas se le muestran todas.
+    const factory = shown.join() === defaultColumns(business).join();
+    const reach = (key: ColumnKey, i: number) => (i < 3 ? undefined : factory && key === 'city' ? 'igr:hidden igr:2xl:table-cell' : 'igr:hidden igr:lg:table-cell');
 
     return (
         <Table>
@@ -74,9 +75,9 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage, column
                             />
                         </TH>
                     ) : null}
-                    <TH>{t('contacts.columns.person')}</TH>
+                    <TH className={FLEXIBLE.person}>{t('contacts.columns.person')}</TH>
                     {shown.map((key, i) => (
-                        <TH key={key} className={cn(NUMERIC.has(key) && 'igr:text-right', 'igr:whitespace-nowrap', reach(i))}>
+                        <TH key={key} className={cn(NUMERIC.has(key) && 'igr:text-right', 'igr:whitespace-nowrap', key === 'lastMessage' && FLEXIBLE.lastMessage, reach(key, i))}>
                             {t(`contacts.columns.${key}`)}
                         </TH>
                     ))}
@@ -96,11 +97,11 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage, column
                                     <Checkbox aria-label={t('contacts.bulk.selectRow', { name: c.name || t('contacts.noName') })} checked={isSelected} onChange={() => onToggle(c.id)} />
                                 </TD>
                             ) : null}
-                            <TD className="igr:max-w-56 igr:2xl:max-w-80">
+                            <TD className={FLEXIBLE.person}>
                                 <PersonCell row={c} />
                             </TD>
                             {shown.map((key, i) => (
-                                <TD key={key} className={cn(CELL[key], reach(i))}>
+                                <TD key={key} className={cn(CELL[key], reach(key, i))}>
                                     <Cell column={key} row={c} />
                                 </TD>
                             ))}
@@ -114,6 +115,12 @@ function ContactTable({ rows, business, selected, onToggle, onTogglePage, column
 
 const NUMERIC = new Set<ColumnKey>(['orders', 'revenue', 'value']);
 
+/**
+ * Las dos columnas con texto largo se reparten el ancho que sobra; las demás miden lo suyo (0.84.0). Con `max-w-0` el texto no empuja la
+ * tabla y se corta donde termina la celda; el mínimo manda cuando hay muchas columnas a la vista.
+ */
+const FLEXIBLE = { person: 'igr:w-1/2 igr:max-w-0 igr:min-w-52', lastMessage: 'igr:w-2/5 igr:max-w-0 igr:min-w-36' };
+
 const CELL: Record<ColumnKey, string> = {
     group: '',
     orders: 'igr:text-right igr:tabular-nums',
@@ -123,7 +130,7 @@ const CELL: Record<ColumnKey, string> = {
     temperature: '',
     value: 'igr:text-right igr:whitespace-nowrap igr:tabular-nums',
     nextAppointment: 'igr:whitespace-nowrap',
-    lastMessage: 'igr:max-w-36 igr:2xl:max-w-56',
+    lastMessage: FLEXIBLE.lastMessage,
     lastSeen: 'igr:whitespace-nowrap igr:text-muted-foreground',
     channels: '',
     tags: 'igr:max-w-48',
@@ -142,24 +149,18 @@ function Cell({ column, row: c }: { column: ColumnKey; row: ContactListRow }) {
                     {t(`contacts.rfm.${c.rfm_segment}`, { defaultValue: c.rfm_segment })}
                 </Badge>
             ) : (
-                <Muted>{c.orders_count > 0 ? '—' : t('contacts.list.noPurchases')}</Muted>
+                <span className="igr:text-muted-foreground">{c.orders_count > 0 ? '—' : t('contacts.list.noPurchases')}</span>
             );
         case 'orders':
             return <>{formatNumber(c.orders_count, workspace.locale)}</>;
         case 'revenue':
             return <>{money(c.revenue_total_ws)}</>;
         case 'lastOrder':
-            return <>{c.last_order_at ? formatRelative(c.last_order_at, workspace.locale) : '—'}</>;
+            return c.last_order_at ? <>{formatRelative(c.last_order_at, workspace.locale)}</> : <Muted>—</Muted>;
         case 'lead':
-            return c.lead ? (
-                <Badge variant="outline">{c.lead.stage_label}</Badge>
-            ) : (
-                <span className="igr:text-muted-foreground" title={t('contacts.list.noLead')}>
-                    —
-                </span>
-            );
+            return c.lead ? <>{c.lead.stage_label}</> : <Muted title={t('contacts.list.noLead')}>—</Muted>;
         case 'temperature':
-            return c.lead ? <Badge variant={TEMPERATURE_TONE[c.lead.temperature]}>{t(`contacts.temperature.${c.lead.temperature}`)}</Badge> : <Muted>—</Muted>;
+            return c.lead ? <TemperatureTag value={c.lead.temperature}>{t(`contacts.temperature.${c.lead.temperature}`)}</TemperatureTag> : <Muted>—</Muted>;
         case 'value':
             return c.lead?.value ? <>{money(c.lead.value)}</> : <Muted>—</Muted>;
         case 'nextAppointment':
@@ -167,9 +168,9 @@ function Cell({ column, row: c }: { column: ColumnKey; row: ContactListRow }) {
         case 'lastMessage':
             return <LastMessageCell row={c} />;
         case 'lastSeen':
-            return <>{c.last_seen_at ? formatRelative(c.last_seen_at, workspace.locale) : '—'}</>;
+            return c.last_seen_at ? <>{formatRelative(c.last_seen_at, workspace.locale)}</> : <Muted>—</Muted>;
         case 'channels':
-            return <ConsentIcons granted={c.consents ?? []} />;
+            return <ConsentIcons granted={c.consents ?? []} className="igr:flex" />;
         case 'tags':
             return c.tags.length > 0 ? (
                 <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-1" title={c.tags.join(', ')}>
@@ -184,7 +185,7 @@ function Cell({ column, row: c }: { column: ColumnKey; row: ContactListRow }) {
                 <Muted>—</Muted>
             );
         case 'city':
-            return <>{c.city ?? '—'}</>;
+            return c.city ? <>{c.city}</> : <Muted>—</Muted>;
     }
 }
 
@@ -195,12 +196,12 @@ function LastMessageCell({ row }: { row: ContactListRow }) {
     const last = lastMessageSummary(row.last_message);
     if (!last) return <Muted>—</Muted>;
     const what = last.text !== undefined ? `«${last.text}»` : last.media !== undefined ? t(`contacts.lastMessage.media.${last.media}`) : null;
-    // En una línea: cuándo y qué escribió (en dos, la fila crecía).
+    // Como la persona, en dos líneas: lo que escribió se lleva el ancho y debajo va cuándo (0.84.0; en una se cortaba a las pocas letras).
     return (
-        <p className="igr:flex igr:min-w-0 igr:items-baseline igr:gap-1.5 igr:text-support" title={what ?? undefined}>
-            <span className="igr:shrink-0 igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground">{formatRelative(last.at, workspace.locale)}</span>
-            {what !== null ? <span className="igr:truncate">{what}</span> : null}
-        </p>
+        <div className="igr:min-w-0" title={what ?? undefined}>
+            {what !== null ? <p className="igr:truncate igr:text-support">{what}</p> : null}
+            <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{formatRelative(last.at, workspace.locale)}</p>
+        </div>
     );
 }
 
@@ -235,8 +236,8 @@ function MobileRow({ row, business, selected, onToggle }: { row: ContactListRow;
     if (business.servicesOnly) {
         summary = row.lead ? (
             <>
-                <Badge variant={TEMPERATURE_TONE[row.lead.temperature]}>{t(`contacts.temperature.${row.lead.temperature}`)}</Badge>
                 <span className="igr:truncate">{row.lead.stage_label}</span>
+                <TemperatureTag value={row.lead.temperature}>{t(`contacts.temperature.${row.lead.temperature}`)}</TemperatureTag>
             </>
         ) : (
             <span>{t('contacts.list.noLead')}</span>
@@ -254,13 +255,14 @@ function MobileRow({ row, business, selected, onToggle }: { row: ContactListRow;
         );
     }
     return (
-        <li className={cn('igr:flex igr:items-center igr:gap-3 igr:px-3 igr:py-2.5', isSelected && 'igr:bg-brand-soft/50')}>
+        // La fila entera abre a la persona, y la casilla se toca en todo su alto.
+        <li className={cn('igr:flex igr:items-stretch', isSelected && 'igr:bg-brand-soft/50')}>
             {selected !== null ? (
-                <label className="igr:-m-2 igr:flex igr:p-2">
+                <label className="igr:flex igr:items-center igr:px-3">
                     <Checkbox aria-label={t('contacts.bulk.selectRow', { name: row.name || t('contacts.noName') })} checked={isSelected} onChange={() => onToggle(row.id)} />
                 </label>
             ) : null}
-            <Link to={`/w/${workspace.id}/contactos/${row.id}`} className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-3 igr:outline-none igr:focus-visible:underline">
+            <Link to={`/w/${workspace.id}/contactos/${row.id}`} className={cn('igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-3 igr:py-2.5 igr:pr-3 igr:outline-none igr:focus-visible:underline', selected === null && 'igr:pl-3')}>
                 <Avatar name={row.name} seed={row.id} size="md" />
                 <span className="igr:min-w-0 igr:flex-1">
                     <span className="igr:block igr:truncate igr:font-medium">{row.name !== '' ? row.name : t('contacts.noName')}</span>
@@ -284,6 +286,11 @@ function MobileRow({ row, business, selected, onToggle }: { row: ContactListRow;
     );
 }
 
-function Muted({ children }: { children: ReactNode }) {
-    return <span className="igr:text-muted-foreground">{children}</span>;
+/** Lo que no hay: una raya tenue, para que en la tabla se lea lo que sí hay. */
+function Muted({ title, children }: { title?: string; children: ReactNode }) {
+    return (
+        <span className="igr:text-muted-foreground/50" title={title}>
+            {children}
+        </span>
+    );
 }

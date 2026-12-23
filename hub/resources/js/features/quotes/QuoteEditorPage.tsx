@@ -2,6 +2,7 @@ import { Inbox, Monitor, Pause, Pencil, Plus, QrCode, Rocket, Save, Trash2, Undo
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -20,9 +21,12 @@ import { LinkChip } from '@/features/capture/LinkChip';
 import { QrShare } from '@/features/capture/QrShare';
 import { errorMessage } from '@/features/contacts/errors';
 import { MissingOrError } from '@/features/onsite/Missing';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
+import { dropUnsaved } from '@/lib/unsaved';
 import { toast } from '@/stores/toast';
 import { quoteQrPaths, useCalculator, useCalculators, useQuoteMutations } from './api';
 import { formatRange, momentFor, multiplierToPct, newField, pctToMultiplier, QUOTE_SECTIONS, sampleAnswers, type QuoteMoment, type QuoteSection } from './model';
@@ -48,7 +52,7 @@ export function QuoteEditorPage() {
     // La parte que se edita vive aquí: al guardar, el editor se vuelve a montar con lo guardado y sigue en la misma parte.
     const [section, setSection] = useState<QuoteSection>('questions');
 
-    if (calc.isError) {
+    if (blockedByError(calc)) {
         return (
             <>
                 <PageHeader title={t('quotes.title')} />
@@ -76,17 +80,20 @@ export function QuoteEditorPage() {
         );
     }
     return (
-        <Editor
-            key={calc.data.id + (calc.data.updated_at ?? '')}
-            calc={calc.data}
-            canManage={list.data?.can_manage ?? false}
-            sites={list.data?.sites ?? []}
-            copy={list.data?.copy}
-            currency={list.data?.currency ?? workspace.currency}
-            back={back}
-            section={section}
-            onSection={setSection}
-        />
+        <>
+            <StaleLine query={calc} />
+            <Editor
+                key={calc.data.id + (calc.data.updated_at ?? '')}
+                calc={calc.data}
+                canManage={list.data?.can_manage ?? false}
+                sites={list.data?.sites ?? []}
+                copy={list.data?.copy}
+                currency={list.data?.currency ?? workspace.currency}
+                back={back}
+                section={section}
+                onSection={setSection}
+            />
+        </>
     );
 }
 
@@ -132,12 +139,6 @@ function Editor({
     // Lo que cambió frente a lo guardado: con cambios aparece la barra de abajo y avisa antes de salir.
     const saved = useMemo(() => JSON.stringify([calc.name, calc.site_id ?? '', calc.definition, calc.capture]), [calc]);
     const dirty = JSON.stringify([name, siteId, def, capture]) !== saved;
-    useEffect(() => {
-        if (!dirty) return;
-        const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-        window.addEventListener('beforeunload', warn);
-        return () => window.removeEventListener('beforeunload', warn);
-    }, [dirty]);
 
     const go = (next: QuoteSection) => {
         onSection(next);
@@ -196,6 +197,7 @@ function Editor({
                 onError: (e) => toast.error(errorMessage(e, t)),
             },
         );
+    useUnsaved(canManage && dirty, () => persist());
     const publishing = save.isPending && save.variables.data.status === 'active';
 
     const actions = canManage ? (
@@ -365,7 +367,7 @@ function Editor({
                                         ))}
                                     </Select>
                                 </div>
-                                <label className="igr:flex igr:h-9 igr:items-center igr:gap-1.5 igr:text-[13px]">
+                                <label className="igr:flex igr:h-9 igr:items-center igr:gap-1.5 igr:text-support">
                                     <input type="checkbox" className="igr:size-4 igr:accent-primary" checked={f.required} disabled={disabled} onChange={(e) => setField(i, { required: e.target.checked })} />
                                     {t('quotes.editor.required')}
                                 </label>
@@ -394,8 +396,11 @@ function Editor({
                                         onChange={(v) => setField(i, { unit_price: v ?? 0 })}
                                     />
                                     <div>
-                                        <Label className="igr:text-xs">{t('quotes.editor.unit')}</Label>
+                                        <Label htmlFor={`quote-unit-${i}`} className="igr:text-caption">
+                                            {t('quotes.editor.unit')}
+                                        </Label>
                                         <Input
+                                            id={`quote-unit-${i}`}
                                             className="igr:mt-1"
                                             value={f.unit ?? ''}
                                             maxLength={20}
@@ -409,7 +414,7 @@ function Editor({
                                 </div>
                             ) : (
                                 <div className="igr:space-y-1.5">
-                                    <div className="igr:grid igr:gap-2 igr:text-xs igr:text-muted-foreground igr:max-sm:hidden igr:sm:grid-cols-[3.5rem_1fr_7rem_6rem_auto]">
+                                    <div className="igr:grid igr:gap-2 igr:text-caption igr:text-muted-foreground igr:max-sm:hidden igr:sm:grid-cols-[3.5rem_1fr_7rem_6rem_auto]">
                                         <span>{t('quotes.wizard.emoji')}</span>
                                         <span>{t('quotes.editor.option')}</span>
                                         <span>{t('quotes.editor.adds', { currency: cur })}</span>
@@ -503,10 +508,10 @@ function Editor({
                     <div className="igr:rounded-lg igr:border igr:bg-muted/40 igr:p-3" aria-live="polite">
                         {estimate ? (
                             <>
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('quotes.editor.estimate')}</p>
-                                <p className="igr:text-lg igr:font-semibold igr:tabular-nums">{formatRange(estimate.min, estimate.max, cur, i18n.language)}</p>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('quotes.editor.estimate')}</p>
+                                <p className="igr:text-section igr:font-semibold igr:tabular-nums">{formatRange(estimate.min, estimate.max, cur, i18n.language)}</p>
                                 {estimate.lines.length > 0 ? (
-                                    <ul className="igr:mt-2 igr:space-y-1 igr:border-t igr:pt-2 igr:text-xs igr:text-muted-foreground">
+                                    <ul className="igr:mt-2 igr:space-y-1 igr:border-t igr:pt-2 igr:text-caption igr:text-muted-foreground">
                                         {estimate.lines.map((l, i) => (
                                             <li key={i} className="igr:flex igr:justify-between igr:gap-2">
                                                 <span>{l.label}</span>
@@ -517,10 +522,10 @@ function Editor({
                                 ) : null}
                             </>
                         ) : (
-                            <p className="igr:text-[13px] igr:text-muted-foreground">{previewError ?? t('common.loading')}</p>
+                            <p className="igr:text-support igr:text-muted-foreground">{previewError ?? t('common.loading')}</p>
                         )}
                     </div>
-                    {capture.required ? <p className="igr:text-xs igr:text-muted-foreground">{t('quotes.editor.previewCapture')}</p> : null}
+                    {capture.required ? <p className="igr:text-caption igr:text-muted-foreground">{t('quotes.editor.previewCapture')}</p> : null}
                 </Part>
                 <Part>
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
@@ -555,7 +560,7 @@ function Editor({
         contact: () => (
             <>
                 <Part title={t('quotes.editor.capture')} description={t('quotes.editor.captureHelp')}>
-                    <div className="igr:space-y-3 igr:text-[13px]">
+                    <div className="igr:space-y-3 igr:text-support">
                         <label className="igr:flex igr:items-center igr:gap-2 igr:font-medium">
                             <input type="checkbox" className="igr:size-4 igr:accent-primary" checked={capture.required} disabled={disabled} onChange={(e) => setC('required', e.target.checked)} />
                             {t('quotes.editor.captureRequired')}
@@ -670,7 +675,7 @@ function Editor({
                 </Part>
                 <Part title={t('quotes.share.wordpress')} description={t('quotes.editor.embedHelp')}>
                     <div className="igr:flex igr:gap-2">
-                        <code className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:truncate igr:rounded-md igr:border igr:bg-muted igr:px-2.5 igr:font-mono igr:text-[13px]">{calc.shortcode}</code>
+                        <code className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:truncate igr:rounded-md igr:border igr:bg-muted igr:px-2.5 igr:font-mono igr:text-support">{calc.shortcode}</code>
                         <CopyButton value={calc.shortcode} label={t('quotes.editor.copyShortcode')} />
                     </div>
                 </Part>
@@ -720,7 +725,7 @@ function Editor({
                                 onChange={go}
                                 options={QUOTE_SECTIONS.map((s) => ({ value: s, label: t(`quotes.editor.sections.${s}`) }))}
                             />
-                            <p className="igr:text-xs igr:text-muted-foreground">{t(`quotes.editor.sectionHelp.${section}`)}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t(`quotes.editor.sectionHelp.${section}`)}</p>
                         </div>
                         <fieldset disabled={disabled} className="igr:min-w-0 igr:space-y-5 igr:border-t igr:pt-4">
                             <legend className="igr:sr-only">{t(`quotes.editor.sections.${section}`)}</legend>
@@ -800,7 +805,10 @@ function Editor({
                 loading={remove.isPending}
                 onConfirm={() =>
                     remove.mutate(calc.id, {
-                        onSuccess: () => void navigate(back),
+                        onSuccess: () => {
+                            dropUnsaved();
+                            void navigate(back);
+                        },
                         onError: (e) => {
                             setConfirmDelete(false);
                             toast.error(errorMessage(e, t));
@@ -816,10 +824,10 @@ function Editor({
 function TryAnswers({ def, answers, onAnswers }: { def: QuoteDefinition; answers: Record<string, unknown>; onAnswers: (answers: Record<string, unknown>) => void }) {
     const { t } = useTranslation();
     return (
-        <div className="igr:grid igr:gap-3 igr:text-[13px] igr:sm:grid-cols-2">
+        <div className="igr:grid igr:gap-3 igr:text-support igr:sm:grid-cols-2">
             {def.packages.length > 0 ? (
                 <div>
-                    <Label htmlFor="try-package" className="igr:text-xs">
+                    <Label htmlFor="try-package" className="igr:text-caption">
                         {t('quotes.editor.choosePackage')}
                     </Label>
                     <Select id="try-package" className="igr:mt-1" value={typeof answers.package === 'string' ? answers.package : ''} onChange={(e) => onAnswers({ ...answers, package: e.target.value })}>
@@ -835,7 +843,7 @@ function TryAnswers({ def, answers, onAnswers }: { def: QuoteDefinition; answers
                 <div key={f.key} className={cn(f.type === 'checkbox' && 'igr:sm:col-span-2')}>
                     {f.type === 'checkbox' ? (
                         <fieldset>
-                            <legend className="igr:text-xs igr:font-medium">{f.label || '—'}</legend>
+                            <legend className="igr:text-caption igr:font-medium">{f.label || '—'}</legend>
                             <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-1.5">
                                 {(f.options ?? []).map((o) => {
                                     const picked = Array.isArray(answers[f.key]) ? (answers[f.key] as string[]) : [];
@@ -855,7 +863,7 @@ function TryAnswers({ def, answers, onAnswers }: { def: QuoteDefinition; answers
                         </fieldset>
                     ) : (
                         <>
-                            <Label htmlFor={`try-${f.key}`} className="igr:text-xs">
+                            <Label htmlFor={`try-${f.key}`} className="igr:text-caption">
                                 {f.label || '—'}
                             </Label>
                             {f.type === 'number' ? (
@@ -897,8 +905,8 @@ function Part({ title, description, children }: { title?: string; description?: 
         <section className="igr:space-y-3 igr:border-b igr:pb-5 igr:last:border-b-0 igr:last:pb-0">
             {title ? (
                 <div>
-                    <h3 className="igr:text-sm igr:font-semibold">{title}</h3>
-                    {description ? <p className="igr:text-xs igr:text-muted-foreground">{description}</p> : null}
+                    <h2 className="igr:text-body igr:font-semibold">{title}</h2>
+                    {description ? <p className="igr:text-caption igr:text-muted-foreground">{description}</p> : null}
                 </div>
             ) : null}
             {children}
@@ -911,7 +919,7 @@ function NumberBox({ label, value, onChange, disabled, currency }: { label: stri
     const { workspace } = useWorkspace();
     return (
         <div>
-            <Label htmlFor={id} className="igr:text-xs">
+            <Label htmlFor={id} className="igr:text-caption">
                 {label}
             </Label>
             {currency !== undefined ? (

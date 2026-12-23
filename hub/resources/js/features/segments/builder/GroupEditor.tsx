@@ -2,6 +2,7 @@ import { Ban, Layers, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useRadioGroup } from '@/hooks/useRadioGroup';
 import { cn } from '@/lib/cn';
 import { appendTo, defaultCondition, depthOf, emptyGroup, MAX_DEPTH, type Path, removeAt, updateAt } from '../ast';
 import type { ConditionType, Group } from '../types';
@@ -36,8 +37,8 @@ export function GroupEditor({ group, path, root, setRoot }: { group: Group; path
     const setGroup = (next: Group) => setRoot(updateAt(root, path, () => next));
 
     return (
-        <div className={cn('igr:space-y-2', !isRoot && 'igr:rounded-lg igr:border igr:border-dashed igr:bg-muted/30 igr:p-2.5', !isRoot && group.negate && 'igr:border-destructive/40 igr:bg-destructive/5')}>
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-[13px]">
+        <div className={cn('igr:space-y-2', !isRoot && 'igr:rounded-lg igr:border igr:border-dashed igr:bg-muted/30 igr:p-2.5', !isRoot && group.negate && 'igr:border-destructive-line igr:bg-destructive-soft')}>
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support">
                 {group.negate ? (
                     <span className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium igr:text-destructive">
                         <Ban className="igr:size-3.5" />
@@ -66,7 +67,7 @@ export function GroupEditor({ group, path, root, setRoot }: { group: Group; path
                     <div key={i} className="igr:space-y-2">
                         {i > 0 ? (
                             <div className="igr:flex igr:items-center igr:gap-2">
-                                <span className="igr:rounded igr:bg-secondary igr:px-1.5 igr:py-0.5 igr:text-[10px] igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t(`segments.join.${group.op}`)}</span>
+                                <span className="igr:rounded igr:bg-secondary igr:px-1.5 igr:py-0.5 igr:text-caption igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t(`segments.join.${group.op}`)}</span>
                                 <span className="igr:h-px igr:flex-1 igr:bg-border" />
                             </div>
                         ) : null}
@@ -80,7 +81,7 @@ export function GroupEditor({ group, path, root, setRoot }: { group: Group; path
             })}
 
             {messages.length > 0 ? (
-                <ul className="igr:text-xs igr:text-destructive">
+                <ul className="igr:text-caption igr:text-destructive">
                     {messages.map((m) => (
                         <li key={m}>{m}</li>
                     ))}
@@ -104,18 +105,15 @@ export function GroupEditor({ group, path, root, setRoot }: { group: Group; path
 
 function OpToggle({ value, onChange, disabled }: { value: Group['op']; onChange: (op: Group['op']) => void; disabled: boolean }) {
     const { t } = useTranslation();
+    const ops = useRadioGroup({ value, options: ['and', 'or'], onChange, disabled });
     return (
-        <span role="radiogroup" aria-label={t('segments.builder.combine')} className="igr:inline-flex igr:rounded-md igr:border igr:p-0.5">
+        <span {...ops.group} aria-label={t('segments.builder.combine')} className="igr:inline-flex igr:rounded-md igr:border igr:p-0.5">
             {(['and', 'or'] as const).map((op) => (
                 <button
                     key={op}
-                    type="button"
-                    role="radio"
-                    aria-checked={value === op}
-                    disabled={disabled}
-                    onClick={() => onChange(op)}
+                    {...ops.option(op)}
                     className={cn(
-                        'igr:rounded igr:px-2 igr:py-0.5 igr:text-xs igr:font-medium igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40',
+                        'igr:rounded igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40',
                         value === op ? 'igr:bg-primary igr:text-primary-foreground' : 'igr:text-muted-foreground igr:hover:text-foreground',
                     )}
                 >
@@ -126,7 +124,7 @@ function OpToggle({ value, onChange, disabled }: { value: Group['op']; onChange:
     );
 }
 
-export function AddConditionMenu({ onAdd, variant = 'outline' }: { onAdd: (type: ConditionType) => void; variant?: 'outline' | 'default' }) {
+export function AddConditionMenu({ onAdd, variant = 'outline' }: { onAdd: (type: ConditionType) => void; variant?: 'outline' | 'soft' }) {
     const { t } = useTranslation();
     const types = useBuilder().types ?? TYPES;
     return (
@@ -145,7 +143,7 @@ export function AddConditionMenu({ onAdd, variant = 'outline' }: { onAdd: (type:
                             <Icon />
                             <span className="igr:flex igr:flex-col">
                                 <span>{t(`segments.types.${type}`)}</span>
-                                <span className="igr:text-xs igr:text-muted-foreground">{t(`segments.typeHelp.${type}`)}</span>
+                                <span className="igr:text-caption igr:text-muted-foreground">{t(`segments.typeHelp.${type}`)}</span>
                             </span>
                         </DropdownMenuItem>
                     );
@@ -155,7 +153,7 @@ export function AddConditionMenu({ onAdd, variant = 'outline' }: { onAdd: (type:
                 {LATER.map((l) => (
                     <DropdownMenuItem key={l.key} disabled>
                         <span className="igr:flex-1">{t(`segments.types.${l.key}`)}</span>
-                        <span className="igr:text-xs igr:text-muted-foreground">{t('segments.builder.phase', { phase: l.phase })}</span>
+                        <span className="igr:text-caption igr:text-muted-foreground">{t('segments.builder.phase', { phase: l.phase })}</span>
                     </DropdownMenuItem>
                 ))}
             </DropdownMenuContent>

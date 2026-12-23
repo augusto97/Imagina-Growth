@@ -11,7 +11,7 @@ import { summarize } from './humanize';
 import { explain, familyOf, trendTone } from './look';
 import { quickStarts } from './SegmentBuilderPage';
 import { groupByFolder, groupsByFamily } from './SegmentsPage';
-import type { ConditionType, Group, SegmentOptions, SegmentSummary } from './types';
+import type { Condition, ConditionType, Group, SegmentOptions, SegmentSummary } from './types';
 
 type Tree = { [key: string]: string | Tree };
 
@@ -193,6 +193,13 @@ describe('textos', () => {
         for (const f of ['has_package', 'package_left', 'package_expires', 'package_finished']) expect(has(`segments.serviceFields.${f}`)).toBe(true);
     });
 
+    it('dice en palabras el estado de una cita, también cuando es uno solo (0.84.0)', () => {
+        void i18n.changeLanguage('es-CO');
+        const say = (operator: string, value: unknown) => summarize(t, { op: 'and', conditions: [{ type: 'service', field: 'appointment_status', operator, value } as Condition] });
+        expect(say('eq', 'no_show')).toBe('Tiene una cita: Estado de la cita es No asistió');
+        expect(say('in', ['no_show'])).toBe('Tiene una cita: Estado de la cita es No asistió');
+    });
+
     it('describe mensajería y fidelización', () => {
         void i18n.changeLanguage('es-CO');
         const definition: Group = {
@@ -361,7 +368,11 @@ describe('grupos según los chats (0.32.0, K5)', () => {
 
     const chatOptions: SegmentOptions = {
         ...options,
-        attributes: [...options.attributes, { key: 'relationship', type: 'relationship', operators: ['eq', 'neq'], values: null }],
+        attributes: [
+            ...options.attributes,
+            { key: 'relationship', type: 'relationship', operators: ['eq', 'neq'], values: null },
+            { key: 'hdyhau', type: 'string', operators: ['eq', 'neq', 'in', 'not_in', 'contains', 'starts_with', 'is_set', 'is_not_set'], values: null },
+        ],
         chat_fields: [
             { key: 'wrote', type: 'count', operators: ['ever', 'never', 'count_gte', 'count_lte', 'count_eq'], values: null },
             { key: 'intent', type: 'enum', operators: ['in', 'not_in'], values: ['purchase', 'support', 'complaint', 'optout', 'personal', 'other'] },
@@ -378,6 +389,10 @@ describe('grupos según los chats (0.32.0, K5)', () => {
         relationships: [
             { key: 'customer', name: null },
             { key: 'c_abcdefghij', name: 'Distribuidor' },
+        ],
+        survey_answers: [
+            { key: 'tienda_fisica', name: 'Tienda física' },
+            { key: 'otro', name: 'Otro' },
         ],
     };
 
@@ -457,5 +472,18 @@ describe('grupos según los chats (0.32.0, K5)', () => {
         expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Elige…', 'Cliente', 'Distribuidor']);
         fireEvent.change(select, { target: { value: 'c_abcdefghij' } });
         expect((JSON.parse(screen.getByTestId('ast').textContent) as Group).conditions[0]).toEqual({ type: 'attribute', field: 'relationship', operator: 'eq', value: 'c_abcdefghij' });
+    });
+
+    it('R21: «¿Cómo nos conociste?» se elige con el texto que leyó la persona, y lo escrito a mano no se pierde', () => {
+        void i18n.changeLanguage('es-CO');
+        render(<Harness initial={{ op: 'and', conditions: [{ type: 'attribute', field: 'hdyhau', operator: 'in', value: ['volante'] }] }} />);
+        const chips = screen.getAllByRole('button', { pressed: false }).filter((b) => b.textContent === 'Tienda física');
+        expect(chips).toHaveLength(1);
+        expect(screen.getByRole('button', { name: 'volante', pressed: true })).toBeInTheDocument();
+        expect(screen.queryByText('tienda_fisica')).toBeNull();
+        fireEvent.click(chips[0] as HTMLElement);
+        expect((JSON.parse(screen.getByTestId('ast').textContent) as Group).conditions[0]).toEqual({ type: 'attribute', field: 'hdyhau', operator: 'in', value: ['volante', 'tienda_fisica'] });
+        const saved: Group = { op: 'and', conditions: [{ type: 'attribute', field: 'hdyhau', operator: 'in', value: ['tienda_fisica'] }] };
+        expect(summarize(t, saved, { tienda_fisica: 'Tienda física' })).toContain('Tienda física');
     });
 });

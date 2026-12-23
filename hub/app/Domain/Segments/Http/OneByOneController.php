@@ -8,6 +8,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\LostSales\LostSaleWriter;
 use App\Domain\Inbox\Support\ChatTaken;
+use App\Domain\Inbox\Support\NotYet;
 use App\Domain\Intelligence\Ai\Features\Reactivation\ReactivationWriter;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\Channel;
@@ -112,7 +113,7 @@ final class OneByOneController
             return response()->json($result, $result['status'] === DispatchResult::QUEUED ? 201 : 200);
         }
         if ($result['status'] === DispatchResult::DEFERRED) {
-            return response()->json($result + ['message' => __('Por la hora legal del contacto, el mensaje no se puede enviar ahora. Intenta después de :at.', ['at' => (string) $result['until']])], 409);
+            return response()->json($result + ['message' => NotYet::message($this->current->get(), $result['reason'], $result['until'])], 409);
         }
 
         return response()->json($result + ['message' => self::denied((string) $result['reason'], $result['channel'])], $result['reason'] === 'already_sent' ? 409 : 422);

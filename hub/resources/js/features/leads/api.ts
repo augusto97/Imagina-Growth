@@ -72,16 +72,37 @@ export function useTeam(ws: string) {
 
 function useInvalidate(ws: string) {
     const qc = useQueryClient();
-    return () => void qc.invalidateQueries({ queryKey: leadKeys.all(ws) });
+    return () => {
+        void qc.invalidateQueries({ queryKey: leadKeys.all(ws) });
+        // Al lado del chat se ven la etapa de este lead y los destacados de la persona (0.84.0).
+        void qc.invalidateQueries({ queryKey: ['ws', ws, 'inbox', 'panel'] });
+        void qc.invalidateQueries({ queryKey: ['ws', ws, 'highlights'] });
+    };
+}
+
+/** Lo que se le agrega a un cambio de etapa: el valor o la venta al ganar, el motivo al perder y la confirmación al sacar uno ganado. */
+export interface MoveExtra {
+    value?: string | null;
+    lost_reason?: string | null;
+    /** Sí, sácalo de ganado: su venta deja de contar (0.84.0). */
+    leave_won?: boolean;
+    /** Vuelve a ganado: ¿es la venta del pedido con el que ya se había ganado? (0.84.0) */
+    same_order?: boolean;
 }
 
 export function useMoveLead(ws: string) {
     const invalidate = useInvalidate(ws);
     return useMutation({
-        mutationFn: ({ id, stage, value, lost_reason, pipeline }: { id: string; stage: string; value?: string | null; lost_reason?: string | null; pipeline?: string }) =>
-            api.post<LeadDetail>(`${wsPath(ws)}/leads/${id}/stage`, { stage, value: value ?? undefined, lost_reason: lost_reason ?? undefined, pipeline }),
+        mutationFn: ({ id, stage, value, lost_reason, ...more }: { id: string; stage: string; pipeline?: string } & MoveExtra) =>
+            api.post<LeadDetail>(`${wsPath(ws)}/leads/${id}/stage`, { stage, value: value ?? undefined, lost_reason: lost_reason ?? undefined, ...more }),
         onSettled: invalidate,
     });
+}
+
+/** «Deshacer» después de mover un lead (0.84.0): vuelve a como estaba, sin repetir automatizaciones. */
+export function useUndoMove(ws: string) {
+    const invalidate = useInvalidate(ws);
+    return useMutation({ mutationFn: (id: string) => api.post<LeadDetail>(`${wsPath(ws)}/leads/${id}/stage/undo`), onSettled: invalidate });
 }
 
 /** Los leads de un cambio en lote (0.78.0): los elegidos o todos los que cumplen los filtros de la lista. */
@@ -169,7 +190,9 @@ export function useSellers(ws: string) {
             mutationFn: ({ id, ...body }: { id: string; phone?: string | null; services?: string[]; active?: boolean }) => api.put<{ sellers: Seller[] }>(`${wsPath(ws)}/leads/sellers/${id}`, body),
             onSuccess: invalidate,
         }),
-        remove: useMutation({ mutationFn: (id: string) => api.delete<{ sellers: Seller[] }>(`${wsPath(ws)}/leads/sellers/${id}`), onSuccess: invalidate }),
+        /** `undo` lo devuelve igual (`restore`) durante unos minutos. */
+        remove: useMutation({ mutationFn: (id: string) => api.delete<{ sellers: Seller[]; undo: string }>(`${wsPath(ws)}/leads/sellers/${id}`), onSuccess: invalidate }),
+        restore: useMutation({ mutationFn: (undo: string) => api.post<{ sellers: Seller[] }>(`${wsPath(ws)}/leads/sellers/undo`, { undo }), onSuccess: invalidate }),
     };
 }
 

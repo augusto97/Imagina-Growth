@@ -7,9 +7,11 @@ namespace App\Domain\Services\Leads\Support;
 use App\Domain\Services\Leads\Crm\CrmSync;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Webhooks\Actions\PublishWebhookEvent;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Ramsey\Uuid\Uuid;
 use Throwable;
 
@@ -45,6 +47,18 @@ final class LeadEvents
         // `pipeline_id` (v11, 0.46.0): una automatización «al entrar a la etapa» filtra por el embudo, porque dos embudos
         // pueden tener una etapa con la misma clave.
         $this->emit($workspace, $lead, 'lead.stage_changed', ['lead_id' => $lead->publicId(), 'from' => $from, 'to' => $to, 'by' => $by, 'pipeline_id' => Pipelines::for($lead)->publicId()], "stage:{$lead->id}:{$seq}");
+        $this->crm($lead, 'stage_changed');
+    }
+
+    /**
+     * Deshicieron un cambio de etapa (0.84.0, `UndoLeadMove`): solo se enteran los webhooks y el CRM, para que no se queden con la
+     * etapa equivocada. No dispara automatizaciones ni queda en los reportes.
+     */
+    public function stageRestored(Workspace $workspace, Lead $lead, string $from, string $undone): void
+    {
+        $properties = ['lead_id' => $lead->publicId(), 'from' => $from, 'to' => $lead->stage, 'by' => 'user', 'pipeline_id' => Pipelines::for($lead)->publicId()];
+        $id = self::eventId($workspace->id, "undone:{$lead->id}:{$undone}");
+        DB::afterCommit(fn () => rescue(fn () => app(PublishWebhookEvent::class)->handle($workspace->id, 'lead.stage_changed', $id, now()->toIso8601String(), $lead->site_id, $lead->contact_id, $properties)));
         $this->crm($lead, 'stage_changed');
     }
 

@@ -17,6 +17,7 @@ use App\Domain\Measurement\Enums\Platform;
 use App\Domain\Measurement\Jobs\DeliverConversion;
 use App\Domain\Measurement\Models\AdDestination;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Support\LeadEvents;
@@ -93,7 +94,8 @@ final class SendQualifiedLead implements ShouldQueue, WorkspaceAware
             return;
         }
         $pipeline = Pipelines::for($lead);
-        if (StageRules::qualifiedStage($pipeline) === null) {
+        // Sin etapa calificada, o lo devolvieron antes de avisar (0.84.0, «Deshacer»).
+        if (StageRules::qualifiedStage($pipeline) === null || ($lead->isOpen() && ! ChangeLeadStage::reachesQualified($pipeline, $lead->stage))) {
             return;
         }
         $contact = Contact::query()->find($lead->contact_id);

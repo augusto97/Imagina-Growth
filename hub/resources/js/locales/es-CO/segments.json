@@ -94,7 +94,7 @@
             "help": "Combina condiciones; el conteo se actualiza mientras editas.",
             "readOnly": "Este grupo no se puede editar. Duplícalo para crear tu versión.",
             "name": "Nombre",
-            "namePlaceholder": "Ej.: Compradores de pinturas en el Eje Cafetero",
+            "namePlaceholder": "Ej.: Compraron una sola vez",
             "folder": "Carpeta",
             "folderPlaceholder": "Ej.: Recuperación",
             "description": "Descripción",
@@ -118,7 +118,22 @@
                 "whatsapp": "Aceptan WhatsApp"
             },
             "saveShort": "Guardar cambios",
-            "namePlaceholderServices": "Ej.: Pidieron una valoración y no han agendado"
+            "namePlaceholderServices": "Ej.: Pidieron y no agendaron"
+        },
+        "enterNow": {
+            "entering_one": "{{formatted}} persona entra ahora a «{{group}}»",
+            "entering_other": "{{formatted}} personas entran ahora a «{{group}}»",
+            "leaving_one": "{{formatted}} persona sale ahora de «{{group}}»",
+            "leaving_other": "{{formatted}} personas salen ahora de «{{group}}»",
+            "both": "Entran {{entering}} y salen {{leaving}} de «{{group}}»",
+            "starts_one": "Con este grupo arranca {{flows}}.",
+            "starts_other": "Con este grupo arrancan {{flows}}.",
+            "help_one": "¿También arranca para esa persona? Sin su permiso no le llega publicidad.",
+            "help_other": "¿También para ellas? A quien no te ha dado permiso no le llega publicidad.",
+            "later": "Solo de ahora en adelante",
+            "now_one": "También para ella",
+            "now_other": "También para ellas",
+            "back": "Seguir editando"
         },
         "fromWords": {
             "title": "Descríbelo con tus palabras",
@@ -163,6 +178,11 @@
             "aside": "Uso del grupo",
             "todoTitle": "Qué hacer con este grupo",
             "reachTitle": "A quiénes puedes escribir",
+            "emptyTitle": "Nadie cumple todavía",
+            "emptyHelp": "Cuando alguien cumpla las condiciones, entra solo y lo ves aquí.",
+            "emptyFixedTitle": "Este grupo está vacío",
+            "emptyFixedHelp": "Es una lista fija: elige a las personas en «Personas» y toca «Agregar a un grupo».",
+            "goToPeople": "Ir a Personas",
             "chartTitle": "Tamaño del grupo por día",
             "chartSoon": "La gráfica del tamaño aparece desde el segundo día: medimos el grupo cada noche.",
             "chartPoint_one": "{{formatted}} persona",
@@ -176,6 +196,8 @@
             "contact": "Persona",
             "city": "Ciudad",
             "orders": "Pedidos",
+            "ordersOf_one": "{{formatted}} pedido",
+            "ordersOf_other": "{{formatted}} pedidos",
             "revenue": "Venta",
             "lastSeen": "Última visita",
             "actions": "Acciones",
@@ -682,9 +704,9 @@
             "consent_revoked": "Retiró su consentimiento",
             "review_submitted": "Dejó una reseña",
             "survey_answered": "Respondió una encuesta",
-            "widget_shown": "Vio un widget",
-            "widget_submitted": "Envió un widget",
-            "widget_closed": "Cerró un widget",
+            "widget_shown": "Vio un formulario o una ventana del sitio",
+            "widget_submitted": "Dejó sus datos en un formulario del sitio",
+            "widget_closed": "Cerró un formulario o una ventana del sitio",
             "subscription_created": "Creó una suscripción",
             "subscription_renewed": "Renovó una suscripción",
             "subscription_renewal_failed": "Falló la renovación",
@@ -837,9 +859,8 @@
             "title": "Escribirles uno por uno",
             "description": "Las personas de «{{name}}», de a una: lo último que te escribieron, si se les puede escribir ahora y un mensaje sugerido que revisas antes de enviar.",
             "descriptionShort": "Las personas del grupo, de a una: lo último que te escribieron, si se les puede escribir ahora y un mensaje sugerido que revisas antes de enviar.",
-            "back": "Volver al grupo",
             "howItWorks": "Cada mensaje sale a una sola persona y queda en su chat. Dentro de las 24 horas desde su último mensaje va como texto; si pasaron más, con la plantilla de WhatsApp aprobada, o por correo. Se respetan el permiso de cada persona, el horario legal y los topes de mensajes.",
-            "forbiddenTitle": "Necesitas ver todos los contactos y usar la bandeja",
+            "forbiddenTitle": "Necesitas ver a todas las personas y usar la bandeja",
             "forbidden": "Pídele al dueño del negocio que te dé ese permiso para escribirle a las personas de un grupo.",
             "emptyTitle": "No hay a quién escribirle",
             "emptyHelp": "Nadie del grupo puede recibir mensajes ahora: el grupo está vacío o son familia, amigos, equipo o proveedores.",
@@ -947,9 +968,7 @@
                 "title": "Así se verá cada persona",
                 "label": "Persona de ejemplo",
                 "badge": "Ejemplo",
-                "suggested": "Mensaje sugerido",
-                "send": "Enviar por WhatsApp",
-                "chat": "Abrir chat"
+                "suggested": "Mensaje sugerido"
             }
         },
         "chatFields": {

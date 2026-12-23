@@ -9,7 +9,6 @@ use App\Domain\Bookings\Access\BookingVisitor;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -20,7 +19,6 @@ use Symfony\Component\HttpFoundation\Response;
 final class BookingEntry
 {
     public function __construct(
-        private readonly CurrentWorkspace $current,
         private readonly PublicBooking $public,
         private readonly BookingPageParts $parts,
         private readonly BookingAccessLinks $links,
@@ -42,7 +40,7 @@ final class BookingEntry
             return $this->public->missing($workspace);
         }
 
-        return $this->current->run($workspace, function () use ($workspace, $site, $key, $token, $answer): Response {
+        return PublicBooking::run($workspace, function () use ($workspace, $site, $key, $token, $answer): Response {
             $visitor = $token === null ? BookingVisitor::anyone() : $this->links->open($workspace, $token);
 
             return $visitor !== null ? $answer($workspace, $visitor, $site) : $this->public->view('bookings.access', $workspace, $this->parts->brand($workspace, $key)

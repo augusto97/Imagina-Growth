@@ -2,6 +2,7 @@ import { CalendarDays, ExternalLink, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { CopyField } from '@/components/ui/copy-field';
@@ -20,6 +21,7 @@ import { PackagesTab } from '@/features/packages/PackagesTab';
 import { LazyPurchasePanel } from '@/features/packages/LazyPackages';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { ConnectFailure, type Failure } from '@/features/connections/ConnectFailure';
+import { blockedByError } from '@/lib/staleQuery';
 import { adminConsentNotice, calendarFailure, calendarReturn } from './meetings';
 
 const TABS = ['calendario', 'servicios', 'paquetes', 'personas', 'pagina'] as const;
@@ -83,7 +85,11 @@ export function AgendaPage() {
                         <Button variant="outline" size="sm" asChild>
                             <a href={bookings.data.page_url} target="_blank" rel="noreferrer">
                                 <ExternalLink />
-                                {t('agenda.openPage')}
+                                {/* En el celular, corto: así va al lado del título y el calendario empieza antes. */}
+                                <span aria-hidden className="igr:sm:hidden">
+                                    {t('agenda.openPageShort')}
+                                </span>
+                                <span className="igr:max-sm:sr-only">{t('agenda.openPage')}</span>
                             </a>
                         </Button>
                     ) : null
@@ -106,7 +112,7 @@ export function AgendaPage() {
             ) : null}
         </>
     );
-    if (bookings.isError) {
+    if (blockedByError(bookings)) {
         return (
             <>
                 {header}
@@ -119,7 +125,7 @@ export function AgendaPage() {
             <>
                 {header}
                 <Skeleton className="igr:h-9 igr:w-80 igr:rounded-lg" />
-                <Skeleton className="igr:mt-5 igr:h-[calc(100dvh-14rem)] igr:min-h-96 igr:rounded-xl" />
+                <Skeleton className="igr:mt-4 igr:h-[calc(100dvh-20rem)] igr:min-h-96 igr:rounded-xl igr:lg:h-[calc(100dvh-13rem)]" />
             </>
         );
     }
@@ -128,6 +134,7 @@ export function AgendaPage() {
 
     return (
         <>
+            <StaleLine query={bookings} />
             {header}
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList>

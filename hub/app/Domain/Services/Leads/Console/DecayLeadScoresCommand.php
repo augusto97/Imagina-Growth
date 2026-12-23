@@ -9,6 +9,7 @@ use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Services\Leads\Support\LeadScorer;
 use App\Domain\Services\Leads\Support\LeadWriter;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -33,26 +34,24 @@ final class DecayLeadScoresCommand extends Command
             ->when(is_string($this->option('workspace')) && $this->option('workspace') !== '', fn ($q) => $q->where('workspace_id', $this->option('workspace')))
             ->distinct()->pluck('workspace_id')->map(fn ($v) => (string) $v)->all();
         $changed = 0;
-        foreach ($ids as $id) {
+        // Un negocio o un lead con un dato dañado no deja sin decaer a los demás (0.84.0).
+        KeepGoing::each('leads.decay', $ids, function (string $id) use ($current, $scorer, $writer, $now, &$changed): void {
             $workspace = Workspace::query()->find($id);
             if ($workspace === null) {
-                continue;
+                return;
             }
-            $changed += $current->run($workspace, function () use ($workspace, $scorer, $writer, $now): int {
+            $current->run($workspace, function () use ($workspace, $scorer, $writer, $now, &$changed): void {
                 $settings = LeadSettings::for($workspace->id);
-                $n = 0;
-                Lead::query()->whereNull('won_at')->whereNull('lost_at')->orderBy('id')->chunkById(500, function ($leads) use ($workspace, $settings, $scorer, $writer, $now, &$n): void {
-                    foreach ($leads as $lead) {
+                Lead::query()->whereNull('won_at')->whereNull('lost_at')->orderBy('id')->chunkById(500, function ($leads) use ($workspace, $settings, $scorer, $writer, $now, &$changed): void {
+                    KeepGoing::each('leads.decay', $leads, function (Lead $lead) use ($workspace, $settings, $scorer, $writer, $now, &$changed): void {
                         if ($scorer->decay($lead, $settings, $now)) {
                             $writer->save($workspace, $lead, $settings, alert: false);
-                            $n++;
+                            $changed++;
                         }
-                    }
+                    }, fn (Lead $lead): array => ['workspace' => $workspace->id, 'lead' => $lead->id]);
                 });
-
-                return $n;
             });
-        }
+        }, fn (string $id): array => ['workspace' => $id]);
         if ($this->output->isVerbose()) {
             $this->info(sprintf('Leads con decaimiento recalculado: %d', $changed));
         }

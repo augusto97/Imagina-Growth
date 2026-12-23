@@ -29,6 +29,7 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
+use App\Support\UndoDelete;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -288,9 +289,19 @@ final class ProfileController
         if ($model->user_id !== auth()->id() && ! Gate::allows('ws.manageWorkspace')) {
             abort(403);
         }
+        $undo = UndoDelete::seal($model);
         $model->delete();
 
-        return response()->json(['ok' => true]);
+        return response()->json(['ok' => true, 'undo' => $undo]);
+    }
+
+    /** POST notes/undo {undo} — «Deshacer» de una nota recién borrada: vuelve igual, con su autor y su fecha (0.84.0). */
+    public function undoDeleteNote(Request $request): JsonResponse
+    {
+        $data = $request->validate(['undo' => ['required', 'string', 'max:60000']]);
+        $note = UndoDelete::restore(ContactNote::class, $data['undo'], fn (ContactNote $n) => ContactAccess::find(Contact::ID_PREFIX.'_'.$n->contact_id));
+
+        return $this->notes(Contact::ID_PREFIX.'_'.$note->contact_id);
     }
 
     /** POST contacts/{contact}/merge {other_id} — fusión manual (el contacto de la URL gana). */

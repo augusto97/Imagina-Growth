@@ -28,8 +28,9 @@ final class CouponSpec
         public readonly array $categoryIds = [],
         public readonly bool $individualUse = true,
         public readonly bool $restrictToContact = true,
-        public readonly ?string $siteId = null,       // null: el primer sitio activo del espacio de trabajo
+        public readonly ?string $siteId = null,       // null: la tienda del negocio (Site::mainSite)
         public readonly ?string $description = null,
         public readonly bool $firstPurchaseOnly = false, // la tienda lo rechaza si quien lo usa ya compró (plugin 0.1.27)
+        public readonly int $maxSeconds = 10,            // lo que se espera a la tienda; en la visita de una persona, `SiteLine::VISIT_SECONDS`; 0 = no se le llama ahora
     ) {}
 }

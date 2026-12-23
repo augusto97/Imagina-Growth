@@ -6,27 +6,39 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { Card, CardHeading } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Field } from '@/components/ui/field';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { leaveFor } from '@/lib/unsaved';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { TIMEZONES } from '@/features/onboarding/workspaceOptions';
+import { SaveBar } from '@/components/SaveBar';
 import { useAgendaMutations } from './api';
 import { CalendarEventChoice } from './CalendarChange';
+import { CalendarGlyph } from './CalendarGlyph';
 import { colorFor, copyDay, dayRuns, fromOverrides, fromWeek, nextRange, toOverrides, toWeek, weekSummary, type DateOverride, type DayHours } from './model';
+import { GeneralHours } from './GeneralHours';
 import { ColorPicker } from './ServiceEditor';
 import { calendarChoices } from './meetings';
 import { RemoveStaffDialog } from './RemoveStaffDialog';
 import type { BookingOverview, CalendarProvider, Staff } from './types';
 
 type Range = { start: string; end: string };
+
+/** Agregar, quitar y copiar salen al pasar el mouse por su fila, con el teclado o con su menú abierto; con el dedo, siempre (0.84.0). */
+const REVEAL =
+    'igr:transition-opacity igr:pointer-fine:opacity-0 igr:pointer-fine:group-hover/row:opacity-100 igr:pointer-fine:group-focus-within/row:opacity-100 igr:pointer-fine:has-[[data-state=open]]:opacity-100';
 
 /**
  * Personas y horarios, como la disponibilidad de Cal.com: a la izquierda el horario del negocio y cada persona con un
@@ -46,7 +58,7 @@ export function StaffTab({ data }: { data: BookingOverview }) {
             <nav aria-label={t('agenda.staff.title')} className="igr:space-y-1">
                 <ScheduleItem
                     selected={selected === null}
-                    onClick={() => setSelected(null)}
+                    onClick={() => leaveFor(() => setSelected(null))}
                     leading={
                         <span className="igr:grid igr:size-7 igr:shrink-0 igr:place-items-center igr:rounded-full igr:bg-muted igr:text-muted-foreground">
                             <Building2 className="igr:size-3.5" aria-hidden />
@@ -59,7 +71,7 @@ export function StaffTab({ data }: { data: BookingOverview }) {
                     <ScheduleItem
                         key={s.id}
                         selected={selected === s.id}
-                        onClick={() => setSelected(s.id)}
+                        onClick={() => leaveFor(() => setSelected(s.id))}
                         leading={
                             <span className="igr:relative igr:shrink-0">
                                 <Avatar name={s.name} seed={s.id} size="sm" />
@@ -69,9 +81,7 @@ export function StaffTab({ data }: { data: BookingOverview }) {
                         title={s.name}
                         badge={
                             s.calendar_status === 'reconnect' ? (
-                                <CalendarSync className="igr:size-3.5 igr:shrink-0 igr:text-warning" role="img" aria-label={t('agenda.staff.reconnect.short')} />
-                            ) : s.calendar_connected ? (
-                                <CalendarSync className="igr:size-3.5 igr:shrink-0 igr:text-success" aria-label={t(`agenda.staff.calendarOn.${s.calendar_provider ?? 'google'}`)} />
+                                <CalendarSync className="igr:size-3.5 igr:shrink-0 igr:text-warning-icon" role="img" aria-label={t('agenda.staff.reconnect.short')} />
                             ) : null
                         }
                         summary={<Summary data={data} staffId={s.id} />}
@@ -128,7 +138,7 @@ function ScheduleItem({
             {leading}
             <span className="igr:min-w-0 igr:flex-1">
                 <span className="igr:flex igr:items-center igr:gap-1.5">
-                    <span className="igr:truncate igr:text-[13px] igr:font-medium">{title}</span>
+                    <span className="igr:truncate igr:text-support igr:font-medium">{title}</span>
                     {badge}
                 </span>
                 <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{summary}</span>
@@ -140,8 +150,7 @@ function ScheduleItem({
 /** «Lun – vie · 9:00 – 17:00», «5 días a la semana», «Horario del negocio» o «Sin horario». */
 function Summary({ data, staffId }: { data: BookingOverview; staffId: string | null }) {
     const { t } = useTranslation();
-    const own = data.availability.some((r) => r.staff_id === staffId);
-    if (!own) return <>{t(staffId === null ? 'agenda.hours.none' : 'agenda.hours.usesBusinessShort')}</>;
+    if (staffId !== null && !data.availability.some((r) => r.staff_id === staffId)) return <>{t('agenda.hours.usesBusinessShort')}</>;
     return <>{weekText(t, toWeek(data.availability, staffId).week)}</>;
 }
 
@@ -170,17 +179,19 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
     const connect = (id: string, to: CalendarProvider) =>
         connectCalendar.mutate({ id, provider: to }, { onSuccess: (res) => window.location.assign(res.url), onError: (e) => toast.error(errorMessage(e, t)) });
     const staffId = staff?.id ?? null;
-    const hasOwn = data.availability.some((r) => r.staff_id === staffId);
-    // Una persona sin horario propio arranca con una copia de la semana del negocio (sin sus fechas especiales).
+    const hasOwn = staffId === null ? data.hours.own : data.availability.some((r) => r.staff_id === staffId);
+    // Sin horario propio, el editor arranca con una copia: una persona, de la semana del negocio (sin sus fechas
+    // especiales); el negocio, de la de Tu negocio (0.84.0).
     const initial = useMemo(() => {
         if (staffId === null || hasOwn) return toWeek(data.availability, staffId);
         return { week: toWeek(data.availability, null).week, exceptions: [] };
     }, [data.availability, staffId, hasOwn]);
-    const [own, setOwn] = useState(staffId === null || hasOwn);
+    const [own, setOwn] = useState(hasOwn);
     const [week, setWeek] = useState<DayHours[]>(initial.week);
     const [overrides, setOverrides] = useState<DateOverride[]>(() => toOverrides(initial.exceptions));
     const [dirty, setDirty] = useState(false);
     const [removing, setRemoving] = useState(false);
+    const [disconnecting, setDisconnecting] = useState(false);
     const manage = data.can_manage;
     const name = staff?.name ?? t('agenda.staff.business');
     const edit = (fn: (w: DayHours[]) => DayHours[]) => {
@@ -209,22 +220,21 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
         setDirty(true);
     };
 
+    const fmtDate = (d: string) => new Intl.DateTimeFormat(i18n.language, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${d}T12:00:00Z`));
+
     const save = () => {
-        if (!own) {
-            saveAvailability.mutate({ staff_id: staffId, rows: [], exceptions: [] }, { onSuccess: () => { toast.success(t('agenda.hours.saved')); setDirty(false); }, onError: (e) => toast.error(errorMessage(e, t)) });
-            return;
-        }
-        const { rows, error } = fromWeek(week);
+        // Sin horario propio no se mandan franjas: una persona sigue el del negocio y el negocio, el de Tu negocio (con sus fechas especiales).
+        const { rows, error } = own ? fromWeek(week) : { rows: [], error: null };
         if (error) {
             toast.error(t(`agenda.hours.error.${error.message}`, { day: t(`agenda.weekday.${error.weekday}`) }));
             return;
         }
-        const special = fromOverrides(overrides);
+        const special = own || staffId === null ? fromOverrides(overrides) : { exceptions: [], error: null };
         if (special.error) {
             toast.error(t(`agenda.hours.error.${special.error.message}`, { day: fmtDate(special.error.date) }));
             return;
         }
-        if (rows.length === 0) {
+        if (own && rows.length === 0) {
             toast.error(t(staffId === null ? 'agenda.hours.error.noneBusiness' : 'agenda.hours.error.none'));
             return;
         }
@@ -239,188 +249,202 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
             },
         );
     };
-    const fmtDate = (d: string) => new Intl.DateTimeFormat(i18n.language, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${d}T12:00:00Z`));
+    useUnsaved(dirty, save, { within: ['pestana'] });
+
+    // Lo que se guardó: «Descartar» vuelve a esto.
+    const discard = () => {
+        setOwn(hasOwn);
+        setWeek(initial.week);
+        setOverrides(toOverrides(initial.exceptions));
+        setDirty(false);
+    };
+    const facts = staff ? [staff.email, staff.timezone !== data.timezone ? staff.timezone.replace(/_/g, ' ') : null].filter(Boolean).join(' · ') : t('agenda.staff.businessHelp');
 
     return (
-        <section className="igr:flex igr:min-w-0 igr:flex-col igr:rounded-xl igr:border igr:bg-card">
-            <header className="igr:flex igr:items-center igr:gap-3 igr:border-b igr:px-4 igr:py-3">
-                <div className="igr:min-w-0 igr:flex-1">
-                    <h2 className="igr:truncate igr:text-body igr:font-semibold">{t('agenda.hours.title', { name })}</h2>
-                    <p className="igr:truncate igr:text-caption igr:text-muted-foreground">
-                        {staff ? [staff.email, staff.timezone].filter(Boolean).join(' · ') : t('agenda.staff.businessHelp')}
-                    </p>
-                </div>
-                {staff && manage ? (
-                    <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-1">
-                        {broken ? null : provider !== null ? (
-                            <Badge variant="success" className="igr:max-sm:hidden" title={staff.calendar_email ?? undefined}>
-                                <CalendarSync className="igr:mr-1 igr:size-3" aria-hidden />
-                                {t(`agenda.staff.calendarOn.${provider}`)}
-                            </Badge>
-                        ) : choices.length === 1 && choices[0] ? (
-                            <Button size="sm" variant="outline" className="igr:max-sm:hidden" loading={connectCalendar.isPending} onClick={() => choices[0] && connect(staff.id, choices[0])}>
-                                <CalendarSync />
-                                {t(`agenda.staff.connectProvider.${choices[0]}`)}
-                            </Button>
-                        ) : choices.length > 1 ? (
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button size="sm" variant="outline" className="igr:max-sm:hidden" loading={connectCalendar.isPending}>
-                                        <CalendarSync />
-                                        {t('agenda.staff.connectCalendar')}
+        <div className="igr:min-w-0">
+            <Card>
+                <CardHeading
+                    title={t('agenda.hours.title', { name })}
+                    description={
+                        staff && provider !== null && !broken ? (
+                            <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1">
+                                {facts !== '' ? <span>{facts}</span> : null}
+                                <span className="igr:flex igr:items-center igr:gap-1.5">
+                                    <CalendarGlyph provider={provider} />
+                                    <span title={staff.calendar_email ?? undefined}>{t(`agenda.staff.calendarOn.${provider}`)}</span>
+                                </span>
+                                {provider === 'microsoft' && staff.teams === false ? (
+                                    <Badge variant="warning" title={t('agenda.staff.noTeamsHelp')}>
+                                        {t('agenda.staff.noTeams')}
+                                    </Badge>
+                                ) : null}
+                            </span>
+                        ) : (
+                            facts || undefined
+                        )
+                    }
+                    action={
+                        staff && manage ? (
+                            <>
+                                {provider !== null ? null : choices.length === 1 && choices[0] ? (
+                                    <Button size="sm" variant="outline" className="igr:max-sm:hidden" loading={connectCalendar.isPending} onClick={() => choices[0] && connect(staff.id, choices[0])}>
+                                        <CalendarGlyph provider={choices[0]} />
+                                        {t(`agenda.staff.connectProvider.${choices[0]}`)}
                                     </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    {choices.map((p) => (
-                                        <DropdownMenuItem key={p} onSelect={() => connect(staff.id, p)}>
-                                            {t(`agenda.staff.provider.${p}`)}
-                                        </DropdownMenuItem>
-                                    ))}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        ) : null}
-                        {provider === 'microsoft' && staff.teams === false ? (
-                            <Badge variant="warning" className="igr:max-sm:hidden" title={t('agenda.staff.noTeamsHelp')}>
-                                {t('agenda.staff.noTeams')}
-                            </Badge>
-                        ) : null}
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="igr:size-8" aria-label={t('agenda.staff.more', { name: staff.name })}>
-                                    <MoreHorizontal />
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={onEdit}>
-                                    <Pencil />
-                                    {t('agenda.staff.edit')}
-                                </DropdownMenuItem>
-                                {provider !== null ? (
-                                    <>
-                                        {choices.includes(provider) ? (
-                                            <DropdownMenuItem onSelect={() => connect(staff.id, provider)}>
-                                                <RefreshCw />
-                                                {t('agenda.staff.reconnect.action')}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        {choices.length > 0 ? (
-                                            <DropdownMenuItem onSelect={() => setChanging(true)}>
-                                                <ArrowLeftRight />
-                                                {t('agenda.staff.change.action')}
-                                            </DropdownMenuItem>
-                                        ) : null}
-                                        <DropdownMenuItem
-                                            onSelect={() =>
-                                                disconnectCalendar.mutate(staff.id, {
-                                                    onSuccess: () => toast.success(t('agenda.staff.calendarDisconnected', { name: t(`agenda.staff.provider.${provider}`) })),
-                                                    onError: (e) => toast.error(errorMessage(e, t)),
-                                                })
-                                            }
-                                        >
-                                            <CalendarX2 />
-                                            {t(`agenda.staff.disconnectProvider.${provider}`)}
-                                        </DropdownMenuItem>
-                                    </>
-                                ) : (
-                                    choices.map((p) => (
-                                        <DropdownMenuItem key={p} className="igr:sm:hidden" onSelect={() => connect(staff.id, p)}>
-                                            <CalendarSync />
-                                            {t(`agenda.staff.connectProvider.${p}`)}
-                                        </DropdownMenuItem>
-                                    ))
-                                )}
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem className="igr:text-destructive" onSelect={() => setRemoving(true)}>
-                                    <Trash2 />
-                                    {t('agenda.staff.remove')}
-                                </DropdownMenuItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
-                ) : null}
-            </header>
-
-            <div className="igr:space-y-5 igr:p-4">
-                {staff && provider !== null && (broken || staff.busy_problem === 'permission') ? (
-                    <Callout
-                        tone="warning"
-                        title={broken ? t('agenda.staff.reconnect.title', { name: t(`agenda.staff.provider.${provider}`) }) : t('agenda.staff.noBusy')}
-                        action={
-                            manage && choices.includes(provider) ? (
-                                <Button size="sm" loading={connectCalendar.isPending} onClick={() => connect(staff.id, provider)}>
-                                    {t('agenda.staff.reconnect.action')}
-                                </Button>
-                            ) : undefined
-                        }
-                    >
-                        {broken ? t('agenda.staff.reconnect.body') : t('agenda.staff.noBusyHelp')}
-                    </Callout>
-                ) : null}
-                {staff ? (
-                    <SegmentedControl
-                        size="sm"
-                        label={t('agenda.hours.which')}
-                        value={own ? 'own' : 'business'}
-                        onChange={(v) => {
-                            setOwn(v === 'own');
-                            setDirty(true);
-                        }}
-                        options={[
-                            { value: 'business', label: t('agenda.hours.useBusiness') },
-                            { value: 'own', label: t('agenda.hours.useOwn') },
-                        ]}
-                    />
-                ) : null}
-                {!own ? (
-                    <p className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5 igr:text-support igr:text-muted-foreground">{t('agenda.hours.usesBusiness')}</p>
-                ) : (
-                    <>
-                        <ul className="igr:divide-y igr:divide-border/70">
-                            {week.map((day) => (
-                                <li key={day.weekday} className="igr:flex igr:items-start igr:gap-3 igr:py-2.5 igr:first:pt-0 igr:max-sm:flex-col igr:max-sm:gap-1.5">
-                                    <div className="igr:flex igr:h-9 igr:w-32 igr:shrink-0 igr:items-center igr:max-sm:w-full igr:max-sm:justify-between">
-                                        <Switch
-                                            size="sm"
-                                            checked={day.open}
-                                            disabled={!manage}
-                                            onCheckedChange={(open) => update(day.weekday, (d) => ({ ...d, open }))}
-                                            label={<span className="igr:font-medium">{t(`agenda.weekday.${day.weekday}`)}</span>}
-                                        />
-                                        {/* En el celular «+» y «Copiar» van junto al día: las horas ocupan el ancho. */}
-                                        {manage && day.open ? <div className="igr:flex igr:items-center igr:sm:hidden">{dayActions(day)}</div> : null}
-                                    </div>
-                                    {day.open ? (
-                                        <div className="igr:min-w-0 igr:flex-1 igr:space-y-1.5">
-                                            {day.ranges.map((r, i) => (
-                                                <RangeRow
-                                                    key={i}
-                                                    range={r}
-                                                    disabled={!manage}
-                                                    onChange={(next) => update(day.weekday, (d) => ({ ...d, ranges: d.ranges.map((x, j) => (j === i ? next : x)) }))}
-                                                    onRemove={day.ranges.length > 1 && manage ? () => update(day.weekday, (d) => ({ ...d, ranges: d.ranges.filter((_, j) => j !== i) })) : null}
-                                                    extra={i === 0 && manage ? dayActions(day) : null}
-                                                />
+                                ) : choices.length > 1 ? (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button size="sm" variant="outline" className="igr:max-sm:hidden" loading={connectCalendar.isPending}>
+                                                <CalendarSync />
+                                                {t('agenda.staff.connectCalendar')}
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end">
+                                            {choices.map((p) => (
+                                                <DropdownMenuItem key={p} onSelect={() => connect(staff.id, p)}>
+                                                    <CalendarGlyph provider={p} />
+                                                    {t(`agenda.staff.provider.${p}`)}
+                                                </DropdownMenuItem>
                                             ))}
-                                        </div>
-                                    ) : (
-                                        <p className="igr:flex igr:h-9 igr:min-w-0 igr:flex-1 igr:items-center igr:text-support igr:text-muted-foreground">{t('agenda.hours.closed')}</p>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                ) : null}
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="ghost" size="icon" className="igr:size-8" aria-label={t('agenda.staff.more', { name: staff.name })}>
+                                            <MoreHorizontal />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuItem onSelect={onEdit}>
+                                            <Pencil />
+                                            {t('agenda.staff.edit')}
+                                        </DropdownMenuItem>
+                                        {provider !== null ? (
+                                            <>
+                                                {choices.includes(provider) ? (
+                                                    <DropdownMenuItem onSelect={() => connect(staff.id, provider)}>
+                                                        <RefreshCw />
+                                                        {t('agenda.staff.reconnect.action')}
+                                                    </DropdownMenuItem>
+                                                ) : null}
+                                                {choices.length > 0 ? (
+                                                    <DropdownMenuItem onSelect={() => setChanging(true)}>
+                                                        <ArrowLeftRight />
+                                                        {t('agenda.staff.change.action')}
+                                                    </DropdownMenuItem>
+                                                ) : null}
+                                                <DropdownMenuItem onSelect={() => setDisconnecting(true)}>
+                                                    <CalendarX2 />
+                                                    {t(`agenda.staff.disconnectProvider.${provider}`)}
+                                                </DropdownMenuItem>
+                                            </>
+                                        ) : (
+                                            choices.map((p) => (
+                                                <DropdownMenuItem key={p} className="igr:sm:hidden" onSelect={() => connect(staff.id, p)}>
+                                                    <CalendarGlyph provider={p} />
+                                                    {t(`agenda.staff.connectProvider.${p}`)}
+                                                </DropdownMenuItem>
+                                            ))
+                                        )}
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem className="igr:text-destructive" onSelect={() => setRemoving(true)}>
+                                            <Trash2 />
+                                            {t('agenda.staff.remove')}
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </>
+                        ) : undefined
+                    }
+                />
 
-                        <Overrides person={staff?.name ?? null} overrides={overrides} manage={manage} fmtDate={fmtDate} onChange={editOverrides} />
-                    </>
-                )}
-            </div>
-            {manage ? (
-                <footer className="igr:mt-auto igr:flex igr:items-center igr:justify-end igr:gap-3 igr:border-t igr:px-4 igr:py-3">
-                    {dirty ? <span className="igr:text-caption igr:text-muted-foreground">{t('agenda.hours.unsaved')}</span> : null}
-                    <Button size="sm" onClick={save} loading={saveAvailability.isPending} disabled={!dirty}>
-                        {t('agenda.hours.save')}
-                    </Button>
-                </footer>
-            ) : null}
+                <div className="igr:space-y-5 igr:border-t igr:p-4 igr:sm:p-5">
+                    {staff && provider !== null && (broken || staff.busy_problem) ? (
+                        !broken && staff.busy_problem === 'down' ? (
+                            <Callout tone="warning" title={t('agenda.staff.down.title', { name: t(`agenda.staff.provider.${provider}`) })}>
+                                {t('agenda.staff.down.body')}
+                            </Callout>
+                        ) : (
+                            <Callout
+                                tone="warning"
+                                title={broken ? t('agenda.staff.reconnect.title', { name: t(`agenda.staff.provider.${provider}`) }) : t('agenda.staff.noBusy')}
+                                action={
+                                    manage && choices.includes(provider) ? (
+                                        <Button size="sm" loading={connectCalendar.isPending} onClick={() => connect(staff.id, provider)}>
+                                            {t('agenda.staff.reconnect.action')}
+                                        </Button>
+                                    ) : undefined
+                                }
+                            >
+                                {broken ? t('agenda.staff.reconnect.body') : t('agenda.staff.noBusyHelp')}
+                            </Callout>
+                        )
+                    ) : null}
+                    {manage ? (
+                        <SegmentedControl
+                            size="sm"
+                            label={t('agenda.hours.which')}
+                            value={own ? 'own' : 'business'}
+                            onChange={(v) => {
+                                setOwn(v === 'own');
+                                setDirty(true);
+                            }}
+                            options={[
+                                { value: 'business', label: t(staff ? 'agenda.hours.useBusiness' : 'agenda.hours.useGeneral') },
+                                { value: 'own', label: t(staff ? 'agenda.hours.useOwn' : 'agenda.hours.useOther') },
+                            ]}
+                        />
+                    ) : null}
+                    {staff ? null : <GeneralHours hours={data.hours} own={own} />}
+                    {!own ? (
+                        staff ? (
+                            <p className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5 igr:text-support igr:text-muted-foreground">{t('agenda.hours.usesBusiness')}</p>
+                        ) : (
+                            <Overrides person={null} overrides={overrides} manage={manage} fmtDate={fmtDate} onChange={editOverrides} />
+                        )
+                    ) : (
+                        <>
+                            <ul className="igr:divide-y igr:divide-border/70">
+                                {week.map((day) => (
+                                    <li key={day.weekday} className="igr:group/row igr:flex igr:items-start igr:gap-3 igr:py-2.5 igr:first:pt-0 igr:last:pb-0 igr:max-sm:flex-col igr:max-sm:gap-1.5">
+                                        <div className="igr:flex igr:h-9 igr:w-32 igr:shrink-0 igr:items-center igr:max-sm:w-full igr:max-sm:justify-between">
+                                            <Switch
+                                                size="sm"
+                                                checked={day.open}
+                                                disabled={!manage}
+                                                onCheckedChange={(open) => update(day.weekday, (d) => ({ ...d, open }))}
+                                                label={<span className="igr:font-medium">{t(`agenda.weekday.${day.weekday}`)}</span>}
+                                            />
+                                            {/* En el celular «+» y «Copiar» van junto al día: las horas ocupan el ancho. */}
+                                            {manage && day.open ? <div className={cn('igr:flex igr:items-center igr:sm:hidden', REVEAL)}>{dayActions(day)}</div> : null}
+                                        </div>
+                                        {day.open ? (
+                                            <div className="igr:min-w-0 igr:flex-1 igr:space-y-1.5">
+                                                {day.ranges.map((r, i) => (
+                                                    <RangeRow
+                                                        key={i}
+                                                        range={r}
+                                                        disabled={!manage}
+                                                        onChange={(next) => update(day.weekday, (d) => ({ ...d, ranges: d.ranges.map((x, j) => (j === i ? next : x)) }))}
+                                                        onRemove={day.ranges.length > 1 && manage ? () => update(day.weekday, (d) => ({ ...d, ranges: d.ranges.filter((_, j) => j !== i) })) : null}
+                                                        extra={i === 0 && manage ? dayActions(day) : null}
+                                                    />
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="igr:flex igr:h-9 igr:min-w-0 igr:flex-1 igr:items-center igr:text-support igr:text-muted-foreground">{t('agenda.hours.closed')}</p>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+
+                            <Overrides person={staff?.name ?? null} overrides={overrides} manage={manage} fmtDate={fmtDate} onChange={editOverrides} holidays />
+                        </>
+                    )}
+                </div>
+            </Card>
+            {manage ? <SaveBar dirty={dirty} saving={saveAvailability.isPending} onSave={save} onDiscard={discard} /> : null}
             {staff && provider !== null ? (
                 <ChangeCalendarDialog
                     open={changing}
@@ -431,6 +455,24 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                     choices={choices}
                     loading={connectCalendar.isPending}
                     onPick={(to) => connect(staff.id, to)}
+                />
+            ) : null}
+            {staff && provider !== null ? (
+                <ConfirmDialog
+                    open={disconnecting}
+                    onOpenChange={setDisconnecting}
+                    tone="danger"
+                    title={t('agenda.staff.disconnectTitle', { name: staff.name })}
+                    description={t('agenda.staff.disconnectHelp', { calendar: t(`agenda.staff.provider.${provider}`) })}
+                    confirmLabel={t('agenda.staff.disconnect')}
+                    loading={disconnectCalendar.isPending}
+                    onConfirm={() =>
+                        disconnectCalendar.mutate(staff.id, {
+                            onSuccess: () => toast.success(t('agenda.staff.calendarDisconnected', { name: t(`agenda.staff.provider.${provider}`) })),
+                            onError: (e) => toast.error(errorMessage(e, t)),
+                            onSettled: () => setDisconnecting(false),
+                        })
+                    }
                 />
             ) : null}
             {staff && removing ? (
@@ -445,7 +487,7 @@ function HoursEditor({ data, staff, onEdit, onRemoved }: { data: BookingOverview
                     }}
                 />
             ) : null}
-        </section>
+        </div>
     );
 }
 
@@ -481,7 +523,7 @@ function ChangeCalendarDialog({
                 <div className="igr:mt-4 igr:grid igr:gap-2">
                     {choices.map((p) => (
                         <Button key={p} type="button" variant="outline" className="igr:justify-start" disabled={loading} onClick={() => onPick(p)}>
-                            <CalendarSync />
+                            <CalendarGlyph provider={p} />
                             {p === current ? t('agenda.staff.change.other', { name: t(`agenda.staff.provider.${p}`) }) : t(`agenda.staff.provider.${p}`)}
                         </Button>
                     ))}
@@ -514,13 +556,13 @@ function RangeRow({
             <Input type="time" step={300} className="igr:h-9 igr:w-[7.25rem] igr:tabular-nums igr:max-sm:w-auto igr:max-sm:min-w-0 igr:max-sm:flex-1" value={range.end} disabled={disabled} aria-label={t('agenda.hours.to')} onChange={(e) => onChange({ ...range, end: e.target.value })} />
             {/* El lugar de la X se guarda aunque no haya (una sola franja): así «+» y «Copiar» quedan alineados. */}
             {onRemove ? (
-                <Button variant="ghost" size="icon" className="igr:size-8 igr:shrink-0" aria-label={t('agenda.hours.removeRange')} onClick={onRemove}>
+                <Button variant="ghost" size="icon" className={cn('igr:size-8 igr:shrink-0', REVEAL)} aria-label={t('agenda.hours.removeRange')} onClick={onRemove}>
                     <X />
                 </Button>
             ) : extra ? (
                 <span aria-hidden className="igr:size-8 igr:shrink-0 igr:max-sm:hidden" />
             ) : null}
-            {extra ? <div className="igr:flex igr:shrink-0 igr:items-center igr:max-sm:hidden">{extra}</div> : null}
+            {extra ? <div className={cn('igr:flex igr:shrink-0 igr:items-center igr:max-sm:hidden', REVEAL)}>{extra}</div> : null}
         </div>
     );
 }
@@ -552,8 +594,11 @@ function CopyMenu({ weekday, onCopy }: { weekday: number; onCopy: (to: number[])
     );
 }
 
-/** Fechas especiales: un día libre (o festivo que sí abres) o con otro horario, con una o varias franjas. */
-function Overrides({ person, overrides, manage, fmtDate, onChange }: { person: string | null; overrides: DateOverride[]; manage: boolean; fmtDate: (d: string) => string; onChange: (fn: (o: DateOverride[]) => DateOverride[]) => void }) {
+/**
+ * Las fechas especiales: un día libre (o festivo que sí abres) o con otro horario, con una o varias franjas. Con `holidays` dice que los
+ * festivos se cierran solos (con el de Tu negocio, eso lo dice su horario).
+ */
+function Overrides({ person, overrides, manage, fmtDate, onChange, holidays = false }: { person: string | null; overrides: DateOverride[]; manage: boolean; fmtDate: (d: string) => string; onChange: (fn: (o: DateOverride[]) => DateOverride[]) => void; holidays?: boolean }) {
     const { t } = useTranslation();
     const id = useId();
     const [newDate, setNewDate] = useState('');
@@ -562,8 +607,8 @@ function Overrides({ person, overrides, manage, fmtDate, onChange }: { person: s
         <div className="igr:border-t igr:pt-4">
             <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-2">
                 <div className="igr:min-w-0">
-                    <h3 className="igr:text-[13px] igr:font-semibold">{t('agenda.hours.exceptions')}</h3>
-                    <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.hours.exceptionsHelp')} {person === null ? t('agenda.hours.closesTeam') : t('agenda.hours.closesPerson', { name: person })}</p>
+                    <h3 className="igr:text-body igr:font-semibold">{t('agenda.hours.exceptions')}</h3>
+                    <p className="igr:text-support igr:text-muted-foreground">{t('agenda.hours.exceptionsHelp')} {person === null ? t('agenda.hours.closesTeam') : t('agenda.hours.closesPerson', { name: person })}</p>
                 </div>
                 {manage ? (
                     <div className="igr:flex igr:items-center igr:gap-1.5">
@@ -587,10 +632,10 @@ function Overrides({ person, overrides, manage, fmtDate, onChange }: { person: s
                 ) : null}
             </div>
             {overrides.length > 0 ? (
-                <ul className="igr:mt-3 igr:divide-y igr:rounded-lg igr:border">
+                <ul className="igr:mt-3 igr:divide-y igr:divide-border/70">
                     {overrides.map((o) => (
-                        <li key={o.date} className="igr:flex igr:flex-wrap igr:items-start igr:gap-x-3 igr:gap-y-2 igr:px-3 igr:py-2">
-                            <span className="igr:flex igr:h-9 igr:w-36 igr:shrink-0 igr:items-center igr:text-[13px] igr:font-medium igr:tabular-nums igr:first-letter:uppercase igr:max-sm:w-auto">{fmtDate(o.date)}</span>
+                        <li key={o.date} className="igr:group/row igr:flex igr:flex-wrap igr:items-start igr:gap-x-3 igr:gap-y-2 igr:py-2">
+                            <span className="igr:flex igr:h-9 igr:w-36 igr:shrink-0 igr:items-center igr:text-support igr:font-medium igr:tabular-nums igr:first-letter:uppercase igr:max-sm:w-auto">{fmtDate(o.date)}</span>
                             <div className="igr:flex igr:h-9 igr:shrink-0 igr:items-center">
                                 <Switch
                                     size="sm"
@@ -625,7 +670,7 @@ function Overrides({ person, overrides, manage, fmtDate, onChange }: { person: s
                                 <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="igr:size-8 igr:shrink-0 igr:self-center"
+                                    className={cn('igr:size-8 igr:shrink-0 igr:self-center', REVEAL)}
                                     aria-label={t('agenda.hours.removeException')}
                                     onClick={() => onChange((list) => list.filter((x) => x.date !== o.date))}
                                 >
@@ -636,7 +681,7 @@ function Overrides({ person, overrides, manage, fmtDate, onChange }: { person: s
                     ))}
                 </ul>
             ) : null}
-            <p className="igr:mt-2 igr:text-caption igr:text-muted-foreground">{t('agenda.hours.holidays')}</p>
+            {holidays ? <p className="igr:mt-2 igr:text-support igr:text-muted-foreground">{t('agenda.hours.holidays')}</p> : null}
         </div>
     );
 }
@@ -646,7 +691,6 @@ function StaffEditor({ staff, defaultTz, onClose }: { staff: Staff | null; defau
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { saveStaff } = useAgendaMutations(workspace.id);
-    const id = useId();
     const [name, setName] = useState(staff?.name ?? '');
     const [email, setEmail] = useState(staff?.email ?? '');
     const [timezone, setTimezone] = useState(staff?.timezone ?? defaultTz);
@@ -671,32 +715,30 @@ function StaffEditor({ staff, defaultTz, onClose }: { staff: Staff | null; defau
                     <SheetDescription>{t('agenda.staff.editorHelp')}</SheetDescription>
                 </SheetHeader>
                 <SheetBody className="igr:space-y-4 igr:overflow-y-auto">
-                    <div className="igr:space-y-1.5">
-                        <Label htmlFor={`${id}-name`}>{t('agenda.staff.name')}</Label>
-                        <Input id={`${id}-name`} value={name} maxLength={120} autoFocus onChange={(e) => setName(e.target.value)} />
-                    </div>
-                    <div className="igr:space-y-1.5">
-                        <Label htmlFor={`${id}-email`}>{t('agenda.staff.email')}</Label>
-                        <Input id={`${id}-email`} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-                        <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.staff.emailHelp')}</p>
-                    </div>
-                    <div className="igr:space-y-1.5">
-                        <Label htmlFor={`${id}-tz`}>{t('agenda.staff.timezone')}</Label>
-                        <Select id={`${id}-tz`} value={timezone} onChange={(e) => setTimezone(e.target.value)}>
-                            {zones.map((z) => (
-                                <option key={z} value={z}>
-                                    {z.replace(/_/g, ' ')}
-                                </option>
-                            ))}
-                        </Select>
-                    </div>
+                    <Field label={t('agenda.staff.name')}>
+                        {(field) => <Input {...field} value={name} maxLength={120} autoFocus onChange={(e) => setName(e.target.value)} />}
+                    </Field>
+                    <Field label={t('agenda.staff.email')} optional hint={t('agenda.staff.emailHelp')}>
+                        {(field) => <Input {...field} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
+                    </Field>
+                    <Field label={t('agenda.staff.timezone')}>
+                        {(field) => (
+                            <Select {...field} value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+                                {zones.map((z) => (
+                                    <option key={z} value={z}>
+                                        {z.replace(/_/g, ' ')}
+                                    </option>
+                                ))}
+                            </Select>
+                        )}
+                    </Field>
                     <fieldset>
-                        <legend className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.editor.color')}</legend>
+                        <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.editor.color')}</legend>
                         <ColorPicker value={color} auto={colorFor(staff?.id ?? name, null)} onChange={setColor} />
                     </fieldset>
                 </SheetBody>
                 <SheetFooter>
-                    <Button variant="outline" onClick={() => onClose()}>
+                    <Button variant="ghost" onClick={() => onClose()}>
                         {t('common.cancel')}
                     </Button>
                     <Button onClick={submit} loading={saveStaff.isPending} disabled={name.trim().length < 2}>

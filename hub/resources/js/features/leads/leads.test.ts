@@ -14,7 +14,6 @@ import {
     parseList,
     pipelineErrors,
     stageKey,
-    temperatureTone,
     waitingFor,
 } from './logic';
 import type { BoardColumn, Brief, LeadRow } from './types';
@@ -43,7 +42,6 @@ describe('leads', () => {
         expect(moveNeeds({ key: 'won', label: 'Ganado', kind: 'won' })).toBe('value');
         expect(moveNeeds({ key: 'lost', label: 'Perdido', kind: 'lost' })).toBe('reason');
         expect(moveNeeds({ key: 'new', label: 'Nuevo', kind: 'open' })).toBeNull();
-        expect(temperatureTone('hot')).toBe('destructive');
     });
 
     it('escribe la duración de la primera respuesta', () => {

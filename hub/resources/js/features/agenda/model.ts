@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { tightCurrency } from '@/lib/format';
+import { dateTimeFormat } from '@/lib/intlCache';
 import type { Appointment, AppointmentAction, AppointmentPayment, AppointmentStatus, AvailabilityException, AvailabilityRow, BookingBalance, BookingHold, PaymentCounts, Question, Service, Staff } from './types';
 
 /*
@@ -28,7 +29,7 @@ export function localDate(iso: string, tz: string): string {
 
 /** Hora local «9:00 a. m.» de un instante. */
 export function localTime(iso: string, tz: string, locale = 'es-CO'): string {
-    return new Intl.DateTimeFormat(locale, {
+    return dateTimeFormat(locale, {
         timeZone: tz,
         hour: 'numeric',
         minute: '2-digit',
@@ -47,6 +48,13 @@ export function clockTime(iso: string, tz: string, locale = 'es-CO'): string {
 /** Hora corta de 24 horas («9:00», «15:30») para la vista del mes y los resúmenes apretados. */
 export function shortTime(iso: string, tz: string): string {
     return new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)).replace(/^0(?=\d:)/, '');
+}
+
+/** El nombre de un día para el lector de pantalla: empieza por lo que se ve (0.84.0), «mar 8 de diciembre» o «8 de diciembre, martes». */
+export function dayName(date: string, locale: string, shows: 'weekday' | 'number'): string {
+    const fmt = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...opts }).format(new Date(`${date}T12:00:00Z`));
+    const day = fmt({ day: 'numeric', month: 'long' });
+    return shows === 'weekday' ? `${fmt({ weekday: 'short' }).replace('.', '')} ${day}` : `${day}, ${fmt({ weekday: 'long' })}`;
 }
 
 /** Suma días a una fecha YYYY-MM-DD (sin zona: calendario puro). */

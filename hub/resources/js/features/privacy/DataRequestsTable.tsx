@@ -2,7 +2,6 @@ import { FileSearch, Play } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/misc';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
@@ -12,11 +11,12 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 import { DownloadLinks } from './DownloadLinks';
+import { erasedMessage, RequestStatus } from './RequestStatus';
 import { type DataRequest, useExecuteDataRequest } from './api';
 
-/** ¿Vence en menos de 3 días o ya venció? (el plazo legal corre en días hábiles, cumplimiento.md §9). */
+/** ¿Vence en menos de 3 días o ya venció? (el plazo legal corre en días hábiles, cumplimiento.md §9). Solo si espera a alguien. */
 export function dueTone(request: Pick<DataRequest, 'status' | 'due_at'>, now: Date): 'overdue' | 'soon' | 'ok' | null {
-    if (request.status === 'completed' || !request.due_at) {
+    if (request.status !== 'pending' || !request.due_at) {
         return null;
     }
     const days = (parseApiDate(request.due_at).getTime() - now.getTime()) / 86_400_000;
@@ -40,7 +40,7 @@ export function DataRequestsTable({ requests, canExport, canDelete }: { requests
             {
                 onSuccess: (done) => {
                     setConfirming(null);
-                    toast.success(done.kind === 'delete' ? t('privacy.requests.deletedToast') : t('privacy.requests.exportedToast'));
+                    toast.success(done.kind === 'delete' ? erasedMessage(done, t) : t('privacy.requests.exportedToast'));
                 },
                 onError: (error) => toast.error(errorMessage(error, t)),
             },
@@ -71,9 +71,8 @@ export function DataRequestsTable({ requests, canExport, canDelete }: { requests
                             <TR key={r.id}>
                                 <TD className="igr:font-medium">{r.kind === 'delete' ? t('privacy.kind.delete') : t('privacy.kind.access')}</TD>
                                 <TD>
-                                    <Badge variant={r.status === 'completed' ? 'success' : 'warning'}>
-                                        {r.status === 'completed' ? t('privacy.status.completed') : t('privacy.status.pending')}
-                                    </Badge>
+                                    <RequestStatus status={r.status} />
+                                    {r.status === 'erasing' ? <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('privacy.requests.erasingHelp')}</p> : null}
                                 </TD>
                                 <TD className="igr:hidden igr:text-muted-foreground igr:md:table-cell">{r.origin ? t(`privacy.origin.${r.origin}`, { defaultValue: r.origin }) : '—'}</TD>
                                 <TD>
@@ -82,7 +81,7 @@ export function DataRequestsTable({ requests, canExport, canDelete }: { requests
                                             {t('privacy.requests.viewProfile')}
                                         </Link>
                                     ) : (
-                                        <span className="igr:text-muted-foreground">{r.kind === 'delete' && r.status === 'completed' ? t('privacy.requests.erased') : t('privacy.requests.unknownPerson')}</span>
+                                        <span className="igr:text-muted-foreground">{r.kind === 'delete' && r.status !== 'pending' ? t('privacy.requests.erased') : t('privacy.requests.unknownPerson')}</span>
                                     )}
                                     {r.requester ? <p className="igr:text-caption igr:break-all igr:text-muted-foreground">{t('privacy.requests.askedBy', { who: r.requester })}</p> : null}
                                 </TD>
@@ -113,7 +112,7 @@ export function DataRequestsTable({ requests, canExport, canDelete }: { requests
                                 <TD className="igr:text-right">
                                     {r.downloadable && canExport ? (
                                         <DownloadLinks ws={workspace.id} id={r.id} />
-                                    ) : r.status !== 'completed' && allowed ? (
+                                    ) : r.status === 'pending' && allowed ? (
                                         <Button
                                             variant={r.kind === 'delete' ? 'destructive' : 'outline'}
                                             size="sm"

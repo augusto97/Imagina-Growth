@@ -62,7 +62,8 @@
         input.text { width: 100%; font: inherit; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--fg); min-height: 50px; }
         input.text:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--soft-2); }
         .check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--muted); margin: 14px 0 0; }
-        .check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+        .check span { padding-top: 2px; }
+        .check input { width: 24px; height: 24px; margin: 0; accent-color: var(--accent); flex: none; }
         .error { color: var(--err); font-size: 14px; margin: 8px 0 0; }
         .error:empty { display: none; }
         .alert { border: 1px solid var(--err); color: var(--err); border-radius: 12px; padding: 10px 12px; margin: 0 0 16px; font-size: 14px; }
@@ -132,7 +133,7 @@
                                 <input id="f-{{ $i }}" name="a[{{ $step['key'] }}]" type="number" inputmode="decimal" value="{{ $value }}"
                                        min="{{ $num($step['min']) }}" @if ($step['max'] !== null) max="{{ $num($step['max']) }}" @endif step="{{ $num($step['step']) }}"
                                        data-min="{{ $num($step['min']) }}" data-max="{{ $num($step['max']) }}" @if ($step['required']) required @endif
-                                       aria-label="{{ $step['label'] }}" aria-describedby="{{ $eid }}">
+                                       @if ($err) aria-invalid="true" @endif aria-label="{{ $step['label'] }}" aria-describedby="{{ $eid }}">
                                 @if ($step['unit'])<span class="unit">{{ $step['unit'] }}</span>@endif
                             </div>
                             <button type="button" data-inc aria-label="{{ __('Más') }}">+</button>
@@ -161,13 +162,13 @@
                             @endforeach
                         </div>
                     @endif
-                    <p class="error" id="{{ $eid }}" data-error>{{ $err }}</p>
+                    <p class="error" id="{{ $eid }}" data-error role="alert">{{ $err }}</p>
                 </fieldset>
             @endforeach
 
             @if ($capture !== null)
                 <fieldset class="step" data-step data-type="contact" data-required="1">
-                    <legend><span class="ic" aria-hidden="true">📩</span><span>{{ $capture['title'] }}</span></legend>
+                    <legend><span>{{ $capture['title'] }}</span></legend>
                     <p class="help">{{ __('Te mostramos el precio en la siguiente pantalla.') }}</p>
                     @foreach ($capture['fields'] as $field)
                         @php [$label, $type, $auto] = $contactLabels[$field]; $fe = $errors['fields.'.$field] ?? null; @endphp
@@ -206,6 +207,13 @@
     var d = f.dataset, i = 0;
     document.documentElement.className += ' js';
     function t(s, o) { for (var k in o) s = s.replace(':' + k, o[k]); return s; }
+    // Al campo que está mal, si hay uno; si no, a lo que ya eligió o al primero del paso.
+    function goTo(s) {
+        var el = s.querySelector('[aria-invalid="true"]') || s.querySelector('input:checked') || s.querySelector('input:not([type=hidden]):not([tabindex="-1"])');
+        if (el) el.focus({ preventScroll: true });
+    }
+    // «Siguiente» o Enter: avanza si está bien; si no, lo dice y deja el foco en lo que falta.
+    function forward() { if (check(steps[i])) show(i + 1, true); else goTo(steps[i]); }
     function show(n, focus) {
         i = Math.max(0, Math.min(n, steps.length - 1));
         steps.forEach(function (s, k) { s.hidden = k !== i; });
@@ -213,7 +221,7 @@
         fill.style.width = ((i + 1) / steps.length * 100) + '%';
         count.textContent = label; live.textContent = label;
         back.hidden = i === 0; next.hidden = last; submit.hidden = !last;
-        if (focus) { var el = steps[i].querySelector('input:not([type=hidden]):not([tabindex="-1"])'); if (el) el.focus({ preventScroll: true }); }
+        if (focus) { goTo(steps[i]); }
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     function check(s) {
@@ -228,12 +236,19 @@
         if (e) e.textContent = msg;
         return msg === '';
     }
+    var touched = false;
+    f.addEventListener('pointerdown', function () { touched = true; });
+    f.addEventListener('keydown', function () { touched = false; });
     steps.forEach(function (s, k) {
         s.addEventListener('change', function (ev) {
             var e = s.querySelector('[data-error]'); if (e && s.dataset.type !== 'contact') e.textContent = '';
-            if ((s.dataset.type === 'select' || s.dataset.type === 'package') && ev.target.type === 'radio' && k < steps.length - 1) {
+            // Tocar una opción sigue de una vez. Con el teclado no (0.84.0): la primera flecha ya elige, y saltaba de paso sin dejar ver las demás.
+            if (touched && (s.dataset.type === 'select' || s.dataset.type === 'package') && ev.target.type === 'radio' && k < steps.length - 1) {
                 setTimeout(function () { if (i === k) show(k + 1, true); }, 220);
             }
+        });
+        s.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter' && ev.target.tagName === 'INPUT' && k < steps.length - 1) { ev.preventDefault(); forward(); }
         });
         var inp = s.querySelector('input[type=number]');
         if (!inp) return;
@@ -245,17 +260,16 @@
         }
         s.querySelector('[data-dec]').addEventListener('click', function () { bump(-1); });
         s.querySelector('[data-inc]').addEventListener('click', function () { bump(1); });
-        inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && k < steps.length - 1) { ev.preventDefault(); if (check(s)) show(k + 1, true); } });
     });
-    next.addEventListener('click', function () { if (check(steps[i])) show(i + 1, true); });
+    next.addEventListener('click', forward);
     back.addEventListener('click', function () { show(i - 1, true); });
     f.addEventListener('submit', function (ev) {
         for (var k = 0; k < steps.length; k++) { if (!check(steps[k])) { ev.preventDefault(); show(k, true); return; } }
         submit.disabled = true; submit.textContent = d.lBusy;
     });
-    var first = 0;
+    var first = -1;
     for (var k = 0; k < steps.length; k++) { var er = steps[k].querySelector('[data-error]'); if (er && er.textContent.trim() !== '') { first = k; break; } }
-    show(first, first > 0);
+    show(Math.max(first, 0), first >= 0);
 })();
 </script>
 @endsection

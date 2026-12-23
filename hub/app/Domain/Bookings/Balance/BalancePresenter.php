@@ -17,15 +17,16 @@ use Illuminate\Support\Facades\Gate;
 final class BalancePresenter
 {
     /**
-     * «Pagó $24.000 de $80.000 · Faltan $56.000». Null si no hubo anticipo.
+     * «Pagó $24.000 de $80.000 · Faltan $56.000». Null si no hubo anticipo. `refunded`: lo que se le devolvió a medias (0.84.0).
      *
-     * @return array{total: string, reserved: string, paid: string, due: string, waived: string, currency: string|null}|null
+     * @return array{total: string, reserved: string, paid: string, due: string, waived: string, refunded: string|null, currency: string|null}|null
      */
     public static function summary(Appointment $a): ?array
     {
         return ! $a->hasDeposit() ? null : [
             'total' => Decimal::of($a->total), 'reserved' => Decimal::of($a->price ?? '0'), 'paid' => RefundPolicy::pending($a),
-            'due' => Decimal::of($a->balance_due), 'waived' => Decimal::of($a->balance_waived), 'currency' => $a->currency,
+            'due' => Decimal::of($a->balance_due), 'waived' => Decimal::of($a->balance_waived),
+            'refunded' => $a->refunded_amount, 'currency' => $a->currency,
         ];
     }
 
@@ -51,7 +52,8 @@ final class BalancePresenter
             'payments' => $rows->map(fn (PaymentLink $l): array => [
                 'id' => $l->publicId(), 'status' => $l->status, 'manual' => $l->provider === PaymentLink::MANUAL,
                 // `amount` es lo que contó para la cita; `extra`, lo que llegó de más y hay que devolver.
-                'amount' => $l->counts_in !== null ? Decimal::of($l->paid_amount) : '0.00', 'extra' => $l->status === 'paid' ? self::extra($l) : '0.00', 'currency' => $l->currency,
+                'amount' => $l->counts_in !== null ? Decimal::of($l->paid_amount) : '0.00', 'extra' => $l->status === 'paid' ? self::extra($l) : '0.00',
+                'refunded' => $l->refunded_amount, 'currency' => $l->currency,
                 'provider_label' => PaymentTexts::provider($l->provider), 'method' => $l->payment_method !== null ? PaymentTexts::method($l->payment_method) : null,
                 'payment_id' => $l->provider !== PaymentLink::MANUAL ? $l->provider_payment_id : null, 'paid_at' => $l->paid_at?->toIso8601ZuluString(),
                 'by' => $l->provider === PaymentLink::MANUAL ? ($users[(string) $l->created_by] ?? null) : null, 'note' => $l->note,
@@ -66,7 +68,7 @@ final class BalancePresenter
     {
         return match (true) {
             $l->counts_in === null => Decimal::of($l->paid_amount),
-            $l->received_amount !== null => Decimal::sub(Decimal::of($l->received_amount), Decimal::of($l->paid_amount)),
+            $l->received_amount !== null => Decimal::sub(Decimal::of($l->received_amount), $l->counted()),
             default => '0.00',
         };
     }

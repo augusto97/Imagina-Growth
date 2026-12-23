@@ -415,7 +415,7 @@ final class DefinitionValidator
             $kind = 'any';
         }
         $out = ['type' => 'messaging', 'action' => $action, 'channel' => $channel, 'kind' => $kind];
-        foreach (['flow_id' => [Flow::class, Flow::ID_PREFIX, __('El flujo no existe.')], 'campaign_id' => [Campaign::class, Campaign::ID_PREFIX, __('La campaña no existe.')]] as $key => [$model, $prefix, $message]) {
+        foreach (['flow_id' => [Flow::class, Flow::ID_PREFIX, __('La automatización no existe.')], 'campaign_id' => [Campaign::class, Campaign::ID_PREFIX, __('La campaña no existe.')]] as $key => [$model, $prefix, $message]) {
             $raw = $c[$key] ?? null;
             if ($raw === null || $raw === '') {
                 continue;
@@ -429,7 +429,7 @@ final class DefinitionValidator
             $out[$key] = $raw;
         }
         if (isset($out['flow_id'], $out['campaign_id'])) {
-            $this->fail($this->join($path, 'campaign_id'), __('Filtra por un flujo o por una campaña, no por los dos.'));
+            $this->fail($this->join($path, 'campaign_id'), __('Filtra por una automatización o por una campaña, no por las dos.'));
         }
 
         return $out + $this->countOperator($c, $path)

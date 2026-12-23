@@ -22,7 +22,6 @@ use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Request;
@@ -39,7 +38,6 @@ use Symfony\Component\HttpFoundation\Response;
 final class BookingManageController
 {
     public function __construct(
-        private readonly CurrentWorkspace $current,
         private readonly PublicBooking $public,
         private readonly SlotFinder $finder,
         private readonly BookingPageParts $parts,
@@ -57,7 +55,7 @@ final class BookingManageController
         }
         [$workspace, $found] = $ctx;
 
-        return $this->current->run($workspace, fn () => $found instanceof BookingHold ? $this->holds->show($request, $workspace, $key, $found)
+        return PublicBooking::run($workspace, fn () => $found instanceof BookingHold ? $this->holds->show($request, $workspace, $key, $found)
             : $this->managePage($request, $workspace, $key, $found, []));
     }
 
@@ -72,8 +70,8 @@ final class BookingManageController
             return $ctx;
         }
         [$workspace, $found] = $ctx;
-        $data = $found instanceof BookingHold ? $this->current->run($workspace, fn () => $this->holds->status($request, $workspace, $found))
-            : ['state' => 'confirmed', 'pay_until' => null] + $this->current->run($workspace, fn () => $this->balance->status($request, $workspace, $found));
+        $data = $found instanceof BookingHold ? PublicBooking::run($workspace, fn () => $this->holds->status($request, $workspace, $found))
+            : ['state' => 'confirmed', 'pay_until' => null] + PublicBooking::run($workspace, fn () => $this->balance->status($request, $workspace, $found));
 
         return response()->json($data)->withHeaders(['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex', 'Referrer-Policy' => 'no-referrer']);
     }
@@ -103,7 +101,7 @@ final class BookingManageController
         }
         [$workspace, $appointment] = $ctx;
 
-        return $this->current->run($workspace, function () use ($request, $workspace, $key, $appointment): Response {
+        return PublicBooking::run($workspace, function () use ($request, $workspace, $key, $appointment): Response {
             $pay = $this->balance->pay($workspace, $appointment);
 
             return isset($pay['url']) ? self::to($pay['url']) : $this->managePage($request, $workspace, $key, $appointment->refresh(), ['form' => $pay['error']], $pay['status']);
@@ -123,7 +121,7 @@ final class BookingManageController
             return self::to($url); // el pago llegó mientras tanto: ya es una cita
         }
 
-        return $this->current->run($workspace, function () use ($request, $workspace, $key, $hold, $do, $url, $ok): Response {
+        return PublicBooking::run($workspace, function () use ($request, $workspace, $key, $hold, $do, $url, $ok): Response {
             try {
                 $do($workspace, $hold);
             } catch (SlotTaken|BookingBusy|InvalidArgumentException $e) {
@@ -143,7 +141,7 @@ final class BookingManageController
         }
         [$workspace, $appointment] = $ctx;
 
-        return $this->current->run($workspace, function () use ($workspace, $appointment, $key, $token, $action, $request, $change): Response {
+        return PublicBooking::run($workspace, function () use ($workspace, $appointment, $key, $token, $action, $request, $change): Response {
             if (! $appointment->isActive() || $appointment->starts_at->isPast()) {
                 return $this->managePage($request, $workspace, $key, $appointment, ['form' => __('Esta cita ya no se puede cambiar. Escríbele al negocio.')], 409);
             }
@@ -186,7 +184,7 @@ final class BookingManageController
         }
         [$workspace, $appointment] = $ctx;
 
-        return $this->current->run($workspace, function () use ($workspace, $appointment, $key, $token): Response {
+        return PublicBooking::run($workspace, function () use ($workspace, $appointment, $key, $token): Response {
             $service = BookingService::query()->find($appointment->service_id);
             $business = (string) (BusinessProfile::for($workspace)['name'] ?: $workspace->name);
             $host = (string) (parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'imagina.cloud');
@@ -239,13 +237,11 @@ final class BookingManageController
         $newStart = null;
         if ($rescheduling) {
             $staffOptions = $this->parts->staffOptions($service);
-            // Si quien la atendía ya no está, los horarios son de quien pueda (0.78.0).
-            $same = $this->finder->keeper($service, $appointment->staff_id);
-            $staff = count($staffOptions) <= 1 && $same !== null ? BookingStaff::query()->find($same) : null;
-            $persona = $request->query('persona');
-            if (is_string($persona) && $persona !== '' && ($picked = BookingStaff::findByPublicId($persona)) !== null && array_key_exists($picked->publicId(), $staffOptions)) {
-                $staff = $picked;
-            }
+            // Arranca con quien ya la atiende (0.84.0); si esa persona ya no está, los horarios son de quien pueda (0.78.0).
+            $keeper = $this->finder->keeper($service, $appointment->staff_id);
+            $staff = BookingPageParts::chosenPerson($request, $staffOptions, $keeper);
+            $choice = BookingPageParts::choice($staffOptions, $staff, $keeper);
+            $carry = [...$carry, ...$choice];
             try {
                 $hora = $request->query('hora');
                 $newStart = is_string($hora) && $hora !== '' && ! isset($errors['start']) ? BookingPageParts::instant($hora) : null;
@@ -259,13 +255,15 @@ final class BookingManageController
                 $errors['start'] = PackageTexts::tooLate($workspace, $purchase);
                 $newStart = null;
             }
-            if ($newStart !== null && $this->finder->ignoring($appointment)->freeAt($workspace, $service, $newStart, $staff?->id) === false) {
+            $who = $newStart !== null ? BookingPageParts::whoAt($this->finder->ignoring($appointment), $workspace, $service, $newStart, $staff, $keeper) : null;
+            if ($newStart !== null && $who === false) {
                 $request->query->set('dia', $newStart->setTimezone($tz)->format('Y-m-d'));
                 $errors['start'] = __('Ese horario ya no está disponible. Elige otro.');
                 $newStart = null;
             }
-            $picker = $this->parts->picker($request, $workspace, $service, $staff, $staffOptions, $base, $carry, $appointment, until: $until, tooLate: $purchase !== null ? PackageTexts::noneBefore($workspace, $purchase) : null)
-                + ['persona' => $staff !== null && count($staffOptions) > 1 ? $staff->publicId() : null];
+            $picker = $this->parts->picker($request, $workspace, $service, $staff, $staffOptions, $base, $carry, $appointment, until: $until, tooLate: $purchase !== null ? PackageTexts::noneBefore($workspace, $purchase) : null);
+            $picker = ($newStart !== null ? BookingPageParts::attends(is_string($who) ? $who : null, $appointment->staff_id) : []) + $picker
+                + ['pickUrl' => $base.BookingPageParts::query($carry), 'listChoice' => BookingPageParts::query($choice)];
         }
 
         return $this->public->view('bookings.manage', $workspace, $picker + $this->parts->brand($workspace, $key) + $this->ticket->data($workspace, $appointment, $service, $start, $end, $base) + [
@@ -292,7 +290,6 @@ final class BookingManageController
             'rescheduling' => $rescheduling,
             'newStart' => $newStart?->toIso8601ZuluString(),
             'newLabel' => $newStart !== null ? Str::ucfirst(PublicBooking::day($newStart, $tz)).' · '.PublicBooking::time($newStart, $tz) : null,
-            'pickUrl' => $base.'?reprogramar=1',
             'base' => $base,
             'icsUrl' => $base.'/calendario.ics',
             'redirectUrl' => in_array($ok, ['nueva', 'pagada'], true) ? BookingTicket::redirect($settings['redirect_url']) : null,
@@ -334,7 +331,7 @@ final class BookingManageController
         ];
     }
 
-    /** Con quién la quiere al cambiarla de hora: la persona que eligió o, si no eligió, quien pueda (0.78.0). */
+    /** Con quién la quiere al cambiarla de hora: la persona que vio al confirmar o, si no llega, quien pueda (0.78.0). */
     private static function person(Request $request): ?string
     {
         $id = $request->input('persona');

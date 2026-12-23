@@ -10,9 +10,11 @@ import { ListInput } from '@/components/ui/list-input';
 import { MoneyInput } from '@/components/ui/money-input';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
+import { TOUCH_AROUND } from '@/components/ui/touch';
 import { usePayments } from '@/features/payments/api';
 import { useSegments } from '@/features/segments/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { money } from './model';
 import {
     DEPOSIT_PERCENT,
@@ -50,7 +52,7 @@ export function ServiceRules({ form, price, depositError = null, onChange }: { f
     return (
         <div className="igr:space-y-5">
             <fieldset className="igr:space-y-2">
-                <legend className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.rules.who.label')}</legend>
+                <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.rules.who.label')}</legend>
                 {AUDIENCES.map((a) => (
                     <ChoiceCard
                         key={a}
@@ -70,7 +72,7 @@ export function ServiceRules({ form, price, depositError = null, onChange }: { f
 
             {form.audience !== 'team' ? (
                 <fieldset className="igr:space-y-1.5">
-                    <legend className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.rules.where.label')}</legend>
+                    <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.rules.where.label')}</legend>
                     {form.audience === 'anyone' ? (
                         <CheckRow checked={form.on_page} onChange={(on_page) => set({ on_page })}>
                             {t('agenda.rules.where.page')}
@@ -192,13 +194,13 @@ function PaymentFields({ form, price, depositError, set }: { form: RulesForm; pr
             </div>
             <Hint>{t('agenda.rules.pay.holdHelp')}</Hint>
             <fieldset className="igr:space-y-3">
-                <legend className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.rules.pay.free')}</legend>
+                <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.rules.pay.free')}</legend>
                 <RuleFields value={form.free_rule} onChange={(free_rule) => set({ free_rule })} label={t('agenda.rules.who.tags')} groupsLabel={t('agenda.rules.who.groups')} />
                 <Hint>{t('agenda.rules.pay.freeHelp')}</Hint>
             </fieldset>
             <fieldset className="igr:space-y-2">
-                <legend className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.rules.pay.cancel')}</legend>
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1.5 igr:text-[13px]">
+                <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.rules.pay.cancel')}</legend>
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1.5 igr:text-support">
                     <label className="igr:flex igr:items-center igr:gap-2">
                         <input type="radio" name={`${id}-refund`} className="igr:accent-primary" checked={form.refund} onChange={() => set({ refund: true })} />
                         {t('agenda.rules.pay.refundYes')}
@@ -215,7 +217,7 @@ function PaymentFields({ form, price, depositError, set }: { form: RulesForm; pr
                     />
                     <span>{t('agenda.rules.pay.hoursBefore')}</span>
                 </div>
-                <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                     <input type="radio" name={`${id}-refund`} className="igr:accent-primary" checked={!form.refund} onChange={() => set({ refund: false })} />
                     {t('agenda.rules.pay.refundNo')}
                 </label>
@@ -250,7 +252,7 @@ function DepositFields({ form, price, error, set }: { form: RulesForm; price: st
     return (
         <div className="igr:space-y-3">
             <div>
-                <p className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.rules.pay.deposit.label')}</p>
+                <p className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.rules.pay.deposit.label')}</p>
                 <SegmentedControl
                     label={t('agenda.rules.pay.deposit.label')}
                     value={form.deposit_type}
@@ -326,7 +328,7 @@ function RuleFields({ value, onChange, label, groupsLabel }: { value: ContactRul
                                     <span className="igr:truncate">{name}</span>
                                     <button
                                         type="button"
-                                        className="igr:rounded-full igr:p-1 igr:text-muted-foreground igr:hover:text-foreground"
+                                        className={cn('igr:rounded-full igr:p-1 igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring', TOUCH_AROUND)}
                                         aria-label={t('agenda.rules.who.removeGroup', { name })}
                                         onClick={() => onChange({ ...value, segments: value.segments.filter((x) => x !== sg) })}
                                     >
@@ -359,7 +361,7 @@ function RuleFields({ value, onChange, label, groupsLabel }: { value: ContactRul
 
 function CheckRow({ checked, onChange, children }: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
     return (
-        <label className="igr:flex igr:cursor-pointer igr:items-center igr:gap-2.5 igr:text-[13px]">
+        <label className="igr:flex igr:cursor-pointer igr:items-center igr:gap-2.5 igr:text-support">
             <Checkbox checked={checked} onChange={(e) => onChange(e.target.checked)} />
             {children}
         </label>

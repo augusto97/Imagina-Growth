@@ -58,12 +58,17 @@ export function SegmentList(props: ListProps) {
     );
 }
 
+/** Hay con qué dibujar la minigráfica: al menos dos días calculados. */
+const hasTrend = (s: SegmentSummary) => !isComputing(s) && (s.trend?.points.length ?? 0) > 1;
+
 function SegmentTable({ sections, titled, showValue, selected, onSelect, onUse, canManage, canOneByOne, now }: ListProps) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
     const open = (s: SegmentSummary) => (onSelect ? onSelect(s.id) : void navigate(`/w/${workspace.id}/segmentos/${s.id}`));
-    const columns = 5 + (showValue ? 1 : 0) + (onUse ? 1 : 0);
+    // La gráfica del mes sale cuando algún grupo ya tiene historia: una columna entera de «sin datos» no dice nada (0.84.0).
+    const showTrend = sections.some(({ items }) => items.some(hasTrend));
+    const columns = 4 + (showTrend ? 1 : 0) + (showValue ? 1 : 0) + (onUse ? 1 : 0);
 
     return (
         <Table>
@@ -71,7 +76,7 @@ function SegmentTable({ sections, titled, showValue, selected, onSelect, onUse, 
                 <TR>
                     <TH className="igr:pl-4">{t('segments.table.group')}</TH>
                     <TH className="igr:text-right">{t('segments.table.people')}</TH>
-                    <TH className="igr:hidden igr:lg:table-cell">{t('segments.table.trend')}</TH>
+                    {showTrend ? <TH className="igr:hidden igr:lg:table-cell">{t('segments.table.trend')}</TH> : null}
                     <TH className="igr:hidden igr:lg:table-cell">{t('segments.table.reach')}</TH>
                     {showValue ? <TH className="igr:hidden igr:text-right igr:2xl:table-cell">{t('segments.table.value')}</TH> : null}
                     <TH className="igr:hidden igr:2xl:table-cell">{t('segments.table.updated')}</TH>
@@ -101,6 +106,7 @@ function SegmentTable({ sections, titled, showValue, selected, onSelect, onUse, 
                                 key={s.id}
                                 segment={s}
                                 showValue={showValue}
+                                showTrend={showTrend}
                                 active={selected === s.id}
                                 onOpen={() => open(s)}
                                 onUse={onUse ? (mode) => onUse(s, mode) : null}
@@ -119,6 +125,7 @@ function SegmentTable({ sections, titled, showValue, selected, onSelect, onUse, 
 function Row({
     segment: s,
     showValue,
+    showTrend,
     active,
     onOpen,
     onUse,
@@ -128,6 +135,7 @@ function Row({
 }: {
     segment: SegmentSummary;
     showValue: boolean;
+    showTrend: boolean;
     active: boolean;
     onOpen: () => void;
     onUse: ((mode: UseMode) => void) | null;
@@ -167,14 +175,14 @@ function Row({
                             <Link
                                 to={`/w/${workspace.id}/segmentos/${s.id}`}
                                 onClick={(e) => e.stopPropagation()}
-                                className="igr:truncate igr:font-medium igr:text-foreground igr:outline-none igr:hover:underline igr:focus-visible:underline"
+                                className="igr:line-clamp-2 igr:font-medium igr:text-foreground igr:outline-none igr:hover:underline igr:focus-visible:underline"
                             >
                                 {s.name}
                             </Link>
                             {s.kind === 'static' ? <Badge variant="outline">{t('segments.badges.static')}</Badge> : null}
                         </div>
                         {what ? (
-                            <p className="igr:truncate igr:text-caption igr:text-muted-foreground" title={what}>
+                            <p className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground" title={what}>
                                 {what}
                             </p>
                         ) : null}
@@ -191,23 +199,25 @@ function Row({
                     </span>
                 )}
             </TD>
-            <TD className="igr:hidden igr:lg:table-cell">
-                {!pending && (s.trend?.points.length ?? 0) > 1 ? (
-                    <Sparkline values={s.trend?.points ?? []} className="igr:h-7 igr:w-24" />
-                ) : (
-                    <span className="igr:text-caption igr:text-muted-foreground">{pending ? '' : t('segments.table.noTrend')}</span>
-                )}
-            </TD>
+            {showTrend ? (
+                <TD className="igr:hidden igr:lg:table-cell">
+                    {pending ? null : hasTrend(s) ? (
+                        <Sparkline values={s.trend?.points ?? []} className="igr:h-7 igr:w-24" />
+                    ) : (
+                        <span className="igr:text-caption igr:text-muted-foreground">{t('segments.table.noTrend')}</span>
+                    )}
+                </TD>
+            ) : null}
             <TD className="igr:hidden igr:lg:table-cell">
                 {pending ? null : (
                     <span className="igr:flex igr:items-center igr:gap-3 igr:text-support igr:tabular-nums igr:text-muted-foreground">
                         <span className="igr:inline-flex igr:items-center igr:gap-1" title={t('segments.list.reachWhatsapp')}>
-                            <MessageCircle className="igr:size-3.5 igr:text-success" aria-hidden />
+                            <MessageCircle className="igr:size-3.5 igr:text-success-icon" aria-hidden />
                             <span className="igr:sr-only">{t('segments.list.reachWhatsapp')}:</span>
                             {formatNumber(s.channel_counts.whatsapp ?? 0, workspace.locale)}
                         </span>
                         <span className="igr:inline-flex igr:items-center igr:gap-1" title={t('segments.list.reachEmail')}>
-                            <Mail className="igr:size-3.5 igr:text-info" aria-hidden />
+                            <Mail className="igr:size-3.5 igr:text-info-icon" aria-hidden />
                             <span className="igr:sr-only">{t('segments.list.reachEmail')}:</span>
                             {formatNumber(s.channel_counts.email ?? 0, workspace.locale)}
                         </span>
@@ -314,7 +324,7 @@ function MobileRow({ segment: s, now }: { segment: SegmentSummary; now: number }
                 <IconTile icon={look.icon} tone={look.tone} size="sm" />
                 <span className="igr:min-w-0 igr:flex-1">
                     <span className="igr:block igr:truncate igr:font-medium">{s.name}</span>
-                    {what ? <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{what}</span> : null}
+                    {what ? <span className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{what}</span> : null}
                 </span>
                 <span className="igr:flex igr:shrink-0 igr:flex-col igr:items-end">
                     {pending ? (

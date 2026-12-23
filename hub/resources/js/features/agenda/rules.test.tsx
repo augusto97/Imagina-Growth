@@ -188,8 +188,9 @@ describe('«Probar con una persona»', () => {
                   : { data: [] },
         );
         fireEvent.click(screen.getByRole('button', { name: 'Probar con una persona' }));
+        fireEvent.focus(screen.getByLabelText('Persona'));
         fireEvent.change(screen.getByLabelText('Persona'), { target: { value: 'Carlos' } });
-        fireEvent.click(await screen.findByRole('button', { name: /Carlos Pérez/ }));
+        fireEvent.click(await screen.findByRole('option', { name: /Carlos Pérez/ }));
         expect(await screen.findByText('Lo puede agendar: Plan de soporte.')).toBeTruthy();
         // Sin correo guardado no se ofrece mandarlo por ahí.
         expect(screen.queryByRole('button', { name: 'Mandarlo a su correo' })).toBeNull();
@@ -199,6 +200,9 @@ describe('«Probar con una persona»', () => {
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/access-links', { contact: 'ct_1', via: null });
 
         fireEvent.click(await screen.findByRole('button', { name: 'Anular' }));
+        // Un enlace anulado no vuelve: pregunta antes (0.84.0).
+        expect(remove).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole('button', { name: 'Anular enlace' }));
         await waitFor(() => expect(remove).toHaveBeenCalledWith('/api/w/ws_1/bookings/access-links/bal_1'));
         await waitFor(() => expect(screen.queryByLabelText('Su enlace personal')).toBeNull());
     });

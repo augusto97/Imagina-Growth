@@ -204,9 +204,9 @@ describe('cotizaciones recibidas (0.61.0)', () => {
         expect(within(table).getByText('40 m² · quotes.presets.area.exterior')).toBeTruthy();
         expect(within(table).getByText(/\$686\.000\s–\s\$839\.000/)).toBeTruthy();
         expect(within(table).getByRole('link', { name: 'Ana Pérez' }).getAttribute('href')).toBe('/w/ws_1/contactos/ct_1');
-        expect(within(table).getByText('Lead')).toBeTruthy();
-        await user.selectOptions(within(card).getByLabelText('Calculadora'), 'qc_2');
-        expect(await within(card).findByText(/Esta calculadora todavía no tiene cotizaciones/)).toBeTruthy();
+        expect(within(table).queryByText('Lead')).toBeNull();
+        await user.selectOptions(within(card).getByLabelText('Cotizador'), 'qc_2');
+        expect(await within(card).findByText(/Este cotizador todavía no tiene cotizaciones/)).toBeTruthy();
         expect(calls.some((c) => c.url.includes('/requests?page=1&calculator=qc_2'))).toBe(true);
     });
 });

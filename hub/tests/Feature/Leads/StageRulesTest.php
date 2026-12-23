@@ -290,7 +290,7 @@ it('sin el permiso whatsapp_business_manage_events no llama a Meta y deja un err
 
     Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'graph.facebook.com'));
     $error = (string) stageChatError($this);
-    expect($error)->toBe(ErrorTranslator::messagingPermission())->toContain('whatsapp_business_manage_events')->toContain('Ajustes → Canales → WhatsApp')
+    expect($error)->toBe(ErrorTranslator::messagingPermission())->toContain('whatsapp_business_manage_events')->toContain('Configuración → Conexiones → WhatsApp')
         // El destino del sitio está bien: el error es del número de WhatsApp.
         ->and(leadsRun($this, fn () => AdDestination::query()->findOrFail($destination->id)->last_error))->toBeNull();
 });

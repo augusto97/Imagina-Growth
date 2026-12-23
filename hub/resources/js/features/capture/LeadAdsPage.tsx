@@ -2,10 +2,12 @@ import { ArrowRight, CircleCheck, KeyRound, ListChecks, Plus, Power, RefreshCw, 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Callout, type CalloutTone } from '@/components/ui/callout';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { type Brand, BrandGlyph, BrandMark } from '@/components/ui/brand-mark';
+import { Callout } from '@/components/ui/callout';
+import { Card, CARD_ROWS, CardContent, CardDescription, CardFooter, CardHeader, CardHeading, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CopyField } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -19,9 +21,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { errorMessage } from '@/features/contacts/errors';
 import { GuideHelpLink } from '@/features/guides/GuideHelpLink';
+import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatNumber, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useAdLeads, useLeadAdForms, useLeadAds, useLeadAdsMutations, useMetaPages } from './api';
 import { answerQuestions, linkedinAccountsToAdd, linkedinDefaultAccount, linkedinSyncLine } from './leadAds';
@@ -40,11 +44,15 @@ export function LeadAdsPage() {
     const state = useLeadAds(workspace.id);
     const canManage = useCan('manageServices');
     const [forms, setForms] = useState<LeadAdSource | null>(null);
+    // La plataforma todavía no tiene la app de esa red: no hay nada que la persona pueda hacer aquí.
+    const hasMeta = state.data?.meta.status !== 'not_configured';
+    const hasLinkedin = state.data?.linkedin.status !== 'not_configured';
 
     return (
         <>
             <PageHeader title={t('capture.ads.title')} description={t('capture.ads.description')} />
-            {state.isError ? (
+            <StaleLine query={state} />
+            {blockedByError(state) ? (
                 <ErrorState error={state.error} onRetry={() => void state.refetch()} />
             ) : state.isPending ? (
                 <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
@@ -52,10 +60,13 @@ export function LeadAdsPage() {
                     <Skeleton className="igr:h-72 igr:rounded-xl" />
                 </div>
             ) : (
-                <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-2">
-                    <MetaCard meta={state.data.meta} canManage={canManage} onForms={setForms} />
-                    <GoogleCard google={state.data.google} canManage={canManage} onForms={setForms} />
-                    <LinkedInCard linkedin={state.data.linkedin} canManage={canManage} onForms={setForms} />
+                <div className="igr:space-y-4">
+                    <Unavailable meta={!hasMeta} linkedin={!hasLinkedin} />
+                    <div className={cn('igr:grid igr:items-start igr:gap-4', (hasMeta || hasLinkedin) && 'igr:lg:grid-cols-2')}>
+                        {hasMeta ? <MetaCard meta={state.data.meta} canManage={canManage} onForms={setForms} /> : null}
+                        <GoogleCard google={state.data.google} canManage={canManage} onForms={setForms} />
+                        {hasLinkedin ? <LinkedInCard linkedin={state.data.linkedin} canManage={canManage} onForms={setForms} /> : null}
+                    </div>
                 </div>
             )}
             <RecentLeads />
@@ -64,26 +75,31 @@ export function LeadAdsPage() {
     );
 }
 
-const META_TONE: Record<LeadAdsState['meta']['status'], CalloutTone> = {
-    not_configured: 'neutral',
-    not_connected: 'info',
-    reconnect: 'warning',
-    missing_permissions: 'warning',
-    error: 'danger',
-    ready: 'brand',
-    active: 'success',
-};
-
-function PlatformHeader({ name, help, status, tone }: { name: string; help: string; status: string; tone: 'success' | 'warning' | 'secondary' | 'destructive' | 'info' }) {
+/** Lo que la plataforma aún no ofrece, dicho una sola vez y con sus nombres, en lugar de una tarjeta apagada por red. */
+function Unavailable({ meta, linkedin }: { meta: boolean; linkedin: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const names = [...(meta ? ['Facebook', 'Instagram'] : []), ...(linkedin ? ['LinkedIn'] : [])];
+    if (names.length === 0) return null;
+    const list = new Intl.ListFormat(workspace.locale, { type: 'conjunction' }).format(names);
     return (
-        <CardHeader className="igr:flex-row igr:items-start igr:justify-between igr:gap-3">
-            <div className="igr:min-w-0">
-                <CardTitle>{name}</CardTitle>
-                <CardDescription>{help}</CardDescription>
+        <Callout tone="neutral" title={t('capture.ads.missing.title', { count: names.length, list })}>
+            {t(meta && linkedin ? 'capture.ads.missing.both' : meta ? 'capture.ads.missing.meta' : 'capture.ads.missing.linkedin')}
+        </Callout>
+    );
+}
+
+function PlatformHeader({ brand, name, status, tone, message }: { brand: Brand; name: string; status: string; tone: 'success' | 'warning' | 'secondary' | 'destructive' | 'info'; message: string }) {
+    return (
+        <CardHeader className="igr:flex-row igr:items-start igr:gap-3">
+            <BrandMark brand={brand} />
+            <div className="igr:min-w-0 igr:flex-1">
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
+                    <CardTitle>{name}</CardTitle>
+                    <Badge variant={tone}>{status}</Badge>
+                </div>
+                <CardDescription>{message}</CardDescription>
             </div>
-            <Badge variant={tone} className="igr:shrink-0">
-                {status}
-            </Badge>
         </CardHeader>
     );
 }
@@ -96,16 +112,15 @@ function MetaCard({ meta, canManage, onForms }: { meta: LeadAdsState['meta']; ca
     const tone = meta.status === 'active' ? 'success' : meta.status === 'error' ? 'destructive' : meta.status === 'ready' ? 'info' : needsConnection ? 'warning' : 'secondary';
     return (
         <Card className="igr:min-w-0">
-            <PlatformHeader name={t('capture.ads.meta.name')} help={t('capture.ads.meta.help')} status={t(`capture.ads.meta.status.${meta.status}`)} tone={tone} />
-            <CardContent className="igr:space-y-4">
-                <Callout tone={META_TONE[meta.status]}>{meta.message}</Callout>
+            <PlatformHeader brand="meta" name={t('capture.ads.meta.name')} status={t(`capture.ads.meta.status.${meta.status}`)} tone={tone} message={meta.message} />
+            <CardContent className="igr:space-y-4 igr:empty:hidden">
                 {meta.missing_permissions.length > 0 ? (
                     <div>
-                        <p className="igr:text-[13px] igr:font-medium">{t('capture.ads.meta.missingTitle')}</p>
+                        <p className="igr:text-support igr:font-medium">{t('capture.ads.meta.missingTitle')}</p>
                         <ul className="igr:mt-1.5 igr:space-y-1 igr:text-support igr:text-muted-foreground">
                             {meta.missing_permissions.map((p) => (
                                 <li key={p.scope} className="igr:flex igr:gap-2">
-                                    <KeyRound className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+                                    <KeyRound className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
                                     {p.label}
                                 </li>
                             ))}
@@ -150,10 +165,9 @@ function SourceRow({ source, canManage, onForms }: { source: LeadAdSource; canMa
     return (
         <li className="igr:space-y-2 igr:p-3">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                <p className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-[13px] igr:font-medium">{source.name ?? source.page_id}</p>
-                <Badge variant={source.status === 'active' ? 'success' : source.status === 'error' ? 'destructive' : 'secondary'}>
-                    {t(`capture.ads.sourceStatus.${source.status}`)}
-                </Badge>
+                <p className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-support igr:font-medium">{source.name ?? source.page_id}</p>
+                {/* «Recibiendo» ya lo dice la tarjeta: aquí solo sale lo que se sale de lo normal. */}
+                {source.status === 'active' ? null : <Badge variant={source.status === 'error' ? 'destructive' : 'secondary'}>{t(`capture.ads.sourceStatus.${source.status}`)}</Badge>}
             </div>
             <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                 {t('capture.ads.sourceStats', {
@@ -219,7 +233,8 @@ function MetaPagesDialog({ onClose }: { onClose: () => void }) {
                     <DialogTitle>{t('capture.ads.meta.pagesTitle')}</DialogTitle>
                     <DialogDescription>{t('capture.ads.meta.pagesBody')}</DialogDescription>
                 </DialogHeader>
-                {pages.isError ? (
+                <StaleLine query={pages} />
+                {blockedByError(pages) ? (
                     <ErrorState error={pages.error} onRetry={() => void pages.refetch()} />
                 ) : pages.isPending ? (
                     <div className="igr:space-y-2">
@@ -245,7 +260,7 @@ function MetaPagesDialog({ onClose }: { onClose: () => void }) {
                                     checked={chosen === p.page_id}
                                     onChange={() => setChosen(p.page_id)}
                                 />
-                                <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-[13px] igr:font-medium">{p.name}</span>
+                                <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-support igr:font-medium">{p.name}</span>
                                 {p.source_id !== null ? <Badge variant="success">{t('capture.ads.meta.already')}</Badge> : null}
                             </label>
                         ))}
@@ -294,19 +309,19 @@ function GoogleCard({ google, canManage, onForms }: { google: LeadAdsState['goog
     return (
         <Card className="igr:min-w-0">
             <PlatformHeader
+                brand="google"
                 name={t('capture.ads.google.name')}
-                help={t('capture.ads.google.help')}
                 status={t(`capture.ads.google.status.${google.status}`)}
                 tone={active ? 'success' : 'secondary'}
+                message={google.message}
             />
-            <CardContent className="igr:space-y-4">
-                <Callout tone={active ? 'success' : 'info'}>{google.message}</Callout>
+            <CardContent className="igr:space-y-4 igr:empty:hidden">
                 {active && google.webhook_url ? (
                     <>
                         <CopyField label={t('capture.ads.google.url')} value={google.webhook_url} mono />
                         <div>
-                            <p className="igr:text-[13px] igr:font-medium">{t('capture.ads.google.key')}</p>
-                            <p className="igr:mt-1 igr:font-mono igr:text-[13px] igr:text-muted-foreground">{google.key_hint}</p>
+                            <p className="igr:text-support igr:font-medium">{t('capture.ads.google.key')}</p>
+                            <p className="igr:mt-1 igr:font-mono igr:text-support igr:text-muted-foreground">{google.key_hint}</p>
                             <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('capture.ads.google.keyHelp')}</p>
                         </div>
                         <ol className="igr:list-decimal igr:space-y-1 igr:pl-5 igr:text-support igr:text-muted-foreground">
@@ -423,9 +438,8 @@ function LinkedInCard({ linkedin, canManage, onForms }: { linkedin: LeadAdsState
         });
     return (
         <Card className="igr:min-w-0">
-            <PlatformHeader name={t('capture.ads.linkedin.name')} help={t('capture.ads.linkedin.help')} status={t(`capture.ads.linkedin.status.${linkedin.status}`)} tone={tone} />
-            <CardContent className="igr:space-y-4">
-                <Callout tone={META_TONE[linkedin.status]}>{linkedin.message}</Callout>
+            <PlatformHeader brand="linkedin" name={t('capture.ads.linkedin.name')} status={t(`capture.ads.linkedin.status.${linkedin.status}`)} tone={tone} message={linkedin.message} />
+            <CardContent className="igr:space-y-4 igr:empty:hidden">
                 {linkedin.accounts.length > 0 ? (
                     <ul className="igr:divide-y igr:rounded-lg igr:border">
                         {linkedin.accounts.map((source) => (
@@ -435,7 +449,7 @@ function LinkedInCard({ linkedin, canManage, onForms }: { linkedin: LeadAdsState
                 ) : null}
                 {canManage && canAdd ? (
                     <div className="igr:space-y-1.5">
-                        <label htmlFor="li-lead-account" className="igr:text-[13px] igr:font-medium">
+                        <label htmlFor="li-lead-account" className="igr:text-support igr:font-medium">
                             {t('capture.ads.linkedin.account')}
                         </label>
                         <Select id="li-lead-account" value={chosen} onChange={(e) => setAccount(e.target.value)}>
@@ -479,8 +493,9 @@ function LinkedInSourceRow({ source, canManage, onForms }: { source: LeadAdSourc
     return (
         <li className="igr:space-y-2 igr:p-3">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                <p className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-[13px] igr:font-medium">{source.name ?? source.ad_account}</p>
-                <Badge variant={source.status === 'active' ? 'success' : source.status === 'error' ? 'destructive' : 'secondary'}>{t(`capture.ads.sourceStatus.${source.status}`)}</Badge>
+                <p className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-support igr:font-medium">{source.name ?? source.ad_account}</p>
+                {/* «Recibiendo» ya lo dice la tarjeta: aquí solo sale lo que se sale de lo normal. */}
+                {source.status === 'active' ? null : <Badge variant={source.status === 'error' ? 'destructive' : 'secondary'}>{t(`capture.ads.sourceStatus.${source.status}`)}</Badge>}
             </div>
             <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                 {t('capture.ads.sourceStats', {
@@ -491,11 +506,19 @@ function LinkedInSourceRow({ source, canManage, onForms }: { source: LeadAdSourc
                 {source.last_lead_at ? t('capture.ads.lastLead', { when: formatRelative(source.last_lead_at, workspace.locale) }) : t('capture.ads.noLeadsYet')}
             </p>
             <p className="igr:text-caption igr:text-muted-foreground">
-                {sync.key === 'syncedAt' ? t('capture.ads.linkedin.syncedAt', { when: formatRelative(sync.at, workspace.locale) }) : sync.key === 'notSynced' ? t('capture.ads.linkedin.notSynced') : null}
+                {sync.key === 'syncedAt'
+                    ? t('capture.ads.linkedin.syncedAt', { when: formatRelative(sync.at, workspace.locale) })
+                    : sync.key === 'notSynced'
+                      ? t('capture.ads.linkedin.notSynced')
+                      : null}
                 {sync.key !== 'syncError' ? ' · ' : null}
                 {sync.key !== 'syncError' ? (source.webhook === 'active' ? t('capture.ads.linkedin.webhookOn') : t('capture.ads.linkedin.webhookOff')) : null}
             </p>
-            {sync.key === 'syncError' ? <p className="igr:text-caption igr:text-destructive">{sync.error}</p> : source.last_error ? <p className="igr:text-caption igr:text-destructive">{source.last_error}</p> : null}
+            {sync.key === 'syncError' ? (
+                <p className="igr:text-caption igr:text-destructive">{sync.error}</p>
+            ) : source.last_error ? (
+                <p className="igr:text-caption igr:text-destructive">{source.last_error}</p>
+            ) : null}
             {sync.key === 'syncError' || source.last_error ? <GuideHelpLink card="linkedin" problem="page_role" /> : null}
             {canManage ? (
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
@@ -546,35 +569,43 @@ type PlatformFilter = (typeof PLATFORM_FILTERS)[number];
 function RecentLeads() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const phone = useMedia(PHONE_QUERY);
     const [platform, setPlatform] = useState<PlatformFilter>('all');
     const [status, setStatus] = useState('');
     const leads = useAdLeads(workspace.id, platform === 'all' ? '' : platform, status);
+    const filtered = platform !== 'all' || status !== '';
+    const rows = leads.data?.data ?? [];
+
+    // Sin leads todavía no hay nada que filtrar: una línea que dice cuándo aparecen, no una tabla.
+    if (leads.isSuccess && rows.length === 0 && !filtered) {
+        return (
+            <Card className="igr:mt-4">
+                <EmptyState size="compact" illustration="customers" title={t('capture.ads.leads.emptyTitle')} description={t('capture.ads.leads.emptyBody')} />
+            </Card>
+        );
+    }
     return (
-        <Card className="igr:mt-6 igr:overflow-hidden">
-            <CardHeader className="igr:flex-row igr:flex-wrap igr:items-start igr:justify-between igr:gap-3">
-                <div className="igr:min-w-0">
-                    <CardTitle>{t('capture.ads.leads.title')}</CardTitle>
-                    <CardDescription>{t('capture.ads.leads.help')}</CardDescription>
-                </div>
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                    <SegmentedControl
-                        size="sm"
-                        label={t('capture.ads.leads.platform')}
-                        value={platform}
-                        onChange={setPlatform}
-                        options={PLATFORM_FILTERS.map((p) => ({ value: p, label: t(`capture.ads.leads.platforms.${p}`) }))}
-                    />
-                    <Select aria-label={t('capture.ads.leads.status')} className="igr:h-8 igr:w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
-                        <option value="">{t('capture.ads.leads.anyStatus')}</option>
-                        {(['processed', 'failed', 'received', 'test'] as const).map((s) => (
-                            <option key={s} value={s}>
-                                {t(`capture.ads.leads.statuses.${s}`)}
-                            </option>
-                        ))}
-                    </Select>
-                </div>
-            </CardHeader>
-            {leads.isError ? (
+        <Card className="igr:mt-4 igr:overflow-hidden">
+            <CardHeading id="ultimos-leads" title={t('capture.ads.leads.title')} description={t('capture.ads.leads.help')} />
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:px-4 igr:pb-4 igr:sm:px-5">
+                <SegmentedControl
+                    size="sm"
+                    label={t('capture.ads.leads.platform')}
+                    value={platform}
+                    onChange={setPlatform}
+                    options={PLATFORM_FILTERS.map((p) => ({ value: p, label: t(`capture.ads.leads.platforms.${p}`) }))}
+                />
+                <Select aria-label={t('capture.ads.leads.status')} className="igr:w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+                    <option value="">{t('capture.ads.leads.anyStatus')}</option>
+                    {(['processed', 'failed', 'received', 'test'] as const).map((s) => (
+                        <option key={s} value={s}>
+                            {t(`capture.ads.leads.statuses.${s}`)}
+                        </option>
+                    ))}
+                </Select>
+            </div>
+            <StaleLine query={leads} className="igr:m-3" />
+            {blockedByError(leads) ? (
                 <CardContent>
                     <ErrorState error={leads.error} onRetry={() => void leads.refetch()} />
                 </CardContent>
@@ -584,28 +615,19 @@ function RecentLeads() {
                         <Skeleton key={i} className="igr:h-11" />
                     ))}
                 </CardContent>
-            ) : leads.data.data.length === 0 && (platform !== 'all' || status !== '') ? (
-                <CardContent>
-                    <EmptyState size="compact" illustration="customers" title={t('capture.ads.leads.emptyFiltered')} description={t('capture.ads.leads.emptyFilteredBody')} />
-                </CardContent>
-            ) : leads.data.data.length === 0 ? (
-                // Sin leads todavía (0.61.0): cómo se verá uno, marcado «Ejemplo», en lugar de una tabla vacía.
-                <>
-                    <Table>
-                        <LeadsHead />
-                        <TBody>
-                            <LeadRow row={exampleLead(t)} example />
-                        </TBody>
-                    </Table>
-                    <p className="igr:border-t igr:px-6 igr:py-4 igr:text-support igr:text-muted-foreground">
-                        <span className="igr:font-medium igr:text-foreground">{t('capture.ads.leads.emptyTitle')}.</span> {t('capture.ads.leads.emptyBody')}
-                    </p>
-                </>
+            ) : rows.length === 0 ? (
+                <EmptyState size="compact" illustration="search" title={t('capture.ads.leads.emptyFiltered')} description={t('capture.ads.leads.emptyFilteredBody')} />
+            ) : phone ? (
+                <ul className={CARD_ROWS} aria-labelledby="ultimos-leads">
+                    {rows.map((row) => (
+                        <LeadItem key={row.id} row={row} />
+                    ))}
+                </ul>
             ) : (
                 <Table>
                     <LeadsHead />
                     <TBody>
-                        {leads.data.data.map((row) => (
+                        {rows.map((row) => (
                             <LeadRow key={row.id} row={row} />
                         ))}
                     </TBody>
@@ -630,90 +652,123 @@ function LeadsHead() {
     );
 }
 
-/** Un lead de ejemplo (sin datos de nadie): así se ve uno de Meta cuando llega bien, con su campaña y su permiso. */
-function exampleLead(t: ReturnType<typeof useTranslation>['t']): LeadAdLeadRow {
-    return {
-        id: 'example',
-        platform: 'meta',
-        status: 'processed',
-        is_test: false,
-        error: null,
-        form_id: null,
-        form_name: t('capture.ads.leads.example.form'),
-        campaign: { id: null, name: t('capture.ads.leads.example.campaign') },
-        adset: { id: null, name: null },
-        ad: { id: null, name: t('capture.ads.leads.example.ad') },
-        consents: ['whatsapp'],
-        lead_id: null,
-        contact: { id: 'example', name: t('capture.ads.leads.example.name'), email: null, phone: null },
-        received_at: new Date(Date.now() - 5 * 60_000).toISOString(),
-        processed_at: null,
-    };
+function whoOf(row: LeadAdLeadRow): string | null {
+    return row.contact ? (row.contact.name ?? row.contact.email ?? row.contact.phone) : null;
 }
 
-function LeadRow({ row, example = false }: { row: LeadAdLeadRow; example?: boolean }) {
+const PLATFORM_BRAND: Record<LeadAdLeadRow['platform'], Brand> = { meta: 'meta', google: 'google', linkedin: 'linkedin' };
+
+/** De dónde vino: el logo con el nombre de la red para quien no lo ve, el formulario y, debajo, la campaña y el anuncio. */
+function LeadOrigin({ row }: { row: LeadAdLeadRow }) {
+    const { t } = useTranslation();
+    const campaign = [row.campaign.name, row.ad.name].filter((v): v is string => v !== null && v !== '').join(' · ');
+    return (
+        <>
+            <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5">
+                <BrandGlyph brand={PLATFORM_BRAND[row.platform]} className="igr:size-3.5" />
+                <span className="igr:sr-only">{t(`capture.ads.leads.platforms.${row.platform}`)}:</span>
+                <span className="igr:truncate">{row.form_name ?? row.form_id ?? '—'}</span>
+            </span>
+            {campaign ? <span className="igr:mt-0.5 igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{campaign}</span> : null}
+        </>
+    );
+}
+
+/** El estado: «Procesado» es lo normal y va como texto; con color, lo que falló o está de prueba, con su motivo y el reintento. */
+function LeadState({ row }: { row: LeadAdLeadRow }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageServices');
-    const canSeeLeads = useCan('useLeads');
     const { retryLead } = useLeadAdsMutations(workspace.id);
-    const who = row.contact ? (row.contact.name ?? row.contact.email ?? row.contact.phone) : null;
-    const campaign = [row.campaign.name, row.ad.name].filter((v): v is string => v !== null && v !== '').join(' · ');
-    const tone = row.status === 'processed' ? 'success' : row.status === 'failed' ? 'destructive' : row.status === 'test' ? 'info' : 'secondary';
+    const status = t(`capture.ads.leads.statuses.${row.status}`);
     return (
-        <TR className={example ? 'igr:bg-muted/30' : undefined}>
-            <TD className="igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums">
-                {example ? t('capture.ads.leads.example.when') : formatDateTime(row.received_at, workspace.locale, workspace.timezone)}
-            </TD>
-            <TD className="igr:min-w-40">
-                {who ? <span className="igr:font-medium">{who}</span> : <span className="igr:text-muted-foreground">{row.is_test ? t('capture.ads.leads.testPerson') : '—'}</span>}
-                {example ? (
-                    <Badge variant="outline" className="igr:ml-2">
-                        {t('capture.ads.leads.example.badge')}
-                    </Badge>
-                ) : null}
-                {row.lead_id && canSeeLeads ? (
-                    <Link to={`/w/${workspace.id}/leads?lead=${row.lead_id}`} className="igr:ml-2 igr:text-caption igr:font-medium igr:text-primary igr:hover:underline">
-                        {t('capture.ads.leads.openLead')}
-                    </Link>
-                ) : null}
-            </TD>
-            <TD className="igr:min-w-48">
-                <span className="igr:flex igr:items-center igr:gap-1.5">
-                    <Badge variant="outline">{t(`capture.ads.leads.platforms.${row.platform}`)}</Badge>
-                    <span className="igr:truncate igr:text-[13px]">{row.form_name ?? row.form_id ?? '—'}</span>
+        <>
+            <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
+                {row.status === 'failed' ? (
+                    <Badge variant="destructive">{status}</Badge>
+                ) : row.status === 'test' ? (
+                    <Badge variant="info">{status}</Badge>
+                ) : (
+                    <span className="igr:text-muted-foreground">{status}</span>
+                )}
+                {row.is_test && row.status !== 'test' ? <Badge variant="info">{t('capture.ads.leads.statuses.test')}</Badge> : null}
+                {row.recovered ? <span className="igr:text-muted-foreground">· {t('capture.ads.leads.recovered')}</span> : null}
+            </span>
+            {row.error ? <p className={cn('igr:mt-1 igr:max-w-xs igr:text-caption', row.status === 'skipped' ? 'igr:text-muted-foreground' : 'igr:text-destructive')}>{row.error}</p> : null}
+            {(row.warnings ?? []).map((w) => (
+                <p key={w} className="igr:mt-1 igr:max-w-xs igr:text-caption igr:text-muted-foreground">
+                    {w}
+                </p>
+            ))}
+            {row.status === 'failed' && canManage ? (
+                <Button
+                    size="sm"
+                    variant="outline"
+                    className="igr:mt-1.5"
+                    loading={retryLead.isPending && retryLead.variables === row.id}
+                    onClick={() => retryLead.mutate(row.id, { onSuccess: () => toast.success(t('capture.ads.leads.retried')), onError: (e) => toast.error(errorMessage(e, t)) })}
+                >
+                    <RefreshCw aria-hidden />
+                    {t('capture.ads.leads.retry')}
+                </Button>
+            ) : null}
+        </>
+    );
+}
+
+function LeadWho({ row }: { row: LeadAdLeadRow }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canSeeLeads = useCan('useLeads');
+    const who = whoOf(row);
+    return (
+        <>
+            {who ? <span className="igr:font-medium">{who}</span> : <span className="igr:text-muted-foreground">{row.is_test ? t('capture.ads.leads.testPerson') : '—'}</span>}
+            {row.lead_id && canSeeLeads ? (
+                <Link to={`/w/${workspace.id}/leads?lead=${row.lead_id}`} className="igr:ml-2 igr:text-caption igr:font-medium igr:text-primary igr:hover:underline">
+                    {t('capture.ads.leads.openLead')}
+                </Link>
+            ) : null}
+        </>
+    );
+}
+
+/** Un lead en el celular: quién y cuándo, de dónde vino, su permiso y su estado, sin columnas que se corten. */
+function LeadItem({ row }: { row: LeadAdLeadRow }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    return (
+        <li className="igr:space-y-1.5 igr:px-4 igr:py-3 igr:text-support">
+            <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3">
+                <span className="igr:min-w-0 igr:text-body">
+                    <LeadWho row={row} />
                 </span>
-                {campaign ? <span className="igr:mt-0.5 igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{campaign}</span> : null}
+                <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">{formatRelative(row.received_at, workspace.locale)}</span>
+            </div>
+            <LeadOrigin row={row} />
+            <ConsentBadges channels={row.consents} empty={t('capture.ads.leads.noConsent')} />
+            <LeadState row={row} />
+        </li>
+    );
+}
+
+function LeadRow({ row }: { row: LeadAdLeadRow }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    return (
+        <TR>
+            <TD className="igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums">{formatDateTime(row.received_at, workspace.locale, workspace.timezone)}</TD>
+            <TD className="igr:min-w-40">
+                <LeadWho row={row} />
+            </TD>
+            <TD className="igr:max-w-72 igr:min-w-48">
+                <LeadOrigin row={row} />
             </TD>
             <TD>
                 <ConsentBadges channels={row.consents} empty={t('capture.ads.leads.noConsent')} />
             </TD>
             <TD className="igr:min-w-40">
-                <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                    <Badge variant={tone}>{t(`capture.ads.leads.statuses.${row.status}`)}</Badge>
-                    {row.is_test && row.status !== 'test' ? <Badge variant="info">{t('capture.ads.leads.statuses.test')}</Badge> : null}
-                    {row.recovered ? <Badge variant="outline">{t('capture.ads.leads.recovered')}</Badge> : null}
-                </span>
-                {row.error ? <p className={cn('igr:mt-1 igr:max-w-xs igr:text-caption', row.status === 'skipped' ? 'igr:text-muted-foreground' : 'igr:text-destructive')}>{row.error}</p> : null}
-                {(row.warnings ?? []).map((w) => (
-                    <p key={w} className="igr:mt-1 igr:max-w-xs igr:text-caption igr:text-muted-foreground">
-                        {w}
-                    </p>
-                ))}
-                {row.status === 'failed' && canManage ? (
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        className="igr:mt-1.5"
-                        loading={retryLead.isPending && retryLead.variables === row.id}
-                        onClick={() =>
-                            retryLead.mutate(row.id, { onSuccess: () => toast.success(t('capture.ads.leads.retried')), onError: (e) => toast.error(errorMessage(e, t)) })
-                        }
-                    >
-                        <RefreshCw aria-hidden />
-                        {t('capture.ads.leads.retry')}
-                    </Button>
-                ) : null}
+                <LeadState row={row} />
             </TD>
         </TR>
     );
@@ -731,7 +786,8 @@ function FormsSheet({ source, canManage, onClose }: { source: LeadAdSource; canM
                     <SheetDescription>{t('capture.ads.forms.description')}</SheetDescription>
                 </SheetHeader>
                 <SheetBody className="igr:space-y-4">
-                    {forms.isError ? (
+                    <StaleLine query={forms} />
+                    {blockedByError(forms) ? (
                         <ErrorState error={forms.error} onRetry={() => void forms.refetch()} />
                     ) : forms.isPending ? (
                         <>
@@ -790,12 +846,12 @@ function FormMapping({ source, form, canManage }: { source: LeadAdSource; form: 
             </CardHeader>
             <CardContent className="igr:space-y-4">
                 <fieldset disabled={!canManage} className="igr:space-y-3">
-                    <legend className="igr:text-[13px] igr:font-medium">{t('capture.ads.forms.consentTitle')}</legend>
+                    <legend className="igr:text-support igr:font-medium">{t('capture.ads.forms.consentTitle')}</legend>
                     <p className="igr:text-caption igr:text-muted-foreground">{t('capture.ads.forms.consentHelp')}</p>
                     {boxes.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('capture.ads.forms.noBoxes')}</p> : null}
                     {boxes.map((box) => (
                         <div key={box.key} className="igr:grid igr:gap-2 igr:sm:grid-cols-[minmax(0,1fr)_160px] igr:sm:items-center">
-                            <p className="igr:text-[13px]">
+                            <p className="igr:text-support">
                                 {box.text}
                                 {box.preChecked ? <span className="igr:mt-0.5 igr:block igr:text-caption igr:text-warning">{t('capture.ads.forms.preChecked')}</span> : null}
                             </p>
@@ -816,7 +872,7 @@ function FormMapping({ source, form, canManage }: { source: LeadAdSource; form: 
                     ))}
                     {form.questions.length > 0 ? (
                         <div className="igr:space-y-1.5">
-                            <label htmlFor={`svc-${form.id}`} className="igr:text-[13px] igr:font-medium">
+                            <label htmlFor={`svc-${form.id}`} className="igr:text-support igr:font-medium">
                                 {t('capture.ads.forms.service')}
                             </label>
                             <Select id={`svc-${form.id}`} value={service} onChange={(e) => setService(e.target.value)}>
@@ -832,10 +888,10 @@ function FormMapping({ source, form, canManage }: { source: LeadAdSource; form: 
                     ) : null}
                     {optional.length > 0 ? (
                         <div className="igr:space-y-1.5">
-                            <p className="igr:text-[13px] igr:font-medium">{t('capture.ads.forms.keepTitle')}</p>
+                            <p className="igr:text-support igr:font-medium">{t('capture.ads.forms.keepTitle')}</p>
                             <p className="igr:text-caption igr:text-muted-foreground">{t('capture.ads.forms.keepHelp')}</p>
                             {optional.map((q) => (
-                                <label key={q.key} className="igr:flex igr:items-start igr:gap-2 igr:py-0.5 igr:text-[13px]">
+                                <label key={q.key} className="igr:flex igr:items-start igr:gap-2 igr:py-0.5 igr:text-support">
                                     <input
                                         type="checkbox"
                                         className="igr:mt-0.5 igr:size-4"

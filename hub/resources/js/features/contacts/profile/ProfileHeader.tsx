@@ -7,8 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Tooltip } from '@/components/ui/tooltip';
+import { TOUCH_AROUND } from '@/components/ui/touch';
 import { browserKey, contactPushOf, platformKey, sourceKey } from '@/features/onsite/push/push';
+import { TemperatureTag } from '@/features/leads/TemperatureTag';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { regionName } from '@/lib/regions';
 import { toast } from '@/stores/toast';
@@ -17,26 +20,27 @@ import { type ContactProfile, type ContactServices, useUpdateContact } from '../
 import type { Business } from '../business';
 import { errorMessage } from '../errors';
 import { CONSENT_CHANNELS, addTag, rfmTone } from '../labels';
-import { TEMPERATURE_TONE } from '../list/ContactRows';
 import { RelationshipBadge } from '../RelationshipMenu';
 import { currentLead, placeLine } from './insights';
 
 /**
  * Encabezado del perfil 360 (rediseño v2, Clientes): quién es, cómo escribirle, qué es para el negocio, por qué canales
  * se le puede escribir y sus etiquetas; las acciones a la derecha. Sin cifras (0.27.0, K7): su valor, la próxima compra o
- * cita, el riesgo y cómo llegó los dicen una sola vez los destacados (`HighlightsCard`), al lado o en «Resumen».
+ * cita, el riesgo y cómo llegó los dicen una sola vez los destacados (`HighlightsCard`), al lado o en «Resumen». Desde 0.84.0 «¿Quién
+ * es?» (`relationship`) va junto al nombre, donde se lee, y la etapa solo si no sale «Su proceso» (`services` sin definir).
  */
 export function ProfileHeader({
     profile,
     business,
     services,
+    relationship,
     actions,
 }: {
     profile: ContactProfile;
     business: Business;
     services: ContactServices | undefined;
-    /** Ya no se usa: el encabezado no espera a los datos de servicios para pintar cifras (K7). */
-    servicesLoading?: boolean;
+    /** El menú «¿Quién es?», para quien puede cambiarlo; sin él, la insignia. */
+    relationship?: ReactNode;
     actions?: ReactNode;
 }) {
     const { t } = useTranslation();
@@ -52,7 +56,7 @@ export function ProfileHeader({
                 <div className="igr:flex igr:min-w-0 igr:flex-1 igr:items-start igr:gap-4">
                     <Avatar name={name} seed={profile.id} size="xl" className="igr:max-sm:size-12 igr:max-sm:text-base" />
                     <div className="igr:min-w-0 igr:flex-1">
-                        <h1 className="igr:text-[22px] igr:leading-7 igr:font-semibold igr:tracking-tight igr:break-words igr:sm:text-title">{name}</h1>
+                        <h1 className="igr:text-xl igr:font-semibold igr:tracking-tight igr:break-words igr:sm:text-title">{name}</h1>
                         <p className="igr:mt-1 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3.5 igr:gap-y-1 igr:text-support igr:text-muted-foreground">
                             {(
                                 [
@@ -77,7 +81,7 @@ export function ProfileHeader({
                             ) : null}
                         </p>
                         <div className="igr:mt-2.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                            <RelationshipBadge value={profile.relationship} />
+                            {relationship ? null : <RelationshipBadge value={profile.relationship} />}
                             {profile.lifecycle_stage ? <Badge variant="secondary">{t(`stages.${profile.lifecycle_stage}`, { defaultValue: profile.lifecycle_stage })}</Badge> : null}
                             {business.store && profile.rfm ? (
                                 <Tooltip content={t('contacts.profile.rfmScores', { r: profile.rfm.r ?? '—', f: profile.rfm.f ?? '—', m: profile.rfm.m ?? '—' })}>
@@ -89,13 +93,18 @@ export function ProfileHeader({
                             {lead && lead.stage_kind === 'open' ? (
                                 <>
                                     <Badge variant="outline">{lead.stage_label}</Badge>
-                                    <Badge variant={TEMPERATURE_TONE[lead.temperature]}>{t(`contacts.temperature.${lead.temperature}`)}</Badge>
+                                    <TemperatureTag value={lead.temperature}>{t(`contacts.temperature.${lead.temperature}`)}</TemperatureTag>
                                 </>
                             ) : null}
+                            {relationship}
                         </div>
                     </div>
                 </div>
-                {actions ? <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:lg:max-w-[50%] igr:lg:justify-end">{actions}</div> : null}
+                {actions ? (
+                    <div role="group" aria-label={t('contacts.header.actions', { name })} className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:lg:shrink-0">
+                        {actions}
+                    </div>
+                ) : null}
             </div>
 
             <div className="igr:flex igr:flex-col igr:gap-3 igr:border-t igr:px-4 igr:py-3 igr:sm:px-5 igr:md:flex-row igr:md:items-center igr:md:gap-6">
@@ -106,12 +115,16 @@ export function ProfileHeader({
     );
 }
 
+/** Un canal por el que se le puede escribir (o no): el ícono y el nombre, sin caja. */
+const channelText = (on: boolean) => cn('igr:inline-flex igr:items-center igr:gap-1 igr:rounded igr:text-support igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring', on ? 'igr:font-medium' : 'igr:text-muted-foreground');
+const channelIcon = (on: boolean) => cn('igr:size-3.5 igr:shrink-0', on ? 'igr:text-success-icon' : 'igr:text-muted-foreground');
+
 function ConsentRow({ profile, store }: { profile: ContactProfile; store: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     return (
-        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-            <span className="igr:mr-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('contacts.header.canReceive')}</span>
+        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1.5">
+            <span className="igr:text-support igr:text-muted-foreground">{t('contacts.header.canReceive')}</span>
             {CONSENT_CHANNELS.map((channel) => {
                 const consent = profile.consents[`${channel}.marketing`];
                 const label = t(`contacts.consentChannels.${channel}`);
@@ -129,12 +142,10 @@ function ConsentRow({ profile, store }: { profile: ContactProfile; store: boolea
                                   })
                         }
                     >
-                        <span tabIndex={0}>
-                            <Badge variant={status === 'granted' ? 'success' : 'outline'} className={status === 'revoked' ? 'igr:line-through' : undefined}>
-                                <Icon className="igr:size-3" aria-hidden="true" />
-                                {label}
-                                <span className="igr:sr-only">{t(`contacts.consent.status.${status}`)}</span>
-                            </Badge>
+                        <span tabIndex={0} className={channelText(status === 'granted')}>
+                            <Icon className={channelIcon(status === 'granted')} aria-hidden="true" />
+                            <span className={status === 'revoked' ? 'igr:line-through' : undefined}>{label}</span>
+                            <span className="igr:sr-only">{t(`contacts.consent.status.${status}`)}</span>
                         </span>
                     </Tooltip>
                 );
@@ -180,12 +191,10 @@ function PushBadge({ profile, store }: { profile: ContactProfile; store: boolean
                 )
             }
         >
-            <span tabIndex={0} data-contact-push>
-                <Badge variant={active ? 'success' : 'outline'}>
-                    <Icon className="igr:size-3" aria-hidden="true" />
-                    {label}
-                    <span className="igr:sr-only">{active ? `${t('webPush.contact.count', { count: push.active })}: ${lines.join('; ')}` : t('webPush.contact.none')}</span>
-                </Badge>
+            <span tabIndex={0} data-contact-push className={channelText(active)}>
+                <Icon className={channelIcon(active)} aria-hidden="true" />
+                {label}
+                <span className="igr:sr-only">{active ? `${t('webPush.contact.count', { count: push.active })}: ${lines.join('; ')}` : t('webPush.contact.none')}</span>
             </span>
         </Tooltip>
     );
@@ -215,14 +224,17 @@ function TagsEditor({ profile }: { profile: ContactProfile }) {
 
     return (
         <div className="igr:flex igr:min-w-0 igr:flex-wrap igr:items-center igr:gap-1.5">
-            <span className="igr:mr-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('contacts.profile.tags')}</span>
+            <span className="igr:mr-1 igr:text-support igr:text-muted-foreground">{t('contacts.profile.tags')}</span>
             {profile.tags.map((tag) => (
                 <Badge key={tag} variant="outline" className="igr:gap-0.5 igr:pr-1 igr:text-foreground">
                     {tag}
                     {can.edit ? (
                         <button
                             type="button"
-                            className="igr:ml-0.5 igr:rounded-full igr:p-0.5 igr:text-muted-foreground igr:outline-none igr:hover:bg-accent igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                            className={cn(
+                                'igr:ml-0.5 igr:rounded-full igr:p-0.5 igr:text-muted-foreground igr:outline-none igr:hover:bg-accent igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                                TOUCH_AROUND,
+                            )}
                             aria-label={t('contacts.profile.removeTag', { tag })}
                             disabled={update.isPending}
                             onClick={() => save(profile.tags.filter((x) => x !== tag))}
@@ -232,12 +244,11 @@ function TagsEditor({ profile }: { profile: ContactProfile }) {
                     ) : null}
                 </Badge>
             ))}
-            {profile.tags.length === 0 && !adding ? <span className="igr:text-caption igr:text-muted-foreground">{t('contacts.profile.noTags')}</span> : null}
             {can.edit ? (
                 adding ? (
                     <Input
                         autoFocus
-                        className="igr:h-7 igr:w-40 igr:text-xs"
+                        className="igr:h-7 igr:w-40 igr:text-caption"
                         maxLength={40}
                         aria-label={t('contacts.profile.newTag')}
                         placeholder={t('contacts.profile.newTag')}
@@ -255,7 +266,7 @@ function TagsEditor({ profile }: { profile: ContactProfile }) {
                         }}
                     />
                 ) : (
-                    <Button variant="ghost" size="sm" className="igr:h-7 igr:px-1.5 igr:text-xs" onClick={() => setAdding(true)}>
+                    <Button variant="ghost" size="sm" className="igr:h-7 igr:px-1.5" onClick={() => setAdding(true)}>
                         <Plus />
                         {t('contacts.profile.addTag')}
                     </Button>

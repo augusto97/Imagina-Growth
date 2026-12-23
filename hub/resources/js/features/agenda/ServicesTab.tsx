@@ -57,6 +57,7 @@ export function ServicesTab({ data }: { data: BookingOverview }) {
             </div>
             {data.services.length === 0 ? (
                 <EmptyState
+                    bordered={false}
                     icon={CalendarPlus}
                     title={t('agenda.services.empty')}
                     description={t('agenda.services.emptyHelp')}

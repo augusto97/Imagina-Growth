@@ -12,9 +12,13 @@ use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Leads\Support\LeadEvents;
 use App\Domain\Services\Leads\Support\LeadScorer;
+use App\Domain\Services\Leads\Support\PastSale;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Services\Leads\Support\StageRules;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,6 +33,14 @@ use Illuminate\Validation\ValidationException;
  * actividad y no encola la conversión offline: la compra ya salió a Meta y Google como pedido, y en «Dinero generado»
  * cuenta como pedido, no como lead. Salir de ganado borra el pedido.
  *
+ * Sacarlo de ganado y devolverlo es la misma venta (0.84.0, `PastSale`): conserva su fecha y su pedido, y no repite `lead.won` ni
+ * la conversión. `$sameOrder` es lo que dijo la persona sobre ese pedido (null: se deduce). Pasar de una etapa ganada a otra tampoco
+ * es otra venta. Un lead ganado sin pedido vale como mínimo lo que pagó por sus enlaces.
+ *
+ * El lead se vuelve a leer con su fila bloqueada (0.84.0): si su pago entra a la vez, no queda abierto y ganado. Lo que mueve una
+ * persona guarda cómo estaba (`before` en la actividad) para «Deshacer» (`UndoLeadMove`); por eso los avisos a los anuncios
+ * esperan `UNDO_SECONDS`.
+ *
  * Lead calificado (0.46.0): entrar por primera vez a la etapa calificada del embudo (`StageRules::qualifiedStage`) o a
  * una abierta que viene después encola `Jobs\SendQualifiedLead` (`QualifiedLead` a Meta, una vez por lead). Con `$why`
  * (la IA lo movió con `move_lead_stage`) el motivo queda en la actividad.
@@ -38,14 +50,46 @@ use Illuminate\Validation\ValidationException;
  */
 final class ChangeLeadStage
 {
+    /** Lo que esperan los avisos a los anuncios, por si quien lo movió lo deshace. */
+    public const UNDO_SECONDS = 60;
+
+    /** Lo que cambia en un lead al moverlo: con esto se deja como estaba. */
+    public const STATE = ['pipeline_id', 'stage', 'stage_changed_at', 'value_ws', 'won_at', 'won_order_id', 'last_win', 'lost_at', 'lost_reason', 'first_response_at'];
+
     public function __construct(private readonly LeadEvents $events) {}
 
     /**
      * @param  'user'|'system'|'ai'|'api'  $by
      * @param  array{id: string, number: string|null}|null  $order  el pedido pagado que lo gana (solo hacia una etapa ganada)
      * @param  string|null  $why  por qué lo movió la IA (en la actividad)
+     * @param  bool|null  $sameOrder  si vuelve a ganado: ¿es la venta del pedido con el que ya se había ganado?
      */
-    public function handle(Workspace $workspace, Lead $lead, string $to, string $by = 'user', ?string $actor = null, ?string $value = null, ?string $lostReason = null, ?array $order = null, ?string $why = null, ?LeadPipeline $into = null): Lead
+    public function handle(Workspace $workspace, Lead $lead, string $to, string $by = 'user', ?string $actor = null, ?string $value = null, ?string $lostReason = null, ?array $order = null, ?string $why = null, ?LeadPipeline $into = null, ?bool $sameOrder = null): Lead
+    {
+        return DB::transaction(function () use ($workspace, $lead, $to, $by, $actor, $value, $lostReason, $order, $why, $into, $sameOrder): Lead {
+            self::reread($lead);
+
+            return $this->move($workspace, $lead, $to, $by, $actor, $value, $lostReason, $order, $why, $into, $sameOrder);
+        });
+    }
+
+    /** Lo último que se guardó del lead, con su fila bloqueada hasta que termine la transacción. Lo que traía sin guardar se conserva. */
+    public static function reread(Lead $lead): void
+    {
+        $row = Lead::query()->lockForUpdate()->find($lead->id);
+        if ($row === null) {
+            throw ValidationException::withMessages(['stage' => __('Este lead ya no está en el embudo.')]);
+        }
+        $unsaved = $lead->getDirty();
+        $lead->setRawAttributes($row->getAttributes(), true);
+        $lead->setRawAttributes(array_merge($row->getAttributes(), $unsaved));
+    }
+
+    /**
+     * @param  'user'|'system'|'ai'|'api'  $by
+     * @param  array{id: string, number: string|null}|null  $order
+     */
+    private function move(Workspace $workspace, Lead $lead, string $to, string $by, ?string $actor, ?string $value, ?string $lostReason, ?array $order, ?string $why, ?LeadPipeline $into, ?bool $sameOrder): Lead
     {
         $current = Pipelines::for($lead);
         $pipeline = $into ?? $current;
@@ -57,11 +101,21 @@ final class ChangeLeadStage
         if ($moved && (! $lead->isOpen() || $stage['kind'] !== 'open')) {
             throw ValidationException::withMessages(['pipeline' => __('Solo un lead abierto puede pasar a otro embudo, y a una de sus etapas abiertas.')]);
         }
+        $before = array_intersect_key($lead->getAttributes(), array_flip(self::STATE));
         $from = $lead->stage;
-        if ($value !== null && is_numeric($value) && (float) $value >= 0) {
-            $lead->value_ws = number_format((float) $value, 2, '.', '');
+        $wonAt = $lead->won_at;
+        $won = $stage['kind'] === 'won';
+        $value = $value !== null && is_numeric($value) && (float) $value >= 0 ? number_format((float) $value, 2, '.', '') : null;
+        // La venta de antes, si vuelve a ganado por ella.
+        $back = $won && $wonAt === null && $order === null ? PastSale::back($lead, $value, $sameOrder) : null;
+        if ($won && $wonAt === null && $back === null && $value === null && $sameOrder === false && PastSale::valueIsOfItsOrder($lead)) {
+            $lead->value_ws = null; // es otra venta y todavía no se sabe de cuánto
+        }
+        if ($value !== null) {
+            $lead->value_ws = $value;
         }
         if ($from === $to && ! $moved) {
+            $lead->value_ws = $won ? self::worth($lead) : $lead->value_ws;
             $lead->save();
 
             return $lead;
@@ -71,20 +125,32 @@ final class ChangeLeadStage
         $lead->stage = $to;
         $lead->stage_changed_at = $now;
         $lead->last_activity_at = $now;
-        $order = $stage['kind'] === 'won' ? $order : null;
-        $lead->won_order_id = $order['id'] ?? null;
-        if ($stage['kind'] === 'won') {
-            $lead->won_at = $now;
+        $order = $won ? $order : null;
+        if ($won) {
+            if ($wonAt === null) {
+                $lead->won_at = $back !== null ? Carbon::instance($back['at']) : $now;
+                $lead->won_order_id = $order['id'] ?? ($back['order'] ?? null)?->id;
+                $lead->last_win = null;
+            }
+            if ($order !== null) {
+                PastSale::setApart($lead); // el lead vale lo del pedido: lo que pagó por enlaces cuenta aparte
+            }
+            if (isset($back['order'])) {
+                $lead->value_ws = Decimal::of((string) ($back['order']->total_ws ?? '0'));
+                $order = ['id' => $back['order']->id, 'number' => $back['order']->number !== null ? (string) $back['order']->number : null];
+            }
+            $lead->value_ws = self::worth($lead);
             $lead->lost_at = null;
             $lead->lost_reason = null;
-        } elseif ($stage['kind'] === 'lost') {
-            $lead->lost_at = $now;
-            $lead->won_at = null;
-            $lead->lost_reason = $lostReason !== null && trim($lostReason) !== '' ? mb_substr(trim($lostReason), 0, 120) : null;
         } else {
+            if ($wonAt !== null) {
+                PastSale::remember($lead, $wonAt);
+            }
+            $lost = $stage['kind'] === 'lost';
             $lead->won_at = null;
-            $lead->lost_at = null;
-            $lead->lost_reason = null;
+            $lead->won_order_id = null;
+            $lead->lost_at = $lost ? $now : null;
+            $lead->lost_reason = $lost && $lostReason !== null && trim($lostReason) !== '' ? mb_substr(trim($lostReason), 0, 120) : null;
         }
         if ($lead->first_response_at === null && $by === 'user' && ! $moved && $stage['kind'] !== 'lost' && $from === Pipelines::firstOpen($pipeline)) {
             $lead->first_response_at = $now;
@@ -93,27 +159,38 @@ final class ChangeLeadStage
         if ($lead->isOpen()) {
             LeadScorer::mirror($lead);
         }
-        $seq = LeadActivity::query()->where('lead_id', $lead->id)->where('kind', 'stage')->count() + 1;
-        LeadActivity::log($lead, 'stage', $actor ?? $by, array_filter(['from' => $from, 'to' => $to, 'reason' => $lead->lost_reason, 'value' => $stage['kind'] === 'won' ? $lead->value_ws : null,
+        $seq = LeadActivity::query()->where('lead_id', $lead->id)->whereIn('kind', LeadActivity::MOVES)->count() + 1;
+        LeadActivity::log($lead, 'stage', $actor ?? $by, array_filter(['from' => $from, 'to' => $to, 'reason' => $lead->lost_reason, 'value' => $won ? $lead->value_ws : null,
             'funnel' => $moved ? ['from' => $current->name, 'to' => $pipeline->name] : null,
-            'order' => $order !== null ? ($order['number'] ?? '') : null, 'why' => $why !== null && trim($why) !== '' ? mb_substr(trim($why), 0, 200) : null], fn ($v) => $v !== null));
+            'order' => $order !== null ? ($order['number'] ?? '') : null, 'why' => $why !== null && trim($why) !== '' ? mb_substr(trim($why), 0, 200) : null,
+            'before' => $by === 'user' ? $before : null], fn ($v) => $v !== null));
 
         $this->events->stageChanged($workspace, $lead, $from, $to, $by, $seq);
         if (in_array($to, LeadDefaults::QUOTE_STAGES, true) && ! in_array($from, LeadDefaults::QUOTE_STAGES, true)) {
             $this->events->quoteSent($workspace, $lead, $to, $seq);
         }
-        if ($stage['kind'] === 'won') {
-            $this->events->won($workspace, $lead);
-            if ($order === null) {
-                SendLeadConversion::dispatch($workspace->id, $lead->id)->afterCommit();
+        if ($won) {
+            if ($wonAt === null && $back === null) {
+                $this->events->won($workspace, $lead);
+            }
+            if ($wonAt === null && $lead->won_order_id === null) {
+                SendLeadConversion::dispatch($workspace->id, $lead->id)->afterCommit()->delay(self::UNDO_SECONDS);
             }
         } elseif ($stage['kind'] === 'lost') {
             $this->events->lost($workspace, $lead);
         } elseif ($lead->getAttribute('qualified_conversion_at') === null && self::reachesQualified($pipeline, $to)) {
-            SendQualifiedLead::dispatch($workspace->id, $lead->id)->afterCommit();
+            SendQualifiedLead::dispatch($workspace->id, $lead->id)->afterCommit()->delay(self::UNDO_SECONDS);
         }
 
         return $lead;
+    }
+
+    /** El valor de un lead ganado: sin pedido, como mínimo lo que ya pagó por sus enlaces. */
+    private static function worth(Lead $lead): ?string
+    {
+        $paid = $lead->won_order_id === null ? PastSale::paidByLinks($lead) : null;
+
+        return $paid !== null && (float) $paid > (float) ($lead->value_ws ?? 0) ? $paid : $lead->value_ws;
     }
 
     /** ¿La etapa abierta `$to` es la calificada o una que viene después en el embudo? */

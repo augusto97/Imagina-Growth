@@ -1,6 +1,7 @@
 import { Sparkles, TrendingDown } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
@@ -12,6 +13,7 @@ import { formatDate } from '@/lib/format';
 import { BarList } from '@/features/analytics/components/charts';
 import { StatTile, TileGrid } from '@/features/analytics/components/StatTile';
 import { useFormatters } from '@/features/analytics/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useLeadFunnel } from './api';
 import { duration, signedPoints } from './logic';
 
@@ -33,12 +35,12 @@ export function FunnelWeek({ pipeline }: { pipeline: string }) {
     const header = (
         <div className="igr:mb-3 igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
             <div>
-                <h2 className="igr:text-[15px] igr:font-semibold">{t('leads.funnelWeek.title')}</h2>
+                <h2 className="igr:text-heading igr:font-semibold">{t('leads.funnelWeek.title')}</h2>
                 {funnel.data ? (
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('leads.funnelWeek.range', { from: date(funnel.data.week.from), to: date(funnel.data.week.to) })}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('leads.funnelWeek.range', { from: date(funnel.data.week.from), to: date(funnel.data.week.to) })}</p>
                 ) : null}
             </div>
-            <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+            <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                 <span className="igr:sr-only">{t('leads.funnelWeek.week')}</span>
                 <Select className="igr:h-8 igr:w-48" value={week} onChange={(e) => setWeek(e.target.value === 'current' ? 'current' : 'last')}>
                     <option value="last">{t('leads.funnelWeek.last')}</option>
@@ -48,7 +50,7 @@ export function FunnelWeek({ pipeline }: { pipeline: string }) {
         </div>
     );
 
-    if (funnel.isError)
+    if (blockedByError(funnel))
         return (
             <section className="igr:mt-6">
                 {header}
@@ -69,10 +71,11 @@ export function FunnelWeek({ pipeline }: { pipeline: string }) {
 
     return (
         <section className="igr:mt-6" aria-labelledby="funnel-week">
+            <StaleLine query={funnel} />
             {header}
             {f.conclusion.text !== '' ? (
                 <Card className="igr:mb-3 igr:p-4">
-                    <p className="igr:text-[13.5px] igr:leading-relaxed">{f.conclusion.text}</p>
+                    <p className="igr:text-support igr:leading-relaxed">{f.conclusion.text}</p>
                     <Badge className="igr:mt-2" variant={f.conclusion.source === 'ai' ? 'default' : 'outline'}>
                         {f.conclusion.source === 'ai' ? <Sparkles className="igr:size-3" aria-hidden /> : null}
                         {t(f.conclusion.source === 'ai' ? 'leads.funnelWeek.byAi' : 'leads.funnelWeek.noAi')}
@@ -99,9 +102,9 @@ export function FunnelWeek({ pipeline }: { pipeline: string }) {
                 />
                 <StatTile label={t('leads.funnelWeek.lost')} value={f.lost.count} previous={f.lost.previous} compareMode="previous" unit="count" fmt={fmt} better="down" />
                 <Card className="igr:flex igr:min-w-0 igr:flex-col igr:p-4">
-                    <span className="igr:text-[13px] igr:text-muted-foreground">{t('leads.kpis.firstResponse')}</span>
-                    <span className="igr:mt-1.5 igr:text-2xl igr:font-semibold igr:tracking-tight igr:tabular-nums">{medianText}</span>
-                    <span className="igr:mt-1 igr:text-xs igr:text-muted-foreground">
+                    <span className="igr:text-support igr:text-muted-foreground">{t('leads.kpis.firstResponse')}</span>
+                    <span className="igr:mt-1.5 igr:text-figure igr:font-semibold igr:tracking-tight igr:tabular-nums">{medianText}</span>
+                    <span className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
                         {t('leads.kpis.within15', {
                             rate: fmt.percent(f.first_response.week.within_15m_rate, 0),
                             count: f.first_response.week.leads - f.first_response.week.answered,
@@ -113,7 +116,7 @@ export function FunnelWeek({ pipeline }: { pipeline: string }) {
             {f.drop ? (
                 <Card className="igr:mt-3 igr:flex igr:items-start igr:gap-3 igr:p-4">
                     <TrendingDown className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                    <p className="igr:text-[13px]">
+                    <p className="igr:text-support">
                         <span className="igr:font-medium">{t('leads.funnelWeek.dropTitle')}</span>{' '}
                         {t('leads.funnelWeek.drop', {
                             from: f.drop.from_label,
@@ -159,7 +162,7 @@ export function FunnelWeek({ pipeline }: { pipeline: string }) {
 
             <div className="igr:mt-3 igr:grid igr:gap-3 igr:lg:grid-cols-2">
                 <Card className="igr:p-4">
-                    <h3 className="igr:mb-3 igr:text-[13px] igr:font-medium">{t('leads.funnelWeek.reasons', { count: f.lost.count })}</h3>
+                    <h3 className="igr:mb-3 igr:text-support igr:font-medium">{t('leads.funnelWeek.reasons', { count: f.lost.count })}</h3>
                     <BarList
                         rows={f.lost.reasons}
                         label={(r) => r.reason ?? t('leads.funnelWeek.noReason')}
@@ -173,7 +176,7 @@ export function FunnelWeek({ pipeline }: { pipeline: string }) {
                     />
                 </Card>
                 <Card className="igr:p-4">
-                    <h3 className="igr:mb-3 igr:text-[13px] igr:font-medium">{t('leads.funnelWeek.stalled', { days: f.stale_days })}</h3>
+                    <h3 className="igr:mb-3 igr:text-support igr:font-medium">{t('leads.funnelWeek.stalled', { days: f.stale_days })}</h3>
                     <BarList
                         rows={f.stalled}
                         label={(r) => r.label}

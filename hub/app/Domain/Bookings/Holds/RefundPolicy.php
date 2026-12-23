@@ -18,7 +18,8 @@ use Carbon\CarbonImmutable;
  * La página y el chat lo dicen **antes** de cancelar con esta misma regla.
  *
  * Lo que se devuelve (0.82.0, docs/diseno/anticipos-citas.md §5.4) es todo lo que pagó: el anticipo y lo que haya pagado del
- * saldo, cada uno por donde entró. `pending`, `returned` y `payments` son las únicas que hacen esa cuenta.
+ * saldo, cada uno por donde entró. `pending`, `returned` y `payments` son las únicas que hacen esa cuenta. Lo que ya se le devolvió a
+ * medias (0.84.0, `appointments.refunded_amount`) no se le debe otra vez.
  */
 final class RefundPolicy
 {
@@ -37,19 +38,22 @@ final class RefundPolicy
             default => false,
         };
 
-        return Decimal::add($kept ? Decimal::of($appointment->price ?? '0') : '0.00', Decimal::of($appointment->balance_paid));
+        $left = Decimal::sub(Decimal::add($kept ? Decimal::of($appointment->price ?? '0') : '0.00', Decimal::of($appointment->balance_paid)), Decimal::of($appointment->refunded_amount ?? '0'));
+
+        return (float) $left > 0 ? $left : '0.00';
     }
 
     /** Lo que ya se le devolvió de esa cita. */
     public static function returned(Appointment $appointment): string
     {
+        $part = Decimal::of($appointment->refunded_amount ?? '0');
         if (! $appointment->hasDeposit()) {
-            return $appointment->payment_status === 'refunded' ? Decimal::of($appointment->price ?? '0') : '0.00';
+            return $appointment->payment_status === 'refunded' ? Decimal::of($appointment->price ?? '0') : $part;
         }
         $back = $appointment->payment_status === 'refunded' || BalanceBook::deposit($appointment)?->status === 'refunded' ? Decimal::of($appointment->price ?? '0') : '0.00';
         $balance = PaymentLink::query()->where('balance_for', $appointment->id)->where('status', 'refunded')->whereNotNull('counts_in')->sum('paid_amount');
 
-        return Decimal::add($back, Decimal::of((string) $balance));
+        return Decimal::add($back, Decimal::of((string) $balance), $part);
     }
 
     /**

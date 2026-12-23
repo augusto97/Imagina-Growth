@@ -24,6 +24,7 @@ final readonly class BookingRequest
      * @param  bool  $waive  «Agendar sin cobrar». Quien llama ya revisó `manageServices`. Tampoco gasta una sesión de su paquete (0.83.0)
      * @param  string|null  $waiveReason  por qué no se cobra (obligatorio con `waive`)
      * @param  bool  $usePackage  false: no gastar una sesión de su paquete (0.83.0); se agenda y se cobra como si no lo tuviera
+     * @param  string|null  $submission  el sello del formulario de la página: enviarlo dos veces es la misma cita (0.84.0, `SameBooking`)
      */
     public function __construct(
         public string $identity,
@@ -42,6 +43,7 @@ final readonly class BookingRequest
         public bool $waive = false,
         public ?string $waiveReason = null,
         public bool $usePackage = true,
+        public ?string $submission = null,
     ) {}
 
     /**

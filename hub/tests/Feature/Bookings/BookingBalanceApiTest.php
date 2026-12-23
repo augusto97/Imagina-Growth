@@ -28,7 +28,7 @@ beforeEach(function () {
 });
 
 it('la lista y la ficha dicen cuánto vale, cuánto pagó y cuánto falta', function () {
-    $summary = ['total' => '80000.00', 'reserved' => '24000.00', 'paid' => '24000.00', 'due' => '56000.00', 'waived' => '0.00', 'currency' => 'COP'];
+    $summary = ['total' => '80000.00', 'reserved' => '24000.00', 'paid' => '24000.00', 'due' => '56000.00', 'waived' => '0.00', 'refunded' => null, 'currency' => 'COP'];
     $this->actingAs($this->owner)->getJson("{$this->base}/appointments?from=2027-01-04&to=2027-01-11")->assertOk()->assertJsonPath('data.0.balance', $summary)->assertJsonPath('counts.balance', 1);
     // El filtro no depende de la fecha que se esté mirando.
     $this->getJson("{$this->base}/appointments?payment=balance")->assertOk()->assertJsonPath('data.0.id', $this->a->publicId())->assertJsonPath('holds', []);

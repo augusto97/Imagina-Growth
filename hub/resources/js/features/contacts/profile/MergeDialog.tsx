@@ -10,6 +10,7 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type ContactListRow, type ContactProfile, useContactList, useMergeContact } from '../api';
 import { errorMessage } from '../errors';
@@ -59,8 +60,9 @@ export function MergeDialog({
                 {picked === null ? (
                     <>
                         <div className="igr:relative">
-                            <Search className="igr:pointer-events-none igr:absolute igr:left-2.5 igr:top-2 igr:size-4 igr:text-muted-foreground" />
+                            <Search className="igr:pointer-events-none igr:absolute igr:left-2.5 igr:top-1/2 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" />
                             <Input
+                                type="search"
                                 autoFocus
                                 className="igr:pl-8"
                                 placeholder={t('contacts.merge.search')}
@@ -69,10 +71,10 @@ export function MergeDialog({
                                 onChange={(e) => setQuery(e.target.value)}
                             />
                         </div>
-                        <div className="igr:mt-3 igr:max-h-72 igr:overflow-y-auto" role="listbox" aria-label={t('contacts.merge.results')}>
+                        <div className="igr:mt-3 igr:max-h-72 igr:overflow-y-auto" role="group" aria-label={t('contacts.merge.results')}>
                             {q === '' ? (
-                                <p className="igr:py-6 igr:text-center igr:text-xs igr:text-muted-foreground">{t('contacts.merge.hint')}</p>
-                            ) : results.isError ? (
+                                <p className="igr:py-6 igr:text-center igr:text-caption igr:text-muted-foreground">{t('contacts.merge.hint')}</p>
+                            ) : blockedByError(results) ? (
                                 <ErrorState error={results.error} />
                             ) : results.isPending || results.isPlaceholderData ? (
                                 <div className="igr:space-y-2">
@@ -80,25 +82,23 @@ export function MergeDialog({
                                     <Skeleton className="igr:h-10" />
                                 </div>
                             ) : candidates.length === 0 ? (
-                                <p className="igr:py-6 igr:text-center igr:text-xs igr:text-muted-foreground">{t('contacts.merge.noResults')}</p>
+                                <p className="igr:py-6 igr:text-center igr:text-caption igr:text-muted-foreground">{t('contacts.merge.noResults')}</p>
                             ) : (
                                 <ul className="igr:space-y-1">
                                     {candidates.map((c) => (
                                         <li key={c.id}>
                                             <button
                                                 type="button"
-                                                role="option"
-                                                aria-selected={false}
                                                 onClick={() => setPicked(c)}
                                                 className="igr:flex igr:w-full igr:items-center igr:justify-between igr:gap-3 igr:rounded-md igr:px-2.5 igr:py-2 igr:text-left igr:outline-none igr:hover:bg-accent igr:focus-visible:bg-accent"
                                             >
                                                 <span className="igr:min-w-0">
-                                                    <span className="igr:block igr:truncate igr:text-[13px] igr:font-medium">{name(c)}</span>
-                                                    <span className="igr:block igr:truncate igr:text-xs igr:text-muted-foreground">
+                                                    <span className="igr:block igr:truncate igr:text-support igr:font-medium">{name(c)}</span>
+                                                    <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">
                                                         {[c.email, c.phone, c.city].filter(Boolean).join(' · ') || '—'}
                                                     </span>
                                                 </span>
-                                                <span className="igr:shrink-0 igr:text-xs igr:tabular-nums igr:text-muted-foreground">
+                                                <span className="igr:shrink-0 igr:text-caption igr:tabular-nums igr:text-muted-foreground">
                                                     {t('contacts.merge.orders', { count: c.orders_count, formatted: formatNumber(c.orders_count, workspace.locale) })}
                                                 </span>
                                             </button>
@@ -119,12 +119,12 @@ export function MergeDialog({
                                 detail={formatMoney(profile.clv.historic, profile.currency, workspace.locale)}
                             />
                         </div>
-                        <ul className="igr:list-disc igr:space-y-1 igr:pl-5 igr:text-[13px] igr:text-muted-foreground">
+                        <ul className="igr:list-disc igr:space-y-1 igr:pl-5 igr:text-support igr:text-muted-foreground">
                             <li>{t('contacts.merge.point1')}</li>
                             <li>{t('contacts.merge.point2')}</li>
                             <li>{t('contacts.merge.point3')}</li>
                         </ul>
-                        {merge.isError && <p className="igr:text-xs igr:text-destructive">{errorMessage(merge.error, t)}</p>}
+                        {merge.isError && <p className="igr:text-caption igr:text-destructive">{errorMessage(merge.error, t)}</p>}
                     </div>
                 )}
                 <DialogFooter>
@@ -164,9 +164,9 @@ export function MergeDialog({
 function Side({ title, name, detail, muted = false }: { title: string; name: string; detail: string; muted?: boolean }) {
     return (
         <div className={cn('igr:rounded-md igr:border igr:p-3', muted ? 'igr:bg-muted/40' : 'igr:border-primary/40 igr:bg-primary/5')}>
-            <p className="igr:text-[11px] igr:font-medium igr:uppercase igr:tracking-wide igr:text-muted-foreground">{title}</p>
-            <p className="igr:mt-1 igr:truncate igr:text-[13px] igr:font-medium">{name}</p>
-            <p className="igr:truncate igr:text-xs igr:text-muted-foreground">{detail || '—'}</p>
+            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{title}</p>
+            <p className="igr:mt-1 igr:truncate igr:text-support igr:font-medium">{name}</p>
+            <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{detail || '—'}</p>
         </div>
     );
 }

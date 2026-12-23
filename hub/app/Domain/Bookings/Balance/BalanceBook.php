@@ -26,6 +26,8 @@ use Illuminate\Support\Facades\DB;
  *
  * - Lo que pasa de lo que se debía no cuenta (`counts_in` null o solo la parte que sí): queda por revisar y se avisa para
  *   devolverlo. Primero cuenta lo que se pagó en el negocio: lo de la pasarela es lo que se puede devolver.
+ * - Devolverle una parte de un pago (0.84.0) no la vuelve a dejar debiendo: ese pago cubre lo mismo y `refunded_amount` dice cuánto se
+ *   le devolvió, para no devolvérselo otra vez si se cancela. Si a ese pago le sobraba algo, lo devuelto sale primero de ahí.
  * - Una cita cancelada, a la que no llegó o cuyo anticipo se devolvió no debe nada. Lo que ya había pagado del saldo se queda
  *   en `balance_paid`, que es lo que hay que devolver junto con el anticipo.
  */
@@ -121,6 +123,7 @@ final class BalanceBook
                 return [false, []];
             }
             $over = $this->recount($a);
+            $a->refunded_amount = self::partlyBack($a);
             $a->save();
 
             return [true, $over];
@@ -154,12 +157,14 @@ final class BalanceBook
         $over = [];
         foreach ($rows as $row) {
             $counted = $row->counts_in !== null;
-            $entered = self::entered($row);
+            [$entered, $back] = [self::entered($row), Decimal::of($row->refunded_amount ?? '0')];
             $worth = self::worth($row);
             $applied = ! $open && ! $counted ? '0.00' : ((float) $worth < (float) $left ? $worth : $left);
             $left = Decimal::sub($left, $applied);
             $paid = Decimal::add($paid, $applied);
             $extra = self::atLeastZero(Decimal::sub($entered, $applied));
+            $gone = (float) $extra < (float) $back ? $extra : $back; // de lo devuelto, lo que sobraba
+            [$entered, $back, $extra] = [Decimal::sub($entered, $gone), Decimal::sub($back, $gone), Decimal::sub($extra, $gone)];
             $tooMuch = (float) $extra > (float) ApplyGatewayPayment::TOLERANCE;
             $partly = $tooMuch && (float) $applied > 0;
             if (! $tooMuch && $row->review_reason === 'duplicate' && (! $counted || $row->received_amount !== null)) {
@@ -169,7 +174,8 @@ final class BalanceBook
                 'counts_in' => match (true) {
                     (float) $applied <= 0 => null, $counted => $row->counts_in, default => $lead !== null ? 'lead' : 'charge',
                 },
-                'paid_amount' => $partly ? $applied : $entered, 'received_amount' => $partly ? $entered : null,
+                'paid_amount' => Decimal::sub($partly ? $applied : $entered, $back), 'received_amount' => $partly ? $entered : null,
+                'refunded_amount' => (float) $back > 0 ? $back : null,
                 'lead_id' => $lead !== null ? $lead->id : $row->lead_id,
             ])->save();
             if ($tooMuch) {
@@ -207,18 +213,31 @@ final class BalanceBook
         return $done;
     }
 
-    /** Lo que entró por ese pago. */
+    /** Lo que entró por ese pago, contando lo que se le devolvió a medias de lo que cubrió. */
     private static function entered(PaymentLink $row): string
     {
-        return Decimal::of($row->received_amount ?? $row->paid_amount ?? $row->amount);
+        return Decimal::of($row->received_amount ?? ($row->paid_amount !== null ? $row->counted() : $row->amount));
     }
 
     /** Lo que cubre. La pasarela puede cobrar unos centavos menos: ese enlace quedó pagado y cubre su valor completo. */
     private static function worth(PaymentLink $row): string
     {
         $entered = self::entered($row);
+        $missing = (float) Decimal::sub(Decimal::of($row->amount), $entered);
 
-        return $row->provider !== PaymentLink::MANUAL && (float) $entered < (float) $row->amount ? Decimal::of($row->amount) : $entered;
+        return $row->provider !== PaymentLink::MANUAL && $missing > 0 && $missing <= (float) ApplyGatewayPayment::TOLERANCE ? Decimal::of($row->amount) : $entered;
+    }
+
+    /** Lo que se devolvió a medias de los pagos de esa cita que siguen recibidos (0.84.0); null si nada. */
+    private static function partlyBack(Appointment $a): ?string
+    {
+        $deposit = self::deposit($a);
+        $sum = Decimal::of($deposit?->status === 'paid' ? ($deposit->refunded_amount ?? '0') : '0');
+        if ($a->hasDeposit()) {
+            $sum = Decimal::add($sum, Decimal::of((string) PaymentLink::query()->where('balance_for', $a->id)->where('status', 'paid')->sum('refunded_amount')));
+        }
+
+        return (float) $sum > 0 ? $sum : null;
     }
 
     /** Lo que vale la cita menos lo que pagó al reservar y lo que no se le va a cobrar. */

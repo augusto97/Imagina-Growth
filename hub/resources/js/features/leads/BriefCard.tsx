@@ -1,12 +1,13 @@
-import { Pencil, Sparkles, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { Pencil, Sparkles } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SIDE_ACTION, SideSection } from '@/components/ui/side-section';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useUpdateBrief } from './api';
@@ -18,83 +19,85 @@ import { BRIEF_KEYS, type Brief, type BriefField, type BriefKey } from './types'
  * llenó la IA (con la frase del cliente de la que salió) o una persona. Editar un
  * dato lo deja como tuyo: la IA ya no lo cambia.
  */
-export function BriefCard({ leadId, brief, editable, compact = false }: { leadId: string; brief: Brief; editable: boolean; compact?: boolean }) {
+export function BriefCard({ leadId, brief, editable, compact = false, intro }: { leadId: string; brief: Brief; editable: boolean; compact?: boolean; intro?: ReactNode }) {
     const { t } = useTranslation();
     const [editing, setEditing] = useState(false);
     const filled = briefFilled(brief);
 
-    if (editing) {
-        return <BriefForm leadId={leadId} brief={brief} onDone={() => setEditing(false)} />;
-    }
-
     return (
-        <section aria-labelledby={`brief-${leadId}`}>
-            <div className="igr:mb-1.5 igr:flex igr:items-center igr:justify-between igr:gap-2">
-                <h3
-                    id={`brief-${leadId}`}
-                    className={compact ? 'igr:text-[11px] igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground' : 'igr:text-[13px] igr:font-medium'}
-                >
-                    {t('leads.brief.title')}
-                </h3>
-                {editable ? (
-                    <Button type="button" size="sm" variant="ghost" className="igr:h-7" onClick={() => setEditing(true)}>
-                        <Pencil aria-hidden />
+        <SideSection
+            title={t('leads.brief.title')}
+            titleId={`brief-${leadId}`}
+            action={
+                editable && !editing ? (
+                    <Button type="button" size="sm" variant="ghost" className={SIDE_ACTION} onClick={() => setEditing(true)}>
+                        <Pencil aria-hidden className="igr:size-3.5" />
                         {t('leads.brief.edit')}
                     </Button>
-                ) : null}
-            </div>
-            {filled === 0 ? (
-                <p className="igr:text-xs igr:text-muted-foreground">{t('leads.brief.empty')}</p>
+                ) : null
+            }
+        >
+            {intro}
+            {editing ? (
+                <BriefForm leadId={leadId} brief={brief} compact={compact} onDone={() => setEditing(false)} />
+            ) : filled === 0 ? (
+                <p className="igr:text-support igr:text-muted-foreground">{t('leads.brief.empty')}</p>
             ) : (
-                <dl className={compact ? 'igr:space-y-1.5' : 'igr:grid igr:gap-x-4 igr:gap-y-2 igr:sm:grid-cols-2'}>
+                <dl className={cn('igr:grid igr:gap-x-4 igr:gap-y-3 igr:text-support', compact ? 'igr:grid-cols-2' : 'igr:sm:grid-cols-2')}>
                     {BRIEF_KEYS.map((key) => {
                         const field = brief[key];
                         if (!field || field.value === null) return null;
-                        return <BriefRow key={key} field={field} name={key} />;
+                        return <BriefRow key={key} field={field} name={key} compact={compact} />;
                     })}
                 </dl>
             )}
-            {!compact ? <p className="igr:mt-2 igr:text-[11.5px] igr:text-muted-foreground">{t('leads.brief.help')}</p> : null}
-        </section>
+            {!compact && !editing ? <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">{t('leads.brief.help')}</p> : null}
+        </SideSection>
     );
 }
 
-function BriefRow({ name, field }: { name: BriefKey; field: BriefField }) {
+/** Lo que pide más de unas palabras va a todo el ancho; lo corto (ciudad, cantidad, para cuándo), de a dos. */
+const WIDE: readonly BriefKey[] = ['need'];
+
+function BriefRow({ name, field, compact }: { name: BriefKey; field: BriefField; compact: boolean }) {
     const { t } = useTranslation();
     const value = name === 'temperature' ? t(`leads.temperature.${field.value ?? 'cold'}`) : (field.value ?? '');
     return (
-        <div className="igr:min-w-0 igr:text-[13px]">
-            <dt className="igr:text-[11.5px] igr:text-muted-foreground">{t(`leads.brief.fields.${name}`)}</dt>
-            <dd className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                <span className="igr:font-medium">{value}</span>
+        <div className={cn('igr:min-w-0', WIDE.includes(name) && 'igr:col-span-full')}>
+            <dt className="igr:text-caption igr:text-muted-foreground">{t(`leads.brief.fields.${name}`)}</dt>
+            <dd className="igr:mt-0.5 igr:flex igr:min-w-0 igr:flex-wrap igr:items-baseline igr:gap-x-1.5">
+                <span className="igr:min-w-0 igr:font-medium igr:break-words">{value}</span>
                 {field.by === 'ai' ? (
+                    // La marca de la IA: pequeña, con su color, y la frase del cliente al pasar el mouse o con el teclado.
                     <Tooltip content={field.quote ? t('leads.brief.fromQuote', { quote: field.quote }) : t('leads.brief.fromAi')}>
-                        <Badge variant="default" tabIndex={0} aria-label={t('leads.brief.aiLabel')}>
+                        <span
+                            role="img"
+                            tabIndex={0}
+                            aria-label={t('leads.brief.aiLabel')}
+                            className="igr:inline-flex igr:self-center igr:rounded-sm igr:text-ai-icon igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:outline-none"
+                        >
                             <Sparkles className="igr:size-3" aria-hidden />
-                            {t('leads.brief.ai')}
-                        </Badge>
+                        </span>
                     </Tooltip>
                 ) : (
-                    <Badge variant="outline">
-                        <UserRound className="igr:size-3" aria-hidden />
-                        {t('leads.brief.byPerson')}
-                    </Badge>
+                    <span className="igr:text-caption igr:text-muted-foreground">{t('leads.brief.byPerson')}</span>
                 )}
             </dd>
-            {name === 'temperature' && field.reason ? <p className="igr:text-xs igr:text-muted-foreground">{field.reason}</p> : null}
-            {field.by === 'ai' && field.quote ? <p className="igr:truncate igr:text-xs igr:italic igr:text-muted-foreground">«{field.quote}»</p> : null}
+            {name === 'temperature' && field.reason ? <p className="igr:text-caption igr:text-muted-foreground">{field.reason}</p> : null}
+            {/* En el panel del chat la frase queda a un clic, en el mensaje mismo: aquí solo en el detalle del lead. */}
+            {!compact && field.by === 'ai' && field.quote ? <p className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">«{field.quote}»</p> : null}
         </div>
     );
 }
 
-function BriefForm({ leadId, brief, onDone }: { leadId: string; brief: Brief; onDone: () => void }) {
+function BriefForm({ leadId, brief, compact, onDone }: { leadId: string; brief: Brief; compact: boolean; onDone: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const update = useUpdateBrief(workspace.id);
     const [draft, setDraft] = useState(() => briefDraft(brief));
     return (
         <form
-            className="igr:space-y-3 igr:rounded-md igr:border igr:p-3"
+            className="igr:space-y-3"
             onSubmit={(e) => {
                 e.preventDefault();
                 const fields = briefEdits(brief, draft);
@@ -114,8 +117,8 @@ function BriefForm({ leadId, brief, onDone }: { leadId: string; brief: Brief; on
                 );
             }}
         >
-            <p className="igr:text-xs igr:text-muted-foreground">{t('leads.brief.editHelp')}</p>
-            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
+            <p className="igr:text-support igr:text-muted-foreground">{t('leads.brief.editHelp')}</p>
+            <div className={cn('igr:grid igr:gap-3', !compact && 'igr:sm:grid-cols-2')}>
                 {BRIEF_KEYS.map((key) => (
                     <div key={key} className="igr:space-y-1">
                         <Label htmlFor={`brief-${leadId}-${key}`}>{t(`leads.brief.fields.${key}`)}</Label>
@@ -140,7 +143,7 @@ function BriefForm({ leadId, brief, onDone }: { leadId: string; brief: Brief; on
                 ))}
             </div>
             <div className="igr:flex igr:gap-2">
-                <Button type="submit" size="sm" disabled={update.isPending}>
+                <Button type="submit" size="sm" loading={update.isPending}>
                     {t('common.save')}
                 </Button>
                 <Button type="button" size="sm" variant="ghost" onClick={onDone}>

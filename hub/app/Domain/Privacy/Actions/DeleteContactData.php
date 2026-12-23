@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Privacy\Actions;
 
-use App\Analytics\Ch;
 use App\Domain\Bookings\Holds\HoldTeamNotice;
 use App\Domain\Bookings\Jobs\RemoveCalendarEvent;
 use App\Domain\Bookings\Models\PackagePurchase;
@@ -21,21 +20,23 @@ use App\Domain\Messaging\Comments\Support\ContactComments;
 use App\Domain\Messaging\Models\Suppression;
 use App\Domain\Payments\Actions\CancelLinksAtGateway;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Privacy\Jobs\EraseActivity;
 use App\Domain\Privacy\Jobs\EraseSiteLocalData;
 use App\Domain\Privacy\Models\DataRequest;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Ramsey\Uuid\Uuid;
 
 /**
  * Supresión de punta a punta (cumplimiento.md §9): bloquea envíos, borra en
- * MariaDB y en ClickHouse por contact_id y sus anonymous_id, y deja solo la
- * evidencia mínima: las revocaciones en consent_events y el índice ciego del
+ * MariaDB en la misma petición y deja el resto (su actividad en ClickHouse por
+ * contact_id y sus anonymous_id) en un trabajo que se repite hasta terminar
+ * (`EraseActivity`, 0.84.0): la solicitud queda en `erasing` y solo pasa a
+ * `completed` cuando no falta nada. Queda solo la evidencia mínima: las revocaciones en consent_events y el índice ciego del
  * correo y el teléfono en suppressions, para no volver a hacerle marketing si sus
  * datos regresan en una importación (si es ella quien vuelve a escribir o a
  * comprar, sí se le responde, 0.78.0) [validar con abogado]. Los pedidos se
@@ -48,9 +49,15 @@ final class DeleteContactData
 {
     public function __construct(private readonly RecordAuditLog $audit, private readonly CancelLinksAtGateway $cancelLinks) {}
 
-    /** @return array<string, int> conteos de lo borrado (evidencia de la solicitud) */
-    public function handle(Workspace $workspace, Contact $contact, ?string $userId = null): array
+    /**
+     * La solicitud guarda lo que se borró (`evidence.deleted`) y, mientras falte su actividad en ClickHouse, qué falta
+     * (`erasing`). Sin solicitud se crea una: ningún borrado se queda sin constancia.
+     *
+     * @return array<string, int> conteos de lo borrado hasta ahora
+     */
+    public function handle(Workspace $workspace, Contact $contact, ?string $userId = null, ?DataRequest $request = null): array
     {
+        $request ??= DataRequest::query()->create(['workspace_id' => $workspace->id, 'contact_id' => $contact->id, 'kind' => 'delete', 'status' => DataRequest::PENDING, 'evidence' => ['origin' => 'panel'], 'created_by' => $userId]);
         $ids = ExportContactData::contactIds($contact);
         $identities = ContactIdentity::query()->whereIn('contact_id', $ids)->get(['type', 'value']);
         $anonymous = [];
@@ -76,10 +83,6 @@ final class DeleteContactData
             $audiences += app(RemoveContactFromAudiences::class)->handle($id);
         }
 
-        // Webhooks salientes (M19): el registro guarda 30 días el cuerpo enviado. Se borran las
-        // entregas de sus eventos (antes de borrar los eventos de ClickHouse) y la de `contact.created`.
-        $webhookEventIds = $this->webhookEventIds($workspace, $ids, $anonymous);
-
         // Cobros (0.69.9): los enlaces pendientes se desactivan también en la pasarela, antes de soltarlos; si no responde,
         // el borrado sigue igual.
         $this->cancelLinks->forContacts($workspace->id, $ids);
@@ -100,7 +103,11 @@ final class DeleteContactData
         // Los paquetes de sesiones que pagó y no terminó (0.83.0): cuánto queda por devolverle, antes de borrarlos.
         $unused = PackagePurchase::query()->whereIn('contact_id', $ids)->where('status', 'active')->where('remaining', '>', 0)->whereNotNull('payment_link_id')->get()
             ->mapWithKeys(fn (PackagePurchase $p) => [(string) $p->payment_link_id => PackagePrices::refund($p)])->filter(fn (string $amount) => (float) $amount > 0)->all();
-        $counts = DB::transaction(function () use ($workspace, $ids, $bidx, $anonymous, $webhookEventIds): array {
+        $erased = DB::transaction(function () use ($workspace, $request, $ids, $bidx, $anonymous, $exports, $events, $audiences, $local, $customerRefs, $userId): bool {
+            // Dos personas del equipo pueden tocar «Borrar» a la vez: la segunda no pisa lo que la primera dejó por borrar.
+            if (DataRequest::query()->whereKey($request->id)->lockForUpdate()->first()?->status !== DataRequest::PENDING) {
+                return false;
+            }
             $counts = [];
             foreach ($bidx as $row) {
                 foreach (['email' => $row->getAttribute('email_bidx'), 'whatsapp' => $row->getAttribute('phone_bidx'), 'sms' => $row->getAttribute('phone_bidx')] as $channel => $value) {
@@ -290,51 +297,57 @@ final class DeleteContactData
                     $q->orWhereIn('anonymous_id', $anonymous);
                 }
             })->delete();
-            // Por la persona (0.80.0: los avisos de chats y cobros no están en ClickHouse) y por evento (las de antes).
+            // Por la persona (0.80.0: los avisos de chats y cobros no están en ClickHouse); los que solo se encuentran por su
+            // evento los borra `FinishErasure`.
             $counts['webhook_deliveries'] = $ws('webhook_deliveries')->whereIn('contact_id', $ids)->delete();
-            foreach (array_chunk($webhookEventIds, 500) as $chunk) {
-                $counts['webhook_deliveries'] += $ws('webhook_deliveries')->whereIn('event_id', $chunk)->delete();
-            }
             $counts['contacts'] = Contact::query()->withTrashed()->whereIn('id', $ids)->forceDelete();
+            // Las copias de sus datos que se le entregaron antes (0.78.0): pierden a la persona ya, y el archivo se va con lo demás.
+            $files = [];
+            foreach ($exports as $export) {
+                $evidence = $export->evidence ?? [];
+                $files[] = (string) ($evidence['export'] ?? '');
+                unset($evidence['export']);
+                $export->forceFill(['contact_id' => null, 'requester' => null, 'evidence' => $evidence])->save();
+            }
+            $counts['calendar_events'] = $events->count();
+            $counts['audiences'] = $audiences;
+            $counts['sites_erase_queued'] = $this->eraseOnSites($workspace, $local, $customerRefs);
+            // Junto con el borrado y no después (0.84.0): si algo falla de aquí en adelante, queda escrito qué falta.
+            $request->refresh()->forceFill([
+                'status' => DataRequest::ERASING, 'contact_id' => null, 'evidence' => ['deleted' => $counts] + ($request->evidence ?? []),
+                'erase_pending' => ['contacts' => $ids, 'anonymous' => $anonymous, 'files' => array_values(array_filter($files))],
+            ])->save();
+            $this->audit->handle('contact.deleted', null, ['contact' => 'ct_'.$ids[0], 'counts' => $counts], $workspace->id, null, $userId);
 
-            return $counts;
+            return true;
         });
-
-        // Las copias de sus datos que se le entregaron antes (0.78.0): quedaban en el disco con todo lo suyo.
-        foreach ($exports as $export) {
-            $evidence = $export->evidence ?? [];
-            Storage::disk('local')->delete((string) ($evidence['export'] ?? ''));
-            unset($evidence['export']);
-            $export->forceFill(['contact_id' => null, 'requester' => null, 'evidence' => $evidence])->save();
+        if (! $erased) {
+            return $request->refresh()->evidence['deleted'] ?? [];
         }
-        foreach ($events as $event) {
-            RemoveCalendarEvent::dispatch($workspace->id, (string) $event->staff_id, (string) $event->external_calendar_event_id);
-        }
-        $counts['calendar_events'] = $events->count();
-        foreach (PaymentLink::query()->whereIn('id', $owed)->get() as $link) {
-            HoldTeamNotice::orphan($workspace, $link);
-        }
-        foreach (PaymentLink::query()->whereIn('id', array_map('strval', array_keys($unused)))->get() as $link) {
-            PackageTeamNotice::orphan($workspace, $link, $unused[$link->id]);
-        }
-        $counts['audiences'] = $audiences;
-        $counts['sites_erase_queued'] = $this->eraseOnSites($workspace, $local, $customerRefs);
-
-        // ClickHouse: borrado liviano (modelo-de-datos.md §10).
-        $ch = Ch::forWorkspace($workspace);
-        $params = ['ids' => ExportContactData::chArray($ids), 'anon' => ExportContactData::chArray($anonymous)];
-        $counts['events'] = (int) $ch->value('SELECT count() FROM events WHERE workspace_id = {workspace_id:UInt32} AND (has({ids:Array(String)}, contact_id) OR has({anon:Array(String)}, anonymous_id))', $params);
-        $ch->execute('DELETE FROM events WHERE workspace_id = {workspace_id:UInt32} AND (has({ids:Array(String)}, contact_id) OR has({anon:Array(String)}, anonymous_id))', $params, ['mutations_sync' => 1]);
-        $ch->execute('DELETE FROM identity_map WHERE workspace_id = {workspace_id:UInt32} AND (has({ids:Array(String)}, contact_id) OR has({anon:Array(String)}, anonymous_id))', $params, ['mutations_sync' => 1]);
-        $ch->execute('DELETE FROM sessions WHERE workspace_id = {workspace_id:UInt32} AND (has({ids:Array(String)}, contact_id) OR has({anon:Array(String)}, anonymous_id))', $params, ['mutations_sync' => 1]);
-
+        // Su navegador deja de llevar a su perfil desde ya: lo que haga ahora es de un visitante sin nombre.
         foreach ($anonymous as $anon) {
             Cache::forget(RedisKey::for($workspace->id, 'anon:'.$anon));
         }
 
-        $this->audit->handle('contact.deleted', null, ['contact' => 'ct_'.$ids[0], 'counts' => $counts], $workspace->id, null, $userId);
+        $context = ['workspace' => $workspace->id, 'request' => $request->id];
+        KeepGoing::run('privacy.erase_calendar', function () use ($workspace, $events): void {
+            foreach ($events as $event) {
+                RemoveCalendarEvent::dispatch($workspace->id, (string) $event->staff_id, (string) $event->external_calendar_event_id);
+            }
+        }, $context);
+        KeepGoing::run('privacy.erase_money', function () use ($workspace, $owed, $unused): void {
+            foreach (PaymentLink::query()->whereIn('id', $owed)->get() as $link) {
+                HoldTeamNotice::orphan($workspace, $link);
+            }
+            foreach (PaymentLink::query()->whereIn('id', array_map('strval', array_keys($unused)))->get() as $link) {
+                PackageTeamNotice::orphan($workspace, $link, $unused[$link->id]);
+            }
+        }, $context);
+        // Su actividad en ClickHouse, aparte y con reintentos: puede tardar o no responder. Si ni encolarlo se puede, lo hace
+        // `igr:privacy:finish` en la próxima hora.
+        KeepGoing::run('privacy.erase_activity', fn () => EraseActivity::dispatch($workspace->id, $request->id), $context);
 
-        return $counts;
+        return $request->refresh()->evidence['deleted'] ?? [];
     }
 
     /**
@@ -382,31 +395,5 @@ final class DeleteContactData
         }
 
         return $queued;
-    }
-
-    /**
-     * IDs de los eventos de la persona que pudieron salir por un webhook: los de ClickHouse de
-     * los últimos 35 días (las entregas se guardan 30) y el `contact.created` de cada contacto.
-     *
-     * @param  list<string>  $ids
-     * @param  list<string>  $anonymous
-     * @return list<string>
-     */
-    private function webhookEventIds(Workspace $workspace, array $ids, array $anonymous): array
-    {
-        if (! DB::table('webhook_deliveries')->where('workspace_id', $workspace->id)->exists()) {
-            return [];
-        }
-        $out = array_map(fn (string $id) => Uuid::uuid5(Uuid::NAMESPACE_URL, 'igr:contact.created:'.$id)->toString(), $ids);
-        $rows = Ch::forWorkspace($workspace)->select(
-            'SELECT toString(event_id) AS id FROM events WHERE workspace_id = {workspace_id:UInt32} AND occurred_at >= now() - INTERVAL 35 DAY
-             AND (has({ids:Array(String)}, contact_id) OR has({anon:Array(String)}, anonymous_id)) LIMIT 200000',
-            ['ids' => ExportContactData::chArray($ids), 'anon' => ExportContactData::chArray($anonymous)],
-        );
-        foreach ($rows as $row) {
-            $out[] = (string) $row['id'];
-        }
-
-        return array_values(array_unique($out));
     }
 }

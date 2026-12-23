@@ -21,7 +21,6 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Net\BotSignals;
 use App\Support\Net\ClientIp;
 use App\Support\Net\FormStamp;
-use App\Support\Tenancy\CurrentWorkspace;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -44,7 +43,6 @@ final class PackagePageController
 {
     public function __construct(
         private readonly BookingEntry $entry,
-        private readonly CurrentWorkspace $current,
         private readonly PublicBooking $public,
         private readonly BookingPageParts $parts,
         private readonly PackageCards $cards,
@@ -109,7 +107,7 @@ final class PackagePageController
         return $this->public->view('bookings.package', $ws, $this->parts->brand($ws, $key) + [
             'settings' => $settings, 'preview' => $preview, 'package' => $this->cards->card($ws, $package), 'servicesUrl' => BookingPageParts::base($key).$visitor->path().BookingPageParts::query($carry),
             'action' => PackageCards::buyUrl($key, $visitor, $package), 'who' => $visitor->known() ? $visitor->who() : null, 'errors' => $errors, 'old' => $old, 'carry' => $carry,
-            'consents' => $visitor->known() ? [] : BookingContactForm::consents($ws, $settings), 'stamp' => FormStamp::issue(BookingPageController::stampScope($ws)),
+            'consents' => $visitor->known() ? [] : BookingContactForm::consents($ws, $settings), 'stamp' => FormStamp::keep(BookingPageController::stampScope($ws), $old['t'] ?? null),
             // Dos toques al botón, o volver a enviar los mismos datos, son la misma compra.
             'clientId' => is_string($client) && Str::isUuid($client) ? $client : (string) Str::uuid(),
         ] + ($visitor->known() ? ['askUrl' => null] : BookingEntry::ask($key)), $status);
@@ -122,14 +120,18 @@ final class PackagePageController
             return $this->public->missing($ws);
         }
         $again = fn (string|array $errors, int $status, array $except = []): Response => $this->page($request, $ws, $key, $package, $visitor, is_array($errors) ? $errors : ['form' => $errors], $request->except($except), $status);
-        // Las señales de persona de una reserva (0.67.0, B7): un robot vuelve a la página sin que pase nada.
+        // Las señales de persona de una reserva (0.67.0, B7): un robot vuelve a la página sin que pase nada. Un envío muy rápido
+        // vuelve con lo que escribió y un aviso, salvo con su enlace, que no tiene nada que llenar (0.84.0).
         $age = FormStamp::age(BookingPageController::stampScope($ws), $request->input('t'));
         $now = now()->getTimestamp();
-        if (BotSignals::trapped($request->all()) || ($age !== null && BotSignals::tooFast($now - $age, $now))) {
+        if (BotSignals::trapped($request->all())) {
             return self::to(PackageCards::buyUrl($key, $visitor, $package));
         }
         if ($age === null) {
             return $again(__('La página estuvo abierta mucho tiempo. Revisa tus datos y vuelve a enviarlos.'), 422, ['t']);
+        }
+        if (! $visitor->known() && BotSignals::tooFast($now - $age, $now)) {
+            return $again(BotSignals::tooFastNotice(), 422);
         }
         $settings = self::settings($ws);
         $validator = Validator::make($request->all(), $visitor->known() ? [] : ['client_id' => ['required', 'uuid']] + BookingContactForm::rules($settings), [], BookingContactForm::names());
@@ -209,7 +211,7 @@ final class PackagePageController
         }
         $ws = $ctx[0];
 
-        return $this->current->run($ws, function () use ($ws, $token, $answer): Response {
+        return PublicBooking::run($ws, function () use ($ws, $token, $answer): Response {
             $purchase = PackagePageLink::find($ws, $token);
 
             return $purchase !== null ? $answer($ws, $purchase) : $this->public->missing($ws);

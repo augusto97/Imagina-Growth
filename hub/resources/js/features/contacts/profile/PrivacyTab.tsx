@@ -1,6 +1,7 @@
 import { Download, FileDown, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -15,6 +16,8 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { downloadUrl } from '@/features/privacy/api';
+import { RequestStatus } from '@/features/privacy/RequestStatus';
+import { blockedByError } from '@/lib/staleQuery';
 import { useContactAbilities } from '../abilities';
 import { type ContactConsentRow, useContactPrivacy, useRecordConsent } from '../api';
 import { errorMessage } from '../errors';
@@ -33,7 +36,7 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
         return label ? t(label.key, label.values) : '—';
     };
 
-    if (privacy.isError) {
+    if (blockedByError(privacy)) {
         return <ErrorState error={privacy.error} onRetry={() => void privacy.refetch()} />;
     }
     if (privacy.isPending) {
@@ -45,6 +48,7 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={privacy} />
             {(privacy.data.blocked ?? []).map((b) => (
                 <Callout key={b.channel} tone="warning" title={t('contacts.privacy.blocked.title', { channel: t(`contacts.consentChannels.${b.channel}`, { defaultValue: b.channel }) })}>
                     <p>
@@ -56,7 +60,7 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
             ))}
             <Card>
                 <CardHeader>
-                    <CardTitle>{t('contacts.privacy.consents')}</CardTitle>
+                    <CardTitle as="h3">{t('contacts.privacy.consents')}</CardTitle>
                     <CardDescription>{t('contacts.privacy.consentsHelp')}</CardDescription>
                 </CardHeader>
                 <Table>
@@ -95,7 +99,7 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
                                         )}
                                     </TD>
                                     <TD className="igr:hidden igr:text-muted-foreground igr:md:table-cell">{sourceText(c?.source)}</TD>
-                                    <TD className="igr:hidden igr:font-mono igr:text-xs igr:text-muted-foreground igr:md:table-cell">{c?.version ?? '—'}</TD>
+                                    <TD className="igr:hidden igr:font-mono igr:text-caption igr:text-muted-foreground igr:md:table-cell">{c?.version ?? '—'}</TD>
                                     <TD className="igr:text-muted-foreground">{formatDate(granted ? c.granted_at : (c?.revoked_at ?? null), workspace.locale, workspace.timezone)}</TD>
                                     <TD className="igr:text-right">
                                         {granted && can.edit && (
@@ -118,16 +122,16 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
 
             <Card>
                 <CardHeader>
-                    <CardTitle>{t('contacts.privacy.evidence')}</CardTitle>
+                    <CardTitle as="h3">{t('contacts.privacy.evidence')}</CardTitle>
                     <CardDescription>{t('contacts.privacy.evidenceHelp')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                     {evidence.length === 0 ? (
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('contacts.privacy.noEvidence')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('contacts.privacy.noEvidence')}</p>
                     ) : (
                         <ol className="igr:space-y-2.5">
                             {evidence.map((e, i) => (
-                                <li key={i} className="igr:flex igr:gap-3 igr:text-[13px]">
+                                <li key={i} className="igr:flex igr:gap-3 igr:text-support">
                                     <Badge variant={e.action === 'granted' ? 'success' : 'outline'} className="igr:mt-0.5 igr:shrink-0">
                                         {e.action === 'granted' ? t('contacts.consent.status.granted') : e.action === 'reset' ? t('contacts.consent.status.none') : t('contacts.consent.status.revoked')}
                                     </Badge>
@@ -140,13 +144,13 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
                                                 {e.version && ` · ${t('contacts.privacy.textVersion', { version: e.version })}`}
                                             </span>
                                         </p>
-                                        <p className="igr:truncate igr:text-xs igr:text-muted-foreground">
+                                        <p className="igr:truncate igr:text-caption igr:text-muted-foreground">
                                             {formatDateTime(e.occurred_at, workspace.locale, workspace.timezone)}
                                             {e.evidence.page_url && ` · ${e.evidence.page_url}`}
                                             {e.evidence.order_id && ` · ${t('contacts.timeline.order', { number: e.evidence.order_id })}`}
                                             {e.evidence.event && ` · ${e.evidence.event}`}
                                         </p>
-                                        {e.evidence.note && <p className="igr:mt-0.5 igr:text-xs igr:italic igr:text-muted-foreground">«{e.evidence.note}»</p>}
+                                        {e.evidence.note && <p className="igr:mt-0.5 igr:text-caption igr:italic igr:text-muted-foreground">«{e.evidence.note}»</p>}
                                     </div>
                                 </li>
                             ))}
@@ -157,19 +161,17 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
 
             <Card>
                 <CardHeader>
-                    <CardTitle>{t('contacts.privacy.requests')}</CardTitle>
+                    <CardTitle as="h3">{t('contacts.privacy.requests')}</CardTitle>
                     <CardDescription>{t('contacts.privacy.requestsHelp')}</CardDescription>
                 </CardHeader>
                 <CardContent className="igr:space-y-3">
                     {requests.length > 0 && (
                         <ul className="igr:divide-y igr:rounded-md igr:border">
                             {requests.map((r) => (
-                                <li key={r.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:px-3 igr:py-2 igr:text-[13px]">
+                                <li key={r.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:px-3 igr:py-2 igr:text-support">
                                     <span>
                                         {r.kind === 'delete' ? t('privacy.kind.delete') : t('privacy.kind.access')}{' '}
-                                        <Badge variant={r.status === 'completed' ? 'success' : 'warning'}>
-                                            {r.status === 'completed' ? t('privacy.status.completed') : t('privacy.status.pending')}
-                                        </Badge>
+                                        <RequestStatus status={r.status} />
                                     </span>
                                     {r.downloadable && can.export ? (
                                         <Button variant="ghost" size="sm" asChild>
@@ -179,7 +181,7 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
                                             </a>
                                         </Button>
                                     ) : (
-                                        <span className="igr:text-xs igr:text-muted-foreground">
+                                        <span className="igr:text-caption igr:text-muted-foreground">
                                             {r.status === 'completed' ? '' : t('privacy.requests.dueOn', { date: formatDate(r.due_at, workspace.locale, workspace.timezone) })}
                                         </span>
                                     )}
@@ -200,7 +202,7 @@ export function PrivacyTab({ contactId, onExport, onDelete }: { contactId: strin
                                 {t('contacts.actions.delete')}
                             </Button>
                         )}
-                        {!can.export && !can.remove && <p className="igr:text-xs igr:text-muted-foreground">{t('contacts.privacy.askAdmin')}</p>}
+                        {!can.export && !can.remove && <p className="igr:text-caption igr:text-muted-foreground">{t('contacts.privacy.askAdmin')}</p>}
                     </div>
                 </CardContent>
             </Card>
@@ -261,7 +263,7 @@ function ConsentDialog({ contactId, pending, onClose }: { contactId: string; pen
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
                         />
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('contacts.privacy.noteHelp')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('contacts.privacy.noteHelp')}</p>
                         <FieldError message={record.isError ? errorMessage(record.error, t) : undefined} />
                     </div>
                     <DialogFooter>

@@ -8,6 +8,7 @@ use App\Domain\Segments\Actions\RecomputeSegment;
 use App\Domain\Segments\Jobs\RecomputeSegmentJob;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Console\WorkspaceOption;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -35,7 +36,8 @@ final class RecomputeSegmentsCommand extends Command
         }
 
         $total = 0;
-        foreach ($workspaces as $workspace) {
+        // Un negocio con un grupo dañado no deja sin recalcular los de los demás (0.84.0).
+        KeepGoing::each('segments.recompute', $workspaces, function (Workspace $workspace) use ($current, $recompute, &$total): void {
             // Escalonado: hasta una hora repartida por espacio de trabajo para no cargar todo a la vez.
             $delay = $this->option('all') ? ($workspace->ch_id % 60) * 60 : 0;
             $current->run($workspace, function () use ($workspace, $recompute, $delay, &$total): void {
@@ -52,7 +54,7 @@ final class RecomputeSegmentsCommand extends Command
                     $total++;
                 }
             });
-        }
+        }, fn (Workspace $workspace): array => ['workspace' => $workspace->id]);
         $this->info(($this->option('sync') ? 'Calculados: ' : 'Encolados: ').$total);
 
         return self::SUCCESS;

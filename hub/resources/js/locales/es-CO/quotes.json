@@ -42,7 +42,7 @@
             "sms": "SMS"
         },
         "list": {
-            "name": "Calculadora",
+            "name": "Cotizador",
             "kind": "Tipo",
             "status": "Estado",
             "quotes": "Cotizaciones",
@@ -50,24 +50,26 @@
             "avg": "Valor medio",
             "last30": "Últimos 30 días.",
             "open": "Abrir",
-            "openNamed": "Abrir la página de «{{name}}» en una pestaña nueva"
+            "openNamed": "Abrir la página de «{{name}}» en una pestaña nueva",
+            "label": "Tus cotizadores",
+            "month_one": "{{count}} cotización en 30 días",
+            "month_other": "{{count}} cotizaciones en 30 días"
         },
         "requests": {
             "title": "Cotizaciones recibidas",
             "empty": "Cuando alguien cotice en tu sitio, aparece aquí.",
             "when": "Fecha",
             "contact": "Contacto",
-            "calculator": "Calculadora",
+            "calculator": "Cotizador",
             "estimate": "Estimado",
             "anonymous": "Sin datos",
-            "lead": "Lead",
             "prev": "Anterior",
             "next": "Siguiente",
             "help": "Quién cotizó, qué pidió y el rango que vio.",
-            "filter": "Calculadora",
-            "all": "Todas las calculadoras",
+            "filter": "Cotizador",
+            "all": "Todos los cotizadores",
             "asked": "Lo que pidió",
-            "emptyFiltered": "Esta calculadora todavía no tiene cotizaciones. Comparte su enlace o ponla en tu web para recibir las primeras.",
+            "emptyFiltered": "Este cotizador todavía no tiene cotizaciones. Comparte su enlace o ponlo en tu web para recibir las primeras.",
             "page": "Página {{page}} de {{pages}}"
         },
         "presets": {
@@ -122,7 +124,7 @@
             "site": "Sitio",
             "allSites": "Todos los sitios",
             "embed": "En tu sitio",
-            "embedHelp": "Pega el shortcode en una página o usa el bloque «Cotizador» del editor. También hay widget de Elementor.",
+            "embedHelp": "Pega el código en una página o usa el bloque «Cotizador» del editor. También está como widget de Elementor.",
             "packages": "Paquetes",
             "packagesHelp": "La persona elige uno; su precio es la base de la cotización.",
             "packageName": "Nombre del paquete",
@@ -176,11 +178,11 @@
             "previewCapture": "En el sitio, el precio aparece después de dejar los datos de contacto.",
             "publish": "Publicar",
             "pause": "Pausar",
-            "saved": "Calculadora guardada.",
-            "published": "Calculadora publicada.",
-            "paused": "Calculadora en pausa.",
-            "delete": "Eliminar calculadora",
-            "deleteConfirm": "¿Eliminar esta calculadora?",
+            "saved": "Cotizador guardado.",
+            "published": "Cotizador publicado.",
+            "paused": "Cotizador en pausa.",
+            "delete": "Eliminar cotizador",
+            "deleteConfirm": "¿Eliminar este cotizador?",
             "deleteBody": "Deja de mostrarse en tu web. Si ya tiene cotizaciones, queda en pausa para conservarlas.",
             "saveChanges": "Guardar cambios",
             "intro": "Frase de bienvenida (opcional)",
@@ -219,7 +221,7 @@
         },
         "emptyAction": "Crear mi cotizador",
         "emptyStep1": "Elige tus servicios o el precio por metro, hora o paquete.",
-        "emptyStep2": "Ponla en tu web con el bloque o el shortcode.",
+        "emptyStep2": "Ponlo en tu web con el bloque o el código.",
         "emptyStep3": "Cada cotización llega como lead con el rango de precio.",
         "totals": {
             "quotes": "Cotizaciones",
@@ -227,7 +229,7 @@
             "leadsHelp": "Personas que dejaron su contacto para ver el precio y entraron a tus leads.",
             "avg": "Valor medio cotizado",
             "avgHelp": "El punto medio de los rangos que vieron, en los últimos 30 días.",
-            "none": "Ninguna calculadora ha cotizado en los últimos 30 días. Comparte su enlace o ponla en tu web para que lleguen las primeras."
+            "none": "Ningún cotizador ha recibido cotizaciones en los últimos 30 días. Comparte su enlace o ponlo en tu web para que lleguen las primeras."
         },
         "share": {
             "title": "Compártelo con un enlace o un QR",
@@ -346,7 +348,7 @@
         },
         "example": {
             "badge": "Ejemplo",
-            "label": "Una calculadora de ejemplo como la ve la persona en tu web",
+            "label": "Un cotizador de ejemplo como lo ve la persona en tu web",
             "title": "Cotiza tu proyecto",
             "question": "¿Qué necesitas?",
             "option1": "Básico",
@@ -356,7 +358,7 @@
             "cta": "Ver mi precio"
         },
         "missing": {
-            "title": "No encontramos esta calculadora",
+            "title": "No encontramos este cotizador",
             "description": "Puede que la hayan borrado o que el enlace esté incompleto. Búscala en la lista del cotizador.",
             "back": "Volver al cotizador"
         }

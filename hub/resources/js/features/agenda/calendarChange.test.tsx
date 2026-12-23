@@ -24,6 +24,7 @@ const overview = {
     services: [],
     staff: [{ id: 'sf_1', name: 'Laura Gómez', email: null, timezone: 'America/Bogota', color: null, user_id: null, active: true, calendar_connected: true, calendar_provider: 'google', calendar_email: null, teams: null }],
     availability: [],
+    hours: { own: false, differs: false, general: null },
 } as unknown as BookingOverview;
 
 // Enero: fuera del mes que se está viendo, así que solo llega por su enlace o por el aviso de arriba.
@@ -89,6 +90,18 @@ describe('la cita que movieron o borraron en el calendario (0.80.0)', () => {
         expect(post).not.toHaveBeenCalled();
         await user.click(within(panel).getByRole('button', { name: 'Moverla y avisar' }));
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/appointments/ap_1/reschedule', { start: '2027-01-13T20:00:00Z', other_time: true });
+    });
+
+    it('la cita dice en qué calendario quedó copiada: Google Calendar u Outlook, según quien atiende (0.84.0)', async () => {
+        const outlook = { ...overview, staff: overview.staff.map((s) => ({ ...s, calendar_provider: 'microsoft' as const })) };
+        mockApi({ ...appointment, calendar_change: null });
+        const { unmount } = render(wrap(calendar, '/?cita=ap_1'));
+        expect(within(await screen.findByRole('dialog', { name: 'Valoración' })).getByText('Copiada a Google Calendar')).toBeInTheDocument();
+        unmount();
+        render(wrap(<CalendarTab data={outlook} bookFor={null} onBookClosed={() => undefined} />, '/?cita=ap_1'));
+        const panel = await screen.findByRole('dialog', { name: 'Valoración' });
+        expect(within(panel).getByText('Copiada a Outlook')).toBeInTheDocument();
+        expect(within(panel).queryByText(/Google/)).toBeNull();
     });
 
     it('la que borraron se puede dejar como estaba, sin escribirle al cliente', async () => {

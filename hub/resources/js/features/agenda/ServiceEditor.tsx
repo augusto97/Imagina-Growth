@@ -14,6 +14,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { Avatar } from '@/components/ui/avatar';
 import { MoneyInput } from '@/components/ui/money-input';
+import { useRadioGroup } from '@/hooks/useRadioGroup';
 import { useAgendaMutations } from './api';
 import { cleanQuestions, colorFor, DURATIONS, INTERVALS, PALETTE, questionWithoutOptions } from './model';
 import { initialRules, rulesPayload, type RulesForm } from './rules';
@@ -88,6 +89,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
     const [depositError, setDepositError] = useState<string | null>(null);
     const [customDuration, setCustomDuration] = useState(() => !(DURATIONS as readonly number[]).includes(form.duration_min));
     const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+    const place = useRadioGroup({ value: form.location, options: LOCATIONS.map((l) => l.value), onChange: (location) => set('location', location) });
     const id = useId();
     const staff = data.staff.filter((s) => s.active || form.staff_ids.includes(s.id));
     const missingOptions = questionWithoutOptions(form.questions) >= 0;
@@ -139,7 +141,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
 
     return (
         <Sheet open onOpenChange={(o) => !o && onClose()}>
-            <SheetContent side="right" className="igr:sm:max-w-xl">
+            <SheetContent side="right" dirty={JSON.stringify([form, rules]) !== JSON.stringify([initial(service), initialRules(service)]) || undefined} className="igr:sm:max-w-xl">
                 <SheetHeader>
                     <SheetTitle>{service ? t('agenda.services.edit') : t('agenda.services.new')}</SheetTitle>
                     <SheetDescription>{t('agenda.editor.description')}</SheetDescription>
@@ -160,7 +162,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                             <Textarea id={`${id}-desc-field`} rows={2} value={form.description} maxLength={2000} onChange={(e) => set('description', e.target.value)} />
                         </Field>
                         <fieldset>
-                            <legend className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.services.durationLabel')}</legend>
+                            <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.services.durationLabel')}</legend>
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                                 {DURATIONS.map((d) => (
                                     <Pill
@@ -206,7 +208,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                                 />
                             </Field>
                             <fieldset>
-                                <legend className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.editor.color')}</legend>
+                                <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.editor.color')}</legend>
                                 <ColorPicker value={form.color} auto={auto} onChange={(c) => set('color', c)} />
                             </fieldset>
                         </div>
@@ -225,18 +227,15 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                     </Section>
 
                     <Section title={t('agenda.editor.where')}>
-                        <div role="radiogroup" aria-label={t('agenda.services.location')} className="igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:grid-cols-4">
+                        <div {...place.group} aria-label={t('agenda.services.location')} className="igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:grid-cols-4">
                             {LOCATIONS.map(({ value, icon: Icon }) => {
                                 const on = form.location === value;
                                 return (
                                     <button
                                         key={value}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={on}
-                                        onClick={() => set('location', value)}
+                                        {...place.option(value)}
                                         className={cn(
-                                            'igr:flex igr:h-9 igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:px-2.5 igr:text-[13px] igr:font-medium igr:whitespace-nowrap igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/30',
+                                            'igr:flex igr:h-9 igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:px-2.5 igr:text-support igr:font-medium igr:whitespace-nowrap igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/30',
                                             on ? 'igr:border-primary/50 igr:bg-brand-soft igr:text-brand-soft-foreground' : 'igr:bg-card igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
                                         )}
                                     >
@@ -331,7 +330,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                             <ul className="igr:divide-y igr:rounded-lg igr:border">
                                 {staff.map((s) => (
                                     <li key={s.id}>
-                                        <label className="igr:flex igr:cursor-pointer igr:items-center igr:gap-2.5 igr:px-3 igr:py-2 igr:text-[13px]">
+                                        <label className="igr:flex igr:cursor-pointer igr:items-center igr:gap-2.5 igr:px-3 igr:py-2 igr:text-support">
                                             <Checkbox
                                                 checked={form.staff_ids.includes(s.id)}
                                                 onChange={(e) => set('staff_ids', e.target.checked ? [...form.staff_ids, s.id] : form.staff_ids.filter((x) => x !== s.id))}
@@ -352,7 +351,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                     <Switch checked={form.active} onCheckedChange={(v) => set('active', v)} label={t('agenda.services.activeLabel')} description={t('agenda.editor.activeHelp')} />
                 </SheetBody>
                 <SheetFooter>
-                    <Button variant="outline" onClick={onClose}>
+                    <Button variant="ghost" onClick={onClose}>
                         {t('common.cancel')}
                     </Button>
                     <Button onClick={submit} loading={saveService.isPending} disabled={form.name.trim() === ''}>
@@ -368,7 +367,7 @@ function Section({ title, help, children }: { title: string; help?: string | und
     return (
         <section className="igr:space-y-3">
             <div>
-                <h3 className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title}</h3>
+                <h3 className="igr:text-caption igr:font-medium igr:text-muted-foreground">{title}</h3>
                 {help ? <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{help}</p> : null}
             </div>
             {children}
@@ -409,7 +408,7 @@ function MeetingPicker({ value, choices, warnings, onChange }: { value: MeetingP
     const list = (names: string[]) => new Intl.ListFormat(i18n.language, { style: 'long', type: 'conjunction' }).format(names);
     return (
         <div className="igr:space-y-2">
-            <p className="igr:text-[13px] igr:font-medium">{t('agenda.editor.meeting.label')}</p>
+            <p className="igr:text-support igr:font-medium">{t('agenda.editor.meeting.label')}</p>
             <div className="igr:flex igr:flex-wrap igr:gap-1.5">
                 <Pill pressed={value === null} onClick={() => onChange(null)}>
                     {t('agenda.editor.meeting.none')}
@@ -420,7 +419,7 @@ function MeetingPicker({ value, choices, warnings, onChange }: { value: MeetingP
                     </Pill>
                 ))}
             </div>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('agenda.editor.meeting.help')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.editor.meeting.help')}</p>
             {value !== null && warnings.length > 0 ? (
                 <Callout tone="warning">
                     <ul className="igr:space-y-1">
@@ -447,7 +446,7 @@ function Pill({ pressed, onClick, children }: { pressed: boolean; onClick: () =>
             aria-pressed={pressed}
             onClick={onClick}
             className={cn(
-                'igr:h-8 igr:rounded-full igr:border igr:px-3 igr:text-[13px] igr:font-medium igr:whitespace-nowrap igr:tabular-nums igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/30',
+                'igr:h-8 igr:rounded-full igr:border igr:px-3 igr:text-support igr:font-medium igr:whitespace-nowrap igr:tabular-nums igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/30',
                 pressed ? 'igr:border-primary/50 igr:bg-brand-soft igr:text-brand-soft-foreground' : 'igr:bg-card igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
             )}
         >

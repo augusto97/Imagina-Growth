@@ -14,6 +14,8 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Http\SiteResolver;
 use App\Support\Ids\PrefixedId;
 use App\Support\Net\ClientIp;
+use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\WorkspaceLocale;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -56,6 +58,26 @@ final class PublicBooking
         return $workspace === null ? null : [$workspace, BookingSettings::site($workspace)];
     }
 
+    /**
+     * Con el negocio activo y en su idioma (0.84.0): los precios y los textos salen como se escriben en su país. En México,
+     * «$1.500,00» se lee como un peso y medio.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public static function run(Workspace $workspace, callable $callback): mixed
+    {
+        return WorkspaceLocale::run($workspace, fn () => app(CurrentWorkspace::class)->run($workspace, $callback));
+    }
+
+    /** El idioma de la página, para `lang`: el del negocio («es-MX») o español a secas. */
+    public static function lang(?Workspace $workspace): string
+    {
+        return $workspace !== null ? str_replace('_', '-', WorkspaceLocale::of($workspace)) : 'es';
+    }
+
     /** true si pasó el límite (y cuenta el intento). */
     public function limited(Request $request, string $bucket, int $perMinute): bool
     {
@@ -76,7 +98,8 @@ final class PublicBooking
         $business = $profile !== null ? ($profile['name'] !== '' ? $profile['name'] : (string) $workspace?->name) : 'Imagina Growth';
         $accent = self::accent($workspace, $brand?->primaryColor);
 
-        return response()->view($view, $data + [
+        $render = fn (): Response => response()->view($view, $data + [
+            'lang' => self::lang($workspace),
             'business' => $business,
             'initial' => mb_strtoupper(mb_substr(trim($business), 0, 1)) ?: 'A',
             'logo' => $workspace !== null && str_starts_with($logo = BusinessProfile::logo($workspace), 'https://') ? $logo : null,
@@ -90,6 +113,8 @@ final class PublicBooking
             'Referrer-Policy' => 'no-referrer',
             'X-Frame-Options' => 'SAMEORIGIN',
         ]);
+
+        return $workspace !== null ? WorkspaceLocale::run($workspace, $render) : $render();
     }
 
     /**

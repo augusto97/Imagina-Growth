@@ -13,11 +13,13 @@ import {
     RefreshCw,
     Target,
     Trash2,
+    Users,
     Workflow,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -30,6 +32,7 @@ import { useBusiness } from '@/features/contacts/business';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime, formatMoney, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { exportUrl, useSegment, useSegmentAction, useSegmentMembers, useSegmentOptions, useStaticMembers } from './api';
 import { BuilderContext } from './builder/context';
@@ -73,7 +76,7 @@ export function SegmentDetailPage() {
             </div>
         );
     }
-    if (segment.isError) {
+    if (blockedByError(segment)) {
         // Un enlace viejo o de otro negocio: que lo diga y deje volver (no «Algo salió mal»).
         if (isApiError(segment.error) && segment.error.status === 404) {
             return (
@@ -94,7 +97,12 @@ export function SegmentDetailPage() {
         }
         return <ErrorState error={segment.error} onRetry={() => void segment.refetch()} />;
     }
-    return <Detail segment={segment.data} now={segment.dataUpdatedAt} />;
+    return (
+        <>
+            <StaleLine query={segment} />
+            <Detail segment={segment.data} now={segment.dataUpdatedAt} />
+        </>
+    );
 }
 
 /**
@@ -125,6 +133,8 @@ function Detail({ segment, now }: { segment: SegmentDetail; now: number }) {
     const computing = dynamic && segment.last_computed_at === null;
     const editable = canManage && dynamic && !segment.is_system;
     const empty = !computing && segment.member_count === 0;
+    // Un grupo que tuvo gente conserva su gráfica: dice desde cuándo quedó vacío.
+    const hadPeople = (segment.trend?.points ?? []).some((n) => n > 0);
     const total = segment.member_count;
     const share = (n: number | undefined) => (total > 0 ? Math.round(((n ?? 0) / total) * 100) : 0);
     const hasMore = canExport || editable || canManage || (canWriteOneByOne && !computing && !empty);
@@ -227,10 +237,12 @@ function Detail({ segment, now }: { segment: SegmentDetail; now: number }) {
                                     <Workflow />
                                     {t('segments.list.automate')}
                                 </Button>
-                                <Button onClick={() => setDialog('campaign')} disabled={computing || empty}>
-                                    <Megaphone />
-                                    {t('segments.list.sendCampaign')}
-                                </Button>
+                                {empty ? null : (
+                                    <Button onClick={() => setDialog('campaign')} disabled={computing}>
+                                        <Megaphone />
+                                        {t('segments.list.sendCampaign')}
+                                    </Button>
+                                )}
                             </>
                         ) : null}
                     </>
@@ -245,38 +257,41 @@ function Detail({ segment, now }: { segment: SegmentDetail; now: number }) {
 
             <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="igr:min-w-0 igr:space-y-5">
-                    <Card>
-                        <CardContent className="igr:p-5">
-                            <div className="igr:mb-4 igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-3">
-                                <div>
-                                    <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('segments.detail.people')}</p>
-                                    {computing ? (
-                                        <div className="igr:mt-2 igr:flex igr:items-center igr:gap-3">
-                                            <Skeleton className="igr:h-8 igr:w-24" />
-                                            <ComputingLabel slow={isSlow(segment, now)} />
-                                        </div>
-                                    ) : (
-                                        <p className="igr:mt-1 igr:flex igr:items-baseline igr:gap-2.5">
-                                            <span className="igr:text-figure igr:leading-none igr:font-semibold igr:tabular-nums">{formatNumber(total, workspace.locale)}</span>
-                                            <TrendChange segment={segment} className="igr:text-support" />
-                                        </p>
-                                    )}
+                    {empty ? <Nobody segment={segment} editable={editable} /> : null}
+                    {empty && !hadPeople ? null : (
+                        <Card>
+                            <CardContent className="igr:pt-4 igr:sm:pt-5">
+                                <div className="igr:mb-4 igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-3">
+                                    <div>
+                                        <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('segments.detail.people')}</p>
+                                        {computing ? (
+                                            <div className="igr:mt-2 igr:flex igr:items-center igr:gap-3">
+                                                <Skeleton className="igr:h-8 igr:w-24" />
+                                                <ComputingLabel slow={isSlow(segment, now)} />
+                                            </div>
+                                        ) : (
+                                            <p className="igr:mt-1 igr:flex igr:items-baseline igr:gap-2.5">
+                                                <span className="igr:text-figure igr:leading-none igr:font-semibold igr:tabular-nums">{formatNumber(total, workspace.locale)}</span>
+                                                <TrendChange segment={segment} className="igr:text-support" />
+                                            </p>
+                                        )}
+                                    </div>
+                                    <p className="igr:text-caption igr:text-muted-foreground">
+                                        {computing
+                                            ? null
+                                            : dynamic
+                                              ? t('segments.detail.lastComputedShort', { when: formatDateTime(segment.last_computed_at, workspace.locale, workspace.timezone) })
+                                              : t('segments.detail.staticHelp')}
+                                    </p>
                                 </div>
-                                <p className="igr:text-caption igr:text-muted-foreground">
-                                    {computing
-                                        ? null
-                                        : dynamic
-                                          ? t('segments.detail.lastComputedShort', { when: formatDateTime(segment.last_computed_at, workspace.locale, workspace.timezone) })
-                                          : t('segments.detail.staticHelp')}
-                                </p>
-                            </div>
-                            {dynamic && !computing ? (
-                                <SizeChart segment={segment} locale={workspace.locale} />
-                            ) : null}
-                        </CardContent>
-                    </Card>
+                                {dynamic && !computing ? (
+                                    <SizeChart segment={segment} locale={workspace.locale} />
+                                ) : null}
+                            </CardContent>
+                        </Card>
+                    )}
 
-                    <Members segment={segment} removable={canManage && seesAll && !dynamic && !segment.is_system} />
+                    {empty ? null : <Members segment={segment} removable={canManage && seesAll && !dynamic && !segment.is_system} />}
                 </div>
 
                 <aside className="igr:space-y-4 igr:xl:sticky igr:xl:top-4" aria-label={t('segments.detail.aside')}>
@@ -290,41 +305,43 @@ function Detail({ segment, now }: { segment: SegmentDetail; now: number }) {
                         </div>
                     ) : null}
 
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="igr:text-support">{t('segments.detail.reachTitle')}</CardTitle>
-                        </CardHeader>
-                        <CardContent className="igr:space-y-4">
-                            {computing ? (
-                                <div className="igr:space-y-3">
-                                    <Skeleton className="igr:h-8" />
-                                    <Skeleton className="igr:h-8" />
-                                </div>
-                            ) : (
-                                <dl className="igr:space-y-3">
-                                    <ReachBar icon={MessageCircle} tone="igr:bg-success" label={t('segments.peek.whatsapp')} value={segment.channel_counts.whatsapp ?? 0} share={share(segment.channel_counts.whatsapp)} />
-                                    <ReachBar icon={Mail} tone="igr:bg-info" label={t('segments.peek.email')} value={segment.channel_counts.email ?? 0} share={share(segment.channel_counts.email)} />
-                                    {business.store ? (
-                                        <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:border-t igr:pt-3 igr:text-support">
-                                            <dt className="igr:text-muted-foreground" title={t('segments.detail.valueHelp')}>
-                                                {t('segments.detail.value')}
-                                            </dt>
-                                            <dd className="igr:font-semibold igr:tabular-nums">{formatMoney(segment.revenue_ws, workspace.currency, workspace.locale)}</dd>
-                                        </div>
-                                    ) : null}
-                                </dl>
-                            )}
-                            <p className="igr:text-caption igr:text-muted-foreground">{t('segments.detail.reachHelp')}</p>
-                            {canWriteOneByOne && !computing && !empty ? (
-                                <Button asChild variant="soft" size="sm" className="igr:w-full">
-                                    <Link to="uno-por-uno">
-                                        <MessagesSquare />
-                                        {t('segments.oneByOne.open')}
-                                    </Link>
-                                </Button>
-                            ) : null}
-                        </CardContent>
-                    </Card>
+                    {empty ? null : (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>{t('segments.detail.reachTitle')}</CardTitle>
+                            </CardHeader>
+                            <CardContent className="igr:space-y-4">
+                                {computing ? (
+                                    <div className="igr:space-y-3">
+                                        <Skeleton className="igr:h-8" />
+                                        <Skeleton className="igr:h-8" />
+                                    </div>
+                                ) : (
+                                    <dl className="igr:space-y-3">
+                                        <ReachBar icon={MessageCircle} tone="igr:bg-success-icon" label={t('segments.peek.whatsapp')} value={segment.channel_counts.whatsapp ?? 0} share={share(segment.channel_counts.whatsapp)} />
+                                        <ReachBar icon={Mail} tone="igr:bg-info-icon" label={t('segments.peek.email')} value={segment.channel_counts.email ?? 0} share={share(segment.channel_counts.email)} />
+                                        {business.store ? (
+                                            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:border-t igr:pt-3 igr:text-support">
+                                                <dt className="igr:text-muted-foreground" title={t('segments.detail.valueHelp')}>
+                                                    {t('segments.detail.value')}
+                                                </dt>
+                                                <dd className="igr:font-semibold igr:tabular-nums">{formatMoney(segment.revenue_ws, workspace.currency, workspace.locale)}</dd>
+                                            </div>
+                                        ) : null}
+                                    </dl>
+                                )}
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('segments.detail.reachHelp')}</p>
+                                {canWriteOneByOne && !computing ? (
+                                    <Button asChild variant="soft" size="sm" className="igr:w-full">
+                                        <Link to="uno-por-uno">
+                                            <MessagesSquare />
+                                            {t('segments.oneByOne.open')}
+                                        </Link>
+                                    </Button>
+                                ) : null}
+                            </CardContent>
+                        </Card>
+                    )}
 
                     {segment.definition ? <Definition segment={segment} editable={editable} /> : null}
                 </aside>
@@ -335,6 +352,37 @@ function Detail({ segment, now }: { segment: SegmentDetail; now: number }) {
             {dialog === 'delete' ? <DeleteSegmentDialog segment={segment} open onClose={() => setDialog(null)} /> : null}
             {dialog === 'ads' ? <UseInAdsDialog segment={segment} onClose={() => setDialog(null)} /> : null}
         </div>
+    );
+}
+
+/** Un grupo sin nadie (0.84.0): se dice una vez y con qué se arregla, en lugar de cifras, barras y una lista en cero. */
+function Nobody({ segment, editable }: { segment: SegmentDetail; editable: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const fixed = segment.kind === 'static';
+    return (
+        <EmptyState
+            illustration="customers"
+            title={t(fixed ? 'segments.detail.emptyFixedTitle' : 'segments.detail.emptyTitle')}
+            description={t(fixed ? 'segments.detail.emptyFixedHelp' : 'segments.detail.emptyHelp')}
+            action={
+                fixed ? (
+                    <Button asChild variant="outline">
+                        <Link to={`/w/${workspace.id}/contactos`}>
+                            <Users />
+                            {t('segments.detail.goToPeople')}
+                        </Link>
+                    </Button>
+                ) : editable ? (
+                    <Button asChild variant="outline">
+                        <Link to="editar">
+                            <Pencil />
+                            {t('segments.detail.editConditions')}
+                        </Link>
+                    </Button>
+                ) : undefined
+            }
+        />
     );
 }
 
@@ -356,6 +404,9 @@ function Definition({ segment, editable }: { segment: SegmentDetail; editable: b
     for (const r of options.data?.relationships ?? []) {
         if (r.name !== null) names[r.key] = r.name;
     }
+    for (const a of options.data?.survey_answers ?? []) {
+        names[a.key] ??= a.name;
+    }
     const definition = segment.definition;
     if (definition === null) {
         return null;
@@ -364,8 +415,8 @@ function Definition({ segment, editable }: { segment: SegmentDetail; editable: b
     return (
         <Card>
             <CardHeader className="igr:flex-row igr:items-center igr:justify-between">
-                <CardTitle className="igr:text-support">{t('segments.detail.definition')}</CardTitle>
-                {editable ? (
+                <CardTitle>{t('segments.detail.definition')}</CardTitle>
+                {editable && segment.member_count > 0 ? (
                     <Button asChild variant="ghost" size="sm">
                         <Link to="editar">
                             <Pencil />
@@ -425,19 +476,20 @@ function Members({ segment, removable }: { segment: SegmentDetail; removable: bo
             <CardHeader className="igr:flex-row igr:items-center igr:justify-between">
                 <CardTitle>{t('segments.members.title')}</CardTitle>
                 {meta ? (
-                    <span className="igr:text-xs igr:text-muted-foreground">
+                    <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                         {t('segments.members.count', { count: meta.total, formatted: formatNumber(meta.total, workspace.locale) })}
                     </span>
                 ) : null}
             </CardHeader>
             <CardContent>
+                <StaleLine query={members} />
                 {members.isPending ? (
                     <div className="igr:space-y-2">
                         {[0, 1, 2, 3, 4].map((i) => (
                             <Skeleton key={i} className="igr:h-9" />
                         ))}
                     </div>
-                ) : members.isError ? (
+                ) : blockedByError(members) ? (
                     <ErrorState error={members.error} onRetry={() => void members.refetch()} />
                 ) : (
                     <>
@@ -449,7 +501,7 @@ function Members({ segment, removable }: { segment: SegmentDetail; removable: bo
                             removing={staticMembers.remove.isPending ? (staticMembers.remove.variables[0] ?? null) : null}
                         />
                         {pages > 1 ? (
-                            <div className="igr:mt-3 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-xs igr:text-muted-foreground">
+                            <div className="igr:mt-3 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-caption igr:text-muted-foreground">
                                 <span>{t('segments.members.page', { page, pages })}</span>
                                 <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
                                     {t('common.previous')}

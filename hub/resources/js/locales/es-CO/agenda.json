@@ -2,6 +2,7 @@
     "agenda": {
         "title": "Agenda",
         "openPage": "Ver página de reservas",
+        "openPageShort": "Ver página",
         "edit": "Editar",
         "setup": {
             "title": "Configura tu agenda en dos pasos",
@@ -18,7 +19,7 @@
         "status": {
             "booked": "Pendiente",
             "confirmed": "Confirmada",
-            "rescheduled": "Reagendada",
+            "rescheduled": "Reprogramada",
             "cancelled": "Cancelada",
             "completed": "Asistió",
             "no_show": "No asistió"
@@ -89,13 +90,19 @@
             "count_other": "{{count}} citas",
             "more_one": "{{count}} más",
             "more_other": "{{count}} más",
+            "seeMore": "Ver más",
+            "moreLater": "Para ver las que siguen, elige un día más adelante.",
+            "cut": {
+                "title": "Esta semana tiene más de {{max}} citas: aquí ves las primeras",
+                "body": "Para verlas todas, elige una persona o un servicio en los filtros."
+            },
             "emptyDay": "No hay citas este día.",
             "emptyUpcoming": "No hay citas próximas. Las que agenden en tu página o en el chat aparecen aquí.",
             "done": {
                 "confirm": "Cita confirmada.",
                 "complete": "Listo: asistió a su cita.",
                 "no-show": "Marcada como no asistió.",
-                "reschedule": "Cita reagendada. Le avisamos a la persona.",
+                "reschedule": "Cita reprogramada. Le avisamos a la persona.",
                 "cancel": "Cita cancelada. Le avisamos a la persona.",
                 "staff": "Listo: ya cambió quién la atiende."
             }
@@ -126,10 +133,10 @@
             "days": "Días",
             "prev": "Semana anterior",
             "next": "Semana siguiente",
-            "count_one": "{{count}} hora libre",
-            "count_other": "{{count}} horas libres",
-            "none": "sin horas libres",
-            "empty": "No hay horas libres este día. Prueba otro o escribe otra hora.",
+            "count_one": "{{count}} turno libre",
+            "count_other": "{{count}} turnos libres",
+            "none": "sin turnos libres",
+            "empty": "No hay turnos libres este día. Prueba otro o escribe otra hora.",
             "tz": "Horas de {{tz}}",
             "skips": {
                 "notice": "Falta muy poco para esta hora: tus clientes ya no la pueden reservar, pero tú sí.",
@@ -140,7 +147,7 @@
                 "date": "Día",
                 "time": "Hora",
                 "help": "Puede ser fuera de tu horario de atención. Solo revisamos que no choque con otra cita.",
-                "back": "Ver las horas libres"
+                "back": "Ver los turnos libres"
             }
         },
         "book": {
@@ -155,7 +162,9 @@
             "hourBusy": "A las {{time}} no hay un espacio libre para este servicio. Elige otra hora.",
             "notes": "Nota interna (opcional)",
             "submit": "Agendar cita",
-            "done": "Cita agendada."
+            "done": "Cita agendada.",
+            "doneAt": "Quedó para el {{day}} a las {{time}}.",
+            "see": "Ver"
         },
         "panel": {
             "appointment": "Cita",
@@ -164,6 +173,9 @@
             "staff": "Atiende",
             "anyStaff": "Quien esté disponible",
             "place": "Lugar",
+            "origin": "Cómo se agendó",
+            "copied": "Copiada a {{calendar}}",
+            "copiedOther": "Copiada al calendario de quien atiende",
             "notes": "Nota",
             "answers": "Respuestas al agendar",
             "link": "Enlace de la persona",
@@ -171,7 +183,7 @@
             "confirm": "Confirmar",
             "complete": "Asistió",
             "noShow": "No asistió",
-            "reschedule": "Reagendar",
+            "reschedule": "Reprogramar",
             "cancel": "Cancelar cita",
             "cancelTitle": "¿Cancelar la cita?",
             "cancelHelp": "Le avisamos a {{name}} que se canceló.",
@@ -194,7 +206,7 @@
             "gone": "borraron la del {{from}}",
             "movedTitle": "Movieron esta cita en el calendario",
             "movedAsk": "Allí quedó el {{to}}. ¿Aviso al cliente y la muevo?",
-            "movedPast": "Allí quedó el {{to}}, una hora que ya pasó. Reagéndala a otra o déjala como está.",
+            "movedPast": "Allí quedó el {{to}}, una hora que ya pasó. Reprográmala para otra o déjala como está.",
             "deletedTitle": "Borraron esta cita del calendario",
             "deletedAsk": "¿Aviso al cliente y la cancelo?",
             "keepHelp": "Si la dejas, vuelve a su lugar en el calendario y al cliente no le escribimos.",
@@ -215,10 +227,10 @@
             }
         },
         "reschedule": {
-            "title": "Reagendar la cita",
+            "title": "Reprogramar la cita",
             "noService": "El servicio de esta cita ya no existe.",
             "notice": "La persona recibe un aviso con el nuevo horario.",
-            "submit": "Reagendar"
+            "submit": "Reprogramar"
         },
         "reassign": {
             "open": "Cambiar",
@@ -357,7 +369,7 @@
             "business": "Negocio",
             "businessHelp": "Lo usan las personas sin horario propio.",
             "name": "Nombre",
-            "email": "Correo (opcional)",
+            "email": "Correo",
             "emailHelp": "Para avisarle de sus citas. Se guarda cifrado.",
             "timezone": "Zona horaria",
             "save": "Guardar",
@@ -406,6 +418,9 @@
                 "google": "Desconectar Google Calendar",
                 "microsoft": "Desconectar Outlook"
             },
+            "disconnectTitle": "¿Desconectar el calendario de {{name}}?",
+            "disconnectHelp": "Las citas dejan de copiarse a su {{calendar}} y las horas que tenga ocupadas allí se vuelven a ofrecer. Para conectarlo otra vez hay que darle permiso de nuevo.",
+            "disconnect": "Desconectar",
             "calendarConnected": "{{name}} quedó conectado. Las citas se copian a su calendario y lo ocupado allí no se ofrece.",
             "calendarDisconnected": "{{name}} desconectado.",
             "calendarCancelled": "No se conectó {{name}}.",
@@ -419,6 +434,12 @@
             "noTeamsHelp": "Su cuenta de Microsoft no crea reuniones de Teams (las cuentas personales no tienen). Sus citas en línea con Teams van sin enlace.",
             "noBusy": "No ve su disponibilidad",
             "noBusyHelp": "Su calendario no deja leer los horarios ocupados, así que la agenda puede ofrecer horas encima de sus reuniones. Vuelve a conectar el calendario y deja marcadas todas las casillas.",
+            "down": {
+                "title": "{{name}} no responde",
+                "of_one": "El calendario de {{names}} no responde",
+                "of_other": "Los calendarios de {{names}} no responden",
+                "body": "Mientras vuelve, contamos como ocupado lo último que vimos ahí. Lo que se agregó después puede cruzarse con una cita nueva: revísalo antes de agendar."
+            },
             "reconnect": {
                 "action": "Volver a conectar",
                 "short": "Hay que volver a conectar su calendario",
@@ -439,6 +460,19 @@
             "which": "Qué horario usa",
             "useBusiness": "El del negocio",
             "useOwn": "Uno propio",
+            "useGeneral": "El de Tu negocio",
+            "useOther": "Otro para las citas",
+            "generalNote": "Es el horario de atención de Tu negocio: si lo cambias allá, cambia aquí.",
+            "changeGeneral": "Cambiar en Tu negocio",
+            "otherNote": "En Tu negocio dice: {{hours}} El agente con IA dice los dos.",
+            "seeGeneral": "Ver Tu negocio",
+            "elsewhere": "Tus citas usan otro horario: {{hours}}",
+            "seeAgenda": "Verlo en la agenda",
+            "missing": {
+                "title": "Falta el horario de tu negocio",
+                "body": "Sin horario nadie puede reservar. Ponlo en Tu negocio o elige otro solo para las citas.",
+                "action": "Poner el horario"
+            },
             "usesBusiness": "Usa el horario del negocio, con sus días especiales. Elige «Uno propio» para darle otro.",
             "usesBusinessShort": "Horario del negocio",
             "none": "Sin horario",
@@ -463,15 +497,13 @@
             "addException": "Agregar fecha",
             "removeException": "Quitar fecha",
             "holidays": "Los festivos del país del negocio se cierran solos.",
-            "unsaved": "Cambios sin guardar",
-            "save": "Guardar horario",
             "saved": "Horario guardado.",
             "error": {
                 "order": "{{day}}: la hora de cierre debe ser después de la de apertura.",
                 "overlap": "{{day}}: hay franjas que se cruzan.",
                 "empty": "{{day}}: agrega una franja o márcalo cerrado.",
                 "none": "Abre al menos un día o usa el horario del negocio.",
-                "noneBusiness": "Abre al menos un día: sin horario no se puede reservar."
+                "noneBusiness": "Abre al menos un día o usa el horario de Tu negocio."
             }
         },
         "page": {
@@ -493,12 +525,24 @@
             "qr": "Código QR de la página de reservas",
             "downloadQr": "Descargar QR",
             "onSite": "Botón en tu sitio",
-            "onSiteHelp": "Con el plugin conectado, pega este shortcode en cualquier página.",
+            "onSiteHelp": "Con el plugin conectado, pega este código en cualquier página.",
             "domainHelp": "¿Quieres la página con tu propio dominio? Configúralo en Agencia → Dominios propios.",
             "color": "Color",
             "colorBrand": "El de la marca",
             "colorCustom": "Otro color",
             "colorHex": "Color en hexadecimal",
+            "colorInvalid": "Escribe el color así: #2563eb",
+            "colors": {
+                "blue": "Azul",
+                "indigo": "Índigo",
+                "purple": "Morado",
+                "pink": "Rosado",
+                "red": "Rojo",
+                "orange": "Naranja",
+                "green": "Verde",
+                "teal": "Verde azulado",
+                "night": "Azul oscuro"
+            },
             "images": {
                 "logo": "Logo",
                 "cover": "Portada",
@@ -533,7 +577,7 @@
             "consents": "Casillas de consentimiento",
             "consentsHelp": "Para recibir promociones. Van sin marcar y con el texto legal vigente; la confirmación y los recordatorios de la cita no las necesitan.",
             "questionsHint": "Las preguntas propias de cada servicio se editan en Servicios.",
-            "redirect": "Llevar a otra página al confirmar (opcional)",
+            "redirect": "Llevar a otra página al confirmar",
             "redirectHint": "Por ejemplo, tu página de gracias. Vacío: se queda en la confirmación.",
             "redirectInvalid": "La dirección debe empezar por https://",
             "reminders": "Recordatorios",
@@ -550,7 +594,6 @@
                 "rescheduled": "Cambio de hora",
                 "cancelled": "Cancelación"
             },
-            "discard": "Descartar",
             "saved": "Ajustes guardados.",
             "preview": "Vista previa",
             "previewStep": "Paso",

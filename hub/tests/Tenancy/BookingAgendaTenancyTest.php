@@ -73,3 +73,25 @@ it('las preguntas y el detalle del lugar de otro negocio no salen en la lista de
     $this->actingAs($this->owner)->patchJson("{$this->api}/services/{$this->bService->publicId()}", ['questions' => []])->assertNotFound();
     expect(bookingIn($this->b, fn () => $this->bService->fresh()->questionList()))->toHaveCount(1);
 });
+
+it('cuántas citas hay cada día no cuenta las de otro negocio, ni con los ID de su gente (0.84.0)', function () {
+    $range = 'from=2026-11-30T05:00:00Z&to=2026-12-31T05:00:00Z&top=3';
+    foreach (['', '&services='.$this->bService->publicId()] as $filter) {
+        $this->actingAs($this->owner)->getJson("{$this->api}/appointment-days?{$range}{$filter}")->assertOk()
+            ->assertExactJson(['days' => [], 'statuses' => ['pending' => 0, 'confirmed' => 0, 'completed' => 0, 'no_show' => 0, 'cancelled' => 0], 'data' => [], 'holds' => [],
+                'counts' => ['held' => 0, 'unplaced' => 0, 'refund_due' => 0, 'balance' => 0]]);
+    }
+    $this->getJson("/api/w/{$this->b->publicId()}/bookings/appointment-days?{$range}")->assertNotFound();
+    $this->actingAs($this->bOwner)->getJson("/api/w/{$this->b->publicId()}/bookings/appointment-days?{$range}")->assertOk()->assertJsonPath('days.2026-12-01.count', 1);
+});
+
+it('el horario de las citas de otro negocio no se lee ni se mezcla con el propio (0.84.0)', function () {
+    // El otro negocio tiene uno aparte; este, ninguno.
+    $this->actingAs($this->owner)->getJson("{$this->api}/hours")->assertOk()->assertExactJson(['own' => false, 'differs' => false, 'text' => null, 'in_use' => true]);
+    $this->getJson($this->api)->assertOk()->assertJsonPath('hours', ['own' => false, 'differs' => false, 'general' => null])->assertJsonCount(0, 'availability');
+    $this->getJson("/api/w/{$this->b->publicId()}/bookings/hours")->assertNotFound();
+
+    // Volver al de Tu negocio en este no toca el del otro.
+    $this->putJson("{$this->api}/availability", ['rows' => [], 'exceptions' => [['date' => '2026-12-24', 'closed' => true]]])->assertOk();
+    $this->actingAs($this->bOwner)->getJson("/api/w/{$this->b->publicId()}/bookings/hours")->assertOk()->assertJson(['own' => true, 'differs' => true, 'text' => 'Lunes a viernes de 9:00 a 12:00.']);
+});

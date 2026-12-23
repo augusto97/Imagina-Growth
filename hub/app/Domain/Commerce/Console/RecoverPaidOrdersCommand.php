@@ -6,6 +6,8 @@ namespace App\Domain\Commerce\Console;
 
 use App\Domain\Commerce\Actions\RecomputePaidOrders;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Console\WorkspaceOption;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
@@ -30,9 +32,10 @@ final class RecoverPaidOrdersCommand extends Command
     public function handle(RecomputePaidOrders $recompute, CurrentWorkspace $current): int
     {
         $batch = max(50, min(5000, (int) $this->option('batch')));
-        foreach (WorkspaceOption::resolve((array) $this->option('workspace')) as $workspace) {
+        // El que falla se queda sin marcar y se intenta en la siguiente vuelta; los demás siguen (0.84.0).
+        KeepGoing::each('orders.recover_paid', WorkspaceOption::resolve((array) $this->option('workspace')), function (Workspace $workspace) use ($recompute, $current, $batch): void {
             if ((bool) $this->option('pending') && $workspace->setting(self::RECOVERED) !== null) {
-                continue;
+                return;
             }
             $done = $current->run($workspace, function () use ($recompute, $workspace, $batch): int {
                 $paid = 0;
@@ -47,7 +50,7 @@ final class RecoverPaidOrdersCommand extends Command
             if ($done > 0) {
                 $this->line(__(':name: :count pedidos vuelven a contar como venta.', ['name' => (string) $workspace->name, 'count' => $done]));
             }
-        }
+        }, fn (Workspace $workspace): array => ['workspace' => $workspace->id]);
 
         return self::SUCCESS;
     }

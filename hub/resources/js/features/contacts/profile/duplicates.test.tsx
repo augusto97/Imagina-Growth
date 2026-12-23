@@ -11,7 +11,7 @@ import { useToasts } from '@/stores/toast';
 import type { ContactProfile, DuplicateRow } from '../api';
 import { PossibleDuplicates } from './PossibleDuplicates';
 
-/* «¿Es la misma persona?» en el perfil: posibles duplicados con «Fusionar» y «No es la misma» (0.33.0, K15). */
+/* «¿Es la misma persona?» en el perfil: posibles duplicados con «Unir» y «No es la misma» (0.33.0, K15). */
 
 const workspace = {
     id: 'ws_1',
@@ -109,15 +109,15 @@ describe('posibles duplicados', () => {
         expect(within(second).queryByText('Misma ciudad')).toBeNull();
     });
 
-    it('«Fusionar» abre la confirmación con esa persona ya elegida', async () => {
+    it('«Unir» abre la confirmación con esa persona ya elegida', async () => {
         vi.spyOn(api, 'get').mockResolvedValue({ data: [row('ct_2')] });
         const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'ct_1', merge_id: 'mrg_1' });
         mount();
-        await userEvent.click(await screen.findByRole('button', { name: 'Fusionar con Ana Gómez' }));
+        await userEvent.click(await screen.findByRole('button', { name: 'Unir con Ana Gómez' }));
         const dialog = await screen.findByRole('dialog');
         // Directo en la confirmación: sin buscador.
         expect(within(dialog).queryByRole('textbox')).toBeNull();
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Fusionar' }));
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Unir' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/contacts/ct_1/merge', { other_id: 'ct_2' }));
     });
 

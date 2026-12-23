@@ -11,7 +11,6 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Net\BotSignals;
 use App\Support\Net\ClientIp;
 use App\Support\Net\FormStamp;
-use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,7 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class BookingLinkController
 {
-    public function __construct(private readonly CurrentWorkspace $current, private readonly PublicBooking $public, private readonly BookingPageParts $parts) {}
+    public function __construct(private readonly PublicBooking $public, private readonly BookingPageParts $parts) {}
 
     /** GET /p/{key}/reservar/mi-enlace */
     public function ask(Request $request, string $key): Response
@@ -42,7 +41,11 @@ final class BookingLinkController
                 return $this->form($workspace, $key, __('La página estuvo abierta mucho tiempo. Vuelve a enviar tu correo.'), 422);
             }
             if (mb_strlen($email) > 255 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-                return $this->form($workspace, $key, __('Escribe un correo válido.'), 422);
+                return $this->form($workspace, $key, __('Escribe un correo válido.'), 422, $request);
+            }
+            // Con el correo puesto por el navegador se envía enseguida: antes decía «revisa tu correo» sin mandar nada (0.84.0).
+            if (BotSignals::tooFast($now - $age, $now)) {
+                return $this->form($workspace, $key, BotSignals::tooFastNotice(), 422, $request);
             }
             $daily = 'igr-booking-link-day:'.$workspace->id.':'.ClientIp::key($request);
             if (! RateLimiter::attempt($daily, max(1, (int) config('igr-public.forms.booking_links_per_network_per_day', 20)), fn () => true, 86400)) {
@@ -52,7 +55,7 @@ final class BookingLinkController
                 return $response;
             }
             // Un robot ve la misma respuesta y no sale nada.
-            if (! BotSignals::trapped($request->all()) && ! BotSignals::tooFast($now - $age, $now)) {
+            if (! BotSignals::trapped($request->all())) {
                 SendRequestedLink::dispatch($workspace->id, $email);
             }
 
@@ -72,15 +75,18 @@ final class BookingLinkController
             return $this->public->missing($workspace);
         }
 
-        return $this->current->run($workspace, fn (): Response => BookingSettings::for($workspace)['enabled'] && app(BookingRules::class)->usesLinks()
+        return PublicBooking::run($workspace, fn (): Response => BookingSettings::for($workspace)['enabled'] && app(BookingRules::class)->usesLinks()
             ? $answer($workspace) : $this->public->missing($workspace));
     }
 
-    private function form(Workspace $workspace, string $key, ?string $error = null, int $status = 200, string $step = 'ask'): Response
+    /** @param  Request|null  $sent  lo que envió, para no volver a escribirlo */
+    private function form(Workspace $workspace, string $key, ?string $error = null, int $status = 200, ?Request $sent = null, string $step = 'ask'): Response
     {
+        $email = $sent?->input('email');
+
         return $this->public->view('bookings.access', $workspace, $this->parts->brand($workspace, $key) + [
             'step' => $step, 'error' => $error, 'action' => BookingPageParts::base($key).'/reservar/mi-enlace', 'backUrl' => BookingPageParts::base($key).'/reservar',
-            'stamp' => FormStamp::issue(BookingPageController::stampScope($workspace)),
+            'stamp' => FormStamp::keep(BookingPageController::stampScope($workspace), $sent?->input('t')), 'email' => is_string($email) ? mb_substr($email, 0, 255) : '',
             'askPackages' => app(BookingRules::class)->packagesInUse(),
         ], $status);
     }

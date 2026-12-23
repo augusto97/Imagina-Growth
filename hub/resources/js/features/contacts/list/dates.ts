@@ -1,4 +1,5 @@
 import { parseApiDate } from '@/lib/format';
+import { dateTimeFormat } from '@/lib/intlCache';
 
 /**
  * Fecha y hora corta para una columna de la lista («19 dic, 10:15 a. m.»): sin el año si es el de hoy en la zona del
@@ -10,5 +11,5 @@ export function shortDateTime(iso: string | null | undefined, locale = 'es-CO', 
     if (Number.isNaN(date.getTime())) return '—';
     const year = (d: Date) => new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone }).format(d);
     const sameYear = year(date) === year(now);
-    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit', timeZone }).format(date);
+    return dateTimeFormat(locale, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit', timeZone }).format(date);
 }

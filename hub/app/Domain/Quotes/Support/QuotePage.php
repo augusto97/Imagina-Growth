@@ -14,6 +14,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\NumberStyle;
 use App\Support\Tenancy\WorkspaceLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -141,7 +142,7 @@ final class QuotePage
     {
         $decimals = $currency === 'COP' || floor($value) === $value ? 0 : 2;
 
-        return '$'.number_format($value, $decimals, ',', '.');
+        return '$'.NumberStyle::format($value, $decimals);
     }
 
     /**

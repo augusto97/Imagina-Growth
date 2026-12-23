@@ -26,6 +26,9 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Bookings\Packages\PackagePresenter;
+use App\Domain\Bookings\Queries\AgendaCalendar;
+use App\Domain\Bookings\Queries\AgendaFilters;
+use App\Domain\Bookings\Support\AgendaHours;
 use App\Domain\Bookings\Support\BookingImages;
 use App\Domain\Bookings\Support\BookingPagePreview;
 use App\Domain\Bookings\Support\BookingSettings;
@@ -48,8 +51,7 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +73,7 @@ final class BookingController
     {
         Gate::authorize('ws.useLeads');
         $ws = $this->current->get();
+        $hours = AgendaHours::of($ws);
         $upcoming = HandOverAppointments::upcoming()->whereNotNull('staff_id')->groupBy('staff_id')->selectRaw('staff_id, COUNT(*) AS n')->pluck('n', 'staff_id');
 
         return response()->json([
@@ -91,12 +94,23 @@ final class BookingController
             'services' => BookingService::query()->orderBy('name')->get()->map(fn (BookingService $s) => BookingServiceController::service($s))->values(),
             // `upcoming` (0.78.0): cuántas citas tiene por atender, para preguntar quién las recibe al quitarla.
             'staff' => BookingStaff::query()->orderBy('name')->get()->map(fn (BookingStaff $s) => self::staff($s) + ['upcoming' => (int) ($upcoming[$s->id] ?? 0)])->values(),
-            'availability' => BookingAvailability::query()->orderBy('weekday')->orderBy('start_time')->get()->map(fn (BookingAvailability $a) => [
-                'id' => $a->publicId(), 'staff_id' => $a->staff_id !== null ? PrefixedId::encode('sf', $a->staff_id) : null,
+            // El que rige (0.84.0): sin otro para las citas, la semana del negocio es la de Tu negocio, con las fechas especiales de la agenda.
+            'availability' => array_map(fn (BookingAvailability $a) => [
+                'staff_id' => $a->staff_id !== null ? PrefixedId::encode('sf', $a->staff_id) : null,
                 'weekday' => $a->weekday, 'start' => substr((string) $a->start_time, 0, 5), 'end' => substr((string) $a->end_time, 0, 5),
                 'exceptions' => $a->exceptions ?? [],
-            ])->values(),
+            ], [...$hours->business, ...array_merge(...array_values($hours->people))]),
+            'hours' => $hours->resource(),
         ]);
+    }
+
+    /** GET bookings/hours — si las citas usan otro horario que el de Tu negocio, y cuál (0.84.0): lo dice Tu negocio junto al suyo */
+    public function hours(): JsonResponse
+    {
+        Gate::authorize('ws.useLeads');
+        $hours = AgendaHours::of($this->current->get(), []);
+
+        return response()->json(['own' => $hours->own, 'differs' => $hours->differs(), 'text' => $hours->text(), 'in_use' => AgendaHours::inUse()]);
     }
 
     /** PUT bookings/settings */
@@ -265,7 +279,10 @@ final class BookingController
         }
     }
 
-    /** PUT bookings/availability {staff_id?, rows: [{weekday, start, end}], exceptions: [...]} — reemplaza el horario */
+    /**
+     * PUT bookings/availability {staff_id?, rows: [{weekday, start, end}], exceptions: [...]} — reemplaza el horario. Sin
+     * franjas, una persona sigue el del negocio y el negocio el de Tu negocio (0.84.0), con las fechas especiales que mande.
+     */
     public function availability(Request $request): JsonResponse
     {
         Gate::authorize('ws.manageServices');
@@ -292,6 +309,10 @@ final class BookingController
                     'workspace_id' => $this->current->id(), 'staff_id' => $staffId, 'weekday' => (int) $row['weekday'],
                     'start_time' => $row['start'], 'end_time' => $row['end'], 'exceptions' => $i === 0 ? $exceptions : null,
                 ]);
+            }
+            if ($staffId === null && $data['rows'] === [] && $exceptions !== []) {
+                BookingAvailability::query()->create(['workspace_id' => $this->current->id(), 'staff_id' => null, 'weekday' => 1, 'start_time' => '00:00', 'end_time' => '00:00',
+                    'exceptions' => $exceptions, 'dates_only' => true]);
             }
         });
         $this->audit->handle('bookings.availability_updated', null, ['staff' => $data['staff_id'] ?? null, 'rows' => count($data['rows'])], $this->current->id());
@@ -326,50 +347,79 @@ final class BookingController
     }
 
     /**
-     * GET bookings/appointments?from=&to=&staff=&status= — las citas y las horas apartadas de ese rango, y cuántas hay en
-     * cada filtro de pago (0.79.0). Con `payment` (`held` esperando pago, `unplaced` pagó y le falta hora, `refund_due` por
-     * devolver, `balance` falta por cobrar, 0.82.0) trae todas las de ese filtro, sin importar la fecha, las más viejas primero.
+     * GET bookings/appointments?from=&to=&staff=&services=&statuses=&limit= — las citas y las horas apartadas de ese rango (`more`: hay más
+     * de las que caben; `statuses`: cuántas de cada estado, 0.84.0) y cuántas hay en cada filtro de pago (0.79.0). Con `payment` (`held` esperando pago, `unplaced` pagó y le
+     * falta hora, `refund_due` por devolver, `balance` falta por cobrar, 0.82.0) trae todas las de ese filtro, sin importar la fecha, las más
+     * viejas primero.
      */
     public function appointments(Request $request): JsonResponse
     {
         Gate::authorize('ws.useLeads');
         $data = $request->validate(['payment' => ['sometimes', 'nullable', Rule::in(['held', 'unplaced', 'refund_due', 'balance'])],
-            'from' => ['required_without:payment', 'date'], 'to' => ['required_without:payment', 'date', 'after:from'], 'staff' => ['nullable', 'string'], 'status' => ['nullable', 'string']]);
+            'from' => ['required_without:payment', 'date'], 'to' => ['required_without:payment', 'date', 'after:from'], 'limit' => ['sometimes', 'integer', 'between:1,1000']] + AgendaFilters::rules());
         $only = $data['payment'] ?? null;
-        $staff = isset($data['staff']) ? (BookingStaff::findByPublicId((string) $data['staff'])->id ?? '-') : null;
+        $filters = AgendaFilters::from($data);
+        $limit = (int) ($data['limit'] ?? 1000);
         $from = CarbonImmutable::parse((string) ($data['from'] ?? 'now'))->utc();
         $to = CarbonImmutable::parse((string) ($data['to'] ?? 'now'))->utc();
 
-        $query = self::visible(Appointment::query(), $staff)->orderBy('starts_at')->limit(1000);
-        if (isset($data['status'])) {
-            $query->whereIn('status', explode(',', (string) $data['status']));
-        }
+        $query = $filters->apply(AgendaCalendar::visible(Appointment::query()))->orderBy('starts_at')->orderBy('id')->limit($limit + 1);
         $rows = match ($only) {
-            null => $query->where('starts_at', '>=', $from)->where('starts_at', '<', $to)->get(),
+            null => $query->whereIn('status', $filters->statuses())->where('starts_at', '>=', $from)->where('starts_at', '<', $to)->get(),
             'refund_due' => $query->where('payment_status', 'refund_due')->get(),
             'balance' => $query->where('balance_due', '>', 0)->get(),
             default => $query->whereRaw('1 = 0')->get(),
         };
-        $held = self::visible(BookingHold::query(), $staff)->orderBy('starts_at')->limit(500);
+        $more = $rows->count() > $limit;
+        $rows = $rows->take($limit);
+        $held = $filters->apply(AgendaCalendar::visible(BookingHold::query()))->orderBy('starts_at')->limit(500);
         $holds = match ($only) {
-            null => $held->live()->where('starts_at', '>=', $from)->where('starts_at', '<', $to)->get(),
+            null => $filters->shows('pending') ? $held->live()->where('starts_at', '>=', $from)->where('starts_at', '<', $to)->get() : $held->getModel()->newCollection(),
             'held' => $held->live()->get(),
             'unplaced' => $held->where('status', 'unplaced')->get(),
             default => $held->whereRaw('1 = 0')->get(),
         };
+
+        return response()->json([
+            'data' => self::many($rows),
+            'holds' => HoldPresenter::many($holds),
+            'more' => $more,
+            'counts' => AgendaCalendar::payments(),
+        ] + ($only === null ? ['statuses' => AgendaCalendar::statuses($from, $to, $filters)] : []));
+    }
+
+    /**
+     * GET bookings/appointment-days?from=&to=&staff=&services=&statuses=&top= — cuántas citas y horas apartadas hay cada día del negocio
+     * (0.84.0): los puntos del calendario chico y, con `top`, la vista del mes con las primeras de cada día.
+     */
+    public function days(Request $request): JsonResponse
+    {
+        Gate::authorize('ws.useLeads');
+        $data = $request->validate(['from' => ['required', 'date'], 'to' => ['required', 'date', 'after:from'], 'top' => ['sometimes', 'integer', 'between:0,5']] + AgendaFilters::rules());
+        $from = CarbonImmutable::parse((string) $data['from'])->utc();
+        $to = CarbonImmutable::parse((string) $data['to'])->utc();
+        abort_if($from->diffInDays($to) > AgendaCalendar::MAX_DAYS, 422, (string) __('Elige un rango más corto.'));
+        $top = (int) ($data['top'] ?? 0);
+        $days = AgendaCalendar::days($this->current->get(), $from, $to, AgendaFilters::from($data), $top);
+
+        return response()->json([
+            'days' => (object) $days['days'],
+            'statuses' => $days['statuses'],
+            'data' => $days['appointments'] === [] ? [] : self::many(Appointment::query()->whereIn('id', $days['appointments'])->orderBy('starts_at')->orderBy('id')->get()),
+            'holds' => $days['held'] === [] ? [] : HoldPresenter::many(BookingHold::query()->whereIn('id', $days['held'])->orderBy('starts_at')->get()),
+        ] + ($top > 0 ? ['counts' => AgendaCalendar::payments()] : []));
+    }
+
+    /**
+     * @param  Collection<int, Appointment>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private static function many(Collection $rows): array
+    {
         $contacts = Contact::query()->whereIn('id', $rows->pluck('contact_id')->unique())->get()->keyBy('id');
         $services = BookingService::query()->whereIn('id', $rows->pluck('service_id')->unique())->get()->keyBy('id');
 
-        return response()->json([
-            'data' => $rows->map(fn (Appointment $a) => self::appointment($a, $contacts->get($a->contact_id), $services->get($a->service_id)))->values(),
-            'holds' => HoldPresenter::many($holds),
-            'counts' => [
-                'held' => self::visible(BookingHold::query(), $staff)->live()->count(),
-                'unplaced' => self::visible(BookingHold::query(), $staff)->where('status', 'unplaced')->count(),
-                'refund_due' => self::visible(Appointment::query(), $staff)->where('payment_status', 'refund_due')->count(),
-                'balance' => self::visible(Appointment::query(), $staff)->where('balance_due', '>', 0)->count(),
-            ],
-        ]);
+        return array_values($rows->map(fn (Appointment $a) => self::appointment($a, $contacts->get($a->contact_id), $services->get($a->service_id)))->all());
     }
 
     /**
@@ -577,28 +627,6 @@ final class BookingController
             'unpaid' => BookingHold::query()->whereIn('status', ['expired', 'released'])->where('created_at', '>=', $since)
                 ->where(fn ($q) => $q->whereNull('end_reason')->orWhereNotIn('end_reason', ['replaced', 'link_failed']))->count(),
         ] + ($sold > 0 ? ['packages' => ['count' => $sold, 'sold' => $money ? Decimal::of((string) $packages->sum('paid_amount')) : null]] : []);
-    }
-
-    /**
-     * Las de esa persona del equipo y, para el rol agente, solo las de sus contactos (los de sus conversaciones asignadas).
-     *
-     * @template T of Model
-     *
-     * @param  Builder<T>  $query
-     * @return Builder<T>
-     */
-    private static function visible(Builder $query, ?string $staffId): Builder
-    {
-        if ($staffId !== null) {
-            $query->where('staff_id', $staffId);
-        }
-        if (! Gate::allows('ws.viewAllContacts')) {
-            $contacts = Contact::query();
-            ContactAccess::scope($contacts);
-            $query->whereIn('contact_id', $contacts->select('contacts.id'));
-        }
-
-        return $query;
     }
 
     /** Quien no ve todos los contactos solo ve y mueve las citas de las personas que ve (las mismas de la agenda, 0.42.0). */

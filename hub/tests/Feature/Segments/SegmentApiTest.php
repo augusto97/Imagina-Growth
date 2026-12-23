@@ -69,7 +69,12 @@ it('crea, calcula, recalcula con segment.entered/exited, y protege los del siste
     $this->actingAs($this->owner)->getJson("{$this->base}/{$id}")->assertJsonPath('member_count', 1)->assertJsonPath('definition.conditions.0.value', 'Manizales');
     Event::assertNotDispatched(EventIngested::class);
 
-    $this->actingAs($this->owner)->patchJson("{$this->base}/{$id}", ['definition' => segDefinition('Pereira')])->assertOk();
+    // Cambiar las condiciones no avisa a nadie (0.84.0, K27), salvo que se pida al guardar.
+    $this->actingAs($this->owner)->patchJson("{$this->base}/{$id}", ['definition' => segDefinition('Nadie')])->assertOk();
+    $this->actingAs($this->owner)->patchJson("{$this->base}/{$id}", ['definition' => segDefinition('Manizales')])->assertOk();
+    Event::assertNotDispatched(EventIngested::class);
+
+    $this->actingAs($this->owner)->patchJson("{$this->base}/{$id}", ['definition' => segDefinition('Pereira'), 'enter_now' => true])->assertOk();
     Event::assertDispatched(EventIngested::class, fn (EventIngested $e) => $e->event === 'segment.entered' && $e->contactId === $this->luis->id);
     Event::assertDispatched(EventIngested::class, fn (EventIngested $e) => $e->event === 'segment.exited' && $e->contactId === $this->ana->id);
     $rows = $this->chRows($this->ws, 'SELECT event, contact_id FROM events WHERE workspace_id = {workspace_id:UInt32} ORDER BY event');

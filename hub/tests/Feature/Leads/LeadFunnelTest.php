@@ -71,7 +71,8 @@ it('cuenta a dónde llegaron los leads en la semana, frente a la anterior, y la 
 
     expect(collect($f['stages'])->pluck('reached', 'key')->all())->toBe(['new' => 4, 'contacted' => 3, 'qualified' => 3, 'proposal' => 2, 'won' => 1])
         ->and(collect($f['stages'])->pluck('previous', 'key')->all())->toBe(['new' => 2, 'contacted' => 1, 'qualified' => 0, 'proposal' => 0, 'won' => 0])
-        ->and(collect($f['stages'])->pluck('conversion', 'key')->all())->toBe(['new' => null, 'contacted' => 0.75, 'qualified' => 1.0, 'proposal' => 0.6667, 'won' => 0.5])
+        // Las mismas personas (0.84.0): de los 3 contactados, 2 llegaron a «Calificado» (el tercero se perdió); el otro venía de la semana anterior.
+        ->and(collect($f['stages'])->pluck('conversion', 'key')->all())->toBe(['new' => null, 'contacted' => 0.75, 'qualified' => 0.6667, 'proposal' => 0.6667, 'won' => 0.5])
         ->and($f['stages'][1]['previous_conversion'])->toBe(0.5)->and($f['stages'][1]['change_points'])->toBe(25.0);
     // Dónde se cae: de 90 días de leads, el paso con menos conversión.
     expect($f['drop'])->toMatchArray(['from' => 'proposal', 'to' => 'won', 'conversion' => 0.5, 'entered' => 2, 'passed' => 1, 'cohort' => 7]);
@@ -155,7 +156,8 @@ it('E18: un negocio de servicios recibe sus cifras (contactos, citas, ganados), 
     $analysis = leadsRun($this, fn () => AiReport::query()->where('kind', 'weekly')->firstOrFail());
     expect($analysis->facts['tipo_de_negocio'])->toBe('services')
         ->and(array_column($analysis->facts['indicadores'], 'metrica'))->toBe(WeeklyReport::SERVICES_METRICS)
-        ->and(array_column($analysis->actions, 'ruta'))->toBe(['hoy', 'leads', 'hallazgos'])
+        // La segunda es la estrategia que falta prender, no una lista (0.84.0, R15).
+        ->and(array_column($analysis->actions, 'ruta'))->toBe(['hoy', 'estrategias/service_lead', 'hallazgos'])
         ->and($analysis->body_markdown)->toContain('Contactos nuevos')->not->toContain('Ventas');
 });
 

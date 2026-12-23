@@ -51,7 +51,7 @@ export function RecoverLeads({ sourceId, form }: { sourceId: string; form: LeadA
                     start.mutate();
                 }}
             >
-                <p className="igr:text-[13px] igr:text-muted-foreground">{t('capture.ads.recover.consentFirst')}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{t('capture.ads.recover.consentFirst')}</p>
             </ConfirmDialog>
         </div>
     );

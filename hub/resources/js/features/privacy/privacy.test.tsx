@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
@@ -28,6 +28,8 @@ describe('borrado de datos', () => {
         expect(dueTone({ status: 'pending', due_at: '2026-11-20T12:00:00Z' }, now)).toBe('soon');
         expect(dueTone({ status: 'pending', due_at: '2026-12-10T12:00:00Z' }, now)).toBe('ok');
         expect(dueTone({ status: 'completed', due_at: '2026-11-17T12:00:00Z' }, now)).toBeNull();
+        // Ya no espera a nadie del equipo: termina sola.
+        expect(dueTone({ status: 'erasing', due_at: '2026-11-17T12:00:00Z' }, now)).toBeNull();
     });
 });
 
@@ -55,5 +57,22 @@ describe('solicitudes de datos (0.78.0)', () => {
         expect(screen.getAllByText('Formulario público')).toHaveLength(2);
         expect(screen.getByRole('link', { name: 'Descargar PDF' }).getAttribute('href')).toBe('/api/w/ws_1/data-requests/dr_2/download?formato=pdf');
         expect(screen.getByRole('link', { name: 'Archivo técnico' }).getAttribute('href')).toBe('/api/w/ws_1/data-requests/dr_2/download?formato=json');
+    });
+
+    it('una que se está borrando no se ve atendida ni se puede volver a pedir (0.84.0)', () => {
+        const { container } = render(
+            <QueryClientProvider client={new QueryClient()}>
+                <MemoryRouter>
+                    <WorkspaceContext.Provider value={{ workspace, me: { workspaces: [workspace] } as never }}>
+                        <DataRequestsTable requests={[request({ kind: 'delete', status: 'erasing', origin: 'panel', due_at: '2026-11-19T12:00:00Z' })]} canExport canDelete />
+                    </WorkspaceContext.Provider>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        );
+        const row = within(container);
+        expect(row.getByText('Borrando')).toBeInTheDocument();
+        expect(row.queryByText('Atendida')).toBeNull();
+        expect(row.getByText('Falta su actividad en el sitio. Termina solo.')).toBeInTheDocument();
+        expect(row.queryByRole('button', { name: 'Borrar' })).toBeNull();
     });
 });

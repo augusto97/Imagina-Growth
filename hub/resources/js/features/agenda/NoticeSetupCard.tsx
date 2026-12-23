@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useBookingNoticeSetup, type BookingNoticeSetup } from '@/features/notices/api';
 import { useNoticeCenter } from '@/features/notices/model';
+import { blockedByError } from '@/lib/staleQuery';
 
 /** Dónde se arregla cada cosa que falta (ruta dentro del espacio de trabajo). */
 const FIX_PATH: Record<string, string> = {
@@ -30,7 +31,7 @@ export function NoticeSetupCard({ onRequireEmail, onChooseTemplate, saving }: { 
     if (setup.isPending) {
         return <Skeleton className="igr:h-48 igr:lg:col-span-2" />;
     }
-    if (setup.isError) {
+    if (blockedByError(setup)) {
         return null;
     }
     const s: BookingNoticeSetup = setup.data;
@@ -48,7 +49,7 @@ export function NoticeSetupCard({ onRequireEmail, onChooseTemplate, saving }: { 
                 </CardTitle>
                 <CardDescription>{t('notices.setup.description')}</CardDescription>
             </CardHeader>
-            <CardContent className="igr:space-y-4 igr:text-[13px]">
+            <CardContent className="igr:space-y-4 igr:text-support">
                 {s.fixes.includes('nothing_reaches') ? <Callout tone="danger" title={t('notices.setup.nothing')} /> : null}
                 <div className="igr:grid igr:gap-4 igr:md:grid-cols-2">
                     <section className="igr:space-y-2">
@@ -133,9 +134,9 @@ function Line({ ok, icon: Icon, children }: { ok: boolean; icon: typeof Mail; ch
             <Icon className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
             <span className="igr:min-w-0 igr:flex-1">{children}</span>
             {ok ? (
-                <CheckCircle2 className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
+                <CheckCircle2 className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
             ) : (
-                <AlertTriangle className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden />
+                <AlertTriangle className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning-icon" aria-hidden />
             )}
         </p>
     );

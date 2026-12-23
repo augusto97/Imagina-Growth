@@ -13,6 +13,7 @@ import { BookDialog } from './BookDialog';
 import { AgendaSummary } from './CalendarSidebar';
 import { CalendarTab } from './CalendarTab';
 import { holdText, paidWith, untilLabel } from './model';
+import { PaymentLine } from './PaymentParts';
 import type { Appointment, AppointmentPayment, BookingDecision, BookingHold, BookingMetrics, BookingOverview } from './types';
 
 /* Citas que se pagan antes en la agenda del panel (0.79.0): horas apartadas, pagos por resolver, devoluciones y «Nueva cita». */
@@ -117,6 +118,12 @@ describe('cómo se dice', () => {
         expect(paidWith(payment, 'es-CO', t)).toBe('Pagó $80.000 con Mercado Pago (PSE)');
         expect(paidWith({ ...payment, method: null }, 'es-CO', t)).toBe('Pagó $80.000 con Mercado Pago');
         expect(paidWith({ ...payment, provider: null }, 'es-CO', t)).toBe('Pagó $80.000');
+    });
+
+    it('si le devolvieron una parte, lo que pagó sigue a la vista con lo que queda (0.84.0)', () => {
+        render(wrap(<PaymentLine payment={{ ...payment, amount: '50000.00', refunded: '30000.00' }} />));
+        expect(screen.getByText(/^Pagó \$80\.000 con Mercado Pago \(PSE\)/)).toBeInTheDocument();
+        expect(screen.getByText('Se le devolvieron $30.000: quedan $50.000.')).toBeInTheDocument();
     });
 });
 
@@ -239,6 +246,8 @@ describe('«Nueva cita» de un servicio que se paga antes', () => {
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/appointments', { contact_id: 'ct_1', service_id: 'bs_1', start: '2026-12-08T19:00:00Z', staff_id: null, notes: undefined });
         expect(await screen.findByRole('dialog', { name: 'La hora quedó apartada' })).toBeInTheDocument();
         expect(screen.getByDisplayValue('https://pagos.example.com/1')).toBeInTheDocument();
+        // O se comparte, con el mensaje ya escrito (0.84.0).
+        expect(decodeURIComponent(screen.getByRole('link', { name: 'Compartir' }).getAttribute('href') ?? '')).toMatch(/^https:\/\/wa\.me\/\?text=.+: \$80\.000\. Puedes pagarlo aquí: https:\/\/pagos\.example\.com\/1$/);
     });
 
     it('agendar sin cobrar pide el motivo', async () => {

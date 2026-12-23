@@ -1,12 +1,15 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { Appointment, AppointmentAction, AppointmentDetail, AppointmentsPage, BookingHold, BookingMetrics, BookingOverview, BookingSettings, BookResult, CalendarProvider, HandOverResult, PageImages, PaymentCounts, Service, ServiceInput, Slot, Staff } from './types';
+import type { CalendarFilters } from './model';
+import type { Appointment, AppointmentAction, AppointmentDays, AppointmentDetail, AppointmentsPage, BookingHold, BookingMetrics, BookingOverview, BookingSettings, BookResult, CalendarProvider, HandOverResult, PageImages, PaymentCounts, Service, ServiceInput, Slot, Staff } from './types';
 
 export const agendaKeys = {
     all: (ws: string) => ['ws', ws, 'bookings'] as const,
     overview: (ws: string) => ['ws', ws, 'bookings', 'overview'] as const,
-    appointments: (ws: string, from: string, to: string, staff: string) => ['ws', ws, 'bookings', 'appointments', from, to, staff] as const,
+    hours: (ws: string) => ['ws', ws, 'bookings', 'hours'] as const,
+    appointments: (ws: string, query: string) => ['ws', ws, 'bookings', 'appointments', query] as const,
+    days: (ws: string, query: string) => ['ws', ws, 'bookings', 'appointment-days', query] as const,
     payment: (ws: string, filter: string) => ['ws', ws, 'bookings', 'payment', filter] as const,
     metrics: (ws: string, days: number) => ['ws', ws, 'bookings', 'metrics', days] as const,
     slots: (ws: string, service: string, date: string, staff: string, moving: string) => ['ws', ws, 'bookings', 'slots', service, date, staff, moving] as const,
@@ -37,14 +40,42 @@ export function useBookings(ws: string) {
     });
 }
 
-export function useAppointments(ws: string, from: string, to: string, staff: string) {
-    const qs = new URLSearchParams({ from, to });
-    if (staff !== '') qs.set('staff', staff);
+/** Lo que se eligió ver en el calendario; sin `statuses`, todos los estados. */
+export type AgendaPick = Pick<CalendarFilters, 'staff' | 'services'> & Partial<Pick<CalendarFilters, 'statuses'>>;
+
+/** «Sin persona» y «ningún estado» van como `none`: vacío es todo. */
+function agendaQuery(range: { from: string; to: string }, pick: AgendaPick): URLSearchParams {
+    const qs = new URLSearchParams({ from: range.from, to: range.to });
+    if (pick.staff.length > 0) qs.set('staff', pick.staff.map((id) => id || 'none').join(','));
+    if (pick.services.length > 0) qs.set('services', pick.services.join(','));
+    if (pick.statuses) qs.set('statuses', pick.statuses.join(',') || 'none');
+    return qs;
+}
+
+/** Las citas de un rango: el día y la semana, o las que siguen (`limit`). */
+export function useAppointments(ws: string, range: { from: string; to: string }, { pick, limit, enabled = true }: { pick: AgendaPick; limit?: number; enabled?: boolean }) {
+    const query = agendaQuery(range, pick);
+    if (limit !== undefined) query.set('limit', String(limit));
+    const qs = query.toString();
     return useQuery({
-        queryKey: agendaKeys.appointments(ws, from, to, staff),
-        queryFn: ({ signal }) => api.get<AppointmentsPage>(`${base(ws)}/appointments?${qs.toString()}`, signal),
+        queryKey: agendaKeys.appointments(ws, qs),
+        queryFn: ({ signal }) => api.get<AppointmentsPage>(`${base(ws)}/appointments?${qs}`, signal),
         placeholderData: keepPreviousData,
         refetchInterval: 60_000,
+        enabled,
+    });
+}
+
+/** Cuántas hay cada día (0.84.0): los puntos del calendario chico y, con `top`, la vista del mes con las primeras de cada día. */
+export function useAppointmentDays(ws: string, range: { from: string; to: string }, { pick, top = 0 }: { pick: AgendaPick; top?: number }) {
+    const query = agendaQuery(range, pick);
+    if (top > 0) query.set('top', String(top));
+    const qs = query.toString();
+    return useQuery({
+        queryKey: agendaKeys.days(ws, qs),
+        queryFn: ({ signal }) => api.get<AppointmentDays>(`${base(ws)}/appointment-days?${qs}`, signal),
+        placeholderData: keepPreviousData,
+        refetchInterval: top > 0 ? 60_000 : 300_000,
     });
 }
 

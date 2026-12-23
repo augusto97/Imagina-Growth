@@ -95,7 +95,7 @@ describe('teléfono y correo del perfil', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
         expect((await screen.findByRole('link', { name: 'Ana G.' })).getAttribute('href')).toBe('/w/ws_1/contactos/ct_2');
         await userEvent.click(screen.getByRole('button', { name: 'Unir perfiles' }));
-        await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Fusionar' }));
+        await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unir' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith(`${url}/merge`, { other_id: 'ct_2' }));
         // Solo lo que había quedado a medias: los campos propios que trajo el otro perfil no se pisan.
         await waitFor(() => expect(patch).toHaveBeenLastCalledWith(url, { phone: '3001119999' }));

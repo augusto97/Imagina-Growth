@@ -142,6 +142,16 @@ describe('asistente del cotizador: las pantallas', () => {
         expect(onBlank).toHaveBeenCalled();
     });
 
+    it('cada oficio lleva su ícono y no un emoji, y su tipo va como texto (0.84.0)', () => {
+        wrap(<WhatStep templates={[...templates, { ...(templates[0] as QuoteTemplate), key: 'otro_oficio', icon: '🦄', name: 'Otro oficio' }]} loading={false} ai={false} selected={null} onTemplate={vi.fn()} onBlank={vi.fn()} onProposal={vi.fn()} />);
+        for (const name of [/Pintura/, /Clases y tutorías/, /Otro oficio/]) {
+            const card = screen.getByRole('radio', { name });
+            expect(card.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+            expect(card.querySelector('svg')).not.toBeNull();
+        }
+        expect(screen.getAllByText('Por área o cantidad')[0]?.className).not.toContain('igr:border');
+    });
+
     it('con IA pide una descripción de al menos 15 caracteres antes de armarlo', () => {
         wrap(<WhatStep templates={templates} loading={false} ai selected={null} onTemplate={vi.fn()} onBlank={vi.fn()} onProposal={vi.fn()} />);
         const button = screen.getByRole('button', { name: /Armarlo con IA/ });

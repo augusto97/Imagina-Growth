@@ -3,7 +3,9 @@ import { type KeyboardEvent, useContext, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input, Select } from '@/components/ui/input';
 import { MoneyInput } from '@/components/ui/money-input';
+import { TOUCH_AROUND } from '@/components/ui/touch';
 import { useDebounced } from '@/hooks/useDebounced';
+import { useSuggestions } from '@/hooks/useSuggestions';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { usePicker } from '../api';
@@ -14,7 +16,9 @@ import { BuilderContext } from './context';
  * conmutables, números y el selector de productos o categorías del catálogo.
  */
 
-const chip = 'igr:inline-flex igr:items-center igr:gap-1 igr:rounded igr:bg-secondary igr:px-1.5 igr:py-0.5 igr:text-xs';
+const chip = 'igr:inline-flex igr:items-center igr:gap-1 igr:rounded igr:bg-secondary igr:px-1.5 igr:py-0.5 igr:text-caption';
+/** La X de un chip: 20 px sin agrandar el chip, y 40 con el dedo. */
+const chipX = cn('igr:-my-1 igr:-mr-1 igr:rounded-full igr:p-1 igr:text-muted-foreground igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring', TOUCH_AROUND);
 
 export function ChipsInput({
     values,
@@ -59,7 +63,7 @@ export function ChipsInput({
                 <span key={v} className={chip}>
                     {labelFor(v)}
                     {disabled ? null : (
-                        <button type="button" className="igr:text-muted-foreground igr:hover:text-foreground" onClick={() => onChange(values.filter((x) => x !== v))} aria-label={t('segments.builder.removeValue', { value: labelFor(v) })}>
+                        <button type="button" className={chipX} onClick={() => onChange(values.filter((x) => x !== v))} aria-label={t('segments.builder.removeValue', { value: labelFor(v) })}>
                             <X className="igr:size-3" />
                         </button>
                     )}
@@ -67,7 +71,7 @@ export function ChipsInput({
             ))}
             {disabled ? null : (
                 <input
-                    className="igr:h-6 igr:min-w-24 igr:flex-1 igr:bg-transparent igr:text-[13px] igr:outline-none igr:placeholder:text-muted-foreground"
+                    className="igr:h-6 igr:min-w-24 igr:flex-1 igr:bg-transparent igr:text-support igr:outline-none igr:placeholder:text-muted-foreground"
                     value={draft}
                     list={suggestions.length > 0 ? listId : undefined}
                     placeholder={values.length === 0 ? (placeholder ?? t('segments.builder.typeAndEnter')) : ''}
@@ -110,7 +114,7 @@ export function ToggleChips({ options, values, onChange, disabled = false, label
                         aria-pressed={on}
                         onClick={() => onChange(on ? values.filter((v) => v !== o.value) : [...values, o.value])}
                         className={cn(
-                            'igr:inline-flex igr:h-7 igr:items-center igr:gap-1 igr:rounded-md igr:border igr:px-2 igr:text-xs igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40',
+                            'igr:inline-flex igr:h-7 igr:items-center igr:gap-1 igr:rounded-md igr:border igr:px-2 igr:text-caption igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40',
                             on ? 'igr:border-primary/40 igr:bg-primary/10 igr:text-primary' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
                         )}
                     >
@@ -138,7 +142,7 @@ export function NumberInput({ value, onChange, label, min, max, step, suffix, di
                 aria-label={label}
                 onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
             />
-            {suffix ? <span className="igr:text-xs igr:text-muted-foreground">{suffix}</span> : null}
+            {suffix ? <span className="igr:text-caption igr:text-muted-foreground">{suffix}</span> : null}
         </span>
     );
 }
@@ -148,7 +152,7 @@ export function AmountInput({ value, onChange, label, currency, suffix, disabled
     return (
         <span className="igr:inline-flex igr:items-center igr:gap-1.5">
             <MoneyInput className={cn('igr:w-24', className)} currency={currency ?? null} allowNegative value={value} disabled={disabled} aria-label={label} onValueChange={(v) => onChange(v === '' ? null : Number(v))} />
-            {suffix ? <span className="igr:text-xs igr:text-muted-foreground">{suffix}</span> : null}
+            {suffix ? <span className="igr:text-caption igr:text-muted-foreground">{suffix}</span> : null}
         </span>
     );
 }
@@ -166,55 +170,51 @@ export function SimpleSelect<T extends string>({ value, onChange, options, label
 }
 
 /** Productos o categorías del catálogo sincronizado, con búsqueda. */
-export function CatalogPicker({ kind, ids, onChange }: { kind: 'products' | 'categories'; ids: string[]; onChange: (ids: string[]) => void }) {
+export function CatalogPicker({
+    kind,
+    ids,
+    onChange,
+    id,
+}: {
+    kind: 'products' | 'categories';
+    ids: string[];
+    onChange: (ids: string[]) => void;
+    /** El de su `Label`, si se ve: el nombre lo pone ella. */
+    id?: string;
+}) {
     const { t } = useTranslation();
     // También se usa fuera del constructor (plantillas de la biblioteca).
     const ws = useWorkspace().workspace.id;
     const readOnly = useContext(BuilderContext)?.readOnly ?? false;
     const [query, setQuery] = useState('');
-    const [open, setOpen] = useState(false);
-    const [active, setActive] = useState(0);
     const q = useDebounced(query.trim(), 250);
     const selected = usePicker(ws, kind, '', ids);
     const results = usePicker(ws, kind, q, []);
     const names = new Map((ids.length > 0 ? (selected.data ?? []) : []).map((item) => [item.id, item.name]));
     const options = (results.data ?? []).filter((item) => !ids.includes(item.id));
-    const listId = useId();
-
-    const pick = (id: string) => {
-        onChange([...ids, id]);
-        setQuery('');
-        setActive(0);
-    };
+    const list = useSuggestions({
+        // Mientras llegan los de lo último que se escribió, Enter no elige uno de la búsqueda anterior.
+        count: q === query.trim() && !results.isPlaceholderData ? options.length : 0,
+        stay: true,
+        onPick: (i) => {
+            const item = options[i];
+            if (item) onChange([...ids, item.id]);
+            setQuery('');
+        },
+    });
     const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setOpen(true);
-            setActive((i) => Math.min(i + 1, options.length - 1));
-        } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setActive((i) => Math.max(i - 1, 0));
-        } else if (e.key === 'Enter') {
-            e.preventDefault();
-            const item = options[active];
-            if (item) {
-                pick(item.id);
-            }
-        } else if (e.key === 'Escape') {
-            setOpen(false);
-        } else if (e.key === 'Backspace' && query === '' && ids.length > 0) {
-            onChange(ids.slice(0, -1));
-        }
+        if (e.key === 'Backspace' && query === '' && ids.length > 0) onChange(ids.slice(0, -1));
+        else list.field.onKeyDown(e);
     };
 
     return (
         <div className="igr:relative igr:min-w-56 igr:flex-1">
             <div className="igr:flex igr:min-h-8 igr:flex-wrap igr:items-center igr:gap-1 igr:rounded-md igr:border igr:border-input igr:bg-background igr:px-1.5 igr:py-1 igr:focus-within:ring-2 igr:focus-within:ring-ring/40">
-                {ids.map((id) => (
-                    <span key={id} className={chip}>
-                        {names.get(id) ?? (selected.isPending ? '…' : t('segments.builder.missingItem', { id }))}
+                {ids.map((item) => (
+                    <span key={item} className={chip}>
+                        {names.get(item) ?? (selected.isPending ? '…' : t('segments.builder.missingItem', { id: item }))}
                         {readOnly ? null : (
-                            <button type="button" className="igr:text-muted-foreground igr:hover:text-foreground" onClick={() => onChange(ids.filter((x) => x !== id))} aria-label={t('segments.builder.removeValue', { value: names.get(id) ?? id })}>
+                            <button type="button" className={chipX} onClick={() => onChange(ids.filter((x) => x !== item))} aria-label={t('segments.builder.removeValue', { value: names.get(item) ?? item })}>
                                 <X className="igr:size-3" />
                             </button>
                         )}
@@ -224,44 +224,31 @@ export function CatalogPicker({ kind, ids, onChange }: { kind: 'products' | 'cat
                     <span className="igr:flex igr:min-w-32 igr:flex-1 igr:items-center igr:gap-1">
                         <Search className="igr:size-3.5 igr:text-muted-foreground" />
                         <input
-                            role="combobox"
-                            aria-expanded={open}
-                            aria-controls={listId}
-                            aria-label={t(`segments.builder.search_${kind}`)}
-                            className="igr:h-6 igr:flex-1 igr:bg-transparent igr:text-[13px] igr:outline-none igr:placeholder:text-muted-foreground"
+                            {...list.field}
+                            id={id}
+                            aria-label={id === undefined ? t(`segments.builder.search_${kind}`) : undefined}
+                            className="igr:h-6 igr:flex-1 igr:bg-transparent igr:text-support igr:outline-none igr:placeholder:text-muted-foreground"
                             placeholder={t(`segments.builder.search_${kind}`)}
                             value={query}
-                            onChange={(e) => {
-                                setQuery(e.target.value);
-                                setOpen(true);
-                                setActive(0);
-                            }}
-                            onFocus={() => setOpen(true)}
-                            onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+                            onChange={(e) => setQuery(e.target.value)}
                             onKeyDown={onKeyDown}
                         />
                     </span>
                 )}
             </div>
-            {open && !readOnly ? (
-                <ul id={listId} role="listbox" className="igr:absolute igr:z-20 igr:mt-1 igr:max-h-64 igr:w-full igr:overflow-auto igr:rounded-md igr:border igr:bg-popover igr:p-1 igr:shadow-lg">
+            {list.open && !readOnly ? (
+                <ul {...list.list} aria-label={t(`segments.builder.search_${kind}`)} className="igr:absolute igr:z-20 igr:mt-1 igr:max-h-64 igr:w-full igr:overflow-auto igr:rounded-md igr:border igr:bg-popover igr:p-1 igr:shadow-lg">
                     {options.length === 0 ? (
-                        <li className="igr:px-2 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{results.isFetching ? t('common.loading') : t('segments.builder.noResults')}</li>
+                        <li className="igr:px-2 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{results.isFetching ? t('common.loading') : t('segments.builder.noResults')}</li>
                     ) : (
                         options.map((item, i) => (
                             <li
                                 key={item.id}
-                                role="option"
-                                aria-selected={i === active}
-                                className={cn('igr:flex igr:cursor-pointer igr:items-center igr:justify-between igr:gap-2 igr:rounded igr:px-2 igr:py-1.5 igr:text-[13px]', i === active ? 'igr:bg-accent' : 'igr:hover:bg-accent/60')}
-                                onMouseDown={(e) => {
-                                    e.preventDefault();
-                                    pick(item.id);
-                                }}
-                                onMouseEnter={() => setActive(i)}
+                                {...list.option(i)}
+                                className="igr:flex igr:cursor-pointer igr:items-center igr:justify-between igr:gap-2 igr:rounded igr:px-2 igr:py-1.5 igr:text-support igr:aria-selected:bg-accent igr:pointer-coarse:min-h-10"
                             >
                                 <span className="igr:truncate">{item.name}</span>
-                                <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground">{item.sku ?? `#${item.id}`}</span>
+                                <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">{item.sku ?? `#${item.id}`}</span>
                             </li>
                         ))
                     )}

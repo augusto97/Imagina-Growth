@@ -56,7 +56,7 @@ export function DescribeGroup({ onDone }: { onDone: (group: DescribedGroup) => v
                 <Sparkles className="igr:size-3.5 igr:text-primary" aria-hidden="true" />
                 {t('segments.fromWords.title')}
             </Label>
-            <p className="igr:text-[13px] igr:text-muted-foreground">{t('segments.fromWords.help')}</p>
+            <p className="igr:text-support igr:text-muted-foreground">{t('segments.fromWords.help')}</p>
             <Textarea
                 id="segment-describe"
                 className="igr:min-h-16"
@@ -72,7 +72,7 @@ export function DescribeGroup({ onDone }: { onDone: (group: DescribedGroup) => v
                 }}
             />
             {error ? (
-                <p className="igr:text-xs igr:text-destructive" role="alert">
+                <p className="igr:text-caption igr:text-destructive" role="alert">
                     {error}
                 </p>
             ) : null}

@@ -21,7 +21,7 @@ export function PackageChoice({ decision, apart, onApart, tooLate, canManage }: 
     return (
         <div className="igr:space-y-2">
             <fieldset className="igr:space-y-2">
-                <legend className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('packages.book.legend')}</legend>
+                <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('packages.book.legend')}</legend>
                 <ChoiceCard name="book-package" size="sm" value="use" checked={!apart} onChange={() => onApart(false)} title={t('packages.book.use')} description={t('packages.book.useHelp', { name: p.name, count: p.available })} />
                 <ChoiceCard
                     name="book-package"

@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { SideSection } from '@/components/ui/side-section';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { useContactPackages } from './api';
 import { LazyPurchasePanel, LazySellDialogs } from './LazyPackages';
@@ -39,11 +40,10 @@ export function ContactPackagesCard({ contact, framed = false }: { contact: { id
     };
 
     const body = (
-        <section data-testid="packages-card" aria-label={t('packages.card.title')}>
-            <h3 className="igr:mb-2 igr:text-[13px] igr:font-semibold">{t('packages.card.title')}</h3>
-            {data.data.length === 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('packages.card.empty')}</p> : null}
+        <SideSection title={t('packages.card.title')} data-testid="packages-card">
+            {data.data.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('packages.card.empty')}</p> : null}
             {data.data.length > 0 ? (
-                <ul className="igr:space-y-2">
+                <ul className="igr:-mx-2">
                     {[...shown, ...(all ? rest : [])].map((p) => (
                         <li key={p.id}>
                             <PurchaseLine purchase={p} onOpen={() => setOpenId(p.id)} />
@@ -52,17 +52,17 @@ export function ContactPackagesCard({ contact, framed = false }: { contact: { id
                 </ul>
             ) : null}
             {rest.length > 0 ? (
-                <Button variant="link" size="sm" className="igr:mt-1 igr:h-auto igr:p-0 igr:py-1" aria-expanded={all} onClick={() => setAll(!all)}>
+                <Button variant="link" size="sm" className="igr:h-8 igr:text-caption igr:pointer-coarse:h-10" aria-expanded={all} onClick={() => setAll(!all)}>
                     {all ? t('packages.card.less') : t('packages.card.more', { count: rest.length })}
                 </Button>
             ) : null}
             {canSell && data.has_packages ? (
-                <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-2">
-                    <Button size="sm" variant="outline" onClick={() => start('sell')}>
+                <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
+                    <Button size="sm" variant="outline" className="igr:pointer-coarse:h-10" onClick={() => start('sell')}>
                         <Send aria-hidden />
                         {t('packages.sell')}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => start('register')}>
+                    <Button size="sm" variant="ghost" className="igr:pointer-coarse:h-10" onClick={() => start('register')}>
                         <ClipboardPen aria-hidden />
                         {t('packages.register')}
                     </Button>
@@ -70,17 +70,12 @@ export function ContactPackagesCard({ contact, framed = false }: { contact: { id
             ) : null}
             <LazySellDialogs mode={mode} open={selling !== null} onOpenChange={(o) => !o && setSelling(null)} contact={{ id: contact.id, name: contact.name ?? '', email: null, phone: null }} packageId={null} />
             <LazyPurchasePanel id={openId} onClose={() => setOpenId(null)} />
-        </section>
+        </SideSection>
     );
-    return framed ? (
-        <Card>
-            <CardContent className="igr:pt-5">{body}</CardContent>
-        </Card>
-    ) : (
-        body
-    );
+    return framed ? <Card className="igr:p-4 igr:sm:p-5">{body}</Card> : body;
 }
 
+/** Una compra: se abre para agendar, ver las sesiones o sumar una. El fondo aparece al pasar el mouse, sin caja. */
 function PurchaseLine({ purchase: p, onOpen }: { purchase: PackagePurchase; onOpen: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -89,11 +84,11 @@ function PurchaseLine({ purchase: p, onOpen }: { purchase: PackagePurchase; onOp
         <button
             type="button"
             onClick={onOpen}
-            className="igr:flex igr:min-h-11 igr:w-full igr:items-center igr:gap-2 igr:rounded-md igr:border igr:bg-card igr:p-2 igr:text-left igr:text-xs igr:transition-colors igr:hover:bg-accent/40 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:outline-none"
+            className="igr:flex igr:min-h-11 igr:w-full igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:py-1.5 igr:text-left igr:text-support igr:transition-colors igr:hover:bg-accent/60 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:outline-none"
         >
             <span className="igr:min-w-0 igr:flex-1">
                 <span className="igr:block igr:truncate igr:font-medium">{p.name}</span>
-                <span className="igr:block igr:text-muted-foreground igr:tabular-nums">{[leftText(p, t), expiryText(p, workspace, t)].filter((x) => x !== null).join(' · ')}</span>
+                <span className="igr:block igr:text-caption igr:text-muted-foreground igr:tabular-nums">{[leftText(p, t), expiryText(p, workspace, t)].filter((x) => x !== null).join(' · ')}</span>
             </span>
             <Badge variant={badge.tone} className="igr:shrink-0">
                 {t(`packages.status.${badge.key}`)}

@@ -1,15 +1,17 @@
 import { Banknote, CircleSlash2, Link2, Undo2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-field';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { MoreMenu } from '@/components/ui/more-menu';
+import { paidInAll } from '@/features/payments/payments';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import type { BalanceStep } from './BalanceDialogs';
 import { balanceText, money } from './model';
-import { RefundedButton } from './PaymentParts';
+import { PartBack, RefundedButton } from './PaymentParts';
 import type { AppointmentDetail, BalanceDetail } from './types';
 
 /**
@@ -43,25 +45,27 @@ export function BalanceSummary({ detail, balance, name, onStep }: { detail: Appo
             <ul className="igr:space-y-2" aria-label={t('agenda.pay.balance.list')}>
                 {deposit !== null ? (
                     <PaymentRow
-                        title={t('agenda.pay.balance.deposit', { amount: show(deposit.amount) })}
+                        title={t('agenda.pay.balance.deposit', { amount: show(paidInAll(deposit.amount, deposit.refunded)) })}
                         by={deposit.provider}
                         method={deposit.method}
                         manual={false}
                         details={[when(deposit.paid_at)]}
                         number={deposit.payment_id}
                         returned={depositBack}
+                        part={<PartBack refunded={deposit.refunded} left={deposit.amount} currency={deposit.currency} />}
                     />
                 ) : null}
                 {balance.payments.map((p) => (
                     <PaymentRow
                         key={p.id}
-                        title={t('agenda.pay.balance.rest', { amount: show(Number(p.amount) > 0 ? p.amount : p.extra) })}
+                        title={t('agenda.pay.balance.rest', { amount: show(Number(p.amount) > 0 ? paidInAll(p.amount, p.refunded) : p.extra) })}
                         by={p.provider_label}
                         method={p.method}
                         manual={p.manual}
                         details={[when(p.paid_at), p.by !== null ? t('agenda.pay.balance.by', { name: p.by }) : null]}
                         number={p.payment_id}
                         returned={p.status === 'refunded'}
+                        part={<PartBack refunded={p.refunded} left={p.amount} currency={p.currency} />}
                         note={p.note}
                         extra={Number(p.extra) > 0 ? t(p.manual ? 'agenda.pay.balance.extraHere' : 'agenda.pay.balance.extra', { amount: show(p.extra), provider: p.provider_label ?? '' }) : null}
                         undo={p.can_undo && canCollect ? { label: t('agenda.pay.balance.undo.aria', { amount: show(p.amount) }), run: () => onStep({ undo: p }) } : null}
@@ -116,6 +120,7 @@ function PaymentRow({
     details,
     number,
     returned,
+    part,
     note = null,
     extra = null,
     undo = null,
@@ -127,6 +132,8 @@ function PaymentRow({
     details: (string | null)[];
     number: string | null;
     returned: boolean;
+    /** Lo que se le devolvió a medias de ese pago (0.84.0). */
+    part: ReactNode;
     note?: string | null;
     extra?: string | null;
     undo?: { label: string; run: () => void } | null;
@@ -146,6 +153,7 @@ function PaymentRow({
                         ) : null}
                     </p>
                     <p className="igr:text-caption igr:text-muted-foreground">{details.filter((x) => x !== null).join(' · ')}</p>
+                    {part}
                 </div>
                 {undo !== null ? (
                     <Button size="sm" variant="ghost" className="igr:-mt-1 igr:shrink-0" aria-label={undo.label} onClick={undo.run}>

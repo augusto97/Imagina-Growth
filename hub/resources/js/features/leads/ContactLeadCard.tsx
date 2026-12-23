@@ -1,11 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Plus, Target } from 'lucide-react';
+import { ArrowRight, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { wsPath } from '@/api/queries';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeading } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
@@ -15,7 +14,7 @@ import { type ContactServices, contactKeys } from '@/features/contacts/api';
 import { errorMessage } from '@/features/contacts/errors';
 import { currentLead } from '@/features/contacts/profile/insights';
 import { leadKeys } from './api';
-import { temperatureTone } from './logic';
+import { TemperatureTag } from './TemperatureTag';
 import type { LeadDetail } from './types';
 
 /** Crea un lead a mano para una persona (origen `manual`) y refresca su perfil y Leads. */
@@ -49,20 +48,15 @@ export function ContactLeadCard({ contactId, services, loading }: { contactId: s
 
     return (
         <Card>
-            <CardHeader className="igr:pb-2">
-                <CardTitle className="igr:flex igr:items-center igr:gap-1.5">
-                    <Target className="igr:size-3.5 igr:text-muted-foreground" aria-hidden />
-                    {t('leads.profile.title')}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="igr:text-[13px]">
+            <CardHeading as="h3" title={t('leads.profile.title')} className="igr:pb-1 igr:sm:pb-1" />
+            <CardContent className="igr:pt-0 igr:text-support igr:sm:pt-0">
                 {loading && services === undefined ? (
                     <Skeleton className="igr:h-12" />
                 ) : lead ? (
                     <div className="igr:space-y-1.5">
                         <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
                             <span className="igr:font-medium">{lead.stage_label}</span>
-                            {open ? <Badge variant={temperatureTone(lead.temperature)}>{t(`leads.temperature.${lead.temperature}`)}</Badge> : null}
+                            {open ? <TemperatureTag value={lead.temperature}>{t(`leads.temperature.${lead.temperature}`)}</TemperatureTag> : null}
                         </div>
                         <p className="igr:text-muted-foreground">
                             {[lead.service, lead.value !== null ? formatMoney(lead.value, services?.currency ?? workspace.currency, workspace.locale) : null].filter(Boolean).join(' · ') ||

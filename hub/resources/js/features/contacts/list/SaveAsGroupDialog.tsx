@@ -92,7 +92,7 @@ export function SaveAsGroupDialog({
                     {check.search ? <p className="igr:text-caption igr:text-warning">{t('contacts.saveGroup.searchIgnored')}</p> : null}
                     <FieldError message={save.isError ? errorMessage(save.error, t) : undefined} />
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {t('common.cancel')}
                         </Button>
                         <Button type="submit" loading={save.isPending} disabled={!valid}>

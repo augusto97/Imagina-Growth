@@ -176,7 +176,7 @@ it('explica en español qué está mal en mensajería y fidelización', function
     'aperturas en WhatsApp' => [['type' => 'messaging', 'action' => 'opened', 'channel' => 'whatsapp', 'operator' => 'ever'], 'conditions.0.action', 'solo se miden en el correo'],
     'leído en correo' => [['type' => 'messaging', 'action' => 'read', 'channel' => 'email', 'operator' => 'ever'], 'conditions.0.action', 'se mide en WhatsApp'],
     'canal inválido' => [['type' => 'messaging', 'action' => 'received', 'channel' => 'fax', 'operator' => 'ever'], 'conditions.0.channel', 'Canal inválido'],
-    'flujo inexistente' => [['type' => 'messaging', 'action' => 'received', 'flow_id' => 'fl_01JD3QG7Y2V8K6N4M5P9R0S1T2', 'operator' => 'ever'], 'conditions.0.flow_id', 'El flujo no existe'],
+    'flujo inexistente' => [['type' => 'messaging', 'action' => 'received', 'flow_id' => 'fl_01JD3QG7Y2V8K6N4M5P9R0S1T2', 'operator' => 'ever'], 'conditions.0.flow_id', 'La automatización no existe'],
     'campaña inexistente' => [['type' => 'messaging', 'action' => 'received', 'campaign_id' => 'cmp_nada', 'operator' => 'ever'], 'conditions.0.campaign_id', 'La campaña no existe'],
     'conteo sin número' => [['type' => 'messaging', 'action' => 'clicked', 'operator' => 'count_gte', 'value' => 'dos'], 'conditions.0.value', 'número de veces'],
     'puntaje fuera de rango' => [['type' => 'messaging', 'action' => 'engagement', 'operator' => 'gte', 'value' => 150], 'conditions.0.value', 'de 0 a 100'],

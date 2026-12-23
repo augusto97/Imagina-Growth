@@ -9,7 +9,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import es from '@/locales/es-CO/contacts.json';
 import { HighlightsCard } from './HighlightsCard';
-import { type ContactHighlightsData, type ContactRecapData, type HighlightFormat, LEAD_CARD_KEYS, ORIGIN_CARD_KEYS, emptyKey, hasHighlights, highlightView } from './highlights';
+import { type ContactHighlightsData, type ContactRecapData, type HighlightFormat, LEAD_CARD_KEYS, ORIGIN_CARD_KEYS, chatHighlights, emptyKey, hasHighlights, highlightView, recapView } from './highlights';
 import type { ContactProfile } from './api';
 import { isSystemEvent } from './labels';
 import { SummaryTab } from './profile/SummaryTab';
@@ -39,7 +39,7 @@ describe('cómo se dice cada destacado', () => {
     it('pinta el riesgo y el interés con su tono', () => {
         expect(highlightView({ key: 'churn', value: { band: 'high' } }, f)).toMatchObject({ text: 'churn_high', tone: 'danger' });
         expect(highlightView({ key: 'churn', value: { band: 'low' } }, f).tone).toBe('success');
-        expect(highlightView({ key: 'temperature', value: { temperature: 'warm', score: 64 } }, f)).toMatchObject({ text: 'tempScore_warm', values: { score: 64 }, tone: 'warning' });
+        expect(highlightView({ key: 'temperature', value: { temperature: 'warm', score: 64 } }, f)).toMatchObject({ text: 'tempScore_warm', values: { score: 64 }, tone: 'default' });
         expect(highlightView({ key: 'temperature', value: { temperature: 'cold', score: null } }, f).text).toBe('temp_cold');
     });
 
@@ -68,6 +68,57 @@ describe('cómo se dice cada destacado', () => {
         for (const reason of ['no_orders', 'first_purchase', 'second_purchase', 'nightly', 'no_points', 'unknown_origin', 'no_lead', 'no_value', 'no_appointment', 'no_contact']) {
             expect(words[reason]).toBeTruthy();
         }
+    });
+});
+
+describe('al lado del chat', () => {
+    it('va lo que tiene un dato y los vacíos que invitan a hacer algo, una sola vez cada uno (0.84.0)', () => {
+        const items: ContactHighlightsData['items'] = [
+            { key: 'value', value: null, empty: 'no_orders' },
+            { key: 'last_order', value: null, empty: 'no_orders' },
+            { key: 'next_order', value: null, empty: 'first_purchase' },
+            { key: 'churn', value: { band: 'low' } },
+            { key: 'last_contact', value: { days: null }, empty: 'no_contact' },
+            { key: 'origin', value: null, empty: 'unknown_origin' },
+        ];
+        expect(chatHighlights(items, f).map((i) => i.key)).toEqual(['value', 'churn']);
+        expect(chatHighlights([{ key: 'next_appointment', value: null, empty: 'no_appointment' }], f)).toHaveLength(1);
+        expect(chatHighlights([], f)).toEqual([]);
+    });
+});
+
+describe('lo que se lee del resumen (0.84.0)', () => {
+    const recap = (over: Partial<ContactRecapData>): ContactRecapData => ({
+        lines: ['Hernán ha hecho 7 pedidos por $2.475.600.', 'Sin señales de riesgo por ahora.', 'Recomiéndale algo que combine con lo que ya compró.'],
+        source: 'fallback',
+        generated_at: null,
+        kind: 'store',
+        ...over,
+    });
+
+    it('sin IA no repite los datos que están debajo: queda qué conviene hacer', () => {
+        expect(recapView(recap({}), true)).toEqual({ lines: [], next: 'Recomiéndale algo que combine con lo que ya compró.' });
+        // Sin datos a la vista, las tres líneas son lo único que hay.
+        expect(recapView(recap({}), false).lines).toHaveLength(3);
+        expect(recapView(recap({ lines: ['Pidió ortodoncia.', ' '] }), true)).toEqual({ lines: ['Pidió ortodoncia.'], next: null });
+    });
+
+    it('el de la IA va completo', () => {
+        expect(recapView(recap({ source: 'ai' }), true)).toMatchObject({ next: null });
+        expect(recapView(recap({ source: 'ai' }), true).lines).toHaveLength(3);
+        expect(recapView(undefined, true)).toEqual({ lines: [], next: null });
+    });
+
+    it('sin IA disponible no ofrece pedir otra versión, y el interés no va en rojo', async () => {
+        const highlights: ContactHighlightsData = { kind: 'services', items: [{ key: 'temperature', value: { temperature: 'hot', score: 80 } }] };
+        const answer = { ...recap({ kind: 'services' }), ai: false };
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.endsWith('/highlights') ? highlights : answer));
+        const { container } = wrap(<HighlightsCard source={{ kind: 'chat', id: 'cnv_1' }} compact />);
+        expect(await screen.findByText('Recomiéndale algo que combine con lo que ya compró.')).toBeTruthy();
+        expect(screen.queryByText(/ha hecho 7 pedidos/)).toBeNull();
+        expect(screen.queryByRole('button')).toBeNull();
+        expect(container.querySelector('[data-temperature="hot"]')?.textContent).toContain('80');
+        expect(container.innerHTML).not.toContain('text-destructive');
     });
 });
 

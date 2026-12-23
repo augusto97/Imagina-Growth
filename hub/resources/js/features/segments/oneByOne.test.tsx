@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/segments.json';
+import { ExampleCard } from './OneByOneList';
 import { ROW_STATES, TEMPLATE_MAX, WHY_REASONS, canSendRow, countByState, maxLength, oneByOnePath, rowState, whyKey, type OneByOneItem } from './oneByOne';
 
 /* «Escribirles uno por uno» (0.27.0, K4): la lógica pura de la lista. */
@@ -69,4 +71,14 @@ describe('canSendRow', () => {
 
 it('arma la ruta de la lista de un grupo', () => {
     expect(oneByOnePath('ws_1', 'sg_9')).toBe('/w/ws_1/segmentos/sg_9/uno-por-uno');
+});
+
+describe('la persona de ejemplo', () => {
+    afterEach(cleanup);
+
+    it('muestra el mensaje sugerido, sin botones que no se pueden tocar (0.84.0)', () => {
+        render(<ExampleCard example={{ name: 'Andrea Ruiz', facts: 'Preguntó hace 3 días', message: 'Hola, Andrea: ¿te ayudo con tu pedido?' }} />);
+        expect(screen.getByText('Hola, Andrea: ¿te ayudo con tu pedido?')).toBeInTheDocument();
+        expect(screen.queryAllByRole('button', { hidden: true })).toEqual([]);
+    });
 });

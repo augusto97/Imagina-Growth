@@ -15,7 +15,7 @@ import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { leadsExportUrl, useLeadSettings, useTeam } from './api';
-import { Board } from './Board';
+import { Board, BoardPeriod } from './Board';
 import { ChatLeadReviewNotice } from './ChatLeadReview';
 import { KpisTab } from './KpisTab';
 import { LeadDrawer } from './LeadDrawer';
@@ -38,7 +38,7 @@ export const CHANNELS = ['paid_google', 'paid_meta', 'paid_tiktok', 'paid_linked
  * Leads (modulos.md M18): tablero por etapas, lista, indicadores y ajustes. `?lead=` abre el detalle. Arriba del tablero
  * y de la lista, lo que salió de los chats y conviene revisar (lote 0.4.2). Desde la 0.33.0 (K14) se busca por nombre,
  * teléfono o correo (`?q=`) y en el celular los filtros van en una hoja. Desde la 0.54.0, «Equipo» (quien ve todos los
- * contactos) da el informe por asesor.
+ * contactos) da el informe por asesor. Desde la 0.84.0 el periodo de los ganados y perdidos va con los filtros.
  */
 export function LeadsPage() {
     const { t } = useTranslation();
@@ -138,14 +138,19 @@ export function LeadsPage() {
                         filters={filters}
                         onChange={set}
                         compact={tab === 'indicadores'}
-                        extra={tab === 'lista' ? (stacked) => <ListFilters filters={listFilters} onChange={set} stacked={stacked} /> : undefined}
-                        extraCount={tab === 'lista' ? (['stage', 'status'] as const).filter((k) => (listFilters[k] ?? '') !== '').length : 0}
+                        extra={
+                            tab === 'lista'
+                                ? (stacked) => <ListFilters filters={listFilters} onChange={set} stacked={stacked} />
+                                : tab === 'tablero'
+                                  ? (stacked) => <BoardPeriod filters={{ ...filters, closed }} onChange={(period) => set('closed', period)} stacked={stacked} />
+                                  : undefined
+                        }
+                        extraCount={tab === 'lista' ? (['stage', 'status'] as const).filter((k) => (listFilters[k] ?? '') !== '').length : closed === '' ? 0 : 1}
                     />
                 ) : null}
-                <TabsContent value="tablero" className="igr:mt-3">
+                <TabsContent value="tablero" className="igr:pt-4">
                     <Board
                         filters={{ ...filters, closed }}
-                        onClosed={(period) => set('closed', period)}
                         onNew={() => setNewLead(true)}
                         onOpen={(id) => set('lead', id)}
                         onSeeAll={(stage, period) => {
@@ -160,7 +165,7 @@ export function LeadsPage() {
                         }}
                     />
                 </TabsContent>
-                <TabsContent value="lista" className="igr:mt-3">
+                <TabsContent value="lista" className="igr:pt-4">
                     <LeadList filters={listFilters} onOpen={(id) => set('lead', id)} onChange={set} />
                 </TabsContent>
                 <TabsContent value="indicadores" className="igr:mt-3">
@@ -223,7 +228,7 @@ function FilterBar({
 
     return (
         <div className="igr:mt-4 igr:flex igr:flex-wrap igr:items-center igr:gap-2" role="search" aria-label={t('leads.filters.label')}>
-            <LeadSearch value={filters.q ?? ''} onSearch={(q) => onChange('q', q)} />
+            <LeadSearch value={filters.q ?? ''} onSearch={(q) => onChange('q', q)} phone={phone} />
             {!phone && pipelines.length > 1 ? <PipelineField filters={filters} onChange={onChange} pipelines={pipelines} /> : null}
             <Button variant="outline" onClick={() => setSheet(true)} aria-haspopup="dialog">
                 <SlidersHorizontal aria-hidden />
@@ -235,7 +240,7 @@ function FilterBar({
                 ) : null}
             </Button>
             <Sheet open={sheet} onOpenChange={setSheet}>
-                <SheetContent side={phone ? 'bottom' : 'right'}>
+                <SheetContent side={phone ? 'bottom' : 'right'} dirty={false}>
                     <SheetHeader>
                         <SheetTitle>{t('leads.filters.title')}</SheetTitle>
                         <SheetDescription>{t('leads.filters.help')}</SheetDescription>
@@ -250,7 +255,7 @@ function FilterBar({
                             <Button
                                 variant="ghost"
                                 onClick={() => {
-                                    for (const key of [...(phone ? ['pipeline', 'stage', 'status'] : []), 'owner', 'temperature', 'source', 'service']) onChange(key, null);
+                                    for (const key of [...(phone ? ['pipeline', 'stage', 'status', 'closed'] : []), 'owner', 'temperature', 'source', 'service']) onChange(key, null);
                                 }}
                             >
                                 {t('leads.filters.clear')}
@@ -270,18 +275,18 @@ function FilterBar({
  * letras). El hub usa el índice ciego de los contactos: el comienzo de las palabras del nombre, el teléfono completo o el
  * correo exacto.
  */
-function LeadSearch({ value, onSearch }: { value: string; onSearch: (q: string) => void }) {
+function LeadSearch({ value, onSearch, phone }: { value: string; onSearch: (q: string) => void; phone: boolean }) {
     const { t } = useTranslation();
     const [text, setText] = useState(value);
     const timer = useRef<number | undefined>(undefined);
     useEffect(() => () => window.clearTimeout(timer.current), []);
     return (
         <div className="igr:relative igr:min-w-0 igr:flex-1 igr:basis-56 igr:sm:max-w-64">
-            <Search className="igr:pointer-events-none igr:absolute igr:top-2 igr:left-2.5 igr:size-4 igr:text-muted-foreground" aria-hidden />
+            <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
             <Input
                 type="search"
                 className="igr:h-8 igr:pl-8"
-                placeholder={t('leads.search.placeholder')}
+                placeholder={t(phone ? 'leads.search.phone' : 'leads.search.placeholder')}
                 aria-label={t('leads.search.label')}
                 title={t('leads.search.help')}
                 value={text}

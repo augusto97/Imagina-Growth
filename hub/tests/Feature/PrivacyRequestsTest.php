@@ -288,6 +288,22 @@ it('0.78.0: la copia trae el texto de los mensajes y se descarga también en un 
     $this->actingAs($this->owner)->get($url)->assertNotFound();
 });
 
+it('0.84.0: pedir los datos enseguida vuelve con lo que escribió y un aviso, y al enviarlo otra vez entra', function () {
+    $url = '/legal/datos/'.$this->ws->publicId();
+    $stamp = function (string $html): string {
+        preg_match('/name="t" value="([^"]+)"/', $html, $m);
+
+        return $m[1] ?? '';
+    };
+    $back = $this->post($url, ['kind' => 'delete', 'who' => 'ana@ejemplo.com', 't' => $stamp((string) $this->get($url)->getContent())])->assertStatus(422)
+        ->assertSee('Tus datos llegaron demasiado rápido')->assertSee('value="ana@ejemplo.com"', false);
+    $this->actingAs($this->owner)->getJson("{$this->api}/data-requests")->assertOk()->assertJsonCount(0, 'data');
+
+    $this->travel(3)->seconds();
+    $this->post($url, ['kind' => 'delete', 'who' => 'ana@ejemplo.com', 't' => $stamp((string) $back->getContent())])->assertOk()->assertSee('Recibimos tu solicitud');
+    $this->getJson("{$this->api}/data-requests")->assertOk()->assertJsonCount(1, 'data');
+});
+
 it('0.78.0: el formulario público deja la solicitud sin decir si la persona existe, avisa al dueño y no la repite', function () {
     $url = '/legal/datos/'.$this->ws->publicId();
     $stamp = function () use ($url): string {

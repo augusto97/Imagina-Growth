@@ -61,7 +61,7 @@ const appt = (over: Partial<Appointment>): Appointment => ({
     ...over,
 });
 
-const row = (over: Partial<AvailabilityRow>): AvailabilityRow => ({ id: 'ba_1', staff_id: null, weekday: 1, start: '09:00', end: '17:00', exceptions: [], ...over });
+const row = (over: Partial<AvailabilityRow>): AvailabilityRow => ({ staff_id: null, weekday: 1, start: '09:00', end: '17:00', exceptions: [], ...over });
 
 describe('zoneCity', () => {
     it('dice la ciudad como la página de reservas', () => {
@@ -140,8 +140,8 @@ describe('la rejilla por horas', () => {
     it('sombrea lo cerrado según el horario, las fechas especiales y la persona elegida', () => {
         const rows = [
             row({ weekday: 2, start: '14:00', end: '18:00' }),
-            row({ id: 'ba_2', weekday: 2, start: '08:00', end: '12:00', exceptions: [{ date: '2026-12-08', closed: true }, { date: '2026-12-15', start: '10:00', end: '11:00' }, { date: '2026-12-15', start: '15:00', end: '16:00' }] }),
-            row({ id: 'ba_3', staff_id: 'sf_1', weekday: 2, start: '07:00', end: '09:00' }),
+            row({ weekday: 2, start: '08:00', end: '12:00', exceptions: [{ date: '2026-12-08', closed: true }, { date: '2026-12-15', start: '10:00', end: '11:00' }, { date: '2026-12-15', start: '15:00', end: '16:00' }] }),
+            row({ staff_id: 'sf_1', weekday: 2, start: '07:00', end: '09:00' }),
         ];
         // Martes 1 de diciembre: el negocio y la persona juntos (7 a 12 y 14 a 18).
         expect(openRanges(rows, '2026-12-01')).toEqual([
@@ -234,9 +234,9 @@ describe('colores, filtros y estados', () => {
 
 describe('horarios de la semana y fechas especiales', () => {
     const rows: AvailabilityRow[] = [
-        row({ id: 'ba_1', weekday: 1, start: '14:00', end: '18:00' }),
-        row({ id: 'ba_2', weekday: 1, start: '08:00', end: '12:00', exceptions: [{ date: '2026-12-24', closed: true }] }),
-        row({ id: 'ba_3', staff_id: 'sf_1', weekday: 2, start: '09:00', end: '12:00' }),
+        row({ weekday: 1, start: '14:00', end: '18:00' }),
+        row({ weekday: 1, start: '08:00', end: '12:00', exceptions: [{ date: '2026-12-24', closed: true }] }),
+        row({ staff_id: 'sf_1', weekday: 2, start: '09:00', end: '12:00' }),
     ];
 
     it('convierte filas en semana y de vuelta, con varias franjas por día', () => {

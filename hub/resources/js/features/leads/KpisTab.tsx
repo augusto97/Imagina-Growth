@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Card } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
@@ -9,6 +10,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { BarList } from '@/features/analytics/components/charts';
 import { StatTile, TileGrid } from '@/features/analytics/components/StatTile';
 import { useFormatters } from '@/features/analytics/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useLeadKpis } from './api';
 import { FunnelWeek } from './FunnelWeek';
 import { duration } from './logic';
@@ -29,7 +31,7 @@ export function KpisTab({ pipeline }: { pipeline: string }) {
 
     const header = (
         <div className="igr:mb-3 igr:flex igr:items-center igr:gap-2">
-            <label className="igr:text-[13px] igr:text-muted-foreground" htmlFor="leads-period">
+            <label className="igr:text-support igr:text-muted-foreground" htmlFor="leads-period">
                 {t('leads.kpis.period')}
             </label>
             <Select id="leads-period" className="igr:h-8 igr:w-40" value={String(days)} onChange={(e) => setDays(Number(e.target.value))}>
@@ -41,7 +43,7 @@ export function KpisTab({ pipeline }: { pipeline: string }) {
             </Select>
         </div>
     );
-    if (kpis.isError) return <ErrorState error={kpis.error} onRetry={() => void kpis.refetch()} />;
+    if (blockedByError(kpis)) return <ErrorState error={kpis.error} onRetry={() => void kpis.refetch()} />;
     if (kpis.isPending) {
         return (
             <>
@@ -60,22 +62,23 @@ export function KpisTab({ pipeline }: { pipeline: string }) {
 
     return (
         <>
+            <StaleLine query={kpis} />
             {header}
             <TileGrid>
                 <StatTile label={t('leads.kpis.leads')} value={k.leads} unit="count" fmt={fmt} hint={t('leads.kpis.open', { count: k.open.count, hot: k.open.hot })} />
                 <StatTile label={t('leads.kpis.closeRate')} value={k.conversion_rate} unit="ratio" fmt={fmt} hint={t('leads.kpis.wonInCohort', { count: k.won_in_cohort })} help={t('leads.kpis.closeRateHelp')} />
                 <StatTile label={t('leads.kpis.wonValue')} value={Number(k.won.value)} unit="money" fmt={fmt} hint={t('leads.kpis.wonCount', { count: k.won.count })} />
                 <Card className="igr:flex igr:min-w-0 igr:flex-col igr:p-4">
-                    <span className="igr:text-[13px] igr:text-muted-foreground">{t('leads.kpis.firstResponse')}</span>
-                    <span className="igr:mt-1.5 igr:text-2xl igr:font-semibold igr:tracking-tight igr:tabular-nums">{median}</span>
-                    <span className="igr:mt-1 igr:text-xs igr:text-muted-foreground">
+                    <span className="igr:text-support igr:text-muted-foreground">{t('leads.kpis.firstResponse')}</span>
+                    <span className="igr:mt-1.5 igr:text-figure igr:font-semibold igr:tracking-tight igr:tabular-nums">{median}</span>
+                    <span className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
                         {t('leads.kpis.within15', { rate: fmt.percent(k.first_response.within_15m_rate, 0), count: k.first_response.unanswered })}
                     </span>
                 </Card>
             </TileGrid>
             <div className="igr:mt-3 igr:grid igr:gap-3 igr:lg:grid-cols-2">
                 <Card className="igr:p-4">
-                    <h3 className="igr:mb-3 igr:text-[13px] igr:font-medium">{t('leads.kpis.bySource')}</h3>
+                    <h3 className="igr:mb-3 igr:text-support igr:font-medium">{t('leads.kpis.bySource')}</h3>
                     <BarList
                         rows={k.by_source}
                         label={(r) => t(`leads.channels.${r.channel}`, { defaultValue: r.label })}
@@ -85,7 +88,7 @@ export function KpisTab({ pipeline }: { pipeline: string }) {
                     />
                 </Card>
                 <Card className="igr:p-4">
-                    <h3 className="igr:mb-3 igr:text-[13px] igr:font-medium">{t('leads.kpis.funnel')}</h3>
+                    <h3 className="igr:mb-3 igr:text-support igr:font-medium">{t('leads.kpis.funnel')}</h3>
                     <BarList
                         rows={k.funnel}
                         max={12}

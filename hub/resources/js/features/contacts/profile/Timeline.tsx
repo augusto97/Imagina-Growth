@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
@@ -26,6 +27,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { foldRuns } from '@/lib/fold';
 import { formatDate, formatDateTime, formatMoney, parseApiDate } from '@/lib/format';
+import { dateTimeFormat } from '@/lib/intlCache';
+import { blockedByError } from '@/lib/staleQuery';
 import { type TimelineEvent, useTimeline } from '../api';
 import { TIMELINE_GROUPS, type TimelineGroup, eventGroup, eventKey, isSystemEvent, toggleGroup } from '../labels';
 
@@ -43,6 +46,9 @@ const ICONS: Record<TimelineGroup, { icon: LucideIcon; tone: IconTone }> = {
     segmentos: { icon: Users, tone: 'violet' },
     servicios: { icon: CalendarCheck, tone: 'teal' },
 };
+
+/** Hasta cuántos movimientos se leen sin filtros. */
+const FEW = 8;
 
 /** Agrupa por día local (los eventos llegan del más nuevo al más viejo). */
 export function groupByDay(events: readonly TimelineEvent[], timeZone: string): { day: string; events: TimelineEvent[] }[] {
@@ -90,7 +96,7 @@ export function Timeline({ contactId, available = TIMELINE_GROUPS }: { contactId
 
     const events = timeline.data?.pages.flatMap((p) => p.data) ?? [];
     const days = groupByDay(events, workspace.timezone);
-    const time = new Intl.DateTimeFormat(workspace.locale, { hour: 'numeric', minute: '2-digit', timeZone: workspace.timezone });
+    const time = dateTimeFormat(workspace.locale, { hour: 'numeric', minute: '2-digit', timeZone: workspace.timezone });
     // Tres o más eventos del sistema seguidos en un día (grupos, automatizaciones, entregas) van plegados (0.19.0).
     const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(() => new Set());
     const toggleFold = (id: string) =>
@@ -106,8 +112,8 @@ export function Timeline({ contactId, available = TIMELINE_GROUPS }: { contactId
                 <IconTile icon={ICONS[group].icon} tone={ICONS[group].tone} size="sm" />
                 <div className="igr:min-w-0 igr:flex-1">
                     <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
-                        <p className="igr:text-[13px] igr:font-medium">{t(`contacts.events.${eventKey(e.event)}`, { defaultValue: e.event })}</p>
-                        <time dateTime={e.occurred_at} className="igr:shrink-0 igr:text-[11px] igr:tabular-nums igr:text-muted-foreground">
+                        <p className="igr:text-support igr:font-medium">{t(`contacts.events.${eventKey(e.event)}`, { defaultValue: e.event })}</p>
+                        <time dateTime={e.occurred_at} className="igr:shrink-0 igr:text-caption igr:tabular-nums igr:text-muted-foreground">
                             {time.format(parseApiDate(e.occurred_at))}
                         </time>
                     </div>
@@ -120,20 +126,24 @@ export function Timeline({ contactId, available = TIMELINE_GROUPS }: { contactId
     return (
         <Card>
             <CardHeader>
-                <CardTitle>{t('contacts.timeline.title')}</CardTitle>
-                <ChipGroup label={t('contacts.timeline.filter')} scroll className="igr:mt-2">
-                    <Chip pressed={picked.length === 0} onClick={() => setGroups([])}>
-                        {t('contacts.timeline.all')}
-                    </Chip>
-                    {available.map((g) => (
-                        <Chip key={g} pressed={picked.includes(g)} icon={ICONS[g].icon} onClick={() => setGroups(toggleGroup(picked, g))}>
-                            {t(`contacts.timeline.groups.${g}`)}
+                <CardTitle as="h3">{t('contacts.timeline.title')}</CardTitle>
+                {/* Una historia corta se lee entera: los filtros salen cuando hay qué filtrar (o ya se eligió uno). */}
+                {picked.length > 0 || events.length > FEW || hasNextPage ? (
+                    <ChipGroup label={t('contacts.timeline.filter')} scroll className="igr:mt-2">
+                        <Chip pressed={picked.length === 0} onClick={() => setGroups([])}>
+                            {t('contacts.timeline.all')}
                         </Chip>
-                    ))}
-                </ChipGroup>
+                        {available.map((g) => (
+                            <Chip key={g} pressed={picked.includes(g)} icon={ICONS[g].icon} onClick={() => setGroups(toggleGroup(picked, g))}>
+                                {t(`contacts.timeline.groups.${g}`)}
+                            </Chip>
+                        ))}
+                    </ChipGroup>
+                ) : null}
             </CardHeader>
             <CardContent>
-                {timeline.isError ? (
+                <StaleLine query={timeline} />
+                {blockedByError(timeline) ? (
                     <ErrorState error={timeline.error} onRetry={() => void timeline.refetch()} />
                 ) : timeline.isPending ? (
                     <div className="igr:space-y-3">
@@ -144,14 +154,14 @@ export function Timeline({ contactId, available = TIMELINE_GROUPS }: { contactId
                 ) : events.length === 0 ? (
                     <div className="igr:flex igr:flex-col igr:items-center igr:gap-1.5 igr:py-8 igr:text-center">
                         <Activity className="igr:size-5 igr:text-muted-foreground" aria-hidden />
-                        <p className="igr:text-[13px] igr:font-medium">{t(picked.length > 0 ? 'contacts.timeline.empty' : 'contacts.timeline.emptyAll')}</p>
-                        <p className="igr:max-w-xs igr:text-xs igr:text-muted-foreground">{t('contacts.timeline.emptyHelp')}</p>
+                        <p className="igr:text-support igr:font-medium">{t(picked.length > 0 ? 'contacts.timeline.empty' : 'contacts.timeline.emptyAll')}</p>
+                        <p className="igr:max-w-xs igr:text-caption igr:text-muted-foreground">{t('contacts.timeline.emptyHelp')}</p>
                     </div>
                 ) : (
                     <ol className="igr:-mx-2 igr:max-h-[70vh] igr:space-y-4 igr:overflow-y-auto igr:px-2 igr:pl-3" tabIndex={0} aria-label={t('contacts.timeline.title')}>
                         {days.map(({ day, events: dayEvents }) => (
                             <li key={day}>
-                                <p className="igr:sticky igr:top-0 igr:mb-1.5 igr:bg-card igr:text-[11px] igr:font-medium igr:uppercase igr:tracking-wide igr:text-muted-foreground">
+                                <p className="igr:sticky igr:top-0 igr:mb-1.5 igr:bg-card igr:text-caption igr:font-medium igr:text-muted-foreground">
                                     {formatDate(`${day}T12:00:00`, workspace.locale, 'UTC')}
                                 </p>
                                 <ol className="igr:space-y-3">
@@ -312,11 +322,9 @@ function EventDetail({ event }: { event: TimelineEvent }) {
         return null;
     }
     return (
-        <p className="igr:mt-0.5 igr:truncate igr:text-xs igr:text-muted-foreground" title={parts.join(' · ')}>
+        <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground" title={parts.join(' · ')}>
             {parts.filter(Boolean).join(' · ')}
-            {channel && (
-                <span className="igr:ml-1.5 igr:rounded igr:bg-muted igr:px-1 igr:py-px igr:text-[10px]">{channel}</span>
-            )}
+            {channel ? ` · ${channel}` : null}
         </p>
     );
 }

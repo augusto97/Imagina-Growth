@@ -159,7 +159,7 @@ final class SegmentLibrary
         $out[] = [
             'key' => 'appointment_no_show',
             'name' => 'No asistieron y no han vuelto a agendar',
-            'description' => 'Faltaron a una cita y no tienen otra: invítalos a reagendar.',
+            'description' => 'Faltaron a una cita y no tienen otra: invítalos a agendar de nuevo.',
             'folder' => 'Servicios',
             'definition' => self::and([$service('appointment_status', 'eq', 'no_show'), $service('has_upcoming', 'is_false')]),
         ];

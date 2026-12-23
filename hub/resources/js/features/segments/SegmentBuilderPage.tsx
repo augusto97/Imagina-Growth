@@ -2,29 +2,35 @@ import { Save } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router';
+import { isMacPlatform } from '@/components/layout/Sidebar';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
 import { Input, Textarea } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
-import { Label } from '@/components/ui/label';
-import { ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
+import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounced } from '@/hooks/useDebounced';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
+import { dropUnsaved } from '@/lib/unsaved';
 import { toast } from '@/stores/toast';
-import { type DescribedGroup, useSaveSegment, useSegment, useSegmentOptions, useSegmentPreview, useSegments } from './api';
+import { affected, type DescribedGroup, type SegmentChange, useSaveSegment, useSegment, useSegmentChange, useSegmentOptions, useSegmentPreview, useSegments } from './api';
 import { countConditions, defaultCondition, emptyGroup, prune } from './ast';
 import { BuilderContext, type BuilderContextValue } from './builder/context';
 import { AddConditionMenu, GroupEditor, conditionTypesFor } from './builder/GroupEditor';
 import { DescribeGroup, DescribedNotice } from './DescribeGroup';
+import { EnterNowDialog } from './EnterNowDialog';
 import { IdeaPicker } from './GroupIdeas';
 import { PreviewPanel } from './PreviewPanel';
 import type { Condition, Group, SegmentDetail } from './types';
 import { useBusiness } from '@/features/contacts/business';
 import { useCopilotStatus } from '@/features/copilot/api';
 import { useAutoCrumbs } from '@/components/ui/page-header';
+import { blockedByError } from '@/lib/staleQuery';
 
 interface Draft {
     name: string;
@@ -53,10 +59,15 @@ export function SegmentBuilderPage() {
             </div>
         );
     }
-    if (segment.isError || options.isError) {
-        return <ErrorState error={segment.error ?? options.error} onRetry={() => void (segment.isError ? segment.refetch() : options.refetch())} />;
+    if (blockedByError(segment) || blockedByError(options)) {
+        return <ErrorState error={segment.error ?? options.error} onRetry={() => void (blockedByError(segment) ? segment.refetch() : options.refetch())} />;
     }
-    return <Builder key={segmentId ?? 'new'} segment={segmentId === undefined ? null : (segment.data ?? null)} options={options.data} />;
+    return (
+        <>
+            <StaleLine query={segmentId === undefined ? options : [segment, options]} />
+            <Builder key={segmentId ?? 'new'} segment={segmentId === undefined ? null : (segment.data ?? null)} options={options.data} />
+        </>
+    );
 }
 
 function Builder({ segment, options }: { segment: SegmentDetail | null; options: BuilderContextValue['options'] }) {
@@ -67,11 +78,14 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
     const canManage = useCan('manageMarketing');
     const segments = useSegments(workspace.id);
     const save = useSaveSegment(workspace.id, segment?.id);
+    const check = useSegmentChange(workspace.id, segment?.id ?? '');
+    /** El grupo arranca una automatización: a cuántas personas mete o saca este cambio (0.84.0). */
+    const [change, setChange] = useState<SegmentChange | null>(null);
     const duplicate = (location.state as DuplicateState | null)?.duplicate;
     const idea = (location.state as DuplicateState | null)?.idea;
     const editable = canManage && (segment === null || (segment.kind === 'dynamic' && !segment.is_system));
 
-    const [draft, setDraft] = useState<Draft>(() => {
+    const [initial] = useState<Draft>(() => {
         const source = segment ?? duplicate;
         if (source === undefined && idea) {
             return { name: idea.name, description: idea.description, folder: '', definition: idea.definition };
@@ -83,6 +97,7 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
             definition: source?.definition ?? { ...emptyGroup(), conditions: [] },
         };
     });
+    const [draft, setDraft] = useState(initial);
     const [errors, setErrors] = useState<Record<string, string>>({});
     /** Lo que no se pudo armar cuando las condiciones salieron de «Descríbelo con tus palabras». */
     const [described, setDescribed] = useState<string[] | null>(null);
@@ -93,34 +108,59 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
     const preview = useSegmentPreview(workspace.id, countConditions(debounced) > 0 ? debounced : null);
     const folders = useMemo(() => [...new Set((segments.data ?? []).map((s) => s.folder).filter((f): f is string => f !== null))], [segments.data]);
 
-    const submit = () => {
-        if (!editable || save.isPending) {
-            return;
-        }
-        setErrors({});
+    const invalid = (fieldErrors: Record<string, string>) => {
+        setErrors(fieldErrors);
+        toast.error(t('segments.form.invalid'));
+    };
+    const store = (enterNow: boolean) =>
         save.mutate(
             {
                 name: draft.name.trim(),
                 description: draft.description.trim() === '' ? null : draft.description.trim(),
                 folder: draft.folder.trim() === '' ? null : draft.folder.trim(),
                 definition: draft.definition,
+                ...(enterNow ? { enter_now: true } : {}),
             },
             {
                 onSuccess: (saved) => {
                     toast.success(segment ? t('segments.form.saved') : t('segments.form.created'));
+                    dropUnsaved();
                     void navigate(`/w/${workspace.id}/segmentos/${saved.id}`);
                 },
                 onError: (error) => {
+                    setChange(null);
                     if (isApiError(error, 'validation')) {
-                        setErrors(error.fieldErrors);
-                        toast.error(t('segments.form.invalid'));
+                        invalid(error.fieldErrors);
                     } else {
                         toast.error(t('segments.form.failed'), isApiError(error) ? error.message : undefined);
                     }
                 },
             },
         );
+    const submit = () => {
+        if (!editable || save.isPending || check.isPending || change !== null) {
+            return;
+        }
+        setErrors({});
+        if (segment === null || JSON.stringify(draft.definition) === JSON.stringify(segment.definition)) {
+            store(false);
+            return;
+        }
+        check.mutate(draft.definition, {
+            onSuccess: (result) => {
+                const { entering, leaving } = affected(result);
+                if (entering + leaving > 0) {
+                    setChange(result);
+                } else {
+                    store(false);
+                }
+            },
+            // No se pudo contar (tardó demasiado): se guarda sin arrancar nada, que es lo seguro.
+            onError: (error) => (isApiError(error, 'validation') ? invalid(error.fieldErrors) : store(false)),
+        });
     };
+
+    useUnsaved(editable && JSON.stringify(draft) !== JSON.stringify(initial), submit);
 
     // ⌘S / Ctrl+S guarda (con la versión más reciente del borrador).
     const submitRef = useRef(submit);
@@ -156,19 +196,23 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
     };
     const back = segment ? `/w/${workspace.id}/segmentos/${segment.id}` : `/w/${workspace.id}/segmentos`;
     const crumbs = useAutoCrumbs();
+    const saving = check.isPending || save.isPending;
 
     return (
         <div>
+            <EnterNowDialog change={change} group={segment?.name ?? ''} busy={save.isPending} onClose={() => setChange(null)} onSave={store} />
             <PageHeader
                 breadcrumb={segment ? [...crumbs, { label: segment.name, to: back }] : crumbs}
                 title={segment ? (editable ? t('segments.form.editTitle') : segment.name) : t('segments.form.newTitle')}
                 description={editable ? t('segments.form.help') : t('segments.form.readOnly')}
                 actions={
                     editable ? (
-                        <Button onClick={submit} loading={save.isPending}>
+                        <Button onClick={submit} loading={saving}>
                             <Save />
                             {segment ? t('segments.form.saveShort') : t('segments.form.create')}
-                            <Kbd className="igr:ml-1 igr:border-primary-foreground/30 igr:bg-primary-foreground/10 igr:text-primary-foreground igr:max-sm:hidden">⌘S</Kbd>
+                            <Kbd className="igr:ml-1 igr:border-primary-foreground/30 igr:bg-primary-foreground/10 igr:text-primary-foreground igr:max-sm:hidden igr:pointer-coarse:hidden" aria-hidden>
+                                {isMacPlatform() ? '⌘S' : 'Ctrl S'}
+                            </Kbd>
                         </Button>
                     ) : null
                 }
@@ -176,55 +220,9 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
 
             <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_380px]">
                 <div className="igr:space-y-4">
-                    <Card>
-                        <CardContent className="igr:grid igr:gap-3 igr:pt-4 igr:md:grid-cols-2">
-                            <div className="igr:space-y-1">
-                                <Label htmlFor="segment-name">{t('segments.form.name')}</Label>
-                                <Input
-                                    id="segment-name"
-                                    value={draft.name}
-                                    disabled={!editable}
-                                    maxLength={160}
-                                    placeholder={t(business.servicesOnly ? 'segments.form.namePlaceholderServices' : 'segments.form.namePlaceholder')}
-                                    aria-invalid={errors.name ? true : undefined}
-                                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                                />
-                                <FieldError message={errors.name} />
-                            </div>
-                            <div className="igr:space-y-1">
-                                <Label htmlFor="segment-folder">{t('segments.form.folder')}</Label>
-                                <Input
-                                    id="segment-folder"
-                                    list="segment-folders"
-                                    value={draft.folder}
-                                    disabled={!editable}
-                                    maxLength={80}
-                                    placeholder={t('segments.form.folderPlaceholder')}
-                                    onChange={(e) => setDraft({ ...draft, folder: e.target.value })}
-                                />
-                                <datalist id="segment-folders">
-                                    {folders.map((f) => (
-                                        <option key={f} value={f} />
-                                    ))}
-                                </datalist>
-                            </div>
-                            <div className="igr:space-y-1 igr:md:col-span-2">
-                                <Label htmlFor="segment-description">{t('segments.form.description')}</Label>
-                                <Textarea
-                                    id="segment-description"
-                                    className="igr:min-h-14"
-                                    value={draft.description}
-                                    disabled={!editable}
-                                    maxLength={1000}
-                                    onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                                />
-                            </div>
-                        </CardContent>
-                    </Card>
-
                     <BuilderContext.Provider value={ctx}>
                         <Card>
-                            <CardContent className="igr:pt-4">
+                            <CardContent className="igr:pt-4 igr:sm:pt-5">
                                 {draft.definition.conditions.length === 0 ? (
                                     <StartHere
                                         onPick={(c) => {
@@ -240,10 +238,61 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
                                         <GroupEditor group={draft.definition} path={[]} root={draft.definition} setRoot={setDefinition} />
                                     </>
                                 )}
-                                {errors.definition ? <p className="igr:mt-2 igr:text-xs igr:text-destructive">{errors.definition}</p> : null}
+                                {errors.definition ? <p className="igr:mt-2 igr:text-caption igr:text-destructive">{errors.definition}</p> : null}
                             </CardContent>
                         </Card>
                     </BuilderContext.Provider>
+
+                    {/* El nombre va después (0.84.0): primero a quién se busca; una idea o la IA ya lo proponen. */}
+                    <Card>
+                        <CardContent className="igr:grid igr:gap-4 igr:pt-4 igr:sm:pt-5 igr:md:grid-cols-2">
+                            <Field id="segment-name" label={t('segments.form.name')} error={errors.name}>
+                                {(field) => (
+                                    <Input
+                                        {...field}
+                                        value={draft.name}
+                                        disabled={!editable}
+                                        maxLength={160}
+                                        placeholder={t(business.servicesOnly ? 'segments.form.namePlaceholderServices' : 'segments.form.namePlaceholder')}
+                                        onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                                    />
+                                )}
+                            </Field>
+                            <Field label={t('segments.form.folder')} optional>
+                                {(field) => (
+                                    <>
+                                        <Input
+                                            {...field}
+                                            list="segment-folders"
+                                            value={draft.folder}
+                                            disabled={!editable}
+                                            maxLength={80}
+                                            placeholder={t('segments.form.folderPlaceholder')}
+                                            onChange={(e) => setDraft({ ...draft, folder: e.target.value })}
+                                        />
+                                        <datalist id="segment-folders">
+                                            {folders.map((f) => (
+                                                <option key={f} value={f} />
+                                            ))}
+                                        </datalist>
+                                    </>
+                                )}
+                            </Field>
+                            <Field label={t('segments.form.description')} optional className="igr:md:col-span-2">
+                                {(field) => (
+                                    <Textarea
+                                        {...field}
+                                        rows={2}
+                                        className="igr:min-h-14"
+                                        value={draft.description}
+                                        disabled={!editable}
+                                        maxLength={1000}
+                                        onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                                    />
+                                )}
+                            </Field>
+                        </CardContent>
+                    </Card>
                 </div>
 
                 <div className="igr:lg:sticky igr:lg:top-4" id="segment-preview">
@@ -284,7 +333,7 @@ function Builder({ segment, options }: { segment: SegmentDetail | null; options:
                         <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('segments.builder.liveCount')}</span>
                     </a>
                     {editable ? (
-                        <Button onClick={submit} loading={save.isPending}>
+                        <Button onClick={submit} loading={saving}>
                             <Save />
                             {segment ? t('segments.form.saveShort') : t('segments.form.create')}
                         </Button>
@@ -341,8 +390,8 @@ function StartHere({
                     <DescribeGroup onDone={onDescribed} />
                 </div>
             ) : null}
-            <p className="igr:text-sm igr:font-medium">{t('segments.form.startTitle')}</p>
-            <p className="igr:mx-auto igr:mt-1 igr:max-w-md igr:text-[13px] igr:text-muted-foreground">{t('segments.form.startHelp')}</p>
+            <h2 className="igr:text-body igr:font-semibold">{t('segments.form.startTitle')}</h2>
+            <p className="igr:mx-auto igr:mt-1 igr:max-w-md igr:text-support igr:text-muted-foreground">{t('segments.form.startHelp')}</p>
             {editable ? (
                 <div className="igr:mt-4 igr:flex igr:flex-wrap igr:justify-center igr:gap-1.5">
                     {quick.map((q) => (
@@ -350,7 +399,7 @@ function StartHere({
                             {t(`segments.form.quick.${q.key}`)}
                         </Button>
                     ))}
-                    <AddConditionMenu variant="default" onAdd={(type) => onPick(defaultCondition(type))} />
+                    <AddConditionMenu variant="soft" onAdd={(type) => onPick(defaultCondition(type))} />
                 </div>
             ) : null}
         </div>

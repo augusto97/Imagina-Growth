@@ -105,7 +105,7 @@ function SuggestedList({ items }: { items: LeadReview['suggested'] }) {
     return (
         <section className="igr:space-y-2" aria-labelledby="review-suggested">
             <div>
-                <h3 id="review-suggested" className="igr:text-[13px] igr:font-semibold">
+                <h3 id="review-suggested" className="igr:text-support igr:font-semibold">
                     {t('leads.review.suggestedSection', { count: items.length })}
                 </h3>
                 <p className="igr:text-caption igr:text-muted-foreground">{t('leads.review.suggestedHelp')}</p>
@@ -114,7 +114,7 @@ function SuggestedList({ items }: { items: LeadReview['suggested'] }) {
                 {items.map((item) => (
                     <li key={item.conversation_id} className="igr:space-y-2 igr:p-3">
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                            <Link to={`/w/${workspace.id}/bandeja/${item.conversation_id}`} className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-[13px] igr:font-medium igr:hover:underline">
+                            <Link to={`/w/${workspace.id}/bandeja/${item.conversation_id}`} className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-support igr:font-medium igr:hover:underline">
                                 {item.contact?.name ?? t('leads.noName')}
                             </Link>
                             {item.channel ? <Badge variant="secondary">{t(`leads.origins.${item.channel}`, { defaultValue: item.channel })}</Badge> : null}
@@ -174,7 +174,7 @@ function WeakList({ items }: { items: LeadReview['weak'] }) {
     return (
         <section className="igr:space-y-2" aria-labelledby="review-weak">
             <div>
-                <h3 id="review-weak" className="igr:text-[13px] igr:font-semibold">
+                <h3 id="review-weak" className="igr:text-support igr:font-semibold">
                     {t('leads.review.weakSection', { count: items.length })}
                 </h3>
                 <p className="igr:text-caption igr:text-muted-foreground">{t('leads.review.weakHelp')}</p>
@@ -204,7 +204,7 @@ function WeakList({ items }: { items: LeadReview['weak'] }) {
                         />
                         <div className="igr:min-w-0 igr:flex-1 igr:space-y-1.5">
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                                <Link to={`/w/${workspace.id}/leads?lead=${item.lead_id}`} className="igr:min-w-0 igr:truncate igr:text-[13px] igr:font-medium igr:hover:underline">
+                                <Link to={`/w/${workspace.id}/leads?lead=${item.lead_id}`} className="igr:min-w-0 igr:truncate igr:text-support igr:font-medium igr:hover:underline">
                                     {item.contact?.name ?? t('leads.noName')}
                                 </Link>
                                 <Badge variant="secondary">{t(`leads.origins.${item.origin}`, { defaultValue: item.origin })}</Badge>

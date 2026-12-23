@@ -23,7 +23,7 @@ use Throwable;
 
 /**
  * El resumen matutino de «Hoy» para cada vendedor (M18, opcional en Ajustes de leads):
- * de lunes a sábado desde las 7:00 en la zona del negocio, una vez al día, cuántos
+ * de lunes a sábado entre las 7:00 y las 11:00 en la zona del negocio, una vez al día, cuántos
  * clientes esperan respuesta, cuántos calientes sin contactar, tareas, próximos pasos y
  * quietos, con el enlace a «Hoy». Sale por WhatsApp al teléfono del vendedor con la
  * plantilla de utilidad de avisos al equipo (`team_alert`) o, si no se puede, por correo.
@@ -33,6 +33,9 @@ final class MorningDigest
 {
     public const HOUR = 7;
 
+    /** Desde esta hora ya no es «Buenos días» (0.84.0, la misma regla del resumen del dueño). */
+    public const UNTIL = 11;
+
     public function __construct(private readonly TodayList $list, private readonly MessageDispatcher $dispatcher, private readonly CurrentWorkspace $current) {}
 
     /** @return int cuántos resúmenes salieron */
@@ -40,7 +43,7 @@ final class MorningDigest
     {
         $now ??= CarbonImmutable::now();
         $local = $now->setTimezone($workspace->timezone ?: 'America/Bogota');
-        if ($local->isSunday() || $local->hour < self::HOUR) {
+        if ($local->isSunday() || $local->hour < self::HOUR || $local->hour >= self::UNTIL) {
             return 0;
         }
 
@@ -54,16 +57,18 @@ final class MorningDigest
                 : WorkspaceOwners::users($workspace)->map(fn (User $u) => (string) $u->id)->all();
             $sent = 0;
             foreach (User::query()->whereIn('id', $userIds)->get() as $user) {
-                if (! Cache::add(RedisKey::for($workspace->id, 'leads:digest:'.$local->toDateString().':'.$user->id), 1, now()->addHours(30))) {
+                $mark = RedisKey::for($workspace->id, 'leads:digest:'.$local->toDateString().':'.$user->id);
+                if (Cache::has($mark)) {
                     continue;
                 }
                 $seller = $sellers->get($user->id);
-                $today = $this->list->handle($workspace, $sellers->isNotEmpty() ? $user->id : null, $now);
-                $text = self::text($user, $today['counts']);
-                if ($text === null) {
-                    continue;
+                $text = self::text($user, $this->list->counts($workspace, $sellers->isNotEmpty() ? $user->id : null, $now));
+                // La marca va después de enviar: si falla, lo intenta en la hora siguiente. La clave de cada envío impide que salga dos veces.
+                $done = $text === null || $this->send($workspace, $user, $seller instanceof LeadSeller ? $seller->phone : null, $text, $local->toDateString());
+                if ($done) {
+                    Cache::put($mark, 1, now()->addHours(30));
+                    $sent += $text === null ? 0 : 1;
                 }
-                $sent += $this->send($workspace, $user, $seller instanceof LeadSeller ? $seller->phone : null, $text, $local->toDateString()) ? 1 : 0;
             }
 
             return $sent;

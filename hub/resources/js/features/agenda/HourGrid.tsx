@@ -2,7 +2,8 @@ import { Check, Clock, HandCoins, UserX } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
-import { clickMinutes, clockTime, dueText, holdText, HOUR_PX, localTime, localToUtc, minutesOfDay, minutesToHhmm, openRanges, placeDay, statusGroup, type PlacedAppointment } from './model';
+import { dateTimeFormat } from '@/lib/intlCache';
+import { clickMinutes, clockTime, dayName, dueText, holdText, HOUR_PX, localTime, localToUtc, minutesOfDay, minutesToHhmm, openRanges, placeDay, statusGroup, type PlacedAppointment } from './model';
 import type { Appointment, AvailabilityRow } from './types';
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -12,7 +13,8 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
  * lo que está fuera del horario de atención sombreado, la línea de «ahora» y cada cita con su alto según la duración y
  * su color (por servicio o por persona). Abre desplazada en la primera hora útil, pero se puede subir a una cita
  * temprana. Tocar un espacio libre crea la cita a esa hora (redondeada a 15 min); tocar una cita abre su detalle. Una hora
- * apartada (0.79.0) va con borde punteado y un reloj: todavía no es una cita. Si falta cobrar una parte (0.82.0), una marca.
+ * apartada (0.79.0) va con borde punteado y un reloj: todavía no es una cita. Si falta cobrar una parte (0.82.0), una marca. Dos citas a la
+ * misma hora en la semana quedan angostas (0.84.0): ahí va solo el nombre, en dos líneas si cabe, y lo demás al pasar el puntero.
  */
 export function HourGrid({
     days,
@@ -57,14 +59,15 @@ export function HourGrid({
             ...opts,
         }).format(new Date(`${d}T12:00:00Z`));
     const hourLabel = (h: number) =>
-        new Intl.DateTimeFormat(i18n.language, {
+        dateTimeFormat(i18n.language, {
             timeZone: 'UTC',
             hour: 'numeric',
         }).format(new Date(Date.UTC(2026, 0, 1, h)));
     const nowIso = new Date(now).toISOString();
     const nowMin = minutesOfDay(nowIso, tz);
     const columns = {
-        gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))`,
+        // 4rem: «12 p. m.», la más larga, cabe completa (con 3.25rem perdía el primer número).
+        gridTemplateColumns: `4rem repeat(${days.length}, minmax(0, 1fr))`,
     } satisfies CSSProperties;
     const dayKey = days.join(',');
 
@@ -89,7 +92,7 @@ export function HourGrid({
                     const n = (byDay[d] ?? []).filter((a) => a.hold === undefined && statusGroup(a.status) !== 'cancelled').length;
                     const label = (
                         <>
-                            <span className={cn('igr:text-caption igr:font-medium igr:uppercase igr:tracking-wide', isToday ? 'igr:text-primary' : 'igr:text-muted-foreground')}>
+                            <span className={cn('igr:text-caption igr:font-medium', isToday ? 'igr:text-primary' : 'igr:text-muted-foreground')}>
                                 {fmt(d, { weekday: 'short' }).replace('.', '')}
                             </span>
                             <span
@@ -102,7 +105,7 @@ export function HourGrid({
                             </span>
                         </>
                     );
-                    const aria = `${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${n > 0 ? t('agenda.calendar.count', { count: n }) : t('agenda.calendar.free')}`;
+                    const aria = `${dayName(d, i18n.language, 'weekday')}: ${n > 0 ? t('agenda.calendar.count', { count: n }) : t('agenda.calendar.free')}`;
                     return many && onOpenDay ? (
                         <button
                             key={d}
@@ -114,7 +117,7 @@ export function HourGrid({
                             {label}
                         </button>
                     ) : (
-                        <div key={d} className="igr:flex igr:items-center igr:gap-1.5 igr:border-l igr:px-3 igr:py-1.5" aria-label={aria}>
+                        <div key={d} role="group" className="igr:flex igr:items-center igr:gap-1.5 igr:border-l igr:px-3 igr:py-1.5" aria-label={aria}>
                             {label}
                         </div>
                     );
@@ -125,7 +128,7 @@ export function HourGrid({
                     {HOURS.slice(1).map((h) => (
                         <span
                             key={h}
-                            className="igr:absolute igr:right-2 igr:-translate-y-1/2 igr:text-[11px] igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums"
+                            className="igr:absolute igr:right-2 igr:-translate-y-1/2 igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground igr:tabular-nums"
                             style={{ top: h * HOUR_PX }}
                         >
                             {hourLabel(h)}
@@ -220,6 +223,8 @@ function DayColumn({
                       <button
                           key={h}
                           type="button"
+                          // Con el teclado se agenda en «Nueva cita»: eran más de cien paradas por semana (0.84.0).
+                          tabIndex={-1}
                           className="igr:absolute igr:inset-x-0 igr:block igr:cursor-pointer igr:focus-visible:z-10 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/50 igr:focus-visible:ring-inset"
                           style={{ top: h * HOUR_PX, height: HOUR_PX }}
                           aria-label={t('agenda.grid.newAt', {
@@ -240,7 +245,7 @@ function DayColumn({
             {hover !== null && canBook ? (
                 <div
                     aria-hidden
-                    className="igr:pointer-events-none igr:absolute igr:inset-x-1 igr:z-[1] igr:rounded-md igr:border igr:border-dashed igr:border-primary/50 igr:bg-primary/8 igr:px-1.5 igr:text-[11px] igr:font-medium igr:text-primary"
+                    className="igr:pointer-events-none igr:absolute igr:inset-x-1 igr:z-[1] igr:rounded-md igr:border igr:border-dashed igr:border-primary/50 igr:bg-primary/8 igr:px-1.5 igr:text-caption igr:font-medium igr:text-primary"
                     style={{ top: px(hover), height: px(30) - 1 }}
                 >
                     + {minutesToHhmm(hover)}
@@ -259,8 +264,8 @@ function DayColumn({
                 />
             ))}
             {nowMin !== null ? (
-                <div aria-hidden className="igr:pointer-events-none igr:absolute igr:inset-x-0 igr:z-[3] igr:h-0.5 igr:bg-destructive" style={{ top: px(nowMin) }}>
-                    <span className="igr:absolute igr:-top-[4px] igr:-left-[5px] igr:size-2.5 igr:rounded-full igr:bg-destructive" />
+                <div aria-hidden className="igr:pointer-events-none igr:absolute igr:inset-x-0 igr:z-[3] igr:h-0.5 igr:bg-destructive-icon" style={{ top: px(nowMin) }}>
+                    <span className="igr:absolute igr:-top-[4px] igr:-left-[5px] igr:size-2.5 igr:rounded-full igr:bg-destructive-icon" />
                 </div>
             ) : null}
         </div>
@@ -294,6 +299,8 @@ function Block({
     const heightPx = Math.max(18, (p.height / 60) * HOUR_PX - 2);
     // Dos líneas (nombre y hora) desde 45 minutos; tres (con el servicio) desde una hora y cuarto.
     const tall = heightPx >= 32;
+    // Varias a la misma hora en la semana: con el ícono y la hora solo se leía «A…».
+    const narrow = compact && p.lanes > 1;
     const name = a.contact?.name ?? a.contact?.phone ?? a.contact?.email ?? t('agenda.calendar.noContact');
     const tint = group === 'pending' ? 8 : group === 'cancelled' || group === 'no_show' ? 6 : 18;
     const style: CSSProperties = {
@@ -305,28 +312,35 @@ function Block({
         borderColor: `color-mix(in srgb, ${color} ${group === 'pending' ? 70 : 30}%, transparent)`,
         borderLeftColor: color,
     };
+    const label = `${a.service?.name ?? '—'} · ${name} · ${waiting !== null ? `${t('agenda.pay.hold.aria')}, ${waiting}` : t(`agenda.status.${a.status}`)} · ${localTime(a.starts_at, tz, i18n.language)}${due !== null ? ` · ${due}` : ''}`;
     return (
         <button
             type="button"
             onClick={() => onOpen(a)}
-            aria-label={`${a.service?.name ?? '—'} · ${name} · ${waiting !== null ? `${t('agenda.pay.hold.aria')}, ${waiting}` : t(`agenda.status.${a.status}`)} · ${localTime(a.starts_at, tz, i18n.language)}${due !== null ? ` · ${due}` : ''}`}
-            title={waiting ?? due ?? undefined}
+            aria-label={label}
+            title={narrow ? label : (waiting ?? due ?? undefined)}
             className={cn(
-                'igr:absolute igr:z-[2] igr:flex igr:flex-col igr:overflow-hidden igr:rounded-md igr:border igr:border-l-[3px] igr:px-1.5 igr:text-left igr:text-[12px]/4 igr:text-foreground igr:shadow-xs igr:transition-shadow igr:hover:z-[4] igr:hover:shadow-md igr:focus-visible:z-[4] igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/60',
+                'igr:absolute igr:z-[2] igr:flex igr:flex-col igr:overflow-hidden igr:rounded-md igr:border igr:border-l-[3px] igr:text-left igr:text-caption igr:text-foreground igr:shadow-xs igr:transition-shadow igr:hover:z-[4] igr:hover:shadow-md igr:focus-visible:z-[4] igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/60',
+                narrow ? 'igr:pr-px igr:pl-1 igr:tracking-tight' : 'igr:px-1.5',
                 group === 'pending' && 'igr:border-dashed',
                 waiting !== null && 'igr:border-2 igr:border-l-[3px]',
-                tall ? (heightPx >= 44 ? 'igr:py-1' : 'igr:py-px igr:text-[11.5px]/[14px]') : 'igr:justify-center',
+                tall ? (heightPx >= 44 ? 'igr:py-1' : 'igr:py-px igr:text-caption/[14px]') : 'igr:justify-center',
                 (group === 'cancelled' || group === 'no_show') && 'igr:text-muted-foreground',
                 past && group !== 'completed' && 'igr:opacity-80',
             )}
             style={style}
         >
-            {tall ? (
+            {narrow ? (
+                <>
+                    <span className={cn('igr:font-semibold igr:break-words', tall ? 'igr:line-clamp-2' : 'igr:truncate', group === 'cancelled' && 'igr:line-through')}>{name}</span>
+                    {heightPx >= 44 ? <span className="igr:truncate igr:text-muted-foreground igr:tabular-nums">{clockTime(a.starts_at, tz, i18n.language)}</span> : null}
+                </>
+            ) : tall ? (
                 <>
                     <span className="igr:flex igr:items-center igr:gap-1 igr:truncate igr:font-semibold">
-                        {waiting !== null ? <Clock className="igr:size-3 igr:shrink-0 igr:text-warning" aria-hidden /> : null}
-                        {due !== null ? <HandCoins className="igr:size-3 igr:shrink-0 igr:text-warning" aria-hidden /> : null}
-                        {group === 'completed' ? <Check className="igr:size-3 igr:shrink-0 igr:text-success" aria-hidden /> : null}
+                        {waiting !== null ? <Clock className="igr:size-3 igr:shrink-0 igr:text-warning-icon" aria-hidden /> : null}
+                        {due !== null ? <HandCoins className="igr:size-3 igr:shrink-0 igr:text-warning-icon" aria-hidden /> : null}
+                        {group === 'completed' ? <Check className="igr:size-3 igr:shrink-0 igr:text-success-icon" aria-hidden /> : null}
                         {group === 'no_show' ? <UserX className="igr:size-3 igr:shrink-0" aria-hidden /> : null}
                         <span className={cn('igr:truncate', group === 'cancelled' && 'igr:line-through')}>{name}</span>
                     </span>
@@ -342,8 +356,8 @@ function Block({
                 </>
             ) : (
                 <span className="igr:truncate">
-                    {waiting !== null ? <Clock className="igr:mr-1 igr:inline igr:size-3 igr:text-warning" aria-hidden /> : null}
-                    {due !== null ? <HandCoins className="igr:mr-1 igr:inline igr:size-3 igr:text-warning" aria-hidden /> : null}
+                    {waiting !== null ? <Clock className="igr:mr-1 igr:inline igr:size-3 igr:text-warning-icon" aria-hidden /> : null}
+                    {due !== null ? <HandCoins className="igr:mr-1 igr:inline igr:size-3 igr:text-warning-icon" aria-hidden /> : null}
                     <span className="igr:font-semibold igr:tabular-nums">{clockTime(a.starts_at, tz, i18n.language)}</span>{' '}
                     <span className={cn(group === 'cancelled' && 'igr:line-through')}>{name}</span>
                 </span>

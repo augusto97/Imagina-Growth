@@ -41,7 +41,7 @@ export function PossibleDuplicates({ profile }: { profile: ContactProfile }) {
                                 <Link to={`/w/${workspace.id}/contactos/${row.id}`} className="igr:font-medium igr:text-foreground igr:hover:underline">
                                     {name(row)}
                                 </Link>
-                                <span className="igr:text-xs">
+                                <span className="igr:text-caption">
                                     {[row.phone, row.email, row.city, t('contacts.merge.orders', { count: row.orders_count, formatted: formatNumber(row.orders_count, workspace.locale) })]
                                         .filter(Boolean)
                                         .join(' · ')}

@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { useRadioGroup } from '@/hooks/useRadioGroup';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
@@ -166,6 +167,7 @@ function TypeFormDialog({
     );
     const pending = actions.create.isPending || actions.update.isPending;
     const valid = form.name.trim().length >= 2;
+    const icon = useRadioGroup({ value: form.icon, options: icons.filter((key) => RELATIONSHIP_TYPE_ICONS[key]), onChange: (key) => setForm({ ...form, icon: key }) });
     const save = () => {
         const options = { onSuccess: (saved: RelationshipType) => onSaved(saved, type === null), onError: (e: unknown) => toast.error(errorMessage(e, t)) };
         if (type) actions.update.mutate({ ...form, key: type.key }, options);
@@ -199,7 +201,7 @@ function TypeFormDialog({
                     </div>
                     <fieldset className="igr:space-y-1.5">
                         <legend className="igr:text-support igr:font-medium">{t('contacts.relationship.types.icon')}</legend>
-                        <div role="radiogroup" aria-label={t('contacts.relationship.types.icon')} className="igr:flex igr:flex-wrap igr:gap-1.5">
+                        <div {...icon.group} aria-label={t('contacts.relationship.types.icon')} className="igr:flex igr:flex-wrap igr:gap-1.5">
                             {icons.map((key) => {
                                 const Icon = RELATIONSHIP_TYPE_ICONS[key];
                                 if (!Icon) return null;
@@ -207,12 +209,9 @@ function TypeFormDialog({
                                 return (
                                     <button
                                         key={key}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={active}
+                                        {...icon.option(key)}
                                         aria-label={t(`contacts.relationship.types.icons.${key}`)}
                                         title={t(`contacts.relationship.types.icons.${key}`)}
-                                        onClick={() => setForm({ ...form, icon: key })}
                                         className={cn(
                                             'igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-lg igr:border igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                                             active ? 'igr:border-primary igr:bg-brand-soft igr:text-brand-soft-foreground' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
@@ -230,11 +229,11 @@ function TypeFormDialog({
                             <span aria-hidden className="igr:text-support igr:font-medium">
                                 {t('contacts.relationship.types.whatHappens')}
                             </span>
-                            <div className="igr:flex igr:gap-1">
-                                <Button type="button" size="sm" variant="ghost" onClick={() => setForm({ ...form, ...presetFlags('customer') })}>
+                            <div className="igr:flex igr:flex-wrap igr:gap-2">
+                                <Button type="button" size="sm" variant="outline" onClick={() => setForm({ ...form, ...presetFlags('customer') })}>
                                     {t('contacts.relationship.types.likeCustomer')}
                                 </Button>
-                                <Button type="button" size="sm" variant="ghost" onClick={() => setForm({ ...form, ...presetFlags('personal') })}>
+                                <Button type="button" size="sm" variant="outline" onClick={() => setForm({ ...form, ...presetFlags('personal') })}>
                                     {t('contacts.relationship.types.likePersonal')}
                                 </Button>
                             </div>

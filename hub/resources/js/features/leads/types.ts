@@ -46,6 +46,11 @@ export interface PipelineIntake {
     origins: Origin[];
 }
 
+export interface PreviousOrder {
+    number: string | null;
+    amount: string;
+}
+
 export interface LeadRow {
     id: string;
     stage: string;
@@ -69,6 +74,10 @@ export interface LeadRow {
     lost_at: string | null;
     lost_reason: string | null;
     created_at: string | null;
+    /** Lo ganó un pedido de la tienda: esa venta cuenta como pedido (0.84.0). */
+    won_order?: boolean;
+    /** Salió de ganado y ese pedido sigue siendo una venta: al devolverlo se pregunta si es la misma (0.84.0). */
+    previous_order?: PreviousOrder | null;
     /**
      * El chat de la persona con los permisos de la bandeja (K2, 0.27.0): en la lista y el tablero solo el último
      * mensaje; en el detalle, los últimos 3. Sin la bandeja, null.

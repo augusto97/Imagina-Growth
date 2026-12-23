@@ -15,10 +15,10 @@ export function SizeChart({ segment, locale }: { segment: Pick<SegmentSummary, '
     const data = sizeSeries(segment.trend);
     if (data.length < 2) {
         return (
-            <div className="igr:flex igr:h-40 igr:flex-col igr:items-center igr:justify-center igr:gap-2 igr:rounded-lg igr:bg-muted/40 igr:text-center igr:text-support igr:text-muted-foreground">
-                <TrendingUp className="igr:size-5" aria-hidden />
-                <p className="igr:max-w-xs">{t('segments.detail.chartSoon')}</p>
-            </div>
+            <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-support igr:text-muted-foreground">
+                <TrendingUp className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
+                {t('segments.detail.chartSoon')}
+            </p>
         );
     }
     const label = (date: string, long = false) => dayLabel(date, locale, long);
@@ -27,7 +27,7 @@ export function SizeChart({ segment, locale }: { segment: Pick<SegmentSummary, '
         <>
             <div className="igr:h-44" aria-hidden="true">
                 <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                    <AreaChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
                         <defs>
                             <linearGradient id="igr-segment-size" x1="0" y1="0" x2="0" y2="1">
                                 <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.16} />
@@ -62,7 +62,7 @@ export function SizeChart({ segment, locale }: { segment: Pick<SegmentSummary, '
                                     return null;
                                 }
                                 return (
-                                    <div className="igr:rounded-md igr:border igr:bg-popover igr:px-2.5 igr:py-1.5 igr:text-xs igr:shadow-md">
+                                    <div className="igr:rounded-md igr:border igr:bg-popover igr:px-2.5 igr:py-1.5 igr:text-caption igr:shadow-md">
                                         <p className="igr:font-medium igr:text-foreground">{label(point.date, true)}</p>
                                         <p className="igr:tabular-nums igr:text-muted-foreground">{t('segments.detail.chartPoint', { count: point.count, formatted: formatNumber(point.count, locale) })}</p>
                                     </div>

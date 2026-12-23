@@ -29,6 +29,7 @@ use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Inbox\Tasks\BookingTask;
 use App\Domain\Inbox\Tasks\ChatTasks;
 use App\Domain\Inbox\Tasks\EndChatTask;
@@ -484,10 +485,12 @@ final class ChatBookingReply implements ShouldQueue
         if ($conversation !== null && $result->sent() && $result->messageId !== null) {
             Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
             // Es la respuesta automática de la agenda del agente: en la bandeja sale como de la IA (0.8.0).
+            $waited = isset($reply['handoff']) ? [] : Undelivered::waited($conversation->awaiting_since);
             $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now()]
                 // Si sigue una persona, el chat sigue esperando respuesta (0.79.0).
                 + (isset($reply['handoff']) ? [] : ['awaiting_since' => null]))->save();
-            ConversationEvent::record($workspace->id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text']);
+            ConversationEvent::record($workspace->id, $conversation->id, 'message', 'ai', ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text'] + $waited);
+            Undelivered::check($result->messageId); // pudo fallar antes de llegar aquí (0.84.0)
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
         }
     }

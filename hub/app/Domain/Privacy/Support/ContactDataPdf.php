@@ -6,7 +6,9 @@ namespace App\Domain\Privacy\Support;
 
 use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Contacts\Support\ContactFieldValues;
+use App\Domain\Surveys\Support\HdyhauAnswers;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\WorkspaceLocale;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
@@ -147,7 +149,7 @@ final class ContactDataPdf
             [__('Teléfono'), self::plain($profile['phone'] ?? '')],
             [__('Ciudad'), self::plain([$profile['city'] ?? '', $profile['region_code'] ?? '', $profile['country'] ?? ''])],
             [__('Cumpleaños'), $day($profile['birthday'] ?? null)],
-            [__('Cómo nos conociste'), self::plain($profile['hdyhau'] ?? '')],
+            [__('Cómo nos conociste'), (string) HdyhauAnswers::text(HdyhauAnswers::labels((string) app(CurrentWorkspace::class)->id()), $profile['hdyhau'] ?? null)],
             [__('Etiquetas'), self::plain($profile['tags'] ?? [])],
         ];
         $labels = ContactField::query()->pluck('label', 'key')->all();

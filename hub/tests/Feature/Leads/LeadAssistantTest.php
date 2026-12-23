@@ -268,7 +268,7 @@ it('nodo «Mover etapa del lead»: lo mueve con la acción del panel y sigue por
 it('valida los nodos: etapa existente, persona del equipo y una tarea con título', function () {
     $errors = fn (array $node) => ($this->in)(fn () => app(GraphValidator::class)->validate(
         Graph::fromArray(['nodes' => [['id' => 'trigger', 'type' => 'trigger', 'config' => []], $node], 'edges' => [['from' => 'trigger', 'to' => $node['id']]]]), $this->ws->id));
-    expect($errors(['id' => 's', 'type' => 'lead_stage', 'config' => ['stage' => 'no_existe']])['s'])->toContain('Elige una etapa de tus pipelines de leads.')
+    expect($errors(['id' => 's', 'type' => 'lead_stage', 'config' => ['stage' => 'no_existe']])['s'])->toContain('Elige una etapa de tus embudos.')
         ->and($errors(['id' => 's', 'type' => 'lead_stage', 'config' => ['stage' => 'proposal']]))->toBe([])
         ->and($errors(['id' => 't', 'type' => 'crm_task', 'config' => ['title' => '']])['t'])->toContain('Escribe la tarea (máximo 160 caracteres).')
         ->and($errors(['id' => 't', 'type' => 'crm_task', 'config' => ['title' => 'Llamar', 'due_in' => ['value' => 120, 'unit' => 'days']]])['t'])->toContain('La tarea debe vencer entre 1 minuto y 90 días después.')

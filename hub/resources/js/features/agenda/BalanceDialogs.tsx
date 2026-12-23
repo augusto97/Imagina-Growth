@@ -206,7 +206,7 @@ function RecordDialog({ balance, due, actions, onClose }: { balance: BookingBala
                         ) : null}
                     </div>
                     <div>
-                        <p className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.pay.balance.record.method')}</p>
+                        <p className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.pay.balance.record.method')}</p>
                         <SegmentedControl
                             label={t('agenda.pay.balance.record.method')}
                             value={method}

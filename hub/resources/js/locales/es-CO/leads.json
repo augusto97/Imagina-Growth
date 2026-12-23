@@ -1,7 +1,7 @@
 {
     "leads": {
         "title": "Leads",
-        "description": "Cada persona que pidió algo, en la etapa en que va: qué tan interesada está, de dónde llegó, cuánto lleva esperando y qué sigue.",
+        "description": "Quién pidió algo, en qué va y qué sigue.",
         "tabs": {
             "tablero": "Tablero",
             "lista": "Lista",
@@ -95,6 +95,7 @@
         "search": {
             "label": "Buscar leads",
             "placeholder": "Nombre, WhatsApp o correo",
+            "phone": "Buscar lead",
             "help": "Busca por el comienzo del nombre o del apellido, el número de WhatsApp completo o el correo.",
             "emptyTitle": "Nadie con «{{q}}»",
             "emptyHelp": "Prueba con el comienzo del nombre o del apellido, el número de WhatsApp completo o el correo exacto."
@@ -138,16 +139,30 @@
             }
         },
         "move": {
-            "done": "Lead movido a «{{stage}}»",
+            "done": "Ahora está en «{{stage}}»",
             "wonTitle": "Marcar como ganado",
-            "wonHelp": "El valor se envía a Meta y Google Ads como conversión offline para que los anuncios busquen clientes como este.",
+            "wonHelp": "Tus anuncios de Meta y Google buscan más clientes como este con el valor que pongas.",
             "lostTitle": "Marcar como perdido",
             "lostHelp": "El motivo ayuda a ver por qué se pierden los leads.",
             "value": "Valor del negocio",
             "reason": "Motivo",
             "reasonPlaceholder": "Precio, eligió a otro, no respondió…",
             "markWon": "Marcar ganado",
-            "markLost": "Marcar perdido"
+            "markLost": "Marcar perdido",
+            "undo": "Deshacer",
+            "undone": "Volvió a «{{stage}}»",
+            "whichSale": "Qué venta es",
+            "theOrder": "El pedido #{{number}} ({{value}})",
+            "itsOrder": "Su pedido ({{value}})",
+            "otherSale": "Otra venta",
+            "sameOrderHelp": "Ya se había ganado con ese pedido: vuelve a quedar con él y la venta cuenta una sola vez.",
+            "leaveTitle": "¿Sacarlo de «{{stage}}»?",
+            "justNow": "Acaba de pasar a «{{stage}}», seguramente porque pagó.",
+            "leaveOrder": "El pedido que pagó sigue contando en tus ventas.",
+            "leaveValue": "Esta venta de {{value}} deja de contar en tus resultados, menos lo que haya pagado con tus enlaces de cobro.",
+            "leaveSale": "Esta venta deja de contar en tus resultados, menos lo que haya pagado con tus enlaces de cobro.",
+            "buyAgain": "¿Va a comprar otra vez? Déjalo donde está y agrégalo de nuevo al embudo: así cuentan las dos ventas.",
+            "moveTo": "Mover a «{{stage}}»"
         },
         "list": {
             "status": "Estado",
@@ -218,7 +233,6 @@
             "phone": "Teléfono",
             "firstResponse": "Primera respuesta",
             "value": "Valor",
-            "profile": "Ver perfil del contacto",
             "source": "De dónde vino",
             "channel": "Canal",
             "campaign": "Campaña",
@@ -228,11 +242,10 @@
             "formRecovered": "{{form}} (recuperado: Meta no lo entregó cuando llegó)",
             "adClick": "Clic de anuncio",
             "none": "Ninguno",
-            "offline": "Conversión offline",
-            "offlineSent": "Enviada el {{at}}",
-            "offlinePending": "Se envía al ganar el lead",
+            "offline": "Aviso a tus anuncios",
+            "offlineSent": "Enviado el {{at}}",
+            "offlinePending": "Se envía cuando lo marques ganado",
             "score": "Puntaje: {{score}}",
-            "noReasons": "Todavía no hay señales.",
             "timeline": "Historia",
             "note": "Nota",
             "notePlaceholder": "Lo que hablaron, lo que sigue…",
@@ -248,7 +261,6 @@
             "book": "Agendar cita",
             "profileShort": "Ver perfil",
             "appointments": "Citas y cotizaciones",
-            "noAppointments": "Todavía no tiene citas ni cotizaciones.",
             "quote": "Cotización"
         },
         "reasons": {
@@ -331,7 +343,8 @@
             "qualified_already": "Lead calificado: Meta ya lo tenía",
             "qualified_skipped_consent": "Lead calificado, pero no se avisó a Meta: falta el permiso de anuncios",
             "qualified_skipped_no_ad": "Lead calificado, pero no se avisó a Meta: no llegó de un anuncio de Meta",
-            "qualified_skipped_whatsapp_unofficial": "Lead calificado, pero no se avisó a Meta: el chat llegó por un WhatsApp no oficial (Imagina Whats o Zender)"
+            "qualified_skipped_whatsapp_unofficial": "Lead calificado, pero no se avisó a Meta: el chat llegó por un WhatsApp no oficial (Imagina Whats o Zender)",
+            "stageUndone": "Lo pasó de «{{from}}» a «{{to}}» y lo deshizo"
         },
         "kpis": {
             "period": "Periodo",
@@ -433,6 +446,7 @@
             "active": "Activo",
             "noPhone": "Sin WhatsApp (aviso por correo)",
             "removeSeller": "Quitar vendedor",
+            "sellerRemoved": "{{name}} ya no recibe leads nuevos",
             "noSellers": "Sin vendedores, los avisos van por correo a los dueños.",
             "chooseMember": "Elige una persona…",
             "servicesPlaceholder": "laboral, pensión",
@@ -471,6 +485,8 @@
                 "keys": "Hay etapas repetidas."
             },
             "deletePipeline": "Borrar embudo",
+            "deletePipelineTitle": "¿Borrar el embudo «{{name}}»?",
+            "deletePipelineHelp": "Se van sus etapas y lo que hace la IA en cada una. No se puede deshacer.",
             "assistantTitle": "«Hoy» y seguimiento",
             "assistantHelp": "La lista diaria de cada vendedor y el seguimiento automático de la automatización «Lead de servicios» (días 2, 10, 20 y 40, editables en ella).",
             "staleDays": "Días quieto en una etapa para avisar",
@@ -588,6 +604,7 @@
         "card": {
             "score": "Puntaje {{score}} de 100",
             "origin": "De dónde llegó",
+            "owner": "Lo atiende {{name}}",
             "waiting": "Sin respuesta · llegó {{since}}",
             "next": "Sigue: {{step}}",
             "nextOn": "Sigue: {{step}} · {{date}}",
@@ -704,7 +721,6 @@
             "title": "Escribirles uno por uno",
             "description": "Las personas en «{{stage}}» de {{pipeline}}: lo último que escribieron y un mensaje sugerido para cada una.",
             "descriptionShort": "Las personas de una etapa del embudo, una por una.",
-            "back": "Volver a Leads",
             "badLinkTitle": "Elige una etapa",
             "badLink": "Arriba, elige la etapa del embudo a cuyas personas quieres escribirles.",
             "stage": "Etapa",

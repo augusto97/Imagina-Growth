@@ -6,6 +6,7 @@ namespace App\Domain\Commerce\Support;
 
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -40,10 +41,12 @@ final class OrderChat
         ));
         if ($result->status === 'queued' && $result->messageId !== null) {
             Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
+            $waited = Undelivered::waited($conversation->awaiting_since);
             $conversation->forceFill(['last_outbound_at' => now(), 'last_message_at' => now(), 'awaiting_since' => null])->save();
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', $actor, [
                 'message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'text',
-            ]);
+            ] + $waited);
+            Undelivered::check($result->messageId); // pudo fallar antes de llegar aquí (0.84.0)
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
         }
 

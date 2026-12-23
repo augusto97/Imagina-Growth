@@ -7,6 +7,7 @@ namespace App\Domain\Services\Leads\Http;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadTask;
+use App\Domain\Services\Leads\Support\LeadTeam;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -14,7 +15,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Tareas y llamadas de un lead (M18, salen en «Hoy»). Crear, completar o cambiar la
@@ -42,7 +42,7 @@ final class LeadTaskController
             if (! Gate::allows('ws.viewAllContacts')) {
                 abort(403, __('Solo un dueño, administrador o mercadeo puede asignar tareas a otra persona.'));
             }
-            $owner = $this->member((string) $data['owner_id']);
+            $owner = LeadTeam::find($this->current->get(), (string) $data['owner_id'])->id;
         }
         $task = LeadTask::query()->create([
             'workspace_id' => $this->current->id(), 'lead_id' => $l->id, 'contact_id' => $l->contact_id, 'owner_id' => $owner,
@@ -95,15 +95,5 @@ final class LeadTaskController
         }
 
         return $lead;
-    }
-
-    private function member(string $publicId): string
-    {
-        $id = PrefixedId::decode(User::ID_PREFIX, $publicId);
-        if ($id === null || ! $this->current->get()->users()->where('users.id', $id)->exists()) {
-            throw ValidationException::withMessages(['owner_id' => __('Esa persona no es del equipo.')]);
-        }
-
-        return $id;
     }
 }

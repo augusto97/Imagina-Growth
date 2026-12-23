@@ -17,7 +17,6 @@ use App\Domain\Quotes\Support\QuotePage;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Net\ClientIp;
-use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -31,7 +30,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class QuotePageController
 {
-    public function __construct(private readonly CurrentWorkspace $current, private readonly PublicBooking $public) {}
+    public function __construct(private readonly PublicBooking $public) {}
 
     /** GET /p/{key}/cotizar/{qc_…} */
     public function show(Request $request, string $key, string $calculator, PublicWidgetConfig $widgets): Response
@@ -42,7 +41,7 @@ final class QuotePageController
         }
         [$workspace, , $model] = $ctx;
 
-        return $this->current->run($workspace, fn () => $this->page($request, $workspace, $model, $widgets, [], []));
+        return PublicBooking::run($workspace, fn () => $this->page($request, $workspace, $model, $widgets, [], []));
     }
 
     /** POST /p/{key}/cotizar/{qc_…} (formulario) */
@@ -59,7 +58,7 @@ final class QuotePageController
             return redirect()->to($self, 303);
         }
 
-        return $this->current->run($workspace, function () use ($request, $workspace, $site, $model, $submit, $widgets, $key, $self): Response {
+        return PublicBooking::run($workspace, function () use ($request, $workspace, $site, $model, $submit, $widgets, $key, $self): Response {
             $answers = QuotePage::answersFrom($request, (array) $model->definition);
             $consents = [];
             foreach ((array) $request->input('consent', []) as $channel => $checked) {
@@ -88,7 +87,7 @@ final class QuotePageController
         }
         [$workspace, , $model] = $ctx;
 
-        return $this->current->run($workspace, function () use ($workspace, $model, $quote, $signature, $key, $request): Response {
+        return PublicBooking::run($workspace, function () use ($workspace, $model, $quote, $signature, $key, $request): Response {
             $row = Quote::findByPublicId($quote);
             if ($row === null || $row->calculator_id !== $model->id || ! hash_equals(QuotePage::signature($row), $signature)
                 || $row->created_at->lt(now()->subDays(QuotePage::RESULT_DAYS))) {
@@ -171,7 +170,7 @@ final class QuotePageController
         if (! QuotePage::hostAllows($request, $workspace) || ! app(Entitlements::class)->allows($workspace, 'quotes')) {
             return QuotePage::view('quotes.missing', $workspace, [], 404);
         }
-        $model = $this->current->run($workspace, fn () => QuoteCalculator::findByPublicId($calculator));
+        $model = PublicBooking::run($workspace, fn () => QuoteCalculator::findByPublicId($calculator));
         if (! $model instanceof QuoteCalculator || $model->status !== 'active') {
             return QuotePage::view('quotes.missing', $workspace, [], 404);
         }

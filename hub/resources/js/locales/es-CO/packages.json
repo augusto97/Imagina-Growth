@@ -225,6 +225,7 @@
             "scheduled_other": "Tiene {{count}} citas agendadas con este paquete y no se cancelan solas.",
             "amount": "Cuánto le devolviste ({{currency}})",
             "suggested": "Lo que no usó vale {{amount}}. Lo más que puedes anotar es {{max}}.",
+            "suggestedRest": "Ya se le devolvieron {{returned}}. De lo que no usó faltan {{amount}}. Lo más que puedes anotar es {{max}}.",
             "nothing": "Este paquete no tiene dinero por devolver: solo se cierra.",
             "amountNeeded": "Escribe cuánto le devolviste. Si no fue nada, escribe 0.",
             "reason": "Por qué (opcional)",

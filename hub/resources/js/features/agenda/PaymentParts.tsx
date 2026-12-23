@@ -6,6 +6,7 @@ import { Chip, ChipGroup } from '@/components/ui/chip';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CopyButton } from '@/components/ui/copy-field';
 import { errorMessage } from '@/features/contacts/errors';
+import { paidInAll } from '@/features/payments/payments';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
@@ -37,15 +38,25 @@ export function PaymentLine({ payment }: { payment: AppointmentPayment }) {
     const { workspace } = useWorkspace();
     return (
         <span className="igr:block">
-            {[paidWith(payment, workspace.locale, t), payment.paid_at !== null ? formatDateTime(payment.paid_at, workspace.locale, workspace.timezone) : ''].filter((x) => x !== '').join(' · ')}
+            {[paidWith({ ...payment, amount: paidInAll(payment.amount, payment.refunded) }, workspace.locale, t), payment.paid_at !== null ? formatDateTime(payment.paid_at, workspace.locale, workspace.timezone) : ''].filter((x) => x !== '').join(' · ')}
             {payment.payment_id !== null ? (
                 <span className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1 igr:text-muted-foreground">
                     <span className="igr:break-all">{t('agenda.pay.number', { id: payment.payment_id })}</span>
                     <CopyButton value={payment.payment_id} label={t('agenda.pay.copyNumber')} size="icon" variant="ghost" className="igr:size-7" />
                 </span>
             ) : null}
+            <PartBack refunded={payment.refunded} left={payment.amount} currency={payment.currency} />
         </span>
     );
+}
+
+/** «Se le devolvieron $30.000: quedan $50.000.» (0.84.0): una parte de un pago que sigue recibido. Nada si no se devolvió nada. */
+export function PartBack({ refunded, left, currency }: { refunded: string | null | undefined; left: string | null; currency: string | null }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    if (Number(refunded ?? 0) <= 0) return null;
+    const show = (v: string | null) => money(v, currency ?? workspace.currency, workspace.locale);
+    return <span className="igr:mt-0.5 igr:block">{t('agenda.pay.refund.part', { amount: show(refunded ?? null), left: show(left) })}</span>;
 }
 
 /**

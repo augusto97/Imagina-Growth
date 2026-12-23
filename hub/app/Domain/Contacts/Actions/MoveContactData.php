@@ -8,6 +8,7 @@ use App\Domain\Campaigns\Models\CampaignRecipient;
 use App\Domain\Contacts\Support\ContactTables;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Support\LiveRunHint;
+use App\Domain\Flows\Support\RunSubject;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Loyalty\Ledger\DatabaseLoyaltyLedger;
 use App\Domain\Messaging\Models\Conversation;
@@ -157,21 +158,26 @@ final class MoveContactData
         }
     }
 
-    /** Los dos iban por la misma automatización: sigue la del que queda, para no escribirle dos veces lo mismo. */
+    /**
+     * Los dos iban por la misma automatización: sigue la del que queda, para no escribirle dos veces lo mismo. Si son por
+     * cosas distintas (una cita de cada perfil), siguen las dos (0.84.0, `RunSubject`).
+     */
     private function endRepeatedRuns(string $workspaceId, string $winnerId, string $loserId): void
     {
-        $live = fn (string $contactId) => DB::table('flow_runs')->where('workspace_id', $workspaceId)->where('contact_id', $contactId)->whereIn('status', FlowRun::LIVE);
-        $theirs = $live($loserId)->pluck('flow_id', 'id')->all();
-        if ($theirs === []) {
+        $live = fn (string $contactId) => FlowRun::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('contact_id', $contactId)
+            ->whereIn('status', FlowRun::LIVE)->get(['id', 'flow_id', 'context']);
+        $theirs = $live($loserId);
+        if ($theirs->isEmpty()) {
             return;
         }
-        $mine = $live($winnerId)->pluck('flow_id')->all();
-        $repeated = array_keys(array_intersect($theirs, $mine));
+        $mine = $live($winnerId);
+        $repeated = $theirs->filter(fn (FlowRun $run): bool => $mine->contains(fn (FlowRun $own): bool => $own->flow_id === $run->flow_id
+            && RunSubject::clash(RunSubject::ofRun($own), RunSubject::ofRun($run))))->modelKeys();
         DB::table('flow_runs')->whereIn('id', $repeated)->update([
             'status' => FlowRun::EXITED, 'exit_reason' => 'merged', 'ended_at' => now(), 'next_run_at' => null, 'waiting_for' => null, 'updated_at' => now(),
         ]);
-        foreach (array_unique(array_values($theirs)) as $flowId) {
-            LiveRunHint::mark($workspaceId, (string) $flowId, $winnerId);
+        foreach ($theirs as $run) {
+            LiveRunHint::mark($workspaceId, $run->flow_id, $winnerId, RunSubject::ofRun($run));
         }
     }
 

@@ -26,7 +26,7 @@
             "sample": {
                 "r1": "Laura;Gómez;55 1234 5678;laura@correo.mx",
                 "r2": "Andrés;Rojas;81 9876 5432;",
-                "r3": "Marcela;Ríos;;marcela@correo.mx"
+                "r3": "Sara;Ríos;;sara@correo.mx"
             }
         },
         "filtersPanel": {

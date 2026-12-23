@@ -203,7 +203,7 @@ function RefundDialog({ purchase: p, refund: r, onClose }: { purchase: PurchaseD
                             </p>
                         ) : null}
                         <p id={`${id}-suggested`} className="igr:text-caption igr:text-muted-foreground">
-                            {t('packages.refund.suggested', { amount: money(r.suggested), max: money(r.max) })}
+                            {t(Number(r.returned ?? 0) > 0 ? 'packages.refund.suggestedRest' : 'packages.refund.suggested', { amount: money(r.suggested), max: money(r.max), returned: money(r.returned ?? '0') })}
                         </p>
                     </div>
                 )}

@@ -60,6 +60,7 @@ it('los segmentos de otro espacio de trabajo no existen por la API ni como refer
     }
     $this->actingAs($a['owner'])->patchJson("{$urlA}/{$segB->publicId()}", ['name' => 'robado'])->assertNotFound();
     $this->actingAs($a['owner'])->deleteJson("{$urlA}/{$segB->publicId()}")->assertNotFound();
+    $this->actingAs($a['owner'])->postJson("{$urlA}/{$segB->publicId()}/changes", ['definition' => ['op' => 'and', 'conditions' => [['type' => 'attribute', 'field' => 'city', 'operator' => 'eq', 'value' => 'Manizales']]]])->assertNotFound();
     $this->actingAs($a['owner'])->postJson($urlA.'/preview', ['definition' => ['op' => 'and', 'conditions' => [['type' => 'segment', 'segment_id' => $segB->publicId(), 'operator' => 'in']]]])
         ->assertUnprocessable()->assertJsonValidationErrors('definition.conditions.0.segment_id');
     $this->actingAs($a['owner'])->getJson("/api/w/{$b['ws']->publicId()}/segments")->assertNotFound();

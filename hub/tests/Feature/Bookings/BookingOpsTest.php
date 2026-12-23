@@ -10,6 +10,7 @@ use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
@@ -155,6 +156,21 @@ it('marca la no asistencia 30 minutos después del final y emite el evento', fun
     bookingIn($this->ws, fn () => BookingSettings::save($this->ws, ['auto_no_show' => false]));
     bookingTick('2026-12-01 12:00');
     expect($c->refresh()->status)->toBe('booked');
+});
+
+it('una cita que falla al marcarse no deja sin marcar las demás, ni en su negocio ni en los otros', function () {
+    Queue::fake();
+    $first = bookingBook($this, '2026-11-30T15:00:00Z');
+    $second = bookingBook($this, '2026-11-30T16:00:00Z');
+    $broken = $this->workspaceFor($this->userWith2fa(), 'Negocio con un dato dañado');
+    DB::table('appointments')->insert(['id' => '00000000000000000000000001', 'workspace_id' => $broken->id] + (array) DB::table('appointments')->where('id', $first->id)->first());
+    Workspace::retrieved(fn (Workspace $w) => throw_if($w->id === $broken->id, new RuntimeException('dato dañado')));
+    Appointment::saving(function (Appointment $a) use ($first): void {
+        throw_if($a->id === $first->id, new RuntimeException('dato dañado'));
+    });
+
+    bookingTick('2026-11-30 12:31');
+    expect(DB::table('appointments')->where('id', $second->id)->value('status'))->toBe('no_show');
 });
 
 it('crea, mueve y borra el evento en el Google Calendar de la persona', function () {

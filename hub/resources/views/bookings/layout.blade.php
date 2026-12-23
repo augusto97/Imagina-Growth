@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="{{ $lang }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,7 +8,7 @@
     <title>@yield('title') · {{ $business }}</title>
     {{-- Página pública de reservas (M18, 0.59.0 al estilo de Calendly): CSS propio y pequeño, sin fuentes ni librerías externas; se ve bien sin JavaScript. --}}
     <style>
-        :root { color-scheme: light; --fg: #0f172a; --muted: #64748b; --soft: #94a3b8; --bg: #f5f6f8; --card: #fff; --line: #e6e9ee; --line-strong: #cfd6df; --hover: #f8fafc;
+        :root { color-scheme: light; --fg: #0f172a; --muted: #5b6878; --soft: #94a3b8; --bg: #f5f6f8; --card: #fff; --line: #e6e9ee; --line-strong: #cfd6df; --hover: #f8fafc;
             --accent: {{ $accent }}; --accent-fg: {{ $accentFg }}; --accent-soft: color-mix(in srgb, var(--accent) 10%, #fff); --accent-line: color-mix(in srgb, var(--accent) 35%, #fff);
             --accent-ink: color-mix(in srgb, var(--accent) 82%, #0f172a);
             --ok: #047857; --ok-soft: #ecfdf5; --err: #b91c1c; --err-soft: #fef2f2; --radius: 14px;
@@ -24,6 +24,8 @@
         h1, h2, h3 { margin: 0; letter-spacing: -.01em; }
         .muted { color: var(--muted); }
         .small { font-size: 13px; }
+        /* Un enlace suelto se toca sin apuntar: mide 40 px de alto. */
+        .link { display: inline-flex; align-items: center; min-height: 40px; font-size: 14px; font-weight: 600; }
 
         .wrap { max-width: 1020px; margin: 0 auto; padding: 16px 12px 32px; }
         @media (min-width: 760px) { .wrap { padding: 40px 20px 48px; } }
@@ -47,7 +49,7 @@
         .cover + .side .biz .mono { width: 52px; height: 52px; font-size: 20px; background: var(--accent); }
         .cover + .side .biz img { max-height: 56px; padding: 4px; }
         .cover + .side .biz .name { align-self: flex-end; }
-        .back { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; text-decoration: none; color: var(--muted); margin: 0 0 10px; }
+        .back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; font-size: 14px; font-weight: 600; text-decoration: none; color: var(--muted); margin: -10px 0 2px; }
         .back:hover { color: var(--fg); }
         .side h1 { font-size: 21px; line-height: 1.25; }
         .meta { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 7px; font-size: 14px; color: #334155; }
@@ -60,7 +62,7 @@
         .chosen { margin: 16px 0 0; padding: 12px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--accent-line); font-size: 14px; display: flex; gap: 10px; align-items: flex-start; }
         .chosen svg.i { color: var(--accent-ink); margin-top: 2px; }
         .chosen strong { display: block; }
-        .chosen a { font-weight: 600; font-size: 13px; }
+        .chosen .link { margin: -2px 0 -10px; }
 
         .pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
         .pane-head h2 { font-size: 17px; }
@@ -72,13 +74,13 @@
         .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
         .cal-head strong { font-size: 15px; }
         .arrows { display: flex; gap: 4px; }
-        .arrow { width: 34px; height: 34px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; color: var(--accent-ink); background: var(--accent-soft); text-decoration: none; }
+        .arrow { width: 40px; height: 40px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; color: var(--accent-ink); background: var(--accent-soft); text-decoration: none; }
         .arrow:hover { background: color-mix(in srgb, var(--accent) 18%, #fff); }
         .arrow[aria-disabled="true"] { background: transparent; color: var(--soft); pointer-events: none; }
         table.month { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; }
         table.month th { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 2px 0 6px; }
         table.month td { padding: 0; text-align: center; }
-        .d { position: relative; margin: 0 auto; width: 100%; max-width: 46px; aspect-ratio: 1; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-size: 14.5px; color: var(--soft); text-decoration: none; }
+        .d { position: relative; margin: 0 auto; width: 100%; max-width: 46px; aspect-ratio: 1; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-size: 14.5px; color: var(--muted); text-decoration: none; }
         a.d { color: var(--accent-ink); background: var(--accent-soft); font-weight: 700; }
         a.d:hover { background: color-mix(in srgb, var(--accent) 20%, #fff); }
         a.d[aria-current="date"] { background: var(--accent); color: var(--accent-fg); }
@@ -98,12 +100,12 @@
         a.slot[aria-current="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
         .staff { display: flex; align-items: center; gap: 8px; }
         .staff label { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-        .staff select { min-height: 36px; padding: 6px 10px; width: auto; max-width: 220px; font-size: 14px; }
+        .staff select { min-height: 44px; padding: 8px 10px; width: auto; max-width: 240px; font-size: 16px; }
 
-        /* Formulario */
+        /* Formulario. Los campos van a 16 px: con menos, el iPhone hace zoom al tocarlos. */
         label.field { display: block; font-weight: 600; font-size: 13.5px; margin: 12px 0 5px; }
         label.field .opt { color: var(--muted); font-weight: 400; }
-        input[type=text], input[type=tel], input[type=email], select, textarea { width: 100%; font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--card); color: var(--fg); min-height: 44px; }
+        input[type=text], input[type=tel], input[type=email], select, textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--card); color: var(--fg); min-height: 44px; }
         input:focus, select:focus, textarea:focus { outline: 3px solid color-mix(in srgb, var(--accent) 28%, transparent); outline-offset: 0; border-color: var(--accent); }
         [aria-invalid="true"] { border-color: var(--err) !important; background: var(--err-soft); }
         textarea { min-height: 84px; resize: vertical; }
@@ -117,8 +119,9 @@
         .alert svg.i, .info svg.i { margin-top: 2px; }
         .consents { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--hover); border: 1px solid var(--line); }
         .consents p { margin: 0; font-size: 13px; font-weight: 600; }
-        .check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--muted); margin: 8px 0 0; line-height: 1.45; }
-        .check input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+        .check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--muted); margin: 10px 0 0; line-height: 1.45; }
+        .check span { padding-top: 2px; }
+        .check input { width: 24px; height: 24px; margin: 0; accent-color: var(--accent); flex: none; }
         .policy { margin: 14px 0 0; font-size: 13px; color: var(--muted); white-space: pre-line; border-left: 3px solid var(--line-strong); padding: 2px 0 2px 10px; }
         button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; background: var(--accent); color: var(--accent-fg); text-decoration: none; min-height: 44px; white-space: nowrap; }
         button:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
@@ -152,14 +155,14 @@
         .place { display: flex; gap: 10px; align-items: center; margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--hover); border: 1px solid var(--line); font-size: 14px; }
         .place svg.i { color: var(--muted); }
         .place span { min-width: 0; overflow-wrap: anywhere; flex: 1; }
-        .place a { font-weight: 600; white-space: nowrap; }
+        .place .link { white-space: nowrap; margin: -8px 0; }
         .block-title { font-size: 13px; font-weight: 650; color: var(--muted); margin: 18px 0 8px; }
         .row { display: flex; gap: 8px; flex-wrap: wrap; }
         .row > * { flex: 1 1 150px; }
         .row form { display: flex; }
         .row form button { flex: 1; }
         .next { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 18px 0 0; padding: 12px; border-radius: 10px; background: var(--accent-soft); border: 1px solid var(--accent-line); font-size: 14px; }
-        footer { margin-top: 18px; text-align: center; color: var(--soft); font-size: 12px; }
+        footer { margin-top: 18px; text-align: center; color: var(--muted); font-size: 13px; }
         .solo { max-width: 520px; margin: 0 auto; text-align: center; padding: 32px 22px; }
         .solo .mark { width: 48px; height: 48px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--hover); color: var(--muted); margin-bottom: 10px; }
         .solo h1 { font-size: 20px; margin-bottom: 6px; }
@@ -177,7 +180,7 @@
         .service .sub span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
         .service .sub svg.i { width: 14px; height: 14px; }
         .service .text { color: var(--muted); font-size: 13.5px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        .service .go { color: var(--soft); }
+        .service .go { color: var(--muted); }
 
         /* Paquetes (0.83.0): los que se venden y los que ya tiene */
         .packages { margin: 22px 0 0; }

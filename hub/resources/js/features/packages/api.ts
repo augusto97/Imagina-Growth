@@ -3,7 +3,7 @@ import { wsPath } from '@/api/queries';
 import { agendaKeys } from '@/features/agenda/api';
 import { chargesKey } from '@/features/charges/charges';
 import { api } from '@/lib/api';
-import { clientIdFor, settleAttempt } from '@/lib/attempts';
+import { once } from '@/lib/attempts';
 import type { ContactPackages, PackageAction, PackageInput, PackagePreview, PackagesData, PurchaseDetail, PurchaseFilters, PurchasesPage, RegisterInput, SellResult, SessionPackage } from './types';
 
 /*
@@ -103,18 +103,8 @@ export function usePackageMutations(ws: string) {
     };
 }
 
-/** Si la respuesta no llegó, repetir lo mismo usa el mismo identificador: no se vende ni se registra dos veces. */
-async function attempt<T>(url: string, body: Record<string, unknown>): Promise<T> {
-    const client_id = clientIdFor(url, body);
-    try {
-        const result = await api.post<T>(url, { ...body, client_id });
-        settleAttempt(url, body, client_id, null);
-        return result;
-    } catch (error) {
-        settleAttempt(url, body, client_id, error);
-        throw error;
-    }
-}
+/** Repetir lo mismo, o tocar dos veces, no vende ni registra dos veces (`once`). */
+const attempt = <T>(url: string, body: Record<string, unknown>): Promise<T> => once(url, body, (data) => api.post<T>(url, data));
 
 export function useSellPackage(ws: string) {
     const done = useRefresh(ws);

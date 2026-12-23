@@ -11,13 +11,14 @@ use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Models\LeadSeller;
 use App\Domain\Services\Leads\Models\LeadSettings;
 use App\Domain\Services\Leads\Support\LeadDefaults;
+use App\Domain\Services\Leads\Support\LeadTeam;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Services\Leads\Support\StageRules;
 use App\Domain\Workspaces\Models\User;
-use App\Support\Ids\PrefixedId;
 use App\Support\Phone\Phone;
 use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\UndoDelete;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -157,7 +158,7 @@ final class LeadSettingsController
     {
         Gate::authorize('ws.manageServices');
         $data = $this->validateSeller($request, true);
-        $user = $this->member((string) $data['user_id']);
+        $user = LeadTeam::find($this->current->get(), (string) $data['user_id'], 'user_id');
         if (LeadSeller::query()->where('user_id', $user->id)->exists()) {
             throw ValidationException::withMessages(['user_id' => __('Esa persona ya atiende leads.')]);
         }
@@ -194,7 +195,26 @@ final class LeadSettingsController
     public function destroySeller(string $seller): JsonResponse
     {
         Gate::authorize('ws.manageServices');
-        (LeadSeller::findByPublicId($seller) ?? abort(404))->delete();
+        $s = LeadSeller::findByPublicId($seller) ?? abort(404);
+        $undo = UndoDelete::seal($s);
+        $s->delete();
+
+        return response()->json(['sellers' => $this->sellers(), 'undo' => $undo]);
+    }
+
+    /** «Deshacer» de un vendedor recién quitado: vuelve con su WhatsApp, sus servicios y su turno (0.84.0). */
+    public function undoDestroySeller(Request $request): JsonResponse
+    {
+        Gate::authorize('ws.manageServices');
+        $data = $request->validate(['undo' => ['required', 'string', 'max:60000']]);
+        UndoDelete::restore(LeadSeller::class, $data['undo'], function (LeadSeller $s): void {
+            if (! $this->current->get()->users()->where('users.id', $s->user_id)->exists()) {
+                throw ValidationException::withMessages(['user_id' => __('Esa persona no es del equipo.')]);
+            }
+            if (LeadSeller::query()->where('user_id', $s->user_id)->whereKeyNot($s->id)->exists()) {
+                throw ValidationException::withMessages(['user_id' => __('Esa persona ya atiende leads.')]);
+            }
+        });
 
         return response()->json(['sellers' => $this->sellers()]);
     }
@@ -309,17 +329,6 @@ final class LeadSettingsController
     private function services(array $services): array
     {
         return array_values(array_unique(array_filter(array_map(fn ($v) => mb_substr(trim((string) $v), 0, 80), $services), fn ($v) => $v !== '')));
-    }
-
-    private function member(string $publicId): User
-    {
-        $id = PrefixedId::decode(User::ID_PREFIX, $publicId);
-        $user = $id !== null ? $this->current->get()->users()->where('users.id', $id)->first() : null;
-        if (! $user instanceof User) {
-            throw ValidationException::withMessages(['user_id' => __('Esa persona no es del equipo.')]);
-        }
-
-        return $user;
     }
 
     /** @return list<array<string, mixed>> */

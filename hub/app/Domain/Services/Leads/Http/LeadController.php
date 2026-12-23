@@ -10,11 +10,13 @@ use App\Domain\Contacts\Queries\ContactSearch;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
+use App\Domain\Services\Leads\Actions\UndoLeadMove;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
+use App\Domain\Services\Leads\Support\LeadTeam;
 use App\Domain\Services\Leads\Support\NextStep;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Services\Leads\Support\StageRules;
@@ -215,6 +217,11 @@ final class LeadController
         return response()->json(LeadPresenter::detail($this->current->get(), $l));
     }
 
+    /**
+     * POST leads/{lead}/stage. Sacar uno ganado pide `leave_won` (0.84.0): su venta deja de contar, y puede que lo haya ganado un pago
+     * que acaba de entrar y que la pantalla todavía no muestra. `same_order`: vuelve a ganado por el pedido con el que ya se había
+     * ganado (`previous_order`) o por otra venta.
+     */
     public function stage(Request $request, string $lead, ChangeLeadStage $change): JsonResponse
     {
         Gate::authorize('ws.useLeads');
@@ -224,12 +231,31 @@ final class LeadController
             'value' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'lost_reason' => ['nullable', 'string', 'max:120'],
             'pipeline' => ['nullable', 'string', 'max:40'],
+            'leave_won' => ['nullable', 'boolean'],
+            'same_order' => ['nullable', 'boolean'],
         ]);
         $into = isset($data['pipeline']) ? $this->chosen((string) $data['pipeline']) : null;
-        $l = DB::transaction(fn () => $change->handle(
-            $this->current->get(), $l, $data['stage'], 'user', (string) $request->user()?->getAuthIdentifier(),
-            isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null, into: $into,
-        ));
+        $l = DB::transaction(function () use ($request, $change, $l, $data, $into): Lead {
+            ChangeLeadStage::reread($l);
+            $stages = Pipelines::for($l);
+            if ($l->won_at !== null && ! $request->boolean('leave_won') && ($into ?? $stages)->kindOf($data['stage']) !== 'won') {
+                throw ValidationException::withMessages(['leave_won' => __('Este lead ya está en «:stage»: puede que acabe de pagar. Si lo quieres sacar de ahí, confírmalo.', ['stage' => $stages->stage($l->stage)['label'] ?? $l->stage])]);
+            }
+
+            return $change->handle(
+                $this->current->get(), $l, $data['stage'], 'user', (string) $request->user()?->getAuthIdentifier(),
+                isset($data['value']) ? (string) $data['value'] : null, $data['lost_reason'] ?? null, into: $into, sameOrder: isset($data['same_order']) ? (bool) $data['same_order'] : null,
+            );
+        });
+
+        return response()->json(LeadPresenter::detail($this->current->get(), $l));
+    }
+
+    /** POST leads/{lead}/stage/undo — «Deshacer» después de moverlo (0.84.0). */
+    public function undoStage(Request $request, string $lead, UndoLeadMove $undo): JsonResponse
+    {
+        Gate::authorize('ws.useLeads');
+        $l = $undo->handle($this->current->get(), $this->find($lead), (string) $request->user()?->getAuthIdentifier());
 
         return response()->json(LeadPresenter::detail($this->current->get(), $l));
     }
@@ -270,11 +296,11 @@ final class LeadController
         return response()->json(LeadPresenter::detail($this->current->get(), $l), 201);
     }
 
-    /** Personas del equipo para filtrar y asignar. */
+    /** Personas del equipo que pueden atender leads, para filtrar y asignar. */
     public function team(): JsonResponse
     {
         Gate::authorize('ws.useLeads');
-        $users = $this->current->get()->users()->orderBy('name')->get(['users.id', 'users.name']);
+        $users = $this->current->get()->users()->whereIn('users.id', LeadTeam::ids($this->current->id()))->orderBy('name')->get(['users.id', 'users.name']);
 
         return response()->json(['data' => $users->map(fn (User $u) => ['id' => $u->publicId(), 'name' => $u->name, 'role' => (string) ($u->getRelation('pivot')?->getAttribute('role') ?? '')])->values()->all()]);
     }
@@ -399,12 +425,6 @@ final class LeadController
 
     public function member(string $publicId): User
     {
-        $id = PrefixedId::decode(User::ID_PREFIX, $publicId);
-        $user = $id !== null ? $this->current->get()->users()->where('users.id', $id)->first() : null;
-        if (! $user instanceof User) {
-            throw ValidationException::withMessages(['owner_id' => __('Esa persona no es del equipo.')]);
-        }
-
-        return $user;
+        return LeadTeam::find($this->current->get(), $publicId);
     }
 }

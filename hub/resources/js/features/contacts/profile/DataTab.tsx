@@ -174,7 +174,7 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
         >
             <Card>
                 <CardHeader>
-                    <CardTitle>{t('contacts.data.personal')}</CardTitle>
+                    <CardTitle as="h3">{t('contacts.data.personal')}</CardTitle>
                     <CardDescription>{t('contacts.data.personalHelp')}</CardDescription>
                 </CardHeader>
                 <CardContent className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
@@ -219,7 +219,7 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
                     </div>
                     {text('birthday', t('contacts.data.birthday'), 'date')}
                     {text('renewal_at', t('contacts.data.renewalAt'), 'date')}
-                    <p className="igr:text-xs igr:text-muted-foreground igr:sm:col-span-2">{t('contacts.data.identifiersHelp')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground igr:sm:col-span-2">{t('contacts.data.identifiersHelp')}</p>
                 </CardContent>
             </Card>
 
@@ -227,7 +227,7 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
                 <CardHeader>
                     <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-2">
                         <div className="igr:min-w-0">
-                            <CardTitle>{t('contacts.data.fieldsTitle')}</CardTitle>
+                            <CardTitle as="h3">{t('contacts.data.fieldsTitle')}</CardTitle>
                             <CardDescription>{t('contacts.data.fieldsHelp')}</CardDescription>
                         </div>
                         <Button type="button" variant="outline" size="sm" onClick={() => setManaging(true)}>
@@ -238,7 +238,7 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
                 </CardHeader>
                 <CardContent className="igr:space-y-4">
                     {fieldsDefined.length === 0 ? (
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('contacts.data.noFields')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('contacts.data.noFields')}</p>
                     ) : (
                         <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                             {fieldsDefined.map((field) => (
@@ -259,17 +259,17 @@ export function DataTab({ profile }: { profile: ContactProfile }) {
 
             <Card>
                 <CardHeader>
-                    <CardTitle>{t('contacts.data.custom')}</CardTitle>
+                    <CardTitle as="h3">{t('contacts.data.custom')}</CardTitle>
                     <CardDescription>{t('contacts.data.customHelp')}</CardDescription>
                 </CardHeader>
                 <CardContent className="igr:space-y-2">
-                    {rows.length === 0 && <p className="igr:text-xs igr:text-muted-foreground">{t('contacts.data.noCustom')}</p>}
+                    {rows.length === 0 && <p className="igr:text-caption igr:text-muted-foreground">{t('contacts.data.noCustom')}</p>}
                     {rows.map((row, i) => (
                         <div key={i} className="igr:flex igr:items-center igr:gap-2">
                             <Input
                                 aria-label={t('contacts.data.key')}
                                 placeholder={t('contacts.data.keyPlaceholder')}
-                                className="igr:w-48 igr:font-mono igr:text-xs"
+                                className="igr:w-48 igr:font-mono igr:text-caption"
                                 value={row.key}
                                 readOnly={readOnly}
                                 onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, key: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') } : r)))}

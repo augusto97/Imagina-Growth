@@ -22,7 +22,7 @@ beforeEach(function () {
     $this->in = fn (Closure $fn) => app(CurrentWorkspace::class)->run($this->ws, $fn);
 });
 
-function chatLead($test, Contact $contact, ?string $owner = null): Lead
+function leadWithChat($test, Contact $contact, ?string $owner = null): Lead
 {
     return ($test->in)(fn () => Lead::query()->create(['workspace_id' => $test->ws->id, 'contact_id' => $contact->id, 'stage' => 'new',
         'origin' => 'whatsapp', 'score' => 15, 'temperature' => 'cold', 'score_reasons' => [], 'last_activity_at' => now(), 'owner_id' => $owner]));
@@ -48,7 +48,7 @@ function chatLine($test, Conversation $c, string $direction, string $text, int $
 }
 
 it('el panel del lead trae los últimos 3 mensajes del chat y la tarjeta el último', function () {
-    $lead = chatLead($this, $this->contact);
+    $lead = leadWithChat($this, $this->contact);
     $c = chatWith($this, $this->contact, $this->owner->id);
     chatLine($this, $c, 'in', 'Hola, ¿tienen la talla M?', 40);
     chatLine($this, $c, 'out', 'Sí, en azul y negro.', 30);
@@ -69,17 +69,17 @@ it('el panel del lead trae los últimos 3 mensajes del chat y la tarjeta el últ
 });
 
 it('sin chat dice si se puede empezar uno (hace falta su WhatsApp)', function () {
-    $lead = chatLead($this, $this->contact);
+    $lead = leadWithChat($this, $this->contact);
     $chat = $this->actingAs($this->owner)->getJson("{$this->api}/leads/{$lead->publicId()}")->assertOk()->json('chat');
     expect($chat)->toMatchArray(['conversation_id' => null, 'taken' => false, 'can_start' => true, 'messages' => []]);
 
     $noPhone = ($this->in)(fn () => Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Sin número']));
-    $lead2 = chatLead($this, $noPhone);
+    $lead2 = leadWithChat($this, $noPhone);
     expect($this->actingAs($this->owner)->getJson("{$this->api}/leads/{$lead2->publicId()}")->assertOk()->json('chat.can_start'))->toBeFalse();
 });
 
 it('quien solo ve sus chats no lee el de otra persona del equipo: solo sabe que lo atiende alguien más', function () {
-    $lead = chatLead($this, $this->contact, $this->agentUser->id);
+    $lead = leadWithChat($this, $this->contact, $this->agentUser->id);
     $c = chatWith($this, $this->contact, $this->owner->id);
     chatLine($this, $c, 'in', 'Un dato que el agente no debe ver', 5);
 

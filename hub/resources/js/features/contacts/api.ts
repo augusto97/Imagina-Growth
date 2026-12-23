@@ -564,11 +564,20 @@ export function useAddNote(ws: string, id: string) {
     });
 }
 
+/** Borra una nota. `undo` la devuelve igual (`useRestoreNote`) durante unos minutos. */
 export function useDeleteNote(ws: string, id: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (noteId: string) => api.delete<{ ok: boolean }>(`${wsPath(ws)}/notes/${encodeURIComponent(noteId)}`),
+        mutationFn: (noteId: string) => api.delete<{ ok: boolean; undo: string }>(`${wsPath(ws)}/notes/${encodeURIComponent(noteId)}`),
         onSuccess: () => void qc.invalidateQueries({ queryKey: contactKeys.part(ws, id, 'notes') }),
+    });
+}
+
+export function useRestoreNote(ws: string, id: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: async (undo: string) => (await api.post<{ data: ContactNote[] }>(`${wsPath(ws)}/notes/undo`, { undo })).data,
+        onSuccess: (notes) => qc.setQueryData(contactKeys.part(ws, id, 'notes'), notes),
     });
 }
 

@@ -8,19 +8,21 @@ import { CopyField } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FieldError } from '@/components/ui/misc';
 import { wsPath } from '@/api/queries';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
-import { toast } from '@/stores/toast';
+import { toast, useToasts } from '@/stores/toast';
 import { ContactPicker, type ContactHit } from '@/features/contacts/ContactPicker';
 import { errorMessage } from '@/features/contacts/errors';
 import { PackageChoice, pastPackage } from '@/features/packages/PackageChoice';
+import { ShareLink } from '@/features/payments/ShareLink';
 import { useAgendaMutations, useSlots } from './api';
 import { localDate, localTime, money, untilLabel } from './model';
 import { decisionText, holdLabel, serviceDeposit } from './rules';
 import { useServicesFor } from './rulesApi';
 import { SlotPicker } from './SlotPicker';
-import type { BookingDecision, BookingHold, BookingOverview, Service, ServiceForContact } from './types';
+import type { Appointment, BookingDecision, BookingHold, BookingOverview, Service, ServiceForContact } from './types';
 
 /** ¿El espacio libre empieza en la hora que se tocó o en la hora siguiente? */
 export function slotInHour(slot: string, at: string): boolean {
@@ -44,6 +46,8 @@ export function BookDialog({
     initialContactId,
     initialServiceId = null,
     initialStart = null,
+    inView,
+    onShow,
     onClose,
 }: {
     data: BookingOverview;
@@ -53,6 +57,9 @@ export function BookDialog({
     /** El servicio con que se abre: el de un paquete, desde su detalle. */
     initialServiceId?: string | null;
     initialStart?: string | null;
+    /** ¿Ese momento está en lo que muestra el calendario? Si no, el aviso dice cuándo quedó y ofrece «Ver» (0.84.0). */
+    inView?: (startsAt: string) => boolean;
+    onShow?: (made: { id: string; starts_at: string }) => void;
     onClose: () => void;
 }) {
     const { t, i18n } = useTranslation();
@@ -143,13 +150,22 @@ export function BookDialog({
                         return;
                     }
                     const via = 'sent_via' in made ? made.sent_via : null;
-                    toast.success(t(via === 'chat' ? 'agenda.pay.book.sentChat' : via === 'email' ? 'agenda.pay.book.sentEmail' : packaged !== null && !apart ? 'packages.book.done' : 'agenda.book.done'));
+                    const title = t(via === 'chat' ? 'agenda.pay.book.sentChat' : via === 'email' ? 'agenda.pay.book.sentEmail' : packaged !== null && !apart ? 'packages.book.done' : 'agenda.book.done');
+                    const at = 'hold' in made && made.hold !== undefined ? made.hold : (made as Appointment);
+                    if (onShow === undefined || inView?.(at.starts_at) !== false) toast.success(title);
+                    else {
+                        const day = new Intl.DateTimeFormat(i18n.language, { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${localDate(at.starts_at, tz)}T12:00:00Z`));
+                        useToasts.getState().push({
+                            title,
+                            description: t('agenda.book.doneAt', { day, time: localTime(at.starts_at, tz, i18n.language) }),
+                            tone: 'success',
+                            action: { label: t('agenda.book.see'), onClick: () => onShow({ id: at.id, starts_at: at.starts_at }) },
+                        });
+                    }
                     onClose();
                 },
-                onError: (e) => {
-                    toast.error(errorMessage(e, t));
-                    void rules.refetch(); // pudo cambiar la etiqueta, el máximo o el precio
-                },
+                // Lo que falló se dice en el diálogo (0.84.0): un aviso se iba antes de poder corregirlo.
+                onError: () => void rules.refetch(), // pudo cambiar la etiqueta, el máximo o el precio
             },
         );
     };
@@ -158,7 +174,7 @@ export function BookDialog({
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="igr:top-[5dvh] igr:max-h-[90dvh] igr:max-w-lg igr:overflow-y-auto">
+            <DialogContent dirty={(contact !== null && contact.id !== initialContactId) || start !== '' || undefined} className="igr:top-[5dvh] igr:max-h-[90dvh] igr:max-w-lg igr:overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>{t('agenda.book.title')}</DialogTitle>
                     <DialogDescription>{t('agenda.book.description')}</DialogDescription>
@@ -230,7 +246,7 @@ export function BookDialog({
                     {packaged !== null && (blocked === null || skip) ? <PackageChoice decision={packaged} apart={apart} onApart={setApart} tooLate={tooLate} canManage={canManage} /> : null}
                     {paid ? <PaidChoice service={picked} decision={packaged === null ? (rule?.decision ?? null) : null} canWaive={canManage} waive={waive} onWaive={setWaive} reason={reason} onReason={setReason} /> : null}
                     <div>
-                        <p className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.book.when')}</p>
+                        <p className="igr:mb-1.5 igr:text-support igr:font-medium">{t('agenda.book.when')}</p>
                         {busyHour ? <p className="igr:mb-2 igr:text-support igr:text-warning">{t('agenda.book.hourBusy', { time: localTime(initialStart, tz, i18n.language) })}</p> : null}
                         <SlotPicker
                             key={`${service}:${staff}`}
@@ -252,9 +268,10 @@ export function BookDialog({
                         <Label htmlFor="book-notes">{t('agenda.book.notes')}</Label>
                         <Textarea id="book-notes" className="igr:mt-1" rows={2} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
                     </div>
+                    <FieldError message={book.isError ? errorMessage(book.error, t) : undefined} />
                 </div>
                 <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>
+                    <Button variant="ghost" onClick={onClose}>
                         {t('common.cancel')}
                     </Button>
                     <Button
@@ -316,7 +333,7 @@ function PaidChoice({
     }
     return (
         <fieldset className="igr:space-y-2">
-            <legend className="igr:mb-2 igr:text-[13px] igr:font-medium">
+            <legend className="igr:mb-2 igr:text-support igr:font-medium">
                 {title}
                 {rest !== null ? <span className="igr:block igr:text-support igr:font-normal igr:text-muted-foreground">{rest}</span> : null}
             </legend>
@@ -346,7 +363,10 @@ function LinkNotSent({ hold, tz, onClose }: { hold: BookingHold; tz: string; onC
                 </DialogHeader>
                 <CopyField label={t('agenda.pay.link')} value={hold.payment_url ?? ''} />
                 <DialogFooter>
-                    <Button onClick={onClose}>{t('agenda.pay.book.close')}</Button>
+                    <Button variant="ghost" onClick={onClose}>
+                        {t('agenda.pay.book.close')}
+                    </Button>
+                    {hold.payment_url !== null ? <ShareLink link={{ concept: hold.service?.name ?? '', amount: hold.price, currency: hold.currency }} url={hold.payment_url} /> : null}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

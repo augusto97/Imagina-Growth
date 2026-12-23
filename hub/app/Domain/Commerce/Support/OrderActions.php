@@ -99,12 +99,19 @@ final class OrderActions
     }
 
     /**
-     * Por qué no se puede pedir eso de ese pedido, o null si se puede: `site_off`, `plugin_old`, `status` (ya no se
-     * puede cambiar: despachado, completado o cancelado), `paid` (cancelar un pedido pagado por una pasarela: hay que
-     * devolver el dinero desde WooCommerce) o `not_cod` (el pago anticipado es solo para la contraentrega).
+     * Por qué no se puede pedir eso de ese pedido, o null si se puede: `status` (ya no se puede cambiar: despachado,
+     * completado o cancelado), `not_cod` (el pago anticipado es solo para la contraentrega), `site_off`, `plugin_old` o
+     * `paid` (cancelar un pedido pagado por una pasarela: hay que devolver el dinero desde WooCommerce). Primero lo del
+     * pedido (0.84.0): actualizar el plugin no hace cancelable uno que ya se entregó.
      */
     public static function blocked(Order $order, ?Site $site, string $kind): ?string
     {
+        if (! in_array($order->status, self::CHANGEABLE, true)) {
+            return 'status';
+        }
+        if ($kind === 'prepay' && ! $order->is_cod) {
+            return 'not_cod';
+        }
         if ($site === null || ! $site->isActive()) {
             return 'site_off';
         }
@@ -112,13 +119,10 @@ final class OrderActions
         if (PluginRelease::older(is_string($version) ? $version : null, PluginRelease::ORDER_ACTIONS)) {
             return 'plugin_old';
         }
-        if (! in_array($order->status, self::CHANGEABLE, true)) {
-            return 'status';
-        }
 
         return match ($kind) {
             'cancel' => $order->is_paid && ! $order->is_cod ? 'paid' : null,
-            'prepay' => ! $order->is_cod ? 'not_cod' : ($order->is_paid || $order->paid_at !== null ? 'paid' : null),
+            'prepay' => $order->is_paid || $order->paid_at !== null ? 'paid' : null,
             default => null,
         };
     }

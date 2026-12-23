@@ -8,7 +8,6 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Contacts\Models\Contact;
-use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Queries\LastInbound;
 use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
@@ -19,8 +18,14 @@ use App\Domain\Services\Leads\Models\LeadTask;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * La lista del día del vendedor, «Hoy» (M18, auditoría §5.1 función 6). Un ítem por
@@ -32,9 +37,16 @@ use Illuminate\Support\Collection;
  * 4. `next_step`: el próximo paso del lead tenía fecha de hoy o antes.
  * 5. `stale`: lleva X días quieto en su etapa (Ajustes de leads, 7 por defecto).
  *
+ * En cada tipo, lo más viejo primero, menos los de `NEWEST` (0.84.0): un caliente que acaba de llegar y un lead que se quietó hace
+ * poco son los que más vale la pena escribir, y quedaban detrás de los de hace meses.
+ *
  * Y de la agenda (0.27.0, K3): `confirm_booking`, las citas que faltan hoy y no se han confirmado, y `no_show`, quien no
  * asistió ayer. Cada ítem trae a la persona (`contact`, con el teléfono para «Llamar» y su id para «Abrir chat») y lo
  * último que escribió (`last_message`, recortado).
+ *
+ * Los leads se clasifican en la base, todos los abiertos (0.84.0, K19): antes se traían los 1.000 con actividad más reciente
+ * y se perdían justo los olvidados. El conteo de cada tipo es el real; las tarjetas son las primeras de cada uno y el resto
+ * se pide por tipo (`kind` y `limit`).
  *
  * Lo que el vendedor marcó hecho no vuelve hasta que la situación cambie (la clave
  * lleva su momento); lo pospuesto vuelve en su fecha. `ownerId` null = todos (la
@@ -42,95 +54,173 @@ use Illuminate\Support\Collection;
  */
 final class TodayList
 {
-    public const LIMIT = 60;
+    /** Cuántas tarjetas de cada tipo trae la lista del día. */
+    public const PER_KIND = 10;
+
+    /** Hasta cuántas de un solo tipo se piden de una vez. */
+    public const MAX = 200;
 
     public const ORDER = ['reply' => 1, 'first_contact' => 2, 'confirm_booking' => 3, 'task' => 4, 'next_step' => 5, 'no_show' => 6, 'stale' => 7];
+
+    /** Los tipos que empiezan por lo más reciente. */
+    private const NEWEST = ['first_contact', 'stale'];
+
+    /** Los que salen de un lead abierto y cómo empieza su clave. */
+    private const LEAD_KEYS = ['reply' => 'reply', 'first_contact' => 'hot', 'next_step' => 'next', 'stale' => 'stale'];
 
     /** Citas que todavía no confirmó la persona. */
     public const UNCONFIRMED = ['booked', 'rescheduled'];
 
     /**
+     * @param  string|null  $kind  solo ese tipo, hasta `$limit`; sin él, los primeros `PER_KIND` de cada uno
      * @return array{items: list<array<string, mixed>>, counts: array<string, int>, stale_days: int}
      */
-    public function handle(Workspace $workspace, ?string $ownerId, ?CarbonImmutable $now = null): array
+    public function handle(Workspace $workspace, ?string $ownerId, ?CarbonImmutable $now = null, ?string $kind = null, int $limit = self::PER_KIND): array
     {
-        $now ??= CarbonImmutable::now();
-        [$visible, $leads, $staleDays] = $this->visible($workspace, $ownerId, $now);
+        $now = ($now ?? CarbonImmutable::now())->utc();
+        $limits = array_map(fn () => $kind === null ? self::PER_KIND : 0, self::ORDER);
+        if ($kind !== null) {
+            $limits[$kind] = $limit;
+        }
+        [$items, $counts, $staleDays] = $this->collect($workspace, $ownerId, $now, $limits);
+        $place = fn (array $i): array => [self::ORDER[$i['kind']], in_array($i['kind'], self::NEWEST, true) ? -$i['at']->getTimestamp() : $i['at']->getTimestamp()];
+        usort($items, fn (array $a, array $b) => $place($a) <=> $place($b));
 
-        return ['items' => $this->present($workspace, array_slice($visible, 0, self::LIMIT), $leads, $now), 'counts' => self::count($visible), 'stale_days' => $staleDays];
+        return ['items' => $this->present($workspace, $items, $now), 'counts' => $counts, 'stale_days' => $staleDays];
     }
 
     /**
-     * Solo cuántas hay de cada tipo, sin armar las tarjetas (sin descifrar contactos): lo que pide el Inicio.
+     * Solo cuántas hay de cada tipo, sin armar las tarjetas (sin descifrar contactos): lo que piden el Inicio y el resumen
+     * de la mañana.
      *
      * @return array<string, int>
      */
     public function counts(Workspace $workspace, ?string $ownerId, ?CarbonImmutable $now = null): array
     {
-        return self::count($this->visible($workspace, $ownerId, $now ?? CarbonImmutable::now())[0]);
+        return $this->collect($workspace, $ownerId, ($now ?? CarbonImmutable::now())->utc(), array_map(fn () => 0, self::ORDER))[1];
     }
 
     /**
-     * @param  list<array<string, mixed>>  $visible
-     * @return array<string, int>
+     * Lo que toca hoy, sin lo que el vendedor marcó hecho o pospuso: los primeros de cada tipo y cuántos hay.
+     *
+     * @param  array<string, int>  $limits  por tipo
+     * @return array{0: list<array<string, mixed>>, 1: array<string, int>, 2: int}
      */
-    private static function count(array $visible): array
+    private function collect(Workspace $workspace, ?string $ownerId, CarbonImmutable $now, array $limits): array
     {
-        $counts = array_fill_keys(array_keys(self::ORDER), 0);
-        foreach ($visible as $c) {
-            $counts[$c['kind']]++;
+        $staleDays = (int) LeadSettings::for($workspace->id)->assistantRules()['stale_days'];
+        $endOfDay = $now->setTimezone($workspace->timezone ?: 'America/Bogota')->endOfDay()->utc();
+        $counts = array_map(fn () => 0, self::ORDER);
+        $items = [];
+
+        foreach ($this->leads($workspace->id, $ownerId, $endOfDay, $now->subDays($staleDays), $now, $limits) as $row) {
+            $counts[$row->kind] = (int) $row->total;
+            if ((int) $row->position <= $limits[$row->kind]) {
+                $items[] = self::leadItem($row, $now);
+            }
+        }
+        $tasks = self::owned(LeadTask::query()->where('status', 'open')->where('due_at', '<=', $endOfDay), 'owner_id', $ownerId);
+        $counts['task'] = (clone $tasks)->count();
+        if ($limits['task'] > 0 && $counts['task'] > 0) {
+            foreach ($tasks->orderBy('due_at')->orderBy('id')->limit($limits['task'])->get() as $task) {
+                $items[] = ['key' => 'task:'.$task->publicId(), 'kind' => 'task', 'lead_id' => $task->lead_id, 'contact_id' => $task->contact_id, 'task' => $task, 'at' => $task->due_at->toImmutable(), 'due_at' => $task->due_at->toIso8601String()];
+            }
+        }
+        foreach ($this->unmarked($this->appointmentItems($workspace, $ownerId, $now), $now) as $item) {
+            if (++$counts[$item['kind']] <= $limits[$item['kind']]) {
+                $items[] = $item;
+            }
         }
 
-        return $counts;
+        return [$items, $counts, $staleDays];
     }
 
     /**
-     * Lo que toca hoy, en orden, sin lo que el vendedor marcó hecho o pospuso.
+     * @template T of EloquentBuilder|QueryBuilder
      *
-     * @return array{0: list<array<string, mixed>>, 1: Collection<int, Lead>, 2: int}
+     * @param  T  $query
+     * @return T
      */
-    private function visible(Workspace $workspace, ?string $ownerId, CarbonImmutable $now): array
+    private static function owned(EloquentBuilder|QueryBuilder $query, string $column, ?string $ownerId): EloquentBuilder|QueryBuilder
     {
-        $rules = LeadSettings::for($workspace->id)->assistantRules();
-        $endOfDay = $now->setTimezone($workspace->timezone ?: 'America/Bogota')->endOfDay()->utc();
-        $staleBefore = $now->subDays($rules['stale_days']);
-        $owner = fn ($q) => match (true) {
-            $ownerId === null => $q,
-            $ownerId === 'none' => $q->whereNull('owner_id'),
-            default => $q->where('owner_id', $ownerId),
+        match ($ownerId) {
+            null => null,
+            'none' => $query->whereNull($column),
+            default => $query->where($column, $ownerId),
         };
 
-        $leads = $owner(Lead::query()->whereNull('won_at')->whereNull('lost_at'))->orderByDesc('last_activity_at')->limit(1000)->get();
-        $waiting = Conversation::query()->whereIn('contact_id', $leads->pluck('contact_id')->unique()->values()->all())
-            ->whereNotNull('awaiting_since')->where('status', '!=', 'closed')->orderBy('awaiting_since')->get()->unique('contact_id')->keyBy('contact_id');
+        return $query;
+    }
 
-        $candidates = [];
-        foreach ($leads as $lead) {
-            $item = $this->leadItem($lead, $waiting->get($lead->contact_id), $endOfDay, $staleBefore, $now);
-            if ($item !== null) {
-                $candidates[] = $item;
-            }
+    /**
+     * Los leads abiertos por lo más urgente de cada uno, en una sola consulta: la situación, desde cuándo, su lugar en ese
+     * tipo y cuántos hay en total. Las marcas de «hecho» y «pospuesto» se descuentan por su clave.
+     *
+     * @param  array<string, int>  $limits
+     * @return Collection<int, stdClass> id, kind, at (segundos), position y total
+     */
+    private function leads(string $workspaceId, ?string $ownerId, CarbonImmutable $endOfDay, CarbonImmutable $staleBefore, CarbonImmutable $now, array $limits): Collection
+    {
+        $waiting = DB::table('conversations')->where('workspace_id', $workspaceId)->where('status', '!=', 'closed')->whereNotNull('awaiting_since')
+            ->groupBy('contact_id')->select('contact_id')->selectRaw('UNIX_TIMESTAMP(MIN(awaiting_since)) AS since');
+        $quiet = 'COALESCE(l.stage_changed_at, l.created_at)';
+        $open = self::owned(DB::table('leads as l'), 'l.owner_id', $ownerId)->where('l.workspace_id', $workspaceId)->whereNull('l.won_at')->whereNull('l.lost_at')
+            ->leftJoinSub($waiting, 'w', 'w.contact_id', '=', 'l.contact_id')
+            ->select('l.id')
+            ->selectRaw("CASE WHEN w.since IS NOT NULL THEN 'reply'
+                WHEN l.first_response_at IS NULL AND (l.temperature = 'hot' OR l.brief_temperature = 'hot') THEN 'first_contact'
+                WHEN l.next_step_at <= ? THEN 'next_step'
+                WHEN {$quiet} <= ? AND (l.last_activity_at IS NULL OR l.last_activity_at <= ?) THEN 'stale' END AS kind", [$endOfDay, $staleBefore, $staleBefore])
+            ->selectRaw("w.since, UNIX_TIMESTAMP(l.created_at) AS created, UNIX_TIMESTAMP(l.next_step_at) AS due, UNIX_TIMESTAMP({$quiet}) AS quiet_since");
+        $situations = DB::query()->fromSub($open, 'o')->whereNotNull('o.kind')
+            ->select('o.id', 'o.kind')
+            ->selectRaw("CASE o.kind WHEN 'reply' THEN o.since WHEN 'first_contact' THEN COALESCE(o.created, ?) WHEN 'next_step' THEN o.due ELSE o.quiet_since END AS at", [$now->getTimestamp()]);
+        $prefix = 'CASE s.kind '.implode(' ', array_map(fn (string $kind, string $key) => "WHEN '{$kind}' THEN '{$key}:".Lead::ID_PREFIX."_'", array_keys(self::LEAD_KEYS), self::LEAD_KEYS)).' END';
+        $ranked = DB::query()->fromSub($situations, 's')
+            ->leftJoin('lead_assistant_marks as m', fn (JoinClause $join) => $join->where('m.workspace_id', $workspaceId)
+                ->whereRaw("m.item_key = CONCAT({$prefix}, s.id, IF(s.kind = 'first_contact', '', CONCAT(':', s.at)))")
+                ->where(fn (JoinClause $q) => $q->where('m.status', '!=', 'snoozed')->orWhereNull('m.until')->orWhere('m.until', '>', $now)))
+            ->whereNull('m.id')
+            ->select('s.id', 's.kind', 's.at')
+            ->selectRaw("ROW_NUMBER() OVER (PARTITION BY s.kind ORDER BY IF(s.kind IN ('".implode("', '", self::NEWEST)."'), -s.at, s.at), s.id) AS position, COUNT(*) OVER (PARTITION BY s.kind) AS total");
+
+        // La primera de cada tipo siempre viene: trae el total.
+        return DB::query()->fromSub($ranked, 'r')->where('r.position', '<=', 1)
+            ->orWhere(function (QueryBuilder $q) use ($limits): void {
+                foreach (array_keys(self::LEAD_KEYS) as $kind) {
+                    $q->orWhere(fn (QueryBuilder $w) => $w->where('r.kind', $kind)->where('r.position', '<=', $limits[$kind]));
+                }
+            })->get();
+    }
+
+    /** @return array<string, mixed> */
+    private static function leadItem(stdClass $row, CarbonImmutable $now): array
+    {
+        $at = CarbonImmutable::createFromTimestampUTC((int) $row->at);
+        $key = self::LEAD_KEYS[$row->kind].':'.PrefixedId::encode(Lead::ID_PREFIX, $row->id).($row->kind === 'first_contact' ? '' : ':'.$at->getTimestamp());
+
+        return ['key' => $key, 'kind' => $row->kind, 'lead_id' => $row->id, 'at' => $at] + match ($row->kind) {
+            'next_step' => ['due_at' => $at->toIso8601String()],
+            'stale' => ['since' => $at->toIso8601String(), 'days' => (int) floor($at->diffInDays($now, true))],
+            default => ['since' => $at->toIso8601String()],
+        };
+    }
+
+    /**
+     * Sin lo que se marcó hecho o sigue pospuesto.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    private function unmarked(array $items, CarbonImmutable $now): array
+    {
+        if ($items === []) {
+            return [];
         }
-        $tasks = $owner(LeadTask::query()->where('status', 'open')->where('due_at', '<=', $endOfDay))->orderBy('due_at')->limit(200)->get();
-        foreach ($tasks as $task) {
-            $candidates[] = ['key' => 'task:'.$task->publicId(), 'kind' => 'task', 'lead_id' => $task->lead_id, 'contact_id' => $task->contact_id, 'task' => $task, 'at' => $task->due_at->toImmutable(), 'due_at' => $task->due_at->toIso8601String()];
-        }
-        foreach ($this->appointmentItems($workspace, $ownerId, $now) as $item) {
-            $candidates[] = $item;
-        }
+        $hidden = LeadAssistantMark::query()->whereIn('item_key', array_column($items, 'key'))
+            ->where(fn ($q) => $q->where('status', '!=', 'snoozed')->orWhereNull('until')->orWhere('until', '>', $now))->pluck('item_key')->flip();
 
-        $marks = LeadAssistantMark::query()->whereIn('item_key', array_column($candidates, 'key'))->get()->keyBy('item_key');
-        $visible = array_values(array_filter($candidates, function (array $c) use ($marks, $now): bool {
-            $mark = $marks->get($c['key']);
-            if (! $mark instanceof LeadAssistantMark) {
-                return true;
-            }
-
-            return $mark->status === 'snoozed' && $mark->until !== null && $mark->until->lessThanOrEqualTo($now);
-        }));
-        usort($visible, fn (array $a, array $b) => [self::ORDER[$a['kind']], $a['at']->getTimestamp()] <=> [self::ORDER[$b['kind']], $b['at']->getTimestamp()]);
-
-        return [$visible, $leads, (int) $rules['stale_days']];
+        return array_values(array_filter($items, fn (array $i) => ! $hidden->has($i['key'])));
     }
 
     /**
@@ -148,7 +238,7 @@ final class TodayList
         $rows = Appointment::query()
             ->where(fn ($q) => $q->where(fn ($w) => $w->whereIn('status', self::UNCONFIRMED)->where('starts_at', '>', $now)->where('starts_at', '<=', $endOfDay))
                 ->orWhere(fn ($w) => $w->where('status', 'no_show')->where('starts_at', '>=', $yesterdayStart)->where('starts_at', '<', $todayStart)))
-            ->orderBy('starts_at')->limit(200)->get();
+            ->orderBy('starts_at')->limit(1000)->get();
         if ($ownerId !== null && $rows->isNotEmpty()) {
             $staff = BookingStaff::query()->whereIn('id', $rows->pluck('staff_id')->filter()->unique()->values()->all())->pluck('user_id', 'id');
             $owners = Lead::query()->whereIn('id', $rows->pluck('lead_id')->filter()->unique()->values()->all())->pluck('owner_id', 'id');
@@ -171,55 +261,16 @@ final class TodayList
         })->all());
     }
 
-    /** @return array<string, mixed>|null */
-    private function leadItem(Lead $lead, ?Conversation $waiting, CarbonImmutable $endOfDay, CarbonImmutable $staleBefore, CarbonImmutable $now): ?array
-    {
-        $id = $lead->publicId();
-        if ($waiting !== null && $waiting->awaiting_since !== null) {
-            $since = CarbonImmutable::instance($waiting->awaiting_since);
-
-            return ['key' => 'reply:'.$id.':'.$since->getTimestamp(), 'kind' => 'reply', 'lead_id' => $lead->id, 'at' => $since, 'since' => $since->toIso8601String()];
-        }
-        $hot = $lead->temperature === 'hot' || LeadBrief::value($lead->brief, 'temperature') === 'hot';
-        if ($hot && $lead->first_response_at === null) {
-            $at = CarbonImmutable::instance($lead->created_at ?? $now);
-
-            return ['key' => 'hot:'.$id, 'kind' => 'first_contact', 'lead_id' => $lead->id, 'at' => $at, 'since' => $at->toIso8601String()];
-        }
-        if ($lead->next_step_at !== null && $lead->next_step_at->lessThanOrEqualTo($endOfDay)) {
-            $at = CarbonImmutable::instance($lead->next_step_at);
-
-            return ['key' => 'next:'.$id.':'.$at->getTimestamp(), 'kind' => 'next_step', 'lead_id' => $lead->id, 'at' => $at, 'due_at' => $at->toIso8601String()];
-        }
-        $stageSince = $lead->stage_changed_at ?? $lead->created_at;
-        $quiet = $lead->last_activity_at === null || $lead->last_activity_at->lessThanOrEqualTo($staleBefore);
-        if ($stageSince !== null && $stageSince->lessThanOrEqualTo($staleBefore) && $quiet) {
-            $at = CarbonImmutable::instance($stageSince);
-
-            return ['key' => 'stale:'.$id.':'.$at->getTimestamp(), 'kind' => 'stale', 'lead_id' => $lead->id, 'at' => $at, 'since' => $at->toIso8601String(),
-                'days' => (int) floor($at->diffInDays($now, true))];
-        }
-
-        return null;
-    }
-
     /**
      * @param  list<array<string, mixed>>  $items
-     * @param  Collection<int, Lead>  $open
      * @return list<array<string, mixed>>
      */
-    private function present(Workspace $workspace, array $items, Collection $open, CarbonImmutable $now): array
+    private function present(Workspace $workspace, array $items, CarbonImmutable $now): array
     {
         // «Vencido» es de un día anterior en la zona del negocio (0.78.0): en UTC, lo de hoy vencía a las 7 p. m.
         $today = $now->setTimezone($workspace->timezone ?: 'America/Bogota')->startOfDay();
-        $byId = $open->keyBy('id');
-        $missing = array_values(array_diff(array_filter(array_column($items, 'lead_id')), $byId->keys()->all()));
-        if ($missing !== []) {
-            foreach (Lead::query()->whereIn('id', $missing)->get() as $l) {
-                $byId->put($l->id, $l);
-            }
-        }
-        $leads = array_values(array_filter(array_map(fn ($id) => $byId->get($id), array_filter(array_column($items, 'lead_id')))));
+        $byId = Lead::query()->whereIn('id', array_values(array_unique(array_filter(array_column($items, 'lead_id')))))->get()->keyBy('id');
+        $leads = $byId->values()->all();
         // La persona de cada ítem: la del lead, si no la de la tarea o la de la cita.
         $contactOf = fn (array $i): ?string => ($i['lead_id'] !== null ? $byId->get($i['lead_id'])?->contact_id : null) ?? ($i['contact_id'] ?? null);
         $contactIds = array_values(array_unique(array_filter(array_map($contactOf, $items))));

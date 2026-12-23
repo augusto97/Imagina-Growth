@@ -2,6 +2,7 @@ import { Archive, ArchiveRestore, ClipboardPen, MoreHorizontal, Pause, Pencil, P
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -63,8 +64,10 @@ export function PackagesTab({ services, onOpen }: { services: Service[]; onOpen:
 
     return (
         <div className="igr:space-y-3">
+            <StaleLine query={packages} />
             {items.length === 0 ? (
                 <EmptyState
+                    bordered={false}
                     icon={Ticket}
                     title={t('packages.list.emptyTitle')}
                     description={

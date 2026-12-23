@@ -110,7 +110,9 @@ it('agenda la cita con lo que trae el pedido y dice que quedó agendada', functi
         ->and($a->notes)->toBe('Trae exámenes')->and($a->answers[0]['value'])->toBe('32')->and($a->payment_status)->toBeNull()
         ->and($this->leads->captured[0]->source)->toBe(['channel' => 'whatsapp'])->and($this->leads->captured[0]->siteId)->toBe($this->site->id);
 
-    // La misma hora ya no está.
+    // La misma persona a la misma hora es la misma cita (0.84.0); para otra persona, esa hora ya no está.
+    expect(($this->book)()->appointment->id)->toBe($a->id)->and($this->leads->captured)->toHaveCount(1);
+    $this->contact = bookingContact($this->ws, ['first_name' => 'Luis', 'email' => 'luis@example.com', 'phone' => '+573007654321']);
     expect(fn () => ($this->book)())->toThrow(SlotTaken::class);
 });
 

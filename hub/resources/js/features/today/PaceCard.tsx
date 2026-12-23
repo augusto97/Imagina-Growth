@@ -2,6 +2,7 @@ import { ChevronDown, TrendingUp } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/misc';
@@ -11,6 +12,7 @@ import { TrendChart } from '@/features/analytics/components/charts';
 import { StatTile, TileGrid, TileGridSkeleton } from '@/features/analytics/components/StatTile';
 import { useFormatters } from '@/features/analytics/format';
 import { paceSeries, useSalesPace } from '@/features/leads/team';
+import { blockedByError } from '@/lib/staleQuery';
 
 /**
  * «Tu ritmo» (0.54.0, modulos.md M18): arriba de «Hoy», cómo va la persona en el mes frente al mismo tramo del mes pasado
@@ -25,7 +27,7 @@ export function PaceCard({ user, name }: { user: string; name?: string }) {
     const [open, setOpen] = useState(false);
     const title = user === 'me' || !name ? t('today.pace.title') : t('today.pace.titleOf', { name });
 
-    if (pace.isError) return <ErrorState error={pace.error} onRetry={() => void pace.refetch()} />;
+    if (blockedByError(pace)) return <ErrorState error={pace.error} onRetry={() => void pace.refetch()} />;
     if (pace.isPending) {
         return (
             <section aria-label={title} className="igr:space-y-2">
@@ -40,12 +42,13 @@ export function PaceCard({ user, name }: { user: string; name?: string }) {
 
     return (
         <section aria-label={title} className="igr:space-y-2" data-testid="pace">
+            <StaleLine query={pace} />
             <div className="igr:flex igr:flex-wrap igr:items-baseline igr:justify-between igr:gap-2">
                 <h2 className="igr:flex igr:items-center igr:gap-1.5 igr:text-body igr:font-medium">
                     <TrendingUp className="igr:size-4 igr:text-muted-foreground" aria-hidden />
                     {title}
                 </h2>
-                <p className="igr:text-xs igr:text-muted-foreground">
+                <p className="igr:text-caption igr:text-muted-foreground">
                     {t('today.pace.range', { from: fmt.date(p.from), to: fmt.date(p.to), prevFrom: fmt.date(p.previous_from), prevTo: fmt.date(p.previous_to) })}
                 </p>
             </div>
@@ -82,7 +85,7 @@ export function PaceCard({ user, name }: { user: string; name?: string }) {
                 />
             </TileGrid>
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
-                <p className={cn('igr:text-[13px]', p.now.unattended + p.now.overdue_tasks > 0 ? 'igr:text-foreground' : 'igr:text-muted-foreground')} data-testid="pace-now">
+                <p className={cn('igr:text-support', p.now.unattended + p.now.overdue_tasks > 0 ? 'igr:text-foreground' : 'igr:text-muted-foreground')} data-testid="pace-now">
                     {p.now.unattended + p.now.overdue_tasks > 0 ? (
                         <Link to={leadsLink} className="igr:hover:underline">
                             {t('today.pace.now', { unattended: p.now.unattended, overdue: p.now.overdue_tasks, open: p.now.open })}

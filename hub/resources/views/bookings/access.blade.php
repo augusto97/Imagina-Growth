@@ -14,10 +14,10 @@
                     <input type="hidden" name="t" value="{{ $stamp }}">
                     <div class="sr" aria-hidden="true"><label for="website">{{ __('No llenes este campo') }}</label><input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></div>
                     <label class="field" for="email">{{ __('Tu correo') }}</label>
-                    <input type="email" id="email" name="email" autocomplete="email" inputmode="email" maxlength="255" required placeholder="{{ __('tu@correo.com') }}">
+                    <input type="email" id="email" name="email" value="{{ $email ?? '' }}" autocomplete="email" inputmode="email" maxlength="255" required placeholder="{{ __('tu@correo.com') }}">
                     <div class="submit"><button type="submit" class="block" data-busy="{{ __('Un momento…') }}" @disabled(! empty($preview))>{{ __('Enviarme el enlace') }}</button></div>
                 </form>
-                @if ($backUrl)<p style="margin:14px 0 0"><a href="{{ $backUrl }}">{{ __('Volver a la agenda') }}</a></p>@endif
+                @if ($backUrl)<p style="margin:6px 0 0"><a href="{{ $backUrl }}" class="link">{{ __('Volver a la agenda') }}</a></p>@endif
             </div>
         @elseif ($step === 'sent')
             <div class="solo">
@@ -25,7 +25,7 @@
                 <span class="mark">@include('bookings._icon', ['name' => 'check'])</span>
                 <h1>{{ __('Revisa tu correo') }}</h1>
                 <p class="muted">{{ __('Si ese correo tiene acceso, en unos minutos te llega un enlace para agendar.') }}</p>
-                <p style="margin:14px 0 0"><a href="{{ $backUrl }}">{{ __('Volver a la agenda') }}</a></p>
+                <p style="margin:6px 0 0"><a href="{{ $backUrl }}" class="link">{{ __('Volver a la agenda') }}</a></p>
             </div>
         @else
             <div class="solo">

@@ -2,9 +2,11 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,19 +17,22 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import { useLeadSettings, usePipelines, useSaveLeadSettings, useSellers, useTeam } from './api';
-import { parseList, pipelineErrors, scoreExample, stageKey, temperatureTone } from './logic';
+import { parseList, pipelineErrors, scoreExample, stageKey } from './logic';
 import { SiteFormsCard } from './SiteFormsCard';
+import { TemperatureTag } from './TemperatureTag';
 import { type AlertRules, CHAT_LEADS_MODES, type ChatLeadsMode, INTAKE_ORIGINS, type LeadSettings, type Origin, type Pipeline, type ScoringRules, type Stage } from './types';
 
 /** Ajustes de leads (M18): puntaje, avisos, asignación, vendedores y pipelines. */
 export function SettingsTab() {
     const { workspace } = useWorkspace();
     const settings = useLeadSettings(workspace.id);
-    if (settings.isError) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
+    if (blockedByError(settings)) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
     if (settings.isPending) return <Skeleton className="igr:h-96" />;
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={settings} />
             <RulesForm key={JSON.stringify([settings.data.scoring, settings.data.alerts, settings.data.assignment, settings.data.chat_leads, settings.data.win_on_order, settings.data.ai_qualify, settings.data.ai_brief])} s={settings.data} />
             <AssistantCard key={JSON.stringify(settings.data.assistant)} s={settings.data} />
             <SellersCard s={settings.data} />
@@ -115,18 +120,18 @@ function RulesForm({ s }: { s: LeadSettings }) {
                             <Textarea id="domains" rows={2} value={domains} onChange={(e) => setDomains(e.target.value)} placeholder="miempresa.com" />
                         </div>
                     </div>
-                    <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                    <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                         <input type="checkbox" className="igr:mt-0.5 igr:size-4" checked={ai} onChange={(e) => setAi(e.target.checked)} />
                         <span>
                             {t('leads.settings.aiQualify')}
-                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{s.ai_available ? t('leads.settings.aiQualifyHelp') : t('leads.settings.aiUnavailable')}</span>
+                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{s.ai_available ? t('leads.settings.aiQualifyHelp') : t('leads.settings.aiUnavailable')}</span>
                         </span>
                     </label>
-                    <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                    <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                         <input type="checkbox" className="igr:mt-0.5 igr:size-4" checked={brief} onChange={(e) => setBrief(e.target.checked)} />
                         <span>
                             {t('leads.settings.aiBrief')}
-                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{s.ai_available ? t('leads.settings.aiBriefHelp') : t('leads.settings.aiUnavailable')}</span>
+                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{s.ai_available ? t('leads.settings.aiBriefHelp') : t('leads.settings.aiUnavailable')}</span>
                         </span>
                     </label>
                     </div>
@@ -140,11 +145,11 @@ function RulesForm({ s }: { s: LeadSettings }) {
                     <CardDescription>{t('leads.settings.alertsHelp')}</CardDescription>
                 </CardHeader>
                 <CardContent className="igr:space-y-3">
-                    <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                    <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                         <input type="checkbox" className="igr:size-4" checked={alerts.on_hot} onChange={(e) => setAlerts({ ...alerts, on_hot: e.target.checked })} />
                         {t('leads.settings.onHot')}
                     </label>
-                    <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                    <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                         <input type="checkbox" className="igr:size-4" checked={alerts.on_new} onChange={(e) => setAlerts({ ...alerts, on_new: e.target.checked })} />
                         {t('leads.settings.onNew')}
                     </label>
@@ -181,31 +186,31 @@ function RulesForm({ s }: { s: LeadSettings }) {
                         </div>
                     </div>
                     <fieldset className="igr:space-y-2">
-                        <legend className="igr:text-[13px] igr:font-medium">{t('leads.settings.chatLeads.title')}</legend>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('leads.settings.chatLeads.help')}</p>
+                        <legend className="igr:text-support igr:font-medium">{t('leads.settings.chatLeads.title')}</legend>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('leads.settings.chatLeads.help')}</p>
                         <div className="igr:grid igr:gap-2 igr:md:grid-cols-3">
                             {CHAT_LEADS_MODES.map((m) => (
                                 <label
                                     key={m}
                                     className={cn(
-                                        'igr:flex igr:cursor-pointer igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-[13px] igr:transition-colors igr:hover:bg-accent/50',
+                                        'igr:flex igr:cursor-pointer igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-support igr:transition-colors igr:hover:bg-accent/50',
                                         chatLeads === m && 'igr:border-primary igr:bg-brand-soft/50 igr:hover:bg-brand-soft/60',
                                     )}
                                 >
                                     <input type="radio" name="chat-leads" className="igr:mt-0.5 igr:size-4" checked={chatLeads === m} onChange={() => setChatLeads(m)} />
                                     <span>
                                         <span className="igr:font-medium">{t(`leads.settings.chatLeads.modes.${m}`)}</span>
-                                        <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`leads.settings.chatLeads.modesHelp.${m}`)}</span>
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`leads.settings.chatLeads.modesHelp.${m}`)}</span>
                                     </span>
                                 </label>
                             ))}
                         </div>
                     </fieldset>
-                    <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                    <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                         <input type="checkbox" className="igr:mt-0.5 igr:size-4" checked={winOnOrder} onChange={(e) => setWinOnOrder(e.target.checked)} />
                         <span>
                             {t('leads.settings.winOnOrder')}
-                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('leads.settings.winOnOrderHelp')}</span>
+                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('leads.settings.winOnOrderHelp')}</span>
                         </span>
                     </label>
                 </CardContent>
@@ -257,14 +262,14 @@ function AssistantCard({ s }: { s: LeadSettings }) {
                                     </option>
                                 ))}
                             </Select>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('leads.settings.followupTemplateHelp')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('leads.settings.followupTemplateHelp')}</p>
                         </div>
                     </div>
-                    <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                    <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                         <input type="checkbox" className="igr:mt-0.5 igr:size-4" checked={digest} onChange={(e) => setDigest(e.target.checked)} />
                         <span>
                             {t('leads.settings.digest')}
-                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('leads.settings.digestHelp')}</span>
+                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('leads.settings.digestHelp')}</span>
                         </span>
                     </label>
                     <Button type="submit" size="sm" disabled={save.isPending}>
@@ -280,11 +285,16 @@ function SellersCard({ s }: { s: LeadSettings }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const team = useTeam(workspace.id);
-    const { create, update, remove } = useSellers(workspace.id);
+    const { create, update, remove, restore } = useSellers(workspace.id);
     const [user, setUser] = useState('');
     const [phone, setPhone] = useState('');
     const [services, setServices] = useState('');
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
+    const takeOut = (x: LeadSettings['sellers'][number]) =>
+        remove.mutate(x.id, {
+            onSuccess: ({ undo }) => toast.undo(t('leads.settings.sellerRemoved', { name: x.user.name ?? '—' }), t('common.undo'), () => restore.mutate(undo, { onError: fail })),
+            onError: fail,
+        });
     const available = (team.data?.data ?? []).filter((m) => !s.sellers.some((x) => x.user.id === m.id));
 
     return (
@@ -311,7 +321,7 @@ function SellersCard({ s }: { s: LeadSettings }) {
                                 <TR key={x.id}>
                                     <TD>{x.user.name ?? '—'}</TD>
                                     <TD className="igr:tabular-nums">{x.phone ?? t('leads.settings.noPhone')}</TD>
-                                    <TD className="igr:text-[13px]">{x.services.join(', ') || '—'}</TD>
+                                    <TD className="igr:text-support">{x.services.join(', ') || '—'}</TD>
                                     <TD className="igr:text-right igr:tabular-nums">{x.open_leads}</TD>
                                     <TD>
                                         <input
@@ -323,7 +333,7 @@ function SellersCard({ s }: { s: LeadSettings }) {
                                         />
                                     </TD>
                                     <TD className="igr:text-right">
-                                        <Button variant="ghost" size="icon" aria-label={t('leads.settings.removeSeller')} onClick={() => remove.mutate(x.id, { onError: fail })}>
+                                        <Button variant="ghost" size="icon" aria-label={t('leads.settings.removeSeller')} onClick={() => takeOut(x)}>
                                             <Trash2 />
                                         </Button>
                                     </TD>
@@ -332,7 +342,7 @@ function SellersCard({ s }: { s: LeadSettings }) {
                         </TBody>
                     </Table>
                 ) : (
-                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('leads.settings.noSellers')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">{t('leads.settings.noSellers')}</p>
                 )}
                 <form
                     className="igr:grid igr:items-end igr:gap-2 igr:sm:grid-cols-[1fr_1fr_1fr_auto]"
@@ -392,12 +402,12 @@ function PipelinesCard({ pipelines }: { pipelines: Pipeline[] }) {
             </CardHeader>
             <CardContent className="igr:space-y-2">
                 {pipelines.map((p) => (
-                    <div key={p.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:rounded-md igr:border igr:p-2.5 igr:text-[13px]">
+                    <div key={p.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:rounded-md igr:border igr:p-2.5 igr:text-support">
                         <span>
                             <span className="igr:font-medium">{p.name}</span>
-                            {p.is_default ? <span className="igr:ml-2 igr:text-xs igr:text-muted-foreground">{t('leads.settings.defaultPipeline')}</span> : null}
-                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{p.stages.map((s) => s.label).join(' → ')}</span>
-                            {pipelines.length > 1 ? <span className="igr:block igr:text-xs igr:text-muted-foreground">{intakeText(t, p)}</span> : null}
+                            {p.is_default ? <span className="igr:ml-2 igr:text-caption igr:text-muted-foreground">{t('leads.settings.defaultPipeline')}</span> : null}
+                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{p.stages.map((s) => s.label).join(' → ')}</span>
+                            {pipelines.length > 1 ? <span className="igr:block igr:text-caption igr:text-muted-foreground">{intakeText(t, p)}</span> : null}
                         </span>
                         <Button variant="outline" size="sm" onClick={() => setEditing(p)}>
                             {t('leads.settings.edit')}
@@ -439,6 +449,7 @@ function PipelineEditor({ pipeline, onDone }: { pipeline: Pipeline | null; onDon
     const main = pipeline?.is_default === true;
     const [services, setServices] = useState((pipeline?.intake?.services ?? []).join(', '));
     const [origins, setOrigins] = useState<Origin[]>(pipeline?.intake?.origins ?? []);
+    const [deleting, setDeleting] = useState(false);
     const errors = pipelineErrors(name, stages);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const setAt = (i: number, patch: Partial<Stage>) => setStages(stages.map((s, j) => (j === i ? { ...s, ...patch } : s)));
@@ -510,8 +521,8 @@ function PipelineEditor({ pipeline, onDone }: { pipeline: Pipeline | null; onDon
             {!main ? (
                 <fieldset className="igr:space-y-2 igr:border-t igr:pt-3">
                     <legend className="igr:sr-only">{t('leads.settings.intake.title')}</legend>
-                    <p className="igr:text-[13px] igr:font-medium">{t('leads.settings.intake.title')}</p>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('leads.settings.intake.help')}</p>
+                    <p className="igr:text-support igr:font-medium">{t('leads.settings.intake.title')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('leads.settings.intake.help')}</p>
                     <div className="igr:space-y-1">
                         <Label htmlFor="pipeline-services">{t('leads.settings.services')}</Label>
                         <Input id="pipeline-services" value={services} onChange={(e) => setServices(e.target.value)} placeholder={t('leads.settings.servicesPlaceholder')} />
@@ -526,7 +537,7 @@ function PipelineEditor({ pipeline, onDone }: { pipeline: Pipeline | null; onDon
                 </fieldset>
             ) : null}
             {errors.length > 0 ? (
-                <ul className="igr:text-xs igr:text-destructive">
+                <ul className="igr:text-caption igr:text-destructive">
                     {errors.map((e) => (
                         <li key={e}>{t(`leads.settings.errors.${e}`)}</li>
                     ))}
@@ -536,15 +547,27 @@ function PipelineEditor({ pipeline, onDone }: { pipeline: Pipeline | null; onDon
                 <Button type="submit" size="sm" disabled={errors.length > 0 || create.isPending || update.isPending}>
                     {t('common.save')}
                 </Button>
-                <Button type="button" size="sm" variant="outline" onClick={onDone}>
+                <Button type="button" size="sm" variant="ghost" onClick={onDone}>
                     {t('common.cancel')}
                 </Button>
                 {pipeline && !pipeline.is_default ? (
-                    <Button type="button" size="sm" variant="ghost" className="igr:ml-auto igr:text-destructive" onClick={() => remove.mutate(pipeline.id, { onSuccess: onDone, onError: fail })}>
+                    <Button type="button" size="sm" variant="ghost" className="igr:ml-auto igr:text-destructive" onClick={() => setDeleting(true)}>
                         {t('leads.settings.deletePipeline')}
                     </Button>
                 ) : null}
             </div>
+            {pipeline ? (
+                <ConfirmDialog
+                    open={deleting}
+                    onOpenChange={setDeleting}
+                    tone="danger"
+                    title={t('leads.settings.deletePipelineTitle', { name: pipeline.name })}
+                    description={t('leads.settings.deletePipelineHelp')}
+                    confirmLabel={t('leads.settings.deletePipeline')}
+                    loading={remove.isPending}
+                    onConfirm={() => remove.mutate(pipeline.id, { onSuccess: onDone, onError: fail, onSettled: () => setDeleting(false) })}
+                />
+            ) : null}
         </form>
     );
 }
@@ -578,14 +601,14 @@ function ScorePreview({ points, thresholds }: { points: Record<string, number>; 
                     <span className="igr:text-support igr:font-medium">{t('leads.settings.preview.total')}</span>
                     <span className="igr:flex igr:items-center igr:gap-2">
                         <span className="igr:text-section igr:font-semibold igr:tabular-nums">{example.total}</span>
-                        <Badge variant={temperatureTone(example.temperature)}>{t(`leads.temperature.${example.temperature}`)}</Badge>
+                        <TemperatureTag value={example.temperature}>{t(`leads.temperature.${example.temperature}`)}</TemperatureTag>
                     </span>
                 </div>
                 {/* La escala de 0 a 100 con los dos umbrales marcados. */}
                 <div className="igr:relative igr:mt-3 igr:h-2 igr:rounded-full igr:bg-muted" aria-hidden>
                     <div className="igr:absolute igr:inset-y-0 igr:left-0 igr:rounded-full igr:bg-primary" style={{ width: width(example.total) }} />
-                    <span className="igr:absolute igr:-top-1 igr:h-4 igr:w-px igr:bg-warning" style={{ left: width(thresholds.warm) }} />
-                    <span className="igr:absolute igr:-top-1 igr:h-4 igr:w-px igr:bg-destructive" style={{ left: width(thresholds.hot) }} />
+                    <span className="igr:absolute igr:-top-1 igr:h-4 igr:w-px igr:bg-warning-icon" style={{ left: width(thresholds.warm) }} />
+                    <span className="igr:absolute igr:-top-1 igr:h-4 igr:w-px igr:bg-destructive-icon" style={{ left: width(thresholds.hot) }} />
                 </div>
                 <p className="igr:mt-2 igr:flex igr:justify-between igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                     <span>{t('leads.settings.preview.warmFrom', { n: thresholds.warm })}</span>

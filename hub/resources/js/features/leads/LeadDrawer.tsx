@@ -1,19 +1,25 @@
-import { CalendarPlus, CircleCheck, CircleX, ExternalLink, Send, UserRound } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { CalendarPlus, CircleCheck, CircleX, CreditCard, Send, UserRound } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input, Select, Textarea } from '@/components/ui/input';
+import { Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
-import { DescriptionList, ErrorState } from '@/components/ui/misc';
+import { DescriptionList, ErrorState, FieldError } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
 import { MoreMenu } from '@/components/ui/more-menu';
+import { PickMenu } from '@/components/ui/pick-menu';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { SIDE_SECTIONS, SideSection } from '@/components/ui/side-section';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
+import { serverProblems } from '@/lib/forms';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { useContactServices } from '@/features/contacts/api';
@@ -24,18 +30,20 @@ import { localDate } from '@/features/agenda/model';
 import { ChatPeek } from '@/features/inbox/ChatPeek';
 import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
 import { ChargesCard } from '@/features/payments/ChargesCard';
+import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
 import { useAddNote, useLead, useLeadReviewActions, useLeadSettings, useMoveLead, useTeam, useUpdateLead } from './api';
 import { useLeadNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
+import { blockedByError } from '@/lib/staleQuery';
 import { BriefCard } from './BriefCard';
 import { FormAnswers } from './FormAnswers';
 import { MoveFunnelDialog } from './FunnelFields';
 import { QualificationCard } from './QualificationCard';
 import { TasksCard } from './TasksCard';
-import { moveNeeds, temperatureTone } from './logic';
-import { MoveDialog } from './MoveDialog';
+import { TemperatureTag } from './TemperatureTag';
 import { NotLeadItems } from './NotLeadMenu';
 import type { Activity, LeadDetail, ScoreReason, Stage } from './types';
+import { useStageMove } from './useStageMove';
 
 /**
  * La ficha de un lead en un cajón lateral (a pantalla completa en el celular): quién es y qué pide, las acciones
@@ -50,7 +58,8 @@ export function LeadDrawer({ id, onClose }: { id: string | null; onClose: () => 
     return (
         <Sheet open={id !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
             <SheetContent side="right" className="igr:max-w-xl" aria-describedby={undefined}>
-                {lead.isError ? (
+                <StaleLine query={lead} className="igr:m-3 igr:mb-0" />
+                {blockedByError(lead) ? (
                     <SheetBody>
                         <SheetTitle className="igr:sr-only">{t('leads.drawer.loading')}</SheetTitle>
                         <ErrorState error={lead.error} onRetry={() => void lead.refetch()} />
@@ -72,40 +81,49 @@ export function LeadDrawer({ id, onClose }: { id: string | null; onClose: () => 
     );
 }
 
-function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-    return (
-        <section className="igr:space-y-2">
-            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
-                <h3 className="igr:text-[13px] igr:font-semibold">{title}</h3>
-                {action}
-            </div>
-            {children}
-        </section>
-    );
+/** Los datos que sí se saben: sin valor no hay renglón. */
+function facts(rows: { label: string; value: string | null | undefined }[]): { label: string; value: string }[] {
+    return rows.filter((r): r is { label: string; value: string } => typeof r.value === 'string' && r.value !== '');
 }
 
 function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const seeAll = useCan('viewAllContacts');
-    const team = useTeam(workspace.id);
     const move = useMoveLead(workspace.id);
     const update = useUpdateLead(workspace.id);
     const review = useLeadReviewActions(workspace.id);
-    const [pending, setPending] = useState<Stage | null>(null);
-    const stages = useStages(lead);
+    const stages = lead.pipeline_stages;
+    const stageMove = useStageMove(stages);
+    const [charging, setCharging] = useState(false);
     const pipelines = useLeadSettings(workspace.id).data?.pipelines ?? [];
     const pipeline = pipelines.find((p) => p.id === lead.pipeline_id) ?? pipelines.find((p) => p.is_default);
     const [moving, setMoving] = useState(false);
-    const money = (v: string | null) => (v === null ? '—' : formatMoney(v, lead.currency, workspace.locale));
+    // Quien lo tiene a cargo aparece aunque ya no esté en el equipo.
+    const team = (useTeam(workspace.id).data?.data ?? []).map((m) => ({ value: m.id, label: m.name }));
+    const people = lead.owner && !team.some((m) => m.value === lead.owner?.id) ? [...team, { value: lead.owner.id, label: lead.owner.name }] : team;
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
-
-    const changeStage = (key: string, extra: { value?: string | null; lost_reason?: string | null } = {}) =>
-        move.mutate({ id: lead.id, stage: key, ...extra }, { onSuccess: () => toast.success(t('leads.move.done', { stage: stages.find((s) => s.key === key)?.label ?? key })), onError: fail });
 
     const open = lead.won_at === null && lead.lost_at === null;
     const won = stages.find((s) => s.kind === 'won');
     const lost = stages.find((s) => s.kind === 'lost');
+    const ads = [lead.source.has_gclid ? 'Google' : null, lead.source.has_fbclid ? 'Meta' : null].filter(Boolean).join(', ');
+    const form = lead.source.form_name ?? null;
+    // Lo que se sabe de su llegada; lo que no se sabe no deja un renglón con una raya.
+    const source = facts([
+        { label: t('leads.drawer.channel'), value: lead.channel ? t(`leads.channels.${lead.channel}`, { defaultValue: lead.channel_label ?? lead.channel }) : null },
+        { label: t('leads.drawer.campaign'), value: lead.source.utm_campaign },
+        { label: t('leads.drawer.page'), value: lead.source.page },
+        {
+            label: t('leads.drawer.form'),
+            value: lead.source.is_test ? t('leads.drawer.formTest', { form: form ?? '—' }) : lead.source.is_recovered ? t('leads.drawer.formRecovered', { form: form ?? '—' }) : form,
+        },
+        { label: t('leads.drawer.adClick'), value: ads },
+        {
+            label: t('leads.drawer.offline'),
+            value: lead.offline_conversion_at ? t('leads.drawer.offlineSent', { at: formatDateTime(lead.offline_conversion_at, workspace.locale, workspace.timezone) }) : ads !== '' && open ? t('leads.drawer.offlinePending') : null,
+        },
+    ]);
     const bookings = (workspace.modules ?? null) === null || (workspace.modules ?? []).includes('bookings');
     // «No es un lead» (lote 0.4.2): sale del embudo sin contar como perdido; con una relación, también la marca.
     const notALead = (relationship: NonBusiness | null) =>
@@ -119,12 +137,6 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                 onError: fail,
             },
         );
-    const ask = (stage: Stage | undefined) => {
-        if (!stage) return;
-        if (moveNeeds(stage) !== null) setPending(stage);
-        else changeStage(stage.key);
-    };
-
     return (
         <>
             <SheetHeader className="igr:gap-2">
@@ -135,107 +147,94 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                         <SheetDescription>{[lead.service ?? t('leads.noService'), lead.contact?.city].filter(Boolean).join(' · ')}</SheetDescription>
                     </div>
                 </div>
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                    <Badge variant="outline">{stages.find((s) => s.key === lead.stage)?.label ?? lead.stage}</Badge>
-                    {open ? <Badge variant={temperatureTone(lead.temperature)}>{t('leads.drawer.temperature', { temperature: t(`leads.temperature.${lead.temperature}`), score: lead.score })}</Badge> : null}
-                    <Badge variant="secondary">{t(`leads.origins.${lead.origin}`)}</Badge>
-                    {lead.value !== null ? <Badge variant="secondary">{money(lead.value)}</Badge> : null}
+                {/* La etapa y el valor no se repiten aquí: están abajo, en los campos que los cambian (0.84.0). */}
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:text-support igr:text-muted-foreground">
+                    {open ? <TemperatureTag value={lead.temperature}>{t('leads.drawer.temperature', { temperature: t(`leads.temperature.${lead.temperature}`), score: lead.score })}</TemperatureTag> : null}
+                    <span>{t(`leads.origins.${lead.origin}`)}</span>
                 </div>
             </SheetHeader>
-            <SheetBody className="igr:space-y-6">
-                <div className="igr:flex igr:flex-wrap igr:gap-2">
-                    {open && won ? (
-                        <Button size="sm" onClick={() => ask(won)} disabled={move.isPending}>
-                            <CircleCheck />
-                            {t('leads.drawer.markWon')}
-                        </Button>
-                    ) : null}
-                    {bookings && lead.contact ? (
-                        <Button size="sm" variant="outline" asChild>
-                            <Link to={`/w/${workspace.id}/agenda?nueva=${lead.contact.id}`}>
-                                <CalendarPlus />
-                                {t('leads.drawer.book')}
-                            </Link>
-                        </Button>
-                    ) : null}
-                    {lead.contact ? (
-                        <Button size="sm" variant="outline" asChild>
-                            <Link to={`/w/${workspace.id}/contactos/${lead.contact.id}`}>
-                                <UserRound />
-                                {t('leads.drawer.profileShort')}
-                            </Link>
-                        </Button>
-                    ) : null}
-                    {open ? (
-                        // «No continuó» y «No es un lead» en «Más»: las acciones caben en una línea (0.59.0).
-                        <MoreMenu label={t('leads.more')} align="start" size="sm">
-                            {lost ? (
-                                <>
-                                    <DropdownMenuItem onSelect={() => ask(lost)} disabled={move.isPending}>
-                                        <CircleX />
-                                        {t('leads.drawer.markLost')}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                </>
-                            ) : null}
-                            <NotLeadItems onPick={(relationship) => notALead(relationship)} onOnlyThis={() => notALead(null)} />
-                        </MoreMenu>
-                    ) : null}
+            <SheetBody className={cn(SIDE_SECTIONS, 'igr:p-0 igr:text-support igr:[&>*]:px-5')}>
+                <div className="igr:space-y-4">
+                    <div className="igr:flex igr:flex-wrap igr:gap-2">
+                        {open && won ? (
+                            <Button size="sm" onClick={() => stageMove.request(lead, won)} disabled={stageMove.busy}>
+                                <CircleCheck />
+                                {t('leads.drawer.markWon')}
+                            </Button>
+                        ) : null}
+                        {lead.charges?.ready ? (
+                            <Button size="sm" variant="outline" onClick={() => setCharging(true)}>
+                                <CreditCard />
+                                {t('payments.card.charge')}
+                            </Button>
+                        ) : null}
+                        {bookings && lead.contact ? (
+                            <Button size="sm" variant="outline" asChild>
+                                <Link to={`/w/${workspace.id}/agenda?nueva=${lead.contact.id}`}>
+                                    <CalendarPlus />
+                                    {t('leads.drawer.book')}
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {lead.contact ? (
+                            <Button size="sm" variant="outline" asChild>
+                                <Link to={`/w/${workspace.id}/contactos/${lead.contact.id}`}>
+                                    <UserRound />
+                                    {t('leads.drawer.profileShort')}
+                                </Link>
+                            </Button>
+                        ) : null}
+                        {open ? (
+                            // «No continuó» y «No es un lead» en «Más»: las acciones caben en una línea (0.59.0).
+                            <MoreMenu label={t('leads.more')} align="start" size="sm">
+                                {lost ? (
+                                    <>
+                                        <DropdownMenuItem onSelect={() => stageMove.request(lead, lost)} disabled={stageMove.busy}>
+                                            <CircleX />
+                                            {t('leads.drawer.markLost')}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuSeparator />
+                                    </>
+                                ) : null}
+                                <NotLeadItems onPick={(relationship) => notALead(relationship)} onOnlyThis={() => notALead(null)} />
+                            </MoreMenu>
+                        ) : null}
+                    </div>
+
+                    <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
+                        <PickMenu
+                            label={t('leads.drawer.stage')}
+                            value={lead.stage}
+                            disabled={stageMove.busy}
+                            options={stages.map((s) => ({ value: s.key, label: s.label }))}
+                            onPick={(key) => {
+                                const stage = stages.find((s) => s.key === key);
+                                if (stage) stageMove.request(lead, stage);
+                            }}
+                        />
+                        {/* Con más de un embudo (0.78.0): en cuál está y «Cambiar» para pasarlo a otro con su etapa de llegada. */}
+                        {pipelines.length > 1 && pipeline ? (
+                            <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:sm:col-span-2">
+                                <span className="igr:min-w-0 igr:truncate igr:text-muted-foreground">{t('leads.funnel.in', { name: pipeline.name })}</span>
+                                {open ? (
+                                    <Button type="button" variant="ghost" size="sm" onClick={() => setMoving(true)}>
+                                        {t('leads.funnel.change')}
+                                    </Button>
+                                ) : null}
+                            </p>
+                        ) : null}
+                        <PickMenu
+                            label={t('leads.drawer.owner')}
+                            value={lead.owner?.id ?? ''}
+                            disabled={!seeAll || update.isPending}
+                            options={[{ value: '', label: t('leads.unassigned') }, ...people]}
+                            onPick={(owner) => update.mutate({ id: lead.id, owner_id: owner || null }, { onError: fail })}
+                        />
+                    </div>
                 </div>
 
                 {/* K2 (0.27.0): los últimos mensajes y «Abrir chat», con los permisos de la bandeja. */}
                 {lead.contact ? <ChatPeek chat={lead.chat} contactId={lead.contact.id} ns="leads.chat" /> : null}
-
-                <section className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                    <div className="igr:space-y-1">
-                        <Label htmlFor="lead-stage">{t('leads.drawer.stage')}</Label>
-                        <Select
-                            id="lead-stage"
-                            value={lead.stage}
-                            disabled={move.isPending}
-                            onChange={(e) => {
-                                const stage = stages.find((s) => s.key === e.target.value);
-                                if (!stage) return;
-                                if (moveNeeds(stage) !== null) setPending(stage);
-                                else changeStage(stage.key);
-                            }}
-                        >
-                            {stages.map((s) => (
-                                <option key={s.key} value={s.key}>
-                                    {s.label}
-                                </option>
-                            ))}
-                        </Select>
-                    </div>
-                    {/* Con más de un embudo (0.78.0): en cuál está y «Cambiar» para pasarlo a otro con su etapa de llegada. */}
-                    {pipelines.length > 1 && pipeline ? (
-                        <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:sm:col-span-2">
-                            <span className="igr:min-w-0 igr:truncate igr:text-muted-foreground">{t('leads.funnel.in', { name: pipeline.name })}</span>
-                            {open ? (
-                                <Button type="button" variant="ghost" size="sm" onClick={() => setMoving(true)}>
-                                    {t('leads.funnel.change')}
-                                </Button>
-                            ) : null}
-                        </p>
-                    ) : null}
-                    <div className="igr:space-y-1">
-                        <Label htmlFor="lead-owner">{t('leads.drawer.owner')}</Label>
-                        <Select
-                            id="lead-owner"
-                            value={lead.owner?.id ?? ''}
-                            disabled={!seeAll || update.isPending}
-                            onChange={(e) => update.mutate({ id: lead.id, owner_id: e.target.value || null }, { onError: fail })}
-                        >
-                            <option value="">{t('leads.unassigned')}</option>
-                            {(team.data?.data ?? []).map((m) => (
-                                <option key={m.id} value={m.id}>
-                                    {m.name}
-                                </option>
-                            ))}
-                            {lead.owner && !(team.data?.data ?? []).some((m) => m.id === lead.owner?.id) ? <option value={lead.owner.id}>{lead.owner.name}</option> : null}
-                        </Select>
-                    </div>
-                </section>
 
                 <EditableFields lead={lead} />
 
@@ -253,62 +252,33 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                 {/* Sus paquetes de sesiones (0.83.0): no sale si el negocio no los usa. */}
                 {lead.contact ? <ContactPackagesCard key={lead.contact.id} contact={lead.contact} /> : null}
 
-                <section>
-                    <h3 className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('leads.drawer.contact')}</h3>
+                <SideSection title={t('leads.drawer.contact')}>
                     <DescriptionList
-                        items={[
-                            { label: t('leads.drawer.email'), value: lead.email ?? '—' },
-                            { label: t('leads.drawer.phone'), value: lead.phone ?? '—' },
-                            { label: t('leads.drawer.firstResponse'), value: lead.first_response_at ? formatDateTime(lead.first_response_at, workspace.locale) : t('leads.noResponse') },
-                            { label: t('leads.drawer.value'), value: money(lead.value) },
-                        ]}
+                        items={facts([
+                            { label: t('leads.drawer.email'), value: lead.email },
+                            { label: t('leads.drawer.phone'), value: lead.phone },
+                            { label: t('leads.drawer.firstResponse'), value: lead.first_response_at ? formatDateTime(lead.first_response_at, workspace.locale, workspace.timezone) : t('leads.noResponse') },
+                        ])}
                     />
-                    {lead.contact ? (
-                        <Link to={`/w/${workspace.id}/contactos/${lead.contact.id}`} className="igr:mt-2 igr:inline-flex igr:items-center igr:gap-1 igr:text-[13px] igr:text-primary igr:hover:underline">
-                            {t('leads.drawer.profile')}
-                            <ExternalLink className="igr:size-3.5" aria-hidden />
-                        </Link>
-                    ) : null}
-                </section>
+                </SideSection>
 
                 <FormAnswers forms={lead.form_answers} />
 
-                <section>
-                    <h3 className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('leads.drawer.source')}</h3>
-                    <DescriptionList
-                        items={[
-                            { label: t('leads.drawer.channel'), value: lead.channel ? t(`leads.channels.${lead.channel}`, { defaultValue: lead.channel_label ?? lead.channel }) : '—' },
-                            { label: t('leads.drawer.campaign'), value: lead.source.utm_campaign ?? '—' },
-                            { label: t('leads.drawer.page'), value: lead.source.page ?? '—' },
-                            {
-                                label: t('leads.drawer.form'),
-                                value: lead.source.is_test
-                                    ? t('leads.drawer.formTest', { form: lead.source.form_name ?? '—' })
-                                    : lead.source.is_recovered
-                                      ? t('leads.drawer.formRecovered', { form: lead.source.form_name ?? '—' })
-                                      : (lead.source.form_name ?? '—'),
-                            },
-                            {
-                                label: t('leads.drawer.adClick'),
-                                value: lead.source.has_gclid || lead.source.has_fbclid ? [lead.source.has_gclid ? 'Google' : null, lead.source.has_fbclid ? 'Meta' : null].filter(Boolean).join(', ') : t('leads.drawer.none'),
-                            },
-                            {
-                                label: t('leads.drawer.offline'),
-                                value: lead.offline_conversion_at ? t('leads.drawer.offlineSent', { at: formatDateTime(lead.offline_conversion_at, workspace.locale) }) : t('leads.drawer.offlinePending'),
-                            },
-                        ]}
-                    />
-                </section>
+                {source.length > 0 ? (
+                    <SideSection title={t('leads.drawer.source')}>
+                        <DescriptionList items={source} />
+                    </SideSection>
+                ) : null}
 
-                <section>
-                    <h3 className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('leads.drawer.score', { score: lead.score })}</h3>
-                    <ul className="igr:space-y-1.5">
-                        {lead.score_reasons.map((r, i) => (
-                            <ReasonRow key={`${r.signal}-${i}`} reason={r} />
-                        ))}
-                        {lead.score_reasons.length === 0 ? <li className="igr:text-[13px] igr:text-muted-foreground">{t('leads.drawer.noReasons')}</li> : null}
-                    </ul>
-                </section>
+                {lead.score_reasons.length > 0 ? (
+                    <SideSection title={t('leads.drawer.score', { score: lead.score })}>
+                        <ul className="igr:space-y-1.5">
+                            {lead.score_reasons.map((r, i) => (
+                                <ReasonRow key={`${r.signal}-${i}`} reason={r} />
+                            ))}
+                        </ul>
+                    </SideSection>
+                ) : null}
 
                 <NoticesBlock leadId={lead.id} />
                 <Timeline activities={lead.activities} stages={[...stages, ...pipelines.flatMap((p) => p.stages)]} currency={lead.currency} />
@@ -334,15 +304,15 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
                     }
                 />
             ) : null}
-            {pending ? (
-                <MoveDialog
-                    stage={pending}
-                    initialValue={lead.value}
-                    onCancel={() => setPending(null)}
-                    onConfirm={(extra) => {
-                        changeStage(pending.key, extra);
-                        setPending(null);
-                    }}
+            {stageMove.dialog}
+            {lead.charges?.ready ? (
+                <LazyChargeDialog
+                    open={charging}
+                    onOpenChange={setCharging}
+                    source={{ kind: 'lead', id: lead.id }}
+                    provider={lead.charges.provider}
+                    currency={lead.charges.currency}
+                    hasChat={!!lead.chat?.conversation_id}
                 />
             ) : null}
         </>
@@ -354,10 +324,12 @@ function NoticesBlock({ leadId }: { leadId: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const notices = useLeadNotices(workspace.id, leadId);
+    const failed = blockedByError(notices);
+    if (!failed && (notices.data?.data ?? []).length === 0) return null;
     return (
-        <Section title={t('notices.title')}>
-            <NoticeLogList rows={notices.data?.data} loading={notices.isPending} error={notices.isError} withCustomerCheck={false} />
-        </Section>
+        <SideSection title={t('notices.title')}>
+            <NoticeLogList rows={notices.data?.data} loading={false} error={failed} withCustomerCheck={false} />
+        </SideSection>
     );
 }
 
@@ -366,46 +338,36 @@ function ServicesBlock({ contactId }: { contactId: string }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const services = useContactServices(workspace.id, contactId);
-    if (services.isError) return null;
     const data = services.data;
+    if (data === undefined || (data.appointments.length === 0 && data.quotes.length === 0)) return null;
     return (
-        <Section title={t('leads.drawer.appointments')}>
-            {data === undefined ? (
-                <Skeleton className="igr:h-16" />
-            ) : data.appointments.length === 0 && data.quotes.length === 0 ? (
-                <p className="igr:text-[13px] igr:text-muted-foreground">{t('leads.drawer.noAppointments')}</p>
-            ) : (
-                <ul className="igr:divide-y igr:rounded-lg igr:border">
-                    {data.appointments.slice(0, 5).map((a) => (
-                        <li key={a.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:px-3 igr:py-2 igr:text-[13px]">
-                            <span className="igr:min-w-0">
-                                <span className="igr:block igr:font-medium igr:tabular-nums">{formatDateTime(a.starts_at, workspace.locale, workspace.timezone)}</span>
-                                <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{a.service ?? '—'}</span>
-                                <AppointmentDue appointment={a} />
-                            </span>
-                            <Badge variant={APPOINTMENT_TONE[a.status]}>{t(`contacts.appointmentStatus.${a.status}`)}</Badge>
-                        </li>
-                    ))}
-                    {data.quotes.slice(0, 3).map((q) => (
-                        <li key={q.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:px-3 igr:py-2 igr:text-[13px]">
-                            <span className="igr:min-w-0">
-                                <span className="igr:block igr:truncate igr:font-medium">{q.calculator ?? t('leads.drawer.quote')}</span>
-                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{formatDateTime(q.created_at, workspace.locale, workspace.timezone)}</span>
-                            </span>
-                            <span className="igr:shrink-0 igr:font-medium igr:tabular-nums">{formatMoney(q.estimate_max ?? q.estimate_min, q.currency, workspace.locale)}</span>
-                        </li>
-                    ))}
-                </ul>
-            )}
-        </Section>
+        <SideSection title={t('leads.drawer.appointments')}>
+            <ul className="igr:divide-y">
+                {data.appointments.slice(0, 5).map((a) => (
+                    <li key={a.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:py-2">
+                        <span className="igr:min-w-0">
+                            <span className="igr:block igr:font-medium igr:tabular-nums">{formatDateTime(a.starts_at, workspace.locale, workspace.timezone)}</span>
+                            <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{a.service ?? '—'}</span>
+                            <AppointmentDue appointment={a} />
+                        </span>
+                        <Badge variant={APPOINTMENT_TONE[a.status]}>{t(`contacts.appointmentStatus.${a.status}`)}</Badge>
+                    </li>
+                ))}
+                {data.quotes.slice(0, 3).map((q) => (
+                    <li key={q.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:py-2">
+                        <span className="igr:min-w-0">
+                            <span className="igr:block igr:truncate igr:font-medium">{q.calculator ?? t('leads.drawer.quote')}</span>
+                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{formatDateTime(q.created_at, workspace.locale, workspace.timezone)}</span>
+                        </span>
+                        <span className="igr:shrink-0 igr:font-medium igr:tabular-nums">{formatMoney(q.estimate_max ?? q.estimate_min, q.currency, workspace.locale)}</span>
+                    </li>
+                ))}
+            </ul>
+        </SideSection>
     );
 }
 
-function useStages(lead: LeadDetail): Stage[] {
-    return lead.pipeline_stages;
-}
-
-function EditableFields({ lead }: { lead: LeadDetail }) {
+export function EditableFields({ lead }: { lead: LeadDetail }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const update = useUpdateLead(workspace.id);
@@ -416,36 +378,46 @@ function EditableFields({ lead }: { lead: LeadDetail }) {
     const savedAt = lead.next_step_at ? localDate(lead.next_step_at, workspace.timezone) : '';
     const [nextAt, setNextAt] = useState(savedAt);
     const dirty = value !== (lead.value ?? '').replace(/\.00$/, '') || service !== (lead.service ?? '') || nextStep !== (lead.next_step ?? '') || nextAt !== savedAt;
+    const submit = () =>
+        update.mutate(
+            { id: lead.id, value: value === '' ? null : value, service: service.trim() || null, next_step: nextStep.trim() || null, ...(nextAt !== savedAt ? { next_step_at: nextAt || null } : {}) },
+            { onSuccess: () => toast.success(t('leads.drawer.saved')) },
+        );
+    const problems = serverProblems(update.error, ['value', 'service', 'next_step', 'next_step_at'], t('errors.generic'));
+    // Un enlace del cajón («Abrir el chat») lleva a otra pantalla; cerrarlo ya pregunta solo (`SheetContent`).
+    useUnsaved(dirty, submit);
     return (
         <form
             className="igr:grid igr:gap-3 igr:sm:grid-cols-2"
             onSubmit={(e) => {
                 e.preventDefault();
-                update.mutate(
-                    { id: lead.id, value: value === '' ? null : value, service: service.trim() || null, next_step: nextStep.trim() || null, ...(nextAt !== savedAt ? { next_step_at: nextAt || null } : {}) },
-                    { onSuccess: () => toast.success(t('leads.drawer.saved')), onError: (err) => toast.error(errorMessage(err, t)) },
-                );
+                submit();
             }}
         >
             <div className="igr:space-y-1">
                 <Label htmlFor="lead-value">{t('leads.drawer.value')}</Label>
                 <MoneyInput id="lead-value" currency={workspace.currency} locale={workspace.locale} value={value} onValueChange={setValue} />
+                <FieldError message={problems.field.value} />
             </div>
             <div className="igr:space-y-1">
                 <Label htmlFor="lead-service">{t('leads.drawer.service')}</Label>
                 <Input id="lead-service" maxLength={160} value={service} onChange={(e) => setService(e.target.value)} />
+                <FieldError message={problems.field.service} />
             </div>
             <div className="igr:space-y-1">
                 <Label htmlFor="lead-next">{t('leads.drawer.nextStep')}</Label>
                 <Input id="lead-next" maxLength={255} value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder={t('leads.drawer.nextStepPlaceholder')} />
+                <FieldError message={problems.field.next_step} />
             </div>
             <div className="igr:space-y-1">
                 <Label htmlFor="lead-next-at">{t('leads.drawer.nextStepAt')}</Label>
                 <Input id="lead-next-at" type="date" value={nextAt} onChange={(e) => setNextAt(e.target.value)} />
+                <FieldError message={problems.field.next_step_at} />
             </div>
             {dirty ? (
-                <div className="igr:sm:col-span-2">
-                    <Button type="submit" size="sm" disabled={update.isPending}>
+                <div className="igr:space-y-2 igr:sm:col-span-2">
+                    <FieldError message={problems.general} />
+                    <Button type="submit" size="sm" loading={update.isPending}>
                         {t('common.save')}
                     </Button>
                 </div>
@@ -470,10 +442,10 @@ function ReasonRow({ reason }: { reason: ScoreReason }) {
                     ? t('leads.reasons.answered', { count: Number(detail.answered ?? 0) })
                     : null;
     return (
-        <li className="igr:flex igr:items-start igr:justify-between igr:gap-3 igr:text-[13px]">
+        <li className="igr:flex igr:items-start igr:justify-between igr:gap-3">
             <span>
                 {t(`leads.reasons.${reason.signal}`, { defaultValue: reason.signal })}
-                {extra ? <span className="igr:block igr:text-xs igr:text-muted-foreground">{extra}</span> : null}
+                {extra ? <span className="igr:block igr:text-caption igr:text-muted-foreground">{extra}</span> : null}
             </span>
             <span className="igr:shrink-0 igr:font-medium igr:tabular-nums">
                 {reason.points > 0 ? '+' : ''}
@@ -495,6 +467,9 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
                 return t('leads.timeline.created', { origin: t(`leads.origins.${str(d.origin, 'form')}`), score: Number(d.score ?? 0) });
             case 'intake':
                 return t('leads.timeline.intake', { origin: t(`leads.origins.${str(d.origin, 'form')}`) });
+            case 'stage_undone':
+                // 0.84.0: «Deshacer» después de moverlo.
+                return t('leads.timeline.stageUndone', { from: label(d.from), to: label(d.to) });
             case 'stage': {
                 if (d.reopened) return t('leads.timeline.reopened');
                 if (typeof d.funnel === 'object' && d.funnel !== null) return t('leads.timeline.funnel', { name: str((d.funnel as Record<string, unknown>).to), stage: label(d.to) });
@@ -548,19 +523,18 @@ function Timeline({ activities, stages, currency }: { activities: Activity[]; st
         }
     };
     return (
-        <section>
-            <h3 className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('leads.drawer.timeline')}</h3>
+        <SideSection title={t('leads.drawer.timeline')}>
             <ol className="igr:space-y-2 igr:border-l igr:pl-3">
                 {activities.map((a) => (
-                    <li key={a.id} className="igr:text-[13px]">
+                    <li key={a.id}>
                         <p className={a.kind === 'note' ? 'igr:whitespace-pre-wrap igr:rounded-md igr:bg-muted/50 igr:p-2' : undefined}>{text(a)}</p>
-                        <p className="igr:text-xs igr:text-muted-foreground">
-                            {formatDateTime(a.at, workspace.locale)} · {a.actor === 'user' ? (a.actor_name ?? t('leads.timeline.someone')) : t(`leads.timeline.actors.${a.actor}`)}
+                        <p className="igr:text-caption igr:text-muted-foreground">
+                            {formatDateTime(a.at, workspace.locale, workspace.timezone)} · {a.actor === 'user' ? (a.actor_name ?? t('leads.timeline.someone')) : t(`leads.timeline.actors.${a.actor}`)}
                         </p>
                     </li>
                 ))}
             </ol>
-        </section>
+        </SideSection>
     );
 }
 
@@ -569,18 +543,22 @@ function NoteForm({ id }: { id: string }) {
     const { workspace } = useWorkspace();
     const add = useAddNote(workspace.id);
     const [body, setBody] = useState('');
+    const submit = () => {
+        if (body.trim() === '') return;
+        add.mutate({ id, body }, { onSuccess: () => setBody(''), onError: (err) => toast.error(errorMessage(err, t)) });
+    };
+    useUnsaved(body.trim() !== '', submit);
     return (
         <form
             className="igr:space-y-2"
             onSubmit={(e) => {
                 e.preventDefault();
-                if (body.trim() === '') return;
-                add.mutate({ id, body }, { onSuccess: () => setBody(''), onError: (err) => toast.error(errorMessage(err, t)) });
+                submit();
             }}
         >
             <Label htmlFor="lead-note">{t('leads.drawer.note')}</Label>
             <Textarea id="lead-note" rows={3} maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} placeholder={t('leads.drawer.notePlaceholder')} />
-            <Button type="submit" size="sm" variant="outline" disabled={add.isPending || body.trim() === ''}>
+            <Button type="submit" size="sm" variant="outline" loading={add.isPending} disabled={body.trim() === ''}>
                 <Send />
                 {t('leads.drawer.addNote')}
             </Button>

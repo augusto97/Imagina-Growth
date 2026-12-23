@@ -3,30 +3,34 @@ import { ArrowRight, BadgeCheck, CircleCheck, CircleX, Hourglass, ListOrdered, M
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatMoney, formatNumber } from '@/lib/format';
+import { compactMoney, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
-import { leadKeys, useBoard, useCreateStageFlow, useMoveLead } from './api';
+import { blockedByError } from '@/lib/staleQuery';
+import { leadKeys, useBoard, useCreateStageFlow } from './api';
 import { LeadCard } from './LeadCard';
 import { ClosedPeriodSelect } from './LeadList';
-import { BOARD_PAGE, boardSummary, closingZones, firstBusyStage, moveCard, moveNeeds } from './logic';
-import { MoveDialog } from './MoveDialog';
+import { BOARD_PAGE, boardSummary, closingZones, firstBusyStage, moveCard } from './logic';
 import { StageRulesDialog } from './StageRulesDialog';
 import { columnActions, hasGuide, stageOneByOnePath } from './stageRules';
-import type { BoardColumn, BoardResponse, ClosedPeriod, LeadFilters, LeadRow, Stage } from './types';
+import type { BoardColumn, BoardResponse, ClosedPeriod, LeadFilters, Stage } from './types';
+import { useStageMove } from './useStageMove';
 
 /**
  * Tablero por etapas del embudo del negocio (las etapas vienen del API: la clínica tiene el de salud). En el escritorio,
  * columnas con arrastrar y soltar; en el celular, una etapa a la vista (chips con su conteo) y «Mover a» en cada tarjeta.
- * Ganado pide el valor y perdido el motivo; el cambio se ve al instante y se deshace si el servidor lo rechaza. Mientras se
+ * Ganado pide el valor, perdido el motivo y sacar uno ganado se confirma (`useStageMove`); el cambio se ve al instante, trae
+ * «Deshacer» y se devuelve si el servidor lo rechaza. Mientras se
  * arrastra, Ganado y Perdido aparecen abajo como zonas para soltar (0.33.0, K9): con muchas etapas sus columnas quedan
  * fuera de la pantalla. Cada columna abierta tiene su menú (0.46.0): «Configurar etapa» (lo que hace la IA ahí),
  * «Escribirles uno por uno» y «Crear automatización al entrar»; el encabezado dice cuántos leads están quietos.
@@ -35,15 +39,12 @@ export function Board({
     filters,
     onOpen,
     onSeeAll,
-    onClosed,
     onNew,
 }: {
     filters: LeadFilters;
     onOpen: (id: string) => void;
     /** El periodo va solo en una columna de cerrados (0.81.0). */
     onSeeAll: (stage: string, closed: ClosedPeriod | null) => void;
-    /** Cambiar el periodo de los ganados y perdidos; sin esto no se ofrece. */
-    onClosed?: (period: ClosedPeriod) => void;
     /** «Nuevo lead» desde el tablero vacío (K14). */
     onNew?: () => void;
 }) {
@@ -52,10 +53,16 @@ export function Board({
     const qc = useQueryClient();
     const phone = useMedia(PHONE_QUERY);
     const board = useBoard(workspace.id, filters);
-    const move = useMoveLead(workspace.id);
+    const stages: Stage[] = (board.data?.columns ?? []).map(({ key: k, label, kind }) => ({ key: k, label, kind }));
+    const moving = useStageMove(stages, (lead, stage) => {
+        const key = leadKeys.board(workspace.id, filters);
+        const before = qc.getQueryData<BoardResponse>(key);
+        if (!before) return undefined;
+        qc.setQueryData<BoardResponse>(key, { ...before, columns: moveCard(before.columns, lead.id, stage.key) });
+        return () => qc.setQueryData(key, before);
+    });
     const [dragId, setDragId] = useState<string | null>(null);
     const [over, setOver] = useState<string | null>(null);
-    const [pending, setPending] = useState<{ lead: LeadRow; stage: Stage } | null>(null);
     const [shown, setShown] = useState<Record<string, number>>({});
     const [picked, setPicked] = useState<string | null>(null);
     const [now] = useState(() => Date.now());
@@ -66,7 +73,7 @@ export function Board({
     const usesInbox = useCan('useInbox');
     const can = { manageServices: useCan('manageServices'), manageMarketing: useCan('manageMarketing'), oneByOne: seesAll && usesInbox };
 
-    if (board.isError) return <ErrorState error={board.error} onRetry={() => void board.refetch()} />;
+    if (blockedByError(board)) return <ErrorState error={board.error} onRetry={() => void board.refetch()} />;
     if (board.isPending) {
         return (
             <div className="igr:flex igr:gap-3 igr:overflow-hidden" aria-busy>
@@ -79,34 +86,13 @@ export function Board({
     const data = board.data;
     const total = data.columns.reduce((s, c) => s + c.count, 0);
     const period = data.closed ?? 'all';
-    const key = leadKeys.board(workspace.id, filters);
-    const stages: Stage[] = data.columns.map(({ key: k, label, kind }) => ({ key: k, label, kind }));
 
-    const commit = (lead: LeadRow, stage: Stage, extra: { value?: string | null; lost_reason?: string | null } = {}) => {
-        const before = qc.getQueryData<BoardResponse>(key);
-        if (before) qc.setQueryData<BoardResponse>(key, { ...before, columns: moveCard(before.columns, lead.id, stage.key) });
-        move.mutate(
-            { id: lead.id, stage: stage.key, ...extra },
-            {
-                onSuccess: () => toast.success(t('leads.move.done', { stage: stage.label })),
-                onError: (e) => {
-                    if (before) qc.setQueryData(key, before);
-                    toast.error(errorMessage(e, t));
-                },
-            },
-        );
-    };
-    const request = (lead: LeadRow, stage: Stage) => {
-        if (lead.stage === stage.key) return;
-        if (moveNeeds(stage) !== null) setPending({ lead, stage });
-        else commit(lead, stage);
-    };
     const dragged = dragId === null ? null : (data.columns.flatMap((c) => c.leads).find((l) => l.id === dragId) ?? null);
     const drop = (stage: Stage) => {
         const lead = dragged;
         setDragId(null);
         setOver(null);
-        if (lead) request(lead, stage);
+        if (lead) moving.request(lead, stage);
     };
     const limit = (col: BoardColumn) => shown[col.key] ?? BOARD_PAGE;
     const more = (col: BoardColumn) => {
@@ -170,33 +156,51 @@ export function Board({
             </DropdownMenu>
         );
     };
+    const marks = (col: BoardColumn) => (
+        <>
+            {hasGuide(col.rules) ? <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('leads.stageMenu.guided')} /> : null}
+            {col.rules?.qualified ? <BadgeCheck className="igr:size-3.5 igr:shrink-0 igr:text-success-icon" role="img" aria-label={t('leads.stageMenu.qualified')} /> : null}
+        </>
+    );
+    const worth = (col: BoardColumn) => (
+        <>
+            {formatMoney(col.value, data.currency, workspace.locale)}
+            {col.kind !== 'open' ? <span>{t(`leads.closed.periods.${period}`)}</span> : null}
+            {(col.stale ?? 0) > 0 ? (
+                <span className="igr:inline-flex igr:items-center igr:gap-0.5 igr:font-medium igr:text-warning" title={t('leads.stageMenu.staleHelp', { days: col.rules?.stale_days ?? 0 })}>
+                    <Hourglass aria-hidden className="igr:size-3" />
+                    {t('leads.stageMenu.stale', { count: col.stale ?? 0 })}
+                </span>
+            ) : null}
+        </>
+    );
+    // En el celular la etapa y cuántos hay ya están en su pestaña: queda cuánto valen, los quietos y su menú (0.84.0).
+    const phoneHeader = (col: BoardColumn) => (
+        <header className="igr:mb-1 igr:flex igr:min-h-9 igr:items-center igr:justify-between igr:gap-2 igr:px-1">
+            <p className="igr:flex igr:min-w-0 igr:flex-wrap igr:items-center igr:gap-x-2 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                {marks(col)}
+                {worth(col)}
+            </p>
+            {menu(col)}
+        </header>
+    );
     const header = (col: BoardColumn) => (
         <header className="igr:mb-2 igr:px-1">
-            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-[13px] igr:font-semibold">
+            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-support igr:font-semibold">
                 <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5">
                     <span
                         aria-hidden
-                        className={cn('igr:size-2 igr:shrink-0 igr:rounded-full', col.kind === 'won' ? 'igr:bg-success' : col.kind === 'lost' ? 'igr:bg-muted-foreground/50' : 'igr:bg-primary')}
+                        className={cn('igr:size-2 igr:shrink-0 igr:rounded-full', col.kind === 'won' ? 'igr:bg-success-icon' : col.kind === 'lost' ? 'igr:bg-muted-foreground/50' : 'igr:bg-primary')}
                     />
                     <span className="igr:truncate">{col.label}</span>
-                    {hasGuide(col.rules) ? <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('leads.stageMenu.guided')} /> : null}
-                    {col.rules?.qualified ? <BadgeCheck className="igr:size-3.5 igr:shrink-0 igr:text-success" role="img" aria-label={t('leads.stageMenu.qualified')} /> : null}
+                    {marks(col)}
                 </span>
                 <span className="igr:flex igr:shrink-0 igr:items-center igr:gap-1">
                     <span className="igr:rounded-full igr:bg-muted igr:px-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground igr:tabular-nums">{formatNumber(col.count, workspace.locale)}</span>
                     {menu(col)}
                 </span>
             </div>
-            <p className="igr:mt-0.5 igr:flex igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
-                {formatMoney(col.value, data.currency, workspace.locale)}
-                {col.kind !== 'open' ? <span>{t(`leads.closed.periods.${period}`)}</span> : null}
-                {(col.stale ?? 0) > 0 ? (
-                    <span className="igr:inline-flex igr:items-center igr:gap-0.5 igr:font-medium igr:text-warning" title={t('leads.stageMenu.staleHelp', { days: col.rules?.stale_days ?? 0 })}>
-                        <Hourglass aria-hidden className="igr:size-3" />
-                        {t('leads.stageMenu.stale', { count: col.stale ?? 0 })}
-                    </span>
-                ) : null}
-            </p>
+            <p className="igr:mt-0.5 igr:flex igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{worth(col)}</p>
         </header>
     );
     const rulesDialog = configuring ? (
@@ -211,18 +215,6 @@ export function Board({
         />
     ) : null;
 
-    const dialog = pending ? (
-        <MoveDialog
-            key={pending.lead.id + pending.stage.key}
-            stage={pending.stage}
-            initialValue={pending.lead.value}
-            onCancel={() => setPending(null)}
-            onConfirm={(extra) => {
-                commit(pending.lead, pending.stage, extra);
-                setPending(null);
-            }}
-        />
-    ) : null;
     const searched = (filters.q ?? '') !== '';
     const empty =
         total === 0 && searched ? (
@@ -246,18 +238,7 @@ export function Board({
             />
         ) : null;
 
-    const summary = (
-        <>
-            {total > 0 ? <BoardSummary columns={data.columns} currency={data.currency} period={period} /> : null}
-            {onClosed && data.closed && (total > 0 || (data.closed_before ?? 0) > 0) ? (
-                <label className="igr:mb-3 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support igr:text-muted-foreground">
-                    {t('leads.closed.label')}
-                    <ClosedPeriodSelect className="igr:h-8 igr:w-44" value={period} onChange={onClosed} />
-                    {(data.closed_before ?? 0) > 0 ? <span className="igr:text-caption igr:tabular-nums">{t('leads.closed.before', { count: data.closed_before ?? 0 })}</span> : null}
-                </label>
-            ) : null}
-        </>
-    );
+    const summary = total > 0 ? <BoardSummary columns={data.columns} currency={data.currency} period={period} phone={phone} /> : null;
 
     if (phone) {
         const activeKey = picked !== null && data.columns.some((c) => c.key === picked) ? picked : firstBusyStage(data.columns);
@@ -266,7 +247,7 @@ export function Board({
             <>
                 {empty}
                 {summary}
-                <ChipGroup label={t('leads.board.stages')} scroll className="igr:mb-3">
+                <ChipGroup label={t('leads.board.stages')} scroll className="igr:mb-2">
                     {data.columns.map((c) => (
                         <Chip key={c.key} pressed={c.key === col?.key} count={formatNumber(c.count, workspace.locale)} onClick={() => setPicked(c.key)}>
                             {c.label}
@@ -275,14 +256,14 @@ export function Board({
                 </ChipGroup>
                 {col ? (
                     <section aria-label={col.label}>
-                        {header(col)}
+                        {phoneHeader(col)}
                         {col.leads.length === 0 ? (
                             <p className="igr:rounded-lg igr:border igr:border-dashed igr:px-3 igr:py-6 igr:text-center igr:text-support igr:text-muted-foreground">{t('leads.board.emptyStage')}</p>
                         ) : (
                             <ul className="igr:space-y-2">
                                 {col.leads.slice(0, limit(col)).map((lead) => (
                                     <li key={lead.id}>
-                                        <LeadCard lead={lead} onOpen={() => onOpen(lead.id)} stages={stages} onMove={(s) => request(lead, s)} now={now} />
+                                        <LeadCard lead={lead} onOpen={() => onOpen(lead.id)} stages={stages} onMove={(s) => moving.request(lead, s)} now={now} />
                                     </li>
                                 ))}
                             </ul>
@@ -290,7 +271,7 @@ export function Board({
                         {more(col)}
                     </section>
                 ) : null}
-                {dialog}
+                {moving.dialog}
                 {rulesDialog}
             </>
         );
@@ -298,6 +279,7 @@ export function Board({
 
     return (
         <>
+            <StaleLine query={board} />
             {empty}
             {summary}
             <div className="igr:flex igr:gap-3 igr:overflow-x-auto igr:pb-3" role="region" aria-label={t('leads.board.label')} tabIndex={0}>
@@ -336,7 +318,7 @@ export function Board({
                                     }}
                                     className="igr:cursor-grab igr:active:cursor-grabbing"
                                 >
-                                    <LeadCard lead={lead} onOpen={() => onOpen(lead.id)} dragging={dragId === lead.id} stages={stages} onMove={(s) => request(lead, s)} now={now} />
+                                    <LeadCard lead={lead} onOpen={() => onOpen(lead.id)} dragging={dragId === lead.id} stages={stages} onMove={(s) => moving.request(lead, s)} now={now} />
                                 </li>
                             ))}
                         </ul>
@@ -365,8 +347,8 @@ export function Board({
                                     drop(stage);
                                 }}
                                 className={cn(
-                                    'igr:pointer-events-auto igr:flex igr:h-16 igr:w-60 igr:items-center igr:justify-center igr:gap-2 igr:rounded-xl igr:border-2 igr:border-dashed igr:bg-background igr:text-[15px] igr:font-semibold igr:shadow-lg igr:transition-colors',
-                                    won ? 'igr:border-success/60 igr:text-success' : 'igr:border-destructive/50 igr:text-destructive',
+                                    'igr:pointer-events-auto igr:flex igr:h-16 igr:w-60 igr:items-center igr:justify-center igr:gap-2 igr:rounded-xl igr:border-2 igr:border-dashed igr:bg-background igr:text-body igr:font-semibold igr:shadow-lg igr:transition-colors',
+                                    won ? 'igr:border-success-line igr:text-success' : 'igr:border-destructive-line igr:text-destructive',
                                     over === zone && (won ? 'igr:bg-success igr:text-white' : 'igr:bg-destructive igr:text-white'),
                                 )}
                             >
@@ -377,34 +359,66 @@ export function Board({
                     })}
                 </div>
             ) : null}
-            {dialog}
+            {moving.dialog}
             {rulesDialog}
         </>
     );
 }
 
-/** Las cifras del embudo en una franja (0.61.0): en proceso, quietos, ganados y perdidos, con su dinero. */
-function BoardSummary({ columns, currency, period }: { columns: BoardColumn[]; currency: string; period: ClosedPeriod }) {
+/** Las cifras del embudo en una franja (0.61.0): en proceso, quietos, ganados y perdidos, con su dinero. En el celular, las cuatro en una fila. */
+function BoardSummary({ columns, currency, period, phone }: { columns: BoardColumn[]; currency: string; period: ClosedPeriod; phone: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const s = boardSummary(columns);
-    const money = (v: number) => formatMoney(v, currency, workspace.locale);
-    const of = t(`leads.closed.periods.${period}`).toLocaleLowerCase(workspace.locale);
-    const cell = (label: string, value: string, hint: string | null, tone?: string) => (
-        <div className="igr:bg-card igr:px-4 igr:py-3">
-            <dt className="igr:text-caption igr:text-muted-foreground">{label}</dt>
-            <dd className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-2">
-                <span className={cn('igr:text-section igr:font-semibold igr:tabular-nums', tone)}>{value}</span>
-                {hint ? <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{hint}</span> : null}
-            </dd>
-        </div>
-    );
+    const number = (v: number) => formatNumber(v, workspace.locale);
+    const money = (v: number) => (v <= 0 ? null : phone ? compactMoney(v, currency, workspace.locale) : formatMoney(v, currency, workspace.locale));
+    const of = phone ? null : t(`leads.closed.periods.${period}`).toLocaleLowerCase(workspace.locale);
+    const cell = phone ? 'igr:flex-1 igr:px-2.5 igr:py-2.5' : undefined;
     return (
-        <dl className="igr:mb-4 igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-xl igr:border igr:bg-border igr:lg:grid-cols-4" aria-label={t('leads.board.summary.label')}>
-            {cell(t('leads.board.summary.open'), formatNumber(s.open, workspace.locale), money(s.openValue))}
-            {cell(t('leads.board.summary.stale'), formatNumber(s.stale, workspace.locale), t('leads.board.summary.staleHint'), s.stale > 0 ? 'igr:text-warning' : undefined)}
-            {cell(t('leads.board.summary.won'), formatNumber(s.won, workspace.locale), `${money(s.wonValue)} · ${of}`, s.won > 0 ? 'igr:text-success' : undefined)}
-            {cell(t('leads.board.summary.lost'), formatNumber(s.lost, workspace.locale), of)}
-        </dl>
+        <FigureStrip label={t('leads.board.summary.label')} className="igr:mb-3">
+            <FigureItem className={cell} label={t('leads.board.summary.open')} value={number(s.open)} hint={money(s.openValue)} />
+            <FigureItem
+                className={cell}
+                label={t('leads.board.summary.stale')}
+                value={number(s.stale)}
+                tone={s.stale > 0 ? 'warning' : undefined}
+                hint={phone ? null : t('leads.board.summary.staleHint')}
+            />
+            <FigureItem className={cell} label={t('leads.board.summary.won')} value={number(s.won)} tone={s.won > 0 ? 'success' : undefined} hint={[money(s.wonValue), of].filter(Boolean).join(' · ')} />
+            <FigureItem className={cell} label={t('leads.board.summary.lost')} value={number(s.lost)} hint={of} />
+        </FigureStrip>
+    );
+}
+
+/**
+ * De qué periodo son los ganados y perdidos del tablero (0.81.0). Desde la 0.84.0 va con los filtros: a la derecha de la fila en el
+ * computador y dentro de la hoja en el celular (`stacked`). Usa la misma consulta que el tablero; un hub de antes no manda el dato.
+ */
+export function BoardPeriod({ filters, onChange, stacked = false }: { filters: LeadFilters; onChange: (period: ClosedPeriod) => void; stacked?: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const board = useBoard(workspace.id, filters);
+    const before = board.data?.closed_before ?? 0;
+    if (!board.data?.closed || (before === 0 && board.data.columns.every((c) => c.count === 0))) return null;
+    const hint = before > 0 ? <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('leads.closed.before', { count: before })}</span> : null;
+    if (stacked) {
+        return (
+            <div className="igr:space-y-1">
+                <span className="igr:text-support igr:font-medium" aria-hidden>
+                    {t('leads.closed.label')}
+                </span>
+                <ClosedPeriodSelect className="igr:w-full" value={board.data.closed} onChange={onChange} />
+                {hint}
+            </div>
+        );
+    }
+    return (
+        <div className="igr:ml-auto igr:flex igr:items-center igr:gap-2">
+            <span className="igr:text-support igr:text-muted-foreground" aria-hidden>
+                {t('leads.closed.label')}
+            </span>
+            <ClosedPeriodSelect className="igr:h-8 igr:w-40" value={board.data.closed} onChange={onChange} />
+            {hint}
+        </div>
     );
 }

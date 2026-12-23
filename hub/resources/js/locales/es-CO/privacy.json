@@ -6,6 +6,7 @@
         },
         "status": {
             "pending": "Pendiente",
+            "erasing": "Borrando",
             "completed": "Atendida"
         },
         "origin": {
@@ -39,7 +40,9 @@
             "downloadPdf": "Descargar PDF",
             "download": "Archivo técnico",
             "exportedToast": "Exportación lista para descargar",
-            "deletedToast": "Datos borrados"
+            "deletedToast": "Datos borrados",
+            "erasingHelp": "Falta su actividad en el sitio. Termina solo.",
+            "erasingToast": "Su perfil ya se borró. Falta su actividad en el sitio y termina solo en unos minutos."
         },
         "export": {
             "title": "Exportar los datos de esta persona",
@@ -50,7 +53,7 @@
             "readyHelp": "Descárgala y entrégala por un canal seguro."
         },
         "delete": {
-            "title": "Borrar este contacto",
+            "title": "Borrar a esta persona",
             "titleNamed": "Borrar a {{name}}",
             "description": "Supresión definitiva por solicitud de la persona. No se puede deshacer.",
             "point1": "Se borran su perfil, sus identificadores, sus notas y sus eventos.",

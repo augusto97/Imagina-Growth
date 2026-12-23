@@ -12,17 +12,21 @@ import { Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TOUCH_LINE } from '@/components/ui/touch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { ContactChatPeek } from '@/features/inbox/ChatPeek';
 import { useAppointmentNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { AppointmentPackageFact } from '@/features/packages/AppointmentPackageFact';
+import { blockedByError } from '@/lib/staleQuery';
 import { useAgendaMutations, useAppointmentDetail } from './api';
 import { BalanceDialogs, type BalanceStep } from './BalanceDialogs';
 import { BalanceSummary } from './BalanceSummary';
 import { CalendarChangeQuestion } from './CalendarChange';
+import { CalendarGlyph } from './CalendarGlyph';
 import { meetingLabel, safeMeetingUrl } from './meetings';
 import { actionsFor, dueText, durationLabel, localDate, localTime, money, statusTone } from './model';
 import { PaymentLine, RefundedButton } from './PaymentParts';
@@ -122,13 +126,6 @@ export function AppointmentPanel({
                             </Badge>
                         ) : null}
                         {due !== null ? <Badge variant="warning">{due}</Badge> : null}
-                        <Badge variant="outline">{t(`agenda.via.${a.channel}`, { defaultValue: a.channel })}</Badge>
-                        {a.calendar_synced ? (
-                            <Badge variant="outline">
-                                <CalendarCheck className="igr:mr-1 igr:size-3" />
-                                Google
-                            </Badge>
-                        ) : null}
                     </div>
                 </SheetHeader>
 
@@ -161,7 +158,7 @@ export function AppointmentPanel({
                             <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.reschedule.notice')}</p>
                         </SheetBody>
                         <SheetFooter>
-                            <Button variant="outline" onClick={() => setMode('detail')}>
+                            <Button variant="ghost" onClick={() => setMode('detail')}>
                                 {t('common.cancel')}
                             </Button>
                             <Button onClick={() => act('reschedule', { start: newStart, ...(otherTime ? { other_time: true } : {}) })} loading={change.isPending} disabled={newStart === ''}>
@@ -190,7 +187,7 @@ export function AppointmentPanel({
                             <p className="igr:text-caption igr:text-muted-foreground">{t(meeting !== null ? 'agenda.reassign.helpMeeting' : 'agenda.reassign.help')}</p>
                         </SheetBody>
                         <SheetFooter>
-                            <Button variant="outline" onClick={() => setMode('detail')}>
+                            <Button variant="ghost" onClick={() => setMode('detail')}>
                                 {t('common.cancel')}
                             </Button>
                             <Button onClick={() => act('staff', { staff_id: newStaff })} loading={change.isPending} disabled={newStaff === ''}>
@@ -206,7 +203,7 @@ export function AppointmentPanel({
                                 <div className="igr:flex igr:items-center igr:gap-3">
                                     <Avatar name={name} seed={a.contact.id} />
                                     <div className="igr:min-w-0 igr:flex-1">
-                                        <Link to={`/w/${workspace.id}/contactos/${a.contact.id}`} className="igr:block igr:truncate igr:text-body igr:font-semibold igr:hover:underline">
+                                        <Link to={`/w/${workspace.id}/contactos/${a.contact.id}`} className={cn('igr:block igr:truncate igr:text-body igr:font-semibold igr:hover:underline', TOUCH_LINE)}>
                                             {name}
                                         </Link>
                                         <p className="igr:truncate igr:text-support igr:text-muted-foreground">{[a.contact.phone, a.contact.email].filter(Boolean).join(' · ') || '—'}</p>
@@ -297,6 +294,15 @@ export function AppointmentPanel({
                                         ) : null}
                                     </Fact>
                                 ) : null}
+                                <Fact icon={CalendarCheck} label={t('agenda.panel.origin')}>
+                                    {t(`agenda.via.${a.channel}`, { defaultValue: a.channel })}
+                                    {a.calendar_synced ? (
+                                        <span className="igr:mt-0.5 igr:flex igr:items-center igr:gap-1.5 igr:text-muted-foreground">
+                                            {staff?.calendar_provider ? <CalendarGlyph provider={staff.calendar_provider} className="igr:size-3.5" /> : null}
+                                            <span>{staff?.calendar_provider ? t('agenda.panel.copied', { calendar: t(`agenda.staff.calendarOn.${staff.calendar_provider}`) }) : t('agenda.panel.copiedOther')}</span>
+                                        </span>
+                                    ) : null}
+                                </Fact>
                                 {detail.data?.notes ? (
                                     <Fact icon={NotebookPen} label={t('agenda.panel.notes')}>
                                         <span className="igr:whitespace-pre-line">{detail.data.notes}</span>
@@ -314,7 +320,7 @@ export function AppointmentPanel({
                             {detail.isPending ? <Skeleton className="igr:h-10" /> : null}
                             {detail.data && detail.data.answers.length > 0 ? (
                                 <section className="igr:rounded-lg igr:bg-muted/40 igr:px-3 igr:py-2.5 igr:text-support" aria-label={t('agenda.panel.answers')}>
-                                    <p className="igr:mb-1 igr:text-caption igr:font-semibold igr:text-muted-foreground igr:uppercase igr:tracking-wide">{t('agenda.panel.answers')}</p>
+                                    <p className="igr:mb-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agenda.panel.answers')}</p>
                                     <dl>
                                         {detail.data.answers.map((x, i) => (
                                             <div key={i} className="igr:py-1">
@@ -418,7 +424,7 @@ function Notices({ id }: { id: string }) {
     const notices = useAppointmentNotices(workspace.id, id);
     return (
         <div className="igr:mt-2">
-            <NoticeLogList rows={notices.data?.data} loading={notices.isPending} error={notices.isError} />
+            <NoticeLogList rows={notices.data?.data} loading={notices.isPending} error={blockedByError(notices)} />
         </div>
     );
 }

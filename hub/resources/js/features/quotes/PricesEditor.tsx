@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { multiplierToPct, newField, pctToMultiplier } from './model';
 import type { CalculatorKind, FieldType, QuoteDefinition, QuoteField, QuoteOption, QuotePackage } from './types';
 
-const MISSING = 'igr:border-destructive igr:ring-1 igr:ring-destructive/40';
+const MISSING = 'igr:border-destructive igr:ring-1 igr:ring-destructive-line';
 
 /**
  * Las preguntas y los precios del asistente, en lenguaje del negocio: cada opción «suma» un valor o «ajusta» el total
@@ -50,7 +50,7 @@ export function PricesEditor({
         <div className="igr:space-y-5">
             {kind === 'package' || definition.packages.length > 0 ? (
                 <section className="igr:space-y-2" aria-labelledby="qw-packages">
-                    <h3 id="qw-packages" className="igr:text-sm igr:font-semibold">
+                    <h3 id="qw-packages" className="igr:text-body igr:font-semibold">
                         {t('quotes.editor.packages')}
                     </h3>
                     {definition.packages.map((p, i) => (
@@ -111,7 +111,7 @@ export function PricesEditor({
             ) : null}
 
             <section className="igr:space-y-3" aria-labelledby="qw-questions">
-                <h3 id="qw-questions" className="igr:text-sm igr:font-semibold">
+                <h3 id="qw-questions" className="igr:text-body igr:font-semibold">
                     {t('quotes.editor.questions')}
                 </h3>
                 {definition.fields.map((f, i) => (
@@ -119,13 +119,13 @@ export function PricesEditor({
                         <div className="igr:grid igr:items-end igr:gap-2 igr:sm:grid-cols-[3.5rem_minmax(0,1fr)_10rem_auto]">
                             <EmojiInput value={f.icon} onChange={(icon) => setField(i, { icon })} label={t('quotes.wizard.emoji')} />
                             <div>
-                                <Label htmlFor={`qw-f-${i}`} className="igr:text-xs">
+                                <Label htmlFor={`qw-f-${i}`} className="igr:text-caption">
                                     {t('quotes.wizard.question', { n: i + 1 })}
                                 </Label>
                                 <Input id={`qw-f-${i}`} className="igr:mt-1" value={f.label} onChange={(e) => setField(i, { label: e.target.value })} />
                             </div>
                             <div>
-                                <Label htmlFor={`qw-ft-${i}`} className="igr:text-xs">
+                                <Label htmlFor={`qw-ft-${i}`} className="igr:text-caption">
                                     {t('quotes.editor.type')}
                                 </Label>
                                 <Select
@@ -207,7 +207,7 @@ export function PricesEditor({
                             </div>
                         ) : (
                             <div className="igr:space-y-1.5">
-                                <div className="igr:hidden igr:gap-2 igr:text-xs igr:text-muted-foreground igr:sm:grid igr:sm:grid-cols-[3.5rem_minmax(0,1fr)_8rem_6.5rem_auto]">
+                                <div className="igr:hidden igr:gap-2 igr:text-caption igr:text-muted-foreground igr:sm:grid igr:sm:grid-cols-[3.5rem_minmax(0,1fr)_8rem_6.5rem_auto]">
                                     <span>{t('quotes.wizard.emoji')}</span>
                                     <span>{t('quotes.editor.option')}</span>
                                     <span>{t('quotes.editor.adds', { currency })}</span>
@@ -311,7 +311,7 @@ export function PricesEditor({
 function Box({ label, help, children }: { label: string; help?: string; children: React.ReactNode }) {
     return (
         <label className="igr:block">
-            <span className="igr:text-xs igr:font-medium igr:text-foreground">{label}</span>
+            <span className="igr:text-caption igr:font-medium igr:text-foreground">{label}</span>
             <span className="igr:mt-1 igr:block">{children}</span>
             {help ? <span className="igr:mt-1 igr:block igr:text-caption igr:text-muted-foreground">{help}</span> : null}
         </label>
@@ -333,7 +333,7 @@ export function EmojiInput({
     return (
         <Input
             aria-label={label}
-            className={cn('igr:text-center igr:text-lg', className)}
+            className={cn('igr:text-center igr:text-section', className)}
             value={value ?? ''}
             maxLength={8}
             placeholder="🙂"

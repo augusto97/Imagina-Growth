@@ -1,15 +1,18 @@
-import { Calculator as CalculatorIcon, ExternalLink, FileText, Plus, Target, Wallet } from 'lucide-react';
+import { Calculator as CalculatorIcon, ChevronRight, ExternalLink, FileText, Plus, Target, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
-import { Badge } from '@/components/ui/badge';
+import { StaleLine } from '@/components/StaleLine';
+import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CARD_ROW } from '@/components/ui/card';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
 import { useCalculators } from './api';
 import { QuoteRequests } from './QuoteRequests';
@@ -17,6 +20,7 @@ import { formatRange, sampleEstimate } from './model';
 import type { Calculator, CalculatorStatus } from './types';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { readableOn } from '@/lib/brand';
+import { blockedByError } from '@/lib/staleQuery';
 
 export const statusVariant = (s: CalculatorStatus) => (s === 'active' ? 'success' : s === 'paused' ? 'warning' : 'outline');
 
@@ -24,6 +28,7 @@ export const statusVariant = (s: CalculatorStatus) => (s === 'active' ? 'success
 export function QuotesPage() {
     const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
+    const phone = useMedia(PHONE_QUERY);
     const list = useCalculators(workspace.id);
     const [page, setPage] = useState(1);
     // El editor llega con ?calculadora=…#cotizaciones para ver las de una calculadora.
@@ -54,7 +59,8 @@ export function QuotesPage() {
                 }
             />
             <StrategyPendingSteps screen="quotes" />
-            {list.isError ? (
+            <StaleLine query={list} />
+            {blockedByError(list) ? (
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : list.isPending ? (
                 <>
@@ -70,51 +76,55 @@ export function QuotesPage() {
             ) : (
                 <>
                     <Totals calculators={list.data.data} currency={list.data.currency} />
-                    <Card className="igr:overflow-hidden">
-                        <Table>
-                            <THead>
-                                <TR>
-                                    <TH>{t('quotes.list.name')}</TH>
-                                    <TH>{t('quotes.list.kind')}</TH>
-                                    <TH>{t('quotes.list.status')}</TH>
-                                    <TH className="igr:text-right">{t('quotes.list.quotes')}</TH>
-                                    <TH className="igr:text-right">{t('quotes.list.leads')}</TH>
-                                    <TH className="igr:text-right">{t('quotes.list.avg')}</TH>
-                                    <TH>
-                                        <span className="igr:sr-only">{t('quotes.list.open')}</span>
-                                    </TH>
-                                </TR>
-                            </THead>
-                            <TBody>
-                                {list.data.data.map((c) => (
-                                    <TR key={c.id}>
-                                        <TD>
-                                            <Link to={`/w/${workspace.id}/en-el-sitio/cotizador/${c.id}`} className="igr:font-medium igr:hover:underline">
-                                                {c.name}
-                                            </Link>
-                                        </TD>
-                                        <TD>{t(`quotes.kind.${c.kind}`)}</TD>
-                                        <TD>
-                                            <Badge variant={statusVariant(c.status)}>{t(`quotes.status.${c.status}`)}</Badge>
-                                        </TD>
-                                        <TD className="igr:text-right igr:tabular-nums">{c.stats?.quotes_30d ?? 0}</TD>
-                                        <TD className="igr:text-right igr:tabular-nums">{c.stats?.leads_30d ?? 0}</TD>
-                                        <TD className="igr:text-right igr:tabular-nums">
-                                            {c.stats?.avg_mid ? formatRange(c.stats.avg_mid, c.stats.avg_mid, c.definition.currency ?? list.data.currency, i18n.language) : '—'}
-                                        </TD>
-                                        <TD className="igr:w-10 igr:text-right">
-                                            <Button variant="ghost" size="icon" asChild>
-                                                <a href={c.page_url} target="_blank" rel="noreferrer" aria-label={t('quotes.list.openNamed', { name: c.name })}>
-                                                    <ExternalLink aria-hidden />
-                                                </a>
-                                            </Button>
-                                        </TD>
+                    {phone ? (
+                        <PhoneList calculators={list.data.data} currency={list.data.currency} />
+                    ) : (
+                        <Card className="igr:overflow-hidden">
+                            <Table>
+                                <THead>
+                                    <TR>
+                                        <TH>{t('quotes.list.name')}</TH>
+                                        <TH>{t('quotes.list.kind')}</TH>
+                                        <TH>{t('quotes.list.status')}</TH>
+                                        <TH className="igr:text-right">{t('quotes.list.quotes')}</TH>
+                                        <TH className="igr:text-right">{t('quotes.list.leads')}</TH>
+                                        <TH className="igr:text-right">{t('quotes.list.avg')}</TH>
+                                        <TH>
+                                            <span className="igr:sr-only">{t('quotes.list.open')}</span>
+                                        </TH>
                                     </TR>
-                                ))}
-                            </TBody>
-                        </Table>
-                        <p className="igr:border-t igr:px-4 igr:py-2.5 igr:text-caption igr:text-muted-foreground">{t('quotes.list.last30')}</p>
-                    </Card>
+                                </THead>
+                                <TBody>
+                                    {list.data.data.map((c) => (
+                                        <TR key={c.id}>
+                                            <TD>
+                                                <Link to={`/w/${workspace.id}/en-el-sitio/cotizador/${c.id}`} className="igr:font-medium igr:hover:underline">
+                                                    {c.name}
+                                                </Link>
+                                            </TD>
+                                            <TD>{t(`quotes.kind.${c.kind}`)}</TD>
+                                            <TD>
+                                                <Status status={c.status} />
+                                            </TD>
+                                            <TD className="igr:text-right igr:tabular-nums">{c.stats?.quotes_30d ?? 0}</TD>
+                                            <TD className="igr:text-right igr:tabular-nums">{c.stats?.leads_30d ?? 0}</TD>
+                                            <TD className="igr:text-right igr:tabular-nums">
+                                                {c.stats?.avg_mid ? formatRange(c.stats.avg_mid, c.stats.avg_mid, c.definition.currency ?? list.data.currency, i18n.language) : '—'}
+                                            </TD>
+                                            <TD className="igr:w-10 igr:text-right">
+                                                <Button variant="ghost" size="icon" asChild>
+                                                    <a href={c.page_url} target="_blank" rel="noreferrer" aria-label={t('quotes.list.openNamed', { name: c.name })}>
+                                                        <ExternalLink aria-hidden />
+                                                    </a>
+                                                </Button>
+                                            </TD>
+                                        </TR>
+                                    ))}
+                                </TBody>
+                            </Table>
+                            <p className="igr:border-t igr:px-4 igr:py-2.5 igr:text-caption igr:text-muted-foreground">{t('quotes.list.last30')}</p>
+                        </Card>
+                    )}
                 </>
             )}
 
@@ -138,6 +148,57 @@ export function QuotesPage() {
     );
 }
 
+/** Publicada es lo normal y va como texto; un borrador o una en pausa se marcan. */
+function Status({ status }: { status: CalculatorStatus }) {
+    const { t } = useTranslation();
+    const name = t(`quotes.status.${status}`);
+    if (status !== 'active') return <Badge variant={statusVariant(status)}>{name}</Badge>;
+    return (
+        <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:text-support igr:text-muted-foreground">
+            <StatusDot tone="success" />
+            {name}
+        </span>
+    );
+}
+
+/** Las calculadoras en el celular (0.84.0): una fila por cada una, que la abre completa; la tabla se cortaba a la derecha. */
+function PhoneList({ calculators, currency }: { calculators: Calculator[]; currency: string }) {
+    const { t, i18n } = useTranslation();
+    const { workspace } = useWorkspace();
+    return (
+        <Card className="igr:overflow-hidden">
+            <ul aria-label={t('quotes.list.label')} className="igr:divide-y">
+                {calculators.map((c) => {
+                    const quotes = c.stats?.quotes_30d ?? 0;
+                    return (
+                        <li key={c.id} className={cn(CARD_ROW, 'igr:relative')}>
+                            <span className="igr:min-w-0 igr:flex-1">
+                                <Link
+                                    to={`/w/${workspace.id}/en-el-sitio/cotizador/${c.id}`}
+                                    className="igr:block igr:truncate igr:text-body igr:font-medium igr:after:absolute igr:after:inset-0 igr:focus-visible:outline-none igr:focus-visible:after:ring-2 igr:focus-visible:after:ring-ring igr:focus-visible:after:ring-inset"
+                                >
+                                    {c.name}
+                                </Link>
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">
+                                    {[
+                                        t(`quotes.kind.${c.kind}`),
+                                        quotes > 0 ? t('quotes.list.month', { count: quotes }) : null,
+                                        quotes > 0 && c.stats?.avg_mid ? formatRange(c.stats.avg_mid, c.stats.avg_mid, c.definition.currency ?? currency, i18n.language) : null,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                </span>
+                            </span>
+                            <Status status={c.status} />
+                            <ChevronRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                        </li>
+                    );
+                })}
+            </ul>
+        </Card>
+    );
+}
+
 /** Lo que trajeron las calculadoras en 30 días: cotizaciones, leads y el valor medio (ponderado por cotizaciones). */
 function Totals({ calculators, currency }: { calculators: Calculator[]; currency: string }) {
     const { t, i18n } = useTranslation();
@@ -157,21 +218,19 @@ function Totals({ calculators, currency }: { calculators: Calculator[]; currency
     }
     return (
         <StatGrid className="igr:mb-6 igr:lg:grid-cols-3">
-            <StatCard label={t('quotes.totals.quotes')} value={formatNumber(quotes, workspace.locale)} hint={t('quotes.list.last30')} icon={FileText} tone="sky" />
+            <StatCard label={t('quotes.totals.quotes')} value={formatNumber(quotes, workspace.locale)} hint={t('quotes.list.last30')} icon={FileText} />
             <StatCard
                 label={t('quotes.totals.leads')}
                 value={formatNumber(leads, workspace.locale)}
                 help={t('quotes.totals.leadsHelp')}
                 hint={t('quotes.list.last30')}
                 icon={Target}
-                tone="rose"
             />
             <StatCard
                 label={t('quotes.totals.avg')}
                 value={avg ? formatRange(avg, avg, currency, i18n.language) : '—'}
                 help={t('quotes.totals.avgHelp')}
                 icon={Wallet}
-                tone="emerald"
             />
         </StatGrid>
     );
@@ -222,13 +281,13 @@ function QuotesEmpty({ wizard, currency }: { wizard: string | null; currency: st
                     {t(`${k}.badge`)}
                 </Badge>
                 <figure aria-label={t(`${k}.label`)} className="igr:w-full igr:max-w-sm igr:rounded-xl igr:border igr:bg-white igr:p-5 igr:text-slate-900 igr:shadow-sm">
-                    <p className="igr:text-[17px] igr:font-semibold">{t(`${k}.title`)}</p>
-                    <p className="igr:mt-3 igr:text-[13px] igr:font-semibold">{t(`${k}.question`)}</p>
+                    <p className="igr:text-section igr:font-semibold">{t(`${k}.title`)}</p>
+                    <p className="igr:mt-3 igr:text-support igr:font-semibold">{t(`${k}.question`)}</p>
                     <div className="igr:mt-2 igr:grid igr:grid-cols-3 igr:gap-2">
                         {options.map((o, i) => (
                             <span
                                 key={o}
-                                className="igr:rounded-lg igr:border igr:px-2 igr:py-2 igr:text-center igr:text-[12px]"
+                                className="igr:rounded-lg igr:border igr:px-2 igr:py-2 igr:text-center igr:text-caption"
                                 style={i === 1 ? { borderColor: accent, boxShadow: `inset 0 0 0 1px ${accent}`, fontWeight: 600 } : undefined}
                             >
                                 {o}
@@ -236,14 +295,14 @@ function QuotesEmpty({ wizard, currency }: { wizard: string | null; currency: st
                         ))}
                     </div>
                     <div className="igr:mt-4 igr:rounded-lg igr:bg-slate-50 igr:px-3 igr:py-2.5">
-                        <p className="igr:text-[12px] igr:text-slate-600">{t(`${k}.estimate`)}</p>
-                        <p className="igr:text-[20px] igr:font-semibold igr:tabular-nums">{formatRange(range.min, range.max, currency, i18n.language)}</p>
+                        <p className="igr:text-caption igr:text-slate-600">{t(`${k}.estimate`)}</p>
+                        <p className="igr:text-xl igr:font-semibold igr:tabular-nums">{formatRange(range.min, range.max, currency, i18n.language)}</p>
                     </div>
-                    <div className="igr:mt-3 igr:grid igr:grid-cols-2 igr:gap-2 igr:text-[12px] igr:text-slate-500">
+                    <div className="igr:mt-3 igr:grid igr:grid-cols-2 igr:gap-2 igr:text-caption igr:text-slate-500">
                         <span className="igr:rounded-lg igr:border igr:border-slate-300 igr:px-2.5 igr:py-2">{t('quotes.contactField.first_name')}</span>
                         <span className="igr:rounded-lg igr:border igr:border-slate-300 igr:px-2.5 igr:py-2">{t('quotes.contactField.phone')}</span>
                     </div>
-                    <span className="igr:mt-3 igr:block igr:rounded-lg igr:py-2.5 igr:text-center igr:text-[13px] igr:font-semibold" style={{ background: accent, color: readableOn(accent) }}>
+                    <span className="igr:mt-3 igr:block igr:rounded-lg igr:py-2.5 igr:text-center igr:text-support igr:font-semibold" style={{ background: accent, color: readableOn(accent) }}>
                         {t(`${k}.cta`)}
                     </span>
                 </figure>

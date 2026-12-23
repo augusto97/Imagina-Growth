@@ -8,6 +8,7 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Http\InboxController;
+use App\Domain\Inbox\Support\NotYet;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\Message;
@@ -40,11 +41,15 @@ final class TodayController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    /** GET leads/today?owner=all|me|none|usr_… */
+    /** GET leads/today?owner=all|me|none|usr_…[&kind=stale&limit=60]: los primeros de cada motivo, o los de uno solo (0.84.0). */
     public function index(Request $request, TodayList $list): JsonResponse
     {
         Gate::authorize('ws.useLeads');
-        $data = $request->validate(['owner' => ['nullable', 'string', 'max:40']]);
+        $data = $request->validate([
+            'owner' => ['nullable', 'string', 'max:40'],
+            'kind' => ['nullable', 'string', Rule::in(array_keys(TodayList::ORDER))],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:'.TodayList::MAX],
+        ]);
         $me = $this->userId($request);
         $seesAll = Gate::allows('ws.viewAllContacts');
         $owner = $seesAll ? ($data['owner'] ?? 'all') : 'me';
@@ -55,7 +60,9 @@ final class TodayController
             default => PrefixedId::decode(User::ID_PREFIX, $owner) ?? abort(422),
         };
 
-        return response()->json($list->handle($this->current->get(), $ownerId) + ['owner' => $owner, 'can_see_all' => $seesAll]);
+        $result = $list->handle($this->current->get(), $ownerId, null, $data['kind'] ?? null, (int) ($data['limit'] ?? TodayList::PER_KIND));
+
+        return response()->json($result + ['owner' => $owner, 'can_see_all' => $seesAll]);
     }
 
     /** POST leads/today/suggest {key}: el mensaje que la IA propone para este ítem y por dónde saldría. */
@@ -104,7 +111,7 @@ final class TodayController
             return response()->json($result, $result['status'] === DispatchResult::QUEUED ? 201 : 200);
         }
         if ($result['status'] === DispatchResult::DEFERRED) {
-            return response()->json($result + ['message' => __('Por la hora legal del contacto, el mensaje no se puede enviar ahora. Intenta después de :at.', ['at' => (string) $result['until']])], 409);
+            return response()->json($result + ['message' => NotYet::message($this->current->get(), $result['reason'], $result['until'])], 409);
         }
 
         return response()->json($result + ['message' => self::denied((string) $result['reason'], $result['channel'])], 422);

@@ -119,7 +119,7 @@ final class ExportContactData
                 ->get(['cause', 'value_ws', 'channel', 'sent_at'])->map(fn ($r) => (array) $r)->all(),
             // Cobros (0.51.0): los enlaces de pago o anticipo que se le mandaron y lo que pagó (sin la dirección del enlace).
             'payment_links' => DB::table('payment_links')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')
-                ->get(['provider', 'kind', 'concept', 'amount', 'currency', 'status', 'payment_method', 'paid_amount', 'paid_at', 'expires_at', 'created_at'])
+                ->get(['provider', 'kind', 'concept', 'amount', 'currency', 'status', 'payment_method', 'paid_amount', 'refunded_amount', 'paid_at', 'expires_at', 'created_at'])
                 ->map(fn ($r) => (array) $r)->all(),
             // Formularios de WhatsApp (0.52.0): cuáles se le mandaron y en qué quedaron. Lo que respondió está en sus mensajes.
             'chat_forms' => DB::table('chat_form_sends')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->orderBy('created_at')

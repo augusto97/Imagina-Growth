@@ -1,18 +1,19 @@
 import { Clock, HandCoins } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
-import { dueText, holdText, monthGrid, shortTime, statusGroup } from './model';
-import type { Appointment } from './types';
+import { dayName, dueText, holdText, monthGrid, shortTime, statusGroup } from './model';
+import type { Appointment, AppointmentDays } from './types';
 
 /**
  * La vista del mes (rediseño 0.59.0): seis semanas como Google Calendar. En el escritorio cada día muestra sus primeras
  * citas con el color y la hora, y «+N más» abre el día; en el celular cada día lleva puntos y al tocarlo se ve su lista
- * debajo (`compact`).
+ * debajo (`compact`). `byDay` trae solo las primeras de cada día y `totals` dice cuántas hay (0.84.0).
  */
 export function MonthGrid({
     date,
     today,
     byDay,
+    totals = {},
     tz,
     compact,
     colorOf,
@@ -23,6 +24,7 @@ export function MonthGrid({
     date: string;
     today: string;
     byDay: Record<string, Appointment[]>;
+    totals?: AppointmentDays['days'];
     tz: string;
     compact: boolean;
     colorOf: (a: Appointment) => string;
@@ -40,23 +42,25 @@ export function MonthGrid({
         <div className="igr:flex igr:h-full igr:min-h-0 igr:flex-col">
             <div className="igr:grid igr:shrink-0 igr:grid-cols-7 igr:border-b" aria-hidden>
                 {weekdays.map((w, i) => (
-                    <span key={i} className="igr:py-1.5 igr:text-center igr:text-caption igr:font-medium igr:text-muted-foreground igr:uppercase">
+                    <span key={i} className="igr:py-1.5 igr:text-center igr:text-caption igr:font-medium igr:text-muted-foreground igr:first-letter:uppercase">
                         {w}
                     </span>
                 ))}
             </div>
             <div className={cn('igr:grid igr:min-h-0 igr:flex-1 igr:grid-cols-7', compact ? 'igr:auto-rows-[3.25rem]' : 'igr:auto-rows-fr')}>
                 {weeks.flat().map((d) => {
-                    const items = (byDay[d] ?? []).filter((a) => statusGroup(a.status) !== 'cancelled' || !compact);
+                    const items = byDay[d] ?? [];
+                    const { count, holds } = totals[d] ?? { count: 0, holds: 0 };
+                    const total = Math.max(items.length, count + holds);
                     const inMonth = d.slice(0, 7) === month;
                     const isToday = d === today;
                     const selected = compact && d === date;
-                    const label = `${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${items.length > 0 ? t('agenda.calendar.count', { count: items.filter((a) => a.hold === undefined).length }) : t('agenda.calendar.free')}`;
+                    const label = `${dayName(d, i18n.language, 'number')}: ${total > 0 ? t('agenda.calendar.count', { count }) : t('agenda.calendar.free')}`;
                     const number = (
                         <span
                             className={cn(
-                                'igr:flex igr:size-6 igr:items-center igr:justify-center igr:rounded-full igr:text-[12px] igr:font-medium igr:tabular-nums',
-                                isToday ? 'igr:bg-primary igr:text-primary-foreground' : selected ? 'igr:bg-foreground igr:text-background' : inMonth ? 'igr:text-foreground' : 'igr:text-muted-foreground/60',
+                                'igr:flex igr:size-6 igr:items-center igr:justify-center igr:rounded-full igr:text-caption igr:font-medium igr:tabular-nums',
+                                isToday ? 'igr:bg-primary igr:text-primary-foreground' : selected ? 'igr:bg-foreground igr:text-background' : inMonth ? 'igr:text-foreground' : 'igr:text-muted-foreground',
                             )}
                         >
                             {Number(d.slice(8))}
@@ -81,7 +85,7 @@ export function MonthGrid({
                             </button>
                         );
                     }
-                    const shown = items.slice(0, items.length > max ? max - 1 : max);
+                    const shown = items.slice(0, total > max ? max - 1 : max);
                     return (
                         <div key={d} className={cn('igr:flex igr:min-h-0 igr:min-w-0 igr:flex-col igr:gap-0.5 igr:border-r igr:border-b igr:p-1 igr:[&:nth-child(7n)]:border-r-0', !inMonth && 'igr:bg-muted/35')}>
                             <button
@@ -100,28 +104,28 @@ export function MonthGrid({
                                         type="button"
                                         onClick={() => onOpen(a)}
                                         className={cn(
-                                            'igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:rounded igr:px-1 igr:text-left igr:text-[11.5px]/5 igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/50',
+                                            'igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:rounded igr:px-1 igr:text-left igr:text-caption/5 igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/50',
                                             statusGroup(a.status) === 'cancelled' && 'igr:text-muted-foreground igr:line-through',
                                         )}
                                     >
                                         {a.hold ? (
-                                            <Clock role="img" aria-label={holdText(a.hold, tz, i18n.language, t)} className="igr:size-3 igr:shrink-0 igr:text-warning" />
+                                            <Clock role="img" aria-label={holdText(a.hold, tz, i18n.language, t)} className="igr:size-3 igr:shrink-0 igr:text-warning-icon" />
                                         ) : (
                                             <span aria-hidden className="igr:size-1.5 igr:shrink-0 igr:rounded-full" style={{ background: colorOf(a) }} />
                                         )}
                                         <span className="igr:shrink-0 igr:text-muted-foreground igr:tabular-nums">{shortTime(a.starts_at, tz)}</span>
                                         <span className="igr:truncate">{a.contact?.name ?? a.service?.name ?? '—'}</span>
-                                        {due !== null ? <HandCoins role="img" aria-label={due} className="igr:ml-auto igr:size-3 igr:shrink-0 igr:text-warning" /> : null}
+                                        {due !== null ? <HandCoins role="img" aria-label={due} className="igr:ml-auto igr:size-3 igr:shrink-0 igr:text-warning-icon" /> : null}
                                     </button>
                                 );
                             })}
-                            {items.length > shown.length ? (
+                            {total > shown.length ? (
                                 <button
                                     type="button"
                                     onClick={() => onPickDay(d)}
-                                    className="igr:self-start igr:rounded igr:px-1 igr:text-[11.5px]/5 igr:font-medium igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground"
+                                    className="igr:self-start igr:rounded igr:px-1 igr:text-caption/5 igr:font-medium igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground"
                                 >
-                                    {t('agenda.calendar.more', { count: items.length - shown.length })}
+                                    {t('agenda.calendar.more', { count: total - shown.length })}
                                 </button>
                             ) : null}
                         </div>

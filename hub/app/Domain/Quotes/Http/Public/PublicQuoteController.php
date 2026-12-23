@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Quotes\Http\Public;
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Loyalty\Http\Public\PublicSite;
 use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Domain\Quotes\Actions\SendQuoteCopy;
@@ -13,7 +14,7 @@ use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Quotes\Support\QuoteCapture;
 use App\Domain\Quotes\Support\QuoteEngine;
 use App\Domain\Sites\Models\Site;
-use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Money\NumberStyle;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -26,7 +27,7 @@ use Illuminate\Validation\ValidationException;
  */
 final class PublicQuoteController
 {
-    public function __construct(private readonly PublicSite $public, private readonly CurrentWorkspace $current) {}
+    public function __construct(private readonly PublicSite $public) {}
 
     /** GET /p/{key}/quotes/{id} — en caché de CDN 5 minutos */
     public function show(Request $request, string $publicKey, string $calculator, PublicWidgetConfig $widgets): JsonResponse
@@ -44,7 +45,7 @@ final class PublicQuoteController
             return $this->public->error($request, $site, 404, 'unknown_calculator', __('Este cotizador no está disponible.'));
         }
 
-        return $this->current->run($workspace, function () use ($request, $site, $workspace, $calculator, $widgets): JsonResponse {
+        return PublicBooking::run($workspace, function () use ($request, $site, $workspace, $calculator, $widgets): JsonResponse {
             $model = $this->calculator($calculator, $site);
             if ($model === null) {
                 return $this->public->error($request, $site, 404, 'unknown_calculator', __('Este cotizador no está disponible.'));
@@ -86,7 +87,7 @@ final class PublicQuoteController
             return $this->public->error($request, $site, 404, 'unknown_calculator', __('Este cotizador no está disponible.'));
         }
 
-        return $this->current->run($workspace, function () use ($request, $site, $workspace, $calculator, $body, $aid, $submit): JsonResponse {
+        return PublicBooking::run($workspace, function () use ($request, $site, $workspace, $calculator, $body, $aid, $submit): JsonResponse {
             $model = $this->calculator($calculator, $site);
             if ($model === null) {
                 return $this->public->error($request, $site, 404, 'unknown_calculator', __('Este cotizador no está disponible.'));
@@ -156,7 +157,7 @@ final class PublicQuoteController
     public static function range(string $min, string $max, string $currency): string
     {
         $decimals = $currency === 'COP' ? 0 : 2;
-        $fmt = fn (string $v) => '$'.number_format((float) $v, $decimals, ',', '.');
+        $fmt = fn (string $v) => '$'.NumberStyle::format((float) $v, $decimals);
 
         return $min === $max ? $fmt($min).' '.$currency : $fmt($min).' – '.$fmt($max).' '.$currency;
     }

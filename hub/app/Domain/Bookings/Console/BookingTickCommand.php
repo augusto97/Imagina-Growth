@@ -9,6 +9,7 @@ use App\Domain\Bookings\Actions\ChangeAppointment;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -24,6 +25,8 @@ final class BookingTickCommand extends Command
     /** Recién agendada o avisada, la persona no necesita un recordatorio (minutos). */
     private const JUST_TOLD_MIN = 30;
 
+    private const TASK = 'bookings.tick';
+
     protected $signature = 'igr:bookings:tick {--now= : Fecha y hora de referencia (pruebas)}';
 
     protected $description = 'Envía los recordatorios de las citas y marca las no asistencias';
@@ -36,37 +39,39 @@ final class BookingTickCommand extends Command
         $workspaceIds = Appointment::withoutWorkspaceScope()->whereIn('status', Appointment::ACTIVE)
             ->where('starts_at', '<=', $now->addHours(BookingSettings::MAX_REMINDER_HOURS))->where('ends_at', '>=', $now->subDays(2))
             ->distinct()->pluck('workspace_id');
-        foreach ($workspaceIds as $workspaceId) {
-            $workspace = Workspace::query()->find((string) $workspaceId);
+        // Una cita o un negocio con un dato dañado no deja sin recordatorio ni sin marcar a los demás (0.84.0).
+        KeepGoing::each(self::TASK, $workspaceIds, function (string $workspaceId) use ($current, $now, $notifier, $change, &$sent, &$noShows): void {
+            $workspace = Workspace::query()->find($workspaceId);
             if ($workspace === null) {
-                continue;
+                return;
             }
             $current->run($workspace, function () use ($workspace, $now, $notifier, $change, &$sent, &$noShows) {
                 $settings = BookingSettings::for($workspace);
                 $hours = BookingSettings::reminderHours($workspace);
                 $upcoming = $hours === [] ? [] : Appointment::query()->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>', $now)
                     ->where('starts_at', '<=', $now->addHours(max($hours)))->get();
-                foreach ($upcoming as $appointment) {
+                $which = fn (Appointment $a): array => ['workspace' => $workspace->id, 'appointment' => $a->id];
+                KeepGoing::each(self::TASK, $upcoming, function (Appointment $appointment) use ($workspace, $hours, $now, $notifier, &$sent): void {
                     $due = self::due($appointment, $hours, $now);
                     if ($due === null) {
-                        continue;
+                        return;
                     }
                     $kind = AppointmentNotifier::REMINDER.$due;
                     $notifier->send($workspace, $appointment, $kind);
                     $appointment->forceFill(['reminders' => array_replace((array) $appointment->reminders, [$kind => $now->toIso8601String()])])->save();
                     $sent++;
-                }
+                }, $which);
                 if ((bool) $settings['auto_no_show']) {
                     // Una que la persona movió o borró en su calendario y nadie ha respondido (0.80.0) no se da por perdida sola.
                     $missed = Appointment::query()->whereIn('status', Appointment::ACTIVE)->whereNull('calendar_change')
                         ->where('ends_at', '<=', $now->subMinutes((int) config('igr-bookings.no_show_after_min', 30)))->get();
-                    foreach ($missed as $appointment) {
+                    KeepGoing::each(self::TASK, $missed, function (Appointment $appointment) use ($workspace, $change, &$noShows): void {
                         $change->mark($workspace, $appointment, 'no_show', 'system');
                         $noShows++;
-                    }
+                    }, $which);
                 }
             });
-        }
+        }, fn (string $workspaceId): array => ['workspace' => $workspaceId]);
         $this->line(sprintf('%d recordatorios, %d no asistencias.', $sent, $noShows));
 
         return self::SUCCESS;

@@ -54,7 +54,7 @@
                         <h2 id="pane-title">{{ __('Tu cita quedó cancelada.') }}</h2>
                         @if ($payment)<p>{{ $payment['told'] }}</p>@endif
                         @if ($package ?? null)<p>{{ $package['after'] }}</p>@endif
-                        @if ($bookUrl)<p><a href="{{ $bookUrl }}">{{ __('Agendar otra cita') }}</a></p>@endif
+                        @if ($bookUrl)<p><a href="{{ $bookUrl }}" class="link">{{ __('Agendar otra cita') }}</a></p>@endif
                     </div>
                 </div>
             @else
@@ -69,11 +69,12 @@
                 @if ($newStart)
                     <div class="next">
                         <span>{{ __('Nuevo horario') }}: <strong>{{ $newLabel }}</strong></span>
-                        <a href="{{ $pickUrl }}">{{ __('Elegir otro') }}</a>
+                        <a href="{{ $pickUrl }}" class="link">{{ __('Elegir otro') }}</a>
                     </div>
-                    <form method="post" action="{{ $base }}/reprogramar" data-once style="margin-top:12px">
+                    @if ($whoText ?? null)<p class="info" style="margin:12px 0 0">@include('bookings._icon', ['name' => 'user'])<span>{{ $whoText }}</span></p>@endif
+                    <form method="post" action="{{ $base }}/reprogramar{{ $listChoice }}" data-once style="margin-top:12px">
                         <input type="hidden" name="start" value="{{ $newStart }}">
-                        @if ($persona ?? null)<input type="hidden" name="persona" value="{{ $persona }}">@endif
+                        @if ($who ?? null)<input type="hidden" name="persona" value="{{ $who }}">@endif
                         <button type="submit" class="block" data-busy="{{ __('Cambiando…') }}">{{ __('Cambiar a este horario') }}</button>
                     </form>
                 @else
@@ -83,7 +84,7 @@
                             <input type="hidden" name="reprogramar" value="1">
                             <label for="persona">{{ __('¿Con quién?') }}</label>
                             <select id="persona" name="persona" data-autosubmit>
-                                <option value="">{{ __('Con quien esté disponible') }}</option>
+                                <option value="cualquiera" @selected($persona === null)>{{ __('Con quien esté disponible') }}</option>
                                 @foreach ($staffOptions as $id => $name)
                                     <option value="{{ $id }}" @selected($persona === $id)>{{ $name }}</option>
                                 @endforeach
@@ -93,7 +94,7 @@
                     @endif
                     @include('bookings._picker')
                 @endif
-                <p class="small" style="margin:16px 0 0"><a href="{{ $base }}">{{ __('Mantener mi horario') }}</a></p>
+                <p style="margin:8px 0 0"><a href="{{ $base }}" class="link">{{ __('Mantener mi horario') }}</a></p>
             @else
                 <div class="ticket">
                     <div class="date" aria-hidden="true"><small>{{ mb_substr($parts[0] ?? '', 0, 3) }}</small><strong>{{ $parts[1] ?? '' }}</strong><span>{{ mb_substr($parts[3] ?? '', 0, 3) }}</span></div>
@@ -130,7 +131,7 @@
                     <div class="place">
                         @include('bookings._icon', ['name' => $place['kind'] === 'onsite' ? 'map' : $place['kind']])
                         <span>{{ $place['kind'] === 'online' ? (! empty($place['app']) ? __('Videollamada por :app', ['app' => $place['app']]) : __('Videollamada')) : $place['text'] }}</span>
-                        @if ($place['url'])<a href="{{ $live ? $place['url'] : '#' }}" target="_blank" rel="noopener noreferrer">{{ $place['kind'] === 'online' ? __('Unirse') : __('Ver mapa') }}</a>@endif
+                        @if ($place['url'])<a href="{{ $live ? $place['url'] : '#' }}" class="link" target="_blank" rel="noopener noreferrer">{{ $place['kind'] === 'online' ? __('Unirse') : __('Ver mapa') }}</a>@endif
                     </div>
                 @endif
 

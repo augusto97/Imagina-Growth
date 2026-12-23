@@ -29,6 +29,7 @@ import type {
     PurchaseAggregateCondition,
     PurchaseItemsCondition,
     PurchaseScope,
+    SegmentOptions,
     SegmentRefCondition,
 } from '../types';
 import { errorsFor, useBuilder } from './context';
@@ -60,10 +61,10 @@ export function ConditionEditor({ condition, path, onChange, onRemove }: { condi
     const messages = errorsFor(errors, path);
 
     return (
-        <div className={cn('igr:group igr:rounded-lg igr:border igr:bg-card igr:p-2.5', messages.length > 0 && 'igr:border-destructive/50')}>
+        <div className={cn('igr:group igr:rounded-lg igr:border igr:bg-card igr:p-2.5', messages.length > 0 && 'igr:border-destructive-line')}>
             {/* En el celular: el tipo y el botón de quitar arriba, la frase debajo a todo el ancho. */}
             <div className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-start igr:gap-x-2 igr:gap-y-1.5 igr:sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
-                <span className="igr:mt-1.5 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-muted-foreground">
+                <span className="igr:mt-1.5 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
                     <Icon className="igr:size-3.5 igr:shrink-0" aria-hidden />
                     {t(`segments.types.${condition.type}`)}
                 </span>
@@ -79,7 +80,7 @@ export function ConditionEditor({ condition, path, onChange, onRemove }: { condi
                 )}
             </div>
             {messages.length > 0 ? (
-                <ul className="igr:mt-1.5 igr:text-xs igr:text-destructive igr:sm:pl-26">
+                <ul className="igr:mt-1.5 igr:text-caption igr:text-destructive igr:sm:pl-26">
                     {messages.map((m) => (
                         <li key={m}>{m}</li>
                     ))}
@@ -127,10 +128,18 @@ function firstOperator(option: FieldOption): string {
     return option.operators[0] ?? 'is_set';
 }
 
-/** «¿Quién es?» y «Se le puede escribir por» se eligen de una lista (0.32.0, K5). */
-function asEnum(option: FieldOption | undefined, relationships: { key: string }[]): FieldOption | undefined {
+/** «¿Quién es?», «Se le puede escribir por» y «¿Cómo nos conociste?» se eligen de una lista (0.32.0, K5; 0.84.0). */
+function asEnum(option: FieldOption | undefined, { relationships = [], survey_answers: answers = [] }: SegmentOptions, { operator, value }: AttributeCondition): FieldOption | undefined {
     if (option?.type === 'relationship') {
         return { ...option, type: 'enum', values: relationships.map((r) => r.key) };
+    }
+    // «Contiene» y «Empieza por» son para escribir: un grupo que ya los usa sigue igual.
+    const typed = ['contains', 'starts_with'];
+    if (option?.key === 'hdyhau' && answers.length > 0 && !typed.includes(operator)) {
+        // Lo que el grupo ya tenía escrito a mano se sigue viendo, aunque no sea una respuesta de la lista.
+        const chosen = (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v !== '');
+        const operators = option.operators.filter((op) => !typed.includes(op));
+        return { ...option, type: 'enum', operators, values: [...new Set([...answers.map((a) => a.key), ...chosen])] };
     }
     return option?.type === 'reach' ? { ...option, type: 'enum' } : option;
 }
@@ -143,7 +152,7 @@ function AttributeEditor({ c, onChange }: { c: AttributeCondition; onChange: (c:
     const { t } = useTranslation();
     const { options, readOnly } = useBuilder();
     const all = [...options.attributes, ...options.custom_attributes];
-    const option = asEnum(all.find((f) => f.key === c.field), options.relationships ?? []);
+    const option = asEnum(all.find((f) => f.key === c.field), options, c);
 
     return (
         <>
@@ -311,7 +320,7 @@ function EventEditor({ c, onChange }: { c: EventCondition; onChange: (c: Conditi
             <div className="igr:flex igr:w-full igr:flex-col igr:gap-1.5">
                 {c.filters.map((f, i) => (
                     <div key={i} className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                        <span className="igr:text-xs igr:text-muted-foreground">{i === 0 ? t('segments.builder.where') : t('segments.join.and')}</span>
+                        <span className="igr:text-caption igr:text-muted-foreground">{i === 0 ? t('segments.builder.where') : t('segments.join.and')}</span>
                         <Input
                             className="igr:w-40"
                             list={propsId}
@@ -362,7 +371,7 @@ function CartEditor({ c, onChange }: { c: CartCondition; onChange: (c: Condition
     const { t } = useTranslation();
     return (
         <>
-            <span className="igr:text-[13px]">{t('segments.builder.cartAbandoned')}</span>
+            <span className="igr:text-support">{t('segments.builder.cartAbandoned')}</span>
             <WindowEditor window={c.window} allowEver={false} onChange={(w) => onChange({ ...c, window: w })} />
         </>
     );
@@ -395,7 +404,7 @@ function PredictionEditor({ c, onChange }: { c: PredictionCondition; onChange: (
                 ))}
             </Select>
             {option ? <OperatorValue field={c.field} option={option} operator={c.operator} value={c.value} onChange={(next) => onChange({ ...c, ...next })} /> : null}
-            {PHASE4_FIELDS.includes(c.field) ? <p className="igr:w-full igr:text-xs igr:text-muted-foreground">{t('segments.builder.phase4Hint')}</p> : null}
+            {PHASE4_FIELDS.includes(c.field) ? <p className="igr:w-full igr:text-caption igr:text-muted-foreground">{t('segments.builder.phase4Hint')}</p> : null}
         </>
     );
 }
@@ -407,7 +416,7 @@ function ConsentEditor({ c, onChange }: { c: ConsentCondition; onChange: (c: Con
         <>
             <SimpleSelect value={c.status} label={t('segments.builder.status')} disabled={readOnly} onChange={(status) => onChange({ ...c, status })} options={(['granted', 'not_granted'] as const).map((s) => ({ value: s, label: t(`segments.consent.${s}`) }))} />
             <SimpleSelect value={c.purpose} label={t('segments.builder.purpose')} disabled={readOnly} onChange={(purpose) => onChange({ ...c, purpose })} options={(['marketing', 'transactional'] as const).map((p) => ({ value: p, label: t(`segments.purpose.${p}`) }))} />
-            <span className="igr:text-xs igr:text-muted-foreground">{t('segments.builder.by')}</span>
+            <span className="igr:text-caption igr:text-muted-foreground">{t('segments.builder.by')}</span>
             <SimpleSelect value={c.channel} label={t('segments.builder.channel')} disabled={readOnly} onChange={(channel) => onChange({ ...c, channel })} options={(['whatsapp', 'email', 'sms'] as const).map((ch) => ({ value: ch, label: t(`segments.channels.${ch}`) }))} />
         </>
     );
@@ -513,7 +522,7 @@ function EngagementEditor({ c, onChange }: { c: EngagementCondition; onChange: (
         <>
             <MessagingAction action="engagement" onChange={onChange} />
             <OperatorValue field="engagement" option={ENGAGEMENT_OPTION} operator={c.operator} value={c.value} onChange={(next) => onChange({ ...c, ...next })} />
-            <p className="igr:w-full igr:text-xs igr:text-muted-foreground">{t('segments.builder.engagementHint', { days: options.engagement_days })}</p>
+            <p className="igr:w-full igr:text-caption igr:text-muted-foreground">{t('segments.builder.engagementHint', { days: options.engagement_days })}</p>
         </>
     );
 }
@@ -544,7 +553,7 @@ function LoyaltyEditor({ c, onChange }: { c: LoyaltyCondition; onChange: (c: Con
         const list = Array.isArray(c.value) ? c.value.map(String) : [];
         body =
             tiers.length === 0 ? (
-                <span className="igr:text-xs igr:text-muted-foreground">{t('segments.builder.noTiers')}</span>
+                <span className="igr:text-caption igr:text-muted-foreground">{t('segments.builder.noTiers')}</span>
             ) : (
                 <>
                     <SimpleSelect
@@ -652,7 +661,7 @@ function ChatEditor({ c, onChange }: { c: ChatCondition; onChange: (c: Condition
                 {(options.chat_topics ?? []).length > 0 ? (
                     <ToggleChips label={t('segments.builder.value')} disabled={readOnly} values={values} onChange={setValues} options={(options.chat_topics ?? []).map((topic) => ({ value: topic.id, label: topic.name }))} />
                 ) : (
-                    <span className="igr:text-xs igr:text-muted-foreground">{t('segments.builder.noTopics')}</span>
+                    <span className="igr:text-caption igr:text-muted-foreground">{t('segments.builder.noTopics')}</span>
                 )}
             </>
         );

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { BoxFold } from '@/components/ui/fold';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { errorMessage } from '@/features/contacts/errors';
 import { toast } from '@/stores/toast';
@@ -40,25 +41,21 @@ function SiteFormRow({ form }: { form: SiteForm }) {
             { onSuccess: () => toast.success(t('leads.settings.siteForms.saved')), onError: (e) => toast.error(errorMessage(e, t)) },
         );
     return (
-        <details className="igr:rounded-lg igr:border igr:border-border igr:px-3 igr:py-2">
-            <summary className="igr:cursor-pointer igr:text-[13px]">
-                <span className="igr:font-medium">{form.name}</span>
-                {form.site ? <span className="igr:ml-2 igr:text-muted-foreground">{form.site}</span> : null}
-                {form.skip.length > 0 ? (
-                    <Badge variant="outline" className="igr:ml-2">
-                        {t('leads.settings.siteForms.skipped', { count: form.skip.length })}
-                    </Badge>
-                ) : null}
-            </summary>
-            <fieldset disabled={save.isPending} className="igr:mt-2 igr:space-y-1.5">
+        <BoxFold
+            className="igr:bg-transparent"
+            label={form.name}
+            hint={form.site}
+            aside={form.skip.length > 0 ? <Badge variant="outline">{t('leads.settings.siteForms.skipped', { count: form.skip.length })}</Badge> : null}
+        >
+            <fieldset disabled={save.isPending} className="igr:space-y-1.5">
                 <legend className="igr:sr-only">{t('leads.settings.siteForms.keep')}</legend>
                 {form.questions.map((q) => (
-                    <label key={q.key} className="igr:flex igr:items-start igr:gap-2 igr:py-0.5 igr:text-[13px]">
+                    <label key={q.key} className="igr:flex igr:items-start igr:gap-2 igr:py-0.5 igr:text-support">
                         <input type="checkbox" className="igr:mt-0.5 igr:size-4" checked={!form.skip.includes(q.key)} onChange={(e) => toggle(q.key, e.target.checked)} />
                         <span className="igr:min-w-0 igr:break-words">{q.label}</span>
                     </label>
                 ))}
             </fieldset>
-        </details>
+        </BoxFold>
     );
 }

@@ -189,7 +189,8 @@ it('el agente de ventas no atiende a familia ni amigos, ni una charla personal',
     });
     $wa = personalAccount($this);
     $run = function (Contact $contact, ?string $intent) use ($wa): string {
-        $chat = personalChat($this, $contact, $wa, $intent);
+        // Leído con su contexto, seguro (0.84.0): una palabra que suena a familia ya no basta para callar a la IA.
+        $chat = personalChat($this, $contact, $wa, $intent, 0.9);
         leadsRun($this, fn () => $chat->forceFill(['ai_mode' => 'auto'])->save());
         $message = leadsRun($this, fn () => Message::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $contact->id, 'conversation_id' => $chat->id,
             'channel' => 'whatsapp', 'direction' => 'in', 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'delivered', 'payload' => ['text' => 'hola']]));

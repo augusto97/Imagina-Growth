@@ -47,8 +47,10 @@ export function describeCondition(t: TFunction, c: Condition, names: Record<stri
             return c.window ? `${base} · ${describeWindow(t, c.window)}` : base;
         }
         case 'event': {
-            const filters = c.filters.map((f) => `${t(`segments.props.${f.prop.replace(/\./g, '_')}`, { defaultValue: f.prop })} ${t(`segments.filterOp.${f.operator}`)} ${list(f.value)}`).join(', ');
-            const measure = c.measure === 'events' ? '' : ` (${t(`segments.measure.${c.measure}`)})`;
+            // Sin filtros ni medida (0.84.0): así vienen algunas condiciones de la biblioteca de automatizaciones.
+            const filters = ((c.filters as typeof c.filters | undefined) ?? []).map((f) => `${t(`segments.props.${f.prop.replace(/\./g, '_')}`, { defaultValue: f.prop })} ${t(`segments.filterOp.${f.operator}`)} ${list(f.value)}`).join(', ');
+            const unit = (c.measure as typeof c.measure | undefined) ?? 'events';
+            const measure = unit === 'events' ? '' : ` (${t(`segments.measure.${unit}`)})`;
             return `${t('segments.describe.event', { event: t(`segments.events.${c.event.replace(/\./g, '_')}`, { defaultValue: c.event }) })}${filters ? ` [${filters}]` : ''} ${countText(t, c.operator, c.value)}${measure} · ${describeWindow(t, c.window)}`;
         }
         case 'cart':
@@ -95,7 +97,9 @@ export function describeCondition(t: TFunction, c: Condition, names: Record<stri
             if (c.field === 'package_left') return t(`segments.describe.package_left_${c.operator}`, { count: Number(c.value ?? 0) });
             if (c.field === 'package_expires') return t('segments.describe.package_expires', { count: Number(c.value ?? 0) });
             const field = t(`segments.serviceFields.${c.field}`, { defaultValue: c.field });
-            const values = Array.isArray(c.value) ? c.value.map((v) => t(`segments.enum.${c.field}.${String(v)}`, { defaultValue: String(v) })) : c.value;
+            // Uno solo («es no_show») también se dice en palabras (0.84.0).
+            const word = (v: string | number) => t(`segments.enum.${c.field}.${String(v)}`, { defaultValue: String(v) });
+            const values = Array.isArray(c.value) ? c.value.map(word) : typeof c.value === 'string' ? word(c.value) : c.value;
             return t('segments.describe.serviceWith', { condition: t(`segments.op.${c.operator}`, { field, value: list(values, c.operator === 'between' ? t('segments.join.between') : ', ') }) });
         }
         case 'chat':

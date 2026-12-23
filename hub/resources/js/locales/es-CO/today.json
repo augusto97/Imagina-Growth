@@ -1,21 +1,19 @@
 {
     "today": {
         "title": "Hoy",
-        "description": "A quién escribirle hoy y qué decirle, en orden de urgencia: revisa el mensaje sugerido y envíalo con un toque.",
-        "forbidden": "Tu rol no atiende leads.",
+        "description": "A quién escribirle hoy y qué decirle, en orden de urgencia.",
         "owner": "De",
         "owners": {
             "all": "Todo el equipo",
             "me": "Mis leads",
             "none": "Sin asignar"
         },
-        "summary_one": "{{formatted}} pendiente para hoy",
-        "summary_other": "{{formatted}} pendientes para hoy",
         "emptyTitle": "Todo al día",
         "emptyTitleStore": "Nada pendiente en tu embudo",
         "emptyHelp": "Aquí aparecen los clientes que esperan respuesta, los leads calientes sin contactar, tus tareas y llamadas de hoy y los leads que llevan {{days}} días quietos en una etapa.",
         "noName": "Sin nombre",
         "unassigned": "Sin asignar",
+        "inCharge": "A cargo de {{name}}",
         "kinds": {
             "reply": "Esperan tu respuesta",
             "first_contact": "Calientes sin contactar",
@@ -24,9 +22,7 @@
             "stale": "Leads quietos"
         },
         "reasons": {
-            "replyNow": "Te acaba de escribir y espera respuesta.",
-            "replyHours_one": "Te escribió hace {{count}} hora y espera respuesta.",
-            "replyHours_other": "Te escribió hace {{count}} horas y espera respuesta.",
+            "reply": "Te escribió {{when}} y espera respuesta.",
             "firstContact": "Está muy interesado y nadie le ha escrito (llegó el {{since}}).",
             "due": "para el {{at}}",
             "overdue": "venció el {{at}}",
@@ -36,11 +32,17 @@
             "stale_one": "Lleva {{count}} día en «{{stage}}» sin moverse.",
             "stale_other": "Lleva {{count}} días en «{{stage}}» sin moverse."
         },
+        "row": {
+            "arrived": "Llegó el {{date}}",
+            "arrivedToday": "Llegó hoy a las {{time}}",
+            "stale_one": "{{count}} día en «{{stage}}»",
+            "stale_other": "{{count}} días en «{{stage}}»"
+        },
+        "staleFirst": "Primero los más recientes",
         "suggest": "Sugerir mensaje",
         "connect": "Conectar WhatsApp o correo",
         "message": "Mensaje para el cliente",
         "byAi": "Sugerido con IA",
-        "noAi": "Sin IA",
         "edited": "Editado por ti",
         "reach": {
             "text": "Sale por {{channel}} en la conversación (la ventana de 24 h está abierta).",
@@ -53,7 +55,7 @@
             "no_channel": "No tiene WhatsApp ni correo.",
             "no_account": "Conecta WhatsApp o un correo en Conexiones para escribirle desde aquí.",
             "window_closed": "En Messenger e Instagram solo se responde dentro de las 24 h del último mensaje del cliente.",
-            "no_contact": "El contacto ya no existe.",
+            "no_contact": "Esta persona ya no está en tu lista.",
             "no_lead": "No tiene un lead."
         },
         "channels": {
@@ -68,9 +70,9 @@
         "sentAlready": "Ese mensaje ya se había enviado",
         "done": "Hecho",
         "doneToast": "Listo, salió de tu lista",
-        "snooze": "Posponer",
-        "snoozeDays_one": "Hasta mañana",
-        "snoozeDays_other": "{{count}} días",
+        "more": "Más acciones de {{name}}",
+        "snoozeDays_one": "Posponer hasta mañana",
+        "snoozeDays_other": "Posponer {{count}} días",
         "snoozed": "Vuelve a aparecer el {{date}}",
         "openLead": "Abrir el lead",
         "filter": "Filtrar por motivo",
@@ -78,6 +80,10 @@
         "seeLeads": "Ver tus leads",
         "showMore_one": "Ver {{count}} más",
         "showMore_other": "Ver {{count}} más (quedan {{rest}})",
+        "showLast_one": "Ver {{count}} más",
+        "showLast_other": "Ver {{count}} más",
+        "capped_one": "Queda {{formatted}} más: sale cuando resuelvas estos.",
+        "capped_other": "Quedan {{formatted}} más: salen a medida que resuelves estos.",
         "sendBy": "Enviar por {{channel}}",
         "chat": {
             "kinds": {
@@ -110,7 +116,7 @@
             "title": "Hoy en tu tienda",
             "description": "Clientes a los que conviene escribirles hoy: a quienes les tocaba volver a comprar y tus mejores clientes que se están yendo. Revisa el mensaje y envíalo de a uno.",
             "lists": "Listas de hoy",
-            "forbiddenTitle": "Necesitas ver todos los contactos y usar la bandeja",
+            "forbiddenTitle": "Necesitas ver a todas las personas y usar la bandeja",
             "forbidden": "Pídele al dueño del negocio que te dé ese permiso para escribirles a tus clientes desde aquí.",
             "next_purchase": {
                 "label": "Les tocaba volver a comprar",

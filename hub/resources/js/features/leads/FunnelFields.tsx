@@ -72,7 +72,7 @@ export function MoveFunnelDialog({ pipelines, loading, onCancel, onConfirm }: { 
                 >
                     <FunnelFields id="move-funnel" pipelines={pipelines} pipeline={to.pipeline} stage={to.stage} onChange={(pipeline, stage) => setTo({ pipeline, stage })} />
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={onCancel}>
+                        <Button type="button" variant="ghost" onClick={onCancel}>
                             {t('common.cancel')}
                         </Button>
                         <Button type="submit" loading={loading} disabled={!chosen || to.stage === ''}>

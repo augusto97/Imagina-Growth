@@ -14,17 +14,15 @@ export type ManualChannel = (typeof MANUAL_CHANNELS)[number];
 export const PERMISSION_HOW = ['in_person', 'phone_call', 'written', 'message', 'other'] as const;
 export type PermissionHow = (typeof PERMISSION_HOW)[number];
 
-export interface ManualPermission {
-    on: boolean;
-    how: PermissionHow | '';
-    note: string;
-}
-
 export interface ManualForm {
     name: string;
     phone: string;
     email: string;
-    permissions: Record<ManualChannel, ManualPermission>;
+    /** Por dónde aceptó recibir promociones. */
+    permissions: Record<ManualChannel, boolean>;
+    /** Cómo lo aceptó y la nota se preguntan una vez: valen para los canales marcados (0.84.0). */
+    how: PermissionHow | '';
+    note: string;
 }
 
 export interface ManualContactResult {
@@ -42,7 +40,9 @@ export function emptyManualForm(): ManualForm {
         name: '',
         phone: '',
         email: '',
-        permissions: { whatsapp: { on: false, how: '', note: '' }, email: { on: false, how: '', note: '' } },
+        permissions: { whatsapp: false, email: false },
+        how: '',
+        note: '',
     };
 }
 
@@ -69,10 +69,18 @@ export function looksLikeEmail(value: string): boolean {
     return EMAIL.test(value.trim());
 }
 
-/** Por qué todavía no se puede guardar, o null. */
-export function manualProblem(form: ManualForm): 'name' | 'reach' | 'email' | 'how' | null {
+/** Los canales con permiso marcado y dirección: sin dirección, el permiso no cuenta. */
+export function allowedChannels(form: ManualForm): ManualChannel[] {
+    return MANUAL_CHANNELS.filter((c) => form.permissions[c] && hasAddress(form, c));
+}
+
+/** Por qué todavía no se puede guardar, o null. `write`: después se le va a escribir, y para eso hace falta su WhatsApp. */
+export function manualProblem(form: ManualForm, write = false): 'name' | 'reach' | 'write' | 'email' | 'how' | null {
     if (form.name.trim().length < 2) {
         return 'name';
+    }
+    if (write && !hasAddress(form, 'whatsapp')) {
+        return 'write';
     }
     if (form.phone.trim() === '' && form.email.trim() === '') {
         return 'reach';
@@ -80,13 +88,7 @@ export function manualProblem(form: ManualForm): 'name' | 'reach' | 'email' | 'h
     if (form.email.trim() !== '' && !looksLikeEmail(form.email)) {
         return 'email';
     }
-    for (const channel of MANUAL_CHANNELS) {
-        const p = form.permissions[channel];
-        if (p.on && hasAddress(form, channel) && p.how === '') {
-            return 'how';
-        }
-    }
-    return null;
+    return allowedChannels(form).length > 0 && form.how === '' ? 'how' : null;
 }
 
 /** El permiso de un canal solo cuenta si la persona tiene esa dirección. */
@@ -96,11 +98,8 @@ export function hasAddress(form: ManualForm, channel: ManualChannel): boolean {
 
 /** El cuerpo de `POST contacts`: sin permiso marcado no va ningún consentimiento. */
 export function manualPayload(form: ManualForm) {
-    const permissions = MANUAL_CHANNELS.filter((c) => form.permissions[c].on && form.permissions[c].how !== '' && hasAddress(form, c)).map((c) => ({
-        channel: c,
-        how: form.permissions[c].how,
-        note: form.permissions[c].note.trim() === '' ? null : form.permissions[c].note.trim(),
-    }));
+    const note = form.note.trim() === '' ? null : form.note.trim();
+    const permissions = form.how === '' ? [] : allowedChannels(form).map((channel) => ({ channel, how: form.how, note }));
     return {
         name: form.name.trim().replace(/\s+/g, ' '),
         phone: form.phone.trim() === '' ? null : form.phone.trim(),

@@ -8,6 +8,9 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 
 /**
  * El calendario de una persona de la agenda (M18): Google Calendar (`GoogleCalendar`) o el de Outlook y Microsoft 365
@@ -24,6 +27,21 @@ interface CalendarDriver
      * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
      */
     public function busy(BookingStaff $staff, CarbonImmutable $from, CarbonImmutable $to): array;
+
+    /**
+     * La pregunta de `busy`, para mandarla junto con las de otras personas (0.84.0, `BusyTimes`): renueva el acceso si hace falta y
+     * devuelve cómo se manda. Lanza si no hay acceso.
+     *
+     * @return Closure(PendingRequest): mixed
+     */
+    public function busyQuestion(BookingStaff $staff, CarbonImmutable $from, CarbonImmutable $to): Closure;
+
+    /**
+     * Lo ocupado, según esa respuesta. Lanza si el calendario no la dio.
+     *
+     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
+     */
+    public function busyAnswer(BookingStaff $staff, Response $res): array;
 
     /**
      * Crea o actualiza el evento de la cita. Con `$meeting` (`google_meet` o `teams`, de `BookingService::MEETING_PROVIDERS`)

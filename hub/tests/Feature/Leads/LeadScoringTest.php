@@ -7,9 +7,11 @@ use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Services\Leads\Jobs\RescoreLeadHistory;
 use App\Domain\Services\Leads\Listeners\LeadSignalsListener;
+use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Services\Leads\Support\LeadQualifier;
 use App\Domain\Services\Leads\Support\LeadScorer;
+use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -174,4 +176,23 @@ it('distingue correos corporativos y ciudades del área de servicio', function (
         ->and(LeadSignalsListener::amount('$1.200.000 - $2.000.000'))->toBe('1600000.00')
         ->and(LeadSignalsListener::amount('3M'))->toBe('3000000.00')
         ->and(LeadDefaults::SCORING['thresholds'])->toBe(['warm' => 30, 'hot' => 60]);
+});
+
+it('un negocio o un lead con un dato dañado no deja sin decaer a los demás', function () {
+    $this->ai->enabled = false;
+    leadsForm($this, leadsContact($this));
+    $lead = leadsOne($this);
+    $broken = $this->workspaceFor($this->userWith2fa(), 'Negocio con un dato dañado');
+    $row = (array) DB::table('leads')->where('id', $lead->id)->first();
+    // Antes que el otro en la lista, y otro lead dañado delante del bueno en el mismo negocio.
+    DB::table('leads')->insert(['id' => '00000000000000000000000001', 'workspace_id' => $broken->id] + $row);
+    DB::table('leads')->insert(['id' => '00000000000000000000000002'] + $row);
+    Workspace::retrieved(fn (Workspace $w) => throw_if($w->id === $broken->id, new RuntimeException('dato dañado')));
+    Lead::saving(function (Lead $l): void {
+        throw_if($l->id === '00000000000000000000000002', new RuntimeException('dato dañado'));
+    });
+
+    $this->travel(15)->days();
+    $this->artisan('igr:leads:decay')->assertSuccessful();
+    expect((int) DB::table('leads')->where('id', $lead->id)->value('score'))->toBe(30);
 });

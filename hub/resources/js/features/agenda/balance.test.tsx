@@ -215,6 +215,14 @@ describe('una cita que debe el saldo', () => {
         expect(await (await sheet()).findByText('Pagó $56.000 de más. Devuélveselos en Mercado Pago.')).toBeInTheDocument();
     });
 
+    it('si le devolvieron una parte de un pago lo dice en ese pago (0.84.0)', async () => {
+        mockApi(detail(), { payment: { ...deposit, amount: '20000.00', refunded: '4000.00' } });
+        panel();
+        const s = await sheet();
+        expect(await s.findByText('Anticipo: $24.000 con Mercado Pago (PSE)')).toBeInTheDocument();
+        expect(s.getByText('Se le devolvieron $4.000: quedan $20.000.')).toBeInTheDocument();
+    });
+
     it('«No cobrar lo que falta» es de quien administra y pide el motivo', async () => {
         const user = userEvent.setup();
         const post = mockApi(detail()).mockResolvedValue({});

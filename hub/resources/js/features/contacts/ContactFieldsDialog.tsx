@@ -232,7 +232,7 @@ function FieldFormDialog({ field, others, onClose, onSaved }: { field: ContactFi
                         </p>
                     ) : null}
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={onClose}>
+                        <Button type="button" variant="ghost" onClick={onClose}>
                             {t('common.cancel')}
                         </Button>
                         <Button type="submit" loading={pending}>

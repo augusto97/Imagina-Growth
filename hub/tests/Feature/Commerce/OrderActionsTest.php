@@ -255,6 +255,19 @@ it('una pregunta sin respuesta vence en 24 horas y el toque tarde no cambia nada
     expect($this->commands)->toBe([])->and(oacStatuses($this))->toBe(['cancel:asked', 'cancel:expired']);
 });
 
+it('una pregunta que falla al vencer no deja sin vencer las demás', function () {
+    oacAsk($this, 'cancel')->assertCreated();
+    $action = oacAction($this);
+    $bad = '00000000000000000000000001';
+    DB::table('order_actions')->insert(['id' => $bad, 'expires_at' => now()->subDay()] + (array) DB::table('order_actions')->where('id', $action->id)->first());
+    ConversationEvent::creating(function (ConversationEvent $e) use ($bad): void {
+        throw_if(str_ends_with((string) ($e->data['action'] ?? ''), $bad), new RuntimeException('dato dañado'));
+    });
+    $this->travel(25)->hours();
+    $this->artisan('igr:orders:actions')->expectsOutputToContain('expired=2')->assertSuccessful();
+    expect($action->fresh()->status)->toBe('expired');
+});
+
 it('si la tienda no puede (ya se despachó), el cliente lo sabe y el equipo recibe el aviso con el chat esperando', function () {
     oacAsk($this, 'cancel')->assertCreated();
     $action = oacAction($this);
@@ -295,6 +308,10 @@ it('no deja pedir lo que no se puede y lo explica en el panel', function () {
     ($this->in)(fn () => $this->order->forceFill(['status' => 'completed'])->save());
     oacAsk($this, 'address', ['address' => ['address_1' => 'Cra 23 #65-10', 'city' => 'Manizales']])->assertUnprocessable()->assertJsonPath('reason', 'status');
     expect($this->graph)->toHaveCount(0);
+
+    // Con el plugin viejo, un pedido ya entregado sigue diciendo que no se cambia: actualizar no lo arregla (0.84.0).
+    ($this->in)(fn () => $this->site->forceFill(['plugin_version' => '0.1.15'])->save());
+    expect(oacPanelOrder($this)['actions'])->toBe(['cancel' => 'status', 'address' => 'status']);
 });
 
 it('con la ventana de 24 horas cerrada no se puede preguntar', function () {

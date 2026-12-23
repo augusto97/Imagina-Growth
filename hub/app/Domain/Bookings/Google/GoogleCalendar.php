@@ -24,6 +24,8 @@ use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
 use App\Domain\Connections\Support\OAuthStates;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -135,10 +137,23 @@ final class GoogleCalendar implements CalendarDriver
     /** @return list<array{0: CarbonImmutable, 1: CarbonImmutable}> */
     public function busy(BookingStaff $staff, CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $calendar = (string) ($staff->calendar['calendar_id'] ?? 'primary');
-        $res = Http::withToken($this->token($staff))->timeout(8)->post(self::api('/freeBusy'), [
-            'timeMin' => $from->utc()->toIso8601ZuluString(), 'timeMax' => $to->utc()->toIso8601ZuluString(), 'items' => [['id' => $calendar]],
+        return $this->busyAnswer($staff, $this->busyQuestion($staff, $from, $to)(Http::timeout(8)));
+    }
+
+    /** @return Closure(PendingRequest): mixed */
+    public function busyQuestion(BookingStaff $staff, CarbonImmutable $from, CarbonImmutable $to): Closure
+    {
+        $token = $this->token($staff);
+
+        return fn (PendingRequest $http): mixed => $http->withToken($token)->post(self::api('/freeBusy'), [
+            'timeMin' => $from->utc()->toIso8601ZuluString(), 'timeMax' => $to->utc()->toIso8601ZuluString(), 'items' => [['id' => self::calendarId($staff)]],
         ]);
+    }
+
+    /** @return list<array{0: CarbonImmutable, 1: CarbonImmutable}> */
+    public function busyAnswer(BookingStaff $staff, Response $res): array
+    {
+        $calendar = self::calendarId($staff);
         if (! $res->successful()) {
             // 403: el acceso no trae el permiso de disponibilidad (freeBusy no acepta `calendar.events`).
             throw new BusyLookupFailed('freeBusy '.$res->status(), $res->status() === 403);
@@ -157,6 +172,11 @@ final class GoogleCalendar implements CalendarDriver
         }
 
         return $out;
+    }
+
+    private static function calendarId(BookingStaff $staff): string
+    {
+        return (string) ($staff->calendar['calendar_id'] ?? 'primary');
     }
 
     /** Crea o actualiza el evento de la cita y, con `$meeting = google_meet`, su reunión de Google Meet. */

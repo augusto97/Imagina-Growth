@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { chargesKey } from '@/features/charges/charges';
 import { api, isApiError } from '@/lib/api';
-import { clientIdFor, settleAttempt } from '@/lib/attempts';
+import { once } from '@/lib/attempts';
 import { agendaKeys } from './api';
 import type { BalanceLinkResult, BalanceMethod, BalanceResult } from './types';
 
@@ -24,21 +24,8 @@ export function useBalanceActions(ws: string, id: string) {
         void qc.invalidateQueries({ queryKey: agendaKeys.all(ws) });
         void qc.invalidateQueries({ queryKey: chargesKey(ws) });
     };
-    /**
-     * El identificador de cada intento: si la respuesta no llegó, repetir lo mismo usa el mismo y el servidor no lo cuenta dos
-     * veces; si lo rechazó, el siguiente es otro.
-     */
-    const attempt = async <T,>(body: Record<string, unknown>, path: string): Promise<T> => {
-        const client_id = clientIdFor(id, body);
-        try {
-            const result = await api.post<T>(`${url}/${path}`, { ...body, client_id });
-            settleAttempt(id, body, client_id, null);
-            return result;
-        } catch (error) {
-            settleAttempt(id, body, client_id, error);
-            throw error;
-        }
-    };
+    /** Repetir lo mismo, o tocar dos veces, no lo registra ni lo manda dos veces (`once`). */
+    const attempt = <T,>(body: Record<string, unknown>, path: string): Promise<T> => once(id, body, (data) => api.post<T>(`${url}/${path}`, data));
     return {
         /** El enlace vigente o uno nuevo, para copiarlo. */
         link: useMutation({ mutationFn: () => api.post<BalanceLinkResult>(`${url}/balance-link`, {}), onSettled: done }),

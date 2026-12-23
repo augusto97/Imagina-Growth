@@ -132,10 +132,8 @@ final class OneByOneSource
         if ($this->lost === null) {
             $this->lost = [];
             $workspace = app(CurrentWorkspace::class)->get();
-            foreach (app(LostSales::class)->rows($workspace, (int) $this->lostDays) as $row) {
-                if ($this->lostCause === null || $row['cause'] === $this->lostCause) {
-                    $this->lost[$row['contact_id']] = $row;
-                }
+            foreach (app(LostSales::class)->rows($workspace, (int) $this->lostDays, cause: $this->lostCause) as $row) {
+                $this->lost[$row['contact_id']] = $row;
             }
         }
 
@@ -200,8 +198,8 @@ final class OneByOneSource
             $this->segment !== null => (string) $this->segment->name,
             $this->pipeline !== null => __('Etapa «:stage» · :pipeline', ['stage' => $this->pipeline->stage((string) $this->stage)['label'] ?? (string) $this->stage, 'pipeline' => $this->pipeline->name]),
             $this->isLostSales() => $this->lostCause !== null
-                ? __('Ventas que se quedaron en los chats · :cause', ['cause' => LostSales::causeLabel($this->lostCause)])
-                : __('Ventas que se quedaron en los chats'),
+                ? __('Ventas sin cerrar · :cause', ['cause' => LostSales::causeLabel($this->lostCause)])
+                : __('Ventas sin cerrar'),
             $this->key === self::NEXT_PURCHASE => __('Próxima compra vencida'),
             default => __('Clientes VIP en riesgo'),
         };

@@ -53,7 +53,7 @@ export function SoldList({ packages, onOpen }: { packages: SessionPackage[]; onO
     const never = counts !== undefined && !filtered && counts.all === 0 && counts.pending === 0;
 
     if (blockedByError(list)) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
-    if (never) return <EmptyState icon={Ticket} title={t('packages.sold.none')} description={t('packages.sold.noneHelp')} />;
+    if (never) return <EmptyState bordered={false} icon={Ticket} title={t('packages.sold.none')} description={t('packages.sold.noneHelp')} />;
 
     return (
         <div className="igr:space-y-3">

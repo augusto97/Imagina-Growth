@@ -2,6 +2,7 @@ import { Users } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
@@ -11,6 +12,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { StatTile, TileGrid, TileGridSkeleton } from '@/features/analytics/components/StatTile';
 import { useFormatters } from '@/features/analytics/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { duration } from './logic';
 import { SELLER_SORTS, TEAM_PERIODS, connectedHours, parsePeriod, sortSellers, useTeamReport, type SellerSort } from './team';
 
@@ -38,7 +40,7 @@ export function TeamTab() {
 
     const header = (
         <div className="igr:mb-3 igr:flex igr:flex-wrap igr:items-center igr:gap-3">
-            <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+            <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                 <span className="igr:text-muted-foreground">{t('leads.team.period')}</span>
                 <Select className="igr:h-8 igr:w-44" value={period} onChange={(e) => setPeriod(e.target.value)}>
                     {TEAM_PERIODS.map((p) => (
@@ -48,7 +50,7 @@ export function TeamTab() {
                     ))}
                 </Select>
             </label>
-            <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+            <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                 <span className="igr:text-muted-foreground">{t('leads.team.sortBy')}</span>
                 <Select className="igr:h-8 igr:w-44" value={sort} onChange={(e) => setSort(e.target.value as SellerSort)}>
                     {SELLER_SORTS.map((s) => (
@@ -61,7 +63,7 @@ export function TeamTab() {
         </div>
     );
 
-    if (report.isError) return <ErrorState error={report.error} onRetry={() => void report.refetch()} />;
+    if (blockedByError(report)) return <ErrorState error={report.error} onRetry={() => void report.refetch()} />;
     if (report.isPending) {
         return (
             <>
@@ -77,8 +79,9 @@ export function TeamTab() {
 
     return (
         <>
+            <StaleLine query={report} />
             {header}
-            <p className="igr:mb-3 igr:text-[13px] igr:text-muted-foreground">{t('leads.team.range', { from: fmt.date(r.from), to: fmt.date(r.to) })}</p>
+            <p className="igr:mb-3 igr:text-support igr:text-muted-foreground">{t('leads.team.range', { from: fmt.date(r.from), to: fmt.date(r.to) })}</p>
             {/* Cinco cifras en una fila desde el escritorio ancho (antes la quinta quedaba sola abajo). */}
             <TileGrid className="igr:md:grid-cols-3 igr:lg:grid-cols-3 igr:xl:grid-cols-5">
                 <StatTile label={t('leads.team.tiles.wonValue')} value={Number(r.totals.won_value)} unit="money" fmt={fmt} hint={t('leads.team.tiles.wonCount', { count: r.totals.won })} help={t('leads.team.tiles.wonValueHelp')} />
@@ -160,7 +163,7 @@ export function TeamTab() {
                     </Table>
                 </Card>
             )}
-            <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t('leads.team.note')}</p>
+            <p className="igr:mt-2 igr:text-caption igr:text-muted-foreground">{t('leads.team.note')}</p>
         </>
     );
 }

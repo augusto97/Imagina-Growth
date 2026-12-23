@@ -1,14 +1,18 @@
 import { Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Badge } from '@/components/ui/badge';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { TOUCH_LINE } from '@/components/ui/touch';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
+import { formatDateTime } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useQuoteRequests } from './api';
 import { describeAnswers, formatRange, storedAnswers } from './model';
 import type { Calculator, QuoteRequest } from './types';
@@ -23,42 +27,32 @@ export function QuoteRequests({ calculators, filter, onFilter, page, onPage }: {
     const { workspace } = useWorkspace();
     const requests = useQuoteRequests(workspace.id, filter, page);
     const byId = new Map(calculators.map((c) => [c.id, c]));
-    const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
     const range = (r: QuoteRequest) => (r.estimate_min && r.estimate_max ? formatRange(r.estimate_min, r.estimate_max, r.currency, i18n.language) : '—');
     const asked = (r: QuoteRequest) => {
         const calc = r.calculator_id ? byId.get(r.calculator_id) : undefined;
         return calc ? describeAnswers(calc.definition, storedAnswers(calc.definition, r.answers), (k, o) => t(k, o ?? {}), i18n.language) : '';
     };
     const contact = (r: QuoteRequest) => (
-        <span className="igr:inline-flex igr:min-w-0 igr:flex-wrap igr:items-center igr:gap-2">
+        <span className="igr:min-w-0">
             {r.contact ? (
-                <Link to={`/w/${workspace.id}/contactos/${r.contact.id}`} className="igr:font-medium igr:hover:underline">
+                <Link to={`/w/${workspace.id}/contactos/${r.contact.id}`} className={cn(TOUCH_LINE, 'igr:font-medium igr:hover:underline')}>
                     {r.contact.name ?? r.contact.phone ?? r.contact.email}
                 </Link>
             ) : (
                 <span className="igr:text-muted-foreground">{t('quotes.requests.anonymous')}</span>
             )}
-            {r.lead_id ? (
-                <Link to={`/w/${workspace.id}/leads?lead=${r.lead_id}`} className="igr:rounded-full igr:focus-visible:ring-2 igr:focus-visible:ring-ring">
-                    <Badge variant="brand">{t('quotes.requests.lead')}</Badge>
-                </Link>
-            ) : null}
         </span>
     );
     const total = requests.data?.meta.total ?? null;
     const showCalc = filter === '' && calculators.length > 1;
 
     return (
-        <Card id="cotizaciones" className="igr:mt-6 igr:scroll-mt-4">
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:border-b igr:px-5 igr:py-4">
+        <Card id="cotizaciones" className="igr:mt-6 igr:scroll-mt-4 igr:overflow-hidden">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:border-b igr:px-4 igr:py-4 igr:sm:px-5">
                 <div className="igr:min-w-0">
                     <h2 className="igr:flex igr:items-center igr:gap-2 igr:text-section igr:font-semibold">
                         {t('quotes.requests.title')}
-                        {total !== null && total > 0 ? (
-                            <Badge variant="outline" className="igr:tabular-nums">
-                                {total}
-                            </Badge>
-                        ) : null}
+                        {total !== null && total > 0 ? <span className="igr:text-support igr:font-normal igr:text-muted-foreground igr:tabular-nums">{total}</span> : null}
                     </h2>
                     <p className="igr:text-caption igr:text-muted-foreground">{t('quotes.requests.help')}</p>
                 </div>
@@ -73,14 +67,15 @@ export function QuoteRequests({ calculators, filter, onFilter, page, onPage }: {
                     </Select>
                 ) : null}
             </div>
-            <CardContent className="igr:p-0">
+            <div>
+                <StaleLine query={requests} />
                 {requests.isPending ? (
                     <div className="igr:space-y-2 igr:p-5" aria-busy>
                         {[0, 1, 2].map((i) => (
                             <Skeleton key={i} className="igr:h-10" />
                         ))}
                     </div>
-                ) : requests.isError ? (
+                ) : blockedByError(requests) ? (
                     <div className="igr:p-5">
                         <ErrorState error={requests.error} onRetry={() => void requests.refetch()} />
                     </div>
@@ -107,7 +102,7 @@ export function QuoteRequests({ calculators, filter, onFilter, page, onPage }: {
                                     const summary = asked(r);
                                     return (
                                         <TR key={r.id}>
-                                            <TD className="igr:whitespace-nowrap igr:tabular-nums igr:text-muted-foreground">{when.format(new Date(r.created_at))}</TD>
+                                            <TD className="igr:whitespace-nowrap igr:tabular-nums igr:text-muted-foreground">{formatDateTime(r.created_at, i18n.language)}</TD>
                                             <TD>{contact(r)}</TD>
                                             <TD className="igr:max-w-md">
                                                 <span className="igr:block igr:truncate">{summary || r.calculator}</span>
@@ -126,11 +121,11 @@ export function QuoteRequests({ calculators, filter, onFilter, page, onPage }: {
                                     <li key={r.id} className="igr:space-y-1 igr:px-4 igr:py-3">
                                         <div className="igr:flex igr:items-start igr:justify-between igr:gap-3">
                                             {contact(r)}
-                                            <span className="igr:shrink-0 igr:text-[13px] igr:font-semibold igr:tabular-nums">{range(r)}</span>
+                                            <span className="igr:shrink-0 igr:text-support igr:font-semibold igr:tabular-nums">{range(r)}</span>
                                         </div>
-                                        {summary ? <p className="igr:text-[13px]">{summary}</p> : null}
+                                        {summary ? <p className="igr:text-support">{summary}</p> : null}
                                         <p className="igr:text-caption igr:text-muted-foreground">
-                                            {when.format(new Date(r.created_at))}
+                                            {formatDateTime(r.created_at, i18n.language)}
                                             {showCalc || !summary ? ` · ${r.calculator}` : ''}
                                         </p>
                                     </li>
@@ -138,7 +133,7 @@ export function QuoteRequests({ calculators, filter, onFilter, page, onPage }: {
                             })}
                         </ul>
                         {requests.data.meta.last_page > 1 ? (
-                            <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:border-t igr:px-4 igr:py-2.5 igr:text-[13px]">
+                            <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:border-t igr:px-4 igr:py-2.5 igr:text-support">
                                 <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>
                                     {t('quotes.requests.prev')}
                                 </Button>
@@ -150,7 +145,7 @@ export function QuoteRequests({ calculators, filter, onFilter, page, onPage }: {
                         ) : null}
                     </>
                 )}
-            </CardContent>
+            </div>
         </Card>
     );
 }

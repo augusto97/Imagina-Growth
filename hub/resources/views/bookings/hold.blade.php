@@ -87,11 +87,12 @@
                 @if ($newStart)
                     <div class="next">
                         <span>{{ __('Nuevo horario') }}: <strong>{{ $newLabel }}</strong></span>
-                        <a href="{{ $base }}">{{ __('Elegir otro') }}</a>
+                        <a href="{{ $pickUrl }}" class="link">{{ __('Elegir otro') }}</a>
                     </div>
-                    <form method="post" action="{{ $base }}/hora" data-once style="margin-top:12px">
+                    @if ($whoText ?? null)<p class="info" style="margin:12px 0 0">@include('bookings._icon', ['name' => 'user'])<span>{{ $whoText }}</span></p>@endif
+                    <form method="post" action="{{ $base }}/hora{{ $listChoice }}" data-once style="margin-top:12px">
                         <input type="hidden" name="start" value="{{ $newStart }}">
-                        @if ($persona ?? null)<input type="hidden" name="persona" value="{{ $persona }}">@endif
+                        @if ($who ?? null)<input type="hidden" name="persona" value="{{ $who }}">@endif
                         <button type="submit" class="block" data-busy="{{ __('Agendando…') }}">{{ __('Agendar a esta hora') }}</button>
                     </form>
                 @elseif (isset($weeks))
@@ -99,7 +100,7 @@
                         <form method="get" action="{{ $selfUrl }}" class="staff" style="margin:0 0 12px">
                             <label for="persona">{{ __('¿Con quién?') }}</label>
                             <select id="persona" name="persona" data-autosubmit>
-                                <option value="">{{ __('Con quien esté disponible') }}</option>
+                                <option value="cualquiera" @selected($persona === null)>{{ __('Con quien esté disponible') }}</option>
                                 @foreach ($staffOptions as $id => $name)
                                     <option value="{{ $id }}" @selected($persona === $id)>{{ $name }}</option>
                                 @endforeach

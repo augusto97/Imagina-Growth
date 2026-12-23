@@ -270,6 +270,8 @@ export interface SegmentOptions {
     chat_labels?: string[];
     /** «¿Quién es?»: las de fábrica (`name` null) y los tipos propios. */
     relationships?: { key: string; name: string | null }[];
+    /** «¿Cómo nos conociste?»: la clave que se guarda y el texto que leyó la persona. */
+    survey_answers?: { key: string; name: string }[];
 }
 
 export interface LibraryResponse {

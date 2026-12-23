@@ -15,6 +15,7 @@ use App\Domain\Intelligence\Ai\Agent\Models\ConversationTopic;
 use App\Domain\Loyalty\Models\LoyaltyTier;
 use App\Domain\Segments\Definition\Fields;
 use App\Domain\Segments\Library\SegmentLibrary;
+use App\Domain\Surveys\Support\HdyhauAnswers;
 use App\Ingest\Schema\SchemaRegistry;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
@@ -78,6 +79,8 @@ final class SegmentOptionsController
             // «¿Quién es?»: los de fábrica y los propios, con su nombre.
             'relationships' => [...array_map(fn (string $k) => ['key' => $k, 'name' => null], ContactRelationship::VALUES),
                 ...array_map(fn (string $k, array $t) => ['key' => $k, 'name' => $t['name']], array_keys(ContactRelationship::custom()), ContactRelationship::custom())],
+            // «¿Cómo nos conociste?»: cada respuesta con las palabras del negocio (0.84.0); se guarda su clave.
+            'survey_answers' => collect(HdyhauAnswers::labels($ws))->map(fn (string $name, string $key) => ['key' => $key, 'name' => $name])->values(),
             'loyalty_tiers' => LoyaltyTier::query()->orderBy('rank')->get(['id', 'name', 'rank'])
                 ->map(fn (LoyaltyTier $t) => ['id' => $t->publicId(), 'name' => (string) $t->name, 'rank' => (int) $t->rank])->values(),
         ]);

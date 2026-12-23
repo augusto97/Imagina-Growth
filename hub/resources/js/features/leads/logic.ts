@@ -33,6 +33,15 @@ export function moveNeeds(stage: Stage | undefined): 'value' | 'reason' | null {
 }
 
 /**
+ * ¿Hay que preguntar algo antes de mover este lead? (0.84.0) Además del valor y el motivo, sacar uno ganado se confirma: su venta
+ * deja de contar. De una etapa ganada a otra es la misma venta y pasa directo.
+ */
+export function moveAsks(lead: Pick<LeadRow, 'won_at'>, stage: Stage): boolean {
+    if (lead.won_at !== null) return stage.kind !== 'won';
+    return moveNeeds(stage) !== null;
+}
+
+/**
  * Lo que se busca mientras se escribe (0.33.0, K14): vacío limpia la búsqueda y desde 2 letras busca (el hub busca por
  * el comienzo de las palabras del nombre, el teléfono completo o el correo). Con 1 letra, null: todavía no.
  */
@@ -57,10 +66,6 @@ export function activeLeadFilters(f: LeadFilters, withPipeline = true): number {
  */
 export function closingZones<S extends Pick<Stage, 'key' | 'kind'>>(stages: S[], from: string | null): S[] {
     return stages.filter((s) => (s.kind === 'won' || s.kind === 'lost') && s.key !== from);
-}
-
-export function temperatureTone(t: Temperature): 'destructive' | 'warning' | 'secondary' {
-    return t === 'hot' ? 'destructive' : t === 'warm' ? 'warning' : 'secondary';
 }
 
 /**

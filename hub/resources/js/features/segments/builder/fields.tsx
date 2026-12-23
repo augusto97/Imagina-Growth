@@ -47,6 +47,9 @@ export function useEnumLabel() {
         if (field === 'relationship') {
             return options.relationships?.find((r) => r.key === value)?.name ?? t(`segments.enum.relationship.${value}`, { defaultValue: value });
         }
+        if (field === 'hdyhau') {
+            return options.survey_answers?.find((a) => a.key === value)?.name ?? value;
+        }
         if (field === 'preferred_channel') {
             return t(`segments.channels.${value}`, { defaultValue: value });
         }
@@ -106,7 +109,7 @@ export function OperatorValue({ field, option, operator, value, onChange }: { fi
             editor = (
                 <span className="igr:inline-flex igr:items-center igr:gap-1.5">
                     <Input type="date" className="igr:w-36" aria-label={t('segments.builder.from')} disabled={readOnly} value={String(pair[0] ?? '')} onChange={(e) => setValue([e.target.value, pair[1] ?? ''])} />
-                    <span className="igr:text-xs igr:text-muted-foreground">{t('segments.builder.and')}</span>
+                    <span className="igr:text-caption igr:text-muted-foreground">{t('segments.builder.and')}</span>
                     <Input type="date" className="igr:w-36" aria-label={t('segments.builder.to')} disabled={readOnly} value={String(pair[1] ?? '')} onChange={(e) => setValue([pair[0] ?? '', e.target.value])} />
                 </span>
             );
@@ -114,7 +117,7 @@ export function OperatorValue({ field, option, operator, value, onChange }: { fi
             editor = (
                 <span className="igr:inline-flex igr:items-center igr:gap-1.5">
                     <AmountInput label={t('segments.builder.from')} disabled={readOnly} currency={money} value={pair[0]} onChange={(n) => setValue([n ?? 0, pair[1] ?? 0])} />
-                    <span className="igr:text-xs igr:text-muted-foreground">{t('segments.builder.and')}</span>
+                    <span className="igr:text-caption igr:text-muted-foreground">{t('segments.builder.and')}</span>
                     <AmountInput label={t('segments.builder.to')} disabled={readOnly} currency={money} value={pair[1]} onChange={(n) => setValue([pair[0] ?? 0, n ?? 0])} suffix={money} />
                 </span>
             );
@@ -170,7 +173,7 @@ export function WindowEditor({ window, onChange, allowEver = true }: { window: W
             {w.kind === 'between' ? (
                 <>
                     <Input type="date" className="igr:w-36" aria-label={t('segments.builder.from')} disabled={readOnly} value={w.from} onChange={(e) => onChange({ ...w, from: e.target.value })} />
-                    <span className="igr:text-xs igr:text-muted-foreground">{t('segments.builder.and')}</span>
+                    <span className="igr:text-caption igr:text-muted-foreground">{t('segments.builder.and')}</span>
                     <Input type="date" className="igr:w-36" aria-label={t('segments.builder.to')} disabled={readOnly} value={w.to} onChange={(e) => onChange({ ...w, to: e.target.value })} />
                 </>
             ) : null}

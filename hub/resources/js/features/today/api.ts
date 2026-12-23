@@ -1,13 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { SendResult, Suggestion, TodayResponse } from './types';
+import type { SendResult, Suggestion, TodayItem, TodayKind, TodayResponse } from './types';
 
 /* «Hoy» (M18): lista del día, mensaje sugerido, enviar, hecho y posponer. */
 
 export const todayKeys = {
     all: (ws: string) => ['ws', ws, 'leads', 'today'] as const,
     list: (ws: string, owner: string) => ['ws', ws, 'leads', 'today', 'list', owner] as const,
+    kind: (ws: string, owner: string, kind: TodayKind, limit: number) => ['ws', ws, 'leads', 'today', 'list', owner, kind, limit] as const,
     suggestion: (ws: string, key: string) => ['ws', ws, 'leads', 'today', 'suggest', key] as const,
 };
 
@@ -16,6 +17,34 @@ export function useToday(ws: string, owner: string) {
         queryKey: todayKeys.list(ws, owner),
         refetchInterval: 60_000,
         queryFn: ({ signal }) => api.get<TodayResponse>(`${wsPath(ws)}/leads/today${owner ? `?owner=${encodeURIComponent(owner)}` : ''}`, signal),
+    });
+}
+
+/** Más de un motivo: la lista del día trae solo los primeros de cada uno (0.84.0). Mientras llegan, siguen los de antes. */
+export function useTodayKinds(ws: string, owner: string, kinds: { kind: TodayKind; limit: number }[]): Partial<Record<TodayKind, TodayItem[]>> {
+    const qc = useQueryClient();
+    return useQueries({
+        queries: kinds.map(({ kind, limit }) => ({
+            queryKey: todayKeys.kind(ws, owner, kind, limit),
+            refetchInterval: 60_000,
+            // Al pedir más, los que ya se veían no desaparecen mientras llega el resto.
+            placeholderData: () =>
+                qc
+                    .getQueriesData<TodayResponse>({ queryKey: [...todayKeys.list(ws, owner), kind] })
+                    .map(([, data]) => data)
+                    .filter((data) => data !== undefined)
+                    .sort((a, b) => b.items.length - a.items.length)[0],
+            queryFn: ({ signal }: { signal: AbortSignal }) =>
+                api.get<TodayResponse>(`${wsPath(ws)}/leads/today?owner=${encodeURIComponent(owner)}&kind=${kind}&limit=${limit}`, signal),
+        })),
+        combine: (results) => {
+            const more: Partial<Record<TodayKind, TodayItem[]>> = {};
+            results.forEach((r, i) => {
+                const kind = kinds[i]?.kind;
+                if (kind && r.data) more[kind] = r.data.items;
+            });
+            return more;
+        },
     });
 }
 

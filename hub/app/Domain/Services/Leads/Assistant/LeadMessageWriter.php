@@ -81,7 +81,7 @@ final class LeadMessageWriter
 
         return array_filter([
             'negocio' => $workspace->name,
-            'sitio' => Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->value('url'),
+            'sitio' => Site::query()->mainSite()->value('url'),
             'cliente' => $firstName,
             'situacion' => in_array($situation, self::SITUATIONS, true) ? $situation : 'followup',
             'canal' => $extra['channel'] ?? null,

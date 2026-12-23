@@ -45,20 +45,25 @@ final class BookAppointment
      * @param  (Closure(): void)|null  $guard  lo que hay que volver a revisar dentro del candado (el máximo por persona, 0.79.0)
      * @param  array{payment_status?: string, price?: string|null, currency?: string|null}  $payment  si se cobraba antes y no pagó (`waived`, 0.79.0)
      * @param  (Closure(Appointment): void)|null  $created  lo que se guarda junto con la cita, en su misma transacción (la sesión de su paquete, 0.83.0)
+     * @param  (Closure(): (Appointment|null))|null  $already  la cita que ya hizo este mismo pedido (0.84.0): se devuelve esa, sin avisar otra vez
      *
      * @throws SlotTaken
      * @throws BookingBusy otra reserva no soltó la agenda a tiempo
      */
     public function handle(Workspace $workspace, BookingService $service, CarbonImmutable $start, ?string $staffId, string $contactId,
         string $channel = 'page', ?string $notes = null, array $source = [], ?string $siteId = null, bool $confirmedInChat = false, array $answers = [],
-        bool $team = false, bool $otherTime = false, ?Closure $guard = null, array $payment = [], ?Closure $created = null): Appointment
+        bool $team = false, bool $otherTime = false, ?Closure $guard = null, array $payment = [], ?Closure $created = null, ?Closure $already = null): Appointment
     {
         $start = $start->utc()->startOfMinute();
         $slots = ($team ? $this->slots->forTeam() : $this->slots)->askingOnce();
         $any = $team && $otherTime;
         $find = fn (): string|null|false => $any ? ($start->isPast() ? false : $slots->openAt($workspace, $service, $start, $staffId)) : $slots->freeAt($workspace, $service, $start, $staffId);
         $find(); // los calendarios de Google y Outlook se consultan antes del candado
-        $appointment = AgendaLock::run($workspace->id, function () use ($find, $any, $slots, $workspace, $service, $start, $contactId, $channel, $notes, $answers, $guard, $payment, $created): Appointment {
+        $appointment = AgendaLock::run($workspace->id, function () use ($find, $any, $slots, $workspace, $service, $start, $contactId, $channel, $notes, $answers, $guard, $payment, $created, $already): Appointment {
+            $same = $already !== null ? $already() : null;
+            if ($same !== null) {
+                return $same;
+            }
             if ($guard !== null) {
                 $guard();
             }
@@ -80,6 +85,9 @@ final class BookAppointment
 
             return $appointment;
         });
+        if (! $appointment->wasRecentlyCreated) {
+            return $appointment; // ya estaba: ni otro lead, ni otro aviso
+        }
 
         $leadId = $appointment->package_purchase_id !== null ? null : $this->leads->capture(new LeadIntakeInput(
             workspaceId: $workspace->id, contactId: $contactId, origin: 'booking', originRef: $appointment->publicId(),

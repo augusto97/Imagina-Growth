@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { BookmarkPlus, ChevronLeft, ChevronRight, Download, FileUp, Globe, Phone, Search, SlidersHorizontal, Tag, UserPlus, UserRoundSearch, UsersRound, Workflow, X } from 'lucide-react';
+import { BookmarkPlus, ChevronLeft, ChevronRight, FileUp, Globe, Phone, Search, SlidersHorizontal, UserPlus, X } from 'lucide-react';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -16,8 +17,8 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
-import { toast } from '@/stores/toast';
 import { segmentsQuery } from '@/features/segments/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { useContactAbilities } from './abilities';
 import { type ContactFilters, type ContactSelection, type ContactSort, contactsExportUrl, useContactList } from './api';
 import { useBusiness, usePersonTerms } from './business';
@@ -38,6 +39,7 @@ import {
     writeFilters,
 } from './filters';
 import { AddToGroupDialog } from './list/AddToGroupDialog';
+import { BulkBar } from './list/BulkBar';
 import { BulkTagsDialog } from './list/BulkTagsDialog';
 import { ContactFiltersSheet } from './list/ContactFiltersSheet';
 import { ContactRows } from './list/ContactRows';
@@ -46,7 +48,7 @@ import { useRelationshipTypes } from './relationship';
 import { relationshipLabel } from './RelationshipMenu';
 import { RelationshipNumbersDialog } from './RelationshipNumbersDialog';
 
-const NewContactDialog = lazy(() => import('./NewContactDialog'));
+const NewPerson = lazy(() => import('./NewPerson'));
 const EnrollFlowDialog = lazy(() => import('./EnrollFlowDialog'));
 
 const STORE_SORTS: ContactSort[] = ['last_seen', 'last_order', 'revenue', 'orders', 'created'];
@@ -168,7 +170,6 @@ export function ContactsPage() {
         }
     };
 
-    const navigate = useNavigate();
     const [adding, setAdding] = useState(false);
     // Agregar una persona a mano (K1): quien edita contactos o usa los leads.
     const canAddPerson = can.edit || workspace.abilities.includes('useLeads');
@@ -221,18 +222,18 @@ export function ContactsPage() {
 
             {adding ? (
                 <Suspense fallback={null}>
-                    <NewContactDialog open onOpenChange={setAdding} onSaved={(c) => void navigate(`/w/${workspace.id}/contactos/${c.id}`)} />
+                    <NewPerson onClose={() => setAdding(false)} />
                 </Suspense>
             ) : null}
 
             <div className="igr:mb-4 igr:space-y-3">
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                     <div className="igr:relative igr:min-w-0 igr:flex-1 igr:basis-64 igr:sm:max-w-md">
-                        <Search className="igr:pointer-events-none igr:absolute igr:top-2.5 igr:left-3 igr:size-4 igr:text-muted-foreground" aria-hidden />
+                        <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-3 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
                         <Input
                             type="search"
                             className="igr:pl-9"
-                            placeholder={t('contacts.search')}
+                            placeholder={t(phone ? 'contacts.searchPhone' : 'contacts.search')}
                             aria-label={t('contacts.search')}
                             title={t('contacts.searchHelp')}
                             value={q}
@@ -290,7 +291,12 @@ export function ContactsPage() {
                 </ChipGroup>
             </div>
 
-            {contacts.isError ? (
+            {/* Al buscar o filtrar, quien usa un lector de pantalla oye cuántas quedaron (0.84.0). */}
+            <p role="status" className="igr:sr-only">
+                {filtered && total !== null && !contacts.isPlaceholderData ? t('contacts.count', { count: total, formatted: formatNumber(total, workspace.locale) }) : ''}
+            </p>
+            <StaleLine query={contacts} />
+            {blockedByError(contacts) ? (
                 <ErrorState error={contacts.error} onRetry={() => void contacts.refetch()} />
             ) : contacts.isPending ? (
                 <Card className="igr:space-y-1 igr:p-3" aria-busy>
@@ -364,72 +370,19 @@ export function ContactsPage() {
             )}
 
             {selectedCount > 0 ? (
-                <div
-                    role="region"
-                    aria-label={t('contacts.bulk.label')}
-                    className="igr:sticky igr:bottom-3 igr:z-10 igr:mt-3 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2 igr:rounded-xl igr:border igr:bg-popover igr:px-3 igr:py-2 igr:shadow-lg"
-                >
-                    <span className="igr:flex igr:items-center igr:gap-2 igr:text-body igr:font-medium igr:tabular-nums">
-                        <UsersRound className="igr:size-4 igr:text-primary" aria-hidden />
-                        {t('contacts.bulk.selected', { count: selectedCount, formatted: formatNumber(selectedCount, workspace.locale) })}
-                    </span>
-                    {!chosen.all && total !== null && total > rows.length && rows.every((r) => chosen.ids.has(r.id)) ? (
-                        <Button variant="link" size="sm" onClick={() => setSelection({ key: viewKey, ids: chosen.ids, all: true })}>
-                            {t('contacts.bulk.selectAll', { count: total, formatted: formatNumber(total, workspace.locale) })}
-                        </Button>
-                    ) : null}
-                    <div className="igr:ml-auto igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                        {can.export ? (
-                            <Button variant="outline" size="sm" asChild>
-                                <a href={contactsExportUrl(workspace.id, bulkSelection)} download onClick={() => toast.success(t('contacts.bulk.exporting'))}>
-                                    <Download />
-                                    {t('contacts.bulk.export')}
-                                </a>
-                            </Button>
-                        ) : null}
-                        {can.edit ? (
-                            <Button variant="outline" size="sm" onClick={() => setTagging(true)} aria-haspopup="dialog">
-                                <Tag />
-                                {t('contacts.bulkTags.open')}
-                            </Button>
-                        ) : null}
-                        {can.relationship ? (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={chosen.all}
-                                title={chosen.all ? t('contacts.relationship.bulk.selectedHelp') : undefined}
-                                onClick={() => setRelationshipDialog('selected')}
-                                aria-haspopup="dialog"
-                            >
-                                <UserRoundSearch />
-                                {t('contacts.relationship.bulk.selected')}
-                            </Button>
-                        ) : null}
-                        {canMarket ? (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={!canEnroll([...chosen.ids], chosen.all)}
-                                title={chosen.all ? t('contacts.enroll.selectedHelp') : undefined}
-                                onClick={() => setEnrolling(true)}
-                                aria-haspopup="dialog"
-                            >
-                                <Workflow />
-                                {t('contacts.enroll.open')}
-                            </Button>
-                        ) : null}
-                        {canGroup ? (
-                            <Button size="sm" onClick={() => setGroupDialog(true)}>
-                                <UsersRound />
-                                {t('contacts.bulk.addToGroup')}
-                            </Button>
-                        ) : null}
-                        <Button variant="ghost" size="icon" className="igr:size-8" onClick={clearSelection} aria-label={t('contacts.bulk.clear')}>
-                            <X />
-                        </Button>
-                    </div>
-                </div>
+                <BulkBar
+                    count={selectedCount}
+                    total={total ?? 0}
+                    onSelectAll={!chosen.all && total !== null && total > rows.length && rows.every((r) => chosen.ids.has(r.id)) ? () => setSelection({ key: viewKey, ids: chosen.ids, all: true }) : null}
+                    actions={{
+                        group: canGroup ? () => setGroupDialog(true) : null,
+                        tags: can.edit ? () => setTagging(true) : null,
+                        enroll: canMarket ? { run: () => setEnrolling(true), why: canEnroll([...chosen.ids], chosen.all) ? null : t('contacts.enroll.selectedHelp') } : null,
+                        relationship: can.relationship ? { run: () => setRelationshipDialog('selected'), why: chosen.all ? t('contacts.relationship.bulk.selectedHelp') : null } : null,
+                        exportUrl: can.export ? contactsExportUrl(workspace.id, bulkSelection) : null,
+                    }}
+                    onClear={clearSelection}
+                />
             ) : null}
 
             {sheet ? (

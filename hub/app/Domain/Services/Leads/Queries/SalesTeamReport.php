@@ -6,7 +6,7 @@ namespace App\Domain\Services\Leads\Queries;
 
 use App\Domain\Inbox\Queries\ConnectedTime;
 use App\Domain\Inbox\Queries\InboxMetrics;
-use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Services\Leads\Support\LeadTeam;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -181,14 +181,7 @@ final class SalesTeamReport
      */
     public static function members(string $workspaceId): array
     {
-        $out = [];
-        foreach (DB::table('workspace_user')->where('workspace_id', $workspaceId)->get(['user_id', 'role']) as $r) {
-            if (WorkspaceRole::tryFrom((string) $r->role)?->can('useLeads') === true) {
-                $out[(string) $r->user_id] = true;
-            }
-        }
-
-        return $out;
+        return array_fill_keys(LeadTeam::ids($workspaceId), true);
     }
 
     /**

@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $workspace_id
  * @property string $filename
  * @property string|null $path
- * @property array<string, string> $mapping
+ * @property array<string, string> $mapping columna → campo; en `history`, por dónde va (`after`, el último contacto) mientras corre
  * @property string $kind csv o history (consentimiento declarado del historial del plugin)
  * @property string|null $site_id
  * @property array{channels: list<string>, source: string, date: string, legal_basis?: string}|null $consent

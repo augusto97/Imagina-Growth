@@ -7,14 +7,14 @@ import { Checkbox } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { addMonths, colorFor, money, monthGrid, STATUS_FILTERS, toggle, type CalendarFilters, type ColorBy, type StatusFilter } from './model';
+import { addMonths, colorFor, dayName, money, monthGrid, STATUS_FILTERS, toggle, type CalendarFilters, type ColorBy, type StatusFilter } from './model';
 import type { BookingMetrics, BookingOverview } from './types';
 
 const DOT: Record<StatusFilter, string> = {
-    pending: 'igr:bg-warning',
-    confirmed: 'igr:bg-info',
-    completed: 'igr:bg-success',
-    no_show: 'igr:bg-destructive',
+    pending: 'igr:bg-warning-icon',
+    confirmed: 'igr:bg-info-icon',
+    completed: 'igr:bg-success-icon',
+    no_show: 'igr:bg-destructive-icon',
     cancelled: 'igr:bg-muted-foreground/50',
 };
 
@@ -48,8 +48,8 @@ export function MiniCalendar({ date, today, busy, onPick }: { date: string; toda
                 <thead>
                     <tr>
                         {(weeks[0] ?? []).map((d) => (
-                            <th key={d} scope="col" className="igr:pb-1 igr:text-[10.5px] igr:font-medium igr:text-muted-foreground igr:uppercase">
-                                {fmt(d, { weekday: 'narrow' })}
+                            <th key={d} scope="col" className="igr:pb-1 igr:text-caption igr:font-medium igr:text-muted-foreground">
+                                <span className="igr:block igr:first-letter:uppercase">{fmt(d, { weekday: 'narrow' })}</span>
                             </th>
                         ))}
                     </tr>
@@ -65,17 +65,17 @@ export function MiniCalendar({ date, today, busy, onPick }: { date: string; toda
                                         <button
                                             type="button"
                                             onClick={() => onPick(d)}
-                                            aria-label={fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}
+                                            aria-label={dayName(d, i18n.language, 'number')}
                                             aria-current={selected ? 'date' : undefined}
                                             className={cn(
-                                                'igr:relative igr:mx-auto igr:flex igr:size-7 igr:items-center igr:justify-center igr:rounded-full igr:text-[12px] igr:tabular-nums igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/50',
+                                                'igr:relative igr:mx-auto igr:flex igr:size-7 igr:items-center igr:justify-center igr:rounded-full igr:text-caption igr:tabular-nums igr:pointer-coarse:size-10 igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/50',
                                                 selected
                                                     ? 'igr:bg-primary igr:font-semibold igr:text-primary-foreground'
                                                     : d === today
                                                       ? 'igr:font-semibold igr:text-primary igr:hover:bg-accent'
                                                       : inMonth
                                                         ? 'igr:text-foreground igr:hover:bg-accent'
-                                                        : 'igr:text-muted-foreground/50 igr:hover:bg-accent',
+                                                        : 'igr:text-muted-foreground igr:hover:bg-accent',
                                             )}
                                         >
                                             {Number(d.slice(8))}
@@ -106,7 +106,7 @@ function FilterRow({ checked, onToggle, color, dot, label, count }: { checked: b
 function FilterSection({ title, children }: { title: string; children: ReactNode }) {
     return (
         <fieldset className="igr:min-w-0">
-            <legend className="igr:mb-1 igr:px-1 igr:text-caption igr:font-semibold igr:text-muted-foreground igr:uppercase igr:tracking-wide">{title}</legend>
+            <legend className="igr:mb-1 igr:px-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{title}</legend>
             {children}
         </fieldset>
     );
@@ -126,7 +126,7 @@ export function CalendarFilterPanel({
     onChange: (next: CalendarFilters) => void;
     colorBy: ColorBy;
     onColorBy: (by: ColorBy) => void;
-    counts: Record<StatusFilter, number>;
+    counts: Record<StatusFilter, number> | undefined;
 }) {
     const { t } = useTranslation();
     const staff = data.staff.filter((s) => s.active);
@@ -174,13 +174,13 @@ export function CalendarFilterPanel({
                         onToggle={() => onChange({ ...filters, statuses: toggle(filters.statuses, s) })}
                         dot={DOT[s]}
                         label={t(`agenda.statusGroup.${s}`)}
-                        count={counts[s]}
+                        count={counts?.[s]}
                     />
                 ))}
             </FilterSection>
             {staff.length > 1 && services.length > 0 ? (
                 <div className="igr:px-1">
-                    <p className="igr:mb-1.5 igr:text-caption igr:font-semibold igr:text-muted-foreground igr:uppercase igr:tracking-wide">{t('agenda.filters.colorBy')}</p>
+                    <p className="igr:mb-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agenda.filters.colorBy')}</p>
                     <SegmentedControl
                         size="sm"
                         label={t('agenda.filters.colorBy')}
@@ -223,9 +223,9 @@ export function AgendaSummary({ metrics }: { metrics: BookingMetrics | undefined
         { key: 'noShowRate', value: metrics ? (metrics.no_show_rate === null ? '—' : `${Math.round(metrics.no_show_rate * 100)} %`) : undefined },
     ];
     return (
-        <div className="igr:rounded-lg igr:border igr:bg-muted/30 igr:px-3 igr:py-2.5">
-            <p className="igr:mb-1.5 igr:text-caption igr:font-semibold igr:text-muted-foreground igr:uppercase igr:tracking-wide">{t('agenda.summary.title', { days: metrics?.days ?? 30 })}</p>
-            <dl className="igr:space-y-1" role="group" aria-label={t('agenda.summary.label')}>
+        <div className="igr:rounded-lg igr:border igr:bg-muted/30 igr:px-3 igr:py-2.5" role="group" aria-label={t('agenda.summary.label')}>
+            <p className="igr:mb-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('agenda.summary.title', { days: metrics?.days ?? 30 })}</p>
+            <dl className="igr:space-y-1">
                 {rows.map((r) => (
                     <div key={r.key} className="igr:flex igr:items-baseline igr:justify-between igr:gap-2 igr:text-support">
                         <dt className="igr:truncate igr:text-muted-foreground">{t(['paid', 'collected', 'due', 'unpaid', 'packages'].includes(r.key) ? `agenda.pay.summary.${r.key}` : `agenda.summary.${r.key}`)}

@@ -51,7 +51,7 @@ final class PackagePrices
         if (in_array($p->status, ['pending', 'refunded'], true)) {
             return '0.00';
         }
-        $link = $p->payment_link_id !== null ? PaymentLink::query()->find($p->payment_link_id) : null;
+        $link = self::link($p);
 
         return match (true) {
             $link === null => $p->counts ? '0.00' : Decimal::of($p->price),
@@ -60,13 +60,27 @@ final class PackagePrices
         };
     }
 
-    /** Lo que se propone devolver: lo no usado (precio ÷ sesiones × disponibles), sin pasar de lo que pagó. */
+    /** Lo que ya se devolvió a medias de esa compra (0.84.0): lo avisó la pasarela y el paquete sigue activo. */
+    public static function returned(PackagePurchase $p): string
+    {
+        return Decimal::of(self::link($p)->refunded_amount ?? '0');
+    }
+
+    /** Lo que se propone devolver: lo no usado (precio ÷ sesiones × disponibles) menos lo que ya se devolvió, sin pasar de lo que pagó. */
     public static function refund(PackagePurchase $p): string
     {
         $unused = self::down(BigDecimal::of(Decimal::of($p->price))->multipliedBy($p->remaining)->dividedBy(max(1, $p->sessions), 6, RoundingMode::Down), $p->currency);
         $kept = self::kept($p);
+        $left = Decimal::sub($unused, self::returned($p));
 
-        return BigDecimal::of($unused)->isGreaterThan(BigDecimal::of($kept)) ? $kept : $unused;
+        return match (true) {
+            (float) $left <= 0 => '0.00', (float) $left > (float) $kept => $kept, default => $left,
+        };
+    }
+
+    private static function link(PackagePurchase $p): ?PaymentLink
+    {
+        return $p->payment_link_id !== null ? PaymentLink::query()->find($p->payment_link_id) : null;
     }
 
     public static function currency(Workspace $ws): string

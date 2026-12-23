@@ -12,6 +12,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { type AudiencePurpose, useAudiences, useCreateAudience } from '@/features/measurement/audiences/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useToasts } from '@/stores/toast';
 import type { SegmentSummary } from './types';
 
@@ -36,7 +37,7 @@ export function UseInAdsDialog({ segment, onClose }: { segment: Pick<SegmentSumm
                 </DialogHeader>
                 {audiences.isPending ? (
                     <Skeleton className="igr:h-40" />
-                ) : audiences.isError ? (
+                ) : blockedByError(audiences) ? (
                     <ErrorState error={audiences.error} onRetry={() => void audiences.refetch()} />
                 ) : (
                     <AdsForm segment={segment} data={audiences.data} onClose={onClose} />
@@ -85,7 +86,7 @@ function AdsForm({
                     </ul>
                 ) : null}
                 <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>
+                    <Button variant="ghost" onClick={onClose}>
                         {t('common.cancel')}
                     </Button>
                     <Button asChild>
@@ -139,7 +140,7 @@ function AdsForm({
                 </Select>
             </div>
             <fieldset className="igr:space-y-1.5">
-                <legend className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('segments.ads.purpose')}</legend>
+                <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('segments.ads.purpose')}</legend>
                 {PURPOSES.map((p) => (
                     <label key={p} className="igr:flex igr:cursor-pointer igr:items-start igr:gap-2.5 igr:rounded-lg igr:border igr:p-2.5">
                         <input type="radio" name="ads-purpose" className="igr:mt-1" checked={purpose === p} onChange={() => setPurpose(p)} />
@@ -167,7 +168,7 @@ function AdsForm({
             ) : null}
             <FieldError message={create.isError ? errorMessage(create.error, t) : undefined} />
             <DialogFooter>
-                <Button type="button" variant="outline" onClick={onClose}>
+                <Button type="button" variant="ghost" onClick={onClose}>
                     {t('common.cancel')}
                 </Button>
                 <Button type="submit" loading={create.isPending} disabled={destination === ''}>

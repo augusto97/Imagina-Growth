@@ -26,12 +26,12 @@ use Illuminate\Support\Facades\DB;
  *   canceladas y pendientes, la tasa de asistencia (cumplidas ÷ cumplidas + no asistidas) y las próximas desde hoy.
  * - `quotes`: cotizaciones enviadas en el periodo (las del cotizador con contacto y las propuestas: un lead que entró a
  *   una etapa de cotización) y cuántas se aceptaron (su lead se ganó), con el valor.
- * - `attribution`: el desglose del dinero generado, no otra cuenta (0.76.0): las mismas ventas de `MoneyGenerated`
- *   (leads ganados que no son ya un pedido, y cobros por enlace que no ganaron un lead), una sola vez cada una en este
- *   orden: un mensaje de un flujo o de una campaña con clic o respuesta en los 5 días antes de ganarse (la regla de
- *   los pedidos, hub/CLAUDE.md §9), y si no, su origen (formulario, anuncio, chat, agenda o cotizador). Los manuales y
- *   de la API son «otros» aunque les haya llegado un mensaje: la plataforma no los trajo. `platform_value` es la suma de
- *   todo menos «otros»: lo mismo que el dinero generado del Inicio. Con el detalle por flujo y campaña.
+ * - `attribution`: el desglose del dinero generado, no otra cuenta (0.76.0): los leads ganados que no son ya un pedido y los
+ *   cobros por enlace que no ganaron un lead, una sola vez cada uno y por donde llegó (chat, formulario, anuncio, agenda,
+ *   cotizador o cobro por enlace) con la regla de `MoneyGenerated` (`servicesSplit`, 0.84.0): el mismo reparto de «Tu dinero
+ *   del mes». Los manuales, los de la API y los paquetes que anotó el equipo son «otros»: la plataforma no los trajo.
+ *   `platform_value` es la suma de todo menos «otros»: lo mismo que el dinero generado del Inicio. Aparte, las
+ *   automatizaciones y campañas que ayudaron (clic o respuesta en los 5 días antes de ganarse), sin sumar otra vez.
  *
  * Todo sale de MariaDB y siempre filtrado por `workspace_id`.
  */
@@ -40,13 +40,7 @@ final class ServicesResults
     /** Ventana de atribución de un mensaje con clic o respuesta (días). */
     public const ATTRIBUTION_DAYS = 5;
 
-    /** Origen del lead → grupo de la atribución cuando ningún mensaje lo explica. */
-    private const ORIGIN_GROUPS = ['form' => 'forms', 'whatsapp' => 'chats', 'messenger' => 'chats', 'instagram' => 'chats', 'web_chat' => 'chats', 'booking' => 'bookings', 'quote' => 'quotes',
-        'landing' => 'forms', 'meta_lead_ads' => 'ads', 'google_lead_form' => 'ads', 'linkedin_lead_form' => 'ads'];
-
-    public const ATTRIBUTION_GROUPS = ['flows', 'campaigns', 'forms', 'ads', 'chats', 'bookings', 'quotes', 'charges', 'other'];
-
-    public function __construct(private readonly LeadKpis $leadKpis) {}
+    public function __construct(private readonly LeadKpis $leadKpis, private readonly MoneyGenerated $money) {}
 
     /** @return array<string, mixed> */
     public function handle(Workspace $workspace, Period $period): array
@@ -81,7 +75,7 @@ final class ServicesResults
             'quotes' => $this->quotes($ws, $period, $pipeline),
             // De todos los embudos, como «Valor ganado».
             'won' => $this->won($ws, $period),
-            'attribution' => $this->attribution($ws, $period),
+            'attribution' => $this->attribution($workspace, $period),
         ];
     }
 
@@ -185,49 +179,41 @@ final class ServicesResults
         ];
     }
 
-    /** @return array<string, mixed> */
-    private function attribution(string $ws, Period $period): array
+    /**
+     * De dónde salió lo ganado: el desglose del dinero generado con la regla de `MoneyGenerated` (`servicesSplit`, 0.84.0),
+     * el mismo de «Tu dinero del mes» y de la tarjeta de arriba. `flows` y `campaigns` dicen qué mensajes ayudaron (la
+     * persona les dio clic o respondió en los 5 días antes de ganarse): no son otra parte de la suma.
+     *
+     * @return array<string, mixed>
+     */
+    private function attribution(Workspace $workspace, Period $period): array
     {
+        $ws = $workspace->id;
+        $split = $this->money->servicesSplit($workspace, $period->from, $period->to);
         $days = self::ATTRIBUTION_DAYS;
         $touch = "SELECT CONCAT(m.source_type, ':', COALESCE(m.flow_id, m.campaign_id, '')) FROM messages m
             WHERE m.workspace_id = leads.workspace_id AND m.contact_id = leads.contact_id AND m.direction = 'out' AND m.source_type IN ('flow', 'campaign')
               AND COALESCE(m.clicked_at, m.replied_at) IS NOT NULL
               AND COALESCE(m.clicked_at, m.replied_at) BETWEEN DATE_SUB(leads.won_at, INTERVAL {$days} DAY) AND leads.won_at
             ORDER BY COALESCE(m.clicked_at, m.replied_at) DESC LIMIT 1";
-        $rows = MoneyGenerated::wonLeads($ws, $period->from, $period->to)->selectRaw("leads.origin, leads.value_ws, ({$touch}) AS touch")->get();
-        $groups = array_fill_keys(self::ATTRIBUTION_GROUPS, ['count' => 0, 'value' => 0.0]);
-        $byFlow = [];
-        $byCampaign = [];
+        // Los que creó una persona o la API no cuentan aquí: la plataforma no los trajo.
+        $rows = MoneyGenerated::wonLeads($ws, $period->from, $period->to)->whereIn('leads.origin', array_keys(MoneyGenerated::LEAD_ORIGINS))
+            ->selectRaw("leads.value_ws, ({$touch}) AS touch")->get();
+        $helped = ['flow' => [], 'campaign' => []];
         foreach ($rows as $r) {
-            $value = (float) ($r->value_ws ?? 0);
-            $touch = is_string($r->touch) ? explode(':', $r->touch, 2) : null;
-            $group = match (true) {
-                ! isset(MoneyGenerated::LEAD_ORIGINS[(string) $r->origin]) => 'other',
-                $touch !== null && $touch[0] === 'flow' => 'flows',
-                $touch !== null && $touch[0] === 'campaign' => 'campaigns',
-                default => self::ORIGIN_GROUPS[(string) $r->origin],
-            };
-            $groups[$group]['count']++;
-            $groups[$group]['value'] += $value;
-            $id = $touch[1] ?? '';
-            if ($group === 'flows' && $id !== '') {
-                $byFlow[$id] = ['count' => ($byFlow[$id]['count'] ?? 0) + 1, 'value' => ($byFlow[$id]['value'] ?? 0.0) + $value];
-            } elseif ($group === 'campaigns' && $id !== '') {
-                $byCampaign[$id] = ['count' => ($byCampaign[$id]['count'] ?? 0) + 1, 'value' => ($byCampaign[$id]['value'] ?? 0.0) + $value];
+            [$kind, $id] = array_pad(is_string($r->touch) ? explode(':', $r->touch, 2) : [], 2, '');
+            if (isset($helped[$kind]) && $id !== '') {
+                $helped[$kind][$id] = ['count' => ($helped[$kind][$id]['count'] ?? 0) + 1, 'value' => ($helped[$kind][$id]['value'] ?? 0.0) + (float) ($r->value_ws ?? 0)];
             }
         }
-        $charges = MoneyGenerated::linkCharges($ws, $period->from, $period->to)->selectRaw('COUNT(*) AS n, COALESCE(SUM(COALESCE(paid_amount, amount)), 0) AS v')->first();
-        $groups['charges'] = ['count' => (int) ($charges->n ?? 0), 'value' => (float) ($charges->v ?? 0)];
-        $platform = array_sum(array_column($groups, 'value')) - $groups['other']['value'];
 
         return [
             'window_days' => $days,
-            'won' => $rows->count() + $groups['charges']['count'],
-            'platform_value' => number_format($platform, 2, '.', ''),
-            'groups' => array_map(fn (string $key) => ['key' => $key, 'label' => (string) __('services.attribution.'.$key), 'count' => $groups[$key]['count'],
-                'value' => number_format($groups[$key]['value'], 2, '.', '')], self::ATTRIBUTION_GROUPS),
-            'flows' => $this->named($ws, 'flows', Flow::ID_PREFIX, $byFlow),
-            'campaigns' => $this->named($ws, 'campaigns', Campaign::ID_PREFIX, $byCampaign),
+            'won' => $split['count'],
+            'platform_value' => $split['platform'],
+            'groups' => array_map(fn (string $key) => ['key' => $key, 'label' => (string) __('services.attribution.'.$key)] + $split['groups'][$key], MoneyGenerated::SERVICE_GROUPS),
+            'flows' => $this->named($ws, 'flows', Flow::ID_PREFIX, $helped['flow']),
+            'campaigns' => $this->named($ws, 'campaigns', Campaign::ID_PREFIX, $helped['campaign']),
         ];
     }
 

@@ -45,6 +45,18 @@ export interface ContactRecapData {
     source: 'ai' | 'fallback';
     generated_at: string | null;
     kind: 'store' | 'services';
+    /** Si hay IA con qué escribirlo (0.84.0): sin ella no se ofrece pedir otra versión. */
+    ai?: boolean;
+}
+
+/**
+ * Lo que se lee del resumen (0.84.0). El que escribe la IA va completo. Sin IA, sus dos primeras líneas son los mismos
+ * datos que están debajo, así que con datos a la vista queda solo la última: qué conviene hacer.
+ */
+export function recapView(recap: ContactRecapData | undefined, factsShown: boolean): { lines: string[]; next: string | null } {
+    const lines = (recap?.lines ?? []).filter((l) => l.trim() !== '');
+    if (recap?.source !== 'fallback' || !factsShown || lines.length < 3) return { lines, next: null };
+    return { lines: [], next: lines.at(-1) ?? null };
 }
 
 export type HighlightTone = 'default' | 'success' | 'warning' | 'danger';
@@ -135,10 +147,17 @@ export function highlightView(item: HighlightItem, f: HighlightFormat): Highligh
                 key: item.key,
                 text: score === null ? `temp_${temperature}` : `tempScore_${temperature}`,
                 values: { score: score ?? 0 },
-                tone: temperature === 'hot' ? 'danger' : temperature === 'warm' ? 'warning' : 'default',
+                // Qué tan interesado está lo dice `TemperatureTag`: no es un error ni un aviso.
+                tone: 'default',
             };
         }
     }
+}
+
+/** Qué tan interesado está, para pintarlo con sus barras (`TemperatureTag`). */
+export function temperatureOf(item: HighlightItem): 'cold' | 'warm' | 'hot' | null {
+    const value = item.key === 'temperature' ? item.value?.temperature : null;
+    return value === 'cold' || value === 'warm' || value === 'hot' ? value : null;
 }
 
 /** ¿Hay algo que mostrar? (con todo vacío, la tarjeta dice que aún no hay datos). */
@@ -149,4 +168,22 @@ export function hasHighlights(data: ContactHighlightsData | undefined): boolean 
 /** Las claves que los destacados ya muestran (con valor): así otra tarjeta del mismo perfil no las repite (0.20.0). */
 export function shownHighlightKeys(data: ContactHighlightsData | undefined): ReadonlySet<string> {
     return new Set((data?.items ?? []).filter((i) => i.value !== null).map((i) => i.key));
+}
+
+/** Los vacíos que sirven para atender a la persona: no ha comprado o no tiene una cita. Los demás («no sabemos…») no dicen qué hacer. */
+const USEFUL_EMPTY: ReadonlySet<string> = new Set(['no_orders', 'no_appointment']);
+
+/**
+ * Los destacados al lado del chat (v5): los que tienen un dato y los vacíos que invitan a hacer algo, una sola vez cada
+ * motivo («Todavía no ha comprado» no va en «Ha comprado» y otra vez en «Última compra»). El perfil los muestra todos.
+ */
+export function chatHighlights(items: HighlightItem[], f: HighlightFormat): HighlightItem[] {
+    const said = new Set<string>();
+    return items.filter((item) => {
+        if (highlightView(item, f).text !== null) return true;
+        const why = item.empty ?? '';
+        if (!USEFUL_EMPTY.has(why) || said.has(why)) return false;
+        said.add(why);
+        return true;
+    });
 }

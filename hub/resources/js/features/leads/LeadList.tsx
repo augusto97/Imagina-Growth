@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Avatar } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox, Select } from '@/components/ui/input';
@@ -11,9 +11,11 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { useLeadList } from './api';
 import { BulkBar } from './BulkBar';
-import { CLOSED_PERIODS, filtersQuery, temperatureTone } from './logic';
+import { CLOSED_PERIODS, filtersQuery } from './logic';
+import { TemperatureTag } from './TemperatureTag';
 import type { ClosedPeriod, LeadFilters, LeadRow } from './types';
 
 /** Lista de leads con estado, orden y páginas. Desde la 0.78.0 se eligen varios para cambiarlos de etapa o de vendedor. */
@@ -41,7 +43,8 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
 
     return (
         <div className="igr:space-y-3">
-            {list.isError ? (
+            <StaleLine query={list} />
+            {blockedByError(list) ? (
                 <ErrorState error={list.error} onRetry={() => void list.refetch()} />
             ) : list.isPending ? (
                 <Card className="igr:divide-y" aria-busy>
@@ -73,13 +76,13 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                     <Avatar name={l.contact?.name ?? '?'} seed={l.contact?.id ?? l.id} size="sm" />
                                     <span className="igr:min-w-0 igr:flex-1">
                                         <span className="igr:block igr:truncate igr:font-medium">{l.contact?.name ?? t('leads.noName')}</span>
-                                        <span className="igr:block igr:truncate igr:text-xs igr:text-muted-foreground">
+                                        <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">
                                             {[stageLabel(l.stage), l.service ?? t('leads.noService'), l.value !== null ? formatMoney(l.value, l.currency, workspace.locale) : null].filter(Boolean).join(' · ')}
                                         </span>
                                     </span>
-                                    <Badge variant={temperatureTone(l.temperature)} title={t('leads.card.score', { score: l.score })}>
+                                    <TemperatureTag value={l.temperature} title={t('leads.card.score', { score: l.score })}>
                                         {t(`leads.temperature.${l.temperature}`)}
-                                    </Badge>
+                                    </TemperatureTag>
                                 </button>
                             </li>
                         ))}
@@ -132,19 +135,19 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                     </TD>
                                     <TD className="igr:whitespace-nowrap">
                                         <span className="igr:inline-flex igr:items-center igr:gap-1.5">
-                                            <span aria-hidden className={cn('igr:size-2 igr:rounded-full', l.won_at ? 'igr:bg-success' : l.lost_at ? 'igr:bg-muted-foreground/50' : 'igr:bg-primary')} />
+                                            <span aria-hidden className={cn('igr:size-2 igr:rounded-full', l.won_at ? 'igr:bg-success-icon' : l.lost_at ? 'igr:bg-muted-foreground/50' : 'igr:bg-primary')} />
                                             {stageLabel(l.stage)}
                                         </span>
                                     </TD>
                                     <TD className="igr:whitespace-nowrap">
                                         <span className="igr:inline-flex igr:items-center igr:gap-2">
-                                            <Badge variant={temperatureTone(l.temperature)}>{t(`leads.temperature.${l.temperature}`)}</Badge>
+                                            <TemperatureTag value={l.temperature}>{t(`leads.temperature.${l.temperature}`)}</TemperatureTag>
                                             <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums" title={t('leads.card.score', { score: l.score })}>
                                                 {l.score}
                                             </span>
                                         </span>
                                     </TD>
-                                    <TD className="igr:text-[13px]">
+                                    <TD className="igr:text-support">
                                         <span className="igr:block igr:whitespace-nowrap">{t(`leads.originsShort.${l.origin}`, { defaultValue: t(`leads.origins.${l.origin}`) })}</span>
                                         {l.channel ? (
                                             <span className="igr:block igr:text-caption igr:whitespace-nowrap igr:text-muted-foreground">
@@ -152,10 +155,10 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                             </span>
                                         ) : null}
                                     </TD>
-                                    <TD className="igr:text-[13px] igr:whitespace-nowrap">
+                                    <TD className="igr:text-support igr:whitespace-nowrap">
                                         {l.owner ? (
                                             <span className="igr:inline-flex igr:items-center igr:gap-1.5">
-                                                <Avatar name={l.owner.name} seed={l.owner.id} size="sm" className="igr:size-5 igr:text-[9px]" />
+                                                <Avatar name={l.owner.name} seed={l.owner.id} size="xs" />
                                                 {l.owner.name}
                                             </span>
                                         ) : (
@@ -163,7 +166,7 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                         )}
                                     </TD>
                                     <TD className="igr:text-right igr:font-medium igr:whitespace-nowrap igr:tabular-nums">{l.value !== null ? formatMoney(l.value, l.currency, workspace.locale) : '—'}</TD>
-                                    <TD className="igr:text-[13px] igr:whitespace-nowrap igr:text-muted-foreground">{formatRelative(l.last_activity_at ?? l.created_at, workspace.locale)}</TD>
+                                    <TD className="igr:text-support igr:whitespace-nowrap igr:text-muted-foreground">{formatRelative(l.last_activity_at ?? l.created_at, workspace.locale)}</TD>
                                 </TR>
                             ))}
                         </TBody>
@@ -182,7 +185,7 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                 />
             ) : null}
             {list.data && list.data.meta.last_page > 1 ? (
-                <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-[13px]">
+                <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-support">
                     <Button variant="outline" size="sm" disabled={list.data.meta.page <= 1} onClick={() => onChange('page', String(list.data.meta.page - 1))}>
                         {t('leads.list.prev')}
                     </Button>
@@ -221,7 +224,7 @@ export function ListFilters({ filters, onChange, stacked = false }: { filters: L
     const list = useLeadList(workspace.id, filters);
     const field = (label: string, width: string, select: (className: string) => ReactNode) => (
         <label className={stacked ? 'igr:block igr:space-y-1' : undefined}>
-            <span className={stacked ? 'igr:text-sm igr:font-medium' : 'igr:sr-only'}>{label}</span>
+            <span className={stacked ? 'igr:text-body igr:font-medium' : 'igr:sr-only'}>{label}</span>
             {select(stacked ? 'igr:w-full' : `igr:h-8 ${width}`)}
         </label>
     );

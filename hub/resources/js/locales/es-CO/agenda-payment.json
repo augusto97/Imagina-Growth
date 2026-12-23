@@ -137,6 +137,7 @@
                 "due": "Hay que devolverle {{amount}}.",
                 "dueHow": "Devuélvelo en {{provider}} buscando el número del pago. Cuando {{provider}} nos avise, se marca sola.",
                 "returned": "Le devolvieron {{amount}}.",
+                "part": "Se le devolvieron {{amount}}: quedan {{left}}.",
                 "kept": "El pago no se devuelve: canceló fuera del plazo o así lo decidieron.",
                 "done": "Ya la devolví",
                 "title": "¿Ya le devolviste {{amount}} a {{name}}?",

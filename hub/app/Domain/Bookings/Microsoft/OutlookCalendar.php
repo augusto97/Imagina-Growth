@@ -10,6 +10,7 @@ use App\Domain\Bookings\Calendars\CalendarEvent;
 use App\Domain\Bookings\Calendars\EventContent;
 use App\Domain\Bookings\Calendars\EventInvite;
 use App\Domain\Bookings\Calendars\EventPool;
+use App\Domain\Bookings\Google\BusyTimes;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
@@ -21,6 +22,7 @@ use App\Domain\Connections\Providers\MicrosoftProvider;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Connections\Support\ConnectionTokens;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -67,15 +69,28 @@ final class OutlookCalendar implements CalendarDriver
     /** @return list<array{0: CarbonImmutable, 1: CarbonImmutable}> */
     public function busy(BookingStaff $staff, CarbonImmutable $from, CarbonImmutable $to): array
     {
+        return $this->busyAnswer($staff, $this->busyQuestion($staff, $from, $to)(Http::timeout(8)));
+    }
+
+    /** @return Closure(PendingRequest): mixed */
+    public function busyQuestion(BookingStaff $staff, CarbonImmutable $from, CarbonImmutable $to): Closure
+    {
+        $token = $this->token($staff);
         $url = self::api('/me/calendarView').'?'.http_build_query([
             'startDateTime' => $from->utc()->toIso8601ZuluString(),
             'endDateTime' => $to->utc()->toIso8601ZuluString(),
             '$select' => 'start,end,showAs,isCancelled',
             '$top' => 100,
         ], '', '&', PHP_QUERY_RFC3986);
+
+        return fn (PendingRequest $http): mixed => self::inUtc($http->withToken($token)->acceptJson())->get($url);
+    }
+
+    /** @return list<array{0: CarbonImmutable, 1: CarbonImmutable}> */
+    public function busyAnswer(BookingStaff $staff, Response $res): array
+    {
         $out = [];
-        for ($page = 0; $page < self::BUSY_PAGES && $url !== null; $page++) {
-            $res = $this->http($staff)->withHeaders(['Prefer' => 'outlook.timezone="UTC"'])->get($url);
+        for ($page = 1; ; $page++) {
             if (! $res->successful()) {
                 throw new BusyLookupFailed('calendarView '.$res->status(), $res->status() === 403);
             }
@@ -90,10 +105,16 @@ final class OutlookCalendar implements CalendarDriver
                 }
             }
             $next = $res->json('@odata.nextLink');
-            $url = is_string($next) && str_starts_with($next, self::api('/')) ? $next : null;
+            if ($page >= self::BUSY_PAGES || ! is_string($next) || ! str_starts_with($next, self::api('/'))) {
+                return $out;
+            }
+            $res = self::inUtc($this->http($staff))->timeout(BusyTimes::SECONDS)->get($next);
         }
+    }
 
-        return $out;
+    private static function inUtc(PendingRequest $http): PendingRequest
+    {
+        return $http->withHeaders(['Prefer' => 'outlook.timezone="UTC"']);
     }
 
     /** Crea o actualiza el evento de la cita y, con `$meeting = teams`, su reunión de Microsoft Teams. */

@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  *
  * - `stages`: cuántos leads **llegaron** a cada etapa en la semana (consultas nuevas en
  *   la primera; en las demás, quien entró o pasó por ella al avanzar; «perdido» no
- *   cuenta) y la conversión de cada etapa a la siguiente, frente a la semana anterior.
+ *   cuenta) y, de quienes llegaron a la etapa de antes, qué parte llegó también a esta,
+ *   frente a la semana anterior.
  * - `drop`: dónde se cae la venta: el paso con menor conversión entre los leads de los
  *   últimos 90 días (una cohorte con tiempo de madurar, no solo la semana).
  * - `lost`: perdidos en la semana, sus motivos y de qué etapa salieron.
@@ -52,11 +53,11 @@ final class LeadFunnel
         $stages = [];
         foreach ($steps as $i => $s) {
             $prevStep = $i > 0 ? $steps[$i - 1]['key'] : null;
-            $conversion = $prevStep !== null ? self::ratio($now[$s['key']], $now[$prevStep]) : null;
-            $previousConversion = $prevStep !== null ? self::ratio($before[$s['key']], $before[$prevStep]) : null;
+            $conversion = $prevStep !== null ? self::passed($now[$prevStep], $now[$s['key']]) : null;
+            $previousConversion = $prevStep !== null ? self::passed($before[$prevStep], $before[$s['key']]) : null;
             $stages[] = [
                 'key' => $s['key'], 'label' => $s['label'], 'kind' => $s['kind'],
-                'reached' => $now[$s['key']], 'previous' => $before[$s['key']],
+                'reached' => count($now[$s['key']]), 'previous' => count($before[$s['key']]),
                 'conversion' => $conversion, 'previous_conversion' => $previousConversion,
                 'change_points' => $conversion !== null && $previousConversion !== null ? round(($conversion - $previousConversion) * 100, 1) : null,
             ];
@@ -85,7 +86,7 @@ final class LeadFunnel
      *
      * @param  Closure(): Builder  $leads
      * @param  array<string, int>  $index
-     * @return array<string, int>
+     * @return array<string, array<string, true>> los leads de cada etapa
      */
     private function reached(Closure $leads, array $index, string $first, CarbonImmutable $from, CarbonImmutable $to): array
     {
@@ -127,7 +128,19 @@ final class LeadFunnel
             }
         }
 
-        return array_map('count', $hit);
+        return $hit;
+    }
+
+    /**
+     * De los leads que llegaron a la etapa de antes, qué parte llegó también a esta. Son los mismos, así que nunca pasa del 100 %
+     * (0.84.0): dividir cuántos llegaron a cada una mezclaba personas distintas y una semana con atrasos decía «pasó el 167 %».
+     *
+     * @param  array<string, true>  $before
+     * @param  array<string, true>  $here
+     */
+    private static function passed(array $before, array $here): ?float
+    {
+        return self::ratio(count(array_intersect_key($before, $here)), count($before));
     }
 
     /**

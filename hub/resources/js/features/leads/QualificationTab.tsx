@@ -2,9 +2,11 @@ import type { TFunction } from 'i18next';
 import { ArrowDown, ArrowUp, Filter, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
@@ -13,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import {
     ACTIONS,
     changeType,
@@ -44,67 +47,70 @@ export function QualificationTab() {
     const { workspace } = useWorkspace();
     const index = useQualification(workspace.id);
     const [editing, setEditing] = useState<QualificationSet | 'new' | null>(null);
-    if (index.isError) return <ErrorState error={index.error} onRetry={() => void index.refetch()} />;
+    if (blockedByError(index)) return <ErrorState error={index.error} onRetry={() => void index.refetch()} />;
     if (index.isPending) return <Skeleton className="igr:h-72" />;
     const { sets, can_manage: canManage } = index.data;
 
     return (
-        <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
-            <Card className="igr:min-w-0">
-                <CardHeader>
-                    <CardTitle>{t('qualification.title')}</CardTitle>
-                    <CardDescription>{t('qualification.description')}</CardDescription>
-                </CardHeader>
-                <CardContent className="igr:space-y-2">
-                    {sets.length === 0 && editing === null ? (
-                        <EmptyState
-                            icon={Filter}
-                            title={t('qualification.emptyTitle')}
-                            description={t('qualification.emptyDescription')}
-                            action={
-                                canManage ? (
-                                    <Button size="sm" onClick={() => setEditing('new')}>
-                                        <Plus />
-                                        {t('qualification.new')}
-                                    </Button>
-                                ) : undefined
-                            }
-                        />
-                    ) : null}
-                    {sets.map((s) =>
-                        editing !== 'new' && editing?.id === s.id ? null : (
-                            <div key={s.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:rounded-md igr:border igr:p-2.5 igr:text-[13px]">
-                                <span>
-                                    <span className="igr:font-medium">{s.name}</span>
-                                    {!s.active ? (
-                                        <Badge variant="outline" className="igr:ml-2">
-                                            {t('qualification.inactive')}
-                                        </Badge>
-                                    ) : null}
-                                    <span className="igr:block igr:text-xs igr:text-muted-foreground">
-                                        {t('qualification.questionsCount', { count: s.questions.length })} · {scopeText(t, s, index.data)}
+        <>
+            <StaleLine query={index} />
+            <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(0,1fr)_340px]">
+                <Card className="igr:min-w-0">
+                    <CardHeader>
+                        <CardTitle>{t('qualification.title')}</CardTitle>
+                        <CardDescription>{t('qualification.description')}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="igr:space-y-2">
+                        {sets.length === 0 && editing === null ? (
+                            <EmptyState
+                                icon={Filter}
+                                title={t('qualification.emptyTitle')}
+                                description={t('qualification.emptyDescription')}
+                                action={
+                                    canManage ? (
+                                        <Button size="sm" onClick={() => setEditing('new')}>
+                                            <Plus />
+                                            {t('qualification.new')}
+                                        </Button>
+                                    ) : undefined
+                                }
+                            />
+                        ) : null}
+                        {sets.map((s) =>
+                            editing !== 'new' && editing?.id === s.id ? null : (
+                                <div key={s.id} className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:rounded-md igr:border igr:p-2.5 igr:text-support">
+                                    <span>
+                                        <span className="igr:font-medium">{s.name}</span>
+                                        {!s.active ? (
+                                            <Badge variant="outline" className="igr:ml-2">
+                                                {t('qualification.inactive')}
+                                            </Badge>
+                                        ) : null}
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">
+                                            {t('qualification.questionsCount', { count: s.questions.length })} · {scopeText(t, s, index.data)}
+                                        </span>
                                     </span>
-                                </span>
-                                {canManage ? (
-                                    <Button variant="outline" size="sm" onClick={() => setEditing(s)}>
-                                        {t('qualification.edit')}
-                                    </Button>
-                                ) : null}
-                            </div>
-                        ),
-                    )}
-                    {editing !== null ? (
-                        <SetEditor key={editing === 'new' ? 'new' : editing.id} set={editing === 'new' ? null : editing} index={index.data} onDone={() => setEditing(null)} />
-                    ) : canManage && sets.length > 0 ? (
-                        <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
-                            <Plus />
-                            {t('qualification.new')}
-                        </Button>
-                    ) : null}
-                </CardContent>
-            </Card>
-            <QualificationExample />
-        </div>
+                                    {canManage ? (
+                                        <Button variant="outline" size="sm" onClick={() => setEditing(s)}>
+                                            {t('qualification.edit')}
+                                        </Button>
+                                    ) : null}
+                                </div>
+                            ),
+                        )}
+                        {editing !== null ? (
+                            <SetEditor key={editing === 'new' ? 'new' : editing.id} set={editing === 'new' ? null : editing} index={index.data} onDone={() => setEditing(null)} />
+                        ) : canManage && sets.length > 0 ? (
+                            <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+                                <Plus />
+                                {t('qualification.new')}
+                            </Button>
+                        ) : null}
+                    </CardContent>
+                </Card>
+                <QualificationExample />
+            </div>
+        </>
     );
 }
 
@@ -172,6 +178,7 @@ function SetEditor({ set, index, onDone }: { set: QualificationSet | null; index
     const { create, update, remove } = useQualificationSets(workspace.id);
     const [draft, setDraft] = useState<QualificationDraft>(() => (set ? { ...set } : emptyDraft()));
     const [services, setServices] = useState((set?.services ?? []).join(', '));
+    const [deleting, setDeleting] = useState(false);
     const labels = { yes: t('qualification.yes'), no: t('qualification.no'), option: (n: number) => t('qualification.optionN', { n }) };
     const errors = draftErrors(draft);
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
@@ -206,7 +213,7 @@ function SetEditor({ set, index, onDone }: { set: QualificationSet | null; index
                 else create.mutate(body, done);
             }}
         >
-            <div className="igr:grid igr:gap-3 sm:igr:grid-cols-2">
+            <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                 <div className="igr:space-y-1">
                     <Label htmlFor="q-name">{t('qualification.name')}</Label>
                     <Input id="q-name" maxLength={80} placeholder={t('qualification.namePlaceholder')} value={draft.name} onChange={(e) => patch({ name: e.target.value })} />
@@ -222,20 +229,20 @@ function SetEditor({ set, index, onDone }: { set: QualificationSet | null; index
                         ))}
                     </Select>
                 </div>
-                <div className="igr:space-y-1 sm:igr:col-span-2">
+                <div className="igr:space-y-1 igr:sm:col-span-2">
                     <Label htmlFor="q-services">{t('qualification.services')}</Label>
                     <Input id="q-services" placeholder={t('qualification.servicesPlaceholder')} value={services} onChange={(e) => setServices(e.target.value)} />
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('qualification.servicesHelp')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('qualification.servicesHelp')}</p>
                 </div>
-                <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                     <input type="checkbox" checked={draft.active} onChange={(e) => patch({ active: e.target.checked })} />
                     {t('qualification.active')}
                 </label>
             </div>
 
             <section className="igr:space-y-2">
-                <h3 className="igr:text-[13px] igr:font-semibold">{t('qualification.questions')}</h3>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('qualification.questionsHelp')}</p>
+                <h3 className="igr:text-support igr:font-semibold">{t('qualification.questions')}</h3>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('qualification.questionsHelp')}</p>
                 <ol className="igr:space-y-3">
                     {draft.questions.map((q, i) => (
                         <li key={q.key} className="igr:space-y-2 igr:rounded-md igr:border igr:p-2.5">
@@ -283,7 +290,7 @@ function SetEditor({ set, index, onDone }: { set: QualificationSet | null; index
                                         </option>
                                     ))}
                                 </Select>
-                                <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                                <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                     <input type="checkbox" checked={q.required} onChange={(e) => setQuestion(i, { ...q, required: e.target.checked })} />
                                     {t('qualification.required')}
                                 </label>
@@ -316,14 +323,14 @@ function SetEditor({ set, index, onDone }: { set: QualificationSet | null; index
             </section>
 
             <section className="igr:space-y-2">
-                <h3 className="igr:text-[13px] igr:font-semibold">{t('qualification.routing')}</h3>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('qualification.routingHelp')}</p>
+                <h3 className="igr:text-support igr:font-semibold">{t('qualification.routing')}</h3>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('qualification.routingHelp')}</p>
                 <ol className="igr:space-y-2">
                     {draft.routing.rules.map((r, i) => (
                         <li key={i} className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-md igr:border igr:p-2">
-                            <span className="igr:text-[13px]">{t('qualification.if')}</span>
+                            <span className="igr:text-support">{t('qualification.if')}</span>
                             <RuleCondition rule={r} draft={draft} onChange={(next) => setRule(i, next)} />
-                            <span className="igr:text-[13px]">{t('qualification.then')}</span>
+                            <span className="igr:text-support">{t('qualification.then')}</span>
                             <TargetInput value={r} index={index} onChange={(target) => setRule(i, { ...r, ...target })} />
                             <Button
                                 type="button"
@@ -349,13 +356,13 @@ function SetEditor({ set, index, onDone }: { set: QualificationSet | null; index
                     {t('qualification.addRule')}
                 </Button>
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-md igr:bg-muted/40 igr:p-2">
-                    <span className="igr:text-[13px]">{t('qualification.otherwise')}</span>
+                    <span className="igr:text-support">{t('qualification.otherwise')}</span>
                     <TargetInput value={draft.routing.default} index={index} onChange={(target) => patch({ routing: { ...draft.routing, default: target } })} />
                 </div>
             </section>
 
             {errors.length > 0 ? (
-                <ul className="igr:text-xs igr:text-destructive">
+                <ul className="igr:text-caption igr:text-destructive">
                     {errors.map((e) => (
                         <li key={e}>{t(`qualification.errors.${e}`)}</li>
                     ))}
@@ -365,7 +372,7 @@ function SetEditor({ set, index, onDone }: { set: QualificationSet | null; index
                 <Button type="submit" size="sm" disabled={errors.length > 0 || create.isPending || update.isPending}>
                     {t('common.save')}
                 </Button>
-                <Button type="button" size="sm" variant="outline" onClick={onDone}>
+                <Button type="button" size="sm" variant="ghost" onClick={onDone}>
                     {t('common.cancel')}
                 </Button>
                 {set ? (
@@ -374,12 +381,24 @@ function SetEditor({ set, index, onDone }: { set: QualificationSet | null; index
                         size="sm"
                         variant="ghost"
                         className="igr:ml-auto igr:text-destructive"
-                        onClick={() => remove.mutate(set.id, { onSuccess: onDone, onError: fail })}
+                        onClick={() => setDeleting(true)}
                     >
                         {t('qualification.delete')}
                     </Button>
                 ) : null}
             </div>
+            {set ? (
+                <ConfirmDialog
+                    open={deleting}
+                    onOpenChange={setDeleting}
+                    tone="danger"
+                    title={t('qualification.deleteTitle', { name: set.name })}
+                    description={t('qualification.deleteHelp')}
+                    confirmLabel={t('qualification.delete')}
+                    loading={remove.isPending}
+                    onConfirm={() => remove.mutate(set.id, { onSuccess: onDone, onError: fail, onSettled: () => setDeleting(false) })}
+                />
+            ) : null}
         </form>
     );
 }
@@ -413,8 +432,8 @@ function QuestionScoring({ q, onChange }: { q: Question; onChange: (q: Question)
                             value={o.points}
                             onChange={(e) => setOption(j, { points: num(e.target.value, 0) })}
                         />
-                        <span className="igr:text-xs igr:text-muted-foreground">{t('qualification.pointsUnit')}</span>
-                        <label className="igr:flex igr:items-center igr:gap-1.5 igr:text-[13px]">
+                        <span className="igr:text-caption igr:text-muted-foreground">{t('qualification.pointsUnit')}</span>
+                        <label className="igr:flex igr:items-center igr:gap-1.5 igr:text-support">
                             <input type="checkbox" checked={o.disqualifies} onChange={(e) => setOption(j, { disqualifies: e.target.checked })} />
                             {t('qualification.disqualifies')}
                         </label>
@@ -464,7 +483,7 @@ function QuestionScoring({ q, onChange }: { q: Question; onChange: (q: Question)
     if (q.type === 'number') {
         const bound = (v: string) => (v === '' ? null : Number(v));
         return (
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-[13px]">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-support">
                 <span>{t('qualification.accepted')}</span>
                 <MoneyInput
                     aria-label={t('qualification.min')}
@@ -494,7 +513,7 @@ function QuestionScoring({ q, onChange }: { q: Question; onChange: (q: Question)
                     value={q.points ?? 0}
                     onChange={(e) => onChange({ ...q, points: num(e.target.value, 0) })}
                 />
-                <span className="igr:text-xs igr:text-muted-foreground">{t('qualification.pointsIfInRange')}</span>
+                <span className="igr:text-caption igr:text-muted-foreground">{t('qualification.pointsIfInRange')}</span>
                 <label className="igr:flex igr:items-center igr:gap-1.5">
                     <input type="checkbox" checked={q.out_of_range === 'disqualify'} onChange={(e) => onChange({ ...q, out_of_range: e.target.checked ? 'disqualify' : 'none' })} />
                     {t('qualification.outOfRange')}
@@ -503,7 +522,7 @@ function QuestionScoring({ q, onChange }: { q: Question; onChange: (q: Question)
         );
     }
     return (
-        <div className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+        <div className="igr:flex igr:items-center igr:gap-2 igr:text-support">
             <Input
                 aria-label={t('qualification.points')}
                 type="number"
@@ -513,7 +532,7 @@ function QuestionScoring({ q, onChange }: { q: Question; onChange: (q: Question)
                 value={q.points ?? 0}
                 onChange={(e) => onChange({ ...q, points: num(e.target.value, 0) })}
             />
-            <span className="igr:text-xs igr:text-muted-foreground">{t('qualification.pointsIfAnswered')}</span>
+            <span className="igr:text-caption igr:text-muted-foreground">{t('qualification.pointsIfAnswered')}</span>
         </div>
     );
 }

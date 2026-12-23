@@ -159,6 +159,9 @@
                 "unused": "sin usar",
                 "used": "usado el {{date}}",
                 "revoke": "Anular",
+                "revokeTitle": "¿Anular este enlace?",
+                "revokeHelp": "{{name}} ya no podrá abrirlo. Si lo necesita, créale otro.",
+                "revokeAction": "Anular enlace",
                 "revoked": "Enlace anulado: ya no sirve."
             },
             "ask": {

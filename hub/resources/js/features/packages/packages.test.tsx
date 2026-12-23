@@ -26,7 +26,7 @@ const VIEWER = ['viewWorkspace', 'useLeads'];
 const BASE = '/api/w/ws_1/bookings';
 const t = i18n.t.bind(i18n);
 const services = [{ id: 'bs_1', name: 'Clase de yoga', active: true, price: '50000.00' }, { id: 'bs_2', name: 'Masaje', active: false, price: null }] as unknown as Service[];
-const link = { id: 'pyl_1', url: 'https://pagos.example.com/yoga', expires_at: '2026-12-27T13:00:00Z', status: 'pending' };
+const link = { id: 'pyl_1', amount: '450000.00', currency: 'COP', url: 'https://pagos.example.com/yoga', expires_at: '2026-12-27T13:00:00Z', status: 'pending' };
 
 /** Dónde quedó la dirección, a la vista de la prueba. */
 function Where() {
@@ -285,6 +285,14 @@ describe('el detalle de una compra', () => {
         expect(post).toHaveBeenCalledWith(`${BASE}/package-purchases/pku_1/refund`, { amount: '270000', reason: null });
     });
 
+    it('si ya le devolvieron una parte, propone solo lo que falta (0.84.0)', async () => {
+        const user = userEvent.setup();
+        open({ refund: { suggested: '225000.00', max: '405000.00', returned: '45000.00', currency: 'COP', scheduled: 0 } });
+        await user.click((await sheet()).getByRole('button', { name: 'Devolver el paquete' }));
+        const ask = within(await screen.findByRole('alertdialog', { name: 'Devolver el paquete' }));
+        expect(ask.getByText('Ya se le devolvieron $45.000. De lo que no usó faltan $225.000. Lo más que puedes anotar es $405.000.')).toBeInTheDocument();
+    });
+
     it('devuelve la sesión de la cita a la que no asistió', async () => {
         const user = userEvent.setup();
         const { post } = open();
@@ -335,6 +343,8 @@ describe('vender y registrar', () => {
         await user.click(d.getByRole('button', { name: 'Solo crear el enlace' }));
         expect(post).toHaveBeenCalledWith(`${BASE}/packages/pkg_1/sell`, { contact: 'ct_1' });
         expect(await d.findByDisplayValue('https://pagos.example.com/yoga')).toBeInTheDocument();
+        // O se comparte, con el mensaje ya escrito (0.84.0).
+        expect(decodeURIComponent(d.getByRole('link', { name: 'Compartir' }).getAttribute('href') ?? '')).toMatch(/^https:\/\/wa\.me\/\?text=10 clases de yoga: .+\. Puedes pagarlo aquí: https:\/\/pagos\.example\.com\/yoga$/);
     });
 
     it('lo manda por el chat y, si no hay chat, deja el enlace a la mano', async () => {

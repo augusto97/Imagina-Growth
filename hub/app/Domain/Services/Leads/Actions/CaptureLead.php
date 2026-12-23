@@ -190,7 +190,7 @@ final class CaptureLead implements LeadIntake
         $lead->service ??= self::service($input->service);
         $lead->source = self::mergeSource($lead->source, $input->source);
         $this->originSignal($lead, $settings, $input->origin);
-        $seq = LeadActivity::query()->where('lead_id', $lead->id)->where('kind', 'stage')->count() + 1;
+        $seq = LeadActivity::query()->where('lead_id', $lead->id)->whereIn('kind', LeadActivity::MOVES)->count() + 1;
         LeadActivity::log($lead, 'stage', 'system', ['from' => $from, 'to' => $lead->stage, 'reopened' => true, 'origin' => $input->origin]);
         $this->writer->save($workspace, $lead, $settings);
         $this->events->stageChanged($workspace, $lead, $from, $lead->stage, 'system', $seq);

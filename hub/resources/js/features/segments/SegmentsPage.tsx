@@ -2,6 +2,7 @@ import { Library, Plus, Search, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
@@ -15,6 +16,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { useBusiness } from '@/features/contacts/business';
 import { PANEL_QUERY, useMedia } from '@/hooks/useMedia';
+import { isTypingTarget, overlayOpen } from '@/hooks/useShortcuts';
+import { blockedByError } from '@/lib/staleQuery';
 import { useSegments } from './api';
 import { LibraryDialog, StaticSegmentDialog } from './dialogs';
 import { GroupIdeas } from './GroupIdeas';
@@ -83,11 +86,10 @@ export function SegmentsPage() {
     const [dialog, setDialog] = useState<'library' | 'static' | null>(null);
     const [using, setUsing] = useState<{ segment: SegmentSummary; mode: 'campaign' | 'flow' } | null>(null);
 
-    // «/» enfoca la búsqueda.
+    // «/» enfoca la búsqueda (sin un diálogo ni un menú abiertos).
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            const target = e.target as HTMLElement | null;
-            if (e.key === '/' && !e.metaKey && !e.ctrlKey && !(target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) {
+            if (e.key === '/' && !e.metaKey && !e.ctrlKey && !isTypingTarget(e.target) && !overlayOpen()) {
                 e.preventDefault();
                 document.getElementById('segments-search')?.focus();
             }
@@ -176,7 +178,7 @@ export function SegmentsPage() {
 
             <div className="igr:mb-4 igr:flex igr:flex-col igr:gap-3 igr:lg:flex-row igr:lg:items-center igr:lg:justify-between">
                 <div className="igr:relative igr:w-full igr:lg:max-w-sm">
-                    <Search className="igr:pointer-events-none igr:absolute igr:top-2.5 igr:left-3 igr:size-4 igr:text-muted-foreground" aria-hidden />
+                    <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-3 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
                     <Input
                         id="segments-search"
                         type="search"
@@ -186,7 +188,7 @@ export function SegmentsPage() {
                         placeholder={t('segments.list.search')}
                         aria-label={t('segments.list.search')}
                     />
-                    <Kbd className="igr:absolute igr:top-2 igr:right-2 igr:max-sm:hidden">/</Kbd>
+                    <Kbd className="igr:absolute igr:top-1/2 igr:right-2 igr:-translate-y-1/2 igr:max-sm:hidden igr:pointer-coarse:hidden">/</Kbd>
                 </div>
                 {options.length > 2 ? (
                     <SegmentedControl
@@ -208,6 +210,7 @@ export function SegmentsPage() {
                 </Callout>
             ) : null}
 
+            <StaleLine query={segments} />
             {segments.isPending ? (
                 <div className="igr:grid igr:gap-5 igr:min-[1440px]:grid-cols-[minmax(0,1fr)_360px]" aria-busy>
                     <Card className="igr:divide-y">
@@ -225,7 +228,7 @@ export function SegmentsPage() {
                     </Card>
                     <Skeleton className="igr:hidden igr:h-96 igr:rounded-xl igr:xl:block" />
                 </div>
-            ) : segments.isError ? (
+            ) : blockedByError(segments) ? (
                 <ErrorState error={segments.error} onRetry={() => void segments.refetch()} />
             ) : query !== '' && shown === 0 ? (
                 <EmptyState illustration="search" size="compact" title={t('segments.noMatches')} description={t('segments.list.noMatchesHelp')} />

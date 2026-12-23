@@ -7,11 +7,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { IconTile } from '@/components/ui/icon-tile';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TemperatureTag } from '@/features/leads/TemperatureTag';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import type { ContactAppointment, ContactAppointmentStatus, ContactServices } from '../api';
-import { TEMPERATURE_TONE } from '../list/ContactRows';
 
 export const APPOINTMENT_TONE: Record<ContactAppointmentStatus, 'success' | 'warning' | 'destructive' | 'outline' | 'info'> = {
     booked: 'warning',
@@ -68,8 +68,8 @@ export function ServicesTab({ data, error, onRetry }: { data: ContactServices | 
                                 <div className="igr:min-w-0 igr:flex-1">
                                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                                         <Badge variant={lead.stage_kind === 'won' ? 'success' : lead.stage_kind === 'lost' ? 'outline' : 'brand'}>{lead.stage_label}</Badge>
-                                        {lead.stage_kind === 'open' ? <Badge variant={TEMPERATURE_TONE[lead.temperature]}>{t(`contacts.temperature.${lead.temperature}`)}</Badge> : null}
                                         <span className="igr:truncate igr:font-medium">{lead.service ?? t('contacts.header.noService')}</span>
+                                        {lead.stage_kind === 'open' ? <TemperatureTag value={lead.temperature}>{t(`contacts.temperature.${lead.temperature}`)}</TemperatureTag> : null}
                                     </div>
                                     <p className="igr:mt-1 igr:text-support igr:text-muted-foreground">
                                         {[
@@ -133,7 +133,7 @@ function Section({ icon, title, empty, children }: { icon: ReactNode; title: str
         <Card className="igr:overflow-hidden">
             <CardHeader className="igr:flex-row igr:items-center igr:gap-2.5 igr:pb-3">
                 {icon}
-                <CardTitle>{title}</CardTitle>
+                <CardTitle as="h3">{title}</CardTitle>
             </CardHeader>
             {empty !== null ? <CardContent className="igr:text-support igr:text-muted-foreground">{empty}</CardContent> : <div className="igr:border-t">{children}</div>}
         </Card>

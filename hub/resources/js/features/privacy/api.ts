@@ -9,7 +9,8 @@ export type DataRequestKind = 'access' | 'delete';
 export interface DataRequest {
     id: string;
     kind: DataRequestKind;
-    status: 'pending' | 'completed' | (string & {});
+    /** `erasing` (0.84.0): la persona ya no está en la base y falta su actividad en el sitio; termina sola. */
+    status: 'pending' | 'erasing' | 'completed' | (string & {});
     contact_id: string | null;
     origin: string | null;
     /** El correo o el teléfono de quien la pidió (tapado para quien no ve esos datos); null si la creó el equipo. */
@@ -37,6 +38,8 @@ export function useDataRequests(ws: string, enabled = true) {
         queryKey: listKey(ws),
         queryFn: ({ signal }) => api.get<DataRequestList>(`${wsPath(ws)}/data-requests`, signal),
         enabled,
+        // Mientras algo se termina de borrar, la lista se pone al día sola.
+        refetchInterval: (query) => (query.state.data?.data.some((r) => r.status === 'erasing') ? 5_000 : false),
     });
 }
 

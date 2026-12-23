@@ -19,6 +19,7 @@ use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Payments\Actions\CheckPaymentLink;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Payments\Support\PaymentLinks;
 use App\Domain\Privacy\Actions\DeleteContactData;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -80,6 +81,17 @@ it('aparta la hora con su enlace de pago y, al pagarse, nace una sola cita con e
         ->and(paidMails($this))->toHaveCount(2)
         ->and($this->mp->closed())->toBe([$held->link->external_id])
         ->and(paidAudits($this, 'booking_hold.'))->toBe(['booking_hold.created', 'booking_hold.paid']);
+});
+
+it('el cobro que guarda una hora lo dice, para avisar antes de anularlo; pagado ya no guarda nada (0.84.0)', function () {
+    $held = paidBook($this, $this->ana, $this->at);
+    expect(PaymentLinks::present($held->link)['holds_slot'])->toBeTrue();
+
+    paidPay($this, $held->link);
+    expect(PaymentLinks::present($held->link->fresh())['holds_slot'])->toBeFalse();
+
+    $plain = new PaymentLink(['kind' => 'payment', 'concept' => 'Consulta', 'amount' => '50000', 'currency' => 'COP', 'provider' => 'mercadopago', 'status' => 'pending']);
+    expect(PaymentLinks::present($plain)['holds_slot'])->toBeFalse();
 });
 
 it('dos avisos del mismo pago, la revisión y la tarea de cada minuto dejan una cita, un evento y un mensaje', function () {

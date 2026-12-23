@@ -52,11 +52,15 @@ final class DataRequestFormController
             $who = is_string($request->input('who')) ? mb_substr(trim((string) $request->input('who')), 0, 254) : '';
             $age = FormStamp::age(self::scope($ws), $request->input('t'));
             $now = now()->getTimestamp();
-            if (BotSignals::trapped($request->all()) || ($age !== null && BotSignals::tooFast($now - $age, $now))) {
+            if (BotSignals::trapped($request->all())) {
                 return $this->form($ws);
             }
             if ($age === null) {
                 return $this->form($ws, __('La página estuvo abierta mucho tiempo. Revisa tus datos y vuelve a enviarlos.'), $kind, $who, 422);
+            }
+            // Con el dato puesto por el navegador se envía enseguida: vuelve con lo que escribió y un aviso (0.84.0).
+            if (BotSignals::tooFast($now - $age, $now)) {
+                return $this->form($ws, BotSignals::tooFastNotice(), $kind, $who, 422, $request->input('t'));
             }
             $field = str_contains($who, '@') ? ChangeContactAddress::EMAIL : ChangeContactAddress::PHONE;
             $value = $who === '' ? null : ChangeContactAddress::normalize($ws, $field, $who);
@@ -85,10 +89,10 @@ final class DataRequestFormController
         return $ws === null || WorkspaceClosure::isClosed($ws) ? null : $ws;
     }
 
-    private function form(Workspace $ws, ?string $error = null, string $kind = 'access', string $who = '', int $status = 200): Response
+    private function form(Workspace $ws, ?string $error = null, string $kind = 'access', string $who = '', int $status = 200, mixed $stamp = null): Response
     {
         return $this->view('privacy.request-form', $ws, [
-            'action' => url()->current(), 'stamp' => FormStamp::issue(self::scope($ws)), 'error' => $error, 'kind' => $kind, 'who' => $who,
+            'action' => url()->current(), 'stamp' => FormStamp::keep(self::scope($ws), $stamp), 'error' => $error, 'kind' => $kind, 'who' => $who,
         ], $status);
     }
 

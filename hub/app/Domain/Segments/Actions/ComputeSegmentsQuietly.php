@@ -37,7 +37,7 @@ final class ComputeSegmentsQuietly
             return 0;
         }
         foreach ($segmentIds as $id) {
-            RecomputeSegmentJob::dispatch($workspaceId, $id, false)->afterCommit();
+            RecomputeSegmentJob::request($workspaceId, $id, false);
         }
 
         return count($segmentIds);

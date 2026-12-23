@@ -132,7 +132,7 @@ describe('relación del contacto', () => {
         await user.click(screen.getByRole('button', { name: 'Marcar' }));
 
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/contacts/relationship', { relationship: 'team', phones: ['300 123 4567', '310 987 6543'] });
-        expect(await screen.findByText('1 número no es de ningún contacto.')).toBeInTheDocument();
+        expect(await screen.findByText('1 número no es de nadie de tu lista.')).toBeInTheDocument();
     });
 
     it('en lote con personas elegidas no pide números', async () => {

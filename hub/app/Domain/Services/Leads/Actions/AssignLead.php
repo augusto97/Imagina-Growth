@@ -7,14 +7,14 @@ namespace App\Domain\Services\Leads\Actions;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadSeller;
 use App\Domain\Services\Leads\Models\LeadSettings;
-use Illuminate\Support\Facades\DB;
+use App\Domain\Services\Leads\Support\LeadTeam;
 
 /**
  * Asigna el vendedor de un lead (M18): por turnos entre los vendedores activos
  * (al que hace más tiempo no recibe uno) o por reglas de servicio (los que
  * atienden un servicio cuyo nombre aparece en el del lead; si nadie coincide,
- * por turnos). Solo cuentan vendedores que siguen en el equipo. Corre con el
- * espacio de trabajo activo.
+ * por turnos). Solo cuentan vendedores que siguen en el equipo con un rol que usa
+ * leads (0.84.0). Corre con el espacio de trabajo activo.
  */
 final class AssignLead
 {
@@ -24,8 +24,7 @@ final class AssignLead
         if ($mode === 'none') {
             return null;
         }
-        $members = DB::table('workspace_user')->where('workspace_id', $lead->workspace_id)->pluck('user_id')->map(fn ($v) => (string) $v)->all();
-        $sellers = LeadSeller::query()->where('active', true)->whereIn('user_id', $members)
+        $sellers = LeadSeller::query()->where('active', true)->whereIn('user_id', LeadTeam::ids($lead->workspace_id))
             ->orderByRaw('last_assigned_seq IS NOT NULL')->orderBy('last_assigned_seq')->orderBy('id')->get();
         if ($sellers->isEmpty()) {
             return null;

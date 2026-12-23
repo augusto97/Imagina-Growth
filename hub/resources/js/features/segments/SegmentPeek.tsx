@@ -5,7 +5,9 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { IconTile } from '@/components/ui/icon-tile';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Sparkline } from '@/components/ui/stat-card';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -96,8 +98,8 @@ export function SegmentPeek({
 
                 {!pending ? (
                     <dl className="igr:space-y-2.5">
-                        <ReachBar icon={MessageCircle} tone="igr:bg-success" label={t('segments.peek.whatsapp')} value={segment.channel_counts.whatsapp ?? 0} share={share(segment.channel_counts.whatsapp)} />
-                        <ReachBar icon={Mail} tone="igr:bg-info" label={t('segments.peek.email')} value={segment.channel_counts.email ?? 0} share={share(segment.channel_counts.email)} />
+                        <ReachBar icon={MessageCircle} tone="igr:bg-success-icon" label={t('segments.peek.whatsapp')} value={segment.channel_counts.whatsapp ?? 0} share={share(segment.channel_counts.whatsapp)} />
+                        <ReachBar icon={Mail} tone="igr:bg-info-icon" label={t('segments.peek.email')} value={segment.channel_counts.email ?? 0} share={share(segment.channel_counts.email)} />
                         {showValue ? (
                             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:pt-1 igr:text-support">
                                 <dt className="igr:text-muted-foreground">{t('segments.peek.value')}</dt>
@@ -110,7 +112,7 @@ export function SegmentPeek({
 
             <div className="igr:border-t igr:px-5 igr:py-4">
                 <div className="igr:mb-2 igr:flex igr:items-center igr:justify-between igr:gap-2">
-                    <h3 className="igr:text-caption igr:font-medium igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('segments.peek.who')}</h3>
+                    <h3 className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('segments.peek.who')}</h3>
                     {!pending && total > 0 ? (
                         <Link to={detail} className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-primary igr:hover:underline">
                             {t('segments.peek.seeAll', { count: total, formatted: formatNumber(total, workspace.locale) })}
@@ -151,26 +153,39 @@ export function SegmentPeek({
                 )}
             </div>
 
-            {onUse ? (
-                <div className="igr:flex igr:flex-wrap igr:gap-2 igr:border-t igr:bg-muted/30 igr:px-5 igr:py-3">
-                    {canManage ? (
-                        <>
-                            <Button size="sm" onClick={() => onUse(segment, 'campaign')} disabled={pending || empty}>
-                                <Megaphone />
-                                {t('segments.list.sendCampaign')}
-                            </Button>
-                            <Button size="sm" variant="outline" onClick={() => onUse(segment, 'flow')}>
-                                <Workflow />
-                                {t('segments.list.automate')}
-                            </Button>
-                        </>
-                    ) : null}
-                    {canOneByOne ? (
-                        <Button size="sm" variant="ghost" onClick={() => onUse(segment, 'oneByOne')} disabled={pending || empty}>
+            {onUse && (canManage || (canOneByOne && !empty)) ? (
+                // Una acción llena y las demás en «…» (0.84.0); con el grupo vacío, solo lo que sí se puede.
+                <div className="igr:flex igr:items-center igr:gap-2 igr:border-t igr:px-5 igr:py-3">
+                    {!canManage ? (
+                        <Button size="sm" onClick={() => onUse(segment, 'oneByOne')} disabled={pending}>
                             <MessagesSquare />
                             {t('segments.peek.oneByOne')}
                         </Button>
-                    ) : null}
+                    ) : empty ? (
+                        <Button size="sm" variant="outline" onClick={() => onUse(segment, 'flow')}>
+                            <Workflow />
+                            {t('segments.list.automate')}
+                        </Button>
+                    ) : (
+                        <>
+                            <Button size="sm" onClick={() => onUse(segment, 'campaign')} disabled={pending}>
+                                <Megaphone />
+                                {t('segments.list.sendCampaign')}
+                            </Button>
+                            <MoreMenu label={t('segments.table.use', { name: segment.name })} size="sm">
+                                <DropdownMenuItem onSelect={() => onUse(segment, 'flow')}>
+                                    <Workflow />
+                                    {t('segments.list.automate')}
+                                </DropdownMenuItem>
+                                {canOneByOne ? (
+                                    <DropdownMenuItem onSelect={() => onUse(segment, 'oneByOne')} disabled={pending}>
+                                        <MessagesSquare />
+                                        {t('segments.peek.oneByOne')}
+                                    </DropdownMenuItem>
+                                ) : null}
+                            </MoreMenu>
+                        </>
+                    )}
                 </div>
             ) : null}
         </Card>
@@ -180,20 +195,18 @@ export function SegmentPeek({
 export function ReachBar({ icon: Icon, tone, label, value, share }: { icon: typeof Mail; tone: string; label: string; value: number; share: number }) {
     const { workspace } = useWorkspace();
     return (
-        <div>
-            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-support">
-                <dt className="igr:flex igr:items-center igr:gap-1.5 igr:text-muted-foreground">
-                    <Icon className="igr:size-3.5" aria-hidden />
-                    {label}
-                </dt>
-                <dd className="igr:tabular-nums">
-                    <span className="igr:font-medium">{formatNumber(value, workspace.locale)}</span>
-                    <span className="igr:ml-1.5 igr:text-caption igr:text-muted-foreground">{share}%</span>
-                </dd>
-            </div>
-            <div className="igr:mt-1 igr:h-1.5 igr:overflow-hidden igr:rounded-full igr:bg-muted" aria-hidden>
+        <div className="igr:grid igr:grid-cols-[1fr_auto] igr:items-center igr:gap-x-2 igr:text-support">
+            <dt className="igr:flex igr:items-center igr:gap-1.5 igr:text-muted-foreground">
+                <Icon className="igr:size-3.5" aria-hidden />
+                {label}
+            </dt>
+            <dd className="igr:tabular-nums">
+                <span className="igr:font-medium">{formatNumber(value, workspace.locale)}</span>
+                <span className="igr:ml-1.5 igr:text-caption igr:text-muted-foreground">{share}%</span>
+            </dd>
+            <dd className="igr:col-span-2 igr:mt-1 igr:h-1.5 igr:overflow-hidden igr:rounded-full igr:bg-muted" aria-hidden>
                 <div className={`igr:h-full igr:rounded-full ${tone}`} style={{ width: `${Math.min(100, share)}%` }} />
-            </div>
+            </dd>
         </div>
     );
 }

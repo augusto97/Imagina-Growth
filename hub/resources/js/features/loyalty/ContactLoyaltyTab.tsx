@@ -2,6 +2,7 @@ import { Gift, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,6 +20,7 @@ import { isApiError } from '@/lib/api';
 import { formatDate, formatDateTime, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import { useAdjust, useContactLoyalty, useVoidInStore } from './api';
 import { entryAmount, reasonLabel, statusKey, statusTone } from './labels';
 import { pointsUnit, suggestSingular } from './pointsName';
@@ -39,7 +41,7 @@ export function ContactLoyaltyTab({ contactId }: { contactId: string }) {
     if (!allowed) {
         return <EmptyState icon={Gift} title={t('loyalty.contact.noAccessTitle')} description={t('loyalty.contact.noAccess')} />;
     }
-    if (q.isError) {
+    if (blockedByError(q)) {
         return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
     }
     if (q.isPending) {
@@ -76,12 +78,13 @@ export function ContactLoyaltyTab({ contactId }: { contactId: string }) {
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={q} />
             <dl className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:lg:grid-cols-4">
                 {tiles.map((tile) => (
                     <div key={tile.key} className="igr:rounded-lg igr:border igr:bg-card igr:p-3">
-                        <dt className="igr:text-xs igr:text-muted-foreground">{tile.label}</dt>
+                        <dt className="igr:text-caption igr:text-muted-foreground">{tile.label}</dt>
                         <dd className="igr:mt-1 igr:text-lg igr:font-semibold igr:tabular-nums">{tile.value}</dd>
-                        {tile.help ? <p className="igr:text-[11.5px] igr:text-muted-foreground">{tile.help}</p> : null}
+                        {tile.help ? <p className="igr:text-caption igr:text-muted-foreground">{tile.help}</p> : null}
                     </div>
                 ))}
             </dl>
@@ -101,7 +104,7 @@ export function ContactLoyaltyTab({ contactId }: { contactId: string }) {
                 </CardHeader>
                 <CardContent>
                     {d.ledger.length === 0 ? (
-                        <p className="igr:py-6 igr:text-center igr:text-[13px] igr:text-muted-foreground">{t('loyalty.contact.noMovements')}</p>
+                        <p className="igr:py-6 igr:text-center igr:text-support igr:text-muted-foreground">{t('loyalty.contact.noMovements')}</p>
                     ) : (
                         <Table>
                             <THead>
@@ -116,10 +119,10 @@ export function ContactLoyaltyTab({ contactId }: { contactId: string }) {
                             <TBody>
                                 {d.ledger.map((e) => (
                                     <TR key={e.id}>
-                                        <TD className="igr:text-xs igr:text-muted-foreground">{formatDateTime(e.created_at, workspace.locale, workspace.timezone)}</TD>
+                                        <TD className="igr:text-caption igr:text-muted-foreground">{formatDateTime(e.created_at, workspace.locale, workspace.timezone)}</TD>
                                         <TD>
                                             {reasonLabel(t, e)}
-                                            <span className="igr:ml-1.5 igr:text-xs igr:text-muted-foreground">{e.kind === 'wallet' ? t('loyalty.contact.walletShort') : name}</span>
+                                            <span className="igr:ml-1.5 igr:text-caption igr:text-muted-foreground">{e.kind === 'wallet' ? t('loyalty.contact.walletShort') : name}</span>
                                             {e.in_store ? <InStoreLine entryId={e.id} detail={e.in_store} currency={d.currency} onVoid={() => setVoiding(e.id)} /> : null}
                                         </TD>
                                         <TD>
@@ -176,7 +179,7 @@ function InStoreLine({ entryId, detail, currency, onVoid }: { entryId: string; d
         (x): x is string => x !== null && x !== '',
     );
     return (
-        <div className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-xs igr:text-muted-foreground" data-testid={`in-store-${entryId}`}>
+        <div className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground" data-testid={`in-store-${entryId}`}>
             {parts.length > 0 ? <span>{parts.join(' · ')}</span> : null}
             {detail.voided ? <Badge variant="secondary">{t('loyalty.contact.inStore.voidedBadge')}</Badge> : null}
             {detail.voidable ? (
@@ -206,17 +209,17 @@ function TierCard({ data }: { data: ContactLoyalty }) {
         <Card>
             <CardContent className="igr:flex igr:flex-col igr:gap-3 igr:py-4 igr:md:flex-row igr:md:items-center">
                 <div className="igr:min-w-40">
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('loyalty.contact.tier')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('loyalty.contact.tier')}</p>
                     <p className="igr:text-base igr:font-semibold">{tier.name ?? t('loyalty.contact.noTier')}</p>
-                    {tier.benefits.length > 0 ? <p className="igr:text-xs igr:text-muted-foreground">{tier.benefits.join(' · ')}</p> : null}
+                    {tier.benefits.length > 0 ? <p className="igr:text-caption igr:text-muted-foreground">{tier.benefits.join(' · ')}</p> : null}
                 </div>
                 {tier.next_name ? (
                     <div className="igr:flex-1 igr:space-y-1">
                         <Progress value={tier.progress_pct} label={t('loyalty.contact.progressTo', { name: tier.next_name })} />
-                        <p className="igr:text-xs igr:text-muted-foreground">{remainingText ? t('loyalty.contact.toNext', { remaining: remainingText, name: tier.next_name }) : null}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{remainingText ? t('loyalty.contact.toNext', { remaining: remainingText, name: tier.next_name }) : null}</p>
                     </div>
                 ) : (
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('loyalty.contact.topTier')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('loyalty.contact.topTier')}</p>
                 )}
             </CardContent>
         </Card>
@@ -276,7 +279,7 @@ function AdjustDialog({ contactId, data, onClose }: { contactId: string; data: C
                     <div className="igr:col-span-2 igr:space-y-1">
                         <Label htmlFor="adj-note">{t('loyalty.contact.note')}</Label>
                         <Textarea id="adj-note" rows={2} maxLength={300} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('loyalty.contact.noteHelp')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('loyalty.contact.noteHelp')}</p>
                         <FieldError message={server.note} />
                     </div>
                 </div>

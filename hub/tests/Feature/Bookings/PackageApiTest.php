@@ -147,7 +147,7 @@ it('arreglar una compra: ajustar, cambiar el vencimiento y devolver, con su moti
     expect($detail)->toMatchArray(['total' => 10, 'used' => 1, 'available' => 9, 'can_manage' => true, 'sold_by' => $this->marketing->name])
         ->and(array_map(fn ($m) => [$m['kind'], $m['amount']], $detail['movements']))->toBe([['purchase', 10], ['use', -1]])
         ->and($detail['appointments'][0])->toMatchArray(['id' => $a->publicId(), 'spent' => true, 'returnable' => false, 'service' => 'Clase de yoga'])
-        ->and($detail['refund'])->toBe(['suggested' => '405000.00', 'max' => '450000.00', 'currency' => 'COP', 'scheduled' => 1]);
+        ->and($detail['refund'])->toBe(['suggested' => '405000.00', 'max' => '450000.00', 'returned' => '0.00', 'currency' => 'COP', 'scheduled' => 1]);
 
     $this->postJson("{$url}/adjust", ['amount' => 2])->assertUnprocessable()->assertJsonValidationErrorFor('reason');
     $this->postJson("{$url}/adjust", ['amount' => 2, 'reason' => 'Cortesía', 'expected' => 5])->assertUnprocessable()->assertJsonValidationErrorFor('status'); // cambió mientras miraba

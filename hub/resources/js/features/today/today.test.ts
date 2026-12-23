@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/today.json';
-import { canSend, chatLink, groupByKind, hoursSince, kindLabelKey, lastMessageLine, neighbors, nextKey, pickKey, telLink, totalItems } from './logic';
-import { TODAY_KINDS, type TodayItem } from './types';
+import { canSend, chatLink, groupByKind, kindLabelKey, lastMessageLine, missingKinds, MOST, neighbors, nextKey, pickKey, placeOf, telLink, totalItems, whenShort } from './logic';
+import { TODAY_KINDS, type TodayItem, type TodayKind } from './types';
+
+const LIMITS = Object.fromEntries(TODAY_KINDS.map((k) => [k, 5])) as Record<TodayKind, number>;
 
 const item = (key: string, kind: TodayItem['kind']): TodayItem => ({ key, kind, since: null, due_at: null, days: null, overdue: false, lead: null, task: null, owner: null });
 
@@ -18,9 +20,21 @@ function has(path: string): boolean {
 
 describe('Hoy', () => {
     it('agrupa en el orden de urgencia y omite los grupos vacíos', () => {
-        const groups = groupByKind([item('s', 'stale'), item('r', 'reply'), item('t', 'task'), item('r2', 'reply')]);
+        const groups = groupByKind([item('s', 'stale'), item('r', 'reply'), item('t', 'task'), item('r2', 'reply')], {}, { stale: 1, reply: 2, task: 1, no_show: 0 }, LIMITS);
         expect(groups.map((g) => g.kind)).toEqual(['reply', 'task', 'stale']);
-        expect(groups[0]?.items.map((i) => i.key)).toEqual(['r', 'r2']);
+        expect(groups[0]?.rows.map((i) => i.key)).toEqual(['r', 'r2']);
+        expect(groups.every((g) => !g.loading)).toBe(true);
+    });
+
+    it('pide aparte solo los motivos que muestran más de lo que llegó (0.84.0)', () => {
+        const here = [item('r', 'reply'), item('s', 'stale')];
+        const counts = { reply: 60, stale: 1 };
+        expect(missingKinds(here, counts, { ...LIMITS, reply: 1 })).toEqual([]);
+        expect(missingKinds(here, counts, LIMITS)).toEqual([{ kind: 'reply', limit: 5 }]);
+        expect(missingKinds(here, counts, { ...LIMITS, reply: 5000 })).toEqual([{ kind: 'reply', limit: MOST }]);
+        const [reply] = groupByKind(here, {}, counts, LIMITS);
+        expect(reply).toMatchObject({ total: 60, loading: true });
+        expect(groupByKind(here, { reply: Array.from({ length: 5 }, (_, i) => item(`r${i}`, 'reply')) }, counts, LIMITS)[0]).toMatchObject({ loading: false, limit: 5 });
     });
 
     it('solo deja enviar con texto y con un canal disponible', () => {
@@ -31,9 +45,7 @@ describe('Hoy', () => {
         expect(canSend('x'.repeat(1001), 'email')).toBe(false);
     });
 
-    it('cuenta horas y el total', () => {
-        expect(hoursSince('2026-11-17T10:00:00Z', new Date('2026-11-17T14:30:00Z'))).toBe(4);
-        expect(hoursSince(null)).toBeNull();
+    it('cuenta el total', () => {
         expect(totalItems({ reply: 1, first_contact: 2, task: 0, next_step: 3, stale: 1 })).toBe(7);
         expect(totalItems({ reply: 1, confirm_booking: 2, no_show: 1 })).toBe(4);
         expect(totalItems(undefined)).toBe(0);
@@ -58,7 +70,7 @@ describe('Hoy', () => {
     });
 
     it('pone las citas en su lugar de urgencia', () => {
-        const groups = groupByKind([item('n', 'no_show'), item('b', 'confirm_booking'), item('r', 'reply'), item('s', 'stale')]);
+        const groups = groupByKind([item('n', 'no_show'), item('b', 'confirm_booking'), item('r', 'reply'), item('s', 'stale')], {}, { no_show: 1, confirm_booking: 1, reply: 1, stale: 1 }, LIMITS);
         expect(groups.map((g) => g.kind)).toEqual(['reply', 'confirm_booking', 'no_show', 'stale']);
     });
 });
@@ -80,9 +92,26 @@ describe('plan del día (0.61.0)', () => {
         expect(nextKey(list, 'ya-no-esta')).toBe('a');
     });
 
-    it('sabe el anterior, el siguiente y la posición', () => {
-        expect(neighbors(list, 'b')).toEqual({ prev: 'a', next: 'c', position: 2 });
-        expect(neighbors(list, 'a')).toEqual({ prev: null, next: 'b', position: 1 });
-        expect(neighbors(list, null)).toEqual({ prev: null, next: null, position: 0 });
+    it('sabe el anterior y el siguiente', () => {
+        expect(neighbors(list, 'b')).toEqual({ prev: 'a', next: 'c' });
+        expect(neighbors(list, 'a')).toEqual({ prev: null, next: 'b' });
+        expect(neighbors(list, null)).toEqual({ prev: null, next: null });
+    });
+
+    it('el lugar del abierto cuenta también lo que está plegado arriba (0.84.0)', () => {
+        const groups = groupByKind([...['r1', 'r2'].map((k) => item(k, 'reply')), item('s1', 'stale')], {}, { reply: 20, stale: 30 }, { ...LIMITS, reply: 2, stale: 1 });
+        expect(placeOf(groups, 'r2')).toBe(2);
+        expect(placeOf(groups, 's1')).toBe(21);
+        expect(placeOf(groups, 'ya-no-esta')).toBe(0);
+        expect(placeOf(groups, null)).toBe(0);
+    });
+
+    it('la fecha corta dice el año solo si no es este', () => {
+        const now = new Date('2026-12-23T15:00:00Z');
+        expect(whenShort('2026-12-03T15:00:00Z', 'es-CO', 'America/Bogota', now)).toBe('3 de diciembre');
+        expect(whenShort('2025-12-03T15:00:00Z', 'es-CO', 'America/Bogota', now)).toBe('3 de diciembre de 2025');
+        // En la zona del negocio: a las 2 a. m. en UTC todavía es el día anterior.
+        expect(whenShort('2026-12-03T02:00:00Z', 'es-CO', 'America/Bogota', now)).toBe('2 de diciembre');
+        expect(whenShort(null, 'es-CO', 'America/Bogota', now)).toBe('');
     });
 });

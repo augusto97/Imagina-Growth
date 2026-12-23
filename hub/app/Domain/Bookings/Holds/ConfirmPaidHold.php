@@ -146,9 +146,9 @@ final class ConfirmPaidHold implements ShouldQueue, WorkspaceAware
                 $own->forceFill(['payment_link_id' => null, 'status' => $own->status === 'held' ? 'expired' : $own->status])->save();
                 $link->forceFill(['booking_id' => $other->id])->save();
                 $other->payment_link_id = $link->id;
-                if ($other->total !== null && (float) $link->paid_amount > (float) $other->price) {
+                if ($other->total !== null && (float) $link->counted() > (float) $other->price) {
                     // Pagó más que el anticipo de esa hora (la otra se cobraba completa): lo que ya entró no se vuelve a pedir (0.82.0).
-                    $other->price = (float) $link->paid_amount < (float) $other->total ? (string) $link->paid_amount : $other->total;
+                    $other->price = (float) $link->counted() < (float) $other->total ? $link->counted() : $other->total;
                 }
                 PaidAppointment::create($other);
 
@@ -168,7 +168,7 @@ final class ConfirmPaidHold implements ShouldQueue, WorkspaceAware
     {
         return BookingHold::query()->live()->where('contact_id', $own->contact_id)->where('service_id', $own->service_id)->whereKeyNot($own->id)
             ->where('currency', $link->currency)->orderByDesc('created_at')->lockForUpdate()->get()
-            ->first(fn (BookingHold $h) => (float) $link->paid_amount + (float) ApplyGatewayPayment::TOLERANCE >= (float) $h->price);
+            ->first(fn (BookingHold $h) => (float) $link->counted() + (float) ApplyGatewayPayment::TOLERANCE >= (float) $h->price);
     }
 
     /** ¿Sigue libre su hora? Con las reglas del día en que la apartó; la que puso el equipo no depende del horario de atención. */

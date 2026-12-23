@@ -35,7 +35,7 @@ export function PurchasePanel({ id, onClose }: { id: string; onClose: () => void
                         <SheetHeader>
                             <SheetTitle>{t('packages.detail.loading')}</SheetTitle>
                         </SheetHeader>
-                        <SheetBody>{purchase.isError ? <ErrorState error={purchase.error} onRetry={() => void purchase.refetch()} /> : <Skeleton className="igr:h-80" />}</SheetBody>
+                        <SheetBody>{blockedByError(purchase) ? <ErrorState error={purchase.error} onRetry={() => void purchase.refetch()} /> : <Skeleton className="igr:h-80" />}</SheetBody>
                     </>
                 ) : (
                     <Detail purchase={purchase.data} />
@@ -147,7 +147,7 @@ function Detail({ purchase: p }: { purchase: PurchaseDetail }) {
 
                 {p.status !== 'pending' ? (
                     <section aria-label={t('packages.detail.appointments')}>
-                        <h3 className="igr:mb-2 igr:text-[13px] igr:font-semibold">{t('packages.detail.appointments')}</h3>
+                        <h3 className="igr:mb-2 igr:text-support igr:font-semibold">{t('packages.detail.appointments')}</h3>
                         {p.appointments.length === 0 ? (
                             <p className="igr:text-support igr:text-muted-foreground">{t('packages.detail.noAppointments')}</p>
                         ) : (
@@ -178,7 +178,7 @@ function Detail({ purchase: p }: { purchase: PurchaseDetail }) {
 
                 {p.movements.length > 0 ? (
                     <section aria-label={t('packages.detail.history')}>
-                        <h3 className="igr:mb-2 igr:text-[13px] igr:font-semibold">{t('packages.detail.history')}</h3>
+                        <h3 className="igr:mb-2 igr:text-support igr:font-semibold">{t('packages.detail.history')}</h3>
                         <ol className="igr:space-y-2.5">
                             {p.movements.map((m) => (
                                 <li key={m.id} className="igr:text-support">

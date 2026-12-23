@@ -19,10 +19,12 @@ import { BALANCE_METHODS, type BalanceMethod } from '@/features/agenda/types';
 import { ContactPicker, type ContactHit } from '@/features/contacts/ContactPicker';
 import { errorMessage } from '@/features/contacts/errors';
 import { unsentLink } from '@/features/payments/payments';
+import { ShareLink } from '@/features/payments/ShareLink';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { moneyText, parseMoney } from '@/lib/money';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { usePackages, useSellPackage } from './api';
 import { PackageIssueNote } from './PackageIssueNote';
@@ -146,7 +148,7 @@ function SellDialog({ contact: initial, packageId, chat, onOpenChange, onSold }:
                     <DialogDescription>{t('packages.sellDialog.help')}</DialogDescription>
                 </DialogHeader>
                 {list.isPending ? <Loading /> : null}
-                {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
+                {blockedByError(list) ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
                 {list.data && options.length === 0 ? <NoPackages onClose={close} /> : null}
                 {picked ? (
                     <div className="igr:space-y-4">
@@ -188,7 +190,15 @@ function SellDialog({ contact: initial, packageId, chat, onOpenChange, onSold }:
                         </Button>
                     ) : (
                         <>
-                            {link?.url ? null : (
+                            {/* Sin un chat, «Cerrar» queda de último recurso: lo que sigue es compartirlo. */}
+                            {noChat ? (
+                                <Button variant="ghost" onClick={close}>
+                                    {t('packages.sellDialog.close')}
+                                </Button>
+                            ) : null}
+                            {link?.url ? (
+                                <ShareLink link={{ concept: picked.name, amount: link.amount, currency: link.currency }} url={link.url} variant={noChat ? 'default' : 'outline'} />
+                            ) : (
                                 <Button
                                     variant="outline"
                                     loading={actions.link.isPending}
@@ -199,9 +209,7 @@ function SellDialog({ contact: initial, packageId, chat, onOpenChange, onSold }:
                                     {t('packages.sellDialog.create')}
                                 </Button>
                             )}
-                            {noChat ? (
-                                <Button onClick={close}>{t('packages.sellDialog.close')}</Button>
-                            ) : (
+                            {noChat ? null : (
                                 <Button
                                     loading={actions.send.isPending}
                                     disabled={ready && !actions.link.isPending ? undefined : true}
@@ -317,7 +325,7 @@ function RegisterDialog({ contact: initial, packageId, onOpenChange, onSold }: P
                     <DialogDescription>{t('packages.registerDialog.help')}</DialogDescription>
                 </DialogHeader>
                 {list.isPending ? <Loading /> : null}
-                {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
+                {blockedByError(list) ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
                 {list.data && picked === undefined ? <NoPackages onClose={close} /> : null}
                 {picked ? (
                     <form className="igr:space-y-4" onSubmit={submit}>
@@ -375,7 +383,7 @@ function RegisterDialog({ contact: initial, packageId, onOpenChange, onSold }: P
                             </div>
                         </div>
                         <div>
-                            <p className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('packages.registerDialog.method')}</p>
+                            <p className="igr:mb-1.5 igr:text-support igr:font-medium">{t('packages.registerDialog.method')}</p>
                             <SegmentedControl
                                 label={t('packages.registerDialog.method')}
                                 value={method}

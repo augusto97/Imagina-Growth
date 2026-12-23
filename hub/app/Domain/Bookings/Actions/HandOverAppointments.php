@@ -71,7 +71,7 @@ final class HandOverAppointments
                     continue;
                 }
                 // Dos citas de quien se va, a la vez, no caben las dos en quien las recibe.
-                $taken[] = [$start, $end, $service->before(), $service->after()];
+                $taken[] = [$start->getTimestamp(), $end->getTimestamp(), $service->before(), $service->after()];
                 $moved++;
                 if ($event !== null) {
                     $events[] = $event;

@@ -156,6 +156,7 @@ export function RelationshipMenu({
     align = 'end',
     className,
     compact = false,
+    quiet = false,
 }: {
     contactId: string;
     value: Relationship | null | undefined;
@@ -164,6 +165,8 @@ export function RelationshipMenu({
     className?: string;
     /** Solo el ícono con el nombre para el lector de pantalla (cabeceras estrechas). */
     compact?: boolean;
+    /** Sin borde y bajito, junto a las insignias de la persona (0.84.0). */
+    quiet?: boolean;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -197,10 +200,10 @@ export function RelationshipMenu({
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button
-                        variant="outline"
+                        variant={quiet ? 'ghost' : 'outline'}
                         size={compact ? 'icon' : 'sm'}
                         loading={pending}
-                        className={cn(isNonBusiness(current, types) && 'igr:border-dashed', className)}
+                        className={cn(quiet ? 'igr:h-7 igr:px-2' : isNonBusiness(current, types) && 'igr:border-dashed', className)}
                         aria-label={compact ? `${t('contacts.relationship.label')}: ${label}` : undefined}
                         title={compact ? label : undefined}
                     >

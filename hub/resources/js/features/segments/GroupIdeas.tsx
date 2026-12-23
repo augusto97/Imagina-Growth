@@ -6,8 +6,10 @@ import { Card } from '@/components/ui/card';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
-import { useSegmentPreview } from './api';
+import { blockedByError } from '@/lib/staleQuery';
+import { useNobodyIn, useSegmentPreview } from './api';
 import { groupIdeas, type GroupIdea, type IdeaKey } from './ideas';
 import type { DuplicateState } from './SegmentBuilderPage';
 
@@ -21,13 +23,22 @@ const LOOK: Record<IdeaKey, { icon: LucideIcon; tone: IconTone }> = {
     hotLeads: { icon: Flame, tone: 'orange' },
 };
 
+/** Las ideas que sirven hoy (0.84.0): sin las que no tienen a nadie. Si ninguna tiene (un negocio que empieza), salen todas y sin un cero en cada una. */
+function useIdeas(store: boolean, services: boolean): { ideas: GroupIdea[]; counted: boolean } {
+    const { workspace } = useWorkspace();
+    const all = groupIdeas(store, services);
+    const nobody = useNobodyIn(workspace.id, all.map((i) => i.definition));
+    const useful = all.filter((_, i) => nobody[i] !== true);
+    return useful.length > 0 ? { ideas: useful, counted: true } : { ideas: all, counted: false };
+}
+
 /**
  * «Ideas para empezar» (0.61.0): sin grupos propios, en lugar de un dibujo, grupos útiles con cuántas personas entrarían
  * hoy (la vista previa del hub). «Crear este grupo» abre el constructor con las condiciones puestas para revisarlas.
  */
 export function GroupIdeas({ store, services }: { store: boolean; services: boolean }) {
     const { t } = useTranslation();
-    const ideas = groupIdeas(store, services);
+    const { ideas, counted } = useIdeas(store, services);
     return (
         <section aria-labelledby="ideas-grupos" className="igr:mb-5">
             <div className="igr:mb-3 igr:flex igr:flex-wrap igr:items-baseline igr:justify-between igr:gap-2">
@@ -40,14 +51,14 @@ export function GroupIdeas({ store, services }: { store: boolean; services: bool
             </div>
             <div className="igr:-mx-4 igr:flex igr:snap-x igr:snap-mandatory igr:gap-3 igr:overflow-x-auto igr:px-4 igr:pb-1 igr:sm:mx-0 igr:sm:grid igr:sm:grid-cols-2 igr:sm:overflow-visible igr:sm:px-0 igr:sm:pb-0 igr:xl:grid-cols-4">
                 {ideas.map((idea) => (
-                    <IdeaCard key={idea.key} idea={idea} />
+                    <IdeaCard key={idea.key} idea={idea} counted={counted} />
                 ))}
             </div>
         </section>
     );
 }
 
-function IdeaCard({ idea }: { idea: GroupIdea }) {
+function IdeaCard({ idea, counted }: { idea: GroupIdea; counted: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
@@ -63,10 +74,10 @@ function IdeaCard({ idea }: { idea: GroupIdea }) {
         <Card className="igr:flex igr:w-[78%] igr:shrink-0 igr:snap-start igr:flex-col igr:p-4 igr:sm:w-auto">
             <div className="igr:flex igr:items-start igr:justify-between igr:gap-3">
                 <IconTile icon={look.icon} tone={look.tone} size="sm" />
-                <div className="igr:text-right" aria-live="polite">
+                <div className={cn('igr:text-right', !counted && 'igr:hidden')} aria-live="polite">
                     {preview.isPending ? (
                         <Skeleton className="igr:ml-auto igr:h-6 igr:w-14" />
-                    ) : preview.isError ? (
+                    ) : blockedByError(preview) ? (
                         <span className="igr:text-caption igr:text-muted-foreground">—</span>
                     ) : (
                         <span className="igr:text-section igr:leading-6 igr:font-semibold igr:tabular-nums">{formatNumber(preview.data.count, workspace.locale)}</span>
@@ -90,6 +101,7 @@ function IdeaCard({ idea }: { idea: GroupIdea }) {
  */
 export function IdeaPicker({ store, services, onPick }: { store: boolean; services: boolean; onPick: (idea: { name: string; description: string; definition: GroupIdea['definition'] }) => void }) {
     const { t } = useTranslation();
+    const { ideas, counted } = useIdeas(store, services);
     return (
         <Card className="igr:overflow-hidden">
             <div className="igr:border-b igr:px-4 igr:py-3">
@@ -97,15 +109,15 @@ export function IdeaPicker({ store, services, onPick }: { store: boolean; servic
                 <p className="igr:text-caption igr:text-muted-foreground">{t('segments.ideas.pickHelp')}</p>
             </div>
             <ul className="igr:divide-y">
-                {groupIdeas(store, services).map((idea) => (
-                    <IdeaRow key={idea.key} idea={idea} onPick={onPick} />
+                {ideas.map((idea) => (
+                    <IdeaRow key={idea.key} idea={idea} counted={counted} onPick={onPick} />
                 ))}
             </ul>
         </Card>
     );
 }
 
-function IdeaRow({ idea, onPick }: { idea: GroupIdea; onPick: (idea: { name: string; description: string; definition: GroupIdea['definition'] }) => void }) {
+function IdeaRow({ idea, counted, onPick }: { idea: GroupIdea; counted: boolean; onPick: (idea: { name: string; description: string; definition: GroupIdea['definition'] }) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const preview = useSegmentPreview(workspace.id, idea.definition);
@@ -124,11 +136,11 @@ function IdeaRow({ idea, onPick }: { idea: GroupIdea; onPick: (idea: { name: str
                     <span className="igr:block igr:truncate igr:text-support igr:font-medium">{name}</span>
                     <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{help}</span>
                 </span>
-                <span className="igr:shrink-0 igr:text-right">
+                <span className={cn('igr:shrink-0 igr:text-right', !counted && 'igr:hidden')}>
                     {preview.isPending ? (
                         <Skeleton className="igr:h-4 igr:w-10" />
                     ) : (
-                        <span className="igr:text-support igr:font-semibold igr:tabular-nums">{preview.isError ? '—' : formatNumber(preview.data.count, workspace.locale)}</span>
+                        <span className="igr:text-support igr:font-semibold igr:tabular-nums">{blockedByError(preview) ? '—' : formatNumber(preview.data.count, workspace.locale)}</span>
                     )}
                 </span>
             </button>

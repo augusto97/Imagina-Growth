@@ -128,6 +128,8 @@ it('una conexión de antes, con su propio cliente, también dice que hay que vol
     $busy('2026-12-01');
     expect(switchStaff($this)['calendar_status'])->toBe('ok');
 
+    // Después de una falla no se le vuelve a preguntar en un minuto (0.84.0).
+    $this->travel(61)->seconds();
     $this->refake(['oauth2.googleapis.com/token' => Http::response(['error' => 'invalid_grant'], 400)]);
     $busy('2026-12-02');
     $busy('2026-12-03');

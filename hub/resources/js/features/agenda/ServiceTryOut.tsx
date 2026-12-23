@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CopyButton } from '@/components/ui/copy-field';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -14,6 +15,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { decisionText } from './rules';
 import { useAccessLinks, useServicesFor } from './rulesApi';
@@ -47,7 +49,7 @@ function Result({ contact }: { contact: ContactHit }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const query = useServicesFor(workspace.id, contact.id);
-    if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    if (blockedByError(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     if (query.isPending) return <Skeleton className="igr:h-28 igr:rounded-lg" />;
     return (
         <>
@@ -59,7 +61,7 @@ function Result({ contact }: { contact: ContactHit }) {
                         const Icon = row.decision.allowed ? Check : Minus;
                         return (
                             <li key={row.service.id} className="igr:flex igr:items-start igr:gap-2.5 igr:px-3 igr:py-2.5">
-                                <Icon className={cn('igr:mt-0.5 igr:size-4 igr:shrink-0', row.decision.allowed ? 'igr:text-success' : 'igr:text-muted-foreground')} aria-hidden />
+                                <Icon className={cn('igr:mt-0.5 igr:size-4 igr:shrink-0', row.decision.allowed ? 'igr:text-success-icon' : 'igr:text-muted-foreground')} aria-hidden />
                                 <div className="igr:min-w-0">
                                     <p className="igr:text-body igr:font-medium">{row.service.name}</p>
                                     <p className="igr:text-support igr:text-muted-foreground">{decisionText(row, workspace, t)}</p>
@@ -79,6 +81,7 @@ function PersonalLink({ contact, active }: { contact: ContactHit; active: Active
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { create, revoke } = useAccessLinks(workspace.id, contact.id);
+    const [ending, setEnding] = useState<ActiveAccessLink | null>(null);
     const made = create.data ?? null;
     const failed = (e: unknown) => toast.error(errorMessage(e, t));
     const run = (via: 'email' | null) =>
@@ -90,14 +93,14 @@ function PersonalLink({ contact, active }: { contact: ContactHit; active: Active
     return (
         <section className="igr:space-y-3 igr:border-t igr:pt-4">
             <div>
-                <h3 className="igr:text-[13px] igr:font-semibold">{t('agenda.rules.link.title')}</h3>
+                <h3 className="igr:text-support igr:font-semibold">{t('agenda.rules.link.title')}</h3>
                 <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('agenda.rules.link.help')}</p>
             </div>
             {made !== null && made.sent_via === null ? (
                 <div className="igr:space-y-1.5">
                     {create.variables === 'email' ? <Callout tone="warning">{t('agenda.rules.link.notSent')}</Callout> : null}
                     <div className="igr:flex igr:items-center igr:gap-2">
-                        <Input readOnly value={made.url} aria-label={t('agenda.rules.link.title')} className="igr:min-w-0 igr:flex-1 igr:font-mono igr:text-xs" onFocus={(e) => e.target.select()} />
+                        <Input readOnly value={made.url} aria-label={t('agenda.rules.link.title')} className="igr:min-w-0 igr:flex-1 igr:font-mono igr:text-caption" onFocus={(e) => e.target.select()} />
                         <CopyButton value={made.url} label={t('agenda.rules.link.copy')} />
                     </div>
                     <p className="igr:text-caption igr:text-muted-foreground">{t('agenda.rules.link.once', { date: date(made.expires_at) })}</p>
@@ -124,26 +127,33 @@ function PersonalLink({ contact, active }: { contact: ContactHit; active: Active
                                 {' · '}
                                 {l.last_used_at === null ? t('agenda.rules.link.unused') : t('agenda.rules.link.used', { date: date(l.last_used_at) })}
                             </span>
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                loading={revoke.isPending && revoke.variables === l.id}
-                                onClick={() =>
-                                    revoke.mutate(l.id, {
-                                        onSuccess: () => {
-                                            toast.success(t('agenda.rules.link.revoked'));
-                                            if (made?.id === l.id) create.reset();
-                                        },
-                                        onError: failed,
-                                    })
-                                }
-                            >
+                            <Button size="sm" variant="ghost" onClick={() => setEnding(l)}>
                                 {t('agenda.rules.link.revoke')}
                             </Button>
                         </li>
                     ))}
                 </ul>
             ) : null}
+            <ConfirmDialog
+                open={ending !== null}
+                onOpenChange={(o) => !o && setEnding(null)}
+                tone="danger"
+                title={t('agenda.rules.link.revokeTitle')}
+                description={t('agenda.rules.link.revokeHelp', { name: contact.name })}
+                confirmLabel={t('agenda.rules.link.revokeAction')}
+                loading={revoke.isPending}
+                onConfirm={() =>
+                    ending &&
+                    revoke.mutate(ending.id, {
+                        onSuccess: () => {
+                            toast.success(t('agenda.rules.link.revoked'));
+                            if (made?.id === ending.id) create.reset();
+                        },
+                        onError: failed,
+                        onSettled: () => setEnding(null),
+                    })
+                }
+            />
         </section>
     );
 }

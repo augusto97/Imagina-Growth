@@ -7,6 +7,7 @@ namespace App\Domain\Bookings\Holds;
 use App\Domain\Bookings\Balance\BalanceBook;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
+use App\Domain\Payments\Models\PaymentLink;
 
 /**
  * La cita que nace de una hora apartada y pagada (0.79.0): con el mismo `id` y el mismo token, así el enlace que ya tiene la
@@ -26,7 +27,8 @@ final class PaidAppointment
                 'manage_token' => $hold->manage_token, 'notes' => $hold->notes, 'answers' => $hold->answers, 'reminders' => [],
                 'payment_status' => 'paid', 'price' => $hold->price, 'currency' => $hold->currency, 'payment_link_id' => $hold->payment_link_id, 'total' => $hold->total,
             ]);
-            $appointment->forceFill(['id' => $hold->id, 'balance_due' => BalanceBook::owed($appointment)])->save();
+            $appointment->forceFill(['id' => $hold->id, 'balance_due' => BalanceBook::owed($appointment),
+                'refunded_amount' => PaymentLink::query()->whereKey($hold->payment_link_id)->value('refunded_amount')])->save(); // pudo esperar su hora (0.84.0)
         }
         // `finished_at` se guarda cuando sale todo lo que sigue (`FinishPaidHold`). `held_until` ya no ocupa nada: al día, la
         // reparación de `igr:bookings:holds` la encuentra aunque la hora se hubiera vencido hace semanas.

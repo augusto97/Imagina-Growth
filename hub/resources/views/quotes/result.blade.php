@@ -1,6 +1,6 @@
 @extends('quotes.layout')
 
-@section('title', $name)
+@section('title', __('Tu precio estimado').' · '.$name)
 
 @section('head')
     <style>
@@ -8,8 +8,9 @@
         .badge { width: 56px; height: 56px; margin: 4px auto 14px; border-radius: 50%; display: grid; place-items: center; background: var(--soft-2); color: var(--accent);
             animation: pop .5s cubic-bezier(.2, .9, .3, 1.3) both; }
         .badge svg { width: 28px; height: 28px; }
-        .label { color: var(--muted); font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 6px; }
-        .amount { font-size: clamp(28px, 8vw, 40px); line-height: 1.15; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 0 0 6px;
+        h1 { margin: 0 0 6px; font-weight: inherit; letter-spacing: 0; }
+        .label { display: block; color: var(--muted); font-size: 14px; line-height: 1.5; font-weight: 600; margin: 0 0 6px; }
+        .amount { display: block; font-size: clamp(28px, 8vw, 40px); line-height: 1.15; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
             animation: reveal .7s .15s ease both; }
         .for { color: var(--muted); margin: 0 0 18px; animation: fade .5s .35s ease both; }
         .incl { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; animation: fade .5s .45s ease both; }
@@ -26,12 +27,11 @@
 @endsection
 
 @section('content')
-    <div class="card result" role="status">
+    <div class="card result">
         <div class="badge" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
         </div>
-        <p class="label">{{ __('Tu precio estimado') }}</p>
-        <p class="amount">{{ $range }}</p>
+        <h1><span class="label">{{ __('Tu precio estimado') }}</span> <span class="amount">{{ $range }}</span></h1>
         <p class="for">{{ $name }}</p>
         @if ($lines !== [])
             <ul class="incl" aria-label="{{ __('Incluye') }}">

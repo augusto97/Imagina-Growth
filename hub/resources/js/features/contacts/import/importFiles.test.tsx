@@ -85,7 +85,7 @@ describe('importar contactos', () => {
         const user = userEvent.setup();
         await user.upload(screen.getByLabelText('Elegir archivo'), new File(['BEGIN:VCARD'], 'contactos.vcf', { type: 'text/vcard' }));
 
-        expect(await screen.findByText('2 contactos del archivo no tienen teléfono ni correo: no se importan.')).toBeTruthy();
+        expect(await screen.findByText('2 personas del archivo no tienen teléfono ni correo: no se importan.')).toBeTruthy();
         expect(fetchSpy).toHaveBeenCalledWith('/api/w/ws_1/contacts/imports/preview', expect.objectContaining({ method: 'POST' }));
         await user.click(screen.getByRole('button', { name: /Continuar/ }));
         expect(await screen.findByText(/Los contactos de tu celular no traen una autorización para promociones/)).toBeTruthy();

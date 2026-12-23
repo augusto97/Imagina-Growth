@@ -112,6 +112,18 @@ it('con errores vuelve a la página con lo escrito y el mensaje junto a la pregu
     expect(app(CurrentWorkspace::class)->run($this->ws, fn () => Quote::query()->count()))->toBe(0);
 });
 
+it('el error queda en su campo y el resultado tiene un título (0.84.0)', function () {
+    $html = $this->post($this->url, quotePageBody(['c' => ['first_name' => 'Ana', 'phone' => '12']]))->assertStatus(422)->getContent();
+    expect(preg_match('/<input class="text" id="c-phone"[^>]*aria-invalid="true" aria-describedby="ce-phone"/', $html))->toBe(1)
+        ->and(preg_match('/<input class="text" id="c-first_name"[^>]*aria-invalid/', $html))->toBe(0);
+    $html = $this->post($this->url, quotePageBody(['a' => ['area' => '1', 'tipo' => 'vinilo']]))->assertStatus(422)->getContent();
+    expect(preg_match('/<input id="f-0"[^>]*aria-invalid="true"/', $html))->toBe(1);
+
+    $html = $this->get((string) $this->post($this->url, quotePageBody())->headers->get('Location'))->assertOk()->getContent();
+    expect(preg_match_all('/<h1/', $html))->toBe(1)->and(preg_match('#<h1>.*Tu precio estimado.*\$686\.000 – \$839\.000 COP.*</h1>#s', $html))->toBe(1)
+        ->and($html)->toContain('<title>Tu precio estimado · Pintura de interiores');
+});
+
 it('el campo trampa no guarda nada', function () {
     $this->post($this->url, quotePageBody(['website' => 'http://spam.example']))->assertStatus(303)->assertHeader('Location', rtrim((string) config('app.url'), '/').$this->url);
     expect(app(CurrentWorkspace::class)->run($this->ws, fn () => Quote::query()->count()))->toBe(0);

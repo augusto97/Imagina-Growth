@@ -12,8 +12,12 @@ use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Support\BookingImages;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Bookings\Support\SlotFinder;
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\NumberStyle;
 use Carbon\CarbonImmutable;
+use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -25,7 +29,78 @@ use InvalidArgumentException;
  */
 final class BookingPageParts
 {
+    /** «Con quien esté disponible» en `?persona=`. Se escribe (0.84.0): sin nada, al cambiar una cita manda quien ya la atiende. */
+    public const ANYONE = 'cualquiera';
+
     public function __construct(private readonly SlotFinder $finder) {}
+
+    /**
+     * Con quién quiere la hora nueva quien cambia su cita (0.84.0): la persona que eligió en la lista o, si no la tocó, quien ya
+     * lo atiende. Null: con quien esté disponible.
+     *
+     * @param  array<string, string>  $options
+     */
+    public static function chosenPerson(Request $request, array $options, ?string $keeper): ?BookingStaff
+    {
+        $picked = $request->query('persona');
+
+        return match (true) {
+            is_string($picked) && array_key_exists($picked, $options) => BookingStaff::findByPublicId($picked),
+            $picked === self::ANYONE || $keeper === null => null,
+            default => BookingStaff::query()->find($keeper),
+        };
+    }
+
+    /**
+     * Quién lo va a atender a esa hora: la persona que eligió o, con quien esté disponible, quien ya lo atiende si puede y si
+     * no, otra. False: nadie puede.
+     */
+    public static function whoAt(SlotFinder $finder, Workspace $workspace, BookingService $service, CarbonImmutable $start, ?BookingStaff $chosen, ?string $keeper): string|null|false
+    {
+        foreach ($chosen !== null ? [$chosen->id] : array_unique([$keeper, null]) as $id) {
+            $who = $finder->freeAt($workspace, $service, $start, $id);
+            if ($who !== false) {
+                return $who;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Lo que llevan los enlaces con lo que eligió en «¿Con quién?». Vacío si no hay lista o si no hay una persona de antes.
+     *
+     * @param  array<string, string>  $options
+     * @return list<array{0: string, 1: string}>
+     */
+    public static function choice(array $options, ?BookingStaff $chosen, ?string $keeper): array
+    {
+        return $options === [] || ($chosen === null && $keeper === null) ? [] : [['persona', $chosen?->publicId() ?? self::ANYONE]];
+    }
+
+    /**
+     * Quién lo va a atender, para mostrarlo antes de confirmar. Si no es la persona de antes, se dice con un texto: la página
+     * seguía diciendo «Con Laura» y la cita quedaba con otra persona.
+     *
+     * @param  bool  $paid  un pago que se quedó sin su hora: todavía no hay cita
+     * @return array{who: string|null, whoText?: string, staffName?: string}
+     */
+    public static function attends(?string $id, ?string $before, bool $paid = false): array
+    {
+        $people = BookingStaff::query()->whereIn('id', array_filter([$id, $before]))->get()->keyBy('id');
+        $person = $people->get((string) $id);
+        if ($person === null || $id === $before) {
+            return ['who' => $person?->publicId()];
+        }
+        $old = $people->get((string) $before)?->name;
+        $names = ['name' => $person->name, 'old' => $old];
+
+        return ['who' => $person->publicId(), 'staffName' => $person->name, 'whoText' => match (true) {
+            $old === null => __('Te atiende :name.', $names),
+            $paid => __('Te atiende :name. Habías elegido una hora con :old.', $names),
+            default => __('Te atiende :name. Tu cita de ahora es con :old.', $names),
+        }];
+    }
 
     /**
      * El calendario del mes (`mes`, o el del día `dia`; sin ninguno, el primero con horarios libres) y las horas
@@ -53,23 +128,21 @@ final class BookingPageParts
         $persona = $staff !== null && count($staffOptions) > 1 ? $staff->publicId() : null;
 
         $finder = $moving !== null ? $this->finder->ignoring($moving) : $this->finder;
-        $slots = $this->monthSlots($finder, $workspace, $service, $month, $today, $latest, $staff?->id, $after, $until);
-        if ($auto && $slots === [] && $month->addMonth()->lessThanOrEqualTo($latest)) {
+        $starts = $this->monthStarts($finder, $workspace, $service, $month, $today, $latest, $staff?->id, $after, $until);
+        if ($auto && $starts === [] && $month->addMonth()->lessThanOrEqualTo($latest)) {
             // Sin mes pedido y sin horarios en lo que queda de este: abre el siguiente.
             $month = $month->addMonth();
-            $slots = $this->monthSlots($finder, $workspace, $service, $month, $today, $latest, $staff?->id, $after, $until);
+            $starts = $this->monthStarts($finder, $workspace, $service, $month, $today, $latest, $staff?->id, $after, $until);
         }
 
+        $zone = new DateTimeZone($tz);
         $days = [];
-        foreach ($slots as $slot) {
-            $local = $slot['start']->setTimezone($tz);
-            $date = $local->format('Y-m-d');
-            $value = $slot['start']->toIso8601ZuluString();
-            $days[$date][$value] ??= ['value' => $value, 'label' => $local->format('g:i a'), 'period' => self::period((int) $local->format('G')),
-                'full' => Str::ucfirst(PublicBooking::day($slot['start'], $tz)).' · '.$local->format('g:i a')];
+        foreach ($starts as $at) {
+            $local = (new DateTimeImmutable('@'.$at))->setTimezone($zone);
+            $days[$local->format('Y-m-d')][] = ['value' => gmdate('Y-m-d\TH:i:s\Z', $at), 'label' => $local->format('g:i a'), 'period' => self::period((int) $local->format('G'))];
         }
         $selected = $wantedDay !== null && isset($days[$wantedDay->format('Y-m-d')]) ? $wantedDay->format('Y-m-d') : (array_key_first($days) ?? null);
-        $link = fn (array $params) => $selfUrl.self::query($carry, $params + ['persona' => $persona]);
+        $link = fn (array $params) => $selfUrl.self::query($carry, $params + ($persona !== null ? ['persona' => $persona] : []));
 
         $weeks = [];
         $cursor = $month->startOfWeek(CarbonImmutable::MONDAY);
@@ -91,9 +164,10 @@ final class BookingPageParts
         }
         $prev = $month->subMonth();
         $next = $month->addMonth();
+        $selectedLabel = $selected !== null ? Str::ucfirst(PublicBooking::day(CarbonImmutable::parse($selected, $tz), $tz)) : null;
         $times = [];
         foreach ($selected !== null ? $days[$selected] : [] as $slot) {
-            $times[$slot['period']][] = $slot + ['url' => $link(['mes' => $month->format('Y-m'), 'dia' => $selected, 'hora' => $slot['value']])];
+            $times[$slot['period']][] = $slot + ['full' => $selectedLabel.' · '.$slot['label'], 'url' => $link(['mes' => $month->format('Y-m'), 'dia' => $selected, 'hora' => $slot['value']])];
         }
 
         return [
@@ -103,11 +177,13 @@ final class BookingPageParts
             'prevUrl' => $prev->greaterThanOrEqualTo($today->startOfMonth()) ? $link(['mes' => $prev->format('Y-m')]) : null,
             'nextUrl' => $next->lessThanOrEqualTo($latest) ? $link(['mes' => $next->format('Y-m')]) : null,
             'selectedDay' => $selected,
-            'selectedDayLabel' => $selected !== null ? Str::ucfirst(PublicBooking::day(CarbonImmutable::parse($selected, $tz), $tz)) : null,
+            'selectedDayLabel' => $selectedLabel,
             'times' => $times,
             'monthEmpty' => $days === [],
             // No queda ninguna hora, ni en este mes ni en los que siguen, porque su paquete vence antes (0.83.0).
             'tooLate' => $cut && $days === [] && $month->addMonth()->greaterThan($latest) ? $tooLate : null,
+            // Esa persona no tiene ninguna hora este mes: se ofrecen las de los demás (0.84.0).
+            'othersUrl' => $days === [] && $persona !== null ? $link(['persona' => self::ANYONE, 'mes' => $month->format('Y-m')]) : null,
             'staffOptions' => $staffOptions,
             'persona' => $persona,
             'selfUrl' => $selfUrl,
@@ -115,8 +191,8 @@ final class BookingPageParts
         ];
     }
 
-    /** @return list<array{start: CarbonImmutable, end: CarbonImmutable, staff_id: string|null}> */
-    private function monthSlots(SlotFinder $finder, Workspace $workspace, BookingService $service, CarbonImmutable $month, CarbonImmutable $today, CarbonImmutable $latest, ?string $staffId, ?CarbonImmutable $after, ?CarbonImmutable $until): array
+    /** @return list<int> cuándo empiezan las horas libres del mes, en segundos */
+    private function monthStarts(SlotFinder $finder, Workspace $workspace, BookingService $service, CarbonImmutable $month, CarbonImmutable $today, CarbonImmutable $latest, ?string $staffId, ?CarbonImmutable $after, ?CarbonImmutable $until): array
     {
         $from = $month->max($today);
         $to = $month->endOfMonth()->startOfDay()->min($latest);
@@ -124,10 +200,8 @@ final class BookingPageParts
             return [];
         }
 
-        $slots = $finder->slots($workspace, $service, $from, (int) $from->diffInDays($to) + 1, $staffId);
-
-        return $after === null && $until === null ? $slots
-            : array_values(array_filter($slots, fn (array $s) => ($after === null || $s['start']->greaterThan($after)) && ($until === null || $s['start']->lessThanOrEqualTo($until))));
+        return array_values(array_filter($finder->starts($workspace, $service, $from, (int) $from->diffInDays($to) + 1, $staffId),
+            fn (int $at) => ($after === null || $at > $after->getTimestamp()) && ($until === null || $at <= $until->getTimestamp())));
     }
 
     /**
@@ -275,11 +349,10 @@ final class BookingPageParts
         return self::date($value.'-01', $tz);
     }
 
+    /** «$80.000 COP», «$1,500.50 MXN»: siempre con la moneda (aquí se paga) y las cifras como en el país del negocio (0.84.0). */
     public static function money(string $amount, string $currency): string
     {
-        $decimals = in_array($currency, ['COP'], true) ? 0 : 2;
-
-        return '$'.number_format((float) $amount, $decimals, ',', '.').' '.$currency;
+        return '$'.NumberStyle::format((float) $amount, OrderActions::decimals($currency)).' '.$currency;
     }
 
     /**

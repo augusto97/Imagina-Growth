@@ -43,7 +43,7 @@ export function PriceExamples({ kind, definition, currency }: { kind: Calculator
 
     return (
         <div className="igr:space-y-3" aria-live="polite">
-            <p className="igr:flex igr:items-center igr:gap-2 igr:text-sm igr:font-semibold">
+            <p className="igr:flex igr:items-center igr:gap-2 igr:text-body igr:font-semibold">
                 <Calculator className="igr:size-4 igr:text-primary" aria-hidden />
                 {t('quotes.wizard.examples')}
             </p>

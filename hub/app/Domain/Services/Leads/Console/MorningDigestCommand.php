@@ -14,7 +14,7 @@ use Throwable;
 
 /**
  * Resumen matutino de «Hoy» a cada vendedor (M18). Corre cada hora: a cada espacio de
- * trabajo con el resumen encendido le toca desde las 7:00 de su zona, una vez al día.
+ * trabajo con el resumen encendido le toca entre las 7:00 y las 11:00 de su zona, una vez al día.
  */
 final class MorningDigestCommand extends Command
 {

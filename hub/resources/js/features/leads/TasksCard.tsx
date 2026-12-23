@@ -5,7 +5,9 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SIDE_LINK, SideSection } from '@/components/ui/side-section';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
@@ -25,19 +27,19 @@ export function TasksCard({ leadId, tasks }: { leadId: string; tasks: LeadTask[]
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
 
     return (
-        <section aria-labelledby={`tasks-${leadId}`}>
-            <div className="igr:mb-2 igr:flex igr:items-center igr:justify-between">
-                <h3 id={`tasks-${leadId}`} className="igr:text-[13px] igr:font-medium">
-                    {t('leads.tasks.title')}
-                </h3>
-                <Link to={`/w/${workspace.id}/hoy?ver=embudo`} className="igr:text-xs igr:text-primary igr:hover:underline">
+        <SideSection
+            title={t('leads.tasks.title')}
+            titleId={`tasks-${leadId}`}
+            action={
+                <Link to={`/w/${workspace.id}/hoy?ver=embudo`} className={cn(SIDE_LINK, 'igr:text-caption')}>
                     {t('leads.tasks.today')}
                 </Link>
-            </div>
+            }
+        >
             {tasks.length > 0 ? (
                 <ul className="igr:mb-3 igr:space-y-1.5">
                     {tasks.map((task) => (
-                        <li key={task.id} className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                        <li key={task.id} className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                             <input
                                 type="checkbox"
                                 className="igr:mt-0.5 igr:size-4"
@@ -53,7 +55,7 @@ export function TasksCard({ leadId, tasks }: { leadId: string; tasks: LeadTask[]
                             )}
                             <span className={task.status === 'done' ? 'igr:text-muted-foreground igr:line-through' : undefined}>
                                 {task.title}
-                                <span className="igr:block igr:text-xs igr:text-muted-foreground">
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">
                                     {formatDateTime(task.due_at, workspace.locale, workspace.timezone)}
                                     {task.source === 'flow' ? ` · ${t('leads.tasks.fromFlow')}` : ''}
                                 </span>
@@ -93,6 +95,6 @@ export function TasksCard({ leadId, tasks }: { leadId: string; tasks: LeadTask[]
                     {t('leads.tasks.add')}
                 </Button>
             </form>
-        </section>
+        </SideSection>
     );
 }

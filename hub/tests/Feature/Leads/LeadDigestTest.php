@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Testing\FakeMessageDispatcher;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadSeller;
@@ -46,6 +47,23 @@ it('a las 7:00 le manda al vendedor su lista de hoy por WhatsApp, una sola vez y
 
     // El domingo no sale.
     $this->travelTo(CarbonImmutable::parse('2026-11-22 08:00:00', 'America/Bogota'));
+    $this->artisan('igr:leads:morning-digest')->assertSuccessful();
+    expect($this->fake->dispatched)->toHaveCount(1);
+});
+
+it('R14: a las 3 de la tarde ya no sale un «Buenos días», y si el envío falla lo intenta en la siguiente vuelta de la mañana', function () {
+    ($this->in)(fn () => LeadSettings::query()->create(['workspace_id' => $this->ws->id, 'assistant' => ['digest' => true]]));
+    // Se encendió por la tarde, o la cola estuvo detenida toda la mañana.
+    $this->travelTo(CarbonImmutable::parse('2026-11-17 15:10:00', 'America/Bogota'));
+    $this->artisan('igr:leads:morning-digest')->assertSuccessful();
+    expect($this->fake->dispatched)->toBe([]);
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 07:10:00', 'America/Bogota'));
+    $this->fake->respondWith(fn () => DispatchResult::denied('channel_down'));
+    $this->artisan('igr:leads:morning-digest')->assertSuccessful();
+    expect($this->fake->respondWith(null)->dispatched)->toBe([]);
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 08:10:00', 'America/Bogota'));
+    $this->artisan('igr:leads:morning-digest')->assertSuccessful();
     $this->artisan('igr:leads:morning-digest')->assertSuccessful();
     expect($this->fake->dispatched)->toHaveCount(1);
 });

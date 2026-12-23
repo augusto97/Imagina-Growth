@@ -55,7 +55,7 @@ export function UseGroupDialog({ segment, mode, onClose }: { segment: Pick<Segme
                 >
                     {mode === 'campaign' ? (
                         <fieldset>
-                            <legend className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('segments.use.channel')}</legend>
+                            <legend className="igr:mb-1.5 igr:text-support igr:font-medium">{t('segments.use.channel')}</legend>
                             <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                                 {(['whatsapp', 'email'] as const).map((c) => {
                                     const Icon = c === 'whatsapp' ? MessageCircle : Mail;
@@ -88,7 +88,7 @@ export function UseGroupDialog({ segment, mode, onClose }: { segment: Pick<Segme
                     </div>
                     <FieldError message={mutation.isError ? errorMessage(mutation.error, t) : undefined} />
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={onClose}>
+                        <Button type="button" variant="ghost" onClick={onClose}>
                             {t('common.cancel')}
                         </Button>
                         <Button type="submit" loading={mutation.isPending} disabled={name.trim() === ''}>

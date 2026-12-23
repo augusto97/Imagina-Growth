@@ -13,6 +13,7 @@ import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney } from '@/lib/format';
 import { moneyText, parseAmount } from '@/lib/money';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { usePackageMutations, usePackagePreview } from './api';
 import { MAX_RETURN_HOURS, SESSIONS, VALID_DAYS, type SessionPackage } from './types';
@@ -102,7 +103,7 @@ export function PackageEditor({ item, services, currency, onClose }: { item: Ses
 
     return (
         <Sheet open onOpenChange={(o) => !o && onClose()}>
-            <SheetContent side="right" className="igr:sm:max-w-xl">
+            <SheetContent side="right" dirty={JSON.stringify(form) !== JSON.stringify(initial(item, services)) || undefined} className="igr:sm:max-w-xl">
                 <SheetHeader>
                     <SheetTitle>{t(item === null ? 'packages.editor.new' : 'packages.editor.edit')}</SheetTitle>
                     <SheetDescription>{t('packages.editor.description')}</SheetDescription>
@@ -115,12 +116,12 @@ export function PackageEditor({ item, services, currency, onClose }: { item: Ses
                             <Input id={`${id}-name`} value={form.name} maxLength={120} placeholder={t('packages.editor.namePlaceholder')} autoFocus={item === null} onChange={(e) => set('name', e.target.value)} />
                         </div>
                         <fieldset>
-                            <legend className="igr:text-[13px] igr:font-medium">{t('packages.editor.services')}</legend>
+                            <legend className="igr:text-support igr:font-medium">{t('packages.editor.services')}</legend>
                             <p className="igr:mb-1.5 igr:text-caption igr:text-muted-foreground">{t('packages.editor.servicesHelp')}</p>
                             <ul className="igr:divide-y igr:rounded-lg igr:border">
                                 {options.map((s) => (
                                     <li key={s.id}>
-                                        <label className="igr:flex igr:min-h-11 igr:cursor-pointer igr:items-center igr:gap-2.5 igr:px-3 igr:py-2 igr:text-[13px]">
+                                        <label className="igr:flex igr:min-h-11 igr:cursor-pointer igr:items-center igr:gap-2.5 igr:px-3 igr:py-2 igr:text-support">
                                             <Checkbox
                                                 checked={form.service_ids.includes(s.id)}
                                                 onChange={(e) => set('service_ids', e.target.checked ? [...form.service_ids, s.id] : form.service_ids.filter((x) => x !== s.id))}
@@ -210,7 +211,7 @@ export function PackageEditor({ item, services, currency, onClose }: { item: Ses
                     </Section>
                 </SheetBody>
                 <SheetFooter>
-                    <Button variant="outline" onClick={onClose}>
+                    <Button variant="ghost" onClick={onClose}>
                         {t('common.cancel')}
                     </Button>
                     <Button onClick={submit} loading={save.isPending} disabled={!ready || save.isPending}>
@@ -235,7 +236,7 @@ function PackageMath({ body }: { body: { service_ids: string[]; sessions: number
         <div className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-2.5 igr:text-support" role="status" aria-label={t('packages.editor.math')} data-testid="package-math">
             {body === null ? (
                 <p className="igr:text-muted-foreground">{t('packages.editor.mathWaiting')}</p>
-            ) : preview.isError ? (
+            ) : blockedByError(preview) ? (
                 <p className="igr:text-destructive">{errorMessage(preview.error, t)}</p>
             ) : preview.data === undefined ? (
                 <p className="igr:text-muted-foreground">{t('packages.editor.mathLoading')}</p>
@@ -252,7 +253,7 @@ function PackageMath({ body }: { body: { service_ids: string[]; sessions: number
 function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="igr:space-y-3">
-            <h3 className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title}</h3>
+            <h3 className="igr:text-caption igr:font-medium igr:text-muted-foreground">{title}</h3>
             {children}
         </section>
     );

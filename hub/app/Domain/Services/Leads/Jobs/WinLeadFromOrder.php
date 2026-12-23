@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\DB;
  * pedido, no como lead). Nada si el pedido no está pagado o es `cancelled`, `failed`, `refunded` o `trash`, si no tiene contacto,
  * si un lead ya lo usó o con «Pasa a ganado cuando paga un pedido» apagado en Leads → Ajustes. Un pedido, un lead.
  *
+ * Si el equipo sacó de ganado el lead que ganó este pedido, no lo vuelve a ganar ni le busca otro (0.84.0): manda lo que decidió el
+ * equipo, y el pedido sigue contando solo.
+ *
  * Sin lead abierto, el que ya se había ganado a mano por esa venta (`HandWonLead`, 0.76.0) se enlaza al pedido y toma su
  * total: no se vuelve a ganar (ni eventos ni conversión), solo deja de sumar aparte.
  */
@@ -63,7 +66,7 @@ final class WinLeadFromOrder implements ShouldQueue, WorkspaceAware
             return;
         }
         Cache::lock(RedisKey::for($workspace->id, 'leadorder:'.$order->id), 30)->block(10, function () use ($workspace, $order, $change): void {
-            if (Lead::query()->where('won_order_id', $order->id)->exists()) {
+            if (Lead::query()->where('won_order_id', $order->id)->exists() || Lead::query()->where('contact_id', $order->contact_id)->where('last_win->order', $order->id)->exists()) {
                 return;
             }
             $lead = Lead::query()->where('contact_id', $order->contact_id)->whereNull('won_at')->whereNull('lost_at')

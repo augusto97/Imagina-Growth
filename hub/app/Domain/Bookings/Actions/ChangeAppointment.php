@@ -76,14 +76,14 @@ final class ChangeAppointment
         }
         // Mientras se revisa, la cita no ocupa su propio horario.
         $slots = ($team ? $this->slots->forTeam() : $this->slots)->ignoring($appointment)->askingOnce();
-        $same = $slots->keeper($service, $before);
-        $who = match (true) {
-            is_string($staffId) => [$staffId],
-            $staffId === null && $same !== null => [$same, null],
-            default => [$same],
-        };
         $any = $team && $otherTime;
-        $find = function () use ($workspace, $service, $start, $slots, $who, $any): string|null|false {
+        $find = function () use ($workspace, $service, $start, $slots, $staffId, $any, &$before): string|null|false {
+            $same = $slots->keeper($service, $before);
+            $who = match (true) {
+                is_string($staffId) => [$staffId],
+                $staffId === null && $same !== null => [$same, null],
+                default => [$same],
+            };
             foreach ($any && $start->isPast() ? [] : $who as $person) {
                 $free = $any ? $slots->openAt($workspace, $service, $start, $person) : $slots->freeAt($workspace, $service, $start, $person);
                 if ($free !== false) {
@@ -94,7 +94,9 @@ final class ChangeAppointment
             return false;
         };
         $find(); // los calendarios de Google y Outlook se consultan antes del candado
-        AgendaLock::run($workspace->id, function () use ($service, $appointment, $start, $slots, $find, $any): void {
+        AgendaLock::run($workspace->id, function () use ($service, $appointment, $start, $slots, $find, $any, &$from, &$before): void {
+            self::asItIsNow($appointment);
+            [$from, $before] = [CarbonImmutable::instance($appointment->starts_at), $appointment->staff_id];
             $free = $find();
             if ($free === false || $slots->clashes($service, $start, $free)) {
                 throw $any ? SlotTaken::otherTime($start) : new SlotTaken(__('Ese horario ya no está disponible. Elige otro.'));
@@ -137,19 +139,34 @@ final class ChangeAppointment
         $before = $appointment->staff_id;
         $hadLink = $appointment->meeting_url !== null;
         $slots->openAt($workspace, $service, $start, $to->id); // su calendario se consulta antes del candado
-        AgendaLock::run($workspace->id, function () use ($workspace, $service, $appointment, $start, $slots, $to): void {
+        AgendaLock::run($workspace->id, function () use ($workspace, $service, $appointment, $slots, $to, &$start, &$before): void {
+            self::asItIsNow($appointment);
+            [$start, $before] = [CarbonImmutable::instance($appointment->starts_at), $appointment->staff_id];
             if ($slots->openAt($workspace, $service, $start, $to->id) === false || $slots->clashes($service, $start, $to->id)) {
                 throw new SlotTaken(__(':name ya tiene otra cita o un compromiso a esa hora. Elige a otra persona o cambia la hora.', ['name' => $to->name]));
             }
             $appointment->forceFill(['staff_id' => $to->id])->save();
         });
-        if ($before !== null) {
+        if ($before !== null && $before !== $to->id) {
             $this->calendar->leave($workspace->id, $appointment, $before);
         }
         $this->settle($workspace, $appointment, $hadLink);
         NotifyAppointmentTeam::dispatch($workspace->id, $appointment->id, 'reassigned', 'staff', $actorUserId)->afterCommit();
 
         return $appointment;
+    }
+
+    /**
+     * La cita como quedó mientras se revisaba la agenda (0.84.0), con su fila bloqueada hasta guardar el cambio: si la cancelaron en ese
+     * momento, moverla la revivía y le avisaba al cliente de una cita que ya no tenía.
+     */
+    private static function asItIsNow(Appointment $appointment): void
+    {
+        $now = Appointment::query()->lockForUpdate()->find($appointment->id);
+        if ($now === null || ! $now->isActive()) {
+            throw new InvalidArgumentException(__('Esta cita ya no se puede cambiar.'));
+        }
+        $appointment->setRawAttributes($now->getAttributes(), true);
     }
 
     /**

@@ -56,9 +56,9 @@ const emptyBoard: BoardResponse = {
     columns: STAGES.map((s) => ({ ...s, count: 0, value: '0.00', leads: [] })),
 };
 
-function mockApi() {
+function mockApi(board: BoardResponse = emptyBoard) {
     return vi.spyOn(api, 'get').mockImplementation((url: string) => {
-        if (url.includes('/leads/board')) return Promise.resolve(emptyBoard);
+        if (url.includes('/leads/board')) return Promise.resolve(board);
         if (url.includes('/leads/settings')) return Promise.resolve({ pipelines: [] });
         if (url.includes('/leads/review')) return Promise.resolve({ suggested: [], weak: [] });
         if (/\/leads(\?|$)/.test(url)) return Promise.resolve({ pipeline: emptyBoard.pipeline, data: [], meta: { page: 1, last_page: 1, total: 0 } });
@@ -137,6 +137,54 @@ describe('buscar y filtrar leads (K14)', () => {
         const sheet = await screen.findByRole('dialog', { name: 'Filtrar leads' });
         await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Estado' }), 'won');
         await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/leads\?.*status=won/), expect.anything()));
+        await user.click(within(sheet).getByRole('button', { name: 'Listo' }));
+        expect(await screen.findByRole('button', { name: /Filtros\s*1/ })).toBeInTheDocument();
+    });
+
+    const busy: BoardResponse = {
+        ...emptyBoard,
+        closed: '30',
+        closed_before: 73,
+        columns: STAGES.map((s) => ({ ...s, count: s.key === 'new' ? 26 : 3, value: s.key === 'lost' ? '0.00' : '14370000.00', leads: [] })),
+    };
+
+    it('en el computador el periodo de los ganados y perdidos va en la fila de los filtros (0.84.0)', async () => {
+        const user = userEvent.setup();
+        const get = mockApi(busy);
+        render(wrap(<LeadsPage />));
+
+        const search = within(await screen.findByRole('search', { name: 'Filtros de leads' }));
+        const period = await search.findByRole('combobox', { name: 'Ganados y perdidos de' });
+        expect(period).toHaveDisplayValue('Últimos 30 días');
+        expect(search.getByText('Hay 73 de antes')).toBeInTheDocument();
+        await user.selectOptions(period, 'Todo el tiempo');
+        await waitFor(() => expect(get).toHaveBeenCalledWith('/api/w/ws_1/leads/board?closed=all', expect.anything()));
+        // Una sola vez en la pantalla.
+        expect(screen.getAllByRole('combobox', { name: 'Ganados y perdidos de' })).toHaveLength(1);
+    });
+
+    it('en el celular el periodo va en la hoja, y la etapa elegida no se repite debajo de sus pestañas (0.84.0)', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            matches: query.includes('max-width: 767px'),
+            media: query,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }));
+        const user = userEvent.setup();
+        const get = mockApi(busy);
+        render(wrap(<LeadsPage />));
+
+        const stage = await screen.findByRole('region', { name: 'Nuevo' });
+        expect(within(stage).queryByText('Nuevo')).toBeNull();
+        expect(within(stage).queryByText('26')).toBeNull();
+        expect(within(stage).getByText('$14.370.000')).toBeInTheDocument();
+        expect(screen.queryByText('Hay 73 de antes')).toBeNull();
+
+        await user.click(screen.getByRole('button', { name: 'Filtros' }));
+        const sheet = await screen.findByRole('dialog', { name: 'Filtrar leads' });
+        expect(within(sheet).getByText('Hay 73 de antes')).toBeInTheDocument();
+        await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Ganados y perdidos de' }), 'Último año');
+        await waitFor(() => expect(get).toHaveBeenCalledWith('/api/w/ws_1/leads/board?closed=365', expect.anything()));
         await user.click(within(sheet).getByRole('button', { name: 'Listo' }));
         expect(await screen.findByRole('button', { name: /Filtros\s*1/ })).toBeInTheDocument();
     });

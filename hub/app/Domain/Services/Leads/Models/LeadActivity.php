@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property string $workspace_id
  * @property string $lead_id
- * @property string $kind created | stage | note | score | alert | owner | message | value | proposal
+ * @property string $kind created | stage | stage_undone | note | score | alert | owner | message | value | proposal
  * @property string $actor usuario | system | ai
  * @property array<string, mixed>|null $data
  * @property Carbon $created_at
@@ -25,6 +25,9 @@ class LeadActivity extends Model
     use BelongsToWorkspace;
 
     public const UPDATED_AT = null;
+
+    /** Los cambios de etapa, también el que se deshizo (0.84.0): la cuenta de los dos hace único el ID de cada evento. */
+    public const MOVES = ['stage', 'stage_undone'];
 
     protected $fillable = ['workspace_id', 'lead_id', 'kind', 'actor', 'data', 'created_at'];
 

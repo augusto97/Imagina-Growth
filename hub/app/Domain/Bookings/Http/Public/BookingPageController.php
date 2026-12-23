@@ -20,6 +20,7 @@ use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\BookingImages;
 use App\Domain\Bookings\Support\BookingPagePreview;
 use App\Domain\Bookings\Support\BookingSettings;
+use App\Domain\Bookings\Support\SameBooking;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
 use App\Domain\Sites\Models\Site;
@@ -163,7 +164,22 @@ final class BookingPageController
         return $this->page($request, $workspace, $key, $service, $decision, $visitor, [], [], 200, $preview);
     }
 
-    /** Con su enlace, lo que ya usó vuelve a su lista, que lo explica (también un segundo toque a «Agendar»); lo demás no existe. */
+    /** Con su enlace, un segundo toque a «Agendar» abre la cita que ya quedó, aunque con ella haya llegado al máximo (0.84.0). */
+    private function sentAgain(Request $request, string $key, ?BookingService $service, ?BookingDecision $decision, BookingVisitor $visitor): ?Response
+    {
+        if ($service === null || $visitor->contact === null || $decision?->reason !== 'max_reached') {
+            return null;
+        }
+        try {
+            $same = SameBooking::of($service, BookingPageParts::instant($request->input('start')), $visitor->contact->id, new BookingRequest($visitor->identity(), 'page'));
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+
+        return $same !== null ? self::booked($key, (string) $same->manage_token) : null;
+    }
+
+    /** Con su enlace, lo que ya usó vuelve a su lista, que lo explica; lo demás no existe. */
     private function refused(Workspace $workspace, string $key, BookingVisitor $visitor, ?BookingDecision $decision): Response
     {
         return $visitor->known() && $decision?->reason === 'max_reached' ? self::redirect(BookingPageParts::base($key).$visitor->path()) : $this->public->missing($workspace);
@@ -175,19 +191,22 @@ final class BookingPageController
         $service = BookingService::query()->where('slug', $slug)->first();
         $decision = $service !== null ? app(BookingRules::class)->decide($workspace, $service, $visitor->contact, $visitor->identity(), $visitor->place()) : null;
         if ($service === null || $decision === null || ! $decision->allowed || ! $settings['enabled']) {
-            return $this->refused($workspace, $key, $visitor, $decision);
+            return $this->sentAgain($request, $key, $service, $decision, $visitor) ?? $this->refused($workspace, $key, $visitor, $decision);
         }
         $again = fn (array $errors, array $old, int $status): Response => $this->page($request, $workspace, $key, $service, $decision, $visitor, $errors, $old, $status);
-        // Señales de persona (0.67.0, B7): el campo trampa lleno o un envío más rápido que una persona vuelve al
-        // calendario sin reservar ni avisar a nadie; sin sello (una página vieja o un robot que publica directo), se
-        // vuelven a pedir los datos.
+        // Señales de persona (0.67.0, B7): el campo trampa lleno vuelve al calendario sin reservar ni avisar a nadie; sin
+        // sello (una página vieja o un robot que publica directo), se vuelven a pedir los datos. Un envío más rápido que una
+        // persona también los pide, con lo que escribió (0.84.0); con su enlace no hay nada que llenar y no se mide el tiempo.
         $age = FormStamp::age(self::stampScope($workspace), $request->input('t'));
         $now = now()->getTimestamp();
-        if (BotSignals::trapped($request->all()) || ($age !== null && BotSignals::tooFast($now - $age, $now))) {
+        if (BotSignals::trapped($request->all())) {
             return self::redirect(BookingPageParts::base($key).$visitor->path($service->slug));
         }
         if ($age === null) {
             return $again(['form' => __('La página estuvo abierta mucho tiempo. Revisa tus datos y vuelve a enviarlos.')], $request->except('t'), 422);
+        }
+        if (! $visitor->known() && BotSignals::tooFast($now - $age, $now)) {
+            return $again(['form' => BotSignals::tooFastNotice()], $request->all(), 422);
         }
         $validator = Validator::make($request->all(), [
             'start' => ['required', 'date'],
@@ -222,6 +241,16 @@ final class BookingPageController
         $neutral = __('No pudimos agendar con esos datos. Si ya tienes una cita con nosotros, cámbiala desde su enlace; si no, escríbenos y te ayudamos.');
         try {
             $contact = $visitor->contact ?? BookingContactForm::capture($request, $workspace, $site, $settings);
+            $schedule = app(ScheduleAppointment::class);
+            $ask = new BookingRequest(
+                identity: $visitor->identity(), channel: 'page', staffId: $staff?->id, notes: $settings['ask_notes'] ? BookingContactForm::clean($request->input('notes')) : null,
+                answers: $answers, source: self::source($request), siteId: $site?->id, submission: (string) $request->input('t'),
+            );
+            // Un doble toque, o enviarlo otra vez porque la respuesta no llegó, es la misma cita (0.84.0): no cuenta para los límites.
+            $same = $schedule->already($service, $start, $contact, $ask);
+            if ($same !== null) {
+                return self::booked($key, (string) $same->manage_token);
+            }
             // Citas por venir de la misma persona (su WhatsApp o su correo): más que esto es alguien usando el dato
             // de otro o llenando la agenda (0.67.0, B7).
             if (! $visitor->known() && Appointment::query()->where('contact_id', $contact->id)->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>', now())->count()
@@ -231,10 +260,7 @@ final class BookingPageController
             if ($decision->payment === 'before' && $this->unpaid->personBlocked($contact)) {
                 return $again(['form' => $visitor->known() ? __('Escríbenos para agendar.') : $neutral], $request->all(), 422);
             }
-            $outcome = app(ScheduleAppointment::class)->handle($workspace, $service, $start, $contact, new BookingRequest(
-                identity: $visitor->identity(), channel: 'page', staffId: $staff?->id, notes: $settings['ask_notes'] ? BookingContactForm::clean($request->input('notes')) : null,
-                answers: $answers, source: self::source($request), siteId: $site?->id,
-            ));
+            $outcome = $schedule->handle($workspace, $service, $start, $contact, $ask);
         } catch (InvalidArgumentException $e) {
             return $again([$visitor->known() ? 'form' : 'phone' => $e->getMessage()], $request->all(), 422);
         } catch (SlotTaken $e) {
@@ -264,7 +290,12 @@ final class BookingPageController
         // La confirmación solo nombra los canales de los datos que escribió: lo demás diría que esa persona ya es cliente.
         TypedContact::remember($workspace, $outcome->manageToken(), $visitor->known() ? TypedContact::ALL : BookingContactForm::typed($request));
 
-        return self::redirect(BookingPageParts::base($key).'/cita/'.$outcome->manageToken().($outcome->kind === 'booked' ? '?ok=nueva' : ''));
+        return $outcome->kind === 'booked' ? self::booked($key, $outcome->manageToken()) : self::redirect(BookingPageParts::base($key).'/cita/'.$outcome->manageToken());
+    }
+
+    private static function booked(string $key, string $token): Response
+    {
+        return self::redirect(BookingPageParts::base($key).'/cita/'.$token.'?ok=nueva');
     }
 
     private static function redirect(string $url): Response
@@ -373,7 +404,7 @@ final class BookingPageController
             'changeUrl' => $selfUrl.BookingPageParts::query($carry, ['mes' => substr($localDay, 0, 7), 'dia' => $localDay, 'persona' => $staff?->publicId()]),
             'questions' => $service->questionList(),
             'consents' => $visitor->known() ? [] : BookingContactForm::consents($workspace, $settings), // con su enlace no se vuelven a pedir
-            'stamp' => FormStamp::issue(self::stampScope($workspace)),
+            'stamp' => FormStamp::keep(self::stampScope($workspace), $old['t'] ?? null),
         ], $status);
     }
 

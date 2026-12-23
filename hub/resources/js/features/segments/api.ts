@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import type { Paginated } from '@/api/types';
 import { api, apiRequest } from '@/lib/api';
@@ -87,12 +87,20 @@ export function useLibrary(ws: string) {
     return useQuery({ queryKey: segmentKeys.library(ws), queryFn: ({ signal }) => api.get<LibraryResponse>(`${base(ws)}/library`, signal) });
 }
 
+const previewQuery = (ws: string, definition: Group | null) => ({
+    queryKey: segmentKeys.preview(ws, definition ? JSON.stringify(definition) : ''),
+    queryFn: ({ signal }: { signal: AbortSignal }) => apiRequest<Preview>(`${base(ws)}/preview`, { method: 'POST', body: { definition }, signal }),
+});
+
+/** De varias definiciones, cuáles ya se sabe que hoy no tienen a nadie (las ideas para empezar). Es la misma consulta de cada una. */
+export function useNobodyIn(ws: string, definitions: Group[]): boolean[] {
+    return useQueries({ queries: definitions.map((d) => ({ ...previewQuery(ws, d), retry: false, staleTime: 30_000 })) }).map((q) => q.data?.count === 0);
+}
+
 /** Vista previa en vivo: la clave es la definición serializada (llega ya con debounce). */
 export function useSegmentPreview(ws: string, definition: Group | null) {
-    const serialized = definition ? JSON.stringify(definition) : '';
     return useQuery({
-        queryKey: segmentKeys.preview(ws, serialized),
-        queryFn: ({ signal }) => apiRequest<Preview>(`${base(ws)}/preview`, { method: 'POST', body: { definition }, signal }),
+        ...previewQuery(ws, definition),
         enabled: definition !== null && definition.conditions.length > 0,
         placeholderData: keepPreviousData,
         retry: false,
@@ -122,6 +130,25 @@ export interface SegmentInput {
     description?: string | null;
     folder?: string | null;
     definition?: Group;
+    /** Quienes entran o salen por este cambio también arrancan las automatizaciones (0.84.0). */
+    enter_now?: boolean;
+}
+
+/** Lo que haría guardar otras condiciones en un grupo que arranca automatizaciones encendidas (0.84.0). */
+export interface SegmentChange {
+    entering: number;
+    leaving: number;
+    flows: { id: string; name: string; on: 'entered' | 'exited' }[];
+}
+
+/** Cuántas de las que entran o salen arrancarían algo: si una automatización arranca al entrar, las que salen no cuentan. */
+export function affected(change: SegmentChange): { entering: number; leaving: number } {
+    const starts = (on: 'entered' | 'exited') => change.flows.some((f) => f.on === on);
+    return { entering: starts('entered') ? change.entering : 0, leaving: starts('exited') ? change.leaving : 0 };
+}
+
+export function useSegmentChange(ws: string, id: string) {
+    return useMutation({ mutationFn: (definition: Group) => api.post<SegmentChange>(`${base(ws)}/${encodeURIComponent(id)}/changes`, { definition }) });
 }
 
 export function useSaveSegment(ws: string, id?: string) {

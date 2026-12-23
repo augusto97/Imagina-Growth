@@ -1,8 +1,10 @@
 import { CircleAlert, Download, FileUp, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,6 +15,7 @@ import { isApiError } from '@/lib/api';
 import { type ContactImport, importIssuesUrl, useImport } from '../api';
 import { ImportStatusBadge } from './StatusBadge';
 import { Breadcrumbs, useAutoCrumbs } from '@/components/ui/page-header';
+import { blockedByError } from '@/lib/staleQuery';
 
 /** Avance y resultado de una importación CSV (se consulta cada 1,5 s hasta terminar). */
 export function ImportStatusPage() {
@@ -24,7 +27,7 @@ export function ImportStatusPage() {
     const trail = [...crumbs, { label: t('contacts.import.title'), to: `/w/${workspace.id}/contactos/importar` }];
     const back = <Breadcrumbs className="igr:mb-3" items={trail} />;
 
-    if (job.isError) {
+    if (blockedByError(job)) {
         return (
             <>
                 {back}
@@ -59,21 +62,23 @@ export function ImportStatusPage() {
                 description={t('contacts.import.status.started', { date: formatDateTime(imp.created_at, workspace.locale, workspace.timezone) })}
                 actions={<ImportStatusBadge status={imp.status} />}
             />
+            <StaleLine query={job} />
             <Card className="igr:mb-4">
                 <CardContent className="igr:space-y-4 igr:p-4">
                     {!finished && (
                         <div className="igr:space-y-1.5">
-                            <p className="igr:text-[13px] igr:font-medium">{imp.status === 'queued' ? t('contacts.import.status.queued') : t('contacts.import.status.running')}</p>
+                            <p className="igr:text-support igr:font-medium">{imp.status === 'queued' ? t('contacts.import.status.queued') : t('contacts.import.status.running')}</p>
                             <Progress value={progress} label={t('contacts.import.status.progress')} />
                         </div>
                     )}
                     {imp.status === 'failed' && (
-                        <p className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:text-destructive">
+                        <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:text-destructive">
                             <CircleAlert className="igr:size-4" />
                             {imp.errors.find((e) => e.kind === 'stopped')?.message ?? t('contacts.import.status.failed')}
                         </p>
                     )}
-                    <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:border igr:bg-border igr:sm:grid-cols-3 igr:lg:grid-cols-7">
+                    {/* Las filas y las personas siempre; lo demás, solo si pasó (0.84.0). */}
+                    <FigureStrip label={t('contacts.import.status.figures')}>
                         {(
                             [
                                 ['rows', totals.rows],
@@ -84,17 +89,16 @@ export function ImportStatusPage() {
                                 ['incomplete', totals.incomplete],
                                 ['consents', totals.consents],
                             ] as const
-                        ).map(([key, value]) => (
-                            <div key={key} className="igr:bg-card igr:px-3 igr:py-2.5">
-                                <dt className="igr:text-xs igr:text-muted-foreground">{t(`contacts.import.totals.${key}`)}</dt>
-                                <dd className="igr:mt-0.5 igr:text-base igr:font-semibold igr:tabular-nums">{n(value)}</dd>
-                            </div>
-                        ))}
-                    </dl>
-                    <p className="igr:flex igr:items-start igr:gap-2 igr:text-[13px] igr:text-muted-foreground">
+                        )
+                            .filter(([key, value]) => ['rows', 'created', 'updated'].includes(key) || (value ?? 0) > 0)
+                            .map(([key, value]) => (
+                                <FigureItem key={key} label={t(`contacts.import.totals.${key}`)} value={n(value)} />
+                            ))}
+                    </FigureStrip>
+                    <p className="igr:flex igr:items-start igr:gap-2 igr:text-support igr:text-muted-foreground">
                         {imp.consent ? (
                             <>
-                                <ShieldCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" />
+                                <ShieldCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" />
                                 {t('contacts.import.status.consentDeclared', {
                                     channels: imp.consent.channels.map((c) => t(`contacts.consentChannels.${c}`)).join(', '),
                                     date: formatDate(imp.consent.date, workspace.locale, workspace.timezone),
@@ -103,7 +107,7 @@ export function ImportStatusPage() {
                             </>
                         ) : (
                             <>
-                                <ShieldAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" />
+                                <ShieldAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning-icon" />
                                 {t('contacts.import.status.consentNone')}
                             </>
                         )}
@@ -131,8 +135,8 @@ export function ImportStatusPage() {
                 <Card className="igr:mb-4">
                     <CardContent className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:p-4">
                         <div className="igr:min-w-0 igr:flex-1 igr:basis-64">
-                            <p className="igr:text-[13px] igr:font-medium">{t('contacts.import.status.fixTitle')}</p>
-                            <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t('contacts.import.status.fixHelp')}</p>
+                            <p className="igr:text-support igr:font-medium">{t('contacts.import.status.fixTitle')}</p>
+                            <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t('contacts.import.status.fixHelp')}</p>
                         </div>
                         <Button variant="outline" asChild>
                             <a href={importIssuesUrl(workspace.id, imp.id)} download>

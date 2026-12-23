@@ -135,7 +135,8 @@ export interface PurchaseDetail extends PackagePurchase {
     sold_by: string | null;
     movements: PackageMovement[];
     appointments: PurchaseAppointment[];
-    refund: { suggested: string; max: string; currency: string; scheduled: number } | null;
+    /** `returned` (0.84.0): lo que ya se le devolvió a medias en la pasarela; `suggested` no lo pide otra vez. */
+    refund: { suggested: string; max: string; returned?: string; currency: string; scheduled: number } | null;
     can_manage: boolean;
 }
 

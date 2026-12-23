@@ -57,7 +57,10 @@ final class ImportContacts implements ShouldQueue, WorkspaceAware
 
     public int $timeout = 1800;
 
-    public int $tries = 1;
+    /** Si el proceso se corta (el servidor se reinicia), sigue desde el último lote; un error no se repite: queda fallida (0.84.0). */
+    public int $tries = 3;
+
+    public int $maxExceptions = 1;
 
     private const BATCH = 500;
 
@@ -208,19 +211,24 @@ final class ImportContacts implements ShouldQueue, WorkspaceAware
             return;
         }
         $import = $context['import'];
-        try {
-            $results = DB::transaction(function () use ($context, $batch): array {
-                $results = [];
-                foreach ($batch as $line => $row) {
-                    $results[$line] = $this->importRow($context, (int) $line, $row);
-                }
+        // Los eventos del permiso van juntos al terminar el lote y no disparan automatizaciones (0.84.0).
+        $results = $context['consents']->together($context['workspace'], function () use ($context, $batch): array {
+            try {
+                $results = DB::transaction(function () use ($context, $batch): array {
+                    $results = [];
+                    foreach ($batch as $line => $row) {
+                        $results[$line] = $this->importRow($context, (int) $line, $row);
+                    }
+
+                    return $results;
+                });
+                $this->failures = 0;
 
                 return $results;
-            });
-            $this->failures = 0;
-        } catch (Throwable) {
-            $results = $this->oneByOne($context, $batch);
-        }
+            } catch (Throwable) {
+                return $this->oneByOne($context, $batch);
+            }
+        });
 
         $issues = [];
         foreach ($results as $line => $result) {

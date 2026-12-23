@@ -102,7 +102,7 @@ final class BookingHoldsCommand extends Command
         $rows = DB::table('appointments as a')->whereNotNull('a.total')
             ->leftJoin('payment_links as l', fn ($j) => $j->on('l.workspace_id', '=', 'a.workspace_id')->on('l.balance_for', '=', 'a.id')->where('l.status', 'paid')->whereNotNull('l.counts_in'))
             ->whereIn('a.id', DB::table('payment_links')->select('balance_for')->whereNotNull('balance_for')->where('updated_at', '>=', now()->subDays(self::REPAIR_DAYS))->where('updated_at', '<=', $wait))
-            ->groupBy('a.workspace_id', 'a.id', 'a.balance_paid')->havingRaw('ABS(a.balance_paid - COALESCE(SUM(l.paid_amount), 0)) > ?', [(float) ApplyGatewayPayment::TOLERANCE])
+            ->groupBy('a.workspace_id', 'a.id', 'a.balance_paid')->havingRaw('ABS(a.balance_paid - COALESCE(SUM(l.paid_amount + COALESCE(l.refunded_amount, 0)), 0)) > ?', [(float) ApplyGatewayPayment::TOLERANCE])
             ->limit(100)->get(['a.workspace_id', 'a.id']);
         foreach ($rows as $row) {
             ApplyBalancePayment::dispatch((string) $row->workspace_id, (string) $row->id);

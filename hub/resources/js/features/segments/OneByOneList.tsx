@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, MessageCircle, PenLine, Send, Sparkles } fro
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { LastMessage } from '@/features/today/LastMessage';
 import { chatLink } from '@/features/today/logic';
+import { blockedByError } from '@/lib/staleQuery';
 import { ROW_STATES, canSendRow, countByState, maxLength, rowState, useOneByOne, useOneByOneSuggestion, useSendOneByOne, whyKey, type OneByOneItem, type OneByOneLost, type RowState } from './oneByOne';
 
 /**
@@ -40,7 +42,7 @@ export function OneByOneList({ source, emptyTitle, emptyHelp, emptyExample }: { 
             </div>
         );
     }
-    if (list.isError) {
+    if (blockedByError(list)) {
         return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
     }
     const data = list.data;
@@ -66,6 +68,7 @@ export function OneByOneList({ source, emptyTitle, emptyHelp, emptyExample }: { 
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={list} />
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                 <ChipGroup label={t('segments.oneByOne.filter')} scroll>
                     <Chip pressed={filter === 'all'} onClick={() => setFilter('all')} count={formatNumber(data.items.length, workspace.locale)}>
@@ -119,7 +122,7 @@ export interface OneByOneExample {
 }
 
 /** Cómo se verá una persona en la lista, con datos de ejemplo y sin acciones reales (marcada «Ejemplo»). */
-function ExampleCard({ example }: { example: OneByOneExample }) {
+export function ExampleCard({ example }: { example: OneByOneExample }) {
     const { t } = useTranslation();
     return (
         <div className="igr:space-y-2">
@@ -145,16 +148,6 @@ function ExampleCard({ example }: { example: OneByOneExample }) {
                                 {t('segments.oneByOne.example.suggested')}
                             </p>
                             <p className="igr:rounded-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-support">{example.message}</p>
-                        </div>
-                        <div className="igr:flex igr:flex-wrap igr:gap-2" aria-hidden>
-                            <Button size="sm" disabled tabIndex={-1}>
-                                <Send />
-                                {t('segments.oneByOne.example.send')}
-                            </Button>
-                            <Button size="sm" variant="outline" disabled tabIndex={-1}>
-                                <MessageCircle />
-                                {t('segments.oneByOne.example.chat')}
-                            </Button>
                         </div>
                     </div>
                 </div>
@@ -222,8 +215,8 @@ function PersonCard({ item, source }: { item: OneByOneItem; source: string }) {
                                     ) : null}
                                 </div>
                                 <Textarea id={messageId} rows={3} maxLength={maxLength(mode)} value={text} onChange={(e) => setDraft(e.target.value)} className="igr:bg-card" />
-                                <p className={cn('igr:text-caption', suggestion.isError ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
-                                    {suggestion.isError ? errorMessage(suggestion.error, t) : mode === 'template' ? t('segments.oneByOne.templateHint') : t('segments.oneByOne.reviewHint')}
+                                <p className={cn('igr:text-caption', blockedByError(suggestion) ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
+                                    {blockedByError(suggestion) ? errorMessage(suggestion.error, t) : mode === 'template' ? t('segments.oneByOne.templateHint') : t('segments.oneByOne.reviewHint')}
                                 </p>
                             </div>
                         )

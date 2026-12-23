@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Http;
 
 use App\Domain\Capture\Forms\FormAnswers;
+use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Queries\ContactChats;
 use App\Domain\Payments\Support\PaymentLinks;
 use App\Domain\Services\Leads\Brief\LeadBrief;
+use App\Domain\Services\Leads\Jobs\WinLeadFromOrder;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadTask;
@@ -17,6 +19,7 @@ use App\Domain\Services\Leads\Support\LeadFacts;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
 
 /** Forma de un lead para la SPA. Cifras y textos salen del lead; nada se calcula en el navegador. */
 final class LeadPresenter
@@ -32,9 +35,31 @@ final class LeadPresenter
         $users = User::query()->whereIn('id', $list->pluck('owner_id')->filter()->unique()->values()->all())->get(['id', 'name'])->keyBy('id');
         // K2 (0.27.0): la tarjeta dice el último mensaje del chat y lleva «Abrir chat», con los permisos de la bandeja.
         $chats = app(ContactChats::class)->forViewer($list->pluck('contact_id')->map(fn ($id) => (string) $id)->unique()->values()->all(), 1);
+        $orders = self::previousOrders($list->all());
 
         return array_values($list->map(fn (Lead $l) => self::row($workspace, $l, $contacts->get($l->contact_id), $l->owner_id !== null ? $users->get($l->owner_id) : null)
-            + ['chat' => $chats[(string) $l->contact_id] ?? null])->all());
+            + ['previous_order' => $orders[$l->id] ?? null, 'chat' => $chats[(string) $l->contact_id] ?? null])->all());
+    }
+
+    /**
+     * El pedido con el que ya se había ganado un lead que salió de ganado (0.84.0), si sigue siendo una venta: al volver, la pantalla
+     * pregunta si es esa misma. Una consulta para todos.
+     *
+     * @param  array<int, Lead>  $leads
+     * @return array<string, array{number: string|null, amount: string}>
+     */
+    private static function previousOrders(array $leads): array
+    {
+        $ids = [];
+        foreach ($leads as $l) {
+            if ($l->won_at === null && isset($l->last_win['order'])) {
+                $ids[$l->id] = $l->last_win['order'];
+            }
+        }
+        $orders = $ids === [] ? collect() : Order::query()->whereIn('id', array_values(array_unique($ids)))->get(['id', 'number', 'status', 'paid_at', 'contact_id', 'total_ws'])
+            ->filter(fn (Order $o) => WinLeadFromOrder::isSale($o))->keyBy('id');
+
+        return array_filter(array_map(fn (string $id): ?array => $orders->has($id) ? ['number' => $orders[$id]->number !== null ? (string) $orders[$id]->number : null, 'amount' => Decimal::of((string) ($orders[$id]->total_ws ?? '0'))] : null, $ids));
     }
 
     /** @return array<string, mixed> */
@@ -68,6 +93,8 @@ final class LeadPresenter
             'won_at' => $l->won_at?->toIso8601String(),
             'lost_at' => $l->lost_at?->toIso8601String(),
             'lost_reason' => $l->lost_reason,
+            // 0.84.0: lo ganó un pedido de la tienda, que cuenta solo.
+            'won_order' => $l->won_order_id !== null,
             'created_at' => $l->created_at?->toIso8601String(),
         ];
     }
@@ -98,7 +125,10 @@ final class LeadPresenter
             'can_open' => $canOpen,
             // 0.41.0: las etapas para moverlo desde el chat (Ganado y Perdido piden el valor o el motivo).
             'stages' => array_values(array_map(fn (array $s) => ['key' => (string) $s['key'], 'label' => (string) $s['label'], 'kind' => (string) $s['kind']], $pipeline->stages)),
+            'value' => $l->value_ws,
+            'won_at' => $l->won_at?->toIso8601String(),
             'won_order' => $l->won_order_id !== null,
+            'previous_order' => self::previousOrders([$l])[$l->id] ?? null,
         ];
     }
 
@@ -112,6 +142,7 @@ final class LeadPresenter
         $source = (array) ($l->source ?? []);
 
         return self::row($workspace, $l, $contact, $owner) + [
+            'previous_order' => self::previousOrders([$l])[$l->id] ?? null,
             // K2 (0.27.0): «Abrir chat» y los últimos mensajes en el panel del lead (null sin la bandeja).
             'chat' => app(ContactChats::class)->forViewer([(string) $l->contact_id])[(string) $l->contact_id] ?? null,
             'pipeline_stages' => Pipelines::for($l)->stages,
@@ -142,7 +173,7 @@ final class LeadPresenter
             'offline_conversion_at' => $l->offline_conversion_at?->toIso8601String(),
             'external_crm_id' => $l->external_crm_id,
             'activities' => $activities->map(function (LeadActivity $a) use ($actors): array {
-                $data = (array) ($a->data ?? []);
+                $data = array_diff_key((array) ($a->data ?? []), ['before' => true]); // cómo estaba, para «Deshacer»
                 if ($a->kind === 'note' && is_string($data['body'] ?? null)) {
                     try {
                         $data['body'] = decrypt($data['body']);

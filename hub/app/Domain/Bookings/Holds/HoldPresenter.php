@@ -52,14 +52,15 @@ final class HoldPresenter
     }
 
     /**
-     * El pago de una cita o de una hora: cuánto, con qué y el número para buscarlo en la pasarela al devolverlo.
+     * El pago de una cita o de una hora: cuánto, cuánto se le devolvió a medias (0.84.0), con qué y el número para buscarlo en la
+     * pasarela al devolverlo.
      *
      * @return array<string, string|null>
      */
     public static function payment(string $status, ?PaymentLink $link, ?string $price, ?string $currency): array
     {
         return [
-            'status' => $status, 'amount' => $link !== null ? ($link->paid_amount ?? $price) : $price, 'currency' => $link !== null ? $link->currency : $currency,
+            'status' => $status, 'amount' => $link !== null ? ($link->paid_amount ?? $price) : $price, 'refunded' => $link?->refunded_amount, 'currency' => $link !== null ? $link->currency : $currency,
             'provider' => $link !== null ? PaymentTexts::provider($link->provider) : null,
             'method' => $link?->payment_method !== null ? PaymentTexts::method($link->payment_method) : null,
             'paid_at' => $link?->paid_at?->toIso8601ZuluString(), 'payment_id' => $link?->provider !== PaymentLink::MANUAL ? $link?->provider_payment_id : null,

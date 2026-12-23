@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useCreateStatic, useFromTemplate, useLibrary, useSegmentAction, useSegmentUsage, segmentUsePath } from './api';
 import { CatalogPicker } from './builder/inputs';
@@ -67,12 +68,12 @@ export function LibraryDialog({ open, onClose }: { open: boolean; onClose: () =>
                         <Skeleton className="igr:h-12" />
                         <Skeleton className="igr:h-12" />
                     </div>
-                ) : library.isError ? (
+                ) : blockedByError(library) ? (
                     <ErrorState error={library.error} onRetry={() => void library.refetch()} />
                 ) : (
                     <div className="igr:max-h-[60vh] igr:space-y-4 igr:overflow-y-auto igr:pr-1">
                         <section>
-                            <h3 className="igr:mb-2 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:uppercase igr:tracking-wide igr:text-muted-foreground">
+                            <h3 className="igr:mb-2 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
                                 <Sparkles className="igr:size-3.5" />
                                 {t('segments.library.templates')}
                             </h3>
@@ -80,8 +81,8 @@ export function LibraryDialog({ open, onClose }: { open: boolean; onClose: () =>
                                 {library.data.templates.map((tpl) => (
                                     <li key={tpl.key} className="igr:flex igr:items-center igr:gap-3 igr:rounded-md igr:border igr:p-2.5">
                                         <div className="igr:min-w-0 igr:flex-1">
-                                            <p className="igr:text-[13px] igr:font-medium">{tpl.name}</p>
-                                            <p className="igr:text-xs igr:text-muted-foreground">{tpl.description}</p>
+                                            <p className="igr:text-support igr:font-medium">{tpl.name}</p>
+                                            <p className="igr:text-caption igr:text-muted-foreground">{tpl.description}</p>
                                         </div>
                                         {canManage ? (
                                             <Button size="sm" variant="outline" onClick={() => setTemplate(tpl)}>
@@ -93,7 +94,7 @@ export function LibraryDialog({ open, onClose }: { open: boolean; onClose: () =>
                             </ul>
                         </section>
                         <section>
-                            <h3 className="igr:mb-2 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:uppercase igr:tracking-wide igr:text-muted-foreground">
+                            <h3 className="igr:mb-2 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
                                 <Library className="igr:size-3.5" />
                                 {t('segments.library.ready')}
                             </h3>
@@ -101,11 +102,11 @@ export function LibraryDialog({ open, onClose }: { open: boolean; onClose: () =>
                                 {library.data.system.map((s) => (
                                     <li key={s.key} className="igr:flex igr:items-center igr:gap-3 igr:rounded-md igr:border igr:p-2.5">
                                         <div className="igr:min-w-0 igr:flex-1">
-                                            <p className="igr:flex igr:items-center igr:gap-2 igr:text-[13px] igr:font-medium">
+                                            <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-medium">
                                                 {s.name}
                                                 <Badge variant="outline">{s.folder}</Badge>
                                             </p>
-                                            <p className="igr:text-xs igr:text-muted-foreground">{s.description}</p>
+                                            <p className="igr:text-caption igr:text-muted-foreground">{s.description}</p>
                                         </div>
                                         {s.segment_id ? (
                                             <Button
@@ -160,11 +161,11 @@ function TemplateForm({ template, onBack, onDone }: { template: LibraryResponse[
 
     return (
         <form onSubmit={submit} className="igr:space-y-3">
-            <p className="igr:text-[13px] igr:font-medium">{template.name}</p>
+            <p className="igr:text-support igr:font-medium">{template.name}</p>
             {template.params.map((p) => (
                 <div key={p.name} className="igr:space-y-1">
-                    <Label>{p.label}</Label>
-                    <CatalogPicker kind={p.type === 'product' ? 'products' : 'categories'} ids={params[p.name] ?? []} onChange={(ids) => setParams({ ...params, [p.name]: ids })} />
+                    <Label htmlFor={`tpl-param-${p.name}`}>{p.label}</Label>
+                    <CatalogPicker id={`tpl-param-${p.name}`} kind={p.type === 'product' ? 'products' : 'categories'} ids={params[p.name] ?? []} onChange={(ids) => setParams({ ...params, [p.name]: ids })} />
                 </div>
             ))}
             <div className="igr:space-y-1">
@@ -238,8 +239,8 @@ export function StaticSegmentDialog({ open, onClose, folders }: { open: boolean;
                     </div>
                     <div className="igr:space-y-1">
                         <Label htmlFor="static-values">{t('segments.static.values')}</Label>
-                        <Textarea id="static-values" className="igr:min-h-32 igr:font-mono igr:text-xs" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('segments.static.placeholder')} />
-                        <div className="igr:flex igr:items-center igr:justify-between igr:text-xs igr:text-muted-foreground">
+                        <Textarea id="static-values" className="igr:min-h-32 igr:font-mono igr:text-caption" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('segments.static.placeholder')} />
+                        <div className="igr:flex igr:items-center igr:justify-between igr:text-caption igr:text-muted-foreground">
                             <span>{t('segments.static.detected', { count: values.length, formatted: formatNumber(values.length, workspace.locale) })}</span>
                             <label className="igr:inline-flex igr:cursor-pointer igr:items-center igr:gap-1 igr:hover:text-foreground">
                                 <FileUp className="igr:size-3.5" />
@@ -248,7 +249,7 @@ export function StaticSegmentDialog({ open, onClose, folders }: { open: boolean;
                             </label>
                         </div>
                         <FieldError message={errors.values} />
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('segments.static.privacy')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('segments.static.privacy')}</p>
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="ghost" onClick={onClose}>

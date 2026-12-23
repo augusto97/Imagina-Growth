@@ -1,7 +1,8 @@
-import { CalendarPlus, FileDown, GitMerge, MessageCircle, MoreHorizontal, Plus, ShieldCheck, Trash2, UserX, UsersRound, Workflow } from 'lucide-react';
+import { CalendarPlus, FileDown, GitMerge, MessageCircle, MoreHorizontal, ShieldCheck, Trash2, UserX, UsersRound, Workflow } from 'lucide-react';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -10,14 +11,15 @@ import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { AutoBreadcrumbs } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { DESKTOP_QUERY, useMedia } from '@/hooks/useMedia';
+import { DESKTOP_QUERY, PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { ConfirmDeleteDialog } from '@/features/privacy/ConfirmDeleteDialog';
 import { ExportDialog } from '@/features/privacy/ExportDialog';
+import { erasedMessage } from '@/features/privacy/RequestStatus';
 import { useRunDataRequest } from '@/features/privacy/api';
-import { ContactLeadCard, useCreateContactLead } from '@/features/leads/ContactLeadCard';
+import { ContactLeadCard } from '@/features/leads/ContactLeadCard';
 import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
 import { FormAnswers } from '@/features/leads/FormAnswers';
 import { ContactLoyaltyTab } from '@/features/loyalty/ContactLoyaltyTab';
@@ -36,6 +38,7 @@ import { DataTab } from './DataTab';
 import { IdentitiesTab } from './IdentitiesTab';
 import { currentLead } from './insights';
 import { chatWithContactPath } from '@/features/inbox/newChat';
+import { blockedByError } from '@/lib/staleQuery';
 import { MessagesTab } from './MessagesTab';
 import { MergeDialog } from './MergeDialog';
 import { PossibleDuplicates } from './PossibleDuplicates';
@@ -90,13 +93,13 @@ export function ProfilePage() {
     const canInbox = useCan('useInbox');
     const business = useBusiness();
     const desktop = useMedia(DESKTOP_QUERY, true);
+    const phone = useMedia(PHONE_QUERY);
     const [params, setParams] = useSearchParams();
     const profile = useContactProfile(workspace.id, contactId);
     // El embudo es de todos (0.41.0): la tienda también ve el lead de la persona; citas y cotizaciones, solo servicios.
     const leadsOn = business.leads && canLeads;
     const services = useContactServices(workspace.id, contactId, leadsOn || (business.services && canLeads));
     const segments = useQuery({ ...segmentsQuery(workspace.id), enabled: canMarket && canSeeAll });
-    const createLead = useCreateContactLead(contactId);
     const [dialog, setDialog] = useState<'merge' | 'export' | 'delete' | 'group' | 'enroll' | 'optin' | null>(null);
     const remove = useRunDataRequest(workspace.id, contactId);
     const modules = workspace.modules ?? null;
@@ -110,7 +113,7 @@ export function ProfilePage() {
     }, [survivor, navigate, workspace.id]);
     const back = <AutoBreadcrumbs />;
 
-    if (profile.isError) {
+    if (blockedByError(profile)) {
         return (
             <>
                 {back}
@@ -140,26 +143,28 @@ export function ProfilePage() {
     const hasOpenLead = lead !== null && lead.stage_kind === 'open';
     const bookings = business.services && canLeads && (modules === null || modules.includes('bookings'));
     const canGroup = canMarket && canSeeAll;
-    // Con las acciones de servicios a la vista, «Agregar a un grupo» pasa al menú (en el celular no caben cuatro botones).
-    const groupInMenu = leadsOn;
+    // Dos a la vista: escribirle y agendar o, sin agenda, agregar a un grupo. Lo demás va en «…» (0.84.0). «Crear lead» está en «Su proceso».
+    const groupInMenu = bookings;
     const menu = can.merge || can.export || can.remove || (canGroup && groupInMenu) || canMarket || canInbox;
     const staticGroups = (segments.data ?? []).filter((s) => s.kind === 'static' && !s.is_system).map((s) => ({ id: s.id, name: s.name }));
 
+    // C1 (0.27.0): el chat empieza en la bandeja (queda en el historial y se atribuye), no en wa.me.
+    const writeTo = p.conversation
+        ? {
+              to: `/w/${workspace.id}/bandeja/${p.conversation.id}`,
+              label: t('contacts.actions.write', { channel: t(`contacts.chatChannels.${p.conversation.channel}`, { defaultValue: p.conversation.channel }) }),
+          }
+        : p.phone && canInbox
+          ? { to: chatWithContactPath(workspace.id, p.id), label: t('contacts.actions.writeWhatsapp') }
+          : null;
     const actions = (
         <>
-            {p.conversation ? (
+            {writeTo ? (
                 <Button asChild>
-                    <Link to={`/w/${workspace.id}/bandeja/${p.conversation.id}`}>
+                    {/* En el celular el canal no cabe al lado de lo demás: queda en el nombre para el lector. */}
+                    <Link to={writeTo.to} aria-label={phone ? writeTo.label : undefined}>
                         <MessageCircle />
-                        {t('contacts.actions.write', { channel: t(`contacts.chatChannels.${p.conversation.channel}`, { defaultValue: p.conversation.channel }) })}
-                    </Link>
-                </Button>
-            ) : p.phone && canInbox ? (
-                // C1 (0.27.0): el chat empieza en la bandeja (queda en el historial y se atribuye), no en wa.me.
-                <Button asChild>
-                    <Link to={chatWithContactPath(workspace.id, p.id)}>
-                        <MessageCircle />
-                        {t('contacts.actions.writeWhatsapp')}
+                        {phone ? t('contacts.actions.writeShort') : writeTo.label}
                     </Link>
                 </Button>
             ) : null}
@@ -171,13 +176,6 @@ export function ProfilePage() {
                     </Link>
                 </Button>
             ) : null}
-            {leadsOn && services.data && !hasOpenLead ? (
-                <Button variant="outline" loading={createLead.isPending} onClick={() => createLead.mutate()}>
-                    <Plus />
-                    {t('contacts.actions.createLead')}
-                </Button>
-            ) : null}
-            {can.relationship ? <RelationshipMenu contactId={p.id} value={p.relationship} hasOpenLead={hasOpenLead} /> : null}
             {canGroup && !groupInMenu ? (
                 <Button variant="outline" onClick={() => setDialog('group')}>
                     <UsersRound />
@@ -225,7 +223,7 @@ export function ProfilePage() {
                         {can.remove ? (
                             <>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem className="igr:text-destructive igr:[&_svg]:text-destructive" onSelect={() => setDialog('delete')}>
+                                <DropdownMenuItem className="igr:text-destructive igr:[&_svg]:text-destructive-icon" onSelect={() => setDialog('delete')}>
                                     <Trash2 />
                                     {t('contacts.actions.delete')}
                                 </DropdownMenuItem>
@@ -252,8 +250,15 @@ export function ProfilePage() {
 
     return (
         <>
+            <StaleLine query={profile} />
             {back}
-            <ProfileHeader profile={p} business={business} services={services.data} servicesLoading={services.isPending && services.fetchStatus !== 'idle'} actions={actions} />
+            <ProfileHeader
+                profile={p}
+                business={business}
+                services={leadCard ? undefined : services.data}
+                relationship={can.relationship ? <RelationshipMenu contactId={p.id} value={p.relationship} hasOpenLead={hasOpenLead} align="start" quiet /> : undefined}
+                actions={actions}
+            />
             {can.merge ? <PossibleDuplicates profile={p} /> : null}
             <div className="igr:grid igr:grid-cols-1 igr:items-start igr:gap-5 igr:lg:grid-cols-[minmax(0,1fr)_340px]">
                 <Tabs
@@ -275,6 +280,8 @@ export function ProfilePage() {
                             </TabsTrigger>
                         ))}
                     </TabsList>
+                    {/* Para el lector de pantalla: el nombre es el h1, cada pestaña un h2 y sus tarjetas, h3. */}
+                    <h2 className="igr:sr-only">{t(`contacts.tabs.${tab}`)}</h2>
                     <TabsContent value="resumen" className="igr:space-y-4">
                         {!desktop ? <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? [...LEAD_CARD_KEYS, ...ORIGIN_CARD_KEYS] : ORIGIN_CARD_KEYS} /> : null}
                         {!desktop ? leadCard : null}
@@ -289,7 +296,8 @@ export function ProfilePage() {
                     </TabsContent>
                     {tabs.includes('citas') ? (
                         <TabsContent value="citas">
-                            <ServicesTab data={services.data} error={services.error} onRetry={() => void services.refetch()} />
+                            <StaleLine query={services} />
+                            <ServicesTab data={services.data} error={blockedByError(services) ? services.error : null} onRetry={() => void services.refetch()} />
                         </TabsContent>
                     ) : null}
                     {tabs.includes('pedidos') ? (
@@ -333,6 +341,7 @@ export function ProfilePage() {
                 </Tabs>
                 {desktop ? (
                     <aside className="igr:space-y-4" aria-label={t('contacts.profile.aside')}>
+                        <h2 className="igr:sr-only">{t('contacts.profile.aside')}</h2>
                         {/* Destacados (0.19.0): los mismos seis datos y el resumen de 3 líneas que en el chat; sin tienda, los de servicios. */}
                         <HighlightsCard source={{ kind: 'contact', id: p.id }} omit={leadCard ? [...LEAD_CARD_KEYS, ...ORIGIN_CARD_KEYS] : ORIGIN_CARD_KEYS} />
                         {leadCard}
@@ -384,8 +393,8 @@ export function ProfilePage() {
                         remove.mutate(
                             { kind: 'delete', confirm },
                             {
-                                onSuccess: () => {
-                                    toast.success(t('privacy.requests.deletedToast'));
+                                onSuccess: (done) => {
+                                    toast.success(erasedMessage(done, t));
                                     void navigate(`/w/${workspace.id}/contactos`, { replace: true });
                                 },
                             },

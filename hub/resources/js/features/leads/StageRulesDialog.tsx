@@ -82,7 +82,7 @@ export function StageRulesDialog({
                     </div>
 
                     <fieldset className="igr:space-y-2">
-                        <legend className="igr:text-[13px] igr:font-medium">{t('leads.stageRules.questions')}</legend>
+                        <legend className="igr:text-support igr:font-medium">{t('leads.stageRules.questions')}</legend>
                         <p className="igr:text-caption igr:text-muted-foreground">{t('leads.stageRules.questionsHelp')}</p>
                         <ol className="igr:space-y-2">
                             {draft.questions.map((q, i) => (
@@ -150,7 +150,7 @@ export function StageRulesDialog({
                     </div>
 
                     <div className="igr:space-y-1">
-                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                             <Checkbox className="igr:mt-0.5" checked={draft.qualified} onChange={(e) => set({ qualified: e.target.checked })} />
                             <span>
                                 <span className="igr:font-medium">{t('leads.stageRules.qualified')}</span>
@@ -163,7 +163,7 @@ export function StageRulesDialog({
                     {problem !== null ? <Callout tone="warning">{t(`leads.stageRules.problems.${problem}`, { max: limits[PROBLEM_LIMIT[problem]] })}</Callout> : null}
 
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={onClose}>
+                        <Button type="button" variant="ghost" onClick={onClose}>
                             {t('common.cancel')}
                         </Button>
                         <Button type="submit" disabled={problem !== null || save.isPending}>

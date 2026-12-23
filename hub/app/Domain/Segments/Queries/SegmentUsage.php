@@ -27,9 +27,7 @@ final class SegmentUsage
         $rows = fn (Builder $query, string $kind, ?string $prefix, string $name = 'name'): array => $query->orderBy($name)->get(['id', $name.' as name'])
             ->map(fn ($r) => ['kind' => $kind, 'id' => $prefix !== null ? PrefixedId::encode($prefix, (string) $r->id) : null, 'name' => (string) $r->name])->all();
 
-        $groups = Segment::query()->whereKeyNot($segment->id)->whereNotNull('definition')->where('definition', 'like', $public)->orderBy('name')->get()
-            ->filter(fn (Segment $s) => in_array($segment->publicId(), DefinitionValidator::segmentRefs((array) $s->definition), true))
-            ->map(fn (Segment $s) => ['kind' => 'segment', 'id' => $s->publicId(), 'name' => $s->name])->all();
+        $groups = array_map(fn (Segment $s) => ['kind' => 'segment', 'id' => $s->publicId(), 'name' => $s->name], self::dependents($segment));
 
         return array_values([
             ...$rows(DB::table('campaigns')->where('workspace_id', $ws)->whereNull('started_at')
@@ -50,5 +48,12 @@ final class SegmentUsage
                 ->orWhere(fn (Builder $p) => $p->where('payment_mode', 'before')->where('free_rule', 'like', $public))), 'booking_service', 'bs'),
             ...$groups,
         ]);
+    }
+
+    /** @return list<Segment> los grupos cuyas condiciones miran a este */
+    public static function dependents(Segment $segment): array
+    {
+        return array_values(Segment::query()->whereKeyNot($segment->id)->whereNotNull('definition')->where('definition', 'like', '%"'.$segment->publicId().'"%')->orderBy('name')->get()
+            ->filter(fn (Segment $s) => in_array($segment->publicId(), DefinitionValidator::segmentRefs((array) $s->definition), true))->all());
     }
 }

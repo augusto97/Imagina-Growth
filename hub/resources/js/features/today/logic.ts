@@ -1,3 +1,4 @@
+import { dateTimeFormat } from '@/lib/intlCache';
 import { BOOKING_KINDS, TODAY_KINDS, type ReachMode, type TodayItem, type TodayKind, type TodayLastMessage } from './types';
 
 /* Lógica pura de «Hoy» (probada en today.test.ts). */
@@ -8,22 +9,46 @@ export const AUTO_SUGGEST = 8;
 /** Ítems que se ven por grupo antes de «Ver más» (con un motivo elegido, el doble). */
 export const GROUP_PAGE = 5;
 
-/** Agrupa en el orden de urgencia (respuestas, calientes, tareas, próximos pasos, quietos). */
-export function groupByKind(items: TodayItem[]): { kind: TodayKind; items: TodayItem[] }[] {
-    return TODAY_KINDS.map((kind) => ({ kind, items: items.filter((i) => i.kind === kind) })).filter((g) => g.items.length > 0);
+/** Hasta cuántos de un solo motivo se piden de una vez (`TodayList::MAX`). */
+export const MOST = 200;
+
+/** Un motivo en pantalla: lo que se ve, cuántos hay de verdad y cuántos se pueden abrir todavía. */
+export interface TodayGroup {
+    kind: TodayKind;
+    rows: TodayItem[];
+    total: number;
+    limit: number;
+    /** Se pidieron más de los que han llegado. */
+    loading: boolean;
+}
+
+/** Los motivos que muestran más de lo que trajo la lista del día (los primeros de cada uno): se piden aparte (0.84.0). */
+export function missingKinds(items: readonly TodayItem[], counts: Partial<Record<TodayKind, number>>, limits: Record<TodayKind, number>): { kind: TodayKind; limit: number }[] {
+    return TODAY_KINDS.flatMap((kind) => {
+        const here = items.filter((i) => i.kind === kind).length;
+        const limit = Math.min(limits[kind], MOST);
+        return limit > here && (counts[kind] ?? 0) > here ? [{ kind, limit }] : [];
+    });
+}
+
+/** Agrupa en el orden de urgencia (respuestas, calientes, tareas, próximos pasos, quietos), con lo pedido aparte. */
+export function groupByKind(
+    items: readonly TodayItem[],
+    more: Partial<Record<TodayKind, readonly TodayItem[]>>,
+    counts: Partial<Record<TodayKind, number>>,
+    limits: Record<TodayKind, number>,
+): TodayGroup[] {
+    return TODAY_KINDS.flatMap((kind) => {
+        const total = counts[kind] ?? 0;
+        const limit = Math.min(limits[kind], MOST);
+        const rows = (more[kind] ?? items.filter((i) => i.kind === kind)).slice(0, limit);
+        return total > 0 ? [{ kind, rows, total, limit, loading: rows.length < Math.min(limit, total) }] : [];
+    });
 }
 
 /** ¿Se puede enviar? Sin texto o sin canal, no. */
 export function canSend(text: string, mode: ReachMode | undefined): boolean {
     return text.trim().length > 0 && text.length <= 1000 && mode !== undefined && mode !== 'none';
-}
-
-/** Horas enteras desde una fecha (para «te escribió hace 4 h»). */
-export function hoursSince(iso: string | null, now: Date = new Date()): number | null {
-    if (!iso) return null;
-    const then = Date.parse(iso);
-    if (Number.isNaN(then)) return null;
-    return Math.max(0, Math.floor((now.getTime() - then) / 3_600_000));
 }
 
 /** Total de ítems, para el título. */
@@ -58,7 +83,7 @@ export function lastMessageLine(message: TodayLastMessage | null | undefined): {
 /** La hora de una cita en la zona del negocio («3:00 p. m.»). */
 export function timeOf(iso: string, locale: string, timeZone?: string): string {
     const date = new Date(iso);
-    return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(date);
+    return Number.isNaN(date.getTime()) ? '—' : dateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(date);
 }
 
 /** Filas por grupo en la lista compacta del plan del día (escritorio ancho, 0.61.0) antes de «Ver más». */
@@ -85,7 +110,33 @@ export function nextKey(items: readonly { key: string }[], current: string): str
 }
 
 /** El anterior y el siguiente de la lista (para moverse con los botones o con las flechas). */
-export function neighbors(items: readonly { key: string }[], current: string | null): { prev: string | null; next: string | null; position: number } {
+export function neighbors(items: readonly { key: string }[], current: string | null): { prev: string | null; next: string | null } {
     const index = current === null ? -1 : items.findIndex((i) => i.key === current);
-    return { prev: index > 0 ? (items[index - 1]?.key ?? null) : null, next: index >= 0 ? (items[index + 1]?.key ?? null) : null, position: index + 1 };
+    return { prev: index > 0 ? (items[index - 1]?.key ?? null) : null, next: index >= 0 ? (items[index + 1]?.key ?? null) : null };
+}
+
+/** En qué lugar va el abierto entre todos los pendientes (0.84.0): cuenta también lo que está plegado en los motivos de arriba. */
+export function placeOf(groups: readonly TodayGroup[], key: string | null): number {
+    let before = 0;
+    for (const group of groups) {
+        const index = group.rows.findIndex((row) => row.key === key);
+        if (index >= 0) return before + index + 1;
+        before += group.total;
+    }
+    return 0;
+}
+
+/** «3 de diciembre», con el año solo si no es este, en la zona del negocio. */
+export function whenShort(iso: string | null, locale: string, timeZone: string | undefined, now: Date): string {
+    if (iso === null) return '';
+    const date = new Date(iso);
+    const year = (d: Date) => new Intl.DateTimeFormat('en', { year: 'numeric', timeZone }).format(d);
+    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: year(date) === year(now) ? undefined : 'numeric', timeZone }).format(date);
+}
+
+/** ¿Es del mismo día del negocio que ahora? */
+export function isToday(iso: string | null, timeZone: string | undefined, now: Date): boolean {
+    if (iso === null) return false;
+    const day = (d: Date) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(d);
+    return day(new Date(iso)) === day(now);
 }

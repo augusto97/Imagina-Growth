@@ -1,29 +1,55 @@
-import { AlarmClock, CalendarCheck, CalendarClock, CalendarX, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Flame, ListTodo, MessageCircle, MessageCircleReply, Phone, Plug, Send, Snail, Sparkles } from 'lucide-react';
+import { AlarmClock, CalendarCheck, CalendarClock, CalendarX, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Flame, ListTodo, MessageCircle, MessageCircleReply, MoreHorizontal, Phone, Plug, Send, Snail, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router';
+import { NoAccess } from '@/app/NoAccess';
+import { StaleLine } from '@/components/StaleLine';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { Select, Textarea } from '@/components/ui/input';
 import { EmptyState, ErrorState, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TOUCH_LINE } from '@/components/ui/touch';
 import { useMedia, XL_QUERY } from '@/hooks/useMedia';
+import { useNow } from '@/hooks/useNow';
+import { isTypingTarget, overlayOpen } from '@/hooks/useShortcuts';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
+import { formatDate, formatDateTime, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useTeam } from '@/features/leads/api';
-import { temperatureTone } from '@/features/leads/logic';
+import { TemperatureTag } from '@/features/leads/TemperatureTag';
+import { blockedByError } from '@/lib/staleQuery';
 import { LastMessage } from './LastMessage';
 import { PaceCard } from './PaceCard';
-import { useDoneToday, useSendToday, useSnoozeToday, useSuggestion, useToday } from './api';
-import { AUTO_SUGGEST, GROUP_PAGE, PLAN_PAGE, canSend, chatLink, groupByKind, hoursSince, kindLabelKey, neighbors, nextKey, pickKey, telLink, timeOf, totalItems } from './logic';
+import { useDoneToday, useSendToday, useSnoozeToday, useSuggestion, useToday, useTodayKinds } from './api';
+import {
+    AUTO_SUGGEST,
+    GROUP_PAGE,
+    MOST,
+    PLAN_PAGE,
+    canSend,
+    chatLink,
+    groupByKind,
+    isToday,
+    kindLabelKey,
+    missingKinds,
+    neighbors,
+    nextKey,
+    pickKey,
+    placeOf,
+    telLink,
+    timeOf,
+    totalItems,
+    whenShort,
+    type TodayGroup,
+} from './logic';
 import { TODAY_KINDS, type TodayItem, type TodayKind } from './types';
 
 const KIND: Record<TodayKind, { icon: typeof Flame; tone: IconTone }> = {
@@ -42,7 +68,7 @@ const KIND: Record<TodayKind, { icon: typeof Flame; tone: IconTone }> = {
  * plantillas, consentimiento y horario legal); también se marca hecho o se pospone. Los chips filtran por motivo y cada
  * grupo muestra los primeros (el resto con «Ver más»), así la lista se recorre rápido en el celular. Desde la 0.27.0 (K3)
  * cada ítem dice lo último que escribió el cliente y lleva «Abrir chat» y «Llamar»; la agenda suma las citas de hoy sin
- * confirmar y quien no asistió ayer.
+ * confirmar y quien no asistió ayer. Una fila dice solo lo que cambia (0.84.0): el motivo ya lo dice su grupo.
  *
  * En una tienda, `/hoy` lleva a «Hoy en tu tienda» (0.81.0); la lista de su embudo sigue en `?ver=embudo`, a donde
  * apuntan el embudo, el Inicio y el aviso de la mañana. Quien no ve toda la base se queda aquí: esa página no le sirve.
@@ -63,15 +89,28 @@ function FunnelToday() {
     const seeAll = useCan('viewAllContacts');
     const canUse = useCan('useLeads');
     const [owner, setOwner] = useState(seeAll ? 'all' : 'me');
-    const [kind, setKind] = useState<TodayKind | 'all'>('all');
+    const [chosen, setChosen] = useState<TodayKind | 'all'>('all');
     const [shown, setShown] = useState<Partial<Record<TodayKind, number>>>({});
     const today = useToday(workspace.id, canUse ? owner : '');
     const team = useTeam(workspace.id);
-    const total = totalItems(today.data?.counts);
+    const counts = useMemo(() => today.data?.counts ?? {}, [today.data?.counts]);
+    const items = useMemo(() => today.data?.items ?? [], [today.data?.items]);
+    const total = totalItems(counts);
     const wide = useMedia(XL_QUERY);
-    const groups = useMemo(() => groupByKind(today.data?.items ?? []).filter((group) => kind === 'all' || group.kind === kind), [today.data?.items, kind]);
+    // Un motivo que ya se terminó no deja la pantalla en blanco: vuelve a verse todo.
+    const kind = chosen !== 'all' && (counts[chosen] ?? 0) > 0 ? chosen : 'all';
+    const [first, step] = wide ? [PLAN_PAGE, PLAN_PAGE * 2] : [GROUP_PAGE, GROUP_PAGE * 2];
+    const limits = useMemo(
+        () => Object.fromEntries(TODAY_KINDS.map((k) => [k, kind === 'all' || k === kind ? (shown[k] ?? (k === kind ? first + step : first)) : 0])) as Record<TodayKind, number>,
+        [kind, shown, first, step],
+    );
+    const more = useTodayKinds(workspace.id, owner, missingKinds(items, counts, limits));
+    const groups = groupByKind(items, more, counts, limits).filter((g) => kind === 'all' || g.kind === kind);
+    const open = (group: TodayGroup) => setShown({ ...shown, [group.kind]: group.limit + step });
 
-    if (!canUse) return <EmptyState icon={ListTodo} title={t('today.forbidden')} />;
+    const autoKeys = new Set(items.slice(0, AUTO_SUGGEST).map((i) => i.key));
+
+    if (!canUse) return <NoAccess />;
 
     return (
         <>
@@ -80,7 +119,7 @@ function FunnelToday() {
                 description={t('today.description')}
                 actions={
                     seeAll ? (
-                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                             <span className="igr:text-muted-foreground">{t('today.owner')}</span>
                             <Select className="igr:w-48" value={owner} onChange={(e) => setOwner(e.target.value)}>
                                 <option value="all">{t('today.owners.all')}</option>
@@ -97,7 +136,8 @@ function FunnelToday() {
                 }
             />
             {owner === 'me' || owner.startsWith('usr_') ? <PaceCard user={owner} name={team.data?.data.find((m) => m.id === owner)?.name} /> : null}
-            {today.isError ? (
+            <StaleLine query={today} />
+            {blockedByError(today) ? (
                 <ErrorState error={today.error} onRetry={() => void today.refetch()} />
             ) : today.isPending ? (
                 <div className="igr:space-y-3" aria-busy>
@@ -119,55 +159,32 @@ function FunnelToday() {
                 />
             ) : (
                 <div className="igr:space-y-5">
-                    <div className="igr:space-y-2">
-                        <p className="igr:text-body igr:font-medium">{t('today.summary', { count: total, formatted: formatNumber(total, workspace.locale) })}</p>
-                        <ChipGroup label={t('today.filter')} scroll>
-                            <Chip pressed={kind === 'all'} onClick={() => setKind('all')} count={formatNumber(total, workspace.locale)}>
-                                {t('today.all')}
+                    <ChipGroup label={t('today.filter')} scroll>
+                        <Chip pressed={kind === 'all'} onClick={() => setChosen('all')} count={formatNumber(total, workspace.locale)}>
+                            {t('today.all')}
+                        </Chip>
+                        {TODAY_KINDS.filter((k) => (today.data.counts[k] ?? 0) > 0).map((k) => (
+                            <Chip key={k} pressed={kind === k} icon={KIND[k].icon} onClick={() => setChosen(k)} count={formatNumber(today.data.counts[k] ?? 0, workspace.locale)}>
+                                {t(kindLabelKey(k))}
                             </Chip>
-                            {TODAY_KINDS.filter((k) => (today.data.counts[k] ?? 0) > 0).map((k) => (
-                                <Chip key={k} pressed={kind === k} icon={KIND[k].icon} onClick={() => setKind(k)} count={formatNumber(today.data.counts[k] ?? 0, workspace.locale)}>
-                                    {t(kindLabelKey(k))}
-                                </Chip>
-                            ))}
-                        </ChipGroup>
-                    </div>
+                        ))}
+                    </ChipGroup>
                     {wide ? (
-                        <Plan
-                            groups={groups}
-                            counts={today.data.counts}
-                            filtered={kind !== 'all'}
-                            staleDays={today.data.stale_days}
-                            showOwner={owner !== 'me'}
-                        />
+                        <Plan groups={groups} staleDays={today.data.stale_days} showOwner={owner !== 'me'} step={step} onMore={open} />
                     ) : (
-                        groups.map((group) => {
-                            const limit = shown[group.kind] ?? (kind === group.kind ? GROUP_PAGE * 2 : GROUP_PAGE);
-                            const rest = group.items.length - limit;
-                            return (
-                                <section key={group.kind} aria-labelledby={`today-${group.kind}`} className="igr:space-y-3">
-                                    <h2 id={`today-${group.kind}`} className="igr:flex igr:items-center igr:gap-2 igr:text-section igr:font-semibold igr:tracking-tight">
-                                        {t(kindLabelKey(group.kind))}
-                                        <span className="igr:text-support igr:font-normal igr:text-muted-foreground igr:tabular-nums">{formatNumber(today.data.counts[group.kind] ?? 0, workspace.locale)}</span>
-                                    </h2>
-                                    {group.items.slice(0, limit).map((item) => (
-                                        <ItemCard
-                                            key={item.key}
-                                            item={item}
-                                            autoSuggest={today.data.items.indexOf(item) < AUTO_SUGGEST}
-                                            staleDays={today.data.stale_days}
-                                            showOwner={owner !== 'me'}
-                                        />
-                                    ))}
-                                    {rest > 0 ? (
-                                        <Button variant="outline" className="igr:w-full" onClick={() => setShown({ ...shown, [group.kind]: limit + GROUP_PAGE * 2 })}>
-                                            <ChevronDown />
-                                            {t('today.showMore', { count: Math.min(rest, GROUP_PAGE * 2), rest })}
-                                        </Button>
-                                    ) : null}
-                                </section>
-                            );
-                        })
+                        groups.map((group) => (
+                            <section key={group.kind} aria-labelledby={`today-${group.kind}`} className="igr:space-y-3">
+                                <h2 id={`today-${group.kind}`} className="igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-2 igr:text-section igr:font-semibold igr:tracking-tight">
+                                    {t(kindLabelKey(group.kind))}
+                                    <span className="igr:text-support igr:font-normal igr:tracking-normal igr:text-muted-foreground igr:tabular-nums">{formatNumber(group.total, workspace.locale)}</span>
+                                    {group.kind === 'stale' && group.total > 1 ? <span className="igr:text-caption igr:font-normal igr:tracking-normal igr:text-muted-foreground">{t('today.staleFirst')}</span> : null}
+                                </h2>
+                                {group.rows.map((item) => (
+                                    <ItemCard key={item.key} item={item} autoSuggest={autoKeys.has(item.key)} staleDays={today.data.stale_days} showOwner={owner !== 'me'} />
+                                ))}
+                                <MoreRows group={group} step={step} onMore={() => open(group)} />
+                            </section>
+                        ))
                     )}
                 </div>
             )}
@@ -180,42 +197,20 @@ function FunnelToday() {
  * el ítem elegido con su mensaje y sus acciones. Al enviar, marcar hecho o posponer, el panel pasa solo al siguiente;
  * con «↑» y «↓» (o los botones) se recorre la lista sin el mouse.
  */
-function Plan({
-    groups,
-    counts,
-    filtered,
-    staleDays,
-    showOwner,
-}: {
-    groups: { kind: TodayKind; items: TodayItem[] }[];
-    counts: Partial<Record<TodayKind, number>>;
-    filtered: boolean;
-    staleDays: number;
-    showOwner: boolean;
-}) {
+function Plan({ groups, staleDays, showOwner, step, onMore }: { groups: TodayGroup[]; staleDays: number; showOwner: boolean; step: number; onMore: (group: TodayGroup) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [selected, setSelected] = useState<string | null>(null);
-    const [shown, setShown] = useState<Partial<Record<TodayKind, number>>>({});
-    const visible = useMemo(
-        () =>
-            groups.map((g) => {
-                const limit = shown[g.kind] ?? (filtered ? PLAN_PAGE * 3 : PLAN_PAGE);
-                return { ...g, limit, rows: g.items.slice(0, limit) };
-            }),
-        [groups, shown, filtered],
-    );
-    const flat = useMemo(() => visible.flatMap((g) => g.rows), [visible]);
+    const flat = groups.flatMap((g) => g.rows);
+    const total = groups.reduce((sum, g) => sum + g.total, 0);
     const current = pickKey(flat, selected);
     const item = flat.find((i) => i.key === current) ?? null;
     const around = neighbors(flat, current);
 
-    // ↑ y ↓ recorren la lista (fuera de los campos de texto).
+    // ↑ y ↓ recorren la lista (fuera de los campos de texto y sin un menú o un diálogo abierto, 0.84.0).
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            const target = e.target as HTMLElement | null;
-            if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
-            if (e.altKey || e.metaKey || e.ctrlKey) return;
+            if (e.altKey || e.metaKey || e.ctrlKey || isTypingTarget(e.target) || overlayOpen()) return;
             const to = e.key === 'ArrowDown' || e.key === 'j' ? around.next : e.key === 'ArrowUp' || e.key === 'k' ? around.prev : null;
             if (to !== null) {
                 e.preventDefault();
@@ -231,27 +226,19 @@ function Plan({
         <div className="igr:grid igr:items-start igr:gap-5 igr:xl:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]">
             <Card className="igr:overflow-hidden">
                 <ul aria-label={t('today.planList')}>
-                    {visible.map((group) => (
+                    {groups.map((group) => (
                         <li key={group.kind}>
                             <p className="igr:flex igr:items-center igr:gap-2 igr:border-b igr:bg-muted/40 igr:px-3.5 igr:py-2 igr:text-caption igr:font-semibold igr:text-muted-foreground">
                                 {t(kindLabelKey(group.kind))}
-                                <span className="igr:font-normal igr:tabular-nums">{formatNumber(counts[group.kind] ?? 0, workspace.locale)}</span>
+                                <span className="igr:font-normal igr:tabular-nums">{formatNumber(group.total, workspace.locale)}</span>
+                                {group.kind === 'stale' && group.total > 1 ? <span className="igr:ml-auto igr:font-normal">{t('today.staleFirst')}</span> : null}
                             </p>
                             <ul className="igr:divide-y">
                                 {group.rows.map((row) => (
                                     <PlanRow key={row.key} item={row} active={row.key === current} onSelect={() => setSelected(row.key)} staleDays={staleDays} />
                                 ))}
                             </ul>
-                            {group.items.length > group.limit ? (
-                                <button
-                                    type="button"
-                                    className="igr:flex igr:w-full igr:items-center igr:justify-center igr:gap-1.5 igr:border-t igr:px-3 igr:py-2 igr:text-caption igr:font-medium igr:text-primary igr:outline-none igr:hover:bg-accent/60 igr:focus-visible:bg-accent/60"
-                                    onClick={() => setShown({ ...shown, [group.kind]: group.limit + PLAN_PAGE * 2 })}
-                                >
-                                    <ChevronDown className="igr:size-3.5" aria-hidden />
-                                    {t('today.showMore', { count: Math.min(group.items.length - group.limit, PLAN_PAGE * 2), rest: group.items.length - group.limit })}
-                                </button>
-                            ) : null}
+                            <MoreRows group={group} step={step} onMore={() => onMore(group)} compact />
                         </li>
                     ))}
                 </ul>
@@ -260,12 +247,12 @@ function Plan({
                 {item ? (
                     <>
                         <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:text-caption igr:text-muted-foreground">
-                            <span className="igr:tabular-nums">{t('today.position', { position: around.position, total: flat.length })}</span>
+                            <span className="igr:tabular-nums">{t('today.position', { position: formatNumber(placeOf(groups, current), workspace.locale), total: formatNumber(total, workspace.locale) })}</span>
                             <span className="igr:flex igr:items-center igr:gap-1">
-                                <Button size="icon" variant="ghost" className="igr:size-7" disabled={around.prev === null} onClick={() => setSelected(around.prev)} aria-label={t('today.previous')} title={t('today.previous')}>
+                                <Button size="icon" variant="ghost" className="igr:size-8" disabled={around.prev === null} onClick={() => setSelected(around.prev)} aria-label={t('today.previous')} title={t('today.previous')}>
                                     <ChevronLeft />
                                 </Button>
-                                <Button size="icon" variant="ghost" className="igr:size-7" disabled={around.next === null} onClick={() => setSelected(around.next)} aria-label={t('today.next')} title={t('today.next')}>
+                                <Button size="icon" variant="ghost" className="igr:size-8" disabled={around.next === null} onClick={() => setSelected(around.next)} aria-label={t('today.next')} title={t('today.next')}>
                                     <ChevronRight />
                                 </Button>
                             </span>
@@ -286,11 +273,40 @@ function Plan({
     );
 }
 
+/** «Ver más» de un motivo: dice cuántos quedan de verdad y los trae en su sitio. */
+function MoreRows({ group, step, onMore, compact = false }: { group: TodayGroup; step: number; onMore: () => void; compact?: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const rest = group.total - group.rows.length;
+    if (rest <= 0) return null;
+    if (group.limit >= MOST && !group.loading) {
+        return <p className="igr:px-3 igr:py-2 igr:text-center igr:text-caption igr:text-muted-foreground">{t('today.capped', { count: rest, formatted: formatNumber(rest, workspace.locale) })}</p>;
+    }
+    const count = Math.min(rest, step);
+    const label = group.loading ? t('common.loading') : t(rest > step ? 'today.showMore' : 'today.showLast', { count, rest: formatNumber(rest, workspace.locale) });
+    return compact ? (
+        <button
+            type="button"
+            disabled={group.loading}
+            className="igr:flex igr:w-full igr:items-center igr:justify-center igr:gap-1.5 igr:border-t igr:px-3 igr:py-2 igr:text-caption igr:font-medium igr:text-primary igr:outline-none igr:hover:bg-accent/60 igr:focus-visible:bg-accent/60"
+            onClick={onMore}
+        >
+            <ChevronDown className="igr:size-3.5" aria-hidden />
+            {label}
+        </button>
+    ) : (
+        <Button variant="outline" className="igr:w-full" disabled={group.loading} onClick={onMore}>
+            <ChevronDown />
+            {label}
+        </Button>
+    );
+}
+
 function PlanRow({ item, active, onSelect, staleDays }: { item: TodayItem; active: boolean; onSelect: () => void; staleDays: number }) {
     const { t } = useTranslation();
-    const look = KIND[item.kind];
     const name = item.contact?.name ?? item.lead?.name ?? t('today.noName');
-    const temperature = item.lead ? (item.lead.brief_temperature === 'hot' ? 'hot' : item.lead.temperature) : null;
+    // En «Calientes sin contactar» todos lo son: el interés se dice solo en los otros motivos.
+    const hot = item.kind !== 'first_contact' && (item.lead?.brief_temperature === 'hot' || item.lead?.temperature === 'hot');
     return (
         <li>
             <button
@@ -305,23 +321,57 @@ function PlanRow({ item, active, onSelect, staleDays }: { item: TodayItem; activ
             >
                 <Avatar name={name} seed={item.contact?.id ?? item.key} size="sm" className="igr:mt-0.5" />
                 <span className="igr:min-w-0 igr:flex-1">
-                    <span className="igr:flex igr:items-center igr:gap-1.5">
-                        <span className="igr:truncate igr:text-support igr:font-medium">{name}</span>
-                        {temperature === 'hot' ? <Flame className="igr:size-3.5 igr:shrink-0 igr:text-destructive" aria-label={t('leads.temperature.hot')} /> : null}
+                    <span className="igr:flex igr:items-center igr:gap-2">
+                        <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-support igr:font-medium">{name}</span>
+                        {hot ? <TemperatureTag value="hot">{t('leads.temperature.hot')}</TemperatureTag> : null}
                         {item.overdue ? (
-                            <Badge variant="destructive" className="igr:ml-auto igr:shrink-0">
+                            <Badge variant="destructive" className="igr:shrink-0">
                                 {t('today.overdue')}
                             </Badge>
                         ) : null}
                     </span>
-                    <span className="igr:mt-0.5 igr:line-clamp-1 igr:text-caption igr:text-muted-foreground">
-                        <Reason item={item} staleDays={staleDays} />
+                    <span className="igr:mt-0.5 igr:block igr:truncate igr:text-caption igr:text-muted-foreground igr:first-letter:uppercase">
+                        <RowLine item={item} staleDays={staleDays} />
                     </span>
                 </span>
-                <look.icon className="igr:mt-1 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
             </button>
         </li>
     );
+}
+
+/** Lo que cambia de una fila a otra: desde cuándo, qué tarea y qué servicio. La frase completa va en su tarjeta (`Reason`). */
+function RowLine({ item, staleDays }: { item: TodayItem; staleDays: number }): ReactNode {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const now = useNow();
+    const service = item.lead?.service ?? null;
+    const short = (iso: string | null) => (iso !== null && isToday(iso, workspace.timezone, now) ? timeOf(iso, workspace.locale, workspace.timezone) : whenShort(iso, workspace.locale, workspace.timezone, now));
+    const parts: (string | null | undefined)[] = [];
+    switch (item.kind) {
+        case 'reply':
+            parts.push(formatRelative(item.since, workspace.locale, now), service);
+            break;
+        case 'first_contact':
+            if (item.since !== null) {
+                parts.push(isToday(item.since, workspace.timezone, now) ? t('today.row.arrivedToday', { time: short(item.since) }) : t('today.row.arrived', { date: short(item.since) }));
+            }
+            parts.push(service);
+            break;
+        case 'task':
+            parts.push(item.task?.title, short(item.due_at));
+            break;
+        case 'next_step':
+            parts.push(item.lead?.next_step ?? t('today.reasons.noStep'), short(item.due_at));
+            break;
+        case 'stale':
+            parts.push(t('today.row.stale', { count: item.days ?? staleDays, stage: item.lead?.stage_label ?? '' }), service);
+            break;
+        case 'confirm_booking':
+        case 'no_show':
+            if (item.appointment) parts.push(timeOf(item.appointment.starts_at, workspace.locale, workspace.timezone), item.appointment.service, item.appointment.staff);
+            break;
+    }
+    return parts.filter(Boolean).join(' · ');
 }
 
 function ItemCard({
@@ -358,7 +408,11 @@ function ItemCard({
     const temperature = item.lead ? (item.lead.brief_temperature === 'hot' ? 'hot' : item.lead.temperature) : null;
     const messageId = `today-msg-${item.key}`;
     const name = item.contact?.name ?? item.lead?.name ?? null;
+    const shownName = name ?? t('today.noName');
+    const about = [item.lead?.service, item.lead?.city, showOwner ? (item.owner ? t('today.inCharge', { name: item.owner.name }) : t('today.unassigned')) : null].filter(Boolean).join(' · ');
     const tel = telLink(item.contact?.phone);
+    // En el celular las tres van en una fila, sin ícono, al lado de «Más».
+    const beside = 'igr:max-sm:flex-1 igr:max-sm:[&_svg]:hidden';
 
     return (
         <Card className={panel ? 'igr:p-5' : 'igr:p-3.5'}>
@@ -368,21 +422,20 @@ function ItemCard({
                     <div>
                         {panel ? <p className="igr:mb-0.5 igr:text-caption igr:font-medium igr:text-muted-foreground">{t(kindLabelKey(item.kind))}</p> : null}
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
-                            <span className={cn('igr:font-semibold', panel && 'igr:text-section igr:tracking-tight')}>{name ?? t('today.noName')}</span>
+                            {item.lead ? (
+                                <Link
+                                    to={`/w/${workspace.id}/leads?lead=${item.lead.id}`}
+                                    className={cn('igr:rounded-sm igr:font-semibold igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring/50', panel && 'igr:text-section igr:tracking-tight', TOUCH_LINE)}
+                                >
+                                    {shownName}
+                                </Link>
+                            ) : (
+                                <span className={cn('igr:font-semibold', panel && 'igr:text-section igr:tracking-tight')}>{shownName}</span>
+                            )}
                             {item.lead ? <Badge variant="outline">{item.lead.stage_label}</Badge> : null}
-                            {temperature ? <Badge variant={temperatureTone(temperature)}>{t(`leads.temperature.${temperature}`)}</Badge> : null}
+                            {temperature ? <TemperatureTag value={temperature}>{t(`leads.temperature.${temperature}`)}</TemperatureTag> : null}
                         </div>
-                        {(item.lead && [item.lead.service, item.lead.city].some(Boolean)) || showOwner ? (
-                            <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:text-support igr:text-muted-foreground">
-                                {item.lead && [item.lead.service, item.lead.city].some(Boolean) ? <span>{[item.lead.service, item.lead.city].filter(Boolean).join(' · ')}</span> : null}
-                                {showOwner ? (
-                                    <span className="igr:inline-flex igr:items-center igr:gap-1.5">
-                                        {item.owner ? <Avatar name={item.owner.name} seed={item.owner.id} size="sm" className="igr:size-5 igr:text-[9px]" /> : null}
-                                        {item.owner ? item.owner.name : t('today.unassigned')}
-                                    </span>
-                                ) : null}
-                            </p>
-                        ) : null}
+                        {about !== '' ? <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{about}</p> : null}
                         <p className="igr:mt-1 igr:text-body">
                             <Reason item={item} staleDays={staleDays} />
                         </p>
@@ -403,10 +456,10 @@ function ItemCard({
                                     <label htmlFor={messageId} className="igr:text-caption igr:font-medium igr:text-muted-foreground">
                                         {t('today.message')}
                                     </label>
-                                    {suggestion.data ? (
-                                        <Badge variant={suggestion.data.source === 'ai' && draft === null ? 'brand' : 'outline'}>
-                                            {suggestion.data.source === 'ai' && draft === null ? <Sparkles className="igr:size-3" aria-hidden /> : null}
-                                            {t(draft !== null ? 'today.edited' : suggestion.data.source === 'ai' ? 'today.byAi' : 'today.noAi')}
+                                    {draft !== null || suggestion.data?.source === 'ai' ? (
+                                        <Badge variant={draft === null ? 'brand' : 'outline'}>
+                                            {draft === null ? <Sparkles className="igr:size-3" aria-hidden /> : null}
+                                            {t(draft !== null ? 'today.edited' : 'today.byAi')}
                                         </Badge>
                                     ) : null}
                                 </div>
@@ -418,8 +471,8 @@ function ItemCard({
                                     onChange={(e) => setDraft(e.target.value)}
                                     className={cn('igr:max-h-48 igr:bg-card igr:[field-sizing:content]', panel ? 'igr:min-h-24' : 'igr:min-h-16')}
                                 />
-                                <p className={cn('igr:text-caption', mode === 'none' || suggestion.isError ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
-                                    {suggestion.isError ? errorMessage(suggestion.error, t) : t(`today.reach.${mode ?? 'none'}`, { channel: t(`today.channels.${channel ?? 'none'}`) })}
+                                <p className={cn('igr:text-caption', mode === 'none' || blockedByError(suggestion) ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
+                                    {blockedByError(suggestion) ? errorMessage(suggestion.error, t) : t(`today.reach.${mode ?? 'none'}`, { channel: t(`today.channels.${channel ?? 'none'}`) })}
                                     {mode === 'none' && suggestion.data?.reach.reason ? ` ${t(`today.noReach.${suggestion.data.reach.reason}`, { defaultValue: '' })}` : ''}
                                 </p>
                             </div>
@@ -459,7 +512,7 @@ function ItemCard({
                             </Button>
                         ) : null}
                         {item.contact ? (
-                            <Button asChild size="sm" variant={item.lead ? 'outline' : 'default'}>
+                            <Button asChild size="sm" variant={item.lead ? 'outline' : 'default'} className={beside}>
                                 <Link to={chatLink(workspace.id, item.contact.id)}>
                                     <MessageCircle aria-hidden />
                                     {t('today.chat.open')}
@@ -467,31 +520,38 @@ function ItemCard({
                             </Button>
                         ) : null}
                         {tel ? (
-                            <Button asChild size="sm" variant="outline">
+                            <Button asChild size="sm" variant="outline" className={beside}>
                                 <a href={tel} aria-label={name ? t('today.chat.callTo', { name }) : undefined}>
                                     <Phone aria-hidden />
                                     {t('today.chat.call')}
                                 </a>
                             </Button>
                         ) : null}
-                        <Button variant="outline" size="sm" disabled={done.isPending} onClick={() => done.mutate(item.key, {
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className={beside}
+                            disabled={done.isPending}
+                            onClick={() =>
+                                done.mutate(item.key, {
                                     onSuccess: () => {
                                         toast.success(t('today.doneToast'));
                                         onHandled?.();
                                     },
                                     onError: fail,
-                                })}>
+                                })
+                            }
+                        >
                             <Check aria-hidden />
                             {t('today.done')}
                         </Button>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button size="sm" variant="ghost">
-                                    <AlarmClock aria-hidden />
-                                    {t('today.snooze')}
+                                <Button size="icon" variant="ghost" className="igr:size-8" aria-label={t('today.more', { name: shownName })}>
+                                    <MoreHorizontal aria-hidden />
                                 </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start">
+                            <DropdownMenuContent align="end">
                                 {[1, 3, 7].map((days) => (
                                     <DropdownMenuItem
                                         key={days}
@@ -508,19 +568,23 @@ function ItemCard({
                                             )
                                         }
                                     >
+                                        <AlarmClock aria-hidden />
                                         {t('today.snoozeDays', { count: days })}
                                     </DropdownMenuItem>
                                 ))}
+                                {item.lead ? (
+                                    <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem asChild>
+                                            <Link to={`/w/${workspace.id}/leads?lead=${item.lead.id}`}>
+                                                <ExternalLink aria-hidden />
+                                                {t('today.openLead')}
+                                            </Link>
+                                        </DropdownMenuItem>
+                                    </>
+                                ) : null}
                             </DropdownMenuContent>
                         </DropdownMenu>
-                        {item.lead ? (
-                            <Button asChild size="sm" variant="ghost" className="igr:sm:ml-auto">
-                                <Link to={`/w/${workspace.id}/leads?lead=${item.lead.id}`}>
-                                    <ExternalLink aria-hidden />
-                                    {t('today.openLead')}
-                                </Link>
-                            </Button>
-                        ) : null}
                     </div>
                 </div>
             </div>
@@ -531,12 +595,11 @@ function ItemCard({
 function Reason({ item, staleDays }: { item: TodayItem; staleDays: number }): ReactNode {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const now = useNow();
     const when = (iso: string | null) => formatDateTime(iso, workspace.locale, workspace.timezone);
     switch (item.kind) {
-        case 'reply': {
-            const hours = hoursSince(item.since);
-            return hours !== null && hours >= 1 ? t('today.reasons.replyHours', { count: hours }) : t('today.reasons.replyNow');
-        }
+        case 'reply':
+            return t('today.reasons.reply', { when: formatRelative(item.since, workspace.locale, now) });
         case 'first_contact':
             return t('today.reasons.firstContact', { since: when(item.since) });
         case 'task':

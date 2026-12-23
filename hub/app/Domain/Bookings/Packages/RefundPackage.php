@@ -20,6 +20,7 @@ use InvalidArgumentException;
  *
  * - Devolvió todo: el cobro queda «devuelto», como si lo hubiera avisado la pasarela.
  * - Devolvió una parte: el cobro sigue pagado por lo que se quedó el negocio (`ReversePaymentLink::part`).
+ * - Lo que la pasarela ya había avisado como devuelto (0.84.0) no se pide otra vez y suma en lo devuelto de esa compra.
  * - Las citas que ya agendó con el paquete no se cancelan solas.
  */
 final class RefundPackage
@@ -47,7 +48,7 @@ final class RefundPackage
             if ((float) $amount < 0 || (float) $amount > (float) $kept) {
                 throw ValidationException::withMessages(['amount' => __('Escribe un valor que no pase de lo que pagó.')]);
             }
-            $this->ledger->refund($purchase, $amount, $userId, $reason);
+            $this->ledger->refund($purchase, Decimal::add($amount, PackagePrices::returned($row)), $userId, $reason);
             $link = $row->payment_link_id !== null ? PaymentLink::query()->find($row->payment_link_id) : null;
             if ($link === null || $link->status !== 'paid' || (float) $amount <= 0) {
                 return;

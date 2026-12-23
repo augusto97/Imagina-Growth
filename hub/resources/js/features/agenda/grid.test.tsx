@@ -105,7 +105,8 @@ const overview: BookingOverview = {
         },
     ],
     staff: [{ id: 'sf_1', name: 'Laura Gómez', email: null, timezone: 'America/Bogota', color: '#10b981', user_id: null, active: true, calendar_connected: false, calendar_provider: null, calendar_email: null, teams: null }],
-    availability: [1, 2, 3, 4, 5].map((weekday) => ({ id: `ba_${weekday}`, staff_id: null, weekday, start: '09:00', end: '17:00', exceptions: [] })),
+    availability: [1, 2, 3, 4, 5].map((weekday) => ({ staff_id: null, weekday, start: '09:00', end: '17:00', exceptions: [] })),
+    hours: { own: true, differs: false, general: null },
 };
 
 // Martes 8 de diciembre, 10:00 a. m. en Bogotá.
@@ -138,6 +139,7 @@ function mockApi() {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ ...appointment, status: 'confirmed' });
     vi.spyOn(api, 'get').mockImplementation((url: string) => {
         if (url.includes('/bookings/appointments/ap_1')) return Promise.resolve(detail);
+        if (url.includes('/bookings/appointment-days')) return Promise.resolve({ days: { '2026-12-08': { busy: true, count: 1, holds: 0 } }, statuses: {}, data: [appointment], holds: [] });
         if (url.includes('/bookings/appointments')) return Promise.resolve({ data: [appointment] });
         // El miércoles 9 hay un espacio libre a las 11:30 a. m.
         if (url.includes('/bookings/slots')) return Promise.resolve({ data: [{ start: '2026-12-09T16:30:00Z', end: '2026-12-09T17:00:00Z', staff_id: null }] });
@@ -291,7 +293,7 @@ describe('la pantalla de la agenda', () => {
         expect(screen.getByRole('radio', { name: 'El del negocio' })).toHaveAttribute('aria-checked', 'true');
         await user.click(screen.getByRole('radio', { name: 'Uno propio' }));
         expect(screen.getByRole('switch', { name: 'Lunes' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Guardar horario' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
     });
 });
 
@@ -386,6 +388,19 @@ describe('Meet y Teams en la agenda (0.60.0)', () => {
         expect(within(dialog).getByRole('button', { name: 'Otra cuenta de Google Calendar' })).toBeInTheDocument();
         await user.click(within(dialog).getByRole('button', { name: 'Outlook (Microsoft 365)' }));
         expect(post).toHaveBeenLastCalledWith('/api/w/ws_1/bookings/staff/sf_2/calendar/microsoft', {});
+    });
+
+    it('si un calendario lleva rato sin responder, el calendario y la persona lo dicen (0.84.0)', async () => {
+        mockApi();
+        const beto = { ...laura, id: 'sf_3', name: 'Beto Díaz', calendar_connected: true, calendar_provider: 'google' as const, calendar_status: 'ok' as const, busy_problem: 'down' as const };
+        const { unmount } = render(wrap(<CalendarTab data={{ ...both, staff: [laura, beto] }} bookFor={null} onBookClosed={() => undefined} />));
+        expect(await screen.findByText('El calendario de Beto Díaz no responde')).toBeInTheDocument();
+        unmount();
+        render(wrap(<StaffTab data={{ ...both, staff: [beto] }} />));
+        await userEvent.setup().click(screen.getByRole('button', { name: /Beto Díaz/ }));
+        expect(screen.getByText('Google Calendar no responde')).toBeInTheDocument();
+        // No hay nada que volver a conectar: se reintenta solo.
+        expect(screen.queryByRole('button', { name: 'Volver a conectar' })).toBeNull();
     });
 
     it('la cita muestra «Unirse» con el enlace de Teams', async () => {

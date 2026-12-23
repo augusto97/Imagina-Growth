@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Http;
 
+use App\Analytics\Semantic\HistoryStart;
 use App\Analytics\Semantic\Period;
 use App\Domain\Services\Queries\ServicesResults;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -47,7 +48,8 @@ final class ServicesResultsController
             $today = CarbonImmutable::now($tz)->toDateString();
             $period = Period::make($tz, CarbonImmutable::now($tz)->subDays((int) ($data['days'] ?? 30) - 1)->toDateString(), $today, $data['compare'] ?? null);
         }
-        $key = RedisKey::for($ws->id, 'services:results:'.$period->from->toDateString().':'.$period->to->toDateString().':'.$period->compareMode.':'.app()->getLocale());
+        $period = $period->since(HistoryStart::services($ws));
+        $key = RedisKey::for($ws->id, 'services:results:'.$period->from->toDateString().':'.$period->to->toDateString().':'.($period->compare === null ? 'none' : $period->compareMode).':'.app()->getLocale());
 
         return response()->json(Cache::remember($key, self::CACHE_SECONDS, fn () => $results->handle($ws, $period)));
     }

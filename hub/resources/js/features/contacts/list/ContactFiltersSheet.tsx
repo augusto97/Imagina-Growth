@@ -62,7 +62,7 @@ export function ContactFiltersSheet({
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent side={side} aria-describedby="contacts-filters-help">
+            <SheetContent side={side} dirty={false} aria-describedby="contacts-filters-help">
                 <SheetHeader>
                     <SheetTitle>{t('contacts.filtersPanel.title')}</SheetTitle>
                     <SheetDescription id="contacts-filters-help">{t('contacts.filtersPanel.description')}</SheetDescription>

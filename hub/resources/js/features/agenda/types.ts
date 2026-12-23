@@ -1,4 +1,5 @@
 import type { PaymentLink } from '@/features/payments/api';
+import type { BusinessHours } from '@/features/settings/hours';
 
 export type Location = 'onsite' | 'online' | 'phone' | 'whatsapp';
 export type AppointmentStatus = 'booked' | 'confirmed' | 'rescheduled' | 'cancelled' | 'completed' | 'no_show';
@@ -124,7 +125,9 @@ export type PaymentStatus = 'waived' | 'paid' | 'refund_due' | 'refunded' | 'pac
 /** El pago de una cita, para su ficha. */
 export interface AppointmentPayment {
     status: PaymentStatus;
+    /** Lo que queda cobrado: si le devolvieron una parte (`refunded`, 0.84.0), sin ella. */
     amount: string | null;
+    refunded?: string | null;
     currency: string | null;
     provider: string | null;
     method: string | null;
@@ -171,6 +174,8 @@ export interface BalancePayment {
     amount: string;
     /** Lo que pagó de más y hay que devolver; «0.00» si no sobró nada. */
     extra: string;
+    /** Lo que ya se le devolvió a medias (0.84.0); `amount` no lo cuenta. */
+    refunded?: string | null;
     currency: string;
     provider_label: string | null;
     method: string | null;
@@ -216,6 +221,23 @@ export interface BalanceResult {
 export interface AppointmentsPage {
     data: Appointment[];
     holds?: BookingHold[];
+    counts?: PaymentCounts;
+    /** Hay más de las que llegaron (0.84.0). */
+    more?: boolean;
+    /** Cuántas hay de cada estado en ese rango, con las personas y los servicios elegidos. */
+    statuses?: Record<AppointmentGroup, number>;
+}
+
+/** Los estados como los agrupa el calendario (`statusGroup`). */
+export type AppointmentGroup = 'pending' | 'confirmed' | 'completed' | 'no_show' | 'cancelled';
+
+/** `GET bookings/appointment-days` (0.84.0): cuántas hay cada día del negocio y, con `top`, las primeras. */
+export interface AppointmentDays {
+    /** `busy`: hay algo sin cancelar, sin mirar los filtros. */
+    days: Record<string, { busy: boolean; count: number; holds: number }>;
+    statuses: Record<AppointmentGroup, number>;
+    data: Appointment[];
+    holds: BookingHold[];
     counts?: PaymentCounts;
 }
 
@@ -327,8 +349,8 @@ export interface Staff {
     teams: boolean | null;
     /** El estado real de su calendario (0.77.0): `reconnect` = dejó de aceptar el acceso; null = no conectó ninguno. */
     calendar_status?: 'ok' | 'reconnect' | null;
-    /** 0.69.8: su calendario no deja leer lo ocupado (falta el permiso); null = sin problema conocido. */
-    busy_problem?: 'permission' | null;
+    /** 0.69.8: su calendario no deja leer lo ocupado (`permission`) o lleva rato sin responder (`down`, 0.84.0); null = sin problema conocido. */
+    busy_problem?: 'permission' | 'down' | null;
     /** Citas por atender (0.78.0): al quitarla se pregunta quién las recibe. */
     upcoming?: number;
 }
@@ -340,13 +362,20 @@ export interface AvailabilityException {
     end?: string;
 }
 
+/** Una franja de la semana que rige. `weekday` 0: solo trae fechas especiales (la semana es la de Tu negocio, 0.84.0). */
 export interface AvailabilityRow {
-    id: string;
     staff_id: string | null;
     weekday: number;
     start: string;
     end: string;
     exceptions: AvailabilityException[];
+}
+
+/** De dónde sale el horario del negocio para las citas (0.84.0): el de Tu negocio (`general`) u otro (`own`). */
+export interface AgendaHours {
+    own: boolean;
+    differs: boolean;
+    general: BusinessHours | null;
 }
 
 export interface PageImages {
@@ -372,6 +401,7 @@ export interface BookingOverview {
     services: Service[];
     staff: Staff[];
     availability: AvailabilityRow[];
+    hours: AgendaHours;
 }
 
 export interface Appointment {

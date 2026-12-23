@@ -12,6 +12,7 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
 
@@ -21,6 +22,8 @@ use Illuminate\Console\Command;
  */
 final class OrderActionsCommand extends Command
 {
+    private const TASK = 'orders.actions';
+
     protected $signature = 'igr:orders:actions {--limit=300}';
 
     protected $description = 'Vence las preguntas de pedidos sin respuesta y revierte el pago anticipado sin pagar';
@@ -32,22 +35,22 @@ final class OrderActionsCommand extends Command
             ->where('expires_at', '<=', now())->orderBy('expires_at')->limit($limit)->get();
         $expired = 0;
         $reverted = 0;
-        foreach ($due->groupBy('workspace_id') as $workspaceId => $actions) {
-            $workspace = Workspace::query()->find($workspaceId);
+        // Un pedido o un negocio con un dato dañado no deja sin vencer los demás (0.84.0).
+        KeepGoing::each(self::TASK, $due->groupBy('workspace_id'), function ($actions) use ($current, $run, &$expired, &$reverted): void {
+            $workspace = Workspace::query()->find($actions->first()?->workspace_id);
             if ($workspace === null) {
-                continue;
+                return;
             }
             $current->run($workspace, function () use ($actions, $run, &$expired, &$reverted): void {
-                foreach ($actions as $action) {
-                    /** @var OrderAction $action */
+                KeepGoing::each(self::TASK, $actions, function (OrderAction $action) use ($run, &$expired, &$reverted): void {
                     if ($action->status === 'link_sent') {
                         $reverted += $run->revert($action) === 'reverted' ? 1 : 0;
 
-                        continue;
+                        return;
                     }
                     $updated = OrderAction::query()->whereKey($action->id)->where('status', 'asked')->update(['status' => 'expired', 'payload' => null]);
                     if ($updated === 0) {
-                        continue;
+                        return;
                     }
                     $expired++;
                     $action->status = 'expired';
@@ -57,9 +60,9 @@ final class OrderActionsCommand extends Command
                         ConversationEvent::record($conversation->workspace_id, $conversation->id, 'order_action', 'system', RequestOrderAction::eventData($action, RequestOrderAction::number($order)));
                         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'order_action', $conversation->assignee_id));
                     }
-                }
+                }, fn (OrderAction $action): array => ['workspace' => $action->workspace_id, 'order_action' => $action->id]);
             });
-        }
+        }, fn ($actions): array => ['workspace' => $actions->first()?->workspace_id]);
         $this->info("expired={$expired} reverted={$reverted}");
 
         return self::SUCCESS;

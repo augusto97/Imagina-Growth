@@ -33,9 +33,9 @@ beforeEach(function () {
     $this->count = fn () => bookingIn($this->ws, fn () => Appointment::query()->count());
 });
 
-it('el campo trampa o un envío instantáneo vuelven al calendario sin reservar ni avisar', function () {
+it('el campo trampa vuelve al calendario y un envío instantáneo pide revisar los datos (0.84.0), sin reservar ni avisar', function () {
     ($this->book)('2026-12-01', ['website' => 'https://spam.example'])->assertStatus(303)->assertRedirect('http://localhost'.$this->url);
-    ($this->book)('2026-12-01', ['t' => FormStamp::issue('booking|'.$this->ws->id)])->assertStatus(303)->assertRedirect('http://localhost'.$this->url);
+    ($this->book)('2026-12-01', ['t' => FormStamp::issue('booking|'.$this->ws->id)])->assertStatus(422)->assertSee('Tus datos llegaron demasiado rápido');
 
     expect(($this->count)())->toBe(0)->and($this->messages->dispatched)->toBe([]);
 });

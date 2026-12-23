@@ -7,11 +7,11 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { useSlots } from './api';
-import { addDays, hhmmToMinutes, localDate, localTime, localToUtc, zoneCity } from './model';
+import { addDays, dayName, hhmmToMinutes, localDate, localTime, localToUtc, zoneCity } from './model';
 import type { Slot } from './types';
 
 /**
- * Los horarios libres de un servicio (agendar y reagendar desde el panel): una tira de 7 días con flechas y las horas
+ * Los horarios libres de un servicio (agendar y reprogramar desde el panel): una tira de 7 días con flechas y las horas
  * del día elegido, como en la página pública. Los días sin horarios quedan apagados.
  *
  * El equipo también ve las horas que un cliente ya no puede tomar, con el porqué, y con «Otra hora» escribe la que
@@ -120,7 +120,7 @@ export function SlotPicker({
                             type="button"
                             disabled={n === 0}
                             aria-pressed={d === day}
-                            aria-label={`${fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}: ${n > 0 ? t('agenda.slots.count', { count: n }) : t('agenda.slots.none')}`}
+                            aria-label={`${dayName(d, i18n.language, 'weekday')}: ${n > 0 ? t('agenda.slots.count', { count: n }) : t('agenda.slots.none')}`}
                             onClick={() => setPicked(d)}
                             className={cn(
                                 'igr:flex igr:flex-col igr:items-center igr:rounded-lg igr:border igr:py-1.5 igr:text-caption igr:transition-colors igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/40 igr:disabled:cursor-not-allowed igr:disabled:opacity-40',
@@ -138,7 +138,7 @@ export function SlotPicker({
             ) : day === null ? (
                 <p className="igr:rounded-lg igr:bg-muted/50 igr:px-3 igr:py-3 igr:text-center igr:text-support igr:text-muted-foreground">{t('agenda.slots.empty')}</p>
             ) : (
-                <div className="igr:grid igr:max-h-48 igr:grid-cols-3 igr:gap-1.5 igr:overflow-y-auto igr:pr-0.5 igr:sm:grid-cols-4" role="group" aria-label={fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}>
+                <div className="igr:grid igr:grid-cols-3 igr:gap-1.5 igr:sm:grid-cols-4" role="group" aria-label={fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}>
                     {(byDay.get(day) ?? []).map((s) => (
                         <Button
                             key={s.start}

@@ -6,18 +6,19 @@ import { Callout } from '@/components/ui/callout';
 import { Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { dateTimeFormat } from '@/lib/intlCache';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useAgendaMutations } from './api';
 import { useCalendarChanges, useKeepAppointment } from './calendarChangeApi';
-import type { Appointment, BookingOverview, CalendarEventContent } from './types';
+import type { Appointment, BookingOverview, CalendarEventContent, Staff } from './types';
 
 /** Cuántas se listan arriba del calendario; al decidir una, aparece la siguiente. */
 const SHOWN = 4;
 
 function useWhen(tz: string) {
     const { i18n } = useTranslation();
-    return (iso: string) => new Intl.DateTimeFormat(i18n.language, { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+    return (iso: string) => dateTimeFormat(i18n.language, { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 }
 
 /**
@@ -31,7 +32,7 @@ export function CalendarChangesNotice({ data, tz, onOpen }: { data: BookingOverv
     const changes = useCalendarChanges(workspace.id, data.staff.some((s) => s.calendar_connected)).data?.data ?? [];
     if (changes.length === 0) return null;
     return (
-        <Callout tone="warning" icon={CalendarSync} className="igr:lg:col-span-2" title={t('agenda.calendarChange.pending', { count: changes.length })}>
+        <Callout tone="warning" icon={CalendarSync} title={t('agenda.calendarChange.pending', { count: changes.length })}>
             <ul className="igr:mt-1 igr:space-y-1">
                 {changes.slice(0, SHOWN).map((a) => (
                     <li key={a.id}>
@@ -45,6 +46,19 @@ export function CalendarChangesNotice({ data, tz, onOpen }: { data: BookingOverv
                     </li>
                 ))}
             </ul>
+        </Callout>
+    );
+}
+
+/** Arriba del calendario: de quién no se está viendo lo ocupado porque su calendario lleva rato sin responder (0.84.0). */
+export function CalendarDownNotice({ staff }: { staff: Staff[] }) {
+    const { t, i18n } = useTranslation();
+    const down = staff.filter((s) => s.active && s.busy_problem === 'down');
+    if (down.length === 0) return null;
+    const names = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(down.map((s) => s.name));
+    return (
+        <Callout tone="warning" icon={CalendarSync} title={t('agenda.staff.down.of', { count: down.length, names })}>
+            {t('agenda.staff.down.body')}
         </Callout>
     );
 }

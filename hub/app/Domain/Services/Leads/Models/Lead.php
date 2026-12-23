@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Services\Leads\Models;
 
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\Services\Leads\Brief\LeadBrief;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property list<array<string, mixed>>|null $score_reasons
  * @property array<string, array<string, mixed>>|null $brief ficha de la conversación (LeadBrief), cifrada
  * @property Carbon|null $brief_updated_at
+ * @property string|null $brief_temperature cold | warm | hot: el interés de la ficha, fuera del cifrado para poder buscarlo (lo llena el modelo)
  * @property array<string, mixed>|null $qualification respuestas a las preguntas de calificación (Qualification), cifradas
  * @property Carbon|null $qualified_at cuándo se aplicó la derivación
  * @property string $origin uno de `ORIGINS`
@@ -38,6 +40,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_activity_at
  * @property Carbon|null $won_at
  * @property string|null $won_order_id el pedido pagado que lo ganó solo (0.41.0): esa venta cuenta como pedido, no como lead
+ * @property array{at: string, left: string, value?: string, order?: string}|null $last_win la venta con la que se había ganado antes de salir de ganado (0.84.0, `PastSale`)
  * @property Carbon|null $offline_conversion_at
  * @property Carbon|null $lost_at
  * @property string|null $lost_reason
@@ -65,9 +68,21 @@ class Lead extends Model
 
     protected $fillable = [
         'workspace_id', 'pipeline_id', 'contact_id', 'site_id', 'stage', 'stage_changed_at', 'service', 'value_ws', 'owner_id', 'source', 'score',
-        'temperature', 'score_reasons', 'brief', 'brief_updated_at', 'qualification', 'qualified_at', 'origin', 'origin_ref', 'first_response_at', 'last_activity_at', 'won_at', 'won_order_id', 'offline_conversion_at',
+        'temperature', 'score_reasons', 'brief', 'brief_updated_at', 'qualification', 'qualified_at', 'origin', 'origin_ref', 'first_response_at', 'last_activity_at', 'won_at', 'won_order_id', 'last_win', 'offline_conversion_at',
         'lost_at', 'lost_reason', 'next_step', 'next_step_at', 'external_crm_id',
     ];
+
+    protected static function booted(): void
+    {
+        // La ficha la escriben la IA y las personas; su interés se copia aquí para que «Hoy» lo busque sin descifrar (0.84.0).
+        $interest = function (self $lead): void {
+            if ($lead->isDirty('brief')) {
+                $lead->brief_temperature = LeadBrief::value($lead->brief, 'temperature');
+            }
+        };
+        static::creating($interest);
+        static::updating($interest);
+    }
 
     protected function casts(): array
     {
@@ -84,6 +99,7 @@ class Lead extends Model
             'first_response_at' => 'datetime',
             'last_activity_at' => 'datetime',
             'won_at' => 'datetime',
+            'last_win' => 'array',
             'offline_conversion_at' => 'datetime',
             'lost_at' => 'datetime',
             'next_step_at' => 'datetime',

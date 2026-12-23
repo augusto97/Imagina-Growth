@@ -16,6 +16,7 @@ use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Packages\PackageLedger;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
+use App\Domain\Bookings\Support\SameBooking;
 use App\Domain\Bookings\Support\SlotTaken;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -30,6 +31,8 @@ use Carbon\CarbonImmutable;
  *
  * Quien tiene un paquete (0.83.0, docs/diseno/paquetes-sesiones.md §4) no paga: la cita gasta una sesión en la misma transacción que la
  * crea. Si alguien usó la última mientras tanto, se usa el siguiente paquete y, si no hay, la cita no queda (`package_used`).
+ *
+ * El mismo pedido dos veces es la misma cita (0.84.0, `SameBooking`): no la duplica, no la cobra y no avisa de nuevo.
  */
 final class ScheduleAppointment
 {
@@ -55,6 +58,10 @@ final class ScheduleAppointment
      */
     public function handle(Workspace $ws, BookingService $service, CarbonImmutable $start, Contact $contact, BookingRequest $request): BookingOutcome
     {
+        $same = $this->already($service, $start, $contact, $request);
+        if ($same !== null) {
+            return BookingOutcome::booked($same);
+        }
         $decision = $this->rules->decide($ws, $service, $contact, $request->identity, $request->place());
         if ($request->waive || ! $request->usePackage) {
             $decision = $decision->otherwise ?? $decision;
@@ -86,7 +93,12 @@ final class ScheduleAppointment
                     'none', 'package' => [],
                     default => ['payment_status' => 'waived', 'price' => $service->price, 'currency' => strtoupper((string) ($ws->currency ?: 'COP'))],
                 },
-                created: $package ? fn (Appointment $appointment) => $this->spend($appointment, $decision, $request) : null));
+                created: function (Appointment $appointment) use ($package, $decision, $request): void {
+                    if ($package) {
+                        $this->spend($appointment, $decision, $request);
+                    }
+                    SameBooking::remember($appointment, $request);
+                }, already: fn () => $this->already($service, $start, $contact, $request)));
         }
         $subject = $outcome->appointment ?? $outcome->hold;
         if ($skipped) {
@@ -98,6 +110,21 @@ final class ScheduleAppointment
         }
 
         return $outcome;
+    }
+
+    /**
+     * La cita que ya hizo este mismo pedido (0.84.0, `SameBooking`), o null si es una nueva.
+     *
+     * @throws BookingNotAllowed esa persona ya tiene esa cita, pero quien escribe sus datos no probó ser ella
+     */
+    public function already(BookingService $service, CarbonImmutable $start, Contact $contact, BookingRequest $request): ?Appointment
+    {
+        $same = SameBooking::of($service, $start, $contact->id, $request);
+        if ($same !== null && ! SameBooking::proven($same, $request)) {
+            throw new BookingNotAllowed(new BookingDecision(allowed: false, reason: 'max_reached'));
+        }
+
+        return $same;
     }
 
     /** La sesión que gasta la cita que se acaba de crear, del primero de sus paquetes que la tenga. */

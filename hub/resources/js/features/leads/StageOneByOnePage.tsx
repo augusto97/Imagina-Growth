@@ -1,12 +1,12 @@
-import { ArrowLeft, ArrowRight, Hourglass } from 'lucide-react';
+import { ArrowRight, Hourglass } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
-import { Button } from '@/components/ui/button';
+import { useSearchParams } from 'react-router';
 import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
 import { LockedState } from '@/components/ui/locked-state';
 import { Select } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/misc';
+import { useAutoCrumbs } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatMoney, formatNumber } from '@/lib/format';
@@ -30,6 +30,7 @@ export function StageOneByOnePage() {
     const pipeline = settings.data?.pipelines.find((p) => p.id === target?.pipeline);
     const stage = pipeline?.stages.find((s) => s.key === target?.stage);
     const back = `/w/${workspace.id}/leads${target ? `?pipeline=${target.pipeline}` : ''}`;
+    const crumbs = useAutoCrumbs();
     const groups = oneByOneStages(settings.data?.pipelines ?? []);
     // Cambiar de etapa aquí mismo; sin etapa en el enlace, elegir una (antes era un callejón sin salida).
     const picker =
@@ -71,17 +72,9 @@ export function StageOneByOnePage() {
             <PageHeader
                 title={t('leads.oneByOne.title')}
                 description={stage ? t('leads.oneByOne.description', { stage: stage.label, pipeline: pipeline?.name ?? '' }) : t('leads.oneByOne.descriptionShort')}
-                actions={
-                    <>
-                        {picker}
-                        <Button asChild variant="outline" size="sm">
-                            <Link to={back}>
-                                <ArrowLeft aria-hidden />
-                                {t('leads.oneByOne.back')}
-                            </Link>
-                        </Button>
-                    </>
-                }
+                // Se vuelve por la miga, al mismo embudo (0.84.0).
+                breadcrumb={crumbs.map((c, i) => (i === crumbs.length - 1 ? { ...c, to: back } : c))}
+                actions={picker}
             />
             {!(allowed && usesInbox) ? (
                 <LockedState title={t('segments.oneByOne.forbiddenTitle')} description={t('segments.oneByOne.forbidden')} />

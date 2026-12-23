@@ -15,6 +15,7 @@ use App\Domain\Segments\Jobs\RecomputeSegmentJob;
 use App\Domain\Segments\Library\SegmentLibrary;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Segments\Queries\ContactRow;
+use App\Domain\Segments\Queries\SegmentChange;
 use App\Domain\Segments\Queries\SegmentPreview;
 use App\Domain\Segments\Queries\SegmentTrends;
 use App\Domain\Segments\Queries\SegmentUsage;
@@ -81,7 +82,22 @@ final class SegmentController
         /** @var User $user */
         $user = $request->user();
 
-        return response()->json(SegmentPresenter::make($save->handle($model, $data, $user), withDefinition: true));
+        return response()->json(SegmentPresenter::make($save->handle($model, $data, $user, $request->boolean('enter_now')), withDefinition: true));
+    }
+
+    /**
+     * POST segments/{segment}/changes {definition} — a cuántas personas mete o saca guardar esas condiciones y qué
+     * automatizaciones encendidas arrancan con este grupo (0.84.0): sin ninguna, no hay nada que preguntar.
+     */
+    public function changes(Request $request, string $segment, DefinitionValidator $validator, SegmentChange $change): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $model = $this->find($segment);
+        try {
+            return response()->json($change->handle($this->current->get(), $model, $this->definition($request, $validator, $model->id)));
+        } catch (SegmentTimeout $e) {
+            return response()->json(['error' => 'segment_timeout', 'message' => $e->getMessage()], 422);
+        }
     }
 
     /** GET segments/{segment}/usage — dónde se usa: mientras se use, no se puede borrar. */
@@ -118,15 +134,7 @@ final class SegmentController
     public function preview(Request $request, DefinitionValidator $validator, SegmentPreview $preview): JsonResponse
     {
         Gate::authorize('ws.viewAllContacts');
-        $definition = $request->input('definition');
-        if (! is_array($definition)) {
-            throw ValidationException::withMessages(['definition' => __('Faltan las condiciones del grupo.')]);
-        }
-        try {
-            $ast = $validator->validate($definition);
-        } catch (InvalidDefinition $e) {
-            throw $e->toValidationException();
-        }
+        $ast = $this->definition($request, $validator);
         try {
             return response()->json($preview->handle($this->current->get(), $ast, Gate::allows('ws.exportContacts')));
         } catch (SegmentTimeout $e) {
@@ -313,6 +321,24 @@ final class SegmentController
         ]);
 
         return $data;
+    }
+
+    /**
+     * Las condiciones de la petición, revisadas.
+     *
+     * @return array<string, mixed>
+     */
+    private function definition(Request $request, DefinitionValidator $validator, ?string $selfId = null): array
+    {
+        $definition = $request->input('definition');
+        if (! is_array($definition)) {
+            throw ValidationException::withMessages(['definition' => __('Faltan las condiciones del grupo.')]);
+        }
+        try {
+            return $validator->validate($definition, $selfId);
+        } catch (InvalidDefinition $e) {
+            throw $e->toValidationException();
+        }
     }
 
     private function find(string $publicId): Segment

@@ -19,6 +19,7 @@ use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Surveys\Support\HdyhauAnswers;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -240,8 +241,13 @@ final class ProfileQuery
 
         $more = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
-        $data = array_map(function (array $r): array {
+        // «¿Cómo nos conociste?» con las palabras del negocio y no con la clave de la opción (0.84.0).
+        $answers = in_array('survey.answered', array_column($rows, 'event'), true) ? HdyhauAnswers::labels($workspace->id) : [];
+        $data = array_map(function (array $r) use ($answers): array {
             $props = json_decode((string) $r['properties'], true) ?: [];
+            if ($r['event'] === 'survey.answered' && ($props['kind'] ?? null) === 'hdyhau') {
+                $props['answer'] = HdyhauAnswers::text($answers, $props['answer'] ?? null, $props['other'] ?? null);
+            }
 
             return [
                 'id' => $r['event_id'],

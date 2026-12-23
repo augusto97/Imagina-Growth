@@ -42,7 +42,7 @@ export function ConfirmDeleteDialog({
                 onOpenChange(next);
             }}
         >
-            <DialogContent>
+            <DialogContent dirty={false}>
                 <form
                     onSubmit={(e) => {
                         e.preventDefault();
@@ -53,12 +53,12 @@ export function ConfirmDeleteDialog({
                 >
                     <DialogHeader>
                         <DialogTitle className="igr:flex igr:items-center igr:gap-2">
-                            <TriangleAlert className="igr:size-4 igr:text-destructive" />
+                            <TriangleAlert className="igr:size-4 igr:text-destructive-icon" />
                             {name ? t('privacy.delete.titleNamed', { name }) : t('privacy.delete.title')}
                         </DialogTitle>
                         <DialogDescription>{t('privacy.delete.description')}</DialogDescription>
                     </DialogHeader>
-                    <ul className="igr:my-3 igr:list-disc igr:space-y-1 igr:pl-5 igr:text-[13px] igr:text-muted-foreground">
+                    <ul className="igr:my-3 igr:list-disc igr:space-y-1 igr:pl-5 igr:text-support igr:text-muted-foreground">
                         <li>{t('privacy.delete.point1')}</li>
                         <li>{t('privacy.delete.point2')}</li>
                         <li>{t('privacy.delete.point3')}</li>

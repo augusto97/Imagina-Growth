@@ -34,7 +34,7 @@ export function DisplaySettings({
     return (
         <div className="igr:space-y-5">
             <fieldset className="igr:space-y-2">
-                <legend className="igr:mb-2 igr:text-sm igr:font-semibold">{t('quotes.wizard.when')}</legend>
+                <legend className="igr:mb-2 igr:text-body igr:font-semibold">{t('quotes.wizard.when')}</legend>
                 <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                     <ChoiceCard
                         name="qw-capture"
@@ -46,7 +46,7 @@ export function DisplaySettings({
                         title={t('quotes.wizard.whenContact')}
                         description={t('quotes.wizard.whenContactHelp')}
                         badge={
-                            <span className="igr:rounded-full igr:bg-success/12 igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium igr:text-success">
+                            <span className="igr:rounded-full igr:bg-success-soft igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium igr:text-success">
                                 {t('quotes.wizard.recommended')}
                             </span>
                         }
@@ -67,8 +67,8 @@ export function DisplaySettings({
             {capture.required ? (
                 <div className="igr:space-y-3 igr:rounded-xl igr:border igr:p-3">
                     <fieldset>
-                        <legend className="igr:text-[13px] igr:font-medium">{t('quotes.wizard.askFor')}</legend>
-                        <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-2 igr:text-[13px]">
+                        <legend className="igr:text-support igr:font-medium">{t('quotes.wizard.askFor')}</legend>
+                        <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-2 igr:text-support">
                             {(['first_name', 'phone', 'email', 'last_name'] as const).map((f) => (
                                 <label key={f} className="igr:flex igr:items-center igr:gap-1.5">
                                     <input
@@ -83,7 +83,7 @@ export function DisplaySettings({
                     </fieldset>
                     <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                         <div>
-                            <Label htmlFor="qw-require" className="igr:text-xs">
+                            <Label htmlFor="qw-require" className="igr:text-caption">
                                 {t('quotes.editor.require')}
                             </Label>
                             <Select
@@ -100,8 +100,8 @@ export function DisplaySettings({
                             </Select>
                         </div>
                         <fieldset>
-                            <legend className="igr:text-xs igr:font-medium">{t('quotes.editor.consents')}</legend>
-                            <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-2 igr:text-[13px]">
+                            <legend className="igr:text-caption igr:font-medium">{t('quotes.editor.consents')}</legend>
+                            <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-2 igr:text-support">
                                 {(['whatsapp', 'email', 'sms'] as const).map((c) => (
                                     <label key={c} className="igr:flex igr:items-center igr:gap-1.5">
                                         <input
@@ -122,7 +122,7 @@ export function DisplaySettings({
 
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                 <div>
-                    <Label htmlFor="qw-wa" className="igr:text-xs">
+                    <Label htmlFor="qw-wa" className="igr:text-caption">
                         {t('quotes.editor.whatsapp')}
                     </Label>
                     <Input
@@ -137,7 +137,7 @@ export function DisplaySettings({
                 </div>
                 {sites.length > 0 ? (
                     <div>
-                        <Label htmlFor="qw-site" className="igr:text-xs">
+                        <Label htmlFor="qw-site" className="igr:text-caption">
                             {t('quotes.editor.site')}
                         </Label>
                         <Select id="qw-site" className="igr:mt-1" value={siteId} onChange={(e) => onSite(e.target.value)}>
@@ -155,7 +155,7 @@ export function DisplaySettings({
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                 {(capture.required ? (['title', 'cta'] as const) : (['cta'] as const)).map((k) => (
                     <div key={k}>
-                        <Label htmlFor={`qw-${k}`} className="igr:text-xs">
+                        <Label htmlFor={`qw-${k}`} className="igr:text-caption">
                             {t(`quotes.editor.texts.${k}`)}
                         </Label>
                         <Input

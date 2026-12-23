@@ -98,7 +98,7 @@ export function BulkTagsDialog({
                     </div>
                     <FieldError message={save.isError ? errorMessage(save.error, t) : undefined} />
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {t('common.cancel')}
                         </Button>
                         <Button type="submit" loading={save.isPending} disabled={tags.length === 0}>

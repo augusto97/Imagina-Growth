@@ -10,9 +10,9 @@ import { FieldError } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
+import { serverProblems } from '@/lib/forms';
 import { toast } from '@/stores/toast';
 import { ContactPicker, type ContactHit } from '@/features/contacts/ContactPicker';
-import { errorMessage } from '@/features/contacts/errors';
 import { leadKeys } from './api';
 import { FunnelFields, openStages } from './FunnelFields';
 import type { LeadDetail, Pipeline } from './types';
@@ -62,6 +62,7 @@ export default function NewLeadDialog({
             onOpenChange(false);
         },
     });
+    const problems = serverProblems(create.error, ['service', 'value'], t('errors.generic'));
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -87,16 +88,18 @@ export default function NewLeadDialog({
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="new-lead-service">{t('contacts.manual.lead.service')}</Label>
                             <Input id="new-lead-service" value={service} maxLength={160} placeholder={t('contacts.manual.lead.servicePlaceholder')} onChange={(e) => setService(e.target.value)} />
+                            <FieldError message={problems.field.service} />
                         </div>
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="new-lead-value">{t('contacts.manual.lead.value', { currency: workspace.currency })}</Label>
                             <MoneyInput id="new-lead-value" currency={workspace.currency} locale={workspace.locale} value={value} maxLength={15} onValueChange={setValue} />
+                            <FieldError message={problems.field.value} />
                         </div>
                     </div>
                     {several ? <FunnelFields id="new-lead" pipelines={pipelines} pipeline={into.pipeline} stage={into.stage} onChange={(p, stage) => setFunnel({ pipeline: p, stage })} /> : null}
-                    <FieldError message={create.isError ? errorMessage(create.error, t) : undefined} />
+                    <FieldError message={problems.general} />
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {t('common.cancel')}
                         </Button>
                         <Button type="submit" loading={create.isPending} disabled={contact === null}>
