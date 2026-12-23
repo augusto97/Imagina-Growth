@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { GatewayKey } from '@/features/billing/api';
+import { GatewayMark } from '@/features/billing/GatewayMark';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { isApiError } from '@/lib/api';
@@ -45,7 +46,8 @@ export function PaymentsPanel({ section, dirty }: { section: SettingsSection; di
                 return (
                     <div key={provider} className="igr:space-y-2 igr:p-3">
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                            <p className="igr:text-[13px] igr:font-medium">{t(`billing.gateway.${provider}`)}</p>
+                            <GatewayMark provider={provider} size="sm" />
+                            <p className="igr:text-support igr:font-medium">{t(`billing.gateway.${provider}`)}</p>
                             <Badge variant={g.configured ? 'success' : 'outline'}>{t(g.configured ? 'platformSettings.payments.on' : 'platformSettings.payments.off')}</Badge>
                             {g.configured && g.test ? <Badge variant="warning">{t('billing.subscribe.test')}</Badge> : null}
                             {g.configured && !notices[provider] ? <Badge variant="warning">{t('platformSettings.payments.noNotices')}</Badge> : null}
@@ -75,7 +77,7 @@ export function PaymentsPanel({ section, dirty }: { section: SettingsSection; di
                             </div>
                         </div>
                         {result ? (
-                            <p role="status" className={result.ok ? 'igr:text-xs igr:text-success' : 'igr:text-xs igr:text-destructive'}>
+                            <p role="status" className={result.ok ? 'igr:text-caption igr:text-success' : 'igr:text-caption igr:text-destructive'}>
                                 {result.ok
                                     ? t(result.name ? 'platformSettings.payments.okAs' : 'platformSettings.payments.ok', { name: result.name ?? '', currency: result.currency ?? '' })
                                     : result.message}
@@ -83,14 +85,14 @@ export function PaymentsPanel({ section, dirty }: { section: SettingsSection; di
                         ) : null}
                         {result && !result.ok ? <GuideHelpButton problem="key" always /> : null}
                         {g.configured ? (
-                            <p className="igr:text-xs igr:text-muted-foreground">
+                            <p className="igr:text-caption igr:text-muted-foreground">
                                 {g.last_webhook_at ? t('platformSettings.payments.lastNotice', { at: formatDateTime(g.last_webhook_at, workspace.locale, workspace.timezone) }) : t('platformSettings.payments.neverNotice')}
                             </p>
                         ) : null}
                     </div>
                 );
             })}
-            {dirty ? <p className="igr:p-3 igr:text-xs igr:text-muted-foreground">{t('platformSettings.payments.saveFirst')}</p> : null}
+            {dirty ? <p className="igr:p-3 igr:text-caption igr:text-muted-foreground">{t('platformSettings.payments.saveFirst')}</p> : null}
         </div>
     );
 }

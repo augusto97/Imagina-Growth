@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Mail;
 
+use App\Domain\Platform\Support\PlatformPanel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -25,6 +26,6 @@ final class PaymentReviewMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'billing.mail.payment-review');
+        return new Content(markdown: 'billing.mail.payment-review', with: ['url' => PlatformPanel::url('cobros')]);
     }
 }

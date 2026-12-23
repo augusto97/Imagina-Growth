@@ -121,18 +121,19 @@ final class ChargesController
             return;
         }
         fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, ['id', 'creado', 'estado', 'nombre', 'correo', 'telefono', 'concepto', 'tipo', 'valor', 'moneda', 'recibido', 'falta', 'pagado_el', 'medio_de_pago', 'pasarela', 'numero_de_pago', 'vence', 'lo_mando', 'por_revisar'], ',', '"', '');
+        fputcsv($out, ['id', 'creado', 'estado', 'nombre', 'correo', 'telefono', 'concepto', 'tipo', 'valor', 'moneda', 'recibido', 'falta', 'pagado_el', 'medio_de_pago', 'pasarela', 'numero_de_pago', 'vence', 'lo_mando', 'por_revisar', 'devuelto'], ',', '"', '');
         $timezone = (string) ($workspace->timezone ?: 'America/Bogota');
         $at = fn ($date): string => $date !== null ? $date->copy()->setTimezone($timezone)->format('Y-m-d H:i') : '';
         $query->reorder()->chunkById(500, function ($links) use ($out, $at): void {
             $people = Contact::query()->whereIn('id', $links->pluck('contact_id')->filter()->unique()->values()->all())->get()->keyBy('id');
             $users = User::query()->whereIn('id', $links->pluck('created_by')->filter()->unique()->values()->all())->pluck('name', 'id')->all();
+            $due = ChargeList::due(array_values($links->all()));
             foreach ($links as $l) {
                 /** @var PaymentLink $l */
                 $c = $people->get($l->contact_id);
                 $by = ChargeList::sentBy($l, $users);
                 fputcsv($out, Csv::row([
-                    $l->publicId(), $at($l->created_at), self::state($l->status), $c instanceof Contact ? $c->displayName() : '', $c->email ?? '', $c->phone ?? '',
+                    $l->publicId(), $at($l->created_at), self::state($l->overdue() ? 'expired' : $l->status), $c instanceof Contact ? $c->displayName() : '', $c->email ?? '', $c->phone ?? '',
                     $l->concept, match ($l->kind) {
                         'deposit' => __('Anticipo'), PaymentLink::BALANCE => __('Saldo'), default => __('Pago'),
                     }, (string) $l->amount, $l->currency, (string) ($l->paid_amount ?? $l->received_amount ?? ''),
@@ -141,9 +142,14 @@ final class ChargesController
                     match ($by['kind']) {
                         'user' => $by['name'] ?? '', 'ai' => __('El agente con IA'), 'api' => __('Otro sistema'), 'booking', 'chat_booking' => $l->package_purchase_id !== null ? __('Compra de un paquete') : __('Reserva de cita'), default => '',
                     },
-                    match ($l->review_reason) {
-                        'short' => __('Pagó menos'), 'duplicate' => $l->balance_for !== null ? __('Pagó de más') : __('Pagó dos veces'), default => '',
+                    match (true) {
+                        $l->review_reason === 'short' => __('Pagó menos'),
+                        $l->review_reason === 'duplicate' => $l->balance_for !== null ? __('Pagó de más') : __('Pagó dos veces'),
+                        isset($due[$l->id]) => __('Por devolver'),
+                        default => '',
                     },
+                    // Lo devuelto: todo, o la parte de uno que sigue pagado (0.84.0).
+                    (string) ($l->status === 'refunded' ? $l->paid_amount : $l->refunded_amount),
                 ]), ',', '"', '');
             }
         });

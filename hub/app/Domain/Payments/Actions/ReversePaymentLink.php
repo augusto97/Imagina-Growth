@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments\Actions;
 
+use App\Domain\Bookings\Balance\ApplyBalancePayment;
 use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
@@ -48,8 +49,10 @@ use Illuminate\Support\Facades\DB;
  *   devolvió en la pasarela y el aviso no llegó.
  * - El saldo de una cita (0.82.0) vuelve a quedar por cobrar (`BalanceBook`): la cita no se cancela. `undo` deshace un pago en el
  *   negocio que se registró mal: no se devolvió nada, así que queda `cancelled` y nadie recibe un aviso.
- * - De un paquete de sesiones (0.83.0) se puede devolver solo lo que no usó (`part`): sigue pagado por lo que se quedó el negocio, así
- *   todas las cifras bajan en lo que se devolvió y nada más.
+ * - Se puede devolver solo una parte: de un paquete de sesiones, lo que no usó (0.83.0, `part`, lo anota el equipo) o la que devolvieron
+ *   en la pasarela (0.84.0, `partly`). El enlace sigue pagado por lo que se quedó el negocio (`paid_amount`), con lo devuelto en
+ *   `refunded_amount`: todas las cifras bajan en eso y nada más. La misma devolución anotada por el equipo y avisada por la pasarela
+ *   cuenta una vez. Si después se devuelve el resto, el enlace queda como los demás, con todo lo que había pagado.
  */
 final class ReversePaymentLink
 {
@@ -75,20 +78,62 @@ final class ReversePaymentLink
      */
     public function part(PaymentLink $link, string $amount, string $userId): bool
     {
-        $workspace = Workspace::query()->find($link->workspace_id);
         $amount = Decimal::of($amount);
-        if ($workspace === null || (float) $amount <= 0) {
+
+        return $this->lower($link, fn (): ?array => (float) $amount > 0 && (float) $amount < (float) $link->paid_amount ? [$amount, $amount] : null, 'team', $userId);
+    }
+
+    /**
+     * La pasarela dice que de ese enlace siguen cobrados `$left` (0.84.0). Lo que ya se sabía, porque el equipo lo anotó o el aviso está
+     * repetido, no se descuenta otra vez. Lo que llegó de más por el saldo de una cita es lo primero que sale: no contaba.
+     *
+     * @return bool si bajó ahora
+     */
+    public function partly(PaymentLink $link, string $left, GatewayPayment $payment): bool
+    {
+        return $this->lower($link, function () use ($link, $left): ?array {
+            $counted = $link->counted();
+            $extra = $link->received_amount !== null ? Decimal::sub(Decimal::of($link->received_amount), $counted) : '0.00';
+            $gone = Decimal::sub(Decimal::add(Decimal::of($link->paid_amount), $extra), $left);
+            if ((float) $gone <= 0) {
+                return null;
+            }
+            $ofExtra = (float) $gone < (float) $extra ? $gone : $extra;
+            if ((float) $ofExtra > 0) {
+                $rest = Decimal::sub($extra, $ofExtra);
+                $link->forceFill((float) $rest > 0 ? ['received_amount' => Decimal::add($counted, $rest)] : ['received_amount' => null, 'review_reason' => null]);
+            }
+
+            return [$gone, Decimal::sub($gone, $ofExtra)];
+        }, self::reason($payment), null);
+    }
+
+    /**
+     * Baja lo cobrado de un enlace que sigue pagado y lo dice.
+     *
+     * @param  Closure(): (array{0: string, 1: string}|null)  $how  con el enlace ya releído: lo que salió y cuánto de eso contaba como venta; null: nada nuevo
+     * @param  'refunded'|'charged_back'|'voided'|'team'  $reason
+     */
+    private function lower(PaymentLink $link, Closure $how, string $reason, ?string $userId): bool
+    {
+        $workspace = Workspace::query()->find($link->workspace_id);
+        if ($workspace === null) {
             return false;
         }
-        $done = $this->locked($link, function () use ($workspace, $link, $amount): bool {
-            $before = Decimal::of((string) $link->paid_amount);
-            if ((float) $amount >= (float) $before) {
+        [$gone, $sale] = ['0.00', '0.00'];
+        $done = $this->locked($link, function () use ($workspace, $link, $how, &$gone, &$sale): bool {
+            $amounts = $how();
+            if ($amounts === null) {
                 return false;
             }
-            $link->forceFill(['paid_amount' => Decimal::sub($before, $amount)])->save();
-            $lead = $this->leadOf($link);
+            [$gone, $sale] = $amounts;
+            if ((float) $sale > 0) {
+                $link->forceFill(['paid_amount' => Decimal::sub(Decimal::of($link->paid_amount), $sale), 'refunded_amount' => Decimal::add(Decimal::of($link->refunded_amount ?? '0'), $sale)]);
+            }
+            $link->save();
+            $lead = (float) $sale > 0 ? $this->leadOf($link) : null;
             if ($lead !== null) {
-                $this->undoLead($workspace, $lead, $link, $amount);
+                $this->undoLead($workspace, $lead, $link, $sale);
             }
 
             return true;
@@ -96,9 +141,14 @@ final class ReversePaymentLink
         if (! $done) {
             return false;
         }
-        $this->line($link, $amount);
-        $this->audit->handle('payments.link_refunded', $link, ['link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => $amount,
-            'currency' => $link->currency, 'counts_in' => $link->counts_in, 'reason' => 'team', 'kept' => (string) $link->paid_amount], $link->workspace_id, null, $userId);
+        $appointment = $link->booking_id ?? $link->balance_for;
+        if ($appointment !== null) {
+            ApplyBalancePayment::dispatch($link->workspace_id, $appointment)->afterCommit(); // la cita vuelve a hacer su cuenta
+        }
+        // Si solo salió lo que sobraba o no contaba, es lo que el aviso de antes pedía: queda en el chat y en la auditoría.
+        $this->tell($workspace, $link, (float) $sale > 0 && $link->counts_in !== null ? $reason : 'team', null, $gone);
+        $this->audit->handle('payments.link_refunded', $link, ['link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => $gone,
+            'currency' => $link->currency, 'counts_in' => $link->counts_in, 'reason' => $reason, 'kept' => (string) $link->paid_amount], $link->workspace_id, null, $userId);
 
         return true;
     }
@@ -144,10 +194,12 @@ final class ReversePaymentLink
     {
         $reopened = null;
         $done = $this->locked($link, function () use ($link, $workspace, $status, &$reopened): bool {
-            $link->forceFill(['status' => $status, 'review_reason' => null])->save();
+            $kept = Decimal::of((string) ($link->paid_amount ?? $link->amount));
+            // Para la historia queda todo lo que pagó, también lo que ya se le había devuelto a medias (0.84.0).
+            $link->forceFill(['status' => $status, 'review_reason' => null] + ($link->refunded_amount !== null ? ['paid_amount' => $link->counted(), 'refunded_amount' => null] : []))->save();
             $lead = $this->leadOf($link);
             if ($lead !== null) {
-                $reopened = $this->undoLead($workspace, $lead, $link, Decimal::of((string) ($link->paid_amount ?? $link->amount)));
+                $reopened = $this->undoLead($workspace, $lead, $link, $kept);
             }
 
             return true;
@@ -221,6 +273,7 @@ final class ReversePaymentLink
         $to = self::stageBefore($lead, $pipeline) ?? Pipelines::firstOpen($pipeline);
         $this->stage->handle($workspace, $lead, $to, 'system', 'system', null, null, null,
             (string) __('Devolvieron el pago «:concept»', ['concept' => $link->concept]));
+        $lead->forceFill(['last_win' => null])->save(); // esa venta no existió: la próxima es otra (0.84.0)
 
         return $to;
     }
@@ -234,27 +287,32 @@ final class ReversePaymentLink
         return is_string($from) && $pipeline->stage($from) !== null && $pipeline->kindOf($from) === 'open' ? $from : null;
     }
 
-    /** La línea en el chat por donde se cobró: cuánto se devolvió. */
-    private function line(PaymentLink $link, string $amount): ?Conversation
+    /** La línea en el chat por donde se cobró: cuánto se devolvió y, si fue una parte, cuánto queda. */
+    private function line(PaymentLink $link, string $amount, ?string $left): ?Conversation
     {
         $conversation = $link->conversation_id !== null ? Conversation::query()->find($link->conversation_id) : null;
         if ($conversation !== null) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'payment_link', 'system', [
                 'link' => $link->publicId(), 'status' => 'refunded', 'amount' => $amount, 'currency' => $link->currency,
                 'kind' => $link->kind, 'provider' => PaymentTexts::provider($link->provider), 'concept' => $link->concept,
-            ]);
+            ] + ($left !== null ? ['left' => $left] : []));
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
         }
 
         return $conversation;
     }
 
-    /** La línea en el chat y el aviso al equipo (al cliente no se le escribe nada). */
-    private function tell(Workspace $workspace, PaymentLink $link, string $reason, ?string $reopened): void
+    /**
+     * La línea en el chat y el aviso al equipo (al cliente no se le escribe nada).
+     *
+     * @param  string|null  $part  lo que se devolvió, si el enlace sigue pagado por el resto (0.84.0)
+     */
+    private function tell(Workspace $workspace, PaymentLink $link, string $reason, ?string $reopened, ?string $part = null): void
     {
-        $amount = OrderActions::money((string) ($link->paid_amount ?? $link->amount), $link->currency);
+        $back = $part ?? (string) ($link->paid_amount ?? $link->amount);
+        $amount = OrderActions::money($back, $link->currency);
         $provider = PaymentTexts::provider($link->provider);
-        $conversation = $this->line($link, (string) ($link->paid_amount ?? $link->amount));
+        $conversation = $this->line($link, $back, $part !== null ? Decimal::of($link->paid_amount) : null);
 
         $lead = $link->lead_id !== null ? Lead::query()->find($link->lead_id) : null;
         $owner = $lead?->owner_id;
@@ -266,25 +324,32 @@ final class ReversePaymentLink
         if ($targets === [] || $reason === 'team') {
             return;
         }
-        $why = match ($reason) {
-            'charged_back' => (string) __('el cliente desconoció el cobro con su banco (contracargo)'),
-            'voided' => (string) __('se anuló la transacción'),
+        $why = match (true) {
+            $part !== null && $reason === 'refunded' => (string) __('se le devolvió una parte al cliente'),
+            $reason === 'charged_back' => (string) __('el cliente desconoció el cobro con su banco (contracargo)'),
+            $reason === 'voided' => (string) __('se anuló la transacción'),
             default => (string) __('se le devolvió el dinero al cliente'),
         };
+        $kept = $part !== null ? OrderActions::money((string) $link->paid_amount, $link->currency) : null;
         $stage = $reopened !== null && $lead !== null ? (Pipelines::for($lead)->stage($reopened)['label'] ?? $reopened) : null;
         $who = $conversation !== null ? ChatPreview::name($conversation) : (string) Contact::query()->find($link->contact_id)?->displayName();
         DeliverTeamNotice::for($workspace, new TeamNotice(
             kind: 'payment.refunded', group: 'conversations',
-            title: (string) ($who !== '' ? __('Devolvieron el pago de :name por :amount', ['name' => $who, 'amount' => $amount]) : __('Devolvieron un pago de :amount', ['amount' => $amount])),
-            body: (string) ($stage !== null
-                ? __('«:concept»: en :provider :why. Ya no cuenta como venta y el lead volvió a «:stage».', ['concept' => $link->concept, 'provider' => $provider, 'why' => $why, 'stage' => $stage])
-                : __('«:concept»: en :provider :why. Ya no cuenta como venta.', ['concept' => $link->concept, 'provider' => $provider, 'why' => $why])),
+            title: (string) match (true) {
+                $kept !== null => $who !== '' ? __('Devolvieron :amount del pago de :name', ['name' => $who, 'amount' => $amount]) : __('Devolvieron :amount de un pago', ['amount' => $amount]),
+                default => $who !== '' ? __('Devolvieron el pago de :name por :amount', ['name' => $who, 'amount' => $amount]) : __('Devolvieron un pago de :amount', ['amount' => $amount]),
+            },
+            body: (string) match (true) {
+                $kept !== null => __('«:concept»: en :provider :why. Quedan cobrados :left, que es lo que cuenta como venta.', ['concept' => $link->concept, 'provider' => $provider, 'why' => $why, 'left' => $kept]),
+                $stage !== null => __('«:concept»: en :provider :why. Ya no cuenta como venta y el lead volvió a «:stage».', ['concept' => $link->concept, 'provider' => $provider, 'why' => $why, 'stage' => $stage]),
+                default => __('«:concept»: en :provider :why. Ya no cuenta como venta.', ['concept' => $link->concept, 'provider' => $provider, 'why' => $why]),
+            },
             path: match (true) {
                 $conversation !== null => 'bandeja/'.$conversation->publicId(),
                 $link->package_purchase_id !== null => 'agenda?paquete='.PrefixedId::encode(PackagePurchase::ID_PREFIX, $link->package_purchase_id),
                 default => $lead !== null ? 'leads?lead='.$lead->publicId() : null,
             },
-            dedupe: 'pyl:'.$link->id.':refunded', subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null),
+            dedupe: 'pyl:'.$link->id.':refunded'.($part !== null ? ':'.$link->refunded_amount : ''), subjectType: $conversation !== null ? 'conversation' : ($link->contact_id !== null ? 'contact' : null),
             subjectId: $conversation !== null ? $conversation->id : $link->contact_id,
             userIds: $targets, contactId: $link->contact_id,
         ));

@@ -13,25 +13,19 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Desactiva en la pasarela los enlaces pendientes que el hub anula sin que nadie toque «Anular» (0.69.9): al desconectar
- * la cuenta (`PaymentAccountController::destroy`) o al borrar a la persona (`DeleteContactData`). Sin esto el enlace
- * seguía pagable hasta vencer y su pago ya no llegaba a ninguna parte (la cuenta se borra) o a nadie (la persona se borró).
+ * Desactiva en la pasarela los enlaces pendientes de una persona que se va a borrar (`DeleteContactData`, 0.69.9). Sin esto
+ * el enlace seguía pagable hasta vencer y su pago no era de nadie. Los de una cuenta que se desconecta los cierra
+ * `Jobs\CloseAccountLinks` (0.84.0): pueden ser muchos.
  *
  * Lo intenta una vez por enlace con su cuenta, solo con los que no han vencido y hasta `MAX` por llamada (los más nuevos
  * primero). Si la pasarela no responde, deja de intentar con esa cuenta. Una falla solo queda en el log
- * (`igr.payments.cancel_failed`, sin datos de la persona): nunca frena la desconexión ni el borrado.
+ * (`igr.payments.cancel_failed`, sin datos de la persona): nunca frena el borrado.
  */
 final class CancelLinksAtGateway
 {
     public const MAX = 50;
 
     public function __construct(private readonly Gateways $gateways) {}
-
-    /** Los enlaces pendientes de una cuenta que se va a desconectar. */
-    public function forAccount(PaymentAccount $account): int
-    {
-        return $this->run($account->workspace_id, PaymentLink::withoutWorkspaceScope()->where('payment_account_id', $account->id));
-    }
 
     /**
      * Los enlaces pendientes de las personas que se van a borrar.

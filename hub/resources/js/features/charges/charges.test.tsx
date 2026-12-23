@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { useToasts } from '@/stores/toast';
 import { type Charge, chargesExportUrl, type ChargesPageData, parsePeriod, parseState, payable, totalText, visibleStates } from './charges';
 import { ChargesPage } from './ChargesPage';
 
@@ -14,8 +15,8 @@ import { ChargesPage } from './ChargesPage';
  * puede, ir al chat o a la cita, y lo que ve quien no tiene permiso o todavía no cobra.
  */
 
-const workspace = (abilities: string[], payments = true) =>
-    ({ id: 'ws_1', name: 'Clínica', slug: 'clinica', country: 'CO', timezone: 'America/Bogota', currency: 'COP', locale: 'es-CO', abilities, connections: { site: 'none', channels: ['whatsapp'], payments, charges: true } }) as unknown as Workspace;
+const workspace = (abilities: string[], payments = true, timezone = 'America/Bogota') =>
+    ({ id: 'ws_1', name: 'Clínica', slug: 'clinica', country: 'CO', timezone, currency: 'COP', locale: 'es-CO', abilities, connections: { site: 'none', channels: ['whatsapp'], payments, charges: true } }) as unknown as Workspace;
 const me = { user: { id: 'usr_1', name: 'Dueña' }, workspaces: [] } as never;
 
 const charge = (over: Partial<Charge> = {}): Charge => ({
@@ -53,10 +54,10 @@ const none = { count: 0, amounts: [] };
 const page = (data: Charge[], totals: Partial<ChargesPageData['totals']> = {}): ChargesPageData => ({
     data,
     next_page: null,
-    totals: { pending: none, review: none, paid: none, expired: none, refunded: none, cancelled: none, all: { count: data.length, amounts: [] }, ...totals },
+    totals: { pending: none, review: none, refund_due: none, paid: none, expired: none, refunded: none, cancelled: none, all: { count: data.length, amounts: [] }, ...totals },
 });
 
-let calls: { url: string; method: string }[] = [];
+let calls: { url: string; method: string; body?: unknown }[] = [];
 let reply: (method: string, url: string) => [number, unknown] = () => [200, page([])];
 
 beforeEach(() => {
@@ -67,7 +68,7 @@ beforeEach(() => {
         vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
             const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
             const method = init?.method ?? 'GET';
-            calls.push({ url, method });
+            calls.push({ url, method, body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null });
             const [status, json] = reply(method, url);
             return Promise.resolve(new Response(JSON.stringify(json), { status, headers: { 'Content-Type': 'application/json' } }));
         }),
@@ -78,12 +79,12 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function show(abilities = ['useInbox', 'exportContacts', 'viewWorkspace'], url = '/w/ws_1/cobros', payments = true) {
+function show(abilities = ['useInbox', 'exportContacts', 'viewWorkspace'], url = '/w/ws_1/cobros', payments = true, timezone?: string) {
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <MemoryRouter initialEntries={[url]}>
                 <TooltipProvider>
-                    <WorkspaceContext.Provider value={{ workspace: workspace(abilities, payments), me }}>
+                    <WorkspaceContext.Provider value={{ workspace: workspace(abilities, payments, timezone), me }}>
                         <ChargesPage />
                     </WorkspaceContext.Provider>
                 </TooltipProvider>
@@ -107,6 +108,10 @@ describe('lógica de «Cobros»', () => {
         expect(visibleStates(page([]).totals, 'pending')).not.toContain('cancelled');
         expect(visibleStates(page([], { cancelled: { count: 1, amounts: [] } }).totals, 'pending')).toContain('cancelled');
         expect(visibleStates(undefined, 'cancelled')).toContain('cancelled');
+        // Lo que hay que devolver, igual (0.84.0): sale cuando hay.
+        expect(visibleStates(page([]).totals, 'pending')).not.toContain('refund_due');
+        expect(visibleStates(page([], { refund_due: { count: 1, amounts: [] } }).totals, 'pending')).toContain('refund_due');
+        expect(parseState('refund_due')).toBe('refund_due');
     });
 
     it('un enlace vencido ya no se paga aunque siga pendiente', () => {
@@ -174,6 +179,33 @@ describe('pantalla «Cobros»', () => {
         expect(screen.getByRole('link', { name: 'Descargar' }).getAttribute('href')).toContain('state=paid&days=30');
     });
 
+    it('si lo pagan mientras se anula, dice que lo pagaron y no que se anuló (0.84.0)', async () => {
+        const user = userEvent.setup();
+        useToasts.setState({ toasts: [] });
+        reply = (method) => (method === 'POST' ? [200, { link: { ...charge(), status: 'paid' }, links: [] }] : [200, page([charge()])]);
+        show();
+        const row = await screen.findByTestId('charge-pyl_1');
+        await user.click(within(row).getByRole('button', { name: 'Más acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Anular' }));
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Anular' }));
+        await waitFor(() => expect(useToasts.getState().toasts.map((a) => a.title)).toEqual(['Lo acaban de pagar: no se anuló']));
+        // Y si de verdad se anuló, lo dice.
+        reply = (method) => (method === 'POST' ? [200, { link: { ...charge(), status: 'cancelled' }, links: [] }] : [200, page([charge()])]);
+        useToasts.setState({ toasts: [] });
+        await user.click(within(await screen.findByTestId('charge-pyl_1')).getByRole('button', { name: 'Más acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Anular' }));
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Anular' }));
+        await waitFor(() => expect(useToasts.getState().toasts.map((a) => a.title)).toEqual(['Enlace anulado']));
+    });
+
+    it('si le devolvieron una parte dice cuánto, y el valor es lo que queda (0.84.0)', async () => {
+        reply = () => [200, page([charge({ status: 'paid', url: null, paid_at: '2026-12-16T09:00:00-05:00', paid_amount: '100000.00', refunded_amount: '50000.00', remind_blocked: 'not_pending', can_cancel: false })])];
+        show(undefined, '/w/ws_1/cobros?estado=paid');
+        const row = within(await screen.findByTestId('charge-pyl_1'));
+        expect(row.getByText('$100.000')).toBeTruthy();
+        expect(row.getByText('Se devolvieron $50.000 de $150.000.')).toBeTruthy();
+    });
+
     it('el anticipo y el saldo de una cita se dicen una sola vez, y lo pagado en el negocio no ofrece nada de la pasarela', async () => {
         const paid = { status: 'paid' as const, url: null, paid_at: '2026-12-16T09:00:00-05:00', remind_blocked: 'not_pending' as const, can_cancel: false, booking: { appointment_id: 'ap_1', starts_at: '2026-12-20T09:00:00-05:00', date: '2026-12-20' } };
         reply = () => [
@@ -201,6 +233,35 @@ describe('pantalla «Cobros»', () => {
         expect((await row('pyl_x')).getByText('Lo pagaron dos veces. Devuelve uno de los dos pagos en Mercado Pago.')).toBeTruthy();
     });
 
+    it('lo que hay que devolver sale aparte: cuánto, con qué pago y dónde se marca (0.84.0)', async () => {
+        const back = { kind: 'deposit' as const, concept: 'Anticipo · Limpieza', status: 'paid' as const, refund_due: true, url: null, paid_at: '2026-12-16T09:00:00-05:00', paid_amount: '60000.00', remind_blocked: 'not_pending' as const, can_cancel: false, booking: { appointment_id: 'ap_1', starts_at: '2026-12-20T09:00:00-05:00', date: '2026-12-20' } };
+        reply = () => [200, page([charge({ ...back, payment_id: '987654321' }), charge({ ...back, id: 'pyl_m', manual: true, provider: 'manual', provider_label: 'En el negocio' })], { refund_due: { count: 2, amounts: [{ currency: 'COP', amount: '120000.00' }] } })];
+        show(undefined, '/w/ws_1/cobros?estado=refund_due');
+        const row = within(await screen.findByTestId('charge-pyl_1'));
+        expect(row.getByText('Se canceló su cita: devuélvele $60.000 en Mercado Pago (pago 987654321) y márcalo en la cita.')).toBeTruthy();
+        // El filtro ya lo dice: no se repite en cada fila. Entre los pagados sí, porque es el distinto.
+        expect(row.queryByText('Por devolver')).toBeNull();
+        expect(row.queryByText('Pagado')).toBeNull();
+        expect(row.getByRole('link', { name: 'Ver la cita' }).getAttribute('href')).toBe('/w/ws_1/agenda?fecha=2026-12-20&cita=ap_1');
+        expect(within(screen.getByTestId('charge-pyl_m')).getByText('Se canceló su cita: devuélvele $60.000 y márcalo en la cita.')).toBeTruthy();
+        expect(screen.getByRole('button', { name: /^Por devolver/ }).getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByTestId('charges-total').textContent).toMatch(/Falta por devolver:.*120\.000/);
+        // Como lo pendiente: sale completo, sin escoger un periodo.
+        expect(screen.queryByLabelText('Periodo')).toBeNull();
+        cleanup();
+        show(undefined, '/w/ws_1/cobros?estado=paid');
+        expect(within(await screen.findByTestId('charge-pyl_1')).getByText('Por devolver')).toBeTruthy();
+    });
+
+    it.each([
+        ['America/Bogota', '9:00'],
+        ['Europe/Madrid', '3:00'],
+    ])('las horas son las del negocio (%s), no las del computador de quien mira (0.84.0)', async (timezone, time) => {
+        reply = () => [200, page([charge({ booking: { appointment_id: 'ap_1', starts_at: '2026-12-20T14:00:00Z', date: '2026-12-20' } })])];
+        show(undefined, undefined, true, timezone);
+        expect((await screen.findByTestId('charge-pyl_1')).textContent).toContain(time);
+    });
+
     it('busca por persona o valor y un asesor no ve «Descargar»', async () => {
         const user = userEvent.setup();
         reply = () => [200, page([charge()])];
@@ -209,6 +270,16 @@ describe('pantalla «Cobros»', () => {
         expect(screen.queryByRole('link', { name: 'Descargar' })).toBeNull();
         await user.type(screen.getByRole('searchbox'), '150.000');
         await waitFor(() => expect(calls.some((c) => c.url.includes('q=150.000'))).toBe(true));
+    });
+
+    it('sin ningún cobro solo dice cómo empezar, sin buscador ni filtros en cero (0.84.0)', async () => {
+        const user = userEvent.setup();
+        show();
+        expect(await screen.findByText('Todavía no has cobrado por enlace')).toBeTruthy();
+        expect(screen.queryByRole('searchbox')).toBeNull();
+        expect(screen.queryByRole('group', { name: 'Estado del cobro' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Nuevo cobro' }));
+        expect(await screen.findByRole('dialog', { name: 'Nuevo cobro' })).toBeTruthy();
     });
 
     it('sin cobros explica cómo empezar; sin permiso lo dice', async () => {
@@ -232,5 +303,67 @@ describe('un cobro de un paquete de sesiones (0.83.0)', () => {
         const other = within(screen.getByTestId('charge-pyl_2'));
         expect(other.getByText('Consulta de valoración')).toBeInTheDocument();
         expect(other.queryByRole('link', { name: 'Ver el paquete' })).toBeNull();
+    });
+});
+
+describe('«Nuevo cobro» (0.84.0)', () => {
+    const ana = { id: 'ct_9', name: 'Ana Gómez', email: null, phone: '+573001112233' };
+    const server = (hasChat: boolean, created: [number, unknown]) => (method: string, url: string): [number, unknown] => {
+        if (url.includes('/contacts?')) return [200, { data: [ana] }];
+        if (url.endsWith('/contacts/ct_9/payment-links')) return method === 'POST' ? created : [200, { ready: true, provider: 'Wompi', currency: 'COP', links: [], has_chat: hasChat }];
+        return [200, page([charge()], { pending: { count: 1, amounts: [] } })];
+    };
+    const choose = async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.click(await screen.findByRole('button', { name: 'Nuevo cobro' }));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Nuevo cobro' }));
+        await user.type(dialog.getByLabelText('¿A quién le cobras?'), 'ana');
+        await user.click(await dialog.findByRole('option', { name: /Ana Gómez/ }));
+        return dialog;
+    };
+    const lists = () => calls.filter((c) => c.method === 'GET' && c.url.includes('/payments/links?')).length;
+    const posts = () => calls.filter((c) => c.method === 'POST');
+
+    it('se elige a quién y, si tiene un chat, sale por ahí; la lista se vuelve a pedir', async () => {
+        const user = userEvent.setup();
+        reply = server(true, [201, { status: 'queued', message_id: 'msg_1', link: charge(), links: [charge()] }]);
+        show();
+        const dialog = await choose(user);
+        expect(await dialog.findByRole('checkbox', { name: 'Mandarlo por el chat' })).toBeChecked();
+        await user.type(dialog.getByLabelText('Concepto'), 'Limpieza');
+        await user.type(dialog.getByLabelText('Monto (COP)'), '150.000');
+        const before = lists();
+        await user.click(dialog.getByRole('button', { name: 'Crear y mandar' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(posts()[0]?.url).toMatch(/\/contacts\/ct_9\/payment-links$/);
+        expect(posts()[0]?.body).toMatchObject({ kind: 'payment', concept: 'Limpieza', amount: 150000, send: true });
+        await waitFor(() => expect(lists()).toBe(before + 1));
+    });
+
+    it('si no tiene un chat se crea el enlace para copiarlo o compartirlo, y falta elegir a la persona se dice en su campo', async () => {
+        const user = userEvent.setup();
+        reply = server(false, [201, { link: charge(), links: [charge()] }]);
+        show();
+        await user.click(await screen.findByRole('button', { name: 'Nuevo cobro' }));
+        await user.click(await screen.findByRole('button', { name: 'Crear enlace' }));
+        expect(screen.getByText('Elige a quién le cobras.')).toBeTruthy();
+        expect(posts()).toHaveLength(0);
+        await user.keyboard('{Escape}');
+        const dialog = await choose(user);
+        expect(await dialog.findByText('No tiene un chat contigo: copia o comparte el enlace.')).toBeTruthy();
+        expect(dialog.queryByRole('checkbox')).toBeNull();
+        await user.type(dialog.getByLabelText('Concepto'), 'Limpieza');
+        await user.type(dialog.getByLabelText('Monto (COP)'), '150.000');
+        await user.click(dialog.getByRole('button', { name: 'Crear enlace' }));
+        expect(await dialog.findByTestId('charge-created')).toBeTruthy();
+        expect(posts()[0]?.body).toMatchObject({ send: false });
+        expect(dialog.getByRole('link', { name: 'Compartir' })).toBeTruthy();
+    });
+
+    it('sin una pasarela no ofrece cobrar: lleva a conectarla a quien puede verla', async () => {
+        reply = () => [200, page([charge()], { pending: { count: 1, amounts: [] } })];
+        show(undefined, undefined, false);
+        await screen.findByTestId('charge-pyl_1');
+        expect(screen.queryByRole('button', { name: 'Nuevo cobro' })).toBeNull();
+        expect(screen.getByRole('link', { name: 'Conectar una pasarela' }).getAttribute('href')).toBe('/w/ws_1/conexiones?tarjeta=cobros');
     });
 });

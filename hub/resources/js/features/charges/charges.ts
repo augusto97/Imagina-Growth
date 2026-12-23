@@ -1,17 +1,20 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import { formatMoney } from '@/lib/format';
-import type { PaymentLink } from '@/features/payments/api';
+import { formatMoney, parseApiDate } from '@/lib/format';
+import { dateTimeFormat } from '@/lib/intlCache';
+import type { ChargeResult, PaymentLink } from '@/features/payments/api';
 
 /*
  * La pantalla «Cobros» (0.81.0, modulos.md M11): `GET payments/links` con sus filtros y totales por moneda, «Recordar»,
  * «Ya lo revisé» y anular. Cada quien recibe del servidor solo los que puede ver.
  */
 
-export const CHARGE_STATES = ['pending', 'review', 'paid', 'expired', 'refunded', 'cancelled', 'all'] as const;
+export const CHARGE_STATES = ['pending', 'review', 'refund_due', 'paid', 'expired', 'refunded', 'cancelled', 'all'] as const;
 export type ChargeState = (typeof CHARGE_STATES)[number];
-/** Los días hacia atrás; 0 es todo. Lo pendiente y lo que hay que revisar sale siempre completo. */
+/** Lo que está por hacer: sale siempre completo, sin un periodo. */
+export const TODO_STATES: readonly ChargeState[] = ['pending', 'review', 'refund_due'];
+/** Los días hacia atrás; 0 es todo. */
 export const CHARGE_PERIODS = [30, 90, 365, 0] as const;
 export type ChargePeriod = (typeof CHARGE_PERIODS)[number];
 export const DEFAULT_PERIOD: ChargePeriod = 90;
@@ -33,6 +36,8 @@ export interface Charge extends PaymentLink {
     extra_amount?: string | null;
     processing: boolean;
     payment_id: string | null;
+    /** Se canceló su cita y hay que devolver este pago (0.84.0): se marca desde la cita. */
+    refund_due?: boolean;
     contact: { id: string; name: string | null; phone: string | null; can_open: boolean } | null;
     sent_by: { kind: 'user' | 'ai' | 'api' | 'booking' | 'chat_booking' | 'team'; name: string | null };
     origin: 'inbox' | 'lead' | 'booking' | 'api' | 'ai';
@@ -57,6 +62,8 @@ export interface ChargesPageData {
     data: Charge[];
     next_page: number | null;
     totals: Record<ChargeState, ChargeTotal>;
+    /** Si ha cobrado alguna vez, de cualquier fecha (0.84.0); sin él, se mira lo que dicen los totales. */
+    any?: boolean;
 }
 
 export function parseState(raw: string | null): ChargeState {
@@ -67,9 +74,23 @@ export function parsePeriod(raw: string | null): ChargePeriod {
     return raw === null ? DEFAULT_PERIOD : (CHARGE_PERIODS.find((d) => String(d) === raw) ?? DEFAULT_PERIOD);
 }
 
-/** Los estados que se muestran arriba: los anulados solo cuando hay (o si es lo que se está mirando). */
+/** Los estados que se muestran arriba: los anulados y lo que hay que devolver, solo cuando hay (o si es lo que se está mirando). */
 export function visibleStates(totals: ChargesPageData['totals'] | undefined, current: ChargeState): ChargeState[] {
-    return CHARGE_STATES.filter((s) => s !== 'cancelled' || s === current || (totals?.cancelled.count ?? 0) > 0);
+    return CHARGE_STATES.filter((s) => (s !== 'cancelled' && s !== 'refund_due') || s === current || (totals?.[s].count ?? 0) > 0);
+}
+
+/** En qué va un cobro, en una palabra: lo que hay que hacer con él va antes que su estado. */
+export function chargeStage(c: Pick<Charge, 'status' | 'processing' | 'review' | 'refund_due'>): Exclude<ChargeState, 'all'> | 'processing' {
+    if (c.review !== null) return 'review';
+    if (c.refund_due) return 'refund_due';
+    return c.processing ? 'processing' : c.status;
+}
+
+/** «15 de dic, 3:00 p. m.», con la hora del negocio; el año, solo si no es el de ahora. */
+export function chargeWhen(iso: string, locale: string, timeZone: string, now: Date): string {
+    const date = parseApiDate(iso);
+    const year = dateTimeFormat(locale, { year: 'numeric', timeZone });
+    return dateTimeFormat(locale, { day: 'numeric', month: 'short', ...(year.format(date) === year.format(now) ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit', timeZone }).format(date);
 }
 
 /** Lo que suma un estado, cada moneda aparte: «$ 250.000 · USD 40». */
@@ -110,11 +131,11 @@ export function useCharges(ws: string, filters: ChargeFilters, enabled: boolean)
     });
 }
 
-/** Recordar, marcar como revisado o anular: la lista y sus totales se vuelven a pedir. */
+/** Recordar, marcar como revisado o anular: la lista y sus totales se vuelven a pedir. La respuesta dice cómo quedó el cobro. */
 export function useChargeAction(ws: string, action: 'remind' | 'reviewed' | 'cancel') {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (id: string) => api.post(`${wsPath(ws)}/payments/links/${id}/${action}`, {}),
+        mutationFn: (id: string) => api.post<Partial<ChargeResult>>(`${wsPath(ws)}/payments/links/${id}/${action}`, {}),
         onSettled: () => void qc.invalidateQueries({ queryKey: chargesKey(ws) }),
     });
 }

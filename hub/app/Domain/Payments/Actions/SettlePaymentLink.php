@@ -30,6 +30,7 @@ use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\HandWonLead;
 use App\Domain\Services\Leads\Support\LeadEvents;
+use App\Domain\Services\Leads\Support\PastSale;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -48,7 +49,8 @@ use Illuminate\Support\Facades\DB;
  *   pagado por sus enlaces como valor (si ya tenía un valor mayor, se queda ese); un lead ya ganado solo sube su valor.
  *   Así un anticipo y el saldo suman en el mismo lead (`counts_in = lead`). Sin lead abierto, el que el equipo ya había
  *   ganado a mano por esa venta (`HandWonLead`, 0.76.0). Sin lead, o si el lead lo ganó un pedido,
- *   el cobro cuenta solo en las ventas desde conversaciones (`counts_in = charge`, `MoneyGenerated`).
+ *   el cobro cuenta solo en las ventas desde conversaciones (`counts_in = charge`, `MoneyGenerated`). Si el lead había salido de
+ *   ganado, este pago es otra venta y la anterior queda en su fecha (`PastSale`, 0.84.0).
  * - El chat recibe una nota interna y el evento `payment_link`; el cliente, un «Recibimos tu pago» (de servicio: si la
  *   ventana de 24 horas está cerrada, no sale); el equipo, el aviso `payment.received`.
  * - `$total` (0.69.9): lo aprobado sumando las partes de una compra con dos medios de pago (`ApplyGatewayPayment`).
@@ -106,6 +108,9 @@ final class SettlePaymentLink
                 ]);
                 $owes = $link->balance_for === null || BalanceBook::owes($link->balance_for);
                 $lead = $this->leadFor($link);
+                if ($lead !== null && $link->balance_for === null) {
+                    PastSale::startOver($lead); // si había salido de ganado, este pago es otra venta (0.84.0)
+                }
                 $link->lead_id = $lead !== null ? $lead->id : $link->lead_id;
                 $link->counts_in = match (true) {
                     self::alreadyPaid($link), ! $owes => null,

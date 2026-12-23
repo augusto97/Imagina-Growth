@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useState } from 'react';
+import { type ReactNode, type SyntheticEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -15,11 +15,12 @@ import { parseAmount } from '@/lib/money';
 import { toast } from '@/stores/toast';
 import { type ChargeSource, type PaymentLink, type PaymentLinkKind, useCharge } from './api';
 import { CHARGE_HOURS, chargeProblem, DEFAULT_CHARGE_HOURS, MAX_CONCEPT, unsentLink } from './payments';
+import { ShareLink } from './ShareLink';
 
 /**
  * «Cobrar» (0.51.0): un enlace de pago o de anticipo de Mercado Pago o Wompi por un monto y un concepto. Desde el chat sale
- * enseguida por ahí; desde el lead, por su chat si tiene uno (o se copia). Si no pudo salir (fuera de la hora legal, ventana
- * cerrada), el enlace queda creado y se muestra para copiarlo.
+ * enseguida por ahí; desde el lead o eligiendo a la persona (`NewChargeDialog`), por su chat si tiene uno. Si no pudo salir (fuera
+ * de la hora legal, ventana cerrada) o no hay chat, el enlace queda creado y se muestra para copiarlo o compartirlo.
  */
 export function ChargeDialog({
     open,
@@ -28,14 +29,21 @@ export function ChargeDialog({
     provider,
     currency,
     hasChat,
+    who,
+    wait = false,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    source: ChargeSource;
+    /** null: falta elegir a quién (`who`). */
+    source: ChargeSource | null;
     provider: string | null;
     currency: string | null;
-    /** Desde el lead: si la persona tiene un chat por donde mandarlo. */
+    /** Desde el lead o la persona: si tiene un chat por donde mandarlo. */
     hasChat: boolean;
+    /** El campo para elegir a quién se le cobra, con lo que falta debajo (0.84.0): va de primero. */
+    who?: (problem: ReactNode) => ReactNode;
+    /** Todavía no se sabe si tiene un chat: el botón espera. */
+    wait?: boolean;
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -45,11 +53,11 @@ export function ChargeDialog({
     const [amount, setAmount] = useState('');
     const [hours, setHours] = useState<number>(DEFAULT_CHARGE_HOURS);
     const [send, setSend] = useState(true);
-    const [problem, setProblem] = useState<ReturnType<typeof chargeProblem>>(null);
+    const [problem, setProblem] = useState<ReturnType<typeof chargeProblem> | 'who'>(null);
     // El enlace creado que hay que copiar a mano (no salió por el chat, o se pidió solo crearlo).
     const [created, setCreated] = useState<{ link: PaymentLink; note: string | null } | null>(null);
     const money = currency ?? workspace.currency;
-    const viaChat = source.kind === 'chat' || (hasChat && send);
+    const viaChat = source?.kind === 'chat' || (hasChat && send);
 
     const close = (next: boolean) => {
         if (!next) {
@@ -67,12 +75,12 @@ export function ChargeDialog({
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
-        const found = chargeProblem(concept, amount);
+        const found = source === null ? 'who' : chargeProblem(concept, amount);
         setProblem(found);
         const value = parseAmount(amount);
         if (found !== null || value === null) return;
         charge.mutate(
-            { kind, concept: concept.trim(), amount: value, hours, ...(viaChat ? { client_id: crypto.randomUUID(), send: true } : { send: false }) },
+            { kind, concept: concept.trim(), amount: value, hours, send: viaChat },
             {
                 onSuccess: (result) => {
                     if (viaChat) {
@@ -95,22 +103,23 @@ export function ChargeDialog({
         <Dialog open={open} onOpenChange={close}>
             <DialogContent className="igr:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{t('payments.charge.title')}</DialogTitle>
-                    <DialogDescription>{provider ? t('payments.charge.descriptionWith', { provider }) : t('payments.charge.description')}</DialogDescription>
+                    <DialogTitle>{t(who ? 'payments.charge.new' : 'payments.charge.title')}</DialogTitle>
+                    <DialogDescription>{created ? t('payments.charge.created') : who ? t('payments.charge.newDescription') : provider ? t('payments.charge.descriptionWith', { provider }) : t('payments.charge.description')}</DialogDescription>
                 </DialogHeader>
                 {created ? (
                     <div className="igr:space-y-3" data-testid="charge-created">
-                        {created.note ? <Callout tone="warning">{created.note}</Callout> : <p className="igr:text-support">{t('payments.charge.created')}</p>}
+                        {created.note ? <Callout tone="warning">{created.note}</Callout> : null}
                         <p className="igr:text-support igr:font-medium">
                             {created.link.concept} · {formatMoney(created.link.amount, created.link.currency, workspace.locale)}
                         </p>
                         <div className="igr:flex igr:items-center igr:gap-2">
-                            <Input readOnly value={created.link.url ?? ''} aria-label={t('payments.charge.link')} className="igr:font-mono igr:text-xs" />
+                            <Input readOnly value={created.link.url ?? ''} aria-label={t('payments.charge.link')} className="igr:font-mono igr:text-caption" />
                             <CopyButton value={created.link.url ?? ''} label={t('payments.charge.copy')} />
                         </div>
                     </div>
                 ) : (
                     <form id="igr-charge-form" onSubmit={submit} className="igr:grid igr:gap-3">
+                        {who?.(<FieldError message={problem === 'who' && source === null ? t('payments.charge.problems.who') : undefined} />)}
                         <SegmentedControl<PaymentLinkKind>
                             label={t('payments.charge.kind')}
                             value={kind}
@@ -144,7 +153,7 @@ export function ChargeDialog({
                                 {t(`payments.charge.preview.${kind}`, { amount: formatMoney(parseAmount(amount) ?? 0, money, workspace.locale) })}
                             </p>
                         ) : null}
-                        {source.kind === 'lead' && hasChat ? (
+                        {source !== null && source.kind !== 'chat' && hasChat ? (
                             <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                 <Checkbox checked={send} onChange={(e) => setSend(e.target.checked)} />
                                 {t('payments.charge.sendChat')}
@@ -154,13 +163,18 @@ export function ChargeDialog({
                 )}
                 <DialogFooter>
                     {created ? (
-                        <Button onClick={() => close(false)}>{t('payments.charge.done')}</Button>
+                        <>
+                            <Button variant="ghost" onClick={() => close(false)}>
+                                {t('payments.charge.done')}
+                            </Button>
+                            {created.link.url ? <ShareLink link={created.link} url={created.link.url} /> : null}
+                        </>
                     ) : (
                         <>
-                            <Button variant="outline" onClick={() => close(false)}>
+                            <Button variant="ghost" onClick={() => close(false)}>
                                 {t('common.cancel')}
                             </Button>
-                            <Button type="submit" form="igr-charge-form" loading={charge.isPending}>
+                            <Button type="submit" form="igr-charge-form" loading={charge.isPending || wait}>
                                 {viaChat ? t('payments.charge.submitSend') : t('payments.charge.submitCreate')}
                             </Button>
                         </>

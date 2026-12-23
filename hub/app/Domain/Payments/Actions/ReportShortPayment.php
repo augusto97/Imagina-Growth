@@ -41,8 +41,8 @@ final class ReportShortPayment
     public function handle(PaymentLink $link, GatewayPayment $payment, string $total): void
     {
         $workspace = Workspace::query()->find($link->workspace_id);
-        // Dura más que los días en que se buscan sus pagos (`CheckPaymentLinksCommand::LOOKBACK_DAYS`): uno ya revisado no vuelve.
-        if ($workspace === null || $link->status === 'paid' || ! Cache::add(RedisKey::for($link->workspace_id, 'paylink:short:'.$link->id.':'.sha1($payment->id)), 1, now()->addDays(30))) {
+        // Dura más de lo que se buscan sus pagos (un enlace de 30 días y uno más, `CheckPaymentLinksCommand`): uno ya revisado no vuelve.
+        if ($workspace === null || $link->status === 'paid' || ! Cache::add(RedisKey::for($link->workspace_id, 'paylink:short:'.$link->id.':'.sha1($payment->id)), 1, now()->addDays(35))) {
             return;
         }
         $link->forceFill(['received_amount' => $total, 'review_reason' => 'short'])->save();

@@ -28,6 +28,9 @@ use Brick\Math\Exception\MathException;
  * aprobado en la pasarela, sin ese pago, ya no cubre el enlace (devolver un pago repetido no lo deshace). Un enlace
  * devuelto (`refunded`) no se vuelve a marcar pagado.
  *
+ * 0.84.0: si devolvieron solo una parte (de un pago que sigue aprobado, o uno de los dos medios), el enlace sigue pagado por lo que
+ * queda (`ReversePaymentLink::partly`); solo se deshace cuando ya no queda nada.
+ *
  * 0.79.0: otro pago aprobado de un enlace que ya estaba pagado, si lo aprobado en la pasarela supera su valor, es un pago
  * repetido (`ReportDuplicatePayment`): no suma otra venta y el equipo sabe cuál devolver. En el enlace de una cita, un pago en
  * proceso (un PSE) queda anotado en `processing_at` para guardarle la hora un poco más; si lo rechazan, se quita. También en el de
@@ -57,49 +60,66 @@ final class ApplyGatewayPayment
         if ($link === null || strtoupper($payment->currency) !== strtoupper($link->currency)) {
             return null;
         }
-        if ($payment->reversed()) {
-            if ($link->status !== 'paid' && $link->review_reason === null) {
-                return $link;
-            }
-            $left = $this->approvedTotal($account, $link, null, $payment->id);
-            if ($link->status === 'paid' && self::short($link, $left)) {
-                $this->reverse->handle($link, $payment);
-                $link->refresh();
-            } else {
-                $this->afterRefund($link, $left);
-            }
-
-            return $link;
-        }
         if ($link->forAppointment() && ! in_array($link->status, ['paid', 'refunded'], true) && in_array($payment->status, ['pending', 'rejected'], true)) {
             $link->forceFill(['processing_at' => $payment->status === 'pending' ? ($link->processing_at ?? now()) : null])->save();
         }
-        if ($payment->approved() && $link->status === 'paid' && $payment->id !== $link->provider_payment_id) {
-            // Dos medios de pago son dos pagos y no es repetido: solo si juntos superan el valor.
-            if (self::exceeds($link, $this->approvedTotal($account, $link, $payment))) {
-                $this->duplicate->forLink($link, $payment);
-            }
-
-            return $link;
-        }
         // Un enlace devuelto no vuelve a contar con un aviso viejo de su pago aprobado.
-        if (! $payment->approved() || in_array($link->status, ['paid', 'refunded'], true)) {
+        if ($link->status === 'refunded' || (! $payment->approved() && ! $payment->reversed())) {
             return $link;
         }
-        $total = Decimal::of($payment->amount);
-        if (self::short($link, $total)) {
-            // Dos medios de pago: cada parte es un pago aprobado con el mismo enlace; cuenta la suma.
-            $total = $this->approvedTotal($account, $link, $payment);
-            if (self::short($link, $total)) {
-                $this->shortage->handle($link, $payment, $total);
-
-                return $link;
-            }
+        if ($link->status === 'paid') {
+            $this->again($account, $link, $payment);
+        } elseif ($payment->approved()) {
+            $this->first($account, $link, $payment);
+        } elseif ($link->review_reason !== null) {
+            $this->afterRefund($link, $this->sum($account, $link, without: $payment->id)[1]);
         }
-        $this->settle->handle($link, $payment, $total);
-        $link->refresh();
 
         return $link;
+    }
+
+    /** Un pago aprobado de un enlace que todavía no está pagado. */
+    private function first(PaymentAccount $account, PaymentLink $link, GatewayPayment $payment): void
+    {
+        // Si cubre el enlace se mira por lo que pagó; lo que ya le devolvieron se descuenta después (0.84.0).
+        [$paid, $left] = [Decimal::of($payment->amount), $payment->left()];
+        if (self::short($link, $paid)) {
+            // Dos medios de pago: cada parte es un pago aprobado con el mismo enlace; cuenta la suma.
+            [$paid, $left] = $this->sum($account, $link, $payment);
+        }
+        if (self::short($link, $paid)) {
+            $this->shortage->handle($link, $payment, $left);
+            if ($payment->partlyRefunded()) {
+                $this->afterRefund($link, $left);
+            }
+
+            return;
+        }
+        $this->settle->handle($link, $payment, $paid);
+        $link->refresh();
+        if ((float) $left < (float) $paid) {
+            $this->reverse->partly($link, $left, $payment);
+        }
+    }
+
+    /** Un enlace que ya estaba pagado: devolvieron todo o una parte, o entró otro pago. */
+    private function again(PaymentAccount $account, PaymentLink $link, GatewayPayment $payment): void
+    {
+        $back = $payment->reversed() || $payment->partlyRefunded();
+        $other = $payment->approved() && $payment->id !== $link->provider_payment_id;
+        if (! $back && ! $other) {
+            return;
+        }
+        $left = $this->sum($account, $link, $payment->approved() ? $payment : null, $payment->reversed() ? $payment->id : null)[1];
+        if ($back) {
+            (float) $left > 0 ? $this->reverse->partly($link, $left, $payment) : $this->reverse->handle($link, $payment);
+            $link->refresh();
+            $this->afterRefund($link, $left);
+        }
+        // Dos medios de pago son dos pagos y no es repetido: solo si juntos superan el valor.
+        if ($other && self::exceeds($link, $left)) {
+            $this->duplicate->forLink($link, $payment);
+        }
     }
 
     /** Si lo aprobado no alcanza el monto del enlace. */
@@ -121,41 +141,46 @@ final class ApplyGatewayPayment
     }
 
     /**
-     * La suma de los pagos aprobados del enlace en la pasarela, en su moneda: con `$with` aunque la búsqueda todavía no lo
-     * traiga y sin el pago `$without` (el que se acaba de devolver, aunque la búsqueda aún lo muestre aprobado).
+     * Los pagos aprobados del enlace en la pasarela, en su moneda: con `$with` aunque la búsqueda todavía no lo traiga y sin el pago
+     * `$without` (el que se acaba de devolver, aunque la búsqueda aún lo muestre aprobado).
+     *
+     * @return array{0: string, 1: string} lo que pagó y lo que queda sin las partes devueltas (0.84.0)
      */
-    private function approvedTotal(PaymentAccount $account, PaymentLink $link, ?GatewayPayment $with = null, ?string $without = null): string
+    private function sum(PaymentAccount $account, PaymentLink $link, ?GatewayPayment $with = null, ?string $without = null): array
     {
-        $amounts = [];
+        $parts = [];
         foreach ($this->gateways->for($account->provider)->approvedPayments($account, $link) as $part) {
             if (strtoupper($part->currency) === strtoupper($link->currency)) {
-                $amounts[$part->id] = $part->amount;
+                $parts[$part->id] = $part;
             }
         }
         if ($with !== null) {
-            $amounts[$with->id] = $with->amount;
+            $parts[$with->id] = $with;
         }
         if ($without !== null) {
-            unset($amounts[$without]);
+            unset($parts[$without]);
         }
-        $sum = BigDecimal::zero();
-        foreach ($amounts as $amount) {
+        [$paid, $left] = ['0.00', '0.00'];
+        foreach ($parts as $part) {
             try {
-                $sum = $sum->plus(BigDecimal::of(Decimal::of($amount)));
+                [$paid, $left] = [Decimal::add($paid, Decimal::of($part->amount)), Decimal::add($left, $part->left())];
             } catch (MathException) {
                 continue;
             }
         }
 
-        return Decimal::of((string) $sum);
+        return [$paid, $left];
     }
 
-    /** Devolvieron en la pasarela lo que estaba por revisar (0.81.0): el pago por menos o el repetido. */
+    /**
+     * Devolvieron en la pasarela lo que estaba por revisar (0.81.0): el pago por menos o el repetido. Lo que sobra del saldo de una cita
+     * (`received_amount`) y lo que no cuenta en ninguna parte siguen por revisar hasta que se devuelvan del todo.
+     */
     private function afterRefund(PaymentLink $link, string $left): void
     {
         if ($link->review_reason === 'short') {
             $link->forceFill((float) $left > 0 ? ['received_amount' => $left] : ['received_amount' => null, 'review_reason' => null])->save();
-        } elseif ($link->review_reason === 'duplicate' && ! self::exceeds($link, $left)) {
+        } elseif ($link->review_reason === 'duplicate' && $link->counts_in !== null && $link->received_amount === null && ! self::exceeds($link, $left)) {
             $link->forceFill(['review_reason' => null])->save();
         }
     }

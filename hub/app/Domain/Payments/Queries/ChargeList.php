@@ -29,27 +29,30 @@ use Illuminate\Database\Eloquent\Builder;
  * los del agente con IA y los de otro sistema. Quien no ve todos los contactos ve solo los suyos: los que creó, los de un
  * chat que puede abrir y los de sus leads. Los totales van **por moneda**: nunca se suman pesos con dólares.
  *
- * El periodo es para mirar hacia atrás (los pagados, por la fecha del pago); lo que está por hacer, pendiente o por revisar,
- * sale siempre completo.
+ * El periodo es para mirar hacia atrás (los pagados, por la fecha del pago); lo que está por hacer, pendiente, por revisar o por
+ * devolver, sale siempre completo.
+ *
+ * «Por devolver» (0.84.0) es lo pagado de una cita que se canceló y hay que devolver (`RefundPolicy::payments`): se marca desde la
+ * cita. Un enlace que ya venció no es algo que falte por cobrar, aunque el hub todavía lo revise: sale en «Vencidos».
  *
  * @phpstan-type Filters array{state: string, days: int, q: string}
  */
 final class ChargeList
 {
-    public const STATES = ['pending', 'review', 'paid', 'expired', 'refunded', 'cancelled', 'all'];
+    public const STATES = ['pending', 'review', 'refund_due', 'paid', 'expired', 'refunded', 'cancelled', 'all'];
 
     /** 0 = todo. */
     public const PERIODS = [30, 90, 365, 0];
 
     public const PER_PAGE = 30;
 
-    private const TODO = ['pending', 'review'];
+    private const TODO = ['pending', 'review', 'refund_due'];
 
     public function __construct(private readonly InboxQuery $inbox) {}
 
     /**
      * @param  Filters  $filters
-     * @return array{data: list<array<string, mixed>>, next_page: int|null, totals: array<string, array{count: int, amounts: list<array{currency: string, amount: string}>}>}
+     * @return array{data: list<array<string, mixed>>, next_page: int|null, totals: array<string, array{count: int, amounts: list<array{currency: string, amount: string}>}>, any: bool} `any` (0.84.0): si hay algún cobro que pueda ver, de cualquier fecha y sin buscar nada
      */
     public function page(Workspace $workspace, array $filters, int $page, string $userId, bool $seesAll): array
     {
@@ -61,6 +64,7 @@ final class ChargeList
             'data' => $this->present($workspace, array_values(array_slice($rows, 0, self::PER_PAGE)), $userId, $seesAll),
             'next_page' => $more ? $page + 1 : null,
             'totals' => $this->totals($workspace, $filters, $userId, $seesAll),
+            'any' => $rows !== [] || $this->visible($userId, $seesAll)->exists(),
         ];
     }
 
@@ -73,11 +77,15 @@ final class ChargeList
         $query = $this->visible($userId, $seesAll);
         self::search($query, $workspace, $filters['q']);
         $state = $filters['state'];
-        if ($state === 'review') {
-            $query->whereNotNull('review_reason');
-        } elseif ($state !== 'all') {
-            $query->where('status', $state);
-        }
+        match ($state) {
+            'all' => null,
+            'review' => $query->whereNotNull('review_reason'),
+            'refund_due' => self::refundDue($query),
+            'pending' => PaymentLink::live($query),
+            'expired' => $query->where(fn (Builder $w) => $w->where('status', 'expired')
+                ->orWhere(fn (Builder $late) => $late->where('status', 'pending')->whereNull('processing_at')->where('expires_at', '<=', now()))),
+            default => $query->where('status', $state),
+        };
         if ($filters['days'] > 0 && ! in_array($state, self::TODO, true)) {
             $query->where($state === 'paid' ? 'paid_at' : 'created_at', '>=', now()->subDays($filters['days']));
         }
@@ -125,21 +133,25 @@ final class ChargeList
         $bookings = array_values(array_unique([...$ids('booking_id'), ...$ids('balance_for')]));
         $dates = $bookings === [] ? [] : BookingHold::query()->whereIn('id', $bookings)->pluck('starts_at', 'id')->all();
         $booked = $bookings === [] ? [] : Appointment::query()->whereIn('id', $bookings)->pluck('starts_at', 'id')->all();
+        $due = $bookings === [] ? [] : self::due($links);
         $leads = Lead::query()->whereIn('id', $ids('lead_id'))->when(! $seesAll, fn (Builder $q) => $q->where('owner_id', $userId))->pluck('id')->flip()->all();
 
-        return array_map(function (PaymentLink $l) use ($people, $openIds, $users, $chats, $dates, $booked, $leads, $timezone, $userId, $seesAll): array {
+        return array_map(function (PaymentLink $l) use ($people, $openIds, $users, $chats, $dates, $booked, $due, $leads, $timezone, $userId, $seesAll): array {
             $contact = $people->get($l->contact_id);
             $chat = $chats[$l->id] ?? null;
             $booking = $l->booking_id ?? $l->balance_for;
             $starts = $booked[$booking ?? ''] ?? $dates[$booking ?? ''] ?? null;
 
-            return PaymentLinks::present($l) + self::package($l) + [
+            /** @var array<string, mixed> $row */
+            $row = [
                 'review' => $l->review_reason,
                 'received_amount' => $l->received_amount !== null ? (string) $l->received_amount : null,
                 // Del saldo de una cita (0.82.0) sí se sabe cuánto llegó de más y hay que devolver.
                 'extra_amount' => $l->balance_for !== null && $l->review_reason === 'duplicate' ? BalancePresenter::extra($l) : null,
                 'missing_amount' => $l->received_amount !== null && $l->status !== 'paid' ? ReportShortPayment::missing($l) : null,
                 'processing' => $l->status === 'pending' && $l->processing_at !== null,
+                // Se canceló su cita y hay que devolver este pago (0.84.0): se marca desde la cita.
+                'refund_due' => isset($due[$l->id]),
                 'payment_id' => $l->provider !== PaymentLink::MANUAL ? $l->provider_payment_id : null,
                 'contact' => $contact instanceof Contact ? [
                     'id' => $contact->publicId(), 'name' => $contact->displayName() !== '' ? $contact->displayName() : null,
@@ -158,8 +170,10 @@ final class ChargeList
                 'reminded_at' => $l->reminded_at?->toIso8601String(),
                 // Por qué no se puede recordar ahora; null si se puede intentar (lo último lo decide SendPolicy al mandarlo).
                 'remind_blocked' => RemindPaymentLink::blocked($l, $timezone) ?? ($chat === null ? RemindPaymentLink::NO_CHAT : null),
-                'can_cancel' => $l->status === 'pending' && ($seesAll || $l->created_by === $userId),
+                'can_cancel' => $l->isPending() && ! $l->overdue() && ($seesAll || $l->created_by === $userId),
             ];
+
+            return PaymentLinks::present($l) + self::package($l) + $row;
         }, $links);
     }
 
@@ -204,8 +218,8 @@ final class ChargeList
             'pending' => 'amount - COALESCE(received_amount, 0)',
             // Por menos: lo que falta. Pagado dos veces: lo que entró de más no se sabe aquí; se muestra el valor del cobro. En el saldo
             // de una cita sí se sabe (0.82.0): lo que llegó menos lo que contó.
-            'review' => "CASE WHEN review_reason = 'short' THEN amount - COALESCE(received_amount, 0) WHEN balance_for IS NOT NULL AND received_amount IS NOT NULL THEN received_amount - COALESCE(paid_amount, 0) ELSE amount END",
-            'paid', 'refunded' => 'COALESCE(paid_amount, amount)',
+            'review' => "CASE WHEN review_reason = 'short' THEN amount - COALESCE(received_amount, 0) WHEN balance_for IS NOT NULL AND received_amount IS NOT NULL THEN received_amount - COALESCE(paid_amount, 0) - COALESCE(refunded_amount, 0) ELSE amount END",
+            'paid', 'refund_due', 'refunded' => 'COALESCE(paid_amount, amount)',
             default => 'amount',
         };
         foreach (self::STATES as $state) {
@@ -223,6 +237,31 @@ final class ChargeList
         }
 
         return $out;
+    }
+
+    /**
+     * Los pagos por devolver de las citas canceladas: el que la reservó y los del saldo que contaron (`RefundPolicy::payments`).
+     *
+     * @param  Builder<PaymentLink>  $query
+     * @return Builder<PaymentLink>
+     */
+    private static function refundDue(Builder $query): Builder
+    {
+        $due = fn (string $column): Builder => Appointment::query()->where('payment_status', 'refund_due')->whereNotNull($column)->select($column);
+
+        return $query->where('status', 'paid')->where(fn (Builder $w) => $w->whereIn('id', $due('payment_link_id'))
+            ->orWhere(fn (Builder $balance) => $balance->whereNotNull('counts_in')->whereIn('balance_for', $due('id'))));
+    }
+
+    /**
+     * De esos enlaces, los que hay que devolver, por su ID.
+     *
+     * @param  list<PaymentLink>  $links
+     * @return array<string, int>
+     */
+    public static function due(array $links): array
+    {
+        return self::refundDue(PaymentLink::query()->whereIn('id', array_map(fn (PaymentLink $l) => $l->id, $links)))->pluck('id')->flip()->all();
     }
 
     /** @return Builder<PaymentLink> */

@@ -28,13 +28,18 @@ final class PaymentLinks
             'currency' => $link->currency,
             'provider' => $link->provider,
             'provider_label' => PaymentTexts::provider($link->provider),
-            'status' => $link->status,
-            'url' => $link->status === 'pending' ? $link->url : null,
+            // Uno que ya venció se dice vencido aunque el hub todavía lo esté revisando (0.84.0).
+            'status' => $link->overdue() ? 'expired' : $link->status,
+            'url' => $link->isPending() && ! $link->overdue() ? $link->url : null,
             'expires_at' => $link->expires_at?->toIso8601String(),
             'paid_at' => $link->paid_at?->toIso8601String(),
             'paid_amount' => $link->paid_amount !== null ? (string) $link->paid_amount : null,
+            // Lo que se devolvió a medias (0.84.0): `paid_amount` es lo que queda.
+            'refunded_amount' => $link->refunded_amount,
             'payment_method' => $link->payment_method !== null ? PaymentTexts::method($link->payment_method) : null,
             'created_at' => $link->created_at?->toIso8601String(),
+            // Guarda la hora de una cita mientras se paga (0.79.0): al anularlo, esa hora queda libre y se avisa antes (0.84.0).
+            'holds_slot' => $link->status === 'pending' && $link->booking_id !== null,
         ];
     }
 

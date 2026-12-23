@@ -18,7 +18,9 @@ use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Support\Money\Decimal;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -32,6 +34,9 @@ use Illuminate\Validation\ValidationException;
  * qué cita es (`booking_id`), vuelve a su página al terminar (`return_url`) y no busca lead (`lead: false`): solo lleva el que
  * nació de esa cita. El del saldo de una cita (0.82.0, `balance_for`) tampoco lo busca: va con el de su anticipo. El de un paquete de
  * sesiones (0.83.0, `package_purchase_id`, `SellPackage`) busca lead como cualquier cobro.
+ *
+ * Con `client_id` (0.84.0, el que manda el panel), repetir el mismo cobro devuelve el enlace que ya se creó: si la respuesta se
+ * perdió y se toca otra vez, la persona no recibe dos enlaces que podría pagar por separado.
  */
 final class CreatePaymentLink
 {
@@ -47,9 +52,24 @@ final class CreatePaymentLink
     public function __construct(private readonly Gateways $gateways, private readonly RecordAuditLog $audit) {}
 
     /**
-     * @param  array{kind?: string, concept: string, amount: string|int|float, hours?: int|null, account_id?: string|null, expires_at?: CarbonInterface|null, booking_id?: string|null, balance_for?: string|null, package_purchase_id?: string|null, return_url?: string|null, lead?: false}  $input
+     * @param  array{kind?: string, concept: string, amount: string|int|float, hours?: int|null, account_id?: string|null, expires_at?: CarbonInterface|null, booking_id?: string|null, balance_for?: string|null, package_purchase_id?: string|null, return_url?: string|null, lead?: false, client_id?: string|null}  $input
      */
     public function handle(Contact $contact, ?Conversation $conversation, ?Lead $lead, array $input, string $via, ?string $userId): PaymentLink
+    {
+        $clientId = $input['client_id'] ?? null;
+        if ($clientId === null || $clientId === '') {
+            return $this->make($contact, $conversation, $lead, $input, $via, $userId);
+        }
+
+        // Uno a la vez: el segundo espera a que la pasarela le responda al primero y se lleva ese mismo enlace.
+        return Cache::lock(RedisKey::for($contact->workspace_id, 'paylink:new:'.$clientId), 60)->block(30, fn (): PaymentLink => PaymentLink::query()->where('client_id', $clientId)->where('contact_id', $contact->id)->first()
+            ?? $this->make($contact, $conversation, $lead, $input, $via, $userId));
+    }
+
+    /**
+     * @param  array{kind?: string, concept: string, amount: string|int|float, hours?: int|null, account_id?: string|null, expires_at?: CarbonInterface|null, booking_id?: string|null, balance_for?: string|null, package_purchase_id?: string|null, return_url?: string|null, lead?: false, client_id?: string|null}  $input
+     */
+    private function make(Contact $contact, ?Conversation $conversation, ?Lead $lead, array $input, string $via, ?string $userId): PaymentLink
     {
         $account = self::account($input['account_id'] ?? null);
         $amount = Decimal::of($input['amount']);
@@ -76,6 +96,7 @@ final class CreatePaymentLink
             'kind' => $kind, 'concept' => mb_substr($concept, 0, 120), 'amount' => $amount, 'currency' => $account->currency,
             'status' => 'pending', 'expires_at' => $input['expires_at'] ?? now()->addHours($hours), 'created_via' => $via, 'created_by' => $userId,
             'booking_id' => $input['booking_id'] ?? null, 'balance_for' => $input['balance_for'] ?? null, 'package_purchase_id' => $input['package_purchase_id'] ?? null,
+            'client_id' => ($input['client_id'] ?? '') !== '' ? $input['client_id'] : null,
         ]);
         try {
             $made = $this->gateways->for($account->provider)->createLink($account, $link, PaymentUrls::webhook($account), $input['return_url'] ?? null);

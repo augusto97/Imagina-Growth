@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { CopyButton } from '@/components/ui/copy-field';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,8 +18,10 @@ import { GuideLinks } from '@/features/guides/GuideParts';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type PaymentAccount, type PaymentProvider, type PaymentsData, useConnectPayments, useDefaultPayments, useDisconnectPayments, usePayments } from './api';
+import { ProviderMark } from './ProviderMark';
 
 /**
  * La hoja «Cobros» de Conexiones (0.51.0): conectar Mercado Pago (solo el Access Token) o Wompi (tres llaves y pegar la
@@ -34,7 +36,7 @@ export function PaymentsSheet() {
     const query = usePayments(workspace.id);
     const [adding, setAdding] = useState<PaymentProvider | null>(null);
 
-    if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    if (blockedByError(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     if (!query.data) return <Skeleton className="igr:h-40 igr:w-full" />;
     const data = query.data;
     const connected = new Set(data.accounts.map((a) => a.provider));
@@ -88,7 +90,12 @@ export function PaymentsSheet() {
                             options={missing.map((p) => ({ value: p, label: t(`payments.providers.${p}`) }))}
                             onChange={setAdding}
                         />
-                    ) : null}
+                    ) : changing ? null : (
+                        <p className="igr:flex igr:items-center igr:gap-2.5 igr:text-body igr:font-medium">
+                            <ProviderMark provider={provider} />
+                            {t(`payments.providers.${provider}`)}
+                        </p>
+                    )}
                     <ConnectForm key={provider} provider={provider} currency={data.currency} onDone={() => setAdding(null)} />
                 </SheetSection>
             ) : null}
@@ -104,10 +111,13 @@ function AccountRow({ account, many, canManage, onChangeKeys }: { account: Payme
     const disconnect = useDisconnectPayments(workspace.id);
     const [confirming, setConfirming] = useState(false);
     return (
-        <li className="igr:space-y-2 igr:rounded-md igr:border igr:p-3 igr:text-support" data-testid={`payments-account-${account.provider}`}>
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                <span className="igr:font-medium">{account.provider_label}</span>
-                {account.name ? <span className="igr:text-muted-foreground">{account.name}</span> : null}
+        <li className="igr:space-y-3 igr:rounded-lg igr:border igr:p-3 igr:text-support" data-testid={`payments-account-${account.provider}`}>
+            <div className="igr:flex igr:items-center igr:gap-3">
+                <ProviderMark provider={account.provider} />
+                <div className="igr:min-w-0 igr:flex-1">
+                    <p className="igr:font-medium">{account.provider_label}</p>
+                    {account.name ? <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{account.name}</p> : null}
+                </div>
                 {account.mode === 'test' ? <Badge variant="warning">{t('payments.sheet.test')}</Badge> : null}
                 {account.status === 'error' ? <Badge variant="destructive">{t('payments.sheet.error')}</Badge> : null}
                 {many && account.is_default ? <Badge variant="secondary">{t('payments.sheet.default')}</Badge> : null}
@@ -127,14 +137,14 @@ function AccountRow({ account, many, canManage, onChangeKeys }: { account: Payme
             {account.webhook_url ? (
                 <div className="igr:space-y-1">
                     <p className="igr:text-caption igr:text-muted-foreground">{t('payments.sheet.wompi.eventsUrl')}</p>
-                    <div className="igr:flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:bg-muted/40 igr:p-2">
-                        <code className="igr:flex-1 igr:break-all igr:text-xs" data-testid="payments-webhook-url">
+                    <div className="igr:flex igr:items-center igr:gap-1 igr:rounded-md igr:bg-muted/60 igr:p-2">
+                        <code className="igr:min-w-0 igr:flex-1 igr:text-caption igr:break-all" data-testid="payments-webhook-url">
                             {account.webhook_url}
                         </code>
                         <CopyButton value={account.webhook_url} />
                     </div>
                     <p className="igr:text-caption igr:text-muted-foreground">
-                        {account.last_event_at ? t('payments.sheet.wompi.lastEvent', { at: formatDateTime(account.last_event_at, workspace.locale) }) : t('payments.sheet.wompi.noEvents')}
+                        {account.last_event_at ? t('payments.sheet.wompi.lastEvent', { at: formatDateTime(account.last_event_at, workspace.locale, workspace.timezone) }) : t('payments.sheet.wompi.noEvents')}
                     </p>
                 </div>
             ) : null}
@@ -200,7 +210,7 @@ function ConnectForm({ provider, currency, onDone }: { provider: PaymentProvider
     };
 
     return (
-        <form onSubmit={submit} className="igr:space-y-3" data-testid={`payments-connect-${provider}`}>
+        <form onSubmit={submit} className="igr:space-y-4" data-testid={`payments-connect-${provider}`}>
             <ol className="igr:list-decimal igr:space-y-1 igr:pl-5 igr:text-support igr:text-muted-foreground">
                 {(Array.isArray(steps) ? (steps as string[]) : []).map((s) => (
                     <li key={s}>{s}</li>
@@ -208,32 +218,25 @@ function ConnectForm({ provider, currency, onDone }: { provider: PaymentProvider
             </ol>
             <GuideLinks links={[provider === 'mercadopago' ? 'mercadopagoApps' : 'wompiAccount']} />
             {provider === 'mercadopago' ? (
-                <div className="igr:space-y-1">
-                    <Label htmlFor="pay-mp-token">{t('payments.sheet.mercadopago.token')}</Label>
-                    <Input id="pay-mp-token" type="password" autoComplete="off" required placeholder="APP_USR-…" value={form.access_token} onChange={(e) => setForm({ ...form, access_token: e.target.value })} />
-                    <FieldError message={field('access_token')} />
-                    <Label htmlFor="pay-mp-secret">{t('payments.sheet.mercadopago.secret')}</Label>
-                    <Input id="pay-mp-secret" type="password" autoComplete="off" value={form.webhook_secret} onChange={(e) => setForm({ ...form, webhook_secret: e.target.value })} />
-                    <p className="igr:text-caption igr:text-muted-foreground">{t('payments.sheet.mercadopago.secretHint')}</p>
-                    <FieldError message={field('webhook_secret')} />
-                </div>
+                <>
+                    <Field label={t('payments.sheet.mercadopago.token')} error={field('access_token')}>
+                        {(input) => <Input {...input} type="password" autoComplete="off" required placeholder="APP_USR-…" value={form.access_token} onChange={(e) => setForm({ ...form, access_token: e.target.value })} />}
+                    </Field>
+                    <Field label={t('payments.sheet.mercadopago.secret')} optional hint={t('payments.sheet.mercadopago.secretHint')} error={field('webhook_secret')}>
+                        {(input) => <Input {...input} type="password" autoComplete="off" value={form.webhook_secret} onChange={(e) => setForm({ ...form, webhook_secret: e.target.value })} />}
+                    </Field>
+                </>
             ) : (
                 <>
-                    <div className="igr:space-y-1">
-                        <Label htmlFor="pay-wompi-pub">{t('payments.sheet.wompi.publicKey')}</Label>
-                        <Input id="pay-wompi-pub" autoComplete="off" required placeholder="pub_prod_…" value={form.public_key} onChange={(e) => setForm({ ...form, public_key: e.target.value })} />
-                        <FieldError message={field('public_key')} />
-                    </div>
-                    <div className="igr:space-y-1">
-                        <Label htmlFor="pay-wompi-prv">{t('payments.sheet.wompi.privateKey')}</Label>
-                        <Input id="pay-wompi-prv" type="password" autoComplete="off" required placeholder="prv_prod_…" value={form.private_key} onChange={(e) => setForm({ ...form, private_key: e.target.value })} />
-                        <FieldError message={field('private_key')} />
-                    </div>
-                    <div className="igr:space-y-1">
-                        <Label htmlFor="pay-wompi-events">{t('payments.sheet.wompi.eventsSecret')}</Label>
-                        <Input id="pay-wompi-events" type="password" autoComplete="off" required placeholder="prod_events_…" value={form.events_secret} onChange={(e) => setForm({ ...form, events_secret: e.target.value })} />
-                        <FieldError message={field('events_secret')} />
-                    </div>
+                    <Field label={t('payments.sheet.wompi.publicKey')} error={field('public_key')}>
+                        {(input) => <Input {...input} autoComplete="off" required placeholder="pub_prod_…" value={form.public_key} onChange={(e) => setForm({ ...form, public_key: e.target.value })} />}
+                    </Field>
+                    <Field label={t('payments.sheet.wompi.privateKey')} error={field('private_key')}>
+                        {(input) => <Input {...input} type="password" autoComplete="off" required placeholder="prv_prod_…" value={form.private_key} onChange={(e) => setForm({ ...form, private_key: e.target.value })} />}
+                    </Field>
+                    <Field label={t('payments.sheet.wompi.eventsSecret')} error={field('events_secret')}>
+                        {(input) => <Input {...input} type="password" autoComplete="off" required placeholder="prod_events_…" value={form.events_secret} onChange={(e) => setForm({ ...form, events_secret: e.target.value })} />}
+                    </Field>
                     <Callout tone="info">{t('payments.sheet.wompi.pluginWarning')}</Callout>
                 </>
             )}

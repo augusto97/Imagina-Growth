@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { chargesKey } from '@/features/charges/charges';
 import { cardFromParam, GROUPS } from '@/features/connections/hub';
 import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
 import { GuideHelpContext, useGuideHelp } from '@/features/guides/help';
@@ -17,6 +18,7 @@ import { leadKeys } from '@/features/leads/api';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { ApiError } from '@/lib/api';
 import { parseAmount } from '@/lib/money';
+import { useToasts } from '@/stores/toast';
 import { type Charges, type PaymentAccount, type PaymentLink, type PaymentsData, refreshKeys } from './api';
 import { ChargeDialog } from './ChargeDialog';
 import { ChargesCard } from './ChargesCard';
@@ -163,9 +165,10 @@ describe('lógica de cobros', () => {
         expect(chargeTotals([...links, link({ status: 'refunded', paid_amount: '90000.00' })])).toEqual({ paid: 200000, pending: 1 });
     });
 
-    it('después de cobrar se vuelve a pedir lo mismo que guardan la bandeja y el lead', () => {
-        expect(refreshKeys('ws_1', { kind: 'chat', id: 'cnv_1' })).toEqual([inboxKeys.panel('ws_1', 'cnv_1'), inboxKeys.detail('ws_1', 'cnv_1')]);
-        expect(refreshKeys('ws_1', { kind: 'lead', id: 'ld_1' })).toEqual([leadKeys.detail('ws_1', 'ld_1')]);
+    it('después de cobrar se vuelve a pedir lo mismo que guardan la bandeja, el lead y «Cobros»', () => {
+        expect(refreshKeys('ws_1', { kind: 'chat', id: 'cnv_1' })).toEqual([chargesKey('ws_1'), inboxKeys.panel('ws_1', 'cnv_1'), inboxKeys.detail('ws_1', 'cnv_1')]);
+        expect(refreshKeys('ws_1', { kind: 'lead', id: 'ld_1' })).toEqual([chargesKey('ws_1'), leadKeys.detail('ws_1', 'ld_1')]);
+        expect(refreshKeys('ws_1', { kind: 'contact', id: 'ct_1' })).toEqual([chargesKey('ws_1'), ['ws', 'ws_1', 'payments', 'contact', 'ct_1']]);
     });
 
     it('Conexiones: «Cobros» va junto a las conversaciones y se abre con ?tarjeta=cobros', () => {
@@ -200,6 +203,13 @@ describe('la historia del chat', () => {
         expect(line?.key).toBe('inbox.timeline.charge.refunded');
         expect(line?.values).toMatchObject({ concept: 'Consulta', provider: 'Wompi' });
         expect(line?.values.amount).toMatch(/150\.000/);
+    });
+
+    it('si devolvieron solo una parte dice cuánto queda (0.84.0)', () => {
+        const line = eventLine(event({ status: 'refunded', kind: 'payment', amount: '50000.00', left: '100000.00', currency: 'COP', concept: 'Consulta', provider: 'Mercado Pago' }));
+        expect(line?.key).toBe('inbox.timeline.charge.refundedPart');
+        expect(line?.values.amount).toMatch(/^\$50\.000/);
+        expect(line?.values.left).toMatch(/^\$100\.000/);
     });
 });
 
@@ -241,7 +251,35 @@ describe('«Cobros» en el perfil', () => {
         cleanup();
         show(<ChargesCard source={{ kind: 'chat', id: 'cnv_1' }} charges={charges({ links: [link()] })} />);
         await user.click(screen.getByRole('button', { name: 'Anular' }));
+        // Anular deja sin servir un enlace que la persona ya tiene: se pregunta antes y sin el «sí» no se manda nada (0.84.0).
+        const ask = await screen.findByRole('alertdialog');
+        expect(within(ask).getByText('¿Anular este cobro?')).toBeTruthy();
+        expect(within(ask).getByText(`Ya no se podrá pagar «${link().concept}» con este enlace.`)).toBeTruthy();
+        expect(calls.some((c) => c.url.endsWith('/cancel'))).toBe(false);
+        await user.click(within(ask).getByRole('button', { name: 'Anular' }));
         await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith(`/payments/links/${link().id}/cancel`))).toBe(true));
+    });
+
+    it('si lo pagan mientras se anula, gana el pago y no se dice «anulado» (0.84.0)', async () => {
+        const user = userEvent.setup();
+        reply = (method) => [200, method === 'POST' ? { link: link({ status: 'paid', url: null }), links: [] } : {}];
+        show(<ChargesCard source={{ kind: 'chat', id: 'cnv_1' }} charges={charges({ links: [link()] })} />);
+        await user.click(screen.getByRole('button', { name: 'Anular' }));
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Anular' }));
+        await waitFor(() => expect(useToasts.getState().toasts.at(-1)?.title).toBe('Lo acaban de pagar: no se anuló'));
+    });
+
+    it('si el cobro guarda la hora de una cita, al anular se dice que esa hora queda libre (0.84.0)', async () => {
+        const user = userEvent.setup();
+        show(<ChargesCard source={{ kind: 'chat', id: 'cnv_1' }} charges={charges({ links: [link({ holds_slot: true })] })} />);
+        await user.click(screen.getByRole('button', { name: 'Anular' }));
+        expect(within(await screen.findByRole('alertdialog')).getByText(/la hora que tenía apartada queda libre/)).toBeTruthy();
+    });
+
+    it('las horas van con la hora del negocio, no con la del computador de quien mira (0.84.0)', () => {
+        // 03:30 en UTC del 15 = 10:30 p. m. del 14 en Bogotá, la zona del negocio de la prueba.
+        show(<ChargesCard source={{ kind: 'chat', id: 'cnv_1' }} charges={charges({ links: [link({ status: 'paid', paid_amount: '80000.00', payment_method: 'Nequi', paid_at: '2026-12-15T03:30:00Z', url: null })] })} />);
+        expect(screen.getByText(/Pagó .*con Nequi.*14 de dic/)).toBeTruthy();
     });
 });
 
@@ -292,7 +330,56 @@ describe('«Cobrar»', () => {
         expect(await screen.findByText('El enlace quedó creado. Cópialo y mándalo por donde quieras.')).toBeTruthy();
         const sent = calls.find((c) => c.method === 'POST');
         expect(sent?.url).toMatch(/\/leads\/ld_1\/payment-links$/);
-        expect(sent?.body).toEqual({ kind: 'deposit', concept: 'Reserva del tratamiento', amount: 50000, hours: 168, send: false });
+        expect(sent?.body).toEqual({ kind: 'deposit', concept: 'Reserva del tratamiento', amount: 50000, hours: 168, send: false, client_id: expect.any(String) as string });
+    });
+
+    it('el enlace creado se comparte con lo que ofrece el celular o, si no hay, por WhatsApp (0.84.0)', async () => {
+        const user = userEvent.setup();
+        reply = () => [201, { link: link({ kind: 'deposit', concept: 'Tratamiento' }), links: [link()] }];
+        const create = async () => {
+            show(<ChargeDialog open onOpenChange={() => undefined} source={{ kind: 'lead', id: 'ld_1' }} provider="Wompi" currency="COP" hasChat={false} />);
+            await user.type(screen.getByLabelText('Concepto'), 'Tratamiento');
+            await user.type(screen.getByLabelText('Monto (COP)'), '150.000');
+            await user.click(screen.getByRole('button', { name: 'Crear enlace' }));
+            await screen.findByTestId('charge-created');
+        };
+        const url = link().url ?? '';
+        await create();
+        const text = 'Tratamiento: $150.000. Puedes pagarlo aquí:';
+        expect(screen.getByRole('link', { name: 'Compartir' }).getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`);
+        cleanup();
+
+        const share = vi.fn(() => Promise.reject(new DOMException('cancelado', 'AbortError')));
+        Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+        await create();
+        await user.click(screen.getByRole('button', { name: 'Compartir' }));
+        expect(share).toHaveBeenCalledWith({ text, url });
+        Reflect.deleteProperty(navigator, 'share');
+    });
+
+    it('si la respuesta no llegó, tocar otra vez es el mismo cobro; con otro valor es otro (0.84.0)', async () => {
+        const user = userEvent.setup();
+        let fails = true;
+        reply = (method) => {
+            if (fails && method === 'POST') throw new TypeError('Failed to fetch');
+            return [201, { link: link(), links: [link()] }];
+        };
+        show(<ChargeDialog open onOpenChange={() => undefined} source={{ kind: 'lead', id: 'ld_9' }} provider="Wompi" currency="COP" hasChat={false} />);
+        await user.type(screen.getByLabelText('Concepto'), 'Logo');
+        await user.type(screen.getByLabelText('Monto (COP)'), '90000');
+        const create = () => user.click(screen.getByRole('button', { name: 'Crear enlace' }));
+        const sent = () => calls.filter((c) => c.method === 'POST').map((c) => (c.body as { client_id: string }).client_id);
+        await create();
+        await waitFor(() => expect(sent()).toHaveLength(1));
+        await user.type(screen.getByLabelText('Monto (COP)'), '0');
+        await create();
+        await waitFor(() => expect(sent()).toHaveLength(2));
+        await user.type(screen.getByLabelText('Monto (COP)'), '{Backspace}');
+        fails = false;
+        await create();
+        expect(await screen.findByTestId('charge-created')).toBeTruthy();
+        expect(sent()[1]).not.toBe(sent()[0]);
+        expect(sent()[2]).toBe(sent()[0]);
     });
 });
 

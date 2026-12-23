@@ -8,12 +8,14 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Http\InboxController;
 use App\Domain\Inbox\Queries\ContactChats;
+use App\Domain\Inbox\Support\NotYet;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Support\Ids\PrefixedId;
+use App\Support\Tenancy\CurrentWorkspace;
 use InvalidArgumentException;
 
 /** Mandar un enlace de cobro por el chat, con los permisos y las reglas de la bandeja: desde un chat, un lead o una cita (0.82.0). */
@@ -51,7 +53,7 @@ final class ChargeByChat
 
         return match ($result['status']) {
             DispatchResult::QUEUED, DispatchResult::DUPLICATE => [$body, $result['status'] === DispatchResult::QUEUED ? 201 : 200],
-            DispatchResult::DEFERRED => [$body + ['message' => __('Por la hora legal del contacto, el mensaje no se puede enviar ahora. El enlace quedó creado: cópialo o mándalo después de :at.', ['at' => (string) $result['until']])], 409],
+            DispatchResult::DEFERRED => [$body + ['message' => NotYet::message(app(CurrentWorkspace::class)->get(), $result['reason'], $result['until']).' '.__('El enlace quedó creado: puedes copiarlo.')], 409],
             default => [$body + ['message' => InboxController::denied((string) $result['reason'], ChannelAccount::query()->find($c->channel_account_id)?->channel)], 422],
         };
     }

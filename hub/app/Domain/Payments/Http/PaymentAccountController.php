@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Payments\Http;
 
-use App\Domain\Payments\Actions\CancelLinksAtGateway;
 use App\Domain\Payments\Exceptions\PaymentGatewayException;
+use App\Domain\Payments\Jobs\CloseAccountLinks;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Payments\Support\Gateways;
@@ -16,6 +16,7 @@ use App\Support\Money\Decimal;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -106,17 +107,19 @@ final class PaymentAccountController
     }
 
     /**
-     * DELETE payments/accounts/{account}: los enlaces pendientes quedan cancelados (también en la pasarela, 0.69.9, sin
-     * frenar la desconexión si no responde); los pagados siguen en el historial.
+     * DELETE payments/accounts/{account}: los enlaces pendientes quedan cancelados, todos, también en la pasarela
+     * (`CloseAccountLinks`, en cola y con reintentos desde la 0.84.0); los pagados siguen en el historial.
      */
-    public function destroy(Request $request, string $account, RecordAuditLog $audit, CancelLinksAtGateway $cancel): JsonResponse
+    public function destroy(Request $request, string $account, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.manageWorkspace');
         $model = PaymentAccount::findByPublicId($account) ?? abort(404);
-        $cancel->forAccount($model);
-        PaymentLink::query()->where('payment_account_id', $model->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
         $wasDefault = $model->is_default;
-        $model->delete();
+        DB::transaction(function () use ($model): void {
+            CloseAccountLinks::for($model);
+            PaymentLink::query()->where('payment_account_id', $model->id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
+            $model->delete();
+        });
         if ($wasDefault) {
             PaymentAccount::query()->orderBy('created_at')->first()?->forceFill(['is_default' => true])->save();
         }
@@ -136,7 +139,7 @@ final class PaymentAccountController
         // Lo que se pagó en el negocio (0.82.0) no pasó por estas cuentas.
         $paid = PaymentLink::query()->where('status', 'paid')->where('provider', '!=', PaymentLink::MANUAL)->where('paid_at', '>=', $since)->where('currency', $currency)
             ->selectRaw('COUNT(*) AS n, COALESCE(SUM(paid_amount), 0) AS total')->toBase()->first();
-        $pending = PaymentLink::query()->where('status', 'pending')->count();
+        $pending = PaymentLink::live(PaymentLink::query())->count();
 
         return [
             'accounts' => $accounts->map(fn (PaymentAccount $a) => [

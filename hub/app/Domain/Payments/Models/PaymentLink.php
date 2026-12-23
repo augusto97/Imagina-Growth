@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Payments\Models;
 
 use App\Support\Ids\HasPrefixedUlid;
+use App\Support\Money\Decimal;
 use App\Support\Tenancy\BelongsToWorkspace;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -46,9 +48,11 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonInterface|null $processing_at cuándo avisó la pasarela que el pago está en proceso, como un PSE (0.79.0)
  * @property string|null $review_reason short (llegó un pago por menos) | duplicate (pagaron dos veces): qué hay que revisar (0.81.0)
  * @property string|null $received_amount lo que ha entrado de un enlace que no se completó (0.81.0) o, en un saldo pagado de más, todo lo que entró (0.82.0)
+ * @property string|null $refunded_amount lo que se devolvió a medias de un cobro que sigue pagado (0.84.0): `paid_amount` es lo que queda
  * @property CarbonInterface|null $reminded_at el último «Recordar» (0.81.0)
  * @property string|null $balance_for la cita cuyo saldo paga (0.82.0)
  * @property string|null $package_purchase_id la compra del paquete de sesiones que paga (0.83.0)
+ * @property string|null $client_id el que mandó el panel al cobrar (0.84.0): repetirlo es el mismo cobro
  * @property string|null $note la nota de quien registró un pago en el negocio (0.82.0), cifrada
  * @property CarbonInterface|null $created_at
  */
@@ -73,7 +77,7 @@ class PaymentLink extends Model
         'workspace_id', 'payment_account_id', 'provider', 'contact_id', 'conversation_id', 'lead_id', 'kind', 'concept', 'amount', 'currency', 'url',
         'external_id', 'status', 'expires_at', 'paid_at', 'paid_amount', 'provider_payment_id', 'payment_method', 'counts_in', 'message_id',
         'created_via', 'created_by', 'checked_at', 'booking_id', 'processing_at', 'review_reason', 'received_amount', 'reminded_at',
-        'balance_for', 'note', 'package_purchase_id',
+        'balance_for', 'note', 'package_purchase_id', 'client_id', 'refunded_amount',
     ];
 
     protected function casts(): array
@@ -86,6 +90,7 @@ class PaymentLink extends Model
             'checked_at' => 'datetime',
             'processing_at' => 'datetime',
             'received_amount' => 'decimal:2',
+            'refunded_amount' => 'decimal:2',
             'reminded_at' => 'datetime',
             'note' => 'encrypted',
         ];
@@ -94,6 +99,32 @@ class PaymentLink extends Model
     public function isPending(): bool
     {
         return $this->status === 'pending';
+    }
+
+    /**
+     * Venció sin que lo pagaran y `igr:payments:check` todavía no lo cierra (0.84.0): ya no es algo que falte por cobrar. Con un pago
+     * en proceso sigue pendiente.
+     */
+    public function overdue(): bool
+    {
+        return $this->isPending() && $this->processing_at === null && $this->expires_at?->isPast() === true;
+    }
+
+    /**
+     * Los que de verdad faltan por pagar: lo contrario de `overdue`, en la consulta.
+     *
+     * @param  Builder<PaymentLink>  $query
+     * @return Builder<PaymentLink>
+     */
+    public static function live(Builder $query): Builder
+    {
+        return $query->where('status', 'pending')->where(fn (Builder $w) => $w->whereNotNull('processing_at')->orWhereNull('expires_at')->orWhere('expires_at', '>', now()));
+    }
+
+    /** Lo que contó al pagarse: lo que queda y lo que se le devolvió después a medias (0.84.0). */
+    public function counted(): string
+    {
+        return Decimal::add(Decimal::of($this->paid_amount ?? '0'), Decimal::of($this->refunded_amount ?? '0'));
     }
 
     /** El de una cita (la reserva o su saldo) o el de un paquete (0.83.0): se anota si su pago está en proceso (un PSE), para no cobrarlo otra vez. */

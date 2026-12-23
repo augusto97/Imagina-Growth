@@ -10,6 +10,7 @@ use App\Domain\Payments\Data\VerifiedAccount;
 use App\Domain\Payments\Exceptions\PaymentGatewayException;
 use App\Domain\Payments\Models\PaymentAccount;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Support\Money\Decimal;
 use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
@@ -37,7 +38,8 @@ use Illuminate\Support\Facades\Http;
  *
  * Devoluciones (0.69.9): `refunded` y `charged_back` son `reversed` (el enlace pagado se deshace en
  * `ApplyGatewayPayment`). Dos medios de pago: una compra puede tener varios pagos aprobados con la misma
- * `external_reference`; `approvedPayments` los trae todos para sumarlos.
+ * `external_reference`; `approvedPayments` los trae todos para sumarlos. Devolver solo una parte no cambia el estado del pago: lo
+ * dice `transaction_amount_refunded` (0.84.0).
  *
  * El enlace de una cita (0.79.0) quita el efectivo (`excluded_payment_types: ticket`: un pago en Efecty tarda más que la hora
  * apartada) y vuelve a la página de la cita (`back_urls` con `auto_return`, solo https: con otra dirección Mercado Pago no
@@ -173,6 +175,12 @@ final class MercadoPagoGateway implements PaymentGateway
         return false;
     }
 
+    /** Desde que existe el enlace: una devolución llega hasta meses después y se suma con los demás pagos (0.84.0). Mercado Pago busca un año atrás. */
+    private static function searchDays(PaymentLink $link): int
+    {
+        return min(365, max(30, (int) ceil(($link->created_at ?? now())->diffInDays(now(), true)) + 1));
+    }
+
     /**
      * Los pagos del enlace en cualquier estado, del más nuevo al más viejo.
      *
@@ -183,7 +191,7 @@ final class MercadoPagoGateway implements PaymentGateway
         $token = $this->token($account);
         $data = $this->call(fn () => $this->http($token)->get(self::BASE.'/v1/payments/search', [
             'external_reference' => $link->publicId(), 'sort' => 'date_created', 'criteria' => 'desc',
-            'range' => 'date_created', 'begin_date' => 'NOW-30DAYS', 'end_date' => 'NOW', 'limit' => self::SEARCH_LIMIT,
+            'range' => 'date_created', 'begin_date' => 'NOW-'.self::searchDays($link).'DAYS', 'end_date' => 'NOW', 'limit' => self::SEARCH_LIMIT,
         ]));
         $found = [];
         foreach ((array) ($data['results'] ?? []) as $row) {
@@ -241,6 +249,7 @@ final class MercadoPagoGateway implements PaymentGateway
             method: $method, paidAt: $at,
             reference: is_string($row['external_reference'] ?? null) ? (string) $row['external_reference'] : null,
             providerStatus: $raw !== '' ? mb_substr($raw, 0, 20) : null,
+            refunded: Decimal::of((string) ($row['transaction_amount_refunded'] ?? '0')),
         );
     }
 
@@ -275,7 +284,7 @@ final class MercadoPagoGateway implements PaymentGateway
         }
         if ($response->failed()) {
             $msg = $response->json('message');
-            throw new PaymentGatewayException(is_string($msg) && $msg !== '' ? mb_substr($msg, 0, 160) : __('Mercado Pago respondió con un error (:status).', ['status' => $response->status()]));
+            throw new PaymentGatewayException(is_string($msg) && $msg !== '' ? mb_substr($msg, 0, 160) : __('Mercado Pago respondió con un error (:status).', ['status' => $response->status()]), $response->serverError() ? 'unreachable' : 'rejected');
         }
         $data = $response->json();
 

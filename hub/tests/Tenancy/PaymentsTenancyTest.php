@@ -87,6 +87,8 @@ it('no cobra en los chats ni en los leads de otro negocio ni anula sus enlaces',
         'concept' => 'X', 'amount' => 1000, 'client_id' => (string) Str::uuid(),
     ])->assertNotFound();
     $this->actingAs($this->b->owner)->postJson("{$this->b->api}/leads/{$this->a->lead->publicId()}/payment-links", ['concept' => 'X', 'amount' => 1000])->assertNotFound();
+    $this->actingAs($this->b->owner)->postJson("{$this->b->api}/contacts/{$this->a->contact->publicId()}/payment-links", ['concept' => 'X', 'amount' => 1000])->assertNotFound();
+    $this->actingAs($this->b->owner)->getJson("{$this->b->api}/contacts/{$this->a->contact->publicId()}/payment-links")->assertNotFound();
     $this->actingAs($this->b->owner)->postJson("{$this->b->api}/payments/links/{$this->a->link->publicId()}/cancel")->assertNotFound();
 
     expect($this->mpCalls)->toBe([])

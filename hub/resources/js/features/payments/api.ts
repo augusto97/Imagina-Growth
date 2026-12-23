@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
+import { once } from '@/lib/attempts';
 
 /*
  * Cobros (0.51.0): Mercado Pago o Wompi conectados con las llaves del negocio (Conexiones → Cobros) y los enlaces de pago o
@@ -29,10 +30,14 @@ export interface PaymentLink {
     url: string | null;
     expires_at: string | null;
     paid_at: string | null;
+    /** Lo que queda cobrado: si devolvieron una parte (`refunded_amount`, 0.84.0), sin ella. */
     paid_amount: string | null;
+    refunded_amount?: string | null;
     /** El medio en palabras (PSE, Nequi, tarjeta…). */
     payment_method: string | null;
     created_at: string | null;
+    /** Guarda la hora de una cita mientras se paga (0.84.0): al anularlo, esa hora queda libre. */
+    holds_slot?: boolean;
 }
 
 /** Lo que va en el perfil del chat y en el lead: si hay una pasarela lista y los últimos enlaces de la persona. */
@@ -132,15 +137,27 @@ export function useDisconnectPayments(ws: string) {
     });
 }
 
-/** De dónde sale el cobro: el chat (se manda enseguida) o el lead (se manda si hay chat y se pidió). */
-export type ChargeSource = { kind: 'chat'; id: string } | { kind: 'lead'; id: string };
+/** De dónde sale el cobro: el chat (se manda enseguida), o el lead o la persona (0.84.0), que lo mandan si hay un chat y se pidió. */
+export type ChargeSource = { kind: 'chat' | 'lead' | 'contact'; id: string };
 
-export function useCharge(ws: string, source: ChargeSource) {
+const CHARGE_PATHS = { chat: 'inbox/conversations', lead: 'leads', contact: 'contacts' } as const;
+const chargePath = (ws: string, source: ChargeSource) => `${wsPath(ws)}/${CHARGE_PATHS[source.kind]}/${source.id}/payment-links`;
+
+/** GET contacts/{id}/payment-links (0.84.0): con qué se le cobra a esta persona y si tiene un chat por dónde mandárselo. */
+export const contactChargesQuery = (ws: string, contact: string) =>
+    queryOptions({
+        queryKey: ['ws', ws, 'payments', 'contact', contact],
+        queryFn: ({ signal }) => api.get<Charges & { has_chat: boolean }>(chargePath(ws, { kind: 'contact', id: contact }), signal),
+    });
+
+/** `source` es null mientras no se elige a quién («Nuevo cobro»): ahí no se puede cobrar todavía. */
+export function useCharge(ws: string, source: ChargeSource | null) {
     const qc = useQueryClient();
+    const url = source ? chargePath(ws, source) : '';
     return useMutation({
-        mutationFn: (body: ChargeInput & { client_id?: string; send?: boolean }) =>
-            api.post<ChargeResult>(source.kind === 'chat' ? `${wsPath(ws)}/inbox/conversations/${source.id}/payment-links` : `${wsPath(ws)}/leads/${source.id}/payment-links`, body),
-        onSettled: () => refresh(qc, ws, source),
+        // Con el mismo identificador mientras no cambien los datos (0.84.0): si la respuesta se perdió, tocar otra vez es el mismo cobro.
+        mutationFn: (body: ChargeInput & { send?: boolean }) => once(url, body, (data) => api.post<ChargeResult>(url, data)),
+        onSettled: () => (source ? refresh(qc, ws, source) : undefined),
     });
 }
 
@@ -153,17 +170,21 @@ export function useCancelCharge(ws: string, source: ChargeSource) {
 }
 
 /**
- * Lo que se vuelve a pedir después de cobrar o anular: el perfil y la historia del chat, o el detalle del lead. Son las
- * claves de `inboxKeys.panel`/`inboxKeys.detail` y `leadKeys.detail` escritas aquí para que el chat y el lead no carguen
- * todo el módulo del otro (los textos por pantalla de app/routeTexts.ts); payments.test.ts revisa que coincidan.
+ * Lo que se vuelve a pedir después de cobrar o anular: «Cobros» (0.84.0) y el perfil y la historia del chat, el detalle del lead o
+ * lo de la persona. Son las claves de `chargesKey`, `inboxKeys.panel`/`inboxKeys.detail` y `leadKeys.detail` escritas aquí para
+ * que el chat y el lead no carguen todo el módulo del otro (los textos por pantalla de app/routeTexts.ts); payments.test.ts revisa
+ * que coincidan.
  */
 export function refreshKeys(ws: string, source: ChargeSource): (readonly string[])[] {
-    return source.kind === 'chat'
-        ? [
-              ['ws', ws, 'inbox', 'panel', source.id],
-              ['ws', ws, 'inbox', 'conversation', source.id],
-          ]
-        : [['ws', ws, 'leads', 'detail', source.id]];
+    const own = {
+        chat: [
+            ['ws', ws, 'inbox', 'panel', source.id],
+            ['ws', ws, 'inbox', 'conversation', source.id],
+        ],
+        lead: [['ws', ws, 'leads', 'detail', source.id]],
+        contact: [['ws', ws, 'payments', 'contact', source.id]],
+    }[source.kind];
+    return [['ws', ws, 'charges'], ...own];
 }
 
 function refresh(qc: ReturnType<typeof useQueryClient>, ws: string, source: ChargeSource) {

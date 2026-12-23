@@ -46,6 +46,11 @@ export function unsentLink(error: unknown): PaymentLink | null {
     return link && typeof link.url === 'string' && link.url !== '' ? link : null;
 }
 
+/** Lo que pagó en total: lo que queda y lo que se le devolvió después a medias (0.84.0). */
+export function paidInAll(left: string | null | undefined, refunded: string | null | undefined): string {
+    return String(Number(left ?? 0) + Number(refunded ?? 0));
+}
+
 /** Lo cobrado de la persona: la suma de lo pagado y cuántos enlaces siguen pendientes. */
 export function chargeTotals(links: PaymentLink[]): { paid: number; pending: number } {
     return links.reduce(
