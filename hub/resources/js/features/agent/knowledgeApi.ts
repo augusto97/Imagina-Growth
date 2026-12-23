@@ -13,7 +13,7 @@ export const knowledgeKeys = {
     overview: (ws: string) => [...agentKeys.all(ws), 'knowledge', 'overview'] as const,
     source: (ws: string, id: string) => [...agentKeys.all(ws), 'knowledge', 'source', id] as const,
     gaps: (ws: string, status: string) => [...agentKeys.all(ws), 'knowledge', 'gaps', status] as const,
-    webPages: (ws: string) => [...agentKeys.all(ws), 'knowledge', 'web-pages'] as const,
+    webPages: (ws: string, address: string) => [...agentKeys.all(ws), 'knowledge', 'web-pages', address] as const,
 };
 
 export function useKnowledge(ws: string, enabled = true) {
@@ -90,12 +90,15 @@ export function useSourceDetail(ws: string, id: string | null) {
     });
 }
 
-export function useWebPages(ws: string, enabled: boolean) {
+/** Las páginas de una web: la conectada (`address` vacía) o la que escribió la persona. Buscar puede tardar medio minuto: no se repite solo. */
+export function useWebPages(ws: string, address: string, enabled: boolean) {
     return useQuery({
-        queryKey: knowledgeKeys.webPages(ws),
+        queryKey: knowledgeKeys.webPages(ws, address),
         enabled,
         staleTime: 60_000,
-        queryFn: ({ signal }) => api.get<WebPagesResponse>(`${wsPath(ws)}/agent/knowledge/web-pages`, signal),
+        retry: false,
+        refetchOnWindowFocus: false,
+        queryFn: ({ signal }) => api.get<WebPagesResponse>(`${wsPath(ws)}/agent/knowledge/web-pages${address === '' ? '' : `?address=${encodeURIComponent(address)}`}`, signal),
     });
 }
 

@@ -375,6 +375,7 @@ it('importa páginas de la web conectada desde su sitemap', function () {
             .'<url><loc>https://tienda.co/wp-content/uploads/folleto.pdf</loc></url></urlset>', 200, ['Content-Type' => 'application/xml']),
         'tienda.co/preguntas-frecuentes/' => Http::response('<html><body><main><h2>Envíos</h2><p>Llegamos a todo el país.</p></main></body></html>', 200, ['Content-Type' => 'text/html']),
         'tienda.co/wp-sitemap-users-1.xml' => Http::response('nunca', 500),
+        '*' => Http::response('', 404),
     ]);
     $pages = $this->actingAs($this->owner)->getJson("{$this->api}/agent/knowledge/web-pages")->assertOk();
     expect($pages->json('pages'))->toBe([

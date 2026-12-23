@@ -59,6 +59,8 @@ export interface KnowledgeResponse {
     can_manage: boolean;
     /** Búsqueda por significado (0.7.0): `off`, `ready`, `preparing` (calculando vectores) o `unavailable`. */
     semantic?: { state: 'off' | 'ready' | 'preparing' | 'unavailable'; ready: number; total: number };
+    /** La IP con la que un firewall no dejó leer una página, si hay alguna así. */
+    seen_from?: string | null;
 }
 
 /**
@@ -85,11 +87,27 @@ export interface WebPage {
     imported: boolean;
 }
 
+/** Por qué no se encontraron las páginas de una web y qué pasó en cada dirección que se probó. */
+export interface WebSearchProblem {
+    reason: string;
+    message: string;
+    tried: { url: string; result: string }[];
+    /** Qué firewall no nos dejó entrar, si se sabe. */
+    firewall: string | null;
+    /** La IP con la que nos vio llegar, para permitirla ahí. */
+    seen_from: string | null;
+    /** El dominio que nombra su mapa, si es otro. */
+    other: string | null;
+}
+
 export interface WebPagesResponse {
     site_url: string | null;
+    /** Las webs conectadas, para elegir en cuál buscar. */
+    sites: { url: string; name: string | null }[];
     pages: WebPage[];
-    error: string | null;
-    error_message?: string;
+    /** Hay más páginas que las que se muestran. */
+    more: boolean;
+    problem: WebSearchProblem | null;
 }
 
 export interface SourceDetail {
@@ -158,6 +176,32 @@ export function sourceTitles(sources: readonly { id: string; title: string }[] |
         }
     }
     return out;
+}
+
+/** El dominio de una dirección, como lo lee una persona (también sin `https://`). */
+export function bareHost(address: string): string {
+    return address
+        .trim()
+        .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+        .replace(/[/?#].*$/, '')
+        .replace(/^www\./i, '')
+        .toLowerCase();
+}
+
+/** Las páginas que coinciden con lo escrito, por título o dirección y sin importar las tildes. */
+export function findPages(pages: readonly WebPage[], query: string): WebPage[] {
+    const words = plain(query).split(/\s+/).filter(Boolean);
+    return pages.filter((p) => {
+        const text = plain(`${p.title} ${p.url}`);
+        return words.every((w) => text.includes(w));
+    });
+}
+
+function plain(text: string): string {
+    return text
+        .normalize('NFD')
+        .replace(/\p{M}/gu, '')
+        .toLowerCase();
 }
 
 /** Elegir páginas para importar: las ya importadas no cuentan y no se pasa del tope por vez. */

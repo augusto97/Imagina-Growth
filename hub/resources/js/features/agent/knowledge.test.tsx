@@ -219,6 +219,24 @@ describe('lo que sabe el agente: pantalla', () => {
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/agent/knowledge/sources/kns_2/resync'));
     });
 
+    it('una página que un firewall no deja leer dice cómo permitirla, y sin web conectada también se pueden traer', async () => {
+        const blocked = source({ id: 'kns_4', kind: 'web', title: 'Precios', url: 'https://sonrisa.co/precios', status: 'failed', error: 'blocked', error_message: 'Tu web no nos dejó leer esta página.' });
+        mockGet(response({ sources: [blocked], seen_from: '203.0.113.24', site_url: null }));
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        render(wrap(<KnowledgeTab store={false} />));
+        expect(await screen.findByText('Cómo permitir nuestras visitas')).toBeInTheDocument();
+        expect(screen.getByLabelText('Nuestra IP')).toHaveValue('203.0.113.24');
+        await user.click(screen.getByRole('button', { name: 'Agregar' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Traer páginas de mi web' }));
+        expect(within(await screen.findByRole('dialog')).getByLabelText('Dirección de tu web')).toHaveFocus();
+        cleanup();
+        // Quien solo mira no la puede arreglar: ve el motivo, no los pasos.
+        mockGet(response({ sources: [blocked], can_manage: false }));
+        render(wrap(<KnowledgeTab store={false} />));
+        expect(await screen.findByText('Tu web no nos dejó leer esta página.')).toBeInTheDocument();
+        expect(screen.queryByText('Cómo permitir nuestras visitas')).not.toBeInTheDocument();
+    });
+
     it('irse con la ficha a medio escribir pregunta antes: no se pierde', async () => {
         mockGet(response());
         const router = createMemoryRouter(

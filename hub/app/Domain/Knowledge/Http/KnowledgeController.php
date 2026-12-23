@@ -16,9 +16,11 @@ use App\Domain\Knowledge\Contracts\TextEmbedder;
 use App\Domain\Knowledge\Models\KnowledgeChunk;
 use App\Domain\Knowledge\Models\KnowledgeGap;
 use App\Domain\Knowledge\Models\KnowledgeSource;
-use App\Domain\Knowledge\Support\KnowledgeFailure;
 use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Knowledge\Support\SitemapReader;
+use App\Domain\Knowledge\Support\SitePages;
+use App\Domain\Knowledge\Support\SiteSearch;
+use App\Domain\Knowledge\Support\WebFetcher;
 use App\Domain\Sites\Models\Site;
 use App\Support\Net\SafeUrl;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -58,6 +60,8 @@ final class KnowledgeController
             'site_url' => self::site()?->url,
             'can_manage' => Gate::allows('ws.manageInbox'),
             'semantic' => self::semantic($ws->id),
+            // Una página que un firewall no dejó leer: con qué IP llegamos, para permitirla (0.85.0).
+            'seen_from' => $sources->contains(fn (KnowledgeSource $s): bool => $s->error === 'blocked') ? WebFetcher::lastSeenFrom() : null,
         ]);
     }
 
@@ -174,26 +178,58 @@ final class KnowledgeController
         return response()->json(['ok' => true]);
     }
 
-    /** Las páginas del sitio conectado según su sitemap, marcando las que ya están en la biblioteca. */
-    public function webPages(SitemapReader $sitemap): JsonResponse
+    /**
+     * Las páginas de la web del negocio, marcando las que ya están en la biblioteca. Sin `address`, las del sitio principal; con ella,
+     * las de otra web o las de un mapa del sitio con otro nombre. Si no hay, dice qué pasó en cada dirección (0.85.0).
+     */
+    public function webPages(Request $request, SitemapReader $reader): JsonResponse
     {
         Gate::authorize('ws.manageInbox');
-        $site = self::site();
-        if ($site === null) {
-            return response()->json(['site_url' => null, 'pages' => [], 'error' => 'no_site']);
+        $data = $request->validate(['address' => ['nullable', 'string', 'max:1000']]);
+        $sites = Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->storeFirst()->get();
+        $address = trim((string) ($data['address'] ?? ''));
+        $address = $address === '' ? (string) $sites->first()?->url : SiteSearch::normalize($address);
+        $own = $sites->map(fn (Site $s): array => ['url' => $s->url, 'name' => $s->name])->values();
+        if ($address === '') {
+            return response()->json(['site_url' => null, 'sites' => [], 'pages' => [], 'more' => false, 'problem' => ['reason' => 'no_site', 'message' => __('knowledge.search.no_site'), 'tried' => [], 'firewall' => null, 'seen_from' => null, 'other' => null]]);
         }
-        try {
-            $pages = $sitemap->pages($site->url);
-        } catch (KnowledgeFailure $e) {
-            return response()->json(['site_url' => $site->url, 'pages' => [], 'error' => $e->reason, 'error_message' => __('knowledge.errors.'.$e->reason)]);
+        $problem = SiteSearch::looksRight($address) ? SafeUrl::problem($address, false) : __('knowledge.search.invalid_url');
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['address' => $problem]);
         }
+        $site = $sites->first(fn (Site $s): bool => rtrim($s->url, '/') === rtrim($address, '/'));
+        $found = $reader->find($address, $site?->rest_url);
         $existing = KnowledgeSource::query()->where('kind', 'web')->pluck('url')->filter()->map(fn ($u) => rtrim((string) $u, '/'))->flip();
 
         return response()->json([
-            'site_url' => $site->url,
-            'pages' => array_map(fn (array $p) => $p + ['imported' => $existing->has(rtrim($p['url'], '/'))], $pages),
-            'error' => $pages === [] ? 'no_sitemap' : null,
+            'site_url' => $found->site,
+            'sites' => $own,
+            'pages' => array_map(fn (array $p) => $p + ['imported' => $existing->has(rtrim($p['url'], '/'))], $found->pages),
+            'more' => $found->more,
+            'problem' => self::searchProblem($found),
         ]);
+    }
+
+    /** @return array{reason: string, message: string, tried: list<array{url: string, result: string}>, firewall: string|null, seen_from: string|null, other: string|null}|null */
+    private static function searchProblem(SitePages $found): ?array
+    {
+        if ($found->pages !== []) {
+            return null;
+        }
+        $problem = $found->problem();
+        $reason = $problem['reason'] ?? 'not_found';
+        $firewall = $reason === 'blocked' ? $problem['detail'] ?? null : null;
+        $say = fn (string $key, ?array $a): string => __($key, ['host' => $found->host(), 'status' => (string) ($a['status'] ?? ''), 'other' => (string) ($a['detail'] ?? '')]);
+
+        return [
+            'reason' => $reason,
+            'message' => $firewall === null ? $say('knowledge.search.'.$reason, $problem) : __('knowledge.search.blocked_by', ['firewall' => ucfirst($firewall), 'host' => $found->host()]),
+            'tried' => array_map(fn (array $a): array => ['url' => $a['url'], 'result' => $say('knowledge.tried.'.$a['reason'], $a)], $found->tried),
+            // Qué firewall fue y con qué IP llegamos, y la otra web que nombra su mapa.
+            'firewall' => $firewall,
+            'seen_from' => $reason === 'blocked' ? $found->seenFrom : null,
+            'other' => $reason === 'other_domain' ? $problem['detail'] ?? null : null,
+        ];
     }
 
     public function importWeb(Request $request, SaveKnowledgeSource $save): JsonResponse

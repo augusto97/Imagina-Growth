@@ -281,7 +281,7 @@ historial → tus canales → estrategias → listo. Propuesta:
 | 7 | Listo | Listo |
 
 **Paso «Tu agente aprende»** (nuevo):
-- Lee la web conectada (las páginas del sitemap, como «Importar de mi web») y, si hay historial de WhatsApp
+- Lee la web conectada (sus páginas, como «Traer páginas de mi web») y, si hay historial de WhatsApp
   (coexistencia o Imagina Whats), las conversaciones de los últimos meses.
 - Propone **la ficha** (de qué se trata, qué ofrece, horario, pagos, envíos o cómo se agenda) y **las preguntas
   frecuentes** con las respuestas que ya dio el equipo. Nada se guarda sin que el dueño lo apruebe; cada parte se
