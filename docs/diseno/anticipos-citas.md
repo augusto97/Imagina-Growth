@@ -164,7 +164,9 @@ total: no se le vuelve a pedir algo que ya pagó.
 - El lead sigue naciendo con lo que cobra el enlace del anticipo, no con el total. `SettlePaymentLink::win` deja el mayor entre el
   valor del lead y lo pagado: con el total puesto desde el comienzo, los $80.000 contarían como vendidos al entrar $24.000. Al pagarse
   el saldo, el valor del lead sube solo a lo pagado (la suma de sus enlaces). Su ficha muestra «Falta por cobrar $56.000».
-- Si el saldo se paga el mes siguiente, la venta del lead sube en el mes en que se ganó, como ya pasa hoy con anticipo y saldo.
+- **Cada pago suma el día en que entra (0.85.0, decisión del dueño).** Si el saldo se paga el mes siguiente, cuenta en ese mes y el
+  mes en que se ganó no cambia. Vale para cualquier lead que gane un pago, no solo los de la agenda (`leads.won_by_payment`,
+  modulos.md M18 «Cuánto vende un lead ganado»). Antes subía en el mes en que se había ganado.
 - «Dinero generado»: módulo `bookings`, igual que el anticipo, y de quien consiguió la reserva (el agente o el equipo): quién cobró
   después el saldo no lo cambia. Si contaron aparte (sin lead), son dos cobros en la cantidad y una sola vez en el dinero.
 - Un cobro de otra cosa que se haga después en el chat ya no se pega al lead de una cita que solo pagó su anticipo.
@@ -222,7 +224,8 @@ dice sí o no. `GET payments/links` suma `extra_amount`, lo que llegó de más p
 - Pago tardío, cambio de hora y pago que se muda, con anticipo.
 - Saldo con enlace, en el negocio, en dos partes, dos veces, deshecho; dos personas a la vez.
 - Cancelar con todo pagado, con solo el anticipo, con el saldo en proceso; devoluciones por separado.
-- Las ventas del mes: anticipo + saldo = total, una sola vez, en el lead, en «Cobros», en el Inicio y en el informe.
+- Las ventas del mes: anticipo + saldo = total, una sola vez y cada uno en su fecha, en el lead, en «Cobros», en el Inicio y en el
+  informe.
 - Borrar a la persona: las filas del saldo y las manuales quedan sin sus datos.
 - Un negocio no ve ni toca el saldo de otro (`tests/Tenancy`).
 

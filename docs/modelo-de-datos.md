@@ -582,7 +582,8 @@ Migración `2027_02_22_410100_add_lead_won_order` (`modulos.md` M18 «Embudo par
 | Tabla | Columna | Para qué |
 |---|---|---|
 | `leads` | `won_order_id` (char 26, null) | El pedido pagado que ganó el lead solo (`WinLeadFromOrder`) o que se pagó después de ganarlo a mano (`HandWonLead`, 0.76.0). Con valor, el lead no suma en «Leads ganados» de «Dinero generado» ni manda la conversión offline: la venta ya cuenta como pedido. Índice (`workspace_id`, `won_order_id`) |
-| `leads` | `last_win` (json, null; 0.84.0, `2027_11_09_840503`) | La venta de un lead que salió de una etapa ganada, mientras está fuera: `{at, left, value, order?}` (cuándo se ganó, cuándo salió, cuánto valía y el pedido que la pagó). Sirve para saber si al volver a ganarse es la misma venta. Sin datos personales |
+| `leads` | `last_win` (json, null; 0.84.0, `2027_11_09_840503`) | La venta de un lead que salió de una etapa ganada, mientras está fuera: `{at, left, value, order?, by_payment?}` (cuándo se ganó, cuándo salió, cuánto valía y el pedido que la pagó). Sirve para saber si al volver a ganarse es la misma venta. Sin datos personales |
+| `leads` | `won_by_payment` (boolean, falso; 0.85.0, `2027_11_16_850401`) | Lo ganó un pago: en las ventas cuenta lo que ha pagado, cada cobro en su fecha, y no `value_ws`. Falso si lo ganó el equipo a mano (cuenta su valor en `won_at`) o un pedido (cuenta el pedido). La migración lo prende en los que ya tenían cobros pagados (`counts_in = lead`) y el equipo no había ganado antes |
 | `lead_settings` | `win_on_order` (boolean, `true`) | «Pasa a «Compró» cuando paga un pedido» |
 
 ### El agente por etapa del embudo (0.46.0)
@@ -659,7 +660,7 @@ Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar s
 | `status` | varchar 12 | `pending`, `paid`, `expired`, `cancelled` o `refunded` (0.69.9: pagado y después devuelto, anulado o con contracargo; deja de contar como venta y conserva `paid_*`) |
 | `expires_at` | timestamp, null | Hasta cuándo se puede pagar (72 horas por defecto, hasta 30 días) |
 | `paid_at`, `paid_amount`, `provider_payment_id`, `payment_method` | null | Lo que dice la pasarela al consultar el pago: fecha, monto, ID y medio (PSE, Nequi, tarjeta…) |
-| `counts_in` | varchar 8, null | Dónde cuenta el dinero al pagarse: `lead` (ganó el lead) o `charge` (venta desde conversaciones sin lead). Un `lead` cuyo lead ya no está ganado, o que lo ganó un pedido, cuenta como cobro (0.84.0) |
+| `counts_in` | varchar 8, null | Dónde cuenta el dinero al pagarse: `lead` (es de ese lead: si lo ganó un pago, suma en la fecha del pago; si lo ganó el equipo a mano, ya va en su valor, 0.85.0) o `charge` (venta desde conversaciones sin lead). Un `lead` cuyo lead ya no está ganado, o que lo ganó un pedido, cuenta como cobro (0.84.0) |
 | `created_via`, `created_by` | varchar 10, char 26 null | `inbox`, `lead` o `api` (0.80.0: otro sistema), y quién lo creó |
 | `checked_at` | timestamp, null | La última vez que el hub buscó el pago en la pasarela sin aviso |
 | `review_reason`, `received_amount` | varchar, decimal 14,2, null | Por qué hay que revisarlo a mano (llegó un pago por menos o repetido) y cuánto llegó (0.81.0, `2027_10_19_810301`) |
