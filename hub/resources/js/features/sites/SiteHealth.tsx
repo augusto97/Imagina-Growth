@@ -8,9 +8,11 @@ import { keys, wsPath } from '@/api/queries';
 import type { Site, SiteHealthCause, SiteHealthState, SiteHealthStatus } from '@/api/types';
 import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { InlineFold } from '@/components/ui/fold';
 import { api, isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
+import { AllowVisits } from './AllowVisits';
 import { CONSENT_API_PLUGIN, PluginDownloadButton } from './PluginDownload';
 import { SiteStatusBadge } from './SiteBits';
 
@@ -44,7 +46,7 @@ export function causeTitle(t: TFunction, cause: SiteHealthCause): string {
 }
 
 export function causeAction(t: TFunction, cause: SiteHealthCause): string {
-    // Por qué no se pudo (la tienda lenta, un cortafuegos…) cambia lo que hay que hacer: `action_<reason>`.
+    // Por qué no se pudo (la tienda lenta, un firewall…) cambia lo que hay que hacer: `action_<reason>`.
     return t(`sites.health.causes.${cause.key}.action`, { ...cause.params, context: typeof cause.params.reason === 'string' ? cause.params.reason : undefined });
 }
 
@@ -134,6 +136,11 @@ export function trackerMissing(health: SiteHealthStatus | null | undefined): boo
     return (health?.causes ?? []).some((c) => c.key === 'browser_missing' || c.key === 'browser_late');
 }
 
+/** Un firewall no nos deja entrar: además de decirlo, se muestra qué IP permitir y dónde (0.85.0). */
+const blocked = (cause: SiteHealthCause): boolean => cause.key === 'requests_blocked' || (cause.key === 'coupons_failing' && cause.params.reason === 'blocked');
+
+const text = (value: string | number | undefined): string | null => (typeof value === 'string' ? value : null);
+
 /** El orden para mostrar varios sitios: primero los que no tienen datos, luego los atrasados. */
 export function worstFirst<T extends { health_status?: SiteHealthStatus | null }>(sites: readonly T[]): T[] {
     const rank = (s: T) => (s.health_status?.state === 'no_data' ? 0 : s.health_status?.state === 'lagging' ? 1 : 2);
@@ -189,6 +196,11 @@ export function SiteHealthPanel({
                             <p className="igr:font-semibold">{causeTitle(t, cause)}</p>
                             <p className="igr:mt-0.5 igr:max-w-3xl igr:text-muted-foreground">{causeAction(t, cause)}</p>
                             {cause.key === 'disconnected' ? <ReconnectSteps site={site}>{reconnectActions}</ReconnectSteps> : null}
+                            {blocked(cause) ? (
+                                <InlineFold label={t('allowVisits.title')} className="igr:mt-2">
+                                    <AllowVisits ip={text(cause.params.ip)} firewall={text(cause.params.firewall)} use="site" className="igr:mt-2.5 igr:max-w-2xl igr:pb-1" />
+                                </InlineFold>
+                            ) : null}
                             <div className="igr:mt-2.5 igr:empty:hidden">
                                 {CHECK_PLUGIN.has(cause.key) ? <OpenPlugin site={site} /> : null}
                                 {cause.key === 'outbox_dead' && cause.params.reason === 'wordpress' ? <OpenPlugin site={site} /> : null}

@@ -11,12 +11,12 @@ import { Checkbox, Input } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
+import { AllowVisits } from '@/features/sites/AllowVisits';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
-import { AllowVisits } from './AllowVisits';
 import { bareHost, findPages, togglePage, type WebPage, type WebSearchProblem } from './knowledge';
 import { useImportWeb, useWebPages } from './knowledgeApi';
 
@@ -201,7 +201,7 @@ function Problem({ problem }: { problem: WebSearchProblem }) {
             </Callout>
             {problem.reason === 'blocked' ? (
                 <section className="igr:rounded-xl igr:border igr:p-3.5">
-                    <h3 className="igr:mb-2.5 igr:text-body igr:font-semibold">{t('agent.knowledge.allow.title')}</h3>
+                    <h3 className="igr:mb-2.5 igr:text-body igr:font-semibold">{t('allowVisits.title')}</h3>
                     <AllowVisits ip={problem.seen_from} firewall={problem.firewall} />
                 </section>
             ) : null}

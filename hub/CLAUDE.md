@@ -94,7 +94,7 @@ POST /v1/s (connector)┴→ IngestController (≤ 50 ms p95)
 - **Rendimiento medido** (un proceso, MariaDB y ClickHouse locales): ~117 eventos/s por shard con 6 consultas por evento. El objetivo de carga de §17 (500 eventos/s) se reparte entre shards; la prueba con k6 queda para la Fase 1.
 - Los eventos `source.type=import` saltan el paso 10 (no disparan nada).
 - Los errores de esquema van a la tabla `ingest_rejections` (muestra de 7 días) y se ven en el panel del sitio.
-- **Salud del sitio** (`App\Domain\Sites\Health\SiteHealth`): semáforo `ok` / `lagging` / `no_data` con causas (`server_late` y `server_silent` a las 3 y 24 h sin eventos del servidor, `cron_late` y `outbox_late` según el heartbeat, `browser_missing` y `browser_late` sin visitas del tracker, `plugin_outdated` frente a `igr.min_plugin_version`, `rejections` de 24 h, `outbox_dead`, `backfill_stalled` y `backfill_failed`). Las señales de ClickHouse y de rechazos van en caché de 1 min por espacio de trabajo. `GET sites` y `GET sites/{site}` devuelven `health_status`; `igr:sites:health` (cada 10 min) pasa a `degraded` el sitio que no está al día y lo devuelve a `connected`.
+- **Salud del sitio** (`App\Domain\Sites\Health\SiteHealth`): semáforo `ok` / `lagging` / `no_data` con causas (`server_late` y `server_silent` a las 3 y 24 h sin eventos del servidor, `cron_late` y `outbox_late` según el heartbeat, `browser_missing` y `browser_late` sin visitas del tracker, `plugin_outdated` frente a `igr.min_plugin_version`, `rejections` de 24 h, `outbox_dead`, `backfill_stalled`, `backfill_failed`, `coupons_failing` y `requests_blocked`: un firewall no deja pasar nuestras órdenes, §25). Las señales de ClickHouse y de rechazos van en caché de 1 min por espacio de trabajo. `GET sites` y `GET sites/{site}` devuelven `health_status`; `igr:sites:health` (cada 10 min) pasa a `degraded` el sitio que no está al día y lo devuelve a `connected`.
 - **Proyección de pedidos:** `order.*` hace *upsert* en `orders` y `order_items` por (site_id, external_id). Recalcula los contadores del contacto en un job con *debounce* (5 s) por contacto.
 - **Carritos:** `cart.*` hace *upsert* en `carts`. Un job cada minuto marca `abandoned` a los carritos sin actividad durante N min (configurable, 45 por defecto) con contacto conocido o identificable, y emite `cart.abandoned` (evento interno del hub). Emite **antes** de marcar, con un `event_id` determinista (UUID v5 del carrito y su última actividad): si emitir falla, el carrito sigue activo y se reintenta; si se emite dos veces, es el mismo evento.
 - **Formularios del hub** (`HubEvents::FROM_HUB_TOO`): además de los eventos exclusivos del hub, `HubEvents` emite `form.submitted` de las páginas de captura (`form_plugin = igr_landing`) con `source.type = hub` y el `context` de la visita (UTM, identificadores de clic, página). Por ser del hub, `LeadSignalsListener` no crea un lead de origen `form` (la página crea el suyo, `landing`) y `ConversionRouter` no lo envía a los anuncios; los flujos, los segmentos y los webhooks lo reciben igual.
@@ -1303,13 +1303,16 @@ Corregir lo que ya no es así: el «Deshacer» de §14 dura **10 s** (dice 5; ig
   con líneas en blanco, BOM o avisos de PHP antes del XML, comprimidos y cortados; con un `DOCTYPE` dentro, no.
 - **`WebFetcher` distingue** `blocked` (403, 406, 429, el reto de un firewall aunque responda 200 o 503) de `unreachable`, `timeout` y los
   demás, y dice cuál firewall fue (`KnowledgeFailure::$firewall`) y **con qué IP llegamos** (`handlerStats()['local_ip']`, solo si es
-  pública; `lastSeenFrom()` la recuerda 30 días). Un motivo nuevo va en `KnowledgeFailure`, en `errors.*`, `search.*` y `tried.*` de
+  pública; `FirewallBlock::lastSeenFrom()` la recuerda 30 días). Un motivo nuevo va en `KnowledgeFailure`, en `errors.*`, `search.*` y `tried.*` de
   `lang/es/knowledge.php` y en `SitePages::problem()`.
 - La API responde siempre 200 con `problem: {reason, message, tried, firewall, seen_from, other}`; 422 solo si la dirección está mal escrita o
-  es de adentro (`SafeUrl`). `ImportWebDialog.tsx` lo pinta y `AllowVisits.tsx` da la IP y los pasos (también en la fila de una fuente con
-  error `blocked`). Los nombres de los menús de Cloudflare y Wordfence salen de su documentación y de su código: no los cambies de memoria.
+  es de adentro (`SafeUrl`). `ImportWebDialog.tsx` lo pinta y `features/sites/AllowVisits.tsx` da la IP y los pasos (también en la fila de una
+  fuente con error `blocked` y en la salud del sitio). Los nombres de los menús de Cloudflare y Wordfence salen de su documentación y de su código: no los cambies de memoria.
+- **¿Respondió un firewall? Se pregunta solo con `Support\Net\FirewallBlock::in($response)`** (null = respondió el sitio), nunca comparando el
+  estado a mano. Lo usan `WebFetcher` y `SendSiteCommand`: una orden bloqueada lanza `SiteCommandRejected` con `block` y un mensaje que dice
+  la IP, y queda en `sites.alerts.blocked` (`Sites\Alerts\BlockedBySite`) hasta que una pase. Con un `error.code` respondió el plugin.
 - `ResponseCap` descomprime un gzip que llega sin haberlo pedido, con el mismo tope de bytes (`Support\Net\Gunzip`): vale para todo `SafeHttp`.
-- Pruebas: `SitePagesTest` (prefijo `sp`), `KnowledgeBaseTest`, `ImportWebDialog.test.tsx` y `knowledge.test.tsx`.
+- Pruebas: `SitePagesTest` (prefijo `sp`), `SiteAlertsTest`, `KnowledgeBaseTest`, `ImportWebDialog.test.tsx`, `SiteHealth.test.tsx` y `knowledge.test.tsx`.
 
 ### Los chats de quien no está
 

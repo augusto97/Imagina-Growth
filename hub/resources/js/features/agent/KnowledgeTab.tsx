@@ -24,6 +24,7 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatNumber, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { AllowVisits } from '@/features/sites/AllowVisits';
 import { blockedByError } from '@/lib/staleQuery';
 import {
     countWords,
@@ -44,7 +45,6 @@ import {
     type SourceKind,
 } from './knowledge';
 import { useAnswerGap, useDeleteSource, useDismissGap, useGaps, useKnowledge, useResyncSource, useSaveProfile, useSaveSource, useSourceDetail } from './knowledgeApi';
-import { AllowVisits } from './AllowVisits';
 import { ConflictDialog } from './ConflictDialog';
 import { useConflictGuard } from './Conflicts';
 import { type DraftConflict, draftConflict, useDraftForm } from './draftForm';
@@ -362,7 +362,7 @@ function SourceRow({
                 {detail && detail !== s.title ? <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground">{detail}</p> : null}
                 {s.status === 'failed' && s.error_message ? <p className="igr:mt-1 igr:text-caption igr:text-destructive">{s.error_message}</p> : null}
                 {s.status === 'failed' && s.error === 'blocked' && canManage ? (
-                    <InlineFold label={t('agent.knowledge.allow.title')} className="igr:mt-1">
+                    <InlineFold label={t('allowVisits.title')} className="igr:mt-1">
                         <AllowVisits ip={seenFrom} className="igr:mt-2 igr:pb-1" />
                     </InlineFold>
                 ) : null}

@@ -437,6 +437,9 @@ antes de firmar (en local y pruebas se permite http). La rotación del secreto v
 { "command": "site.diagnostics", "args": {}, "request_id": "01JD...", "nonce": "b7e2...", "issued_at": "2026-11-18T10:00:00Z" }
 ```
 
+- **Respondió un firewall y no el plugin (0.85.0):** un 403, 406 o 429 sin `error.code`, el reto de Cloudflare o la página de Wordfence, aunque
+  responda 200. El hub lo anota en `sites.alerts.blocked` con el firewall y la IP con la que llegó, y la salud del sitio dice qué permitir
+  (`requests_blocked`). La primera orden que pasa lo borra. Un 403 con `error.code` es del plugin y no cuenta como bloqueo.
 - El plugin rechaza un `nonce` ya visto en los últimos 10 minutos, el del cuerpo o el de la firma v2
   (`409 {"ok":false,"error":{"code":"replay"}}`). Desde el plugin 0.1.23 (auditoría G10) el nonce se reserva de forma
   atómica (`INSERT IGNORE` en `wp_options`, o `wp_cache_add` con caché de objetos): de dos copias que llegan a la vez,

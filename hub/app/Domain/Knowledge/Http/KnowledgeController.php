@@ -20,8 +20,8 @@ use App\Domain\Knowledge\Support\KnowledgeLimits;
 use App\Domain\Knowledge\Support\SitemapReader;
 use App\Domain\Knowledge\Support\SitePages;
 use App\Domain\Knowledge\Support\SiteSearch;
-use App\Domain\Knowledge\Support\WebFetcher;
 use App\Domain\Sites\Models\Site;
+use App\Support\Net\FirewallBlock;
 use App\Support\Net\SafeUrl;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -61,7 +61,7 @@ final class KnowledgeController
             'can_manage' => Gate::allows('ws.manageInbox'),
             'semantic' => self::semantic($ws->id),
             // Una página que un firewall no dejó leer: con qué IP llegamos, para permitirla (0.85.0).
-            'seen_from' => $sources->contains(fn (KnowledgeSource $s): bool => $s->error === 'blocked') ? WebFetcher::lastSeenFrom() : null,
+            'seen_from' => $sources->contains(fn (KnowledgeSource $s): bool => $s->error === 'blocked') ? FirewallBlock::lastSeenFrom() : null,
         ]);
     }
 

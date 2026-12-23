@@ -50,6 +50,26 @@ it('eliminar pide confirmar, dice que los datos se conservan y después avisa', 
     expect(del).toHaveBeenCalledWith('/api/w/ws_1/sites/st_1?sales=keep');
 });
 
+it('si un firewall no nos deja entrar, dice qué IP permitir y dónde, con los pasos del suyo abiertos (0.85.0)', () => {
+    const lagging = (causes: unknown[]) => ({ ...site, status: 'connected', health_status: { state: 'lagging', causes } }) as unknown as Site;
+    const view = render(<SiteHealthPanel site={lagging([{ key: 'requests_blocked', severity: 'warning', params: { ip: '203.0.113.24', firewall: 'cloudflare' } }])} />);
+    expect(document.body.textContent).toContain('Un firewall de tu sitio no nos deja entrar');
+    fireEvent.click(screen.getByText('Cómo permitir nuestras visitas'));
+    expect(screen.getByLabelText('Nuestra IP')).toHaveValue('203.0.113.24');
+    expect(document.body.textContent).toContain('es la misma con la que creamos cupones');
+    expect(screen.getByText('Pega nuestra IP, elige la acción Allow y toca Create.')).toBeVisible();
+    view.unmount();
+
+    // Los cupones que un firewall no deja crear llevan los mismos pasos; los que la tienda rechazó, no.
+    const coupons = (reason: string) => render(<SiteHealthPanel site={lagging([{ key: 'coupons_failing', severity: 'warning', params: { count: 3, reason } }])} />);
+    const old = coupons('blocked');
+    fireEvent.click(screen.getByText('Cómo permitir nuestras visitas'));
+    expect(document.body.textContent).toContain('No pudimos saber con qué IP llegamos');
+    old.unmount();
+    coupons('rejected');
+    expect(screen.queryByText('Cómo permitir nuestras visitas')).toBeNull();
+});
+
 it('lo que no se pudo enviar se vuelve a enviar con un botón o, con un plugin anterior, dice dónde está en WordPress (0.84.0)', async () => {
     post.mockResolvedValue({ data: { retried: 4, dead: 0 } });
     const lagging = (reason: string) =>

@@ -40,7 +40,7 @@
 
 - {{ __('Que abra bien.') }}
 - {{ __('Que el plugin «:plugin» siga activo.', ['plugin' => 'Imagina Growth Connector']) }}
-- {{ __('Si cambiaste de hosting o instalaste un cortafuegos (Wordfence, por ejemplo), que no nos bloquee.') }}
+- {{ __('Si cambiaste de hosting o instalaste un firewall (Wordfence, por ejemplo), que no nos bloquee.') }}
 
 {{ __('Si el plugin sigue activo, guarda lo que pase y lo envía cuando vuelva la conexión.') }}
 @elseif ($state === 'back')
@@ -52,6 +52,10 @@
 
 {{ __('Lo intentamos :count veces seguidas.', ['count' => $data['fails']]) }} {{ \App\Domain\Sites\Alerts\SiteAlerts::couponReason($data['reason']) }}
 
+@if ($data['reason'] === 'blocked')
+{{ __('En la pantalla del sitio están la IP que debes permitir y los pasos para Cloudflare y Wordfence.') }}
+
+@endif
 {{ __('Seguimos intentando por tres días. Cuando se pueda, cada persona recibe su cupón por el canal que dejó.') }}
 @elseif ($state === 'coupon_cap')
 # {{ __('«:widget» ya repartió :cap cupones hoy', ['widget' => $data['widget'], 'cap' => $data['cap']]) }}

@@ -230,6 +230,7 @@ export type SiteHealthCauseKey =
     | 'address_pending'
     | 'address_instead'
     | 'coupons_failing'
+    | 'requests_blocked'
     | 'consent_unreadable';
 
 export interface SiteHealthCause {

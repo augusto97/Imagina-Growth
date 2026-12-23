@@ -6,6 +6,7 @@ namespace App\Domain\Sites\Health;
 
 use App\Analytics\Ch;
 use App\Domain\Consent\Support\CookieBanner;
+use App\Domain\Sites\Alerts\BlockedBySite;
 use App\Domain\Sites\Alerts\CouponTrouble;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Models\SiteAddress;
@@ -24,7 +25,8 @@ use Throwable;
  * - El heartbeat horario del plugin (`sites.health`): WP-Cron atrasado y cola de envío trabada.
  * - La versión del plugin frente a `igr.min_plugin_version`.
  * - Rechazos de ingesta de las últimas 24 horas y la importación histórica detenida o con error.
- * - Los cupones que la tienda no nos deja crear (0.84.0, `CouponTrouble`).
+ * - Los cupones que la tienda no nos deja crear (0.84.0, `CouponTrouble`) y el firewall que no deja pasar nuestras órdenes, con
+ *   la IP que hay que permitir (0.85.0, `BlockedBySite`).
  * - Un aviso de cookies que no se puede leer, con el que no se mide a nadie (0.84.0, `CookieBanner`).
  * - Otra dirección que envía con las claves del sitio y espera respuesta (0.84.0, api-connector.md §4.3). Si el sitio ya no
  *   envía desde la suya, es lo único que se dice: casi siempre cambió de dirección y sus datos esperan ahí.
@@ -246,8 +248,13 @@ final class SiteHealth
         }
 
         $coupons = CouponTrouble::of($site);
+        $blocked = BlockedBySite::of($site);
+        $same = $coupons !== null && $coupons['reason'] === 'blocked';
         if ($coupons !== null) {
-            $add('coupons_failing', 'warning', ['count' => $coupons['fails'], 'reason' => $coupons['reason']]);
+            $add('coupons_failing', 'warning', ['count' => $coupons['fails'], 'reason' => $coupons['reason']] + ($same ? $blocked ?? [] : []));
+        }
+        if ($blocked !== null && ! $same) {
+            $add('requests_blocked', 'warning', $blocked);
         }
 
         $backfill = $site->backfill_state ?? [];
