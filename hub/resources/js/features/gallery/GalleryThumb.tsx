@@ -1,10 +1,10 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useLibraryPreview, useVariableExamples } from '@/features/templates/api';
 import { humanizeLiquid, readableExcerpt } from '@/features/templates/content';
 import { ScaledEmail, WaBubble } from '@/features/templates/editor/MessageMock';
-import { useInView, WA_THUMB_BG } from '@/features/templates/Thumbs';
+import { EmailSheet, useInView } from '@/features/templates/Thumbs';
+import { WA_FADE, WA_WALLPAPER } from '@/features/templates/waColors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import type { GalleryEntry } from './types';
@@ -20,12 +20,13 @@ export function GalleryThumb({ entry, height = 176, className }: { entry: Galler
     if (entry.channel === 'email') return <GalleryEmailThumb entry={entry} height={height} className={className} />;
     const body = readableExcerpt(entry.text ?? '', { business: workspace.name, examples });
     return (
-        <div className={cn('igr:relative igr:overflow-hidden igr:p-3', WA_THUMB_BG, className)} style={{ height }}>
-            <div className="igr:flex igr:flex-col">
+        <div className={cn('igr:relative igr:overflow-hidden igr:p-3', WA_WALLPAPER, className)} style={{ height }}>
+            {/* Un poco más chico que en el celular: caben el texto y el primer botón. */}
+            <div className="igr:flex igr:flex-col igr:[zoom:0.86]">
                 <WaBubble body={body} buttons={(entry.whatsapp?.buttons ?? []).slice(0, 2).map((b) => ({ text: b.text, url: b.type === 'URL' }))} />
             </div>
             {/* El texto largo se desvanece abajo: el mensaje completo está en «Ver». */}
-            <div aria-hidden className="igr:pointer-events-none igr:absolute igr:inset-x-0 igr:bottom-0 igr:h-10 igr:bg-gradient-to-t igr:from-[#efeae2]" />
+            <div aria-hidden className={cn('igr:pointer-events-none igr:absolute igr:inset-x-0 igr:bottom-0 igr:h-10 igr:bg-gradient-to-t', WA_FADE)} />
         </div>
     );
 }
@@ -42,13 +43,8 @@ function GalleryEmailThumb({ entry, height, className }: { entry: GalleryEntry; 
         <div ref={ref} className={cn('igr:overflow-hidden igr:bg-slate-100 igr:px-4 igr:pt-3', className)} style={{ height }}>
             {html ? (
                 <ScaledEmail html={html} title={t('templates.preview.title')} height={height} width={600} className="igr:rounded-t-md igr:shadow-sm" />
-            ) : preview.isError || (visible && !preview.isFetching) ? (
-                <div className="igr:h-full igr:rounded-t-md igr:bg-white igr:p-3">
-                    <p className="igr:text-caption igr:text-slate-500">{workspace.name}</p>
-                    <p className="igr:line-clamp-2 igr:text-support igr:font-semibold igr:text-slate-900">{humanizeLiquid(entry.subject ?? entry.name, workspace.name)}</p>
-                </div>
             ) : (
-                <Skeleton className="igr:h-full igr:rounded-t-md igr:rounded-b-none" />
+                <EmailSheet subject={humanizeLiquid(entry.subject ?? entry.name, workspace.name)} />
             )}
         </div>
     );

@@ -56,7 +56,7 @@ export function BusinessStep({ state, save, busy }: { state: Onboarding; save: (
             await updateWorkspace.mutateAsync(region);
         }
         const choice = businessChoice(type, vertical);
-        await save({ business_type: choice.business_type, ...(choice.vertical ? { vertical: choice.vertical } : {}), current_step: 'connect' });
+        await save({ business_type: choice.business_type, ...(choice.vertical ? { vertical: choice.vertical } : {}), after: 'business' });
     };
 
     return (

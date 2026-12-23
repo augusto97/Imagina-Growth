@@ -16,6 +16,8 @@ use App\Domain\Recommendations\Models\ProductWatch;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
+use App\Support\Phone\Phone;
+use App\Support\Pii\BlindIndex;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -74,6 +76,10 @@ final class SubscribeToProduct
                 $consents[$channel] = $checked === true;
             }
         }
+        // Antes de guardar a nadie (0.84.0): sin un medio con su casilla marcada, o aceptado de antes, no hay cómo avisar.
+        if (! $this->reachable($workspace, $settings['channels'], $input, $consents)) {
+            throw $this->noConsent();
+        }
         $result = $this->captureContact($workspace, $site, $product, $input, $consents, $ip, $userAgent);
         $contact = $result->contact;
 
@@ -95,7 +101,7 @@ final class SubscribeToProduct
             }
         }
         if ($channel === null) {
-            throw ValidationException::withMessages(['consents' => __('Marca la casilla para que podamos avisarte por ese medio.')]);
+            throw $this->noConsent();
         }
 
         $existing = ProductWatch::query()->where('site_id', $site->id)->where('contact_id', $contact->id)
@@ -128,6 +134,30 @@ final class SubscribeToProduct
         ], fn ($v) => $v !== null), $contact->id, $site, null, null, $input['anonymous_id'] ?? null);
 
         return ['watch' => $watch, 'created' => true, 'available' => false];
+    }
+
+    private function noConsent(): ValidationException
+    {
+        return ValidationException::withMessages(['consents' => __('Marca la casilla para que podamos avisarte por ese medio.')]);
+    }
+
+    /**
+     * @param  list<string>  $channels
+     * @param  array{email?: string|null, phone?: string|null}  $input
+     * @param  array<string, bool>  $consents
+     */
+    private function reachable(Workspace $workspace, array $channels, array $input, array $consents): bool
+    {
+        $phone = ($input['phone'] ?? null) !== null ? Phone::toE164($input['phone'], $workspace->setting('default_phone_country', $workspace->country)) : null;
+        $given = array_filter(['email' => $input['email'] ?? null, 'whatsapp' => $phone, 'sms' => $phone], fn (?string $v, string $c): bool => $v !== null && in_array($c, $channels, true), ARRAY_FILTER_USE_BOTH);
+        if (array_intersect_key(array_filter($consents), $given) !== []) {
+            return true;
+        }
+        $accepted = fn (string $column, string $bidx, array $by): bool => $by !== [] && ContactConsent::query()->whereIn('channel', $by)->where('purpose', 'marketing')->where('status', 'granted')
+            ->whereIn('contact_id', Contact::query()->select('id')->where($column, $bidx)->whereNull('merged_into_id'))->exists();
+
+        return (isset($given['email']) && $accepted('email_bidx', BlindIndex::email($workspace->id, $given['email']), ['email']))
+            || ($phone !== null && $accepted('phone_bidx', BlindIndex::phone($workspace->id, $phone), array_values(array_intersect(['whatsapp', 'sms'], array_keys($given)))));
     }
 
     /**

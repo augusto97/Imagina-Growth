@@ -25,6 +25,15 @@ export function landingWorkspace(me: Pick<Me, 'workspaces'>, last: string | null
     return open.find((w) => w.id === last) ?? open[0] ?? me.workspaces.find((w) => w.id === last) ?? me.workspaces[0] ?? null;
 }
 
+/**
+ * El negocio propio de la persona (0.84.0), no uno al que entró a ayudar: el último que usó o el primero abierto. Sin uno, quien
+ * administra la plataforma entra a su panel (`/plataforma`) y no a crear un negocio.
+ */
+export function ownWorkspace(me: Pick<Me, 'workspaces'>, last: string | null): Workspace | null {
+    const own = me.workspaces.filter((w) => w.support !== true && !isClosed(w));
+    return own.find((w) => w.id === last) ?? own[0] ?? null;
+}
+
 /** Las descargas que siguen abiertas con el negocio cerrado (`WorkspaceClosure::ALLOWED`). */
 export function closedDownloads(ws: string): { contacts: string; activity: string } {
     return { contacts: `${wsPath(ws)}/contacts/export?all=1`, activity: `${wsPath(ws)}/audit-logs/export` };

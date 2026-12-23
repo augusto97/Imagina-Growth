@@ -94,8 +94,11 @@ it('si el correo falla no queda como enviada', function () {
 it('el lote del mes dice cuáles no se pudieron enviar', function () {
     DB::table('accounts')->where('id', $this->other->id)->update(['plan_id' => 'tienda_inicio', 'country' => 'CO', 'billing_email' => null]);
     DB::table('workspace_user')->whereIn('workspace_id', DB::table('workspaces')->where('account_id', $this->other->id)->select('id'))->delete();
-    $res = $this->postJson('/api/platform/invoices/batch', ['send' => true])->assertCreated()->assertJsonPath('created', 2)->assertJsonCount(1, 'unsent');
-    expect(BillingInvoice::query()->where('number', $res->json('unsent.0'))->sole())->account_id->toBe($this->other->id)->status->toBe('draft');
+    $this->postJson('/api/platform/invoices/batch', ['send' => true])->assertCreated()->assertJsonPath('created', 2)->assertJsonPath('sending', 2);
+    // Aquí la cola trabaja de una vez (0.84.0, `MonthInvoicesDeliveryTest`): el avance dice cuál no salió y por qué.
+    $failed = $this->getJson('/api/platform/invoices/run')->assertOk()->assertJsonPath('run.sent', 1)->assertJsonCount(1, 'run.failed')->json('run.failed.0');
+    expect($failed['reason'])->toBe('no_email')
+        ->and(BillingInvoice::query()->where('number', $failed['number'])->sole())->account_id->toBe($this->other->id)->status->toBe('draft');
 });
 
 it('marca pagada con fecha y medio, y deshacerla la devuelve a vencida con su freno', function () {

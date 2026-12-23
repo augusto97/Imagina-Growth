@@ -7,7 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { keys, useMe } from '@/api/queries';
 import type { Workspace } from '@/api/types';
-import { Logo } from '@/components/layout/Logo';
+import { StandalonePage } from '@/components/layout/StandalonePage';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/lib/api';
@@ -54,41 +54,40 @@ export function CreateWorkspacePage() {
     const firstTime = (me?.workspaces.length ?? 0) === 0;
 
     return (
-        <div className="igr:min-h-full igr:hero-surface igr:px-4 igr:py-10">
-            <div className="igr:mx-auto igr:max-w-xl">
-                <div className="igr:mb-6 igr:flex igr:items-center igr:justify-between">
-                    <Logo />
-                    {firstTime ? null : (
-                        <Button variant="ghost" size="sm" asChild>
-                            <Link to="/">{t('common.cancel')}</Link>
+        <StandalonePage
+            width="lg"
+            action={
+                firstTime ? null : (
+                    <Button variant="ghost" size="sm" asChild>
+                        <Link to="/">{t('common.cancel')}</Link>
+                    </Button>
+                )
+            }
+        >
+            <form onSubmit={(e) => void onSubmit(e)} noValidate>
+                <Card>
+                    <CardHeader>
+                        <CardTitle as="h1" className="igr:text-section">
+                            {firstTime ? t('onboarding.welcome', { name: me?.user.name.split(' ')[0] ?? '' }) : t('onboarding.newTitle')}
+                        </CardTitle>
+                        <CardDescription>{t('onboarding.description')}</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <WorkspaceFields form={form} autoDefaults />
+                        {formError ? (
+                            <p role="alert" className="igr:mt-4 igr:rounded-md igr:bg-destructive-soft igr:px-3 igr:py-2 igr:text-support igr:text-destructive">
+                                {formError}
+                            </p>
+                        ) : null}
+                    </CardContent>
+                    <CardFooter className="igr:justify-between">
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('onboarding.twoFactorNote')}</p>
+                        <Button type="submit" loading={form.formState.isSubmitting}>
+                            {t('onboarding.create')}
                         </Button>
-                    )}
-                </div>
-                <form onSubmit={(e) => void onSubmit(e)} noValidate>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="igr:text-base">
-                                {firstTime ? t('onboarding.welcome', { name: me?.user.name.split(' ')[0] ?? '' }) : t('onboarding.newTitle')}
-                            </CardTitle>
-                            <CardDescription>{t('onboarding.description')}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <WorkspaceFields form={form} autoDefaults />
-                            {formError ? (
-                                <p role="alert" className="igr:mt-4 igr:rounded-md igr:bg-destructive/10 igr:px-3 igr:py-2 igr:text-[13px] igr:text-destructive">
-                                    {formError}
-                                </p>
-                            ) : null}
-                        </CardContent>
-                        <CardFooter className="igr:justify-between">
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('onboarding.twoFactorNote')}</p>
-                            <Button type="submit" loading={form.formState.isSubmitting}>
-                                {t('onboarding.create')}
-                            </Button>
-                        </CardFooter>
-                    </Card>
-                </form>
-            </div>
-        </div>
+                    </CardFooter>
+                </Card>
+            </form>
+        </StandalonePage>
     );
 }

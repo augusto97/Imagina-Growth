@@ -134,6 +134,13 @@ final class BillingStatus
         ];
     }
 
+    /** En prueba, o la prueba terminó y nadie la convirtió en plan. */
+    public static function onTrial(string $accountId): bool
+    {
+        return DB::table('accounts')->where('id', $accountId)
+            ->where(fn ($q) => $q->where('billing_status', self::TRIAL)->orWhereNotNull('trial_ends_at'))->exists();
+    }
+
     /** Tiene plan o ya pagó: deja de estar en prueba y su fecha de fin no la frena. */
     public static function endTrial(string $accountId): void
     {

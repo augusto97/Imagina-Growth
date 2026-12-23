@@ -69,6 +69,9 @@ Route::post('workspaces/{workspace}/support', [PlatformSupportController::class,
 Route::delete('workspaces/{workspace}/support', [PlatformSupportController::class, 'leave']);
 Route::get('invoices/batch', [PlatformController::class, 'invoiceBatch']);
 Route::post('invoices/batch', [PlatformController::class, 'issueBatch'])->middleware('throttle:6,1');
+// En qué va el envío del lote (0.84.0, `InvoiceRun`) y volver a mandar las que no salieron.
+Route::get('invoices/run', [PlatformController::class, 'invoiceRun']);
+Route::post('invoices/run/retry', [PlatformController::class, 'retryInvoiceRun'])->middleware('throttle:6,1');
 // Todas las facturas con buscador y estado (0.81.0); «undo» deshace una marcada a mano.
 Route::get('invoices', [PlatformInvoicesController::class, 'index']);
 Route::post('invoices/{invoice}/{action}', [PlatformInvoicesController::class, 'action'])->whereIn('action', ['send', 'paid', 'void', 'undo']);

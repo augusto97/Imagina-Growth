@@ -7,6 +7,8 @@
         "new": "Nuevas preguntas",
         "edit": "Editar",
         "delete": "Borrar",
+        "deleteTitle": "¿Borrar las preguntas «{{name}}»?",
+        "deleteHelp": "El agente deja de hacerlas en los chats. Lo que ya respondieron se queda en cada lead. No se puede deshacer.",
         "saved": "Preguntas guardadas",
         "inactive": "Apagadas",
         "questionsCount_one": "{{count}} pregunta",

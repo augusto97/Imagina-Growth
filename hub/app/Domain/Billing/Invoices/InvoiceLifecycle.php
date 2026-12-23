@@ -14,13 +14,13 @@ use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Billing\Usage\EvaluateBillingStatus;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\User;
+use App\Support\Console\KeepGoing;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Throwable;
 
@@ -50,9 +50,7 @@ final class InvoiceLifecycle
             throw new InvalidArgumentException('status');
         }
         $account = $this->account($invoice);
-        if ($invoice->pdf_path === null || ! Storage::disk('local')->exists($invoice->pdf_path)) {
-            $this->pdf->render($invoice, $account);
-        }
+        $this->pdf->path($invoice, $account);
         $brand = $this->branding->for($account);
         $sent = 0;
         foreach (BillingRecipients::for($account) as $to) {
@@ -168,15 +166,14 @@ final class InvoiceLifecycle
     {
         $now ??= CarbonImmutable::now();
         $invoices = BillingInvoice::query()->where('status', 'sent')->whereNotNull('due_at')->where('due_at', '<', $now)->get();
-        foreach ($invoices as $invoice) {
-            $invoice->forceFill(['status' => 'overdue'])->save();
-        }
-        foreach ($invoices->pluck('account_id')->unique() as $accountId) {
-            $account = Account::query()->whereKey((string) $accountId)->first();
+        // Una que falla no detiene las demás (0.84.0): `igr:billing:status` revisa otra vez toda cuenta con una factura vencida.
+        KeepGoing::each('billing.status', $invoices, fn (BillingInvoice $invoice) => $invoice->forceFill(['status' => 'overdue'])->save(), fn (BillingInvoice $invoice): array => ['invoice' => $invoice->id]);
+        KeepGoing::each('billing.status', $invoices->pluck('account_id')->unique(), function (string $accountId) use ($now): void {
+            $account = Account::query()->whereKey($accountId)->first();
             if ($account !== null) {
                 $this->status->handle($account, $now);
             }
-        }
+        }, fn (string $accountId): array => ['account' => $accountId]);
 
         return $invoices->count();
     }

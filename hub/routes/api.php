@@ -18,6 +18,7 @@ use App\Http\Controllers\Spa\SessionController;
 use App\Http\Controllers\Spa\SiteController;
 use App\Http\Controllers\Spa\WorkspaceClosureController;
 use App\Http\Controllers\Spa\WorkspaceController;
+use App\Http\Middleware\LimitPanelAi;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Providers\SecurityAuthServiceProvider;
 use Illuminate\Support\Facades\Route;
@@ -54,7 +55,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('mcp/oauth/deny', [McpOAuthController::class, 'deny'])->middleware('throttle:20,1');
     Route::post('invitations/{token}/accept', [InvitationController::class, 'accept']);
 
-    Route::prefix('w/{workspace}')->middleware(ResolveWorkspace::class)->group(function (): void {
+    // 0.84.0: lo que se le pide a la IA desde el panel tiene plazo y cupo (LimitPanelAi).
+    Route::prefix('w/{workspace}')->middleware([ResolveWorkspace::class, LimitPanelAi::class])->group(function (): void {
         Route::get('/', [WorkspaceController::class, 'show']);
         Route::patch('/', [WorkspaceController::class, 'update']);
         Route::get('currency-change', [WorkspaceController::class, 'currencyChange']);
@@ -73,11 +75,16 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::delete('invitations/{invitation}', [MemberController::class, 'revokeInvitation'])->middleware('throttle:'.SecurityAuthServiceProvider::INVITATIONS);
 
         Route::get('sites', [SiteController::class, 'index']);
+        Route::get('sites/removed', [SiteController::class, 'removed']);
+        Route::get('sites/{site}/sales', [SiteController::class, 'sales']);
+        Route::put('sites/{site}/sales', [SiteController::class, 'saveSales'])->middleware('throttle:20,1');
+        Route::get('sites/connect-options', [SiteController::class, 'connectOptions']);
         Route::post('sites/connect-codes', [SiteController::class, 'connectCode']);
         Route::get('sites/{site}', [SiteController::class, 'show']);
         Route::delete('sites/{site}', [SiteController::class, 'destroy']);
         Route::post('sites/{site}/rotate-secret', [SiteController::class, 'rotate']);
         Route::post('sites/{site}/disconnect', [SiteController::class, 'disconnect']);
+        Route::put('sites/{site}/addresses/{address}', [SiteController::class, 'address'])->middleware('throttle:20,1');
         Route::post('sites/{site}/commands/{command}', [SiteController::class, 'command'])->where('command', '[a-z_.]+');
 
         Route::get('contacts', [ContactController::class, 'index']);

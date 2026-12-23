@@ -89,10 +89,11 @@ function ask(client, url) {
     });
 }
 
+/** Solo ventanas de la app: una página pública del mismo dominio (una reserva, un pago) no se toca. */
+const isApp = (client) => /^\/(w\/|bandeja|seguridad|login|$)/.test(new URL(client.url).pathname);
+
 async function open(url) {
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    // Solo ventanas de la app: una página pública del mismo dominio (una reserva, un pago) no se toca.
-    const app = windows.filter((c) => /^\/(w\/|bandeja|seguridad|login|$)/.test(new URL(c.url).pathname));
+    const app = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(isApp);
     const client = app.find((c) => c.focused) || app.find((c) => c.visibilityState === 'visible') || app[0];
     if (!client) return self.clients.openWindow(url);
     await client.focus().catch(() => undefined);
@@ -100,6 +101,23 @@ async function open(url) {
     // `navigate` falla si este service worker no controla la ventana.
     return client.navigate(url).catch(() => self.clients.openWindow(url));
 }
+
+/*
+ * El navegador cambió o venció la suscripción (0.84.0): desde ahora no llega ningún aviso hasta registrar otra, y eso lo hace la app
+ * con la sesión de la persona (`usePushKeeper`). Si está abierta, se le dice; si no, el último aviso posible pide abrirla.
+ */
+async function lost() {
+    const app = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(isApp);
+    if (app.length > 0) {
+        app.forEach((client) => client.postMessage({ type: 'igr:push-changed' }));
+        return;
+    }
+    await self.registration
+        .showNotification('Abre la app para seguir recibiendo avisos', { body: 'Este dispositivo dejó de recibirlos.', icon: ICON, badge: ICON, tag: 'igr-push', data: { url: '/bandeja' } })
+        .catch(() => undefined);
+}
+
+self.addEventListener('pushsubscriptionchange', (event) => event.waitUntil(lost()));
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();

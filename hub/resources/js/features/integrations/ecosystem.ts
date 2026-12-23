@@ -5,8 +5,8 @@ import type { EcosystemPreset } from './api';
  * autorización, sin copiar el token; «Conectar a mano» queda como segunda opción.
  */
 
-/** Las pestañas de «API e integraciones», con el ecosistema primero (y por defecto). */
-export const INTEGRATION_TABS = ['ecosystem', 'tokens', 'webhooks', 'mcp'] as const;
+/** Las pestañas de «API e integraciones»: primero lo que conecta cualquiera (por defecto, los productos de Imagina) y al final lo de quien programa. */
+export const INTEGRATION_TABS = ['ecosystem', 'mcp', 'webhooks', 'tokens'] as const;
 export type IntegrationTab = (typeof INTEGRATION_TABS)[number];
 export const DEFAULT_INTEGRATION_TAB: IntegrationTab = 'ecosystem';
 
@@ -57,6 +57,12 @@ export function safeConnectUrl(url: string | null | undefined): string | null {
         return null;
     }
 }
+
+/** De qué grupos son los avisos que recibe un producto (`order.*` → Pedidos), para decirlo con palabras y no con códigos. */
+export const eventGroups = (events: Record<string, string[]>, patterns: string[]): string[] =>
+    Object.entries(events)
+        .filter(([, codes]) => patterns.some((p) => (p.endsWith('.*') ? codes.some((c) => c.startsWith(p.slice(0, -1))) : codes.includes(p))))
+        .map(([group]) => group);
 
 /** Cuántos productos de Imagina están conectados (para la franja de Conexiones). */
 export const connectedProducts = (presets: EcosystemPreset[] | undefined): number => (presets ?? []).filter((p) => p.connected).length;

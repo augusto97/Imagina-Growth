@@ -17,6 +17,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Sites\Support\DemoSite;
+use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Demo\DemoValidationSeeder;
@@ -57,7 +58,10 @@ it('servicios: tres chats esperan a una persona, la pregunta del domingo, ventas
             ->and($waiting->every(fn (Conversation $c) => $c->window_expires_at !== null && $c->window_expires_at->isFuture() && $c->handoff_summary !== null))->toBeTrue()
             ->and(AgentQuestion::query()->where('question_hash', AgentLessons::hash(DemoValidationSeeder::QUESTION))->where('status', 'pending')->count())->toBe(1)
             ->and(BookingSettings::for($ws)['reminder_hours'])->toBe([])
-            ->and(WaTemplate::query()->where('channel_account_id', $wa->id)->where('status', 'APPROVED')->count())->toBeGreaterThan(10);
+            ->and(WaTemplate::query()->where('channel_account_id', $wa->id)->where('status', 'APPROVED')->count())->toBeGreaterThan(10)
+            // Solo las que le sirven a un negocio sin tienda: nada de carritos ni de contraentrega (0.84.0).
+            ->and(Template::query()->whereIn('library_key', ['wa_abandoned_cart_1', 'wa_cod_confirm', 'wa_replenishment'])->count())->toBe(0)
+            ->and(Template::query()->whereIn('library_key', ['wa_appointment_confirm', 'wa_lead_reply'])->count())->toBe(2);
 
         // Tarea 3: los leads ganados que llegaron por WhatsApp el mes pasado.
         [$from, $to] = MoneyGenerated::month($ws, CarbonImmutable::now('America/Bogota')->startOfMonth()->subDay());

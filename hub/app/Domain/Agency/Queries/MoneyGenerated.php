@@ -70,7 +70,7 @@ final class MoneyGenerated
     public const PARTS = ['ai', 'team', 'leads', 'flows', 'campaigns', 'other'];
 
     /** Canales del dinero generado (`byChannel`), en el orden en que se muestran. */
-    public const CHANNELS = ['whatsapp', 'email', 'sms', 'social', 'chats', 'web', 'referrals', 'ads', 'other'];
+    public const CHANNELS = ['whatsapp', 'email', 'sms', 'social', 'web', 'referrals', 'ads', 'other'];
 
     /** Origen del lead (leads.origin) → módulo que lo captó. Los que no están (a mano, API) son ventas, no dinero generado. */
     public const LEAD_ORIGINS = ['form' => 'leads', 'whatsapp' => 'leads', 'messenger' => 'leads', 'instagram' => 'leads', 'web_chat' => 'leads', 'landing' => 'leads',
@@ -99,8 +99,8 @@ final class MoneyGenerated
     /** Estados de un pedido pagado que no son venta. */
     private const NOT_SALES = ['cancelled', 'failed', 'refunded'];
 
-    /** Canal del mensaje (messages.channel) → canal del dinero generado. */
-    private const MESSAGE_CHANNELS = ['whatsapp' => 'whatsapp', 'email' => 'email', 'sms' => 'sms', 'messenger' => 'social', 'instagram' => 'social'];
+    /** Canal del mensaje (messages.channel) o del chat (channel_accounts.channel) → canal del dinero generado. */
+    private const MESSAGE_CHANNELS = ['whatsapp' => 'whatsapp', 'email' => 'email', 'sms' => 'sms', 'messenger' => 'social', 'instagram' => 'social', 'web' => 'web'];
 
     /**
      * @return array{currency: string, from: string, to: string, total: string, orders: int, store_total: string, store_orders: int,
@@ -243,26 +243,34 @@ final class MoneyGenerated
 
     /**
      * El mismo dinero generado por el canal por el que llegó cada venta (una sola vez por venta, así la suma es el total
-     * de `forWorkspace`): el canal del mensaje que la atribuyó (WhatsApp, correo, SMS, Messenger o Instagram → `social`),
-     * `chats` para el agente de ventas con IA, `web` para lo que captó la web (widgets, carritos restaurados, formularios,
-     * reservas y cotizador), `referrals` para referidos y afiliados, `ads` para los leads de anuncios y `other` si el
-     * mensaje ya no está. Lo usa el Resumen de Resultados.
+     * de `forWorkspace`): el canal del mensaje que la atribuyó o del chat donde se cerró (WhatsApp, correo, SMS, Messenger o
+     * Instagram → `social`), `web` para lo que captó la web (widgets, carritos restaurados, formularios, reservas, cotizador
+     * y el chat de la web), `referrals` para referidos y afiliados, `ads` para los leads de anuncios y `other` si el mensaje
+     * o el chat ya no están. Lo usa el Resumen de Resultados.
      *
-     * @return list<array{channel: string, revenue: string, orders: int}>
+     * Quién la cerró no es un canal (0.84.0, auditoría 84 M3): antes lo del agente con IA iba aparte («Chats con el agente»)
+     * y «WhatsApp» no lo incluía. `chats` dice cuánto de cada canal fue por un chat (la IA, el equipo o un cliente ganado);
+     * sumado da `fromConversations`.
+     *
+     * @return list<array{channel: string, revenue: string, orders: int, chats: string}>
      */
     public function byChannel(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
     {
         $sums = [];
+        $chats = [];
         foreach ($this->sales($workspace, $from, $to) as $sale) {
             if ($sale['module'] === null) {
                 continue;
             }
             $sums[$sale['channel']] = self::plus($sums[$sale['channel']] ?? null, $sale['amount']);
+            if ($sale['conversation'] !== null) {
+                $chats[$sale['channel']] = Decimal::add($chats[$sale['channel']] ?? '0.00', $sale['amount']);
+            }
         }
         $list = [];
         foreach (self::CHANNELS as $channel) {
             if (isset($sums[$channel])) {
-                $list[] = ['channel' => $channel] + $sums[$channel];
+                $list[] = ['channel' => $channel] + $sums[$channel] + ['chats' => $chats[$channel] ?? '0.00'];
             }
         }
         usort($list, fn (array $a, array $b) => (float) $b['revenue'] <=> (float) $a['revenue']);
@@ -362,6 +370,31 @@ final class MoneyGenerated
         return ['total' => $total, 'orders' => $count, 'parts' => $parts, 'other_modules' => $modules];
     }
 
+    /**
+     * `parts()` como lo muestran el Inicio y el tablero de Ventas (0.84.0): primero lo de los chats junto (`chats`, la cifra de
+     * `fromConversations`, con la IA, el equipo y los clientes ganados por un chat), después las automatizaciones, las campañas
+     * y lo demás, con lo demás por módulo (`other.modules`, 0.59.0). La suma es `total`.
+     *
+     * @param  array{parts: array<string, array{revenue: string, orders: int}>, other_modules?: list<array{key: string, revenue: string, orders: int}>}  $p
+     * @return array{chats: array{revenue: string, orders: int, ai: array{revenue: string, orders: int}, team: array{revenue: string, orders: int}, leads: array{revenue: string, orders: int}},
+     *     flows: array{revenue: string, orders: int}, campaigns: array{revenue: string, orders: int}, other: array{revenue: string, orders: int, modules: list<array{key: string, revenue: string, orders: int}>}}
+     */
+    public static function shown(array $p): array
+    {
+        $parts = $p['parts'];
+        $chats = ['revenue' => '0.00', 'orders' => 0];
+        foreach (['ai', 'team', 'leads'] as $key) {
+            $chats = ['revenue' => Decimal::add($chats['revenue'], $parts[$key]['revenue']), 'orders' => $chats['orders'] + $parts[$key]['orders']];
+        }
+
+        return [
+            'chats' => $chats + ['ai' => $parts['ai'], 'team' => $parts['team'], 'leads' => $parts['leads']],
+            'flows' => $parts['flows'],
+            'campaigns' => $parts['campaigns'],
+            'other' => $parts['other'] + ['modules' => $p['other_modules'] ?? []],
+        ];
+    }
+
     /** Las capas de la gráfica del dinero generado (0.61.0): los chats juntos (la IA, el equipo y los leads), las automatizaciones, las campañas y lo demás. */
     public const SERIES_PARTS = ['chats', 'flows', 'campaigns', 'other'];
 
@@ -418,6 +451,45 @@ final class MoneyGenerated
         };
     }
 
+    /** Por dónde llegó cada venta de un negocio de servicios (`servicesSplit`), en el orden en que se muestra; `other` no la trajo la plataforma. */
+    public const SERVICE_GROUPS = ['chats', 'forms', 'ads', 'bookings', 'quotes', 'charges', 'other'];
+
+    /**
+     * Lo ganado por un negocio de servicios por donde llegó (0.84.0, R6): los leads ganados y los cobros por enlace del
+     * periodo —los pedidos van en el bloque de la tienda—, con la misma regla de `parts()`: lo de un chat (la IA, el equipo
+     * y los clientes ganados por un chat) es `chats`; lo demás, el módulo que lo captó; y lo que nadie de la plataforma trajo
+     * (a mano, por la API o un paquete que anotó el equipo), `other`. Todo menos `other` suma lo generado con esas ventas.
+     *
+     * @return array{count: int, platform: string, groups: array<string, array{count: int, value: string}>}
+     */
+    public function servicesSplit(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $groups = array_fill_keys(self::SERVICE_GROUPS, ['count' => 0, 'value' => '0.00']);
+        $count = 0;
+        $platform = '0.00';
+        foreach ($this->sales($workspace, $from, $to) as $sale) {
+            if ($sale['kind'] === 'order') {
+                continue;
+            }
+            $part = self::partOf($sale['module'], $sale['conversation']);
+            $group = match (true) {
+                $part === null => 'other',
+                in_array($part, ['ai', 'team', 'leads'], true) => 'chats',
+                $sale['module'] === 'leads' => $sale['channel'] === 'ads' ? 'ads' : 'forms',
+                $sale['module'] === 'bookings' => 'bookings',
+                $sale['module'] === 'quotes' => 'quotes',
+                default => 'charges',
+            };
+            $groups[$group] = ['count' => $groups[$group]['count'] + 1, 'value' => Decimal::add($groups[$group]['value'], $sale['amount'])];
+            $count++;
+            if ($group !== 'other') {
+                $platform = Decimal::add($platform, $sale['amount']);
+            }
+        }
+
+        return ['count' => $count, 'platform' => $platform, 'groups' => $groups];
+    }
+
     /**
      * Lo que vendió la IA en el periodo, todos los agentes o uno (`$agent`: su clave o `main`), con la regla de
      * `fromConversations`: la misma cifra del Inicio, del estudio y de la bandeja (0.26.1, E10).
@@ -464,6 +536,22 @@ final class MoneyGenerated
         return ['rows' => array_slice($rows, 0, max(1, $limit)), 'total' => count($rows)];
     }
 
+    /**
+     * Cada venta que generó la plataforma en el periodo, una por una y sin armar la lista en memoria: con ella
+     * `StrategyResults` decide de qué estrategia es (0.84.0).
+     *
+     * @return \Generator<int, array{kind: string, id: string, at: string|null, amount: string, module: string, source: string|null, conversation: string|null, contact_id: string|null}>
+     */
+    public function generated(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): \Generator
+    {
+        foreach ($this->sales($workspace, $from, $to) as $sale) {
+            if ($sale['module'] !== null) {
+                yield ['kind' => $sale['kind'], 'id' => $sale['id'], 'at' => $sale['at'], 'amount' => $sale['amount'], 'module' => $sale['module'], 'source' => $sale['source'],
+                    'conversation' => $sale['conversation'], 'contact_id' => $sale['contact_id']];
+            }
+        }
+    }
+
     /** La ventana de atribución por clic del espacio de trabajo, en días (la misma de MessageAttributor). */
     public static function clickDays(Workspace $workspace): int
     {
@@ -496,12 +584,15 @@ final class MoneyGenerated
     /**
      * Cobros sin lead (0.51.0, `counts_in = charge`): lo pagado por un enlace de Mercado Pago o Wompi a alguien sin lead
      * abierto o cuyo lead ya se ganó con un pedido, y la cita de alguien que ya tenía otro lead (0.79.0). Los que ganan un
-     * lead cuentan en el valor de ese lead.
+     * lead cuentan en el valor de ese lead mientras siga ganado (0.84.0): si vuelve a una etapa abierta, se pierde o se borra, el
+     * dinero entró igual y cuenta aquí, en la fecha en que se pagó.
      */
     public static function linkCharges(string $workspaceId, CarbonImmutable $from, CarbonImmutable $to, string $alias = 'payment_links'): Builder
     {
         return DB::table('payment_links as '.$alias)->where($alias.'.workspace_id', $workspaceId)->where($alias.'.status', 'paid')
-            ->where($alias.'.counts_in', 'charge')
+            ->whereNotNull($alias.'.counts_in')
+            ->where(fn (Builder $q) => $q->where($alias.'.counts_in', 'charge')->orWhereNotExists(fn (Builder $won) => $won->from('leads as cl')->whereColumn('cl.id', $alias.'.lead_id')
+                ->whereColumn('cl.workspace_id', $alias.'.workspace_id')->whereNotNull('cl.won_at')->whereNull('cl.won_order_id')))
             ->where($alias.'.paid_at', '>=', $from->utc())->where($alias.'.paid_at', '<', $to->utc());
     }
 
@@ -555,7 +646,7 @@ final class MoneyGenerated
             ->get(['o.id', 'o.number', 'o.contact_id', 'o.paid_at', 'o.total_ws', 'o.attributed_affiliate_id', 'o.attributed_referral_id', 'o.attributed_flow_id', 'o.attributed_campaign_id',
                 'o.attributed_widget_id', 'o.attributed_message_id', 'o.attributed_reco_kind', 'o.attributed_banner_id', 'm.source_type as msg_source', 'm.channel as msg_channel']);
         // Solo los carritos de los pedidos del periodo (antes se leían todos los del espacio de trabajo en cada llamada).
-        [$agentOrders, $recovered] = self::cartsOf($ws, array_values($rows->map(fn ($r) => (string) $r->id)->all()));
+        [$agentOrders, $recovered, $agentChannels] = self::cartsOf($ws, array_values($rows->map(fn ($r) => (string) $r->id)->all()));
         // Los mensajes de la bandeja que escribió la IA (0.26.1): un pedido por su enlace lo cerró la IA, no el equipo.
         $aiMessages = self::aiMessages($ws, array_values($rows->filter(fn ($r) => $r->attributed_message_id !== null && $r->msg_source === 'inbox')
             ->map(fn ($r) => (string) $r->attributed_message_id)->unique()->all()));
@@ -590,7 +681,7 @@ final class MoneyGenerated
             };
             $channel = match ($key) {
                 'affiliates', 'referrals' => 'referrals',
-                'ai_agent' => isset($agentOrders[(string) $r->id]) ? 'chats' : self::MESSAGE_CHANNELS[(string) ($r->msg_channel ?? '')] ?? 'other',
+                'ai_agent' => self::MESSAGE_CHANNELS[$agentChannels[(string) $r->id] ?? (string) ($r->msg_channel ?? '')] ?? 'other',
                 'widgets', 'recovered_carts', 'recommendations', 'banners' => 'web',
                 default => self::MESSAGE_CHANNELS[(string) ($r->msg_channel ?? '')] ?? 'other',
             };
@@ -663,10 +754,11 @@ final class MoneyGenerated
      * Los carritos de estos pedidos: el pedido de un carrito que armó la IA → el agente del último turno con ese carrito
      * ('' = el principal), y los pedidos que recuperó un carrito. El pedido de un carrito es `COALESCE(recovered_order_id,
      * order_id)`, como siempre; ahora se busca solo para los pedidos dados (índices `carts (workspace_id, order_id)`,
-     * `(workspace_id, recovered_order_id)` y `ai_agent_turns (workspace_id, cart_id)`).
+     * `(workspace_id, recovered_order_id)` y `ai_agent_turns (workspace_id, cart_id)`). El tercero es el canal del chat donde
+     * la IA armó el carrito (`channel_accounts.channel`), por pedido.
      *
      * @param  list<string>  $orderIds
-     * @return array{0: array<string, string>, 1: array<string, int>}
+     * @return array{0: array<string, string>, 1: array<string, int>, 2: array<string, string>}
      */
     private static function cartsOf(string $workspaceId, array $orderIds): array
     {
@@ -692,19 +784,27 @@ final class MoneyGenerated
         foreach (array_chunk(array_keys($cartOrder), self::CHUNK) as $chunk) {
             $turnIds = DB::table('ai_agent_turns')->where('workspace_id', $workspaceId)->whereIn('cart_id', $chunk)
                 ->groupBy('cart_id')->selectRaw('MAX(id) AS turn_id')->pluck('turn_id')->all();
-            foreach (DB::table('ai_agent_turns')->where('workspace_id', $workspaceId)->whereIn('id', $turnIds)->get(['id', 'cart_id', 'ai_agent_id']) as $turn) {
+            foreach (DB::table('ai_agent_turns')->where('workspace_id', $workspaceId)->whereIn('id', $turnIds)->get(['id', 'cart_id', 'ai_agent_id', 'conversation_id']) as $turn) {
                 $turns[(string) $turn->id] = $turn;
             }
         }
         // En el orden de los turnos, como antes: si dos carritos van al mismo pedido, gana el turno más reciente.
         ksort($turns, SORT_STRING);
         $agentOrders = [];
+        $agentChats = [];
         foreach ($turns as $turn) {
             $agentOrders[$cartOrder[(string) $turn->cart_id]] = (string) ($turn->ai_agent_id ?? '');
+            $agentChats[$cartOrder[(string) $turn->cart_id]] = (string) ($turn->conversation_id ?? '');
         }
+        $channels = [];
+        foreach (array_chunk(array_values(array_unique(array_filter($agentChats))), self::CHUNK) as $chunk) {
+            $channels += DB::table('conversations as c')->join('channel_accounts as a', fn ($j) => $j->on('a.id', '=', 'c.channel_account_id')->on('a.workspace_id', '=', 'c.workspace_id'))
+                ->where('c.workspace_id', $workspaceId)->whereIn('c.id', $chunk)->pluck('a.channel', 'c.id')->map(fn ($channel) => (string) $channel)->all();
+        }
+        $agentChannels = array_filter(array_map(fn (string $chat) => $channels[$chat] ?? '', $agentChats), fn (string $channel) => $channel !== '');
         $recovered = array_intersect_key($recovered, $wanted);
 
-        return [$agentOrders, $recovered];
+        return [$agentOrders, $recovered, $agentChannels];
     }
 
     /**

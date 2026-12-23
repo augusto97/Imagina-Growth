@@ -10,6 +10,7 @@ use App\Domain\Billing\Models\BillingSubscription;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use Carbon\CarbonImmutable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\DB;
@@ -31,12 +32,12 @@ final class TrialNotices
     {
         $now ??= CarbonImmutable::now();
         $pending = fn () => Account::query()->where('billing_status', BillingStatus::TRIAL)->whereNull('trial_notice_at');
-        foreach ($pending()->whereBetween('trial_ends_at', [$now, $now->addDays(self::DAYS_BEFORE)])->get() as $account) {
+        KeepGoing::each('billing.status', $pending()->whereBetween('trial_ends_at', [$now, $now->addDays(self::DAYS_BEFORE)])->get(), function (Account $account): void {
             // Con el cobro automático ya autorizado, al terminar la prueba sigue sola.
             if (BillingSubscription::liveFor($account->id) !== null || $this->ending($account)) {
                 self::told([$account->id]);
             }
-        }
+        }, fn (Account $account): array => ['account' => $account->id]);
         $endless = $pending()->whereNull('trial_ends_at')->orderBy('name')->limit(100)->get();
         if ($endless->isNotEmpty() && self::send(BillingRecipients::platform(), new CollectionsAlertMail(CollectionsAlertMail::TRIALS, '', array_values($endless->map(fn (Account $a) => $a->name)->all())))) {
             self::told(array_values($endless->map(fn (Account $a) => $a->id)->all()));

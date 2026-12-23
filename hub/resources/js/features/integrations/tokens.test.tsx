@@ -9,7 +9,7 @@ import { CreateTokenDialog, TokensTab } from './TokensTab';
 
 /* Vencimiento y edición de un token de la API (0.81.0): la clave no cambia; el día es el del negocio. */
 
-const overview = { base_url: 'https://hub.test/api/v1', scopes: ['orders:read', 'leads:read', 'mcp'], default_scopes: ['orders:read'] } as unknown as IntegrationsOverview;
+const overview = { plan: { api: true, mcp: true }, base_url: 'https://hub.test/api/v1', docs_url: 'https://hub.test/api/docs', rate_limit_per_minute: 300, requests_this_month: 0, scopes: ['orders:read', 'leads:read', 'mcp'], default_scopes: ['orders:read'] } as unknown as IntegrationsOverview;
 const workspace = { id: 'ws_1', locale: 'es-CO', timezone: 'America/Bogota' } as unknown as Workspace;
 const token: ApiClientRow = {
     id: 'api_1',
@@ -55,6 +55,21 @@ describe('tokens de la API', () => {
         fireEvent.click(screen.getByRole('checkbox', { name: /leads:read/ }));
         fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
         await vi.waitFor(() => expect(patch).toHaveBeenCalledWith('/api/w/ws_1/integrations/tokens/api_1', { name: 'Zapier', scopes: ['orders:read', 'leads:read'], expires_on: null }));
+    });
+
+    it('la dirección, la documentación y el límite viven aquí; lo usado del mes, solo si ya se usó (0.84.0)', async () => {
+        show(<TokensTab ws="ws_1" overview={overview} onCreate={() => undefined} />, [token, { ...token, id: 'api_2', name: 'Antiguo', revoked_at: '2026-12-02T00:00:00Z' }]);
+        expect(await screen.findByText('Zapier')).toBeInTheDocument();
+        expect(screen.getByLabelText('Dirección de la API')).toHaveValue('https://hub.test/api/v1');
+        expect(screen.getByRole('link', { name: 'Documentación' })).toHaveAttribute('href', 'https://hub.test/api/docs');
+        expect(screen.getByText('Cada token puede hacer hasta 300 peticiones por minuto.')).toBeInTheDocument();
+        // El que ya no sirve queda aparte y no se puede revocar otra vez.
+        expect(screen.getByText('1 que ya no sirve')).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: 'Revocar' })).toHaveLength(1);
+        cleanup();
+        show(<TokensTab ws="ws_1" overview={{ ...overview, requests_this_month: 1234 }} onCreate={() => undefined} />, []);
+        expect(await screen.findByText(/Este mes van 1\.234\./)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Crear token' })).toBeEnabled();
     });
 
     it('al crear se puede elegir hasta cuándo sirve', async () => {

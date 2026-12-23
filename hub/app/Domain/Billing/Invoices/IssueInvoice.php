@@ -26,8 +26,9 @@ final class IssueInvoice
      * @param  int  $months  meses del plan que paga (12: el año completo, `InvoiceSuggestion::coverage`)
      * @param  int|null  $businesses  negocios que cubre
      * @param  array<string, mixed>  $origin  de una suscripción (0.74.0): `source`, `subscription_id`, `charge_id` y con qué estado nace
+     * @param  bool  $pdf  false: el PDF se arma al enviarla o al bajarla (`InvoicePdf::path`); al facturar el mes son muchos (0.84.0)
      */
-    public function handle(Account $account, string $period, array $lines, ?string $currency = null, ?CarbonImmutable $dueAt = null, ?string $notes = null, ?User $issuer = null, int $months = 1, ?int $businesses = null, array $origin = []): BillingInvoice
+    public function handle(Account $account, string $period, array $lines, ?string $currency = null, ?CarbonImmutable $dueAt = null, ?string $notes = null, ?User $issuer = null, int $months = 1, ?int $businesses = null, array $origin = [], bool $pdf = true): BillingInvoice
     {
         if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) !== 1) {
             throw new InvalidArgumentException('period');
@@ -58,7 +59,9 @@ final class IssueInvoice
         if ($link !== null) {
             $invoice->forceFill(['payment_url' => $link])->save();
         }
-        $this->pdf->render($invoice, $account);
+        if ($pdf) {
+            $this->pdf->render($invoice, $account);
+        }
 
         return $invoice->refresh();
     }

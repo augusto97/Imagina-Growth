@@ -2,12 +2,40 @@
     "onboarding": {
         "wizard": {
             "agent": {
-                "placeholders": {
-                    "about": "Ej.: Tienda de ropa deportiva en Guadalajara. Vendemos en línea y en nuestra sucursal.",
-                    "offer": "Ej.: Tenis, leggings y chamarras. Los tenis, desde $1,299.",
-                    "shipping": "Ej.: Enviamos a todo el país. En Guadalajara llega en 1 día; al resto, de 2 a 4 días hábiles.",
-                    "contact": "Ej.: Av. Juárez 120, col. Centro, Guadalajara. También entregamos a domicilio.",
-                    "payment_methods": "Ej.: Tarjeta, transferencia SPEI, pago en OXXO y pago contra entrega."
+                "examples": {
+                    "store": {
+                        "about": "Ej.: Tienda de ropa deportiva en {{city}}. Vendemos en línea y en nuestra sucursal.",
+                        "offer": "Ej.: Tenis, leggings y chamarras. Los tenis, desde {{price}}.",
+                        "shipping": "Ej.: Enviamos a todo el país. En nuestra ciudad llega en 1 día; al resto, de 2 a 4 días hábiles.",
+                        "contact": "Ej.: Av. Juárez 120, col. Centro, {{city}}. También nos escribes por aquí.",
+                        "payment_methods": "Ej.: Tarjeta, transferencia SPEI, pago en OXXO y pago contra entrega."
+                    },
+                    "services": {
+                        "about": "Ej.: Empresa de limpieza para oficinas en {{city}}. Vamos a donde estés.",
+                        "offer": "Ej.: Limpieza por horas y planes por mes. La visita, desde {{price}}.",
+                        "contact": "Ej.: Av. Juárez 120, segundo piso, col. Centro, {{city}}.",
+                        "payment_methods": "Ej.: Efectivo, tarjeta y transferencia SPEI."
+                    },
+                    "professional": {
+                        "about": "Ej.: Despacho de abogados en {{city}}. Asesoramos a personas y a empresas."
+                    },
+                    "education": {
+                        "about": "Ej.: Academia de inglés en {{city}}. Clases en grupo o personalizadas, en el plantel y en línea."
+                    },
+                    "real_estate": {
+                        "about": "Ej.: Inmobiliaria en {{city}}. Vendemos y rentamos casas, departamentos y locales.",
+                        "offer": "Ej.: Rentas, ventas y avalúos. La visita al inmueble no tiene costo.",
+                        "faq": "Ej.: ¿Qué piden para rentar? Un aval o una póliza jurídica."
+                    },
+                    "hospitality": {
+                        "about": "Ej.: Hotel familiar en {{city}}, con desayuno y estacionamiento."
+                    },
+                    "automotive": {
+                        "about": "Ej.: Taller en {{city}}. Mantenimiento y refacciones para autos y motos."
+                    },
+                    "b2b": {
+                        "payment_methods": "Ej.: Transferencia. Con crédito aprobado, a 30 días."
+                    }
                 }
             }
         }

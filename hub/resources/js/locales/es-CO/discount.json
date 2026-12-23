@@ -1,0 +1,29 @@
+{
+    "discount": {
+        "title": "Descuento",
+        "toggle": "Dar un cupón de descuento",
+        "percent": "Porcentaje de descuento",
+        "wrong": "Escribe un número entero entre 1 y 100.",
+        "about_one": "Cada persona recibe su propio código: sirve una vez y vence en {{count}} día.",
+        "about_other": "Cada persona recibe su propio código: sirve una vez y vence en {{count}} días.",
+        "without": "Sin el cupón no salen los mensajes que lo anuncian.",
+        "withoutPopup": "Sin el cupón, la ventana invita a recibir tus novedades.",
+        "needed": "{{about}} Es el regalo que anuncian sus mensajes, así que no se puede quitar.",
+        "gives": "Un cupón del {{percent}} %",
+        "coupon": "un cupón del {{percent}} %",
+        "receives_one": "Cada persona recibe {{coupon}}, que vence en {{count}} día.",
+        "receives_other": "Cada persona recibe {{coupon}}, que vence en {{count}} días.",
+        "receivesPlain": "Cada persona recibe {{coupon}}.",
+        "none": "Sin descuento: nadie recibe un cupón.",
+        "before": "Lo puedes cambiar o quitar antes de prenderla.",
+        "beforeFixed": "Puedes cambiar el porcentaje antes de prenderla.",
+        "change": "Cambiar",
+        "changeLabel": "Cambiar el descuento de «{{name}}»",
+        "changeThere": "Cambiar el cupón",
+        "noStore": "Cada cupón lo crea tu tienda en línea. Conéctala para que estos mensajes salgan.",
+        "connectStore": "Conectar la tienda",
+        "confirmTitle": "¿Prender «{{name}}»?",
+        "confirmBody": "Queda funcionando con los valores recomendados y la puedes ajustar o pausar cuando quieras.",
+        "activate": "Prender"
+    }
+}

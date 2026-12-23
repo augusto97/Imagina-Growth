@@ -1,12 +1,9 @@
 {
     "integrations": {
         "title": "API e integraciones",
-        "description": "Conecta tus otros sistemas con la API pública, los webhooks, el servidor MCP y los productos de Imagina.",
-        "docs": "Documentación de la API",
-        "baseUrl": "URL base de la API",
-        "requestsThisMonth": "Peticiones este mes",
-        "rateLimit": "Límite por token",
-        "perMinute": "{{n}} por minuto",
+        "description": "Conecta los productos de Imagina, Claude y tus otros sistemas.",
+        "docs": "Documentación",
+        "baseUrl": "Dirección de la API",
         "planMissing": "Tu plan no incluye la API pública. Los tokens que crees no funcionarán hasta que la actives en Facturación.",
         "notInPlan": "No incluido en tu plan",
         "copy": "Copiar",
@@ -20,10 +17,10 @@
         "delete": "Borrar",
         "done": "Listo, ya lo copié",
         "tabs": {
-            "tokens": "Tokens",
+            "ecosystem": "Productos de Imagina",
+            "mcp": "Claude y otras IA",
             "webhooks": "Webhooks",
-            "mcp": "Servidor MCP",
-            "ecosystem": "Ecosistema Imagina"
+            "tokens": "Tokens"
         },
         "kind": {
             "token": "API",
@@ -36,18 +33,13 @@
             "createHint": "Cada token pertenece a este espacio de trabajo y solo puede lo que marques. Dale a cada integración el suyo.",
             "mcpHint": "Un token para que Claude u otro agente consulte tus datos. Las escrituras solo crean borradores que tú apruebas.",
             "name": "Nombre",
-            "scopes": "Alcances",
-            "prefix": "Token",
-            "lastUsed": "Último uso",
-            "never": "Nunca",
-            "revoked": "Revocado",
+            "scopes": "Permisos",
             "revoke": "Revocar",
             "revokeTitle": "¿Revocar «{{name}}»?",
             "revokeHint": "Deja de funcionar de inmediato. Lo que lo use recibirá un error 401.",
             "revokedToast": "Token revocado",
             "yourToken": "Tu token",
-            "empty": "Aún no hay tokens",
-            "emptyHint": "Crea uno para usar la API en {{url}}.",
+            "empty": "Aún no has creado ninguno.",
             "oauthBy": "OAuth · {{name}}",
             "oauth": "OAuth",
             "expiresOn": "Vence el (opcional)",
@@ -56,7 +48,12 @@
             "expired": "Venció el {{date}}",
             "editTitle": "Editar «{{name}}»",
             "editHint": "La clave es la misma: lo que ya la usa sigue conectado y desde ahora solo puede lo que marques aquí.",
-            "updated": "Token actualizado"
+            "updated": "Token actualizado",
+            "intro": "Para que tu CRM, Zapier, Make o tu programador lean tus datos. Uno para cada sistema.",
+            "usedAt": "Último uso: {{at}}",
+            "neverUsed": "Todavía sin usar",
+            "revokedList_one": "{{count}} que ya no sirve",
+            "revokedList_other": "{{count}} que ya no sirven"
         },
         "scope": {
             "contacts_read": "Ver y buscar contactos (datos enmascarados)",
@@ -96,11 +93,10 @@
             "custom": "Eventos personalizados"
         },
         "webhooks": {
-            "description": "Avisamos a tu URL cada vez que pasa algo, firmado con tu secreto. Compatible con Zapier, Make y n8n.",
+            "description": "Avisan a otro sistema apenas pasa algo aquí: Zapier, Make, n8n o el tuyo.",
             "create": "Crear webhook",
             "edit": "Editar webhook",
-            "empty": "Aún no hay webhooks",
-            "emptyHint": "Crea uno para enviar pedidos, leads o citas a otro sistema en tiempo real.",
+            "empty": "Aún no hay ninguno. Crea uno para enviar pedidos, leads o citas a otro sistema al instante.",
             "name": "Nombre",
             "url": "URL (https)",
             "pickEvents": "Eventos",
@@ -113,8 +109,8 @@
             "newSecret": "Nuevo secreto de firma",
             "events_one": "{{count}} evento",
             "events_other": "{{count}} eventos",
-            "lastSuccess": "último envío correcto {{at}}",
-            "noSuccess": "sin envíos correctos aún",
+            "lastSuccess": "Último envío correcto: {{at}}",
+            "noSuccess": "Sin envíos correctos aún",
             "failures_one": "{{count}} fallo seguido",
             "failures_other": "{{count}} fallos seguidos",
             "ping": "Probar",
@@ -130,8 +126,9 @@
             "rotateAgainHelp": "Ya lo cambiaste hace menos de un día. Si lo cambias otra vez, el de ahora sirve 24 horas más, pero el que tenías antes deja de servir ya.",
             "rotateConfirm": "Cambiar secreto",
             "previousSecret": "El secreto anterior sirve hasta el {{until}}",
-            "deleteConfirm": "¿Borrar este webhook? Dejará de recibir eventos.",
             "deleted": "Webhook borrado",
+            "deleteTitle": "¿Borrar «{{name}}»?",
+            "deleteHelp": "Ese sistema deja de recibir avisos, también los que están esperando. Para volver a usarlo hay que crearlo de nuevo, con otro secreto.",
             "log": "Registro de entregas",
             "failedOnly": "Solo fallidas",
             "noDeliveries": "Aún no hay entregas.",
@@ -185,19 +182,17 @@
                 "dns_unresolved": "La dirección no existe o su dominio no responde. Revisa que esté bien escrita."
             },
             "pingFailedCode": "Tu sistema respondió con el código {{code}}.",
-            "pingFailedNoAnswer": "Tu sistema no respondió a tiempo o no dejó conectar."
+            "pingFailedNoAnswer": "Tu sistema no respondió a tiempo o no dejó conectar.",
+            "more": "Más opciones de {{name}}"
         },
         "mcp": {
-            "title": "Servidor MCP",
-            "description": "Pregúntale a Claude por tus ventas, grupos de clientes, clientes y hallazgos, con tus datos reales.",
-            "url": "URL del servidor",
-            "ask": "Cuando esté conectado, pregunta por ejemplo: «¿Cómo fueron las ventas de octubre frente a septiembre?». Claude podrá lo que permite tu rol, sin copiar tokens.",
-            "claudeCode": "En Claude Code",
+            "title": "Conecta Claude con tu negocio",
+            "description": "Pregúntale por tus ventas, tus clientes y qué hacer, con tus datos reales.",
+            "url": "Dirección para Claude",
+            "claudeCode": "Comando para Claude Code",
             "tools": "Herramientas: get_kpis, run_metric_query, list_segments, list_insights, get_contact_summary, get_setup_status, list_delivery_issues, draft_campaign y draft_segment (solo crean borradores), y get_agent_knowledge y update_agent_knowledge para revisar y enseñarle a tu agente con IA (si no administras la bandeja, los cambios van a revisión).",
             "drafts": "Borradores propuestos por agentes",
             "draftsHint": "Los grupos de clientes que propone un agente no existen hasta que alguien los aprueba aquí. Las campañas borrador se revisan en Campañas.",
-            "noDrafts": "No hay borradores pendientes",
-            "noPermission": "Necesitas permiso de marketing para aprobar borradores.",
             "approve": "Aprobar",
             "discard": "Descartar",
             "approved": "Grupo creado",
@@ -206,17 +201,25 @@
                 "applied": "Aprobado",
                 "discarded": "Descartado"
             },
-            "tokenAlt": "¿Tu cliente no acepta OAuth (Claude Code, Claude Desktop con archivo de configuración)? Úsalo con un token con alcance MCP:"
+            "tokenAlt": "Crea un token para él y pégalo donde te pida la clave.",
+            "askTitle": "Prueba a preguntarle",
+            "askHint": "Ve lo mismo que permite tu rol.",
+            "asks": [
+                "¿Cómo fueron las ventas de este mes frente al anterior?",
+                "¿A qué clientes conviene escribirles hoy?",
+                "¿Qué me falta por configurar?"
+            ],
+            "other": "Claude Code u otro programa",
+            "otherHint": "Con un token, si no puede entrar con tu cuenta."
         },
         "ecosystem": {
             "connected": "Conectado",
             "connect": "Conectar",
             "newToken": "Nuevo token",
-            "events": "Eventos",
-            "permissions": "Qué puede leer y escribir",
+            "permissions": "Qué puede leer y escribir cada uno",
             "connectTitle": "Conectar {{name}}",
             "connectHint": "Creamos un token con los permisos que necesita. Pégalo en la configuración del producto.",
-            "webhookUrl": "URL de webhooks del producto (opcional)",
+            "webhookUrl": "Dirección de webhooks del producto",
             "webhookUrlHint": "Si la tienes, le avisamos en tiempo real de los eventos de la lista.",
             "crm": "Leads, contactos, citas y cotizaciones sincronizados con tu CRM.",
             "base": "Tus clientes, leads y pedidos en una lista de Base, de ida y vuelta.",
@@ -224,8 +227,7 @@
             "reports": "Las ventas, los chats, los leads y las citas de Growth en el reporte de tu cliente.",
             "search": "Búsquedas y búsquedas sin resultados para mejorar el catálogo.",
             "turbo": "Web Vitals por página para detectar la lentitud que hace perder ventas.",
-            "introTitle": "Conecta tus productos de Imagina sin copiar claves",
-            "intro": "Cada tarjeta dice cómo se conecta hoy. Lo desconectas aquí cuando quieras.",
+            "intro": "Se conectan sin copiar claves y los desconectas cuando quieras.",
             "since": "Conectado desde el {{date}}",
             "lastUsed": "último uso {{when}}",
             "neverUsed": "todavía sin usar",
@@ -236,8 +238,7 @@
             "disconnected": "{{name}} quedó desconectado.",
             "notConnected": "Sin conectar",
             "summary": "{{on}} de {{total}} conectados",
-            "baseSync": "Sincronizar con una lista",
-            "baseSyncHint": "Elige la lista y qué dato va en cada columna.",
+            "baseSync": "Elegir una lista",
             "sync": {
                 "ok": "Sincronizó {{when}} con «{{name}}»",
                 "pending": "Conectado, pero todavía no sincroniza ninguna lista.",
@@ -250,7 +251,11 @@
             },
             "reportSteps": "Ver los pasos",
             "signalsSetup": "Recibir sus avisos",
-            "signalsEdit": "Ver la conexión"
+            "signalsEdit": "Ver la conexión",
+            "title": "Productos de Imagina",
+            "listens": "Recibe avisos de: {{list}}",
+            "baseSee": "Ver la sincronización",
+            "more": "Más opciones de {{name}}"
         },
         "reports": {
             "title": "Tus cifras en Imagina Reports",
@@ -270,7 +275,7 @@
                 "aov": "Compra promedio",
                 "sessions": "Visitas",
                 "chats": "Chats",
-                "chat_sales": "Ventas desde los chats",
+                "chat_sales": "Ventas por tus chats",
                 "leads_new": "Leads nuevos",
                 "leads_won": "Leads ganados",
                 "appointments_booked": "Citas agendadas"
@@ -305,10 +310,15 @@
             "save": "Guardar",
             "saved": "Listo: los avisos de Proposals quedan en tus leads.",
             "leaveBody": "Dejan de llegar los avisos. Lo que ya quedó en tus leads se conserva. Borra también el webhook en Proposals."
+        },
+        "api": {
+            "title": "La API",
+            "limit": "Cada token puede hacer hasta {{n}} peticiones por minuto.",
+            "used_one": "Este mes va {{n}}.",
+            "used_other": "Este mes van {{n}}."
         }
     },
     "integrationsPage": {
-        "what": "Para que tu CRM, Zapier, Make o tu programador lean tus datos o reciban avisos. Si no usas otras herramientas, no necesitas nada de esto.",
         "seePlans": "Ver planes"
     }
 }

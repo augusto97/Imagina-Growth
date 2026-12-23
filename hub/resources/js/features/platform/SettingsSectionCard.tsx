@@ -3,13 +3,18 @@ import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMe } from '@/api/queries';
 import { Badge } from '@/components/ui/badge';
+import { BrandMark } from '@/components/ui/brand-mark';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { copyText } from '@/components/ui/copy-field';
+import { InlineFold } from '@/components/ui/fold';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { ServiceMark } from '@/components/ui/service-mark';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
@@ -34,8 +39,8 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
     const dirty = Object.keys(changes).length > 0;
     const set = (key: string, value: string | boolean | null) => setDraft((d) => ({ ...d, [key]: value }));
 
-    const submit = (e: SyntheticEvent) => {
-        e.preventDefault();
+    const submit = (e?: SyntheticEvent) => {
+        e?.preventDefault();
         if (!dirty) {
             toast.info(t('platformSettings.nothingChanged'));
             return;
@@ -56,6 +61,8 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
         );
     };
 
+    useUnsaved(dirty, () => submit(), { within: ['pestana', 'seccion'] });
+
     const configured = section.info.configured;
     // Si una prueba falla, «Ver cómo se arregla» abre la guía de esta sección en «Si algo falla» (0.81.0).
     const guide = useGuideHelp(`guides.platform.${section.key}`);
@@ -65,7 +72,8 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
             <form onSubmit={submit} noValidate>
                 <Card>
                     <CardHeader>
-                        <CardTitle className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                        <CardTitle className="igr:flex igr:flex-wrap igr:items-center igr:gap-2.5">
+                            <SectionMark section={section.key} />
                             {t(`platformSettings.sections.${section.key}.title`)}
                             {configured !== undefined ? (
                                 <Badge variant={configured ? 'success' : 'warning'}>{t(configured ? 'platformSettings.status.configured' : 'platformSettings.status.off')}</Badge>
@@ -89,7 +97,7 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
                         ) : null}
                     </CardContent>
                     <CardFooter className="igr:flex-wrap igr:justify-between">
-                        <p className="igr:text-xs igr:text-muted-foreground">{dirty ? t('platformSettings.unsaved') : ''}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{dirty ? t('platformSettings.unsaved') : ''}</p>
                         <div className="igr:flex igr:gap-2">
                             {dirty ? (
                                 <Button
@@ -112,6 +120,13 @@ export function SettingsSectionCard({ section }: { section: SettingsSection }) {
             </form>
         </GuideHelpContext.Provider>
     );
+}
+
+/** El logo de la empresa cuando la sección es de una sola; las demás van sin él. */
+function SectionMark({ section }: { section: string }) {
+    if (section === 'meta' || section === 'google' || section === 'tiktok' || section === 'linkedin') return <BrandMark brand={section} size="sm" />;
+    if (section === 'microsoft') return <ServiceMark service="microsoft" size="sm" />;
+    return section === 'ai' ? <ServiceMark service="claude" size="sm" /> : null;
 }
 
 function FieldRow({
@@ -150,7 +165,7 @@ function FieldRow({
         control = <SecretInput id={id} field={field} draft={draft} onChange={onChange} />;
     } else if (field.type === 'bool') {
         control = (
-            <label className="igr:inline-flex igr:items-center igr:gap-2 igr:text-[13px]">
+            <label className="igr:inline-flex igr:items-center igr:gap-2 igr:text-support">
                 <input id={id} type="checkbox" checked={effectiveBool(field, draft)} onChange={(e) => onChange(field.key, e.target.checked)} />
                 {effectiveBool(field, draft) ? yes : no}
             </label>
@@ -190,20 +205,20 @@ function FieldRow({
                 <Label htmlFor={id}>{t(`${base}.label`)}</Label>
                 <SourceBadge field={field} />
                 {field.type !== 'secret' && field.source === 'panel' && !cleared ? (
-                    <Button type="button" variant="link" size="sm" className="igr:h-auto igr:text-xs" onClick={() => onChange(field.key, null)}>
+                    <Button type="button" variant="link" size="sm" className="igr:h-auto igr:text-caption" onClick={() => onChange(field.key, null)}>
                         <Undo2 />
                         {t('platformSettings.reset')}
                     </Button>
                 ) : null}
             </div>
             <div className="igr:max-w-xl">{control}</div>
-            <p className="igr:text-xs igr:text-muted-foreground">{t(`${base}.help`)}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t(`${base}.help`)}</p>
             {where ? (
-                <p className="igr:text-xs igr:text-muted-foreground">
+                <p className="igr:text-caption igr:text-muted-foreground">
                     <span className="igr:font-medium">{t('platformSettings.where')}</span> {where}
                 </p>
             ) : null}
-            {cleared && field.type !== 'secret' ? <p className="igr:text-xs igr:text-warning">{t('platformSettings.resetHint')}</p> : null}
+            {cleared && field.type !== 'secret' ? <p className="igr:text-caption igr:text-warning">{t('platformSettings.resetHint')}</p> : null}
             <FieldError message={error} />
         </div>
     );
@@ -286,7 +301,7 @@ function SecretInput({ id, field, draft, onChange }: { id: string; field: Settin
                 ) : null}
             </div>
             {generated ? (
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-md igr:border igr:border-warning/40 igr:bg-warning/10 igr:p-2 igr:text-xs">
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-md igr:border igr:border-warning-line igr:bg-warning-soft igr:p-2 igr:text-caption">
                     <span>{t('platformSettings.generated')}</span>
                     <Button
                         type="button"
@@ -306,29 +321,37 @@ function SecretInput({ id, field, draft, onChange }: { id: string; field: Settin
 function VapidButton({ configured }: { configured: boolean }) {
     const { t } = useTranslation();
     const generate = useGenerateVapid();
+    const [asking, setAsking] = useState(false);
+    const run = () =>
+        generate.mutate(undefined, {
+            onSuccess: () => toast.success(t('platformSettings.push.generated')),
+            onError: (e) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined),
+            onSettled: () => setAsking(false),
+        });
     return (
-        <Button
-            type="button"
-            variant="outline"
-            loading={generate.isPending}
-            onClick={() => {
-                if (configured && !window.confirm(t('platformSettings.push.regenerateConfirm'))) return;
-                generate.mutate(undefined, {
-                    onSuccess: () => toast.success(t('platformSettings.push.generated')),
-                    onError: (e) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined),
-                });
-            }}
-        >
-            <KeyRound />
-            {t(configured ? 'platformSettings.push.regenerate' : 'platformSettings.push.generate')}
-        </Button>
+        <>
+            <Button type="button" variant="outline" loading={generate.isPending} onClick={() => (configured ? setAsking(true) : run())}>
+                <KeyRound />
+                {t(configured ? 'platformSettings.push.regenerate' : 'platformSettings.push.generate')}
+            </Button>
+            <ConfirmDialog
+                open={asking}
+                onOpenChange={setAsking}
+                tone="danger"
+                title={t('platformSettings.push.regenerateTitle')}
+                description={t('platformSettings.push.regenerateHelp')}
+                confirmLabel={t('platformSettings.push.regenerate')}
+                loading={generate.isPending}
+                onConfirm={run}
+            />
+        </>
     );
 }
 
 function CopyValue({ label, value }: { label: string; value: string }) {
     const { t } = useTranslation();
     return (
-        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-xs">
+        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-caption">
             <span className="igr:text-muted-foreground">{label}</span>
             <code className="igr:break-all igr:rounded igr:bg-muted igr:px-1.5 igr:py-0.5 igr:font-mono">{value}</code>
             <Button
@@ -400,7 +423,7 @@ function MailTestForm() {
                 </Button>
             </div>
             <FieldError message={isApiError(test.error) ? test.error.fieldErrors.to : undefined} />
-            <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.mail.testHelp')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.mail.testHelp')}</p>
             {result ? (
                 <Callout tone={result.sent ? 'success' : 'danger'} title={result.sent ? t('platformSettings.mail.sentTitle') : t('platformSettings.mail.failedTitle')}>
                     <p>{result.message}</p>
@@ -409,17 +432,16 @@ function MailTestForm() {
                             <GuideHelpButton always />
                         </div>
                     )}
-                    <ul className="igr:mt-1 igr:space-y-0.5 igr:text-xs igr:text-muted-foreground">
+                    <ul className="igr:mt-1 igr:space-y-0.5 igr:text-caption igr:text-muted-foreground">
                         {result.sent ? <li>{t('platform.mail.sent', { to: result.to })}</li> : null}
                         {result.from ? <li>{t('platformSettings.mail.from', { from: result.from })}</li> : null}
                         {result.server_response ? <li className="igr:break-all">{t('platformSettings.mail.server', { response: result.server_response })}</li> : null}
                         {result.message_id ? <li className="igr:break-all">{t('platformSettings.mail.messageId', { id: result.message_id })}</li> : null}
                     </ul>
                     {result.detail ? (
-                        <details className="igr:mt-1 igr:text-xs">
-                            <summary className="igr:cursor-pointer igr:text-muted-foreground">{t('platformSettings.mail.detail')}</summary>
-                            <p className="igr:mt-1 igr:break-all igr:font-mono">{result.detail}</p>
-                        </details>
+                        <InlineFold className="igr:mt-1 igr:text-muted-foreground" label={t('platformSettings.mail.detail')}>
+                            <p className="igr:mt-1 igr:font-mono igr:text-caption igr:break-all">{result.detail}</p>
+                        </InlineFold>
                     ) : null}
                 </Callout>
             ) : null}
@@ -439,7 +461,7 @@ function SectionExtras({ section, dirty }: { section: SettingsSection; dirty: bo
         case 'mail':
             return (
                 <div className={box}>
-                    <p className="igr:text-[13px]">
+                    <p className="igr:text-support">
                         {info.configured
                             ? t('platformSettings.mail.on', { mailer: t(`platformSettings.options.mail.driver.${info.mailer ?? ''}`, { defaultValue: info.mailer ?? '' }) })
                             : t('platformSettings.mail.off')}
@@ -453,7 +475,7 @@ function SectionExtras({ section, dirty }: { section: SettingsSection; dirty: bo
                 <div className={box}>
                     {info.webhook_url ? (
                         <>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ses.subscribe')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.ses.subscribe')}</p>
                             <CopyValue label={t('platformSettings.urls.webhook')} value={info.webhook_url} />
                         </>
                     ) : null}
@@ -482,16 +504,16 @@ function SectionExtras({ section, dirty }: { section: SettingsSection; dirty: bo
                             </Badge>
                         ) : null}
                     </div>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ses.setupHelp')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.ses.setupHelp')}</p>
                     {last ? (
                         <>
-                            <p className="igr:text-xs igr:text-muted-foreground">
+                            <p className="igr:text-caption igr:text-muted-foreground">
                                 {last.message} {t('platformSettings.ses.last', { at: formatDateTime(last.checked_at, workspace.locale) })}
                             </p>
                             {last.status === 'ok' ? null : <GuideHelpButton always />}
                         </>
                     ) : (
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ses.never')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.ses.never')}</p>
                     )}
                 </div>
             );
@@ -503,15 +525,15 @@ function SectionExtras({ section, dirty }: { section: SettingsSection; dirty: bo
         case 'microsoft':
             return (
                 <div className={box}>
-                    <p className="igr:text-[13px] igr:font-medium">{t('platformSettings.urls.title')}</p>
+                    <p className="igr:text-support igr:font-medium">{t('platformSettings.urls.title')}</p>
                     {info.callback_url ? <CopyValue label={t('platformSettings.urls.callback')} value={info.callback_url} /> : null}
                     {info.webhook_url ? <CopyValue label={t('platformSettings.urls.webhook')} value={info.webhook_url} /> : null}
                     {info.domain ? <CopyValue label={t('platformSettings.urls.domain')} value={info.domain} /> : null}
-                    {section.key === 'meta' ? <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.meta.webhookFields')}</p> : null}
+                    {section.key === 'meta' ? <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.meta.webhookFields')}</p> : null}
                     {section.key === 'meta' && (info.connected_accounts ?? 0) > 0 ? (
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.meta.accounts', { count: info.connected_accounts })}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.meta.accounts', { count: info.connected_accounts })}</p>
                     ) : null}
-                    {section.key === 'google' && info.calendar_legacy ? <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.google.legacy')}</p> : null}
+                    {section.key === 'google' && info.calendar_legacy ? <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.google.legacy')}</p> : null}
                 </div>
             );
         case 'payments':
@@ -519,14 +541,14 @@ function SectionExtras({ section, dirty }: { section: SettingsSection; dirty: bo
         case 'legal':
             return (
                 <div className={box}>
-                    <p className="igr:text-[13px] igr:font-medium">{t('platformSettings.legal.urlsTitle')}</p>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.legal.urlsHelp')}</p>
+                    <p className="igr:text-support igr:font-medium">{t('platformSettings.legal.urlsTitle')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.legal.urlsHelp')}</p>
                     {info.privacy_url ? <CopyValue label={t('platformSettings.legal.privacy')} value={info.privacy_url} /> : null}
                     {info.terms_url ? <CopyValue label={t('platformSettings.legal.terms')} value={info.terms_url} /> : null}
                     {info.deletion_url ? <CopyValue label={t('platformSettings.legal.deletion')} value={info.deletion_url} /> : null}
                     {info.deletion_callback_url ? <CopyValue label={t('platformSettings.legal.callback')} value={info.deletion_callback_url} /> : null}
                     {info.pages ? (
-                        <p className="igr:flex igr:flex-wrap igr:gap-x-3 igr:gap-y-1 igr:text-xs">
+                        <p className="igr:flex igr:flex-wrap igr:gap-x-3 igr:gap-y-1 igr:text-caption">
                             {(['privacy', 'terms', 'deletion'] as const).map((page) => (
                                 <a key={page} href={info.pages?.[page]} target="_blank" rel="noopener noreferrer" className="igr:text-primary igr:underline-offset-2 igr:hover:underline">
                                     {t(`platformSettings.legal.view.${page}`)}
@@ -535,20 +557,20 @@ function SectionExtras({ section, dirty }: { section: SettingsSection; dirty: bo
                         </p>
                     ) : null}
                     {info.configured ? null : <Callout tone="warning">{t('platformSettings.legal.noEmail')}</Callout>}
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.legal.lawyer')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.legal.lawyer')}</p>
                 </div>
             );
         case 'security': {
             const sites = info.signature_v1_sites ?? [];
             return (
                 <div className={box}>
-                    <p className="igr:text-[13px]">
+                    <p className="igr:text-support">
                         {sites.length === 0
                             ? t('platformSettings.security.signatureAll')
                             : t('platformSettings.security.signatureSome', { count: sites.length, version: info.signature_v2_min_plugin ?? '' })}
                     </p>
                     {sites.length > 0 ? (
-                        <ul className="igr:list-disc igr:space-y-0.5 igr:pl-5 igr:text-xs igr:text-muted-foreground">
+                        <ul className="igr:list-disc igr:space-y-0.5 igr:pl-5 igr:text-caption igr:text-muted-foreground">
                             {sites.slice(0, 20).map((s) => (
                                 <li key={s}>{s}</li>
                             ))}

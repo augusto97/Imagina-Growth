@@ -109,7 +109,7 @@ return [
         'title' => 'Tus conversaciones de ayer a hoy',
         'text' => 'Buenos días:name. En las últimas 24 horas: :list. Míralo en tu Inicio.',
         'attended' => '{1} la IA atendió 1 chat (resolvió sola :alone)|[2,*] la IA atendió :n chats y resolvió sola :alone',
-        'sales' => '{1} 1 venta desde conversaciones por :amount|[2,*] :n ventas desde conversaciones por :amount',
+        'sales' => '{1} 1 venta por tus chats, de :amount|[2,*] :n ventas por tus chats, que suman :amount',
         'waiting' => '{1} 1 chat espera a una persona|[2,*] :n chats esperan a una persona',
         'nobody_waiting' => 'nadie espera respuesta',
     ],

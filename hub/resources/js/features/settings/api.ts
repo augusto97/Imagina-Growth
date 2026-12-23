@@ -13,9 +13,12 @@ export function useSaveBusinessHours(ws: string) {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (hours: BusinessHours) => api.patch<Workspace>(wsPath(ws), { business_hours: hours }),
-        onSuccess: () => {
-            void qc.invalidateQueries({ queryKey: keys.me });
+        // Espera a que llegue lo guardado (0.84.0): si no, el editor mostraba por un momento el horario de antes.
+        onSuccess: async () => {
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'agent', 'settings'] });
+            // La agenda sigue este horario (0.84.0).
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'bookings'] });
+            await qc.invalidateQueries({ queryKey: keys.me });
         },
     });
 }

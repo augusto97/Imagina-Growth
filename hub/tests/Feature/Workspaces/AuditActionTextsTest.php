@@ -18,6 +18,7 @@ const AGN_DYNAMIC_AUDIT_ACTIONS = [
     'Domain/Billing/Http/PlatformPlansController.php' => ['platform.plan_archived', 'platform.plan_restored'],
     'Domain/Bookings/Http/BookingController.php' => ['appointment.confirm', 'appointment.complete', 'appointment.no-show', 'appointment.cancel', 'appointment.reschedule'],
     'Domain/Bookings/Http/PackagePurchaseController.php' => ['package.adjusted', 'package.expiry', 'package.returned'],
+    'Domain/Campaigns/Actions/PrepareCampaignGroups.php' => ['campaign.group_missing', 'campaign.not_prepared'],
     'Domain/Campaigns/Http/CampaignController.php' => ['campaign.paused', 'campaign.resumed', 'campaign.cancelled'],
     'Domain/Contacts/Http/ProfileController.php' => ['consent.granted_by_admin', 'consent.revoked_by_admin'],
     'Domain/Intelligence/Http/InsightController.php' => ['insight.dismissed', 'insight.actioned', 'insight.seen', 'insight.snoozed'],
@@ -25,6 +26,7 @@ const AGN_DYNAMIC_AUDIT_ACTIONS = [
     'Domain/Platform/Http/PlatformHolidaysController.php' => ['platform.holiday_set', 'platform.holiday_removed'],
     'Domain/Platform/Http/PlatformSettingsController.php' => ['platform.settings_updated', 'platform.settings_generated'],
     'Domain/Platform/Support/Impersonations.php' => ['support.impersonation_started', 'support.impersonation_ended'],
+    'Domain/Sites/Addresses/DecideSiteAddress.php' => ['site.address_copy', 'site.address_moved', 'site.address_both'],
     'Domain/Surveys/Http/NpsController.php' => ['surveys.nps_updated', 'surveys.csat_updated'],
 ];
 

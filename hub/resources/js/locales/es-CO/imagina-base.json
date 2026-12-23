@@ -6,14 +6,14 @@
         "more": "Más opciones de Imagina Base",
         "noAccess": "Solo el dueño o un administrador conecta Imagina Base.",
         "connect": {
-            "title": "Conecta tu Imagina Base",
-            "body": "Con una llave de tu Imagina Base, Growth crea o usa la lista que elijas y la mantiene al día sola.",
+            "title": "Conéctalo con una llave",
+            "body": "Growth crea la lista o usa la que elijas, y la mantiene al día sola.",
             "steps": {
                 "one": "En Imagina Base entra a «Ajustes → API».",
                 "two": "Crea una llave con permiso «Leer y escribir».",
                 "three": "Cópiala y pégala aquí."
             },
-            "roleTip": "La llave actúa como quien la crea: su rol en Base (Ajustes → Roles) necesita «Usar la API» y, para que Growth cree la lista y sus campos, «Gestionar listas» y «Gestionar campos».",
+            "roleTip": "Quien la crea necesita en su rol de Base (Ajustes → Roles) «Usar la API» y, para que Growth cree la lista, «Gestionar listas» y «Gestionar campos».",
             "token": "Llave de Imagina Base",
             "tokenHint": "Empieza por ib_pat_. Base la muestra una sola vez; aquí queda guardada cifrada.",
             "tokenProblem": {

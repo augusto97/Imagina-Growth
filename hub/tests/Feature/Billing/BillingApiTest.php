@@ -63,7 +63,9 @@ it('el dueño pide otro plan y avisa al equipo de la plataforma', function () {
     $admin = $this->userWith2fa(['is_platform_admin' => true, 'email' => 'equipo@imagina.co']);
     $this->actingAs($this->owner)->postJson($this->url.'/plan-request', ['plan_id' => 'crecimiento', 'note' => 'Llega diciembre'])
         ->assertCreated()->assertJsonPath('status', 'pending');
-    Mail::assertSent(PlanChangeRequestedMail::class, fn (PlanChangeRequestedMail $m) => $m->hasTo('equipo@imagina.co') && $m->note === 'Llega diciembre');
+    Mail::assertSent(PlanChangeRequestedMail::class, fn (PlanChangeRequestedMail $m) => $m->hasTo('equipo@imagina.co') && $m->note === 'Llega diciembre'
+        // 0.84.0 (P24): antes llevaba al panel dentro del negocio del cliente, donde quien administra la plataforma no entra.
+        && $m->url === rtrim((string) config('app.url'), '/').'/plataforma?pestana=requests');
     $this->getJson($this->url)->assertJsonPath('pending_request.to_plan', 'crecimiento');
 
     // Ni un plan de agencia, ni uno anterior, ni el mismo plan se pueden pedir.
@@ -76,6 +78,31 @@ it('el dueño pide otro plan y avisa al equipo de la plataforma', function () {
     expect(DB::table('audit_logs')->where('action', 'billing.plan_requested')->count())->toBe(2);
     unset($admin);
 });
+
+it('en la prueba, o cuando ya terminó, se puede pedir quedarse con el plan que se está probando; al aplicarlo la prueba termina (0.84.0)', function (string $status, int $days) {
+    $admin = $this->userWith2fa(['is_platform_admin' => true, 'email' => 'equipo@imagina.co']);
+    $account = fn () => DB::table('accounts')->where('id', $this->ws->account_id);
+    $account()->update(['billing_status' => $status, 'trial_ends_at' => now()->addDays($days), 'grace_ends_at' => $status === 'trial' ? null : now()->addDays(7 + $days)]);
+
+    $id = $this->actingAs($this->owner)->postJson($this->url.'/plan-request', ['plan_id' => 'tienda_inicio'])->assertCreated()->json('id');
+    // El aviso al equipo no dice «cambiar» cuando no hay cambio.
+    Mail::assertSent(PlanChangeRequestedMail::class, function (PlanChangeRequestedMail $m): bool {
+        expect($m->envelope()->subject)->toContain('quiere quedarse con el plan')->and($m->render())->toContain('la prueba termina');
+
+        return $m->hasTo('equipo@imagina.co');
+    });
+    $this->getJson($this->url)->assertJsonPath('pending_request.to_plan', 'tienda_inicio');
+
+    $this->actingAs($admin)->postJson('/api/platform/plan-requests/'.$id.'/apply')->assertOk();
+    expect((array) $account()->first(['plan_id', 'billing_status', 'trial_ends_at', 'grace_ends_at']))
+        ->toBe(['plan_id' => 'tienda_inicio', 'billing_status' => 'active', 'trial_ends_at' => null, 'grace_ends_at' => null]);
+    // Ya sin prueba, pedir el mismo plan no tiene sentido.
+    $this->actingAs($this->owner)->postJson($this->url.'/plan-request', ['plan_id' => 'tienda_inicio'])->assertStatus(422);
+})->with([
+    'en prueba' => ['trial', 2],
+    'terminó y corre la gracia' => ['grace', -1],
+    'terminó y se pausaron los envíos' => ['suspended', -9],
+]);
 
 it('descarga el PDF de su factura y nunca el de otra cuenta', function () {
     $mine = billingInvoiceFor(Account::query()->find($this->ws->account_id));

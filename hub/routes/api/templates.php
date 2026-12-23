@@ -24,6 +24,8 @@ Route::post('templates/library/{key}', [TemplateController::class, 'install'])->
 Route::get('templates/wa-sources', [TemplateController::class, 'waSources']);
 Route::get('templates/business-profile', [TemplateController::class, 'businessProfile']);
 Route::put('templates/business-profile', [TemplateController::class, 'updateBusinessProfile']);
+// «En blanco» no crea nada hasta el primer guardado (0.84.0).
+Route::get('templates/blank', [TemplateController::class, 'blank']);
 Route::get('templates/{template}', [TemplateController::class, 'show']);
 Route::patch('templates/{template}', [TemplateController::class, 'update']);
 Route::delete('templates/{template}', [TemplateController::class, 'destroy']);

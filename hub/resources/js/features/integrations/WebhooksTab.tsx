@@ -1,15 +1,18 @@
-import { Plus, RotateCw, Send, Webhook } from 'lucide-react';
+import { KeyRound, Pause, Pencil, Play, Plus, RotateCw, Send, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { EmptyState, ErrorState, FieldError } from '@/components/ui/misc';
+import { ErrorState, FieldError } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { errorMessage } from '@/features/contacts/errors';
@@ -17,6 +20,7 @@ import { ConnectionGuide } from '@/features/guides/ConnectionGuide';
 import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { GuideHelpContext, useGuideHelp } from '@/features/guides/help';
 import { formatDateTime } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
     type DeliveryRow,
@@ -34,11 +38,6 @@ import {
 import { SecretReveal } from './SecretReveal';
 import { replaySince, webhookNotice, webhookProblem } from './webhookHealth';
 
-const STATUS_TONE = {
-    active: 'success',
-    failing: 'warning',
-    paused: 'muted',
-} as const;
 const STATE_VARIANT = {
     ok: 'success',
     failed: 'destructive',
@@ -54,6 +53,7 @@ export function WebhooksTab({ ws, overview }: { ws: string; overview: Integratio
     const [open, setOpen] = useState<string | null>(null);
     const [secret, setSecret] = useState<{ value: string; until: string | null } | null>(null);
     const [rotating, setRotating] = useState<WebhookRow | null>(null);
+    const [deleting, setDeleting] = useState<WebhookRow | null>(null);
     const save = useSaveWebhook(ws);
     const remove = useDeleteWebhook(ws);
     const rotate = useRotateSecret(ws);
@@ -62,126 +62,108 @@ export function WebhooksTab({ ws, overview }: { ws: string; overview: Integratio
     const [failed, setFailed] = useState<{ id: string; delivery: DeliveryRow } | null>(null);
     const guide = useGuideHelp('guides.connections.webhooks');
 
-    if (hooks.isError) return <ErrorState error={hooks.error} onRetry={() => void hooks.refetch()} />;
+    if (blockedByError(hooks)) return <ErrorState error={hooks.error} onRetry={() => void hooks.refetch()} />;
     if (hooks.isPending) return <Skeleton className="igr:h-40" />;
 
     return (
         <GuideHelpContext.Provider value={guide.help}>
             <div className="igr:space-y-4">
-                <div className="igr:flex igr:items-center igr:justify-between igr:gap-3">
-                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('integrations.webhooks.description')}</p>
-                    <Button onClick={() => setEditing('new')}>
-                        <Plus className="igr:size-4" aria-hidden />
-                        {t('integrations.webhooks.create')}
-                    </Button>
-                </div>
-                <ConnectionGuide card="webhooks" defaultOpen={hooks.data.length === 0} failing={hooks.data.some((h) => webhookNotice(h) === 'holding' || webhookNotice(h) === 'autoPaused')} focus={guide.focus} />
-                {hooks.data.length === 0 ? (
-                    <Card>
-                        <EmptyState icon={Webhook} title={t('integrations.webhooks.empty')} description={t('integrations.webhooks.emptyHint')} />
-                    </Card>
-                ) : (
-                    hooks.data.map((h) => (
-                        <Card key={h.id} data-testid="webhook-card">
-                            <CardHeader className="igr:flex-row igr:items-start igr:justify-between igr:gap-3 igr:space-y-0">
-                                <div className="igr:min-w-0">
-                                    <CardTitle className="igr:flex igr:items-center igr:gap-2">
-                                        <StatusDot tone={STATUS_TONE[h.status]} />
-                                        {h.name ?? h.url}
-                                        <Badge variant={h.status === 'active' ? 'success' : h.status === 'failing' ? 'warning' : 'outline'}>
-                                            {t(`integrations.webhooks.status.${h.status}`)}
-                                        </Badge>
-                                        {h.include_pii && <Badge variant="warning">{t('integrations.webhooks.withPii')}</Badge>}
-                                    </CardTitle>
-                                    <CardDescription className="igr:mt-1 igr:truncate igr:font-mono igr:text-xs">{h.url}</CardDescription>
-                                    <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">
-                                        {t('integrations.webhooks.events', {
-                                            count: h.events.length,
-                                        })}
-                                        : {h.events.join(', ')}
-                                        {' · '}
-                                        {h.last_success_at
-                                            ? t('integrations.webhooks.lastSuccess', {
-                                                  at: formatDateTime(h.last_success_at),
-                                              })
-                                            : t('integrations.webhooks.noSuccess')}
-                                        {h.consecutive_failures > 0 && ` · ${t('integrations.webhooks.failures', { count: h.consecutive_failures })}`}
-                                    </p>
-                                    {h.previous_secret_until ? (
-                                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">
-                                            {t('integrations.webhooks.previousSecret', { until: formatDateTime(h.previous_secret_until) })}
-                                        </p>
-                                    ) : null}
-                                </div>
-                                <div className="igr:flex igr:shrink-0 igr:flex-wrap igr:justify-end igr:gap-1">
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        loading={ping.isPending && ping.variables === h.id}
-                                        onClick={() =>
-                                            ping.mutate(h.id, {
-                                                onSuccess: (r) => {
-                                                    setFailed(r.data.state === 'ok' ? null : { id: h.id, delivery: r.data });
-                                                    if (r.data.state === 'ok') toast.success(t('integrations.webhooks.pingOk', { code: r.data.status_code ?? '' }));
-                                                },
-                                                onError: (e) => toast.error(errorMessage(e, t)),
-                                            })
-                                        }
-                                    >
-                                        <Send className="igr:size-3.5" aria-hidden />
-                                        {t('integrations.webhooks.ping')}
-                                    </Button>
-                                    <Button variant="ghost" size="sm" onClick={() => setOpen(open === h.id ? null : h.id)}>
-                                        {open === h.id ? t('integrations.webhooks.hideLog') : t('integrations.webhooks.showLog')}
-                                    </Button>
-                                    <Button variant="ghost" size="sm" onClick={() => setEditing(h)}>
-                                        {t('integrations.edit')}
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() =>
-                                            save.mutate(
-                                                {
-                                                    id: h.id,
-                                                    status: h.status === 'paused' ? 'active' : 'paused',
-                                                },
-                                                {
-                                                    onError: (e) => toast.error(errorMessage(e, t)),
-                                                },
-                                            )
-                                        }
-                                    >
-                                        {h.status === 'paused' ? t('integrations.webhooks.resume') : t('integrations.webhooks.pause')}
-                                    </Button>
-                                    <Button variant="ghost" size="sm" onClick={() => setRotating(h)}>
-                                        {t('integrations.webhooks.rotate')}
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="igr:text-destructive"
-                                        onClick={() =>
-                                            window.confirm(t('integrations.webhooks.deleteConfirm')) &&
-                                            remove.mutate(h.id, {
-                                                onSuccess: () => toast.success(t('integrations.webhooks.deleted')),
-                                            })
-                                        }
-                                    >
-                                        {t('integrations.delete')}
-                                    </Button>
-                                </div>
-                            </CardHeader>
-                            {failed?.id === h.id ? <PingFailure delivery={failed.delivery} onDismiss={() => setFailed(null)} /> : null}
-                            <HealthNotice h={h} />
-                            {open === h.id && (
-                                <CardContent>
-                                    <DeliveriesLog ws={ws} webhook={h} />
-                                </CardContent>
-                            )}
-                        </Card>
-                    ))
-                )}
+                <StaleLine query={hooks} />
+                <Card className="igr:overflow-hidden">
+                    <CardHeading
+                        title={t('integrations.tabs.webhooks')}
+                        description={t('integrations.webhooks.description')}
+                        action={
+                            <Button size="sm" onClick={() => setEditing('new')}>
+                                <Plus aria-hidden />
+                                {t('integrations.webhooks.create')}
+                            </Button>
+                        }
+                    />
+                    {hooks.data.length === 0 ? (
+                        <p className="igr:border-t igr:px-4 igr:py-4 igr:text-support igr:text-muted-foreground igr:sm:px-5">{t('integrations.webhooks.empty')}</p>
+                    ) : (
+                        <ul className={CARD_ROWS}>
+                            {hooks.data.map((h) => (
+                                <li key={h.id} data-testid="webhook-card" className="igr:space-y-3 igr:px-4 igr:py-3.5 igr:text-support igr:sm:px-5">
+                                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-4 igr:gap-y-2.5">
+                                        <div className="igr:min-w-0 igr:flex-1 igr:basis-64">
+                                            <h3 className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2.5 igr:gap-y-1 igr:text-body igr:font-medium">
+                                                <span className="igr:min-w-0 igr:truncate">{h.name ?? h.url}</span>
+                                                {h.status === 'failing' ? (
+                                                    <Badge variant="warning">{t('integrations.webhooks.status.failing')}</Badge>
+                                                ) : (
+                                                    <span className="igr:inline-flex igr:items-center igr:gap-2 igr:text-support igr:font-normal igr:text-muted-foreground">
+                                                        <StatusDot tone={h.status === 'active' ? 'success' : 'muted'} />
+                                                        {t(`integrations.webhooks.status.${h.status}`)}
+                                                    </span>
+                                                )}
+                                            </h3>
+                                            {h.name ? <p className="igr:truncate igr:font-mono igr:text-caption igr:text-muted-foreground">{h.url}</p> : null}
+                                            <p className="igr:mt-0.5 igr:break-words igr:text-muted-foreground">
+                                                {t('integrations.webhooks.events', { count: h.events.length })}: {h.events.join(', ')}
+                                                {h.include_pii ? ` · ${t('integrations.webhooks.withPii')}` : null}
+                                            </p>
+                                            <p className="igr:text-caption igr:text-muted-foreground">
+                                                {h.last_success_at ? t('integrations.webhooks.lastSuccess', { at: formatDateTime(h.last_success_at) }) : t('integrations.webhooks.noSuccess')}
+                                                {h.consecutive_failures > 0 ? ` · ${t('integrations.webhooks.failures', { count: h.consecutive_failures })}` : null}
+                                                {h.previous_secret_until ? ` · ${t('integrations.webhooks.previousSecret', { until: formatDateTime(h.previous_secret_until) })}` : null}
+                                            </p>
+                                        </div>
+                                        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                loading={ping.isPending && ping.variables === h.id}
+                                                onClick={() =>
+                                                    ping.mutate(h.id, {
+                                                        onSuccess: (r) => {
+                                                            setFailed(r.data.state === 'ok' ? null : { id: h.id, delivery: r.data });
+                                                            if (r.data.state === 'ok') toast.success(t('integrations.webhooks.pingOk', { code: r.data.status_code ?? '' }));
+                                                        },
+                                                        onError: (e) => toast.error(errorMessage(e, t)),
+                                                    })
+                                                }
+                                            >
+                                                <Send aria-hidden />
+                                                {t('integrations.webhooks.ping')}
+                                            </Button>
+                                            <Button variant="ghost" size="sm" aria-expanded={open === h.id} onClick={() => setOpen(open === h.id ? null : h.id)}>
+                                                {open === h.id ? t('integrations.webhooks.hideLog') : t('integrations.webhooks.showLog')}
+                                            </Button>
+                                            <MoreMenu size="sm" label={t('integrations.webhooks.more', { name: h.name ?? h.url })}>
+                                                <DropdownMenuItem onSelect={() => setEditing(h)}>
+                                                    <Pencil aria-hidden />
+                                                    {t('integrations.edit')}
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    onSelect={() =>
+                                                        save.mutate({ id: h.id, status: h.status === 'paused' ? 'active' : 'paused' }, { onError: (e) => toast.error(errorMessage(e, t)) })
+                                                    }
+                                                >
+                                                    {h.status === 'paused' ? <Play aria-hidden /> : <Pause aria-hidden />}
+                                                    {h.status === 'paused' ? t('integrations.webhooks.resume') : t('integrations.webhooks.pause')}
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem onSelect={() => setRotating(h)}>
+                                                    <KeyRound aria-hidden />
+                                                    {t('integrations.webhooks.rotate')}
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem className="igr:text-destructive igr:[&_svg]:text-destructive" onSelect={() => setDeleting(h)}>
+                                                    <Trash2 aria-hidden />
+                                                    {t('integrations.delete')}
+                                                </DropdownMenuItem>
+                                            </MoreMenu>
+                                        </div>
+                                    </div>
+                                    {failed?.id === h.id ? <PingFailure delivery={failed.delivery} onDismiss={() => setFailed(null)} /> : null}
+                                    <HealthNotice h={h} />
+                                    {open === h.id && <DeliveriesLog ws={ws} webhook={h} />}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Card>
+                <ConnectionGuide card="webhooks" failing={hooks.data.some((h) => webhookNotice(h) === 'holding' || webhookNotice(h) === 'autoPaused')} focus={guide.focus} />
                 {editing !== null && (
                     <WebhookDialog
                         key={editing === 'new' ? 'new' : editing.id}
@@ -210,6 +192,23 @@ export function WebhooksTab({ ws, overview }: { ws: string; overview: Integratio
                         })
                     }
                 />
+                <ConfirmDialog
+                    open={deleting !== null}
+                    onOpenChange={(o) => (o ? null : setDeleting(null))}
+                    tone="danger"
+                    loading={remove.isPending}
+                    title={t('integrations.webhooks.deleteTitle', { name: deleting?.name })}
+                    description={t('integrations.webhooks.deleteHelp')}
+                    confirmLabel={t('integrations.delete')}
+                    onConfirm={() =>
+                        deleting &&
+                        remove.mutate(deleting.id, {
+                            onSuccess: () => toast.success(t('integrations.webhooks.deleted')),
+                            onError: (e) => toast.error(errorMessage(e, t)),
+                            onSettled: () => setDeleting(null),
+                        })
+                    }
+                />
                 <Dialog open={secret !== null} onOpenChange={(o) => !o && setSecret(null)}>
                     <DialogContent>
                         <DialogHeader>
@@ -217,7 +216,7 @@ export function WebhooksTab({ ws, overview }: { ws: string; overview: Integratio
                             <DialogDescription>{t('integrations.webhooks.signatureHint')}</DialogDescription>
                         </DialogHeader>
                         {secret && <SecretReveal label={t('integrations.webhooks.secret')} value={secret.value} />}
-                        {secret?.until ? <p className="igr:text-[13px] igr:text-muted-foreground">{t('integrations.webhooks.previousSecret', { until: formatDateTime(secret.until) })}</p> : null}
+                        {secret?.until ? <p className="igr:text-support igr:text-muted-foreground">{t('integrations.webhooks.previousSecret', { until: formatDateTime(secret.until) })}</p> : null}
                         <DialogFooter>
                             <Button onClick={() => setSecret(null)}>{t('integrations.done')}</Button>
                         </DialogFooter>
@@ -237,15 +236,13 @@ export function PingFailure({ delivery, onDismiss }: { delivery: DeliveryRow; on
     const reason = code !== null ? t('integrations.webhooks.pingFailedCode', { code }) : known ? t(`integrations.webhooks.errors.${error}`) : t('integrations.webhooks.pingFailedNoAnswer');
     const detail = error === null || known || error === `HTTP ${code ?? ''}` ? null : error;
     return (
-        <CardContent>
-            <Callout tone="danger" title={t('integrations.webhooks.pingFailed')} onDismiss={onDismiss}>
-                <p>{reason}</p>
-                {detail ? <p className="igr:break-words igr:font-mono igr:text-xs">{detail}</p> : null}
-                <div className="igr:mt-2">
-                    <GuideHelpButton problem={webhookProblem(delivery)} always />
-                </div>
-            </Callout>
-        </CardContent>
+        <Callout tone="danger" title={t('integrations.webhooks.pingFailed')} onDismiss={onDismiss}>
+            <p>{reason}</p>
+            {detail ? <p className="igr:break-words igr:font-mono igr:text-caption">{detail}</p> : null}
+            <div className="igr:mt-2">
+                <GuideHelpButton problem={webhookProblem(delivery)} always />
+            </div>
+        </Callout>
     );
 }
 
@@ -256,13 +253,11 @@ export function HealthNotice({ h }: { h: WebhookRow }) {
     if (notice === null) return null;
     const count = h.waiting ?? 0;
     return (
-        <CardContent>
-            <Callout tone={notice === 'sending' ? 'info' : 'warning'} title={t(`integrations.webhooks.health.${notice}`, { count })}>
-                {notice === 'holding'
-                    ? t('integrations.webhooks.health.holdingHelp', { count, since: formatDateTime(h.failing_since), next: formatDateTime(h.next_probe_at) })
-                    : t(`integrations.webhooks.health.${notice}Help`)}
-            </Callout>
-        </CardContent>
+        <Callout tone={notice === 'sending' ? 'info' : 'warning'} title={t(`integrations.webhooks.health.${notice}`, { count })}>
+            {notice === 'holding'
+                ? t('integrations.webhooks.health.holdingHelp', { count, since: formatDateTime(h.failing_since), next: formatDateTime(h.next_probe_at) })
+                : t(`integrations.webhooks.health.${notice}Help`)}
+        </Callout>
     );
 }
 
@@ -282,7 +277,6 @@ export function ReplayFailedDialog({ ws, webhook, onClose }: { ws: string; webho
                 </DialogHeader>
                 <form
                     id="replay-failed"
-                    className="igr:space-y-1.5"
                     onSubmit={(e) => {
                         e.preventDefault();
                         if (!valid) return;
@@ -299,12 +293,12 @@ export function ReplayFailedDialog({ ws, webhook, onClose }: { ws: string; webho
                         );
                     }}
                 >
-                    <Label htmlFor="replay-since">{t('integrations.webhooks.replayFailedSince')}</Label>
-                    <Input id="replay-since" type="datetime-local" value={since} onChange={(e) => setSince(e.target.value)} required />
-                    <FieldError message={replay.error ? errorMessage(replay.error, t) : undefined} />
+                    <Field label={t('integrations.webhooks.replayFailedSince')} error={replay.error ? errorMessage(replay.error, t) : undefined}>
+                        {(field) => <Input {...field} type="datetime-local" value={since} onChange={(e) => setSince(e.target.value)} required />}
+                    </Field>
                 </form>
                 <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>
+                    <Button variant="ghost" onClick={onClose}>
                         {t('integrations.cancel')}
                     </Button>
                     <Button type="submit" form="replay-failed" loading={replay.isPending} disabled={!valid}>
@@ -326,27 +320,28 @@ function DeliveriesLog({ ws, webhook }: { ws: string; webhook: WebhookRow }) {
     return (
         <div className="igr:space-y-2">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
-                <h3 className="igr:text-[13px] igr:font-semibold">{t('integrations.webhooks.log')}</h3>
+                <h4 className="igr:text-support igr:font-semibold">{t('integrations.webhooks.log')}</h4>
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
-                    <label className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs">
-                        <input type="checkbox" checked={failedOnly} onChange={(e) => setFailedOnly(e.target.checked)} />
+                    <label className="igr:flex igr:min-h-8 igr:cursor-pointer igr:items-center igr:gap-2 igr:text-support">
+                        <input type="checkbox" className="igr:size-4 igr:accent-primary" checked={failedOnly} onChange={(e) => setFailedOnly(e.target.checked)} />
                         {t('integrations.webhooks.failedOnly')}
                     </label>
                     {webhook.status !== 'paused' && (
                         <Button variant="outline" size="sm" onClick={() => setReplaying(true)}>
-                            <RotateCw className="igr:size-3.5" aria-hidden />
+                            <RotateCw aria-hidden />
                             {t('integrations.webhooks.replayFailedButton')}
                         </Button>
                     )}
                 </div>
             </div>
             {replaying && <ReplayFailedDialog ws={ws} webhook={webhook} onClose={() => setReplaying(false)} />}
-            {log.isError ? (
+            <StaleLine query={log} />
+            {blockedByError(log) ? (
                 <ErrorState error={log.error} onRetry={() => void log.refetch()} />
             ) : log.isPending ? (
                 <Skeleton className="igr:h-20" />
             ) : log.data.data.length === 0 ? (
-                <p className="igr:text-xs igr:text-muted-foreground">{t('integrations.webhooks.noDeliveries')}</p>
+                <p className="igr:text-support igr:text-muted-foreground">{t('integrations.webhooks.noDeliveries')}</p>
             ) : (
                 <Table>
                     <THead>
@@ -361,11 +356,11 @@ function DeliveriesLog({ ws, webhook }: { ws: string; webhook: WebhookRow }) {
                     <TBody>
                         {log.data.data.map((d: DeliveryRow) => (
                             <TR key={d.id}>
-                                <TD className="igr:font-mono igr:text-xs">{d.event}</TD>
-                                <TD className="igr:text-xs">
+                                <TD className="igr:font-mono igr:text-caption">{d.event}</TD>
+                                <TD>
                                     {d.attempt} · {t(`integrations.webhooks.kind.${d.kind}`)}
                                 </TD>
-                                <TD className="igr:text-xs">
+                                <TD>
                                     <Badge variant={STATE_VARIANT[d.state]}>{t(`integrations.webhooks.state.${d.state}`)}</Badge>{' '}
                                     {d.status_code !== null && <span className="igr:font-mono">{d.status_code}</span>}
                                     {d.duration_ms !== null && <span className="igr:text-muted-foreground"> · {d.duration_ms} ms</span>}
@@ -380,7 +375,7 @@ function DeliveriesLog({ ws, webhook }: { ws: string; webhook: WebhookRow }) {
                                         </div>
                                     )}
                                 </TD>
-                                <TD className="igr:text-xs igr:text-muted-foreground">{formatDateTime(d.created_at)}</TD>
+                                <TD className="igr:text-muted-foreground">{formatDateTime(d.created_at)}</TD>
                                 <TD className="igr:text-right">
                                     {d.kind !== 'ping' && (
                                         <Button
@@ -397,7 +392,7 @@ function DeliveriesLog({ ws, webhook }: { ws: string; webhook: WebhookRow }) {
                                                 })
                                             }
                                         >
-                                            <RotateCw className="igr:size-3.5" aria-hidden />
+                                            <RotateCw aria-hidden />
                                             {t('integrations.webhooks.replay')}
                                         </Button>
                                     )}
@@ -458,35 +453,30 @@ function WebhookDialog({ ws, overview, webhook, onClose }: { ws: string; overvie
                         }}
                     >
                         <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                            <div className="igr:space-y-1.5">
-                                <Label htmlFor="wh-name">{t('integrations.webhooks.name')}</Label>
-                                <Input id="wh-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Make" maxLength={120} />
-                            </div>
-                            <div className="igr:space-y-1.5">
-                                <Label htmlFor="wh-url">{t('integrations.webhooks.url')}</Label>
-                                <Input id="wh-url" type="url" value={url} onChange={(e) => setUrl(e.target.value)} required maxLength={500} />
-                            </div>
+                            <Field label={t('integrations.webhooks.name')}>{(field) => <Input {...field} value={name} onChange={(e) => setName(e.target.value)} placeholder="Make" maxLength={120} />}</Field>
+                            <Field label={t('integrations.webhooks.url')}>{(field) => <Input {...field} type="url" value={url} onChange={(e) => setUrl(e.target.value)} required maxLength={500} />}</Field>
                         </div>
                         <fieldset className="igr:space-y-2">
-                            <legend className="igr:text-[13px] igr:font-medium">{t('integrations.webhooks.pickEvents')}</legend>
-                            <div className="igr:grid igr:max-h-72 igr:gap-3 igr:overflow-y-auto igr:rounded-md igr:border igr:p-3 igr:sm:grid-cols-2">
+                            <legend className="igr:text-support igr:font-medium">{t('integrations.webhooks.pickEvents')}</legend>
+                            <div className="igr:grid igr:max-h-72 igr:gap-4 igr:overflow-y-auto igr:rounded-lg igr:bg-muted/60 igr:p-3 igr:sm:grid-cols-2">
                                 {Object.entries(overview.events).map(([group, list]) => {
                                     const all = `${group === 'custom' ? 'custom' : (list[0] ?? '').split('.')[0]}.*`;
                                     const groupAll = group !== 'custom' && list.every((e) => e.startsWith(all.slice(0, -1)));
                                     return (
                                         <div key={group} className="igr:space-y-1">
-                                            <p className="igr:text-xs igr:font-semibold">{t(`integrations.groups.${group}`)}</p>
+                                            <p className="igr:text-support igr:font-semibold">{t(`integrations.groups.${group}`)}</p>
                                             {groupAll && (
-                                                <label className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs">
-                                                    <input type="checkbox" checked={events.includes(all)} onChange={(e) => toggle(all, e.target.checked)} />
+                                                <label className="igr:flex igr:min-h-7 igr:cursor-pointer igr:items-center igr:gap-2 igr:text-caption igr:pointer-coarse:min-h-10">
+                                                    <input type="checkbox" className="igr:size-4 igr:accent-primary" checked={events.includes(all)} onChange={(e) => toggle(all, e.target.checked)} />
                                                     <span className="igr:font-mono">{all}</span>
                                                     <span className="igr:text-muted-foreground">{t('integrations.webhooks.allOfGroup')}</span>
                                                 </label>
                                             )}
                                             {list.map((ev) => (
-                                                <label key={ev} className="igr:flex igr:items-center igr:gap-1.5 igr:text-xs">
+                                                <label key={ev} className="igr:flex igr:min-h-7 igr:cursor-pointer igr:items-center igr:gap-2 igr:text-caption igr:pointer-coarse:min-h-10">
                                                     <input
                                                         type="checkbox"
+                                                        className="igr:size-4 igr:accent-primary"
                                                         checked={events.includes(ev)}
                                                         disabled={groupAll && events.includes(all)}
                                                         onChange={(e) => toggle(ev, e.target.checked)}
@@ -499,8 +489,8 @@ function WebhookDialog({ ws, overview, webhook, onClose }: { ws: string; overvie
                                 })}
                             </div>
                         </fieldset>
-                        <label className="igr:flex igr:items-start igr:gap-2 igr:rounded-md igr:border igr:p-2 igr:text-xs">
-                            <input type="checkbox" className="igr:mt-0.5" checked={pii} onChange={(e) => setPii(e.target.checked)} />
+                        <label className="igr:flex igr:cursor-pointer igr:items-start igr:gap-2.5 igr:text-support">
+                            <input type="checkbox" className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:accent-primary" checked={pii} onChange={(e) => setPii(e.target.checked)} />
                             <span>
                                 <span className="igr:block igr:font-medium">{t('integrations.webhooks.includePii')}</span>
                                 <span className="igr:text-muted-foreground">{t('integrations.webhooks.includePiiHint')}</span>
@@ -514,7 +504,7 @@ function WebhookDialog({ ws, overview, webhook, onClose }: { ws: string; overvie
                         <Button onClick={onClose}>{t('integrations.done')}</Button>
                     ) : (
                         <>
-                            <Button variant="outline" onClick={onClose}>
+                            <Button variant="ghost" onClick={onClose}>
                                 {t('integrations.cancel')}
                             </Button>
                             <Button type="submit" form="webhook-form" loading={save.isPending} disabled={events.length === 0 || url.length < 10}>

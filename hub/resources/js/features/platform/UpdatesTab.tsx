@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +36,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { isApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from "@/stores/toast";
 import {
     type StepStatus,
@@ -64,7 +66,7 @@ export function UpdatesTab() {
     const when = (iso: string | null | undefined) =>
         formatDateTime(iso, workspace.locale, workspace.timezone);
 
-    if (updates.isError)
+    if (blockedByError(updates))
         return (
             <ErrorState
                 error={updates.error}
@@ -77,235 +79,238 @@ export function UpdatesTab() {
     const active = u.pending !== null || isActive(status);
 
     return (
-        <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
-            <Card>
-                <CardHeader>
-                    <CardTitle>{t("platform.updates.versionTitle")}</CardTitle>
-                    <CardDescription>
-                        {u.checked_at
-                            ? t("platform.updates.checkedAt", {
-                                  date: when(u.checked_at),
-                              })
-                            : t("platform.updates.neverChecked")}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="igr:space-y-4">
-                    <dl className="igr:grid igr:grid-cols-2 igr:gap-3 igr:text-sm">
-                        <div>
-                            <dt className="igr:text-muted-foreground">
-                                {t("platform.updates.current")}
-                            </dt>
-                            <dd className="igr:font-medium igr:tabular-nums">
-                                {u.current}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt className="igr:text-muted-foreground">
-                                {t("platform.updates.latest")}
-                            </dt>
-                            <dd className="igr:font-medium igr:tabular-nums">
-                                {u.latest ? u.latest.version : "—"}
-                                {u.update_available ? (
-                                    <Badge className="igr:ml-2">
-                                        {t("platform.updates.new")}
-                                    </Badge>
-                                ) : null}
-                            </dd>
-                        </div>
-                    </dl>
-                    {u.check_error ? (
-                        <p className="igr:flex igr:items-start igr:gap-2 igr:text-sm igr:text-warning">
-                            <TriangleAlert
-                                className="igr:mt-0.5 igr:size-4 igr:shrink-0"
-                                aria-hidden
-                            />
-                            {t("platform.updates.checkError", {
-                                error: u.check_error,
-                            })}
-                        </p>
-                    ) : null}
-                    {u.latest && u.update_available ? (
-                        <div>
-                            <p className="igr:mb-1 igr:text-sm igr:font-medium">
-                                {u.latest.name ?? u.latest.tag}
-                            </p>
-                            <pre className="igr:max-h-60 igr:overflow-auto igr:whitespace-pre-wrap igr:rounded-md igr:bg-muted igr:p-3 igr:font-sans igr:text-sm">
-                                {plainNotes(u.latest.notes) ||
-                                    t("platform.updates.noNotes")}
-                            </pre>
-                        </div>
-                    ) : !u.update_available ? (
-                        <p className="igr:text-sm igr:text-muted-foreground">
-                            {t("platform.updates.upToDate")}
-                        </p>
-                    ) : null}
-                    <div className="igr:flex igr:flex-wrap igr:gap-2">
-                        <Button
-                            disabled={!u.can_install}
-                            onClick={() => setConfirming(true)}
-                        >
-                            {t("platform.updates.install", {
-                                version: u.latest?.version ?? "",
-                            })}
-                        </Button>
-                        <Button
-                            variant="outline"
-                            disabled={check.isPending}
-                            onClick={() =>
-                                check.mutate(undefined, {
-                                    onError: (e) =>
-                                        toast.error(
-                                            t("errors.title"),
-                                            isApiError(e)
-                                                ? e.message
-                                                : undefined,
-                                        ),
-                                })
-                            }
-                        >
-                            <RefreshCw className="igr:size-4" aria-hidden />
-                            {t("platform.updates.checkNow")}
-                        </Button>
-                    </div>
-                    {u.busy && !active ? (
-                        <p className="igr:text-sm igr:text-muted-foreground">
-                            {t("platform.updates.busy")}
-                        </p>
-                    ) : null}
-                    <p className="igr:text-xs igr:text-muted-foreground">
-                        {t("platform.updates.howItWorks")}
-                    </p>
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>
-                        {active
-                            ? t("platform.updates.inProgress")
-                            : t("platform.updates.lastRun")}
-                    </CardTitle>
-                    <CardDescription>
-                        {status?.to
-                            ? t("platform.updates.fromTo", {
-                                  from: status.from ?? "—",
-                                  to: status.to,
-                              })
-                            : t("platform.updates.noRuns")}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="igr:space-y-3">
-                    {u.pending !== null && !isActive(status) ? (
-                        <p className="igr:flex igr:items-center igr:gap-2 igr:text-sm">
-                            <Loader2
-                                className="igr:size-4 igr:animate-spin"
-                                aria-hidden
-                            />
-                            {t("platform.updates.requested", {
-                                version: u.pending.version,
-                            })}
-                        </p>
-                    ) : null}
-                    {status ? <RunResult status={status} /> : null}
-                    {status ? (
-                        <>
-                            {isActive(status) ? (
-                                <Progress
-                                    value={progress(status)}
-                                    label={t("platform.updates.progress")}
+        <>
+            <StaleLine query={updates} />
+            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t("platform.updates.versionTitle")}</CardTitle>
+                        <CardDescription>
+                            {u.checked_at
+                                ? t("platform.updates.checkedAt", {
+                                      date: when(u.checked_at),
+                                  })
+                                : t("platform.updates.neverChecked")}
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="igr:space-y-4">
+                        <dl className="igr:grid igr:grid-cols-2 igr:gap-3 igr:text-body">
+                            <div>
+                                <dt className="igr:text-muted-foreground">
+                                    {t("platform.updates.current")}
+                                </dt>
+                                <dd className="igr:font-medium igr:tabular-nums">
+                                    {u.current}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt className="igr:text-muted-foreground">
+                                    {t("platform.updates.latest")}
+                                </dt>
+                                <dd className="igr:font-medium igr:tabular-nums">
+                                    {u.latest ? u.latest.version : "—"}
+                                    {u.update_available ? (
+                                        <Badge className="igr:ml-2">
+                                            {t("platform.updates.new")}
+                                        </Badge>
+                                    ) : null}
+                                </dd>
+                            </div>
+                        </dl>
+                        {u.check_error ? (
+                            <p className="igr:flex igr:items-start igr:gap-2 igr:text-body igr:text-warning">
+                                <TriangleAlert
+                                    className="igr:mt-0.5 igr:size-4 igr:shrink-0"
+                                    aria-hidden
                                 />
-                            ) : null}
-                            <ol className="igr:space-y-1.5" aria-live="polite">
-                                {visibleSteps(status).map((s) => (
-                                    <li
-                                        key={s.key}
-                                        className="igr:flex igr:items-start igr:gap-2 igr:text-sm"
-                                    >
-                                        <StepIcon status={s.status} />
-                                        <div className="igr:min-w-0">
-                                            <span
-                                                className={
-                                                    s.status === "pending"
-                                                        ? "igr:text-muted-foreground"
-                                                        : undefined
-                                                }
-                                            >
-                                                {t(
-                                                    `platform.updates.steps.${s.key}`,
-                                                    { defaultValue: s.key },
-                                                )}
-                                            </span>
-                                            {s.message ? (
-                                                <p className="igr:text-xs igr:text-muted-foreground igr:break-words">
-                                                    {s.message}
-                                                </p>
-                                            ) : null}
-                                        </div>
-                                    </li>
-                                ))}
-                            </ol>
-                        </>
-                    ) : null}
-                </CardContent>
-            </Card>
-
-            <Card className="igr:lg:col-span-2">
-                <CardHeader>
-                    <CardTitle>{t("platform.updates.history")}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    {u.history.length === 0 ? (
-                        <p className="igr:text-sm igr:text-muted-foreground">
-                            {t("platform.updates.noHistory")}
+                                {t("platform.updates.checkError", {
+                                    error: u.check_error,
+                                })}
+                            </p>
+                        ) : null}
+                        {u.latest && u.update_available ? (
+                            <div>
+                                <p className="igr:mb-1 igr:text-body igr:font-medium">
+                                    {u.latest.name ?? u.latest.tag}
+                                </p>
+                                <pre className="igr:max-h-60 igr:overflow-auto igr:whitespace-pre-wrap igr:rounded-md igr:bg-muted igr:p-3 igr:font-sans igr:text-body">
+                                    {plainNotes(u.latest.notes) ||
+                                        t("platform.updates.noNotes")}
+                                </pre>
+                            </div>
+                        ) : !u.update_available && u.checked_at ? (
+                            <p className="igr:text-body igr:text-muted-foreground">
+                                {t("platform.updates.upToDate")}
+                            </p>
+                        ) : null}
+                        <div className="igr:flex igr:flex-wrap igr:gap-2">
+                            <Button
+                                disabled={!u.can_install}
+                                onClick={() => setConfirming(true)}
+                            >
+                                {t("platform.updates.install", {
+                                    version: u.latest?.version ?? "",
+                                })}
+                            </Button>
+                            <Button
+                                variant="outline"
+                                disabled={check.isPending}
+                                onClick={() =>
+                                    check.mutate(undefined, {
+                                        onError: (e) =>
+                                            toast.error(
+                                                t("errors.title"),
+                                                isApiError(e)
+                                                    ? e.message
+                                                    : undefined,
+                                            ),
+                                    })
+                                }
+                            >
+                                <RefreshCw className="igr:size-4" aria-hidden />
+                                {t("platform.updates.checkNow")}
+                            </Button>
+                        </div>
+                        {u.busy && !active ? (
+                            <p className="igr:text-body igr:text-muted-foreground">
+                                {t("platform.updates.busy")}
+                            </p>
+                        ) : null}
+                        <p className="igr:text-caption igr:text-muted-foreground">
+                            {t("platform.updates.howItWorks")}
                         </p>
-                    ) : (
-                        <Table>
-                            <THead>
-                                <TR>
-                                    <TH>{t("platform.updates.when")}</TH>
-                                    <TH>{t("platform.updates.versions")}</TH>
-                                    <TH>{t("platform.updates.result")}</TH>
-                                    <TH>{t("platform.updates.detail")}</TH>
-                                </TR>
-                            </THead>
-                            <TBody>
-                                {u.history.map((h, i) => (
-                                    <TR key={h.id ?? i}>
-                                        <TD className="igr:whitespace-nowrap">
-                                            {when(
-                                                h.finished_at ?? h.started_at,
-                                            )}
-                                        </TD>
-                                        <TD className="igr:tabular-nums">
-                                            {t("platform.updates.fromTo", {
-                                                from: h.from ?? "—",
-                                                to: h.to ?? "—",
-                                            })}
-                                        </TD>
-                                        <TD>
-                                            <StateBadge status={h} />
-                                        </TD>
-                                        <TD
-                                            className="igr:max-w-md igr:truncate igr:text-muted-foreground"
-                                            title={h.error ?? undefined}
-                                        >
-                                            {h.error ?? "—"}
-                                        </TD>
-                                    </TR>
-                                ))}
-                            </TBody>
-                        </Table>
-                    )}
-                </CardContent>
-            </Card>
+                    </CardContent>
+                </Card>
 
-            {confirming && u.latest ? (
-                <ConfirmInstall
-                    version={u.latest.version}
-                    onClose={() => setConfirming(false)}
-                />
-            ) : null}
-        </div>
+                <Card>
+                    <CardHeader>
+                        <CardTitle>
+                            {active
+                                ? t("platform.updates.inProgress")
+                                : t("platform.updates.lastRun")}
+                        </CardTitle>
+                        <CardDescription>
+                            {status?.to
+                                ? t("platform.updates.fromTo", {
+                                      from: status.from ?? "—",
+                                      to: status.to,
+                                  })
+                                : t("platform.updates.noRuns")}
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="igr:space-y-3">
+                        {u.pending !== null && !isActive(status) ? (
+                            <p className="igr:flex igr:items-center igr:gap-2 igr:text-body">
+                                <Loader2
+                                    className="igr:size-4 igr:animate-spin"
+                                    aria-hidden
+                                />
+                                {t("platform.updates.requested", {
+                                    version: u.pending.version,
+                                })}
+                            </p>
+                        ) : null}
+                        {status ? <RunResult status={status} /> : null}
+                        {status ? (
+                            <>
+                                {isActive(status) ? (
+                                    <Progress
+                                        value={progress(status)}
+                                        label={t("platform.updates.progress")}
+                                    />
+                                ) : null}
+                                <ol className="igr:space-y-1.5" aria-live="polite">
+                                    {visibleSteps(status).map((s) => (
+                                        <li
+                                            key={s.key}
+                                            className="igr:flex igr:items-start igr:gap-2 igr:text-body"
+                                        >
+                                            <StepIcon status={s.status} />
+                                            <div className="igr:min-w-0">
+                                                <span
+                                                    className={
+                                                        s.status === "pending"
+                                                            ? "igr:text-muted-foreground"
+                                                            : undefined
+                                                    }
+                                                >
+                                                    {t(
+                                                        `platform.updates.steps.${s.key}`,
+                                                        { defaultValue: s.key },
+                                                    )}
+                                                </span>
+                                                {s.message ? (
+                                                    <p className="igr:text-caption igr:text-muted-foreground igr:break-words">
+                                                        {s.message}
+                                                    </p>
+                                                ) : null}
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ol>
+                            </>
+                        ) : null}
+                    </CardContent>
+                </Card>
+
+                <Card className="igr:lg:col-span-2">
+                    <CardHeader>
+                        <CardTitle>{t("platform.updates.history")}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {u.history.length === 0 ? (
+                            <p className="igr:text-body igr:text-muted-foreground">
+                                {t("platform.updates.noHistory")}
+                            </p>
+                        ) : (
+                            <Table>
+                                <THead>
+                                    <TR>
+                                        <TH>{t("platform.updates.when")}</TH>
+                                        <TH>{t("platform.updates.versions")}</TH>
+                                        <TH>{t("platform.updates.result")}</TH>
+                                        <TH>{t("platform.updates.detail")}</TH>
+                                    </TR>
+                                </THead>
+                                <TBody>
+                                    {u.history.map((h, i) => (
+                                        <TR key={h.id ?? i}>
+                                            <TD className="igr:whitespace-nowrap">
+                                                {when(
+                                                    h.finished_at ?? h.started_at,
+                                                )}
+                                            </TD>
+                                            <TD className="igr:tabular-nums">
+                                                {t("platform.updates.fromTo", {
+                                                    from: h.from ?? "—",
+                                                    to: h.to ?? "—",
+                                                })}
+                                            </TD>
+                                            <TD>
+                                                <StateBadge status={h} />
+                                            </TD>
+                                            <TD
+                                                className="igr:max-w-md igr:truncate igr:text-muted-foreground"
+                                                title={h.error ?? undefined}
+                                            >
+                                                {h.error ?? "—"}
+                                            </TD>
+                                        </TR>
+                                    ))}
+                                </TBody>
+                            </Table>
+                        )}
+                    </CardContent>
+                </Card>
+
+                {confirming && u.latest ? (
+                    <ConfirmInstall
+                        version={u.latest.version}
+                        onClose={() => setConfirming(false)}
+                    />
+                ) : null}
+            </div>
+        </>
     );
 }
 
@@ -327,7 +332,7 @@ function RunResult({ status }: { status: UpdateStatus }) {
               : "igr:text-destructive";
     return (
         <div
-            className={`igr:flex igr:items-start igr:gap-2 igr:text-sm ${color}`}
+            className={`igr:flex igr:items-start igr:gap-2 igr:text-body ${color}`}
             role="status"
         >
             <Icon className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
@@ -458,7 +463,7 @@ function ConfirmInstall({
                     {error ? (
                         <p
                             id="update-password-error"
-                            className="igr:text-sm igr:text-destructive"
+                            className="igr:text-body igr:text-destructive"
                         >
                             {error}
                         </p>

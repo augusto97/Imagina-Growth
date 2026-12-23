@@ -220,3 +220,26 @@ it('rechaza contraseñas comunes, secuencias y datos de la persona, sin llamar a
     $this->postJson('/auth/register', ['name' => 'Ana', 'email' => 'otra@tienda.co', 'password' => 'Colombia2026!', 'password_confirmation' => 'Colombia2026!'])
         ->assertUnprocessable()->assertJsonPath('errors.password.0', 'Esa contraseña es muy fácil de adivinar. Usa una frase que solo tú conozcas, por ejemplo tres palabras y un número.');
 });
+
+it('quien acaba de crear su cuenta activa la verificación en dos pasos sin repetir la contraseña; a los 15 minutos, sí (0.84.0)', function () {
+    config(['igr.registration_open' => true]);
+    $this->postJson('/auth/register', ['name' => 'Sara', 'email' => 'sara@clinica.co', 'password' => 'Lirio-7-mar', 'password_confirmation' => 'Lirio-7-mar'])->assertCreated();
+    $this->postJson('/auth/user/two-factor-authentication')->assertOk();
+    $this->getJson('/auth/user/two-factor-qr-code')->assertOk()->assertJsonStructure(['svg', 'url']);
+
+    $this->travel(16)->minutes();
+    $this->getJson('/auth/user/two-factor-qr-code')->assertStatus(423);
+});
+
+it('entrar con la contraseña no abre lo delicado: la verificación en dos pasos la vuelve a pedir', function () {
+    User::factory()->create(['email' => 'luis@tienda.co', 'password' => 'Clave-Actual-2026']);
+    $this->postJson('/auth/login', ['email' => 'luis@tienda.co', 'password' => 'Clave-Actual-2026'])->assertOk();
+    $this->postJson('/auth/user/two-factor-authentication')->assertStatus(423);
+});
+
+it('si el ingreso venció en el segundo paso lo dice, en vez de culpar al código (0.84.0)', function () {
+    $this->postJson('/auth/two-factor-challenge', ['code' => '123456'])->assertUnprocessable()
+        ->assertJsonPath('errors.login.0', 'Tu ingreso venció. Vuelve a escribir tu correo y tu contraseña.');
+    $this->postJson('/auth/login', ['email' => 'ana@tienda.co', 'password' => 'Clave-Actual-2026'])->assertOk()->assertJsonPath('two_factor', true);
+    $this->postJson('/auth/two-factor-challenge', ['code' => '000000'])->assertUnprocessable()->assertJsonValidationErrors('code');
+});

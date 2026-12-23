@@ -35,10 +35,14 @@ final class PurgeClosedWorkspace
 
     public const CLICKHOUSE_TABLES = ['events', 'identity_map', 'sessions', 'kpi_daily', 'conversion_deliveries'];
 
-    /** Carpetas del negocio por disco (`{id}` = el ID del espacio de trabajo). */
+    /**
+     * Carpetas del negocio (`{id}` = el ID del espacio de trabajo) por disco; una llave con punto es la configuración que dice en
+     * cuál disco están. `PurgeClosedWorkspaceFilesTest` falla si aparece en el código una carpeta por negocio que no esté aquí.
+     */
     public const DIRECTORIES = [
         'local' => ['inbox/{id}', 'knowledge/{id}', 'exports/{id}', 'imports/{id}', 'agency/reports/{id}'],
-        'reviews' => ['reviews/{id}'],
+        'igr-reviews.disk' => ['reviews/{id}'],
+        'igr-capture.disk' => ['capture/{id}', 'onsite/{id}', 'bookings/{id}'],
     ];
 
     public function __construct(private readonly RecordAuditLog $audit, private readonly PlanResolver $plans) {}
@@ -57,7 +61,7 @@ final class PurgeClosedWorkspace
         }
 
         foreach (self::DIRECTORIES as $disk => $dirs) {
-            $name = $disk === 'reviews' ? (string) config('igr-reviews.disk', 'local') : $disk;
+            $name = str_contains($disk, '.') ? (string) config($disk, 'local') : $disk;
             foreach ($dirs as $dir) {
                 Storage::disk($name)->deleteDirectory(str_replace('{id}', $id, $dir));
             }

@@ -4,16 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Queries;
 
-use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Agency\Support\ClientFigures;
 use App\Domain\Home\Queries\HomeConversations;
-use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Inbox\Support\WaitingChats;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Domain\Workspaces\Queries\SetupStatus;
 use App\Support\Tenancy\CurrentWorkspace;
-use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,38 +22,34 @@ use Illuminate\Support\Facades\DB;
  * - `agent`: los ajustes de todos en una consulta y, si está prendido, `AiAvailability::reason` (`on`, `off`, `no_ai`
  *   con `ai_reason`, o `not_in_plan` si el plan no trae el agente).
  * - `waiting`: los chats que esperan a una persona con **la** regla de la bandeja (`HomeConversations::waitingQuery` sobre
- *   `Inbox\Support\WaitingChats`), cuántos y desde cuándo el más viejo, en una consulta por cliente.
+ *   `Inbox\Support\WaitingChats`), cuántos y desde cuándo el más viejo. Una consulta dice quién podría tener alguno; solo a
+ *   esos se les pregunta uno por uno.
  * - `setup`: el asistente de bienvenida de `SetupStatus::wizard`.
  * - `sales`: las ventas desde conversaciones del mes (`MoneyGenerated::fromConversations`), con la caché del Inicio.
  *
- * Lo que cuesta (los módulos del plan, la IA y el asistente) va en una caché corta por cliente (`CACHE_SECONDS`); los
- * chats que esperan se leen al momento.
+ * Lo que cuesta (los módulos del plan, la IA, el asistente y las ventas) viene ya calculado de `ClientFigures` (0.84.0); lo
+ * que cambia de un momento a otro (WhatsApp, el agente y los chats que esperan) se lee aquí.
+ *
+ * @phpstan-import-type Figures from ClientFigures
  *
  * @phpstan-type Whatsapp array{state: string, accounts: int, active: int}
  * @phpstan-type Waiting array{count: int, oldest_since: string|null, minutes: int|null}
  * @phpstan-type Conversations array{whatsapp: Whatsapp, agent: array{state: string, mode: string, ai_reason: string|null},
- *     waiting: Waiting, setup: array{finished: bool, completed: int, total: int}|null, sales: array{currency: string, total: string, orders: int}}
+ *     waiting: Waiting, setup: array{finished: bool, completed: int, total: int}|null, sales: array{currency: string, total: string, orders: int}|null}
  */
 final class ClientConversations
 {
-    public const CACHE_SECONDS = 120;
-
     /** Estados de una cuenta que no atiende (como `StrategyContext::channels`). */
     private const DOWN = ['error', 'disconnected', 'paused'];
 
-    public function __construct(
-        private readonly MoneyGenerated $money,
-        private readonly AiAvailability $availability,
-        private readonly SetupStatus $setup,
-        private readonly Entitlements $entitlements,
-        private readonly CurrentWorkspace $current,
-    ) {}
+    public function __construct(private readonly CurrentWorkspace $current) {}
 
     /**
      * @param  array<int, Workspace>  $workspaces
+     * @param  array<string, Figures|null>  $figures  lo de `ClientFigures`; null: todavía no se calcula
      * @return array<string, Conversations> por ID interno del espacio de trabajo
      */
-    public function forWorkspaces(array $workspaces): array
+    public function forWorkspaces(array $workspaces, array $figures): array
     {
         if ($workspaces === []) {
             return [];
@@ -64,12 +57,15 @@ final class ClientConversations
         $ids = array_values(array_map(fn (Workspace $w) => $w->id, $workspaces));
         $whatsapp = $this->whatsapp($ids);
         $agents = DB::table('ai_agent_settings')->whereIn('workspace_id', $ids)->get(['workspace_id', 'enabled', 'default_mode'])->keyBy('workspace_id');
+        // Quién podría tener a alguien esperando (0.84.0): los demás no preguntan uno por uno.
+        $maybe = array_flip(WaitingChats::unattended(DB::table('conversations')->whereIn('workspace_id', $ids)->where('status', 'open'), now())
+            ->distinct()->pluck('workspace_id')->all());
         $out = [];
         foreach ($workspaces as $ws) {
             $agent = $agents->get($ws->id);
             $on = $agent !== null && (bool) $agent->enabled && in_array($agent->default_mode, ['assist', 'auto'], true);
-            $out[$ws->id] = $this->current->run($ws, fn (): array => $this->one($ws, $whatsapp[$ws->id] ?? ['state' => 'none', 'accounts' => 0, 'active' => 0],
-                $on, $on ? (string) $agent->default_mode : 'off'));
+            $out[$ws->id] = $this->one($ws, $whatsapp[$ws->id] ?? ['state' => 'none', 'accounts' => 0, 'active' => 0],
+                $on, $on ? (string) $agent->default_mode : 'off', $figures[$ws->id] ?? null, isset($maybe[$ws->id]));
         }
 
         return $out;
@@ -77,34 +73,29 @@ final class ClientConversations
 
     /**
      * @param  Whatsapp  $whatsapp
+     * @param  Figures|null  $figures
      * @return Conversations
      */
-    private function one(Workspace $ws, array $whatsapp, bool $agentOn, string $mode): array
+    private function one(Workspace $ws, array $whatsapp, bool $agentOn, string $mode, ?array $figures, bool $maybeWaiting): array
     {
-        $slow = Cache::remember(RedisKey::for($ws->id, 'agency:conversations'), self::CACHE_SECONDS, fn (): array => [
-            'inbox' => $this->entitlements->allows($ws, 'inbox'),
-            'agent' => $this->entitlements->allows($ws, 'inbox') && $this->entitlements->allows($ws, 'ai_agent'),
-            'ai_reason' => $this->availability->reason($ws->id),
-            'setup' => $this->setup->wizard($ws),
-        ]);
-        $aiReason = $agentOn ? $slow['ai_reason'] : null;
+        $aiReason = $agentOn ? ($figures['ai_reason'] ?? null) : null;
         $agentState = match (true) {
             $agentOn && $aiReason !== null => 'no_ai',
             $agentOn => 'on',
-            ! $slow['agent'] => 'not_in_plan',
+            // Sin saber qué trae su plan no se le reclama lo que quizás no tiene.
+            ! ($figures['agent'] ?? false) => 'not_in_plan',
             default => 'off',
         };
-        if (! $slow['inbox'] && $whatsapp['state'] === 'none') {
+        if (! ($figures['inbox'] ?? false) && $whatsapp['state'] === 'none') {
             $whatsapp['state'] = 'not_in_plan';
         }
-        $sales = HomeConversations::monthSales($ws, $this->money);
 
         return [
             'whatsapp' => $whatsapp,
             'agent' => ['state' => $agentState, 'mode' => $mode, 'ai_reason' => $aiReason],
-            'waiting' => $this->waiting($ws, $agentOn && $aiReason === null),
-            'setup' => $slow['setup'] !== null ? ['finished' => (bool) $slow['setup']['finished'], 'completed' => (int) $slow['setup']['completed'], 'total' => (int) $slow['setup']['total']] : null,
-            'sales' => ['currency' => (string) $sales['currency'], 'total' => (string) $sales['total'], 'orders' => (int) $sales['orders']],
+            'waiting' => $maybeWaiting ? $this->current->run($ws, fn (): array => $this->waiting($ws, $agentOn && $aiReason === null)) : ['count' => 0, 'oldest_since' => null, 'minutes' => null],
+            'setup' => $figures['setup'] ?? null,
+            'sales' => $figures['sales'] ?? null,
         ];
     }
 

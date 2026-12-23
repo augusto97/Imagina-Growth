@@ -64,7 +64,7 @@ function PreviewPane({ mode, palette, radius, name, customName, logoLight, logoD
                         ) : (
                             <>
                                 <PreviewMark name={name} customName={customName} icon={icon} />
-                                <span className="igr:truncate igr:text-xs igr:font-semibold igr:tracking-tight">{name}</span>
+                                <span className="igr:truncate igr:text-caption igr:font-semibold igr:tracking-tight">{name}</span>
                             </>
                         )}
                     </div>
@@ -73,13 +73,13 @@ function PreviewPane({ mode, palette, radius, name, customName, logoLight, logoD
                             <li
                                 key={key}
                                 className={cn(
-                                    'igr:flex igr:items-center igr:gap-1.5 igr:rounded-md igr:px-1.5 igr:py-1 igr:text-[11px]',
+                                    'igr:flex igr:items-center igr:gap-1.5 igr:rounded-md igr:px-1.5 igr:py-1 igr:text-caption',
                                     active ? 'igr:bg-card igr:font-medium igr:text-foreground igr:shadow-xs' : 'igr:text-muted-foreground',
                                 )}
                             >
                                 <Icon className={cn('igr:size-3.5 igr:shrink-0', active ? 'igr:text-primary' : null)} />
                                 <span className="igr:truncate">{t(`platformBrand.preview.nav.${key}`)}</span>
-                                {active ? <span className="igr:ml-auto igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-[10px] igr:font-semibold igr:leading-4 igr:text-primary-foreground">3</span> : null}
+                                {active ? <span className="igr:ml-auto igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-caption igr:font-semibold igr:leading-4 igr:text-primary-foreground">3</span> : null}
                             </li>
                         ))}
                     </ul>
@@ -88,36 +88,36 @@ function PreviewPane({ mode, palette, radius, name, customName, logoLight, logoD
                     <div className="igr:space-y-2.5 igr:rounded-xl igr:border igr:border-border/70 igr:bg-card igr:p-3 igr:shadow-xs">
                         <div className="igr:flex igr:items-start igr:justify-between igr:gap-2">
                             <div className="igr:min-w-0">
-                                <p className="igr:truncate igr:text-[13px] igr:font-semibold">{t('platformBrand.preview.cardTitle')}</p>
-                                <p className="igr:truncate igr:text-[11px] igr:text-muted-foreground">{t('platformBrand.preview.cardText')}</p>
+                                <p className="igr:truncate igr:text-support igr:font-semibold">{t('platformBrand.preview.cardTitle')}</p>
+                                <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{t('platformBrand.preview.cardText')}</p>
                             </div>
-                            <Badge variant="brand" className="igr:shrink-0 igr:text-[10px]">
+                            <Badge variant="brand" className="igr:shrink-0 igr:text-caption">
                                 {t('platformBrand.preview.badge')}
                             </Badge>
                         </div>
                         <div className="igr:space-y-1">
-                            <span className="igr:text-[11px] igr:font-medium">{t('platformBrand.preview.field')}</span>
+                            <span className="igr:text-caption igr:font-medium">{t('platformBrand.preview.field')}</span>
                             <Input
                                 readOnly
                                 tabIndex={-1}
                                 value={t('platformBrand.preview.fieldValue')}
-                                className="igr:pointer-events-none igr:h-8 igr:border-ring igr:text-xs igr:ring-4 igr:ring-ring/15 igr:max-sm:text-xs"
+                                className="igr:pointer-events-none igr:h-8 igr:border-ring igr:text-caption igr:ring-4 igr:ring-ring/15 igr:max-sm:text-caption"
                             />
                         </div>
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                            <Button type="button" size="sm" tabIndex={-1} className="igr:h-7 igr:px-2.5 igr:text-[11px]">
+                            <Button type="button" size="sm" tabIndex={-1} className="igr:h-7 igr:px-2.5 igr:text-caption">
                                 {t('platformBrand.preview.save')}
                             </Button>
-                            <Button type="button" size="sm" variant="soft" tabIndex={-1} className="igr:h-7 igr:px-2.5 igr:text-[11px]">
+                            <Button type="button" size="sm" variant="soft" tabIndex={-1} className="igr:h-7 igr:px-2.5 igr:text-caption">
                                 {t('platformBrand.preview.test')}
                             </Button>
-                            <span className="igr:text-[11px] igr:font-medium igr:text-primary">{t('platformBrand.preview.link')}</span>
+                            <span className="igr:text-caption igr:font-medium igr:text-primary">{t('platformBrand.preview.link')}</span>
                         </div>
                     </div>
                     <div className="igr:hero-surface igr:flex igr:items-center igr:gap-2.5 igr:rounded-xl igr:border igr:border-border/70 igr:p-2.5">
                         <div className="igr:min-w-0 igr:flex-1">
-                            <p className="igr:text-[11px] igr:text-muted-foreground">{t('platformBrand.preview.statLabel')}</p>
-                            <p className="igr:text-base igr:font-semibold igr:tabular-nums">{t('platformBrand.preview.statValue')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('platformBrand.preview.statLabel')}</p>
+                            <p className="igr:text-body igr:font-semibold igr:tabular-nums">{t('platformBrand.preview.statValue')}</p>
                         </div>
                         <div className="igr:flex igr:h-8 igr:items-end igr:gap-1" aria-hidden>
                             {[40, 55, 35, 70, 60, 90].map((h, i) => (
@@ -135,7 +135,7 @@ function PreviewMark({ name, customName, icon }: { name: string; customName: boo
     if (icon) return <img src={icon} alt="" className="igr:size-5 igr:shrink-0 igr:rounded-sm igr:object-cover" />;
     if (customName) {
         return (
-            <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-sm igr:bg-primary igr:text-[10px] igr:font-semibold igr:text-primary-foreground">
+            <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-sm igr:bg-primary igr:text-caption igr:font-semibold igr:text-primary-foreground">
                 {brandInitial(name) ?? '·'}
             </span>
         );

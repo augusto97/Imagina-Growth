@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Http;
 
 use App\Domain\Billing\Gateways\BillingGateway;
 use App\Domain\Billing\Gateways\BillingGateways;
+use App\Domain\Billing\Invoices\InvoicePdf;
 use App\Domain\Billing\Invoices\InvoiceSuggestion;
 use App\Domain\Billing\Mail\PlanChangeRequestedMail;
 use App\Domain\Billing\Models\BillingInvoice;
@@ -20,6 +21,7 @@ use App\Domain\Billing\Usage\BillingRecipients;
 use App\Domain\Billing\Usage\BillingStatus;
 use App\Domain\Billing\Usage\ComputeUsage;
 use App\Domain\Billing\Usage\UsageSummary;
+use App\Domain\Platform\Support\PlatformPanel;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Enums\AccountType;
 use App\Domain\Workspaces\Models\Account;
@@ -130,7 +132,9 @@ final class BillingController
         if ($plan === null) {
             return response()->json(['message' => __('Ese plan no existe.')], 422);
         }
-        if ($account->plan_id === $plan->id && $wanted === $cycle) {
+        // Quedarse con el plan que se está probando también se pide (0.84.0): sin esto, a los días se le pausaban los envíos.
+        $keeps = $account->plan_id === $plan->id && BillingStatus::onTrial($account->id);
+        if ($account->plan_id === $plan->id && $wanted === $cycle && ! $keeps) {
             return response()->json(['message' => __('Ya tienes ese plan.')], 422);
         }
         /** @var User $user */
@@ -142,10 +146,9 @@ final class BillingController
         ]);
         $audit->handle('billing.plan_requested', $pcr, ['from' => $account->plan_id, 'to' => $plan->id, 'cycle' => $wanted], $workspace->id, $account->id);
 
-        $url = rtrim((string) config('app.url'), '/').'/w/'.$workspace->publicId().'/plataforma';
         foreach (BillingRecipients::platform() as $to) {
             try {
-                Mail::to($to)->send(new PlanChangeRequestedMail($account->name, $account->plan_id, $plan->name, $pcr->note, $url, $wanted === PlanPricing::ANNUAL));
+                Mail::to($to)->send(new PlanChangeRequestedMail($account->name, $account->plan_id, $plan->name, $pcr->note, PlatformPanel::url('requests'), $wanted === PlanPricing::ANNUAL, $keeps));
             } catch (Throwable $e) {
                 Log::warning('igr.billing.plan_request_mail_failed', ['request' => $pcr->id, 'error' => class_basename($e)]);
             }
@@ -155,7 +158,7 @@ final class BillingController
     }
 
     /** GET /api/w/{workspace}/billing/invoices/{invoice}/pdf */
-    public function pdf(string $invoice): StreamedResponse|JsonResponse
+    public function pdf(string $invoice, InvoicePdf $pdf): StreamedResponse
     {
         $account = Account::query()->findOrFail($this->current->get()->account_id);
         abort_unless(AccountBilling::managedByCurrentUser($account), 404);
@@ -164,10 +167,7 @@ final class BillingController
         if ($model === null || $model->account_id !== $this->current->get()->account_id || $model->status === 'draft') {
             abort(404);
         }
-        if ($model->pdf_path === null || ! Storage::disk('local')->exists($model->pdf_path)) {
-            return response()->json(['message' => __('El PDF todavía no está listo.')], 404);
-        }
 
-        return Storage::disk('local')->download($model->pdf_path, $model->number.'.pdf', ['Content-Type' => 'application/pdf']);
+        return Storage::disk('local')->download($pdf->path($model, $account), $model->number.'.pdf', ['Content-Type' => 'application/pdf']);
     }
 }

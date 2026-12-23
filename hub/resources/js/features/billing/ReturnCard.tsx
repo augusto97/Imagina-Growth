@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardHeading } from '@/components/ui/card';
 import { formatMoney } from '@/lib/format';
 import type { PlatformReturn } from './api';
 import { formatTimes, returnHeadline, returnSources } from './model';
@@ -18,11 +18,8 @@ export function ReturnCard({ data, locale }: { data: PlatformReturn; locale: str
 
     return (
         <Card>
-            <CardHeader>
-                <CardTitle>{t('billing.return.title')}</CardTitle>
-                <CardDescription>{t(data.in_progress ? 'billing.return.subtitleInProgress' : 'billing.return.subtitle')}</CardDescription>
-            </CardHeader>
-            <CardContent className="igr:space-y-5">
+            <CardHeading title={t('billing.return.title')} description={t(data.in_progress ? 'billing.return.subtitleInProgress' : 'billing.return.subtitle')} />
+            <div className="igr:space-y-5 igr:px-4 igr:pb-4 igr:sm:px-5 igr:sm:pb-5">
                 <div className="igr:space-y-1">
                     {headline.kind === 'ratio' && data.current.ratio !== null && data.price !== null ? (
                         <>
@@ -30,7 +27,7 @@ export function ReturnCard({ data, locale }: { data: PlatformReturn; locale: str
                                 {t('billing.return.times', { times: formatTimes(data.current.ratio, locale) })}
                             </p>
                             <p className="igr:text-body">
-                                {t('billing.return.ratio', { generated: money(data.current.generated), price: money(data.price), times: formatTimes(data.current.ratio, locale) })}
+                                {t('billing.return.ratio', { generated: money(data.current.generated), price: money(data.price) })}
                             </p>
                         </>
                     ) : headline.kind === 'generated' ? (
@@ -47,25 +44,28 @@ export function ReturnCard({ data, locale }: { data: PlatformReturn; locale: str
                 </div>
                 {sources.length > 0 ? (
                     <div>
-                        <p className="igr:mb-2 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('billing.return.sourcesTitle')}</p>
+                        <p className="igr:mb-2 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('billing.return.sourcesTitle')}</p>
                         <ul className="igr:space-y-2">
                             {sources.map((s) => (
                                 <li key={s.key} className="igr:space-y-1">
-                                    <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-sm">
+                                    <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-support">
                                         <span>{t(`billing.return.sources.${s.key}`, { defaultValue: s.key })}</span>
                                         <span className="igr:tabular-nums">
                                             {money(s.revenue)} <span className="igr:text-muted-foreground">· {t('billing.return.orders', { count: s.orders })}</span>
                                         </span>
                                     </div>
-                                    <div className="igr:h-1.5 igr:overflow-hidden igr:rounded-full igr:bg-muted" aria-hidden>
-                                        <div className="igr:h-full igr:rounded-full igr:bg-primary" style={{ width: `${Math.max(2, s.share)}%` }} />
-                                    </div>
+                                    {/* Con una sola fuente la barra no compara nada. */}
+                                    {sources.length > 1 ? (
+                                        <div className="igr:h-1.5 igr:overflow-hidden igr:rounded-full igr:bg-muted" aria-hidden>
+                                            <div className="igr:h-full igr:rounded-full igr:bg-primary" style={{ width: `${Math.max(2, s.share)}%` }} />
+                                        </div>
+                                    ) : null}
                                 </li>
                             ))}
                         </ul>
                     </div>
                 ) : null}
-            </CardContent>
+            </div>
         </Card>
     );
 }

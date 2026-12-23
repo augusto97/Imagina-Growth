@@ -10,9 +10,6 @@
         "factoryBadge": "De fábrica",
         "customBadge": "Marca propia",
         "save": "Guardar marca",
-        "discard": "Descartar",
-        "unsaved": "Tienes cambios sin guardar",
-        "unsavedLabel": "Cambios sin guardar",
         "saved": "Marca guardada",
         "savedHelp": "El panel ya se ve con ella; las demás personas la ven al abrirlo de nuevo.",
         "saveError": "No se pudo guardar la marca",
@@ -102,7 +99,7 @@
             "title": "Vista previa",
             "help": "Así se ve el panel con tu marca.",
             "unsaved": "Así se verá el panel cuando guardes.",
-            "scope": "Los widgets, el chat de la web y los mensajes que reciben los clientes de cada negocio no cambian. Una agencia con marca blanca sigue mostrando la suya a sus clientes.",
+            "scope": "Los formularios, las ventanas, el chat de la web y los mensajes que reciben los clientes de cada negocio no cambian. Una agencia con marca blanca sigue mostrando la suya a sus clientes.",
             "light": "Claro",
             "dark": "Oscuro",
             "nav": {

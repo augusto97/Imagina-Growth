@@ -83,6 +83,10 @@ return [
         'worker_read_count' => 500,
         'worker_block_ms' => 1000,
         'rejection_retention_days' => 7,
+        // Lo que llega desde otra dirección con las claves de una tienda (0.84.0, api-connector.md §4.3) espera la respuesta
+        // del dueño estos días y hasta este tamaño por dirección (comprimido y cifrado). Más allá, el plugin lo conserva.
+        'held_days' => 30,
+        'held_max_bytes' => (int) env('IGR_INGEST_HELD_MAX_BYTES', 100 * 1024 * 1024),
         'schemas_path' => resource_path('schemas/events'),
     ],
 
@@ -114,7 +118,7 @@ return [
     // Versión del plugin que trae este paquete del hub en public/downloads (infra/release/build.sh). Una prueba la
     // compara con la cabecera de connector/imagina-growth-connector.php: suben juntas.
     'plugin' => [
-        'latest_version' => env('IGR_PLUGIN_LATEST_VERSION', '0.1.29'),
+        'latest_version' => env('IGR_PLUGIN_LATEST_VERSION', '0.1.30'),
         'download_path' => '/downloads/imagina-growth-connector.zip',
     ],
 

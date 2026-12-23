@@ -122,7 +122,7 @@ function GuidePanel({ guide, section, focus }: { guide: PlatformGuide; section: 
                         <GuideProblems problems={problems} project={project} focus={focus?.problem ?? null} focusRef={target} />
                     </div>
                 ) : null}
-                <div className="igr:space-y-1 igr:rounded-md igr:bg-success/10 igr:p-3">
+                <div className="igr:space-y-1 igr:rounded-md igr:bg-success-soft igr:p-3">
                     <h4 className="igr:text-support igr:font-semibold igr:text-success">{t('guides.ui.check')}</h4>
                     <p className="igr:text-support igr:text-foreground">{t(`${base}.check`)}</p>
                 </div>

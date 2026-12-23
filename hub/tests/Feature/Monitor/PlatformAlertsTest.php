@@ -7,6 +7,7 @@ use App\Ingest\IngestStream;
 use App\Support\Monitor\SystemProbe;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -35,6 +36,29 @@ beforeEach(function () {
         /** @var array<string, int>|null */
         public ?array $queues = ['default' => 5];
 
+        public bool $mariadb = true;
+
+        public bool $clickhouse = true;
+
+        public int $late = 0;
+
+        public int $memory = 10;
+
+        public function dependencies(): array
+        {
+            return ['mariadb' => $this->mariadb, 'clickhouse' => $this->clickhouse, 'redis' => true];
+        }
+
+        public function streams(): ?array
+        {
+            return [['shard' => 0, 'length' => 1, 'pending' => 0, 'lag' => 0, 'oldest_seconds' => $this->late]];
+        }
+
+        public function queueMemory(): ?array
+        {
+            return ['used_mb' => 1, 'max_mb' => 100, 'used_pct' => $this->memory];
+        }
+
         public function horizon(): string
         {
             return $this->horizon;
@@ -52,8 +76,12 @@ beforeEach(function () {
             File::put($this->stateDir."/backup-job-{$job}.json", json_encode(['job' => $job, 'state' => $state, 'last_success' => $lastGood !== null ? ['finished_at' => CarbonImmutable::parse($lastGood)->toIso8601ZuluString()] : null]));
         }
     };
+    $this->scheduler = true; // las tareas programadas dan su señal de vida cada minuto
     $this->minutes = function (int $n = 1): void {
         foreach (range(1, $n) as $_) {
+            if ($this->scheduler) {
+                Cache::put(InstallationDoctor::SCHEDULER_HEARTBEAT, now()->getTimestamp(), 3600);
+            }
             Artisan::call('growth:monitor', ['--ping' => true]);
             $this->travel(1)->minutes();
         }
@@ -144,4 +172,99 @@ it('medir a mano no escribe a nadie, y el resumen de la plataforma es solo de qu
     Artisan::call('growth:monitor');
     expect(($this->mails)(false))->toBe(0);
     $this->actingAs($this->owner)->getJson('/api/platform/overview')->assertForbidden();
+});
+
+// 0.84.0: las llaves de los datos en las copias (BackupHealth::keys, infra/tests/backup/run.sh).
+it('avisa si la prueba semanal descubre que la copia no se podría leer, y dice cuándo se pudo por última vez', function () {
+    $job = fn (string $name, string $state, ?string $keys, string $at = '-10 hours', ?string $code = null) => File::put($this->stateDir."/backup-job-{$name}.json", json_encode([
+        'job' => $name, 'state' => $state, 'code' => $code, 'keys' => $keys === null ? null : ['state' => $keys],
+        'last_success' => ['finished_at' => CarbonImmutable::parse($at)->toIso8601ZuluString(), 'keys' => ['state' => $name === 'verify' ? 'readable' : 'saved']],
+    ]));
+    File::put($this->stateDir.'/backup-status.json', json_encode(['version' => 1, 'configured' => true, 'managed' => true, 'encrypted' => true]));
+    $job('mariadb', 'succeeded', 'saved');
+    $job('clickhouse', 'succeeded', null);
+    $job('verify', 'succeeded', 'readable', '2026-11-15 05:10:00');
+
+    ($this->minutes)(1);
+    expect(($this->alerts)())->toBe([])
+        ->and(($this->doctor)()['status'])->toBe('ok')
+        ->and(($this->doctor)()['detail'])->toContain('15 de noviembre');
+
+    $job('verify', 'failed', 'mismatch', '2026-11-08 05:10:00', 'keys_mismatch');
+    ($this->minutes)(2);
+    expect(($this->mails)(false))->toBe(1)
+        ->and(($this->alerts)()[0])->toMatchArray(['key' => 'backups', 'reason' => 'unreadable', 'tab' => 'backups'])
+        ->and(($this->doctor)()['status'])->toBe('error')
+        ->and(($this->doctor)()['title'])->toContain('no se podrían leer');
+});
+
+it('si el destino no va cifrado, «Instalación» dice que faltan las llaves, sin punto rojo ni correo', function () {
+    File::put($this->stateDir.'/backup-status.json', json_encode(['version' => 1, 'configured' => true, 'managed' => false, 'manual_remote' => 'caja:growth', 'encrypted' => false]));
+
+    ($this->minutes)(1);
+    expect(($this->alerts)())->toBe([])->and(($this->mails)(false))->toBe(0)
+        ->and(($this->doctor)())->toMatchArray(['status' => 'warning', 'link' => 'pestana=backups'])
+        ->and(($this->doctor)()['title'])->toContain('llaves');
+});
+
+it('si las tareas programadas se detienen, avisa en minutos y otra vez cuando vuelven', function () {
+    ($this->minutes)(2);
+    expect(($this->alerts)())->toBe([]);
+    $this->scheduler = false;
+    ($this->minutes)(4); // un tropiezo de minutos no es un problema
+    expect(($this->mails)(false))->toBe(0);
+    ($this->minutes)(6);
+    expect(($this->mails)(false))->toBe(1)->and(($this->alerts)()[0])->toMatchArray(['key' => 'scheduler', 'tab' => 'doctor']);
+    Mail::assertSent(PlatformAlertMail::class, fn (PlatformAlertMail $m) => str_contains($m->render(), 'growth-scheduler'));
+    $this->travel(2)->hours(); // la señal también vence en la caché: sigue detenido
+    ($this->minutes)(1);
+    expect(($this->mails)(false))->toBe(1)->and(($this->mails)(true))->toBe(0);
+
+    $this->scheduler = true;
+    ($this->minutes)(2);
+    expect(($this->mails)(true))->toBe(1)->and(($this->alerts)())->toBe([]);
+});
+
+it('la base de los eventos caída y la entrada de datos atrasada o casi llena también avisan', function () {
+    $this->probe->clickhouse = false;
+    ($this->minutes)(8);
+    expect(($this->mails)(false))->toBe(1)->and(array_column(($this->alerts)(), 'key'))->toBe(['clickhouse']);
+    $this->probe->clickhouse = true;
+    ($this->minutes)(2);
+    expect(($this->mails)(true))->toBe(1);
+
+    $this->probe->late = 600; // el evento más viejo lleva diez minutos esperando
+    ($this->minutes)(10);
+    expect(($this->mails)(false))->toBe(1);
+    ($this->minutes)(8);
+    expect(($this->mails)(false))->toBe(2)->and(($this->alerts)()[0])->toMatchArray(['key' => 'ingest', 'reason' => 'late']);
+    $this->probe->late = 100; // alrededor del tope: todavía no
+    ($this->minutes)(2);
+    expect(($this->mails)(true))->toBe(1);
+    $this->probe->late = 0;
+    ($this->minutes)(2);
+    expect(($this->mails)(true))->toBe(2);
+
+    $this->probe->memory = 95;
+    ($this->minutes)(17);
+    expect(($this->alerts)()[0])->toMatchArray(['key' => 'ingest', 'reason' => 'full'])->and(($this->mails)(false))->toBe(3);
+});
+
+it('sin la base de datos el aviso sale igual, con lo que se recordaba, y dice cuándo vuelve', function () {
+    ($this->minutes)(2);
+    $this->probe->mariadb = false;
+    DB::connection()->beforeExecuting(function (): void {
+        if (! $this->probe->mariadb) {
+            throw new RuntimeException('SQLSTATE[HY000] [2002] Connection refused');
+        }
+    });
+    ($this->minutes)(3); // reiniciarla no es un problema
+    expect(($this->mails)(false))->toBe(0);
+    ($this->minutes)(5);
+    expect(($this->mails)(false))->toBe(1);
+    Mail::assertSent(PlatformAlertMail::class, fn (PlatformAlertMail $m) => $m->key === 'database' && $m->hasTo($this->admin->email) && str_contains($m->render(), 'mariadb'));
+
+    $this->probe->mariadb = true;
+    ($this->minutes)(2);
+    expect(($this->mails)(true))->toBe(1)->and(($this->mails)(false))->toBe(1);
 });

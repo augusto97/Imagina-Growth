@@ -40,6 +40,7 @@
             "status": {
                 "title": "Copias de seguridad",
                 "description": "Cada noche se copian la base de datos principal, los archivos y la base de eventos a {{place}}, cifrados, y cada domingo se prueba restaurarlos. Horas en tu zona horaria.",
+                "descriptionPlain": "Cada noche se copian la base de datos principal, los archivos y la base de eventos a {{place}} sin cifrar, y cada domingo se prueba restaurarlos. Horas en tu zona horaria.",
                 "runNow": "Hacer una copia ahora",
                 "testNow": "Probar conexión",
                 "notConfigured": "Todavía no hay copias: elige a dónde van, completa los datos y guarda.",
@@ -329,7 +330,9 @@
                 "no_backups": "Todavía no hay copias para probar.",
                 "verify_mismatch": "La copia restaurada no coincide con lo que se copió.",
                 "unknown": "Algo falló.",
-                "invalid_type": "Elige a dónde van las copias."
+                "invalid_type": "Elige a dónde van las copias.",
+                "keys_failed": "La base se copió, pero no se pudieron guardar en {{place}} las llaves que abren los datos.",
+                "keys_mismatch": "La copia se restauró, pero sus llaves no abren los datos."
             },
             "errorsBy": {
                 "sftp": {
@@ -473,6 +476,45 @@
                     "Escribe otra vez la contraseña. Si no la recuerdas, cámbiala en los ajustes del Storage Box.",
                     "Guarda el destino."
                 ]
+            },
+            "keys": {
+                "saved": {
+                    "title": "Con esta copia se recupera todo",
+                    "body": "Cada copia lleva también las llaves que abren tus datos, cifradas con tu frase. Guarda esa frase fuera de este servidor: es lo único que hace falta para recuperarlo todo."
+                },
+                "pending": {
+                    "title": "Las llaves de tus datos van en la próxima copia",
+                    "body": "Sin ellas, una copia se restaura pero nadie puede leer los nombres, correos ni teléfonos. La próxima es {{date}}; si no quieres esperar, toca «Hacer una copia ahora»."
+                },
+                "readable": "Esta copia se puede leer: probada {{date}}",
+                "untested": "Todavía no se ha probado que se pueda leer: se prueba sola cada domingo.",
+                "not_encrypted": {
+                    "title": "Faltan las llaves: guárdalas así",
+                    "body": "Este destino no va cifrado, así que las llaves que abren tus datos no se suben. Sin ellas, una copia se restaura pero nadie puede leer los nombres, correos ni teléfonos de tus clientes.",
+                    "orHere": "O elige aquí abajo a dónde van las copias: ese destino va cifrado con tu frase y las llaves viajan solas en cada copia."
+                },
+                "failed": {
+                    "title": "La última copia no guardó las llaves",
+                    "body": "La base sí se copió, pero sin las llaves nadie la puede leer. Toca «Hacer una copia ahora» para intentarlo otra vez y, mientras tanto, guárdalas a mano:"
+                },
+                "mismatch": {
+                    "title": "Las copias no se podrían leer",
+                    "body": "La prueba bajó la última copia y sus llaves no abrieron los datos. Casi siempre es porque alguien cambió APP_KEY o IGR_BLIND_INDEX_KEY en el servidor.",
+                    "steps": [
+                        "No borres ninguna copia.",
+                        "Pon las llaves de antes en /opt/growth/shared/.env. Están en tu gestor de contraseñas o en una copia anterior, en la carpeta config.",
+                        "Corre este comando para que la plataforma las use y después toca «Hacer una copia ahora»."
+                    ]
+                },
+                "lastReadable": "La última que se pudo leer es la que se probó {{date}}.",
+                "byHand": {
+                    "steps": [
+                        "Entra a tu servidor por SSH.",
+                        "Corre este comando. Muestra dos líneas: APP_KEY e IGR_BLIND_INDEX_KEY.",
+                        "Guarda las dos líneas en tu gestor de contraseñas. No las mandes por correo ni por chat."
+                    ]
+                },
+                "copy": "Copiar el comando"
             }
         }
     }

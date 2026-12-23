@@ -19,8 +19,14 @@ use App\Domain\Billing\Plans\PlanEntitlements;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Billing\Platform\InstallationDoctor;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Monitor\TaskFailures;
+use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Pennant\Feature;
@@ -60,6 +66,11 @@ final class ModuleServiceProvider extends ServiceProvider
             return;
         }
         $this->commands([PlansSyncCommand::class, BillingUsageCommand::class, BillingStatusCommand::class, SubscriptionsCommand::class]);
+        // Las tareas que fallan vuelta tras vuelta: enteras (lo dice el programador) o en un negocio (`KeepGoing`), 0.84.0.
+        Event::listen(ScheduledTaskFailed::class, [TaskFailures::class, 'failed']);
+        Event::listen(ScheduledTaskFinished::class, [TaskFailures::class, 'finished']);
+        Event::listen(CommandStarting::class, static fn (CommandStarting $event) => TaskFailures::begin((string) $event->command));
+        Event::listen(CommandFinished::class, static fn (CommandFinished $event) => TaskFailures::settle((string) $event->command));
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             // Latido del programador: igr:doctor avisa si deja de renovarse (las tareas programadas no corren).
             $schedule->call(fn () => Cache::put(InstallationDoctor::SCHEDULER_HEARTBEAT, now()->getTimestamp(), 3600))

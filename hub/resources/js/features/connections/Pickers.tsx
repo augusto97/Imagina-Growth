@@ -9,6 +9,7 @@ import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { Callout } from '@/components/ui/callout';
 import { Checkbox } from '@/components/ui/input';
+import { blockedByError } from '@/lib/staleQuery';
 import {
     type Connection,
     errorReason,
@@ -59,7 +60,7 @@ function Picker({ connection, onDone }: Pick<PickerProps, 'connection' | 'onDone
     const { workspace } = useWorkspace();
     const destinations = useAdDestinations(workspace.id, true);
     if (destinations.isPending) return <Loading />;
-    const props = { connection, onDone, saved: savedAccounts(destinations.data?.destinations, connection), known: !destinations.isError };
+    const props = { connection, onDone, saved: savedAccounts(destinations.data?.destinations, connection), known: !blockedByError(destinations) };
     switch (connection.provider) {
         case 'google':
             return <GooglePicker {...props} />;
@@ -90,7 +91,7 @@ function AccountChange({ before, now }: { before: string; now: string }) {
     const { t } = useTranslation();
     if (before === '' || before === now) return null;
     return (
-        <p className="igr:text-xs igr:text-muted-foreground" role="status">
+        <p className="igr:text-caption igr:text-muted-foreground" role="status">
             {t(now === '' ? 'connections.pick.removes' : 'connections.pick.changes')}
         </p>
     );
@@ -100,7 +101,7 @@ function AccountChange({ before, now }: { before: string; now: string }) {
 function AllOff() {
     const { t } = useTranslation();
     return (
-        <p className="igr:text-xs igr:text-muted-foreground" role="status">
+        <p className="igr:text-caption igr:text-muted-foreground" role="status">
             {t('connections.pick.allOff')}
         </p>
     );
@@ -178,7 +179,7 @@ function GooglePicker({ connection, onDone, saved, known }: PickerProps) {
     });
 
     if (assets.isPending) return <Loading />;
-    if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
+    if (blockedByError(assets)) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
     const data = assets.data;
     const allActions = conversions.data?.conversion_actions ?? [];
     const problem = (part: 'ads' | 'analytics') => {
@@ -224,7 +225,7 @@ function GooglePicker({ connection, onDone, saved, known }: PickerProps) {
             }}
         >
             <section className="igr:space-y-3">
-                <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.google.ads')}</h3>
+                <h3 className="igr:text-support igr:font-semibold">{t('connections.pick.google.ads')}</h3>
                 {noAds ? <Callout tone="warning" title={t('connections.pick.google.missingTitle')} action={<ReconnectGoogle />}>{t('connections.pick.google.missingAds')}</Callout> : null}
                 {problem('ads') ?? (
                     <SelectField
@@ -246,7 +247,7 @@ function GooglePicker({ connection, onDone, saved, known }: PickerProps) {
                     />
                 )}
                 <AccountChange before={savedCustomer} now={customer} />
-                {chosen && conversions.isError ? (
+                {chosen && blockedByError(conversions) ? (
                     <PartProblem title={t('connections.pick.google.actionsProblem')} message={reason(conversions.error)} onRetry={() => void conversions.refetch()} retrying={conversions.isFetching} />
                 ) : null}
                 {chosen ? (
@@ -272,14 +273,14 @@ function GooglePicker({ connection, onDone, saved, known }: PickerProps) {
                 ) : null}
             </section>
             <section className="igr:space-y-3">
-                <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.google.analytics')}</h3>
+                <h3 className="igr:text-support igr:font-semibold">{t('connections.pick.google.analytics')}</h3>
                 {!data.scopes.analytics ? (
                     <Callout tone="warning" title={noAds ? undefined : t('connections.pick.google.missingTitle')} action={noAds ? undefined : <ReconnectGoogle />}>
                         {t('connections.pick.google.missingAnalytics')}
                     </Callout>
                 ) : null}
                 {problem('analytics')}
-                {property !== '' && streams.isError ? (
+                {property !== '' && blockedByError(streams) ? (
                     <PartProblem title={t('connections.pick.google.streamsProblem')} message={reason(streams.error)} onRetry={() => void streams.refetch()} retrying={streams.isFetching} />
                 ) : null}
                 <div className={failed('analytics') ? 'igr:hidden' : 'igr:grid igr:gap-3 igr:sm:grid-cols-2'}>
@@ -363,7 +364,7 @@ function MetaPicker({ connection, onDone, saved, known }: PickerProps) {
     const start = useStartConnection(workspace.id);
 
     if (assets.isPending) return <Loading />;
-    if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
+    if (blockedByError(assets)) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
     const data = assets.data;
     const hints = metaHints(data);
     const notListed = (id: string) => t('connections.pick.notListed', { id });
@@ -402,7 +403,7 @@ function MetaPicker({ connection, onDone, saved, known }: PickerProps) {
     return (
         <div className="igr:space-y-5">
             <section className="igr:space-y-2">
-                <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.meta.pages')}</h3>
+                <h3 className="igr:text-support igr:font-semibold">{t('connections.pick.meta.pages')}</h3>
                 {hints.pages !== null ? (
                     <Callout tone="warning" title={t('connections.pick.meta.pagesProblem')} action={reconnect}>
                         {hints.pages}
@@ -421,7 +422,7 @@ function MetaPicker({ connection, onDone, saved, known }: PickerProps) {
                 ) : null}
                 <ul className={data.pages.length === 0 ? 'igr:hidden' : 'igr:divide-y igr:rounded-md igr:border'}>
                     {data.pages.map((p) => (
-                        <li key={p.id} className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:p-2.5 igr:text-[13px]">
+                        <li key={p.id} className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:p-2.5 igr:text-support">
                             <span>
                                 {p.name}
                                 {p.instagram ? <span className="igr:text-muted-foreground"> · @{p.instagram.username ?? p.instagram.id}</span> : null}
@@ -439,7 +440,7 @@ function MetaPicker({ connection, onDone, saved, known }: PickerProps) {
                         </li>
                     ))}
                 </ul>
-                {hints.noInstagram ? <p className="igr:text-xs igr:text-muted-foreground">{t('connections.pick.meta.noInstagram')}</p> : null}
+                {hints.noInstagram ? <p className="igr:text-caption igr:text-muted-foreground">{t('connections.pick.meta.noInstagram')}</p> : null}
             </section>
             <form
                 className="igr:space-y-3"
@@ -448,7 +449,7 @@ function MetaPicker({ connection, onDone, saved, known }: PickerProps) {
                     run({ id: connection.id, ...choiceBody({ dataset_id: dataset || null, ad_account_id: account || null }, known) });
                 }}
             >
-                <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.pick.meta.ads')}</h3>
+                <h3 className="igr:text-support igr:font-semibold">{t('connections.pick.meta.ads')}</h3>
                 {adsHelp !== null ? (
                     <Callout tone={adsBlocked ? 'info' : 'warning'} title={t(`connections.pick.meta.${adsBlocked ? 'adsOff' : 'adsProblem'}`)} action={adsBlocked ? reconnect : undefined}>
                         <p>{adsHelp}</p>
@@ -484,7 +485,7 @@ function MetaPicker({ connection, onDone, saved, known }: PickerProps) {
                         <AccountChange before={savedAccount} now={account} />
                         {dataset === '' && account === '' && (savedDataset !== '' || savedAccount !== '') ? <AllOff /> : null}
                         {/* Con una de las dos alcanza (0.77.0): se dice qué queda andando y qué falta. */}
-                        <p className="igr:text-xs igr:text-muted-foreground" role="status">
+                        <p className="igr:text-caption igr:text-muted-foreground" role="status">
                             {t(`connections.pick.meta.${(dataset === '') === (account === '') ? 'oneIsEnough' : dataset === '' ? 'onlyAccount' : 'onlyPixel'}`)}
                         </p>
                         <div className="igr:flex igr:justify-end">
@@ -515,7 +516,7 @@ function TikTokPicker({ connection, onDone, saved }: PickerProps) {
     const { save, run } = useSave(onDone);
 
     if (assets.isPending) return <Loading />;
-    if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
+    if (blockedByError(assets)) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
     const notListed = (id: string) => t('connections.pick.notListed', { id });
 
     return (
@@ -577,7 +578,7 @@ function LinkedInPicker({ connection, onDone, saved }: PickerProps) {
     const measure = useUseForMeasurement(workspace.id);
 
     if (assets.isPending) return <Loading />;
-    if (assets.isError) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
+    if (blockedByError(assets)) return <ErrorState error={assets.error} onRetry={() => void assets.refetch()} />;
 
     const data = assets.data;
     const chosenAccount = account ?? data.ad_account ?? '';

@@ -21,7 +21,7 @@
     // Borrador (0.76.0): el mes no había terminado al armarlo; se compara con los mismos días del mes anterior.
     $draftUntil = is_string($facts['periodo']['datos_hasta'] ?? null) ? $facts['periodo']['datos_hasta'] : null;
     $versus = $draftUntil ? __('Frente a los mismos días del mes anterior') : __('Frente al mes anterior');
-    $severity = ['critical' => __('Crítico'), 'warning' => __('Atención'), 'opportunity' => __('Oportunidad'), 'info' => __('Informativo')];
+    $severity = ['critical' => __('Urgente'), 'warning' => __('Atención'), 'opportunity' => __('Oportunidad'), 'info' => __('Informativo')];
 @endphp
 <!DOCTYPE html>
 <html lang="{{ $lang ?? 'es' }}">
@@ -123,12 +123,12 @@
 @php($chats = is_array($facts['conversaciones'] ?? null) ? $facts['conversaciones'] : null)
 @if ($chats)
     {{-- La métrica que guía (0.29.0, R3): lo vendido desde los chats, las mismas cifras del Inicio. --}}
-    <h2>{{ __('Ventas desde conversaciones') }}</h2>
+    <h2>{{ __('Ventas por tus chats') }}</h2>
     <table class="hero" style="margin-top: 0;">
         <tr>
             <td style="width: 34%; padding-right: 8px;">
                 <div class="tile">
-                    <div class="label">{{ __('Vendido desde los chats') }}</div>
+                    <div class="label">{{ __('Vendido por tus chats') }}</div>
                     <div class="value">{{ Money::format($chats['mes']['vendido'] ?? 0, $currency) }}</div>
                     <div class="muted" style="font-size: 8.5px;">{{ $versus }}: {{ $change($chats['cambio_vendido_pct'] ?? null) }} ({{ Money::format($chats['mes_anterior']['vendido'] ?? 0, $currency) }})</div>
                 </div>
@@ -188,7 +188,7 @@
     </div>
 @endif
 
-<h2>{{ __('Dinero generado por módulo') }}</h2>
+<h2>{{ __('Generado por la plataforma, en partes') }}</h2>
 @if (count($modules) === 0)
     <p class="muted">{{ __('Este mes no hubo ventas atribuidas a un módulo.') }}</p>
 @else

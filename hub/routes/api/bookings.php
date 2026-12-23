@@ -17,6 +17,8 @@ Route::post('bookings/page-preview', [BookingController::class, 'pagePreview'])-
 Route::post('bookings/page/images', [BookingController::class, 'uploadImage'])->middleware('throttle:20,1');
 Route::delete('bookings/page/images/{kind}', [BookingController::class, 'deleteImage'])->whereIn('kind', ['logo', 'cover']);
 Route::put('bookings/availability', [BookingController::class, 'availability']);
+// Si las citas usan otro horario que el de Tu negocio (0.84.0).
+Route::get('bookings/hours', [BookingController::class, 'hours']);
 Route::post('bookings/staff', [BookingController::class, 'saveStaff']);
 Route::patch('bookings/staff/{staff}', [BookingController::class, 'saveStaff']);
 Route::delete('bookings/staff/{staff}', [BookingController::class, 'deleteStaff']);
@@ -26,6 +28,8 @@ Route::delete('bookings/staff/{staff}/calendar', [BookingController::class, 'cal
 Route::get('bookings/slots', [BookingController::class, 'slots']);
 Route::get('bookings/metrics', [BookingController::class, 'metrics']);
 Route::get('bookings/appointments', [BookingController::class, 'appointments']);
+// Cuántas hay cada día (0.84.0): el mes y los puntos del calendario chico.
+Route::get('bookings/appointment-days', [BookingController::class, 'days']);
 Route::get('bookings/appointments/{appointment}', [BookingController::class, 'showAppointment'])->where('appointment', 'ap_[0-9A-Z]{26}');
 // Las que alguien movió o borró en su Google Calendar u Outlook (0.80.0).
 Route::get('bookings/calendar-changes', [CalendarChangeController::class, 'index']);

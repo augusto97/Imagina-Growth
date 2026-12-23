@@ -24,8 +24,8 @@ export function SupportBanner() {
     const platform = isPlatformSupport(workspace);
 
     return (
-        <div role="status" className="igr:mb-4 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:rounded-md igr:border igr:border-info/25 igr:bg-info/7 igr:px-3 igr:py-2 igr:text-sm">
-            <LifeBuoy aria-hidden className="igr:size-4 igr:shrink-0 igr:text-info" />
+        <div role="status" className="igr:mb-4 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:rounded-md igr:border igr:border-info-line igr:bg-info-soft igr:px-3 igr:py-2 igr:text-body">
+            <LifeBuoy aria-hidden className="igr:size-4 igr:shrink-0 igr:text-info-icon" />
             <p className="igr:min-w-0 igr:flex-1">
                 <span className="igr:font-medium">{t(platform ? 'workspace.support.platformTitle' : 'workspace.support.title', { name: workspace.name })}</span>
                 <span className="igr:text-muted-foreground"> · {t(platform ? 'workspace.support.platformHint' : 'workspace.support.hint')}</span>

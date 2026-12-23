@@ -26,7 +26,7 @@
         <p style="margin:0 0 10px;">{{ $paragraph }}</p>
     @endforeach
     <p style="margin:20px 0;"><a href="{{ $url }}" style="display:inline-block;background:{{ $color }};color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:bold;">{{ __('Ver el reporte') }}</a></p>
-    <p style="margin:0 0 20px;color:#6b7280;font-size:13px;">{{ __('El PDF completo va adjunto.') }}</p>
+    <p style="margin:0 0 20px;color:#6b7280;font-size:13px;">{{ __('El PDF completo va adjunto.') }} {{ __('¿No quieres recibir este correo?') }} <a href="{{ $url }}#correo" style="color:#6b7280;">{{ __('Apágalo en Informes') }}</a>.</p>
 </td></tr>
 <tr><td style="padding:14px 28px 22px;border-top:1px solid #f3f4f6;color:#9ca3af;font-size:12px;">
     {{ $brand->name }}@if (! $brand->whiteLabel && $brand->fromAgency) · {{ __('con :platform', ['platform' => \App\Domain\Platform\Branding\PlatformBrandStore::name()]) }}@endif

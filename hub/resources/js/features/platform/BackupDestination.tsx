@@ -1,4 +1,4 @@
-import { Cloud, HardDrive, Loader2, Server, TriangleAlert, Wand2, type LucideIcon } from 'lucide-react';
+import { Cloud, Loader2, TriangleAlert, Wand2 } from 'lucide-react';
 import { useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -8,10 +8,11 @@ import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChoiceCard } from '@/components/ui/choice-card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import type { IconTone } from '@/components/ui/icon-tile';
+import { IconTile } from '@/components/ui/icon-tile';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { ServiceMark } from '@/components/ui/service-mark';
 import { CopyButton, fieldError } from '@/features/channels/shared';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -41,10 +42,11 @@ import {
  * escribe de secreto (contraseña, claves, frase) viaja en el pedido y no vuelve: de lo guardado solo se dice que está.
  */
 
-const TYPE_LOOK: Record<BackupType, { icon: LucideIcon; tone: IconTone }> = {
-    sftp: { icon: Server, tone: 'rose' },
-    s3: { icon: Cloud, tone: 'amber' },
-    drive: { icon: HardDrive, tone: 'emerald' },
+/** El logo de cada opción. «Amazon S3 y compatibles» no es de una sola marca: lleva su ícono, del mismo tamaño. */
+const TYPE_MARK: Record<BackupType, ReactNode> = {
+    sftp: <ServiceMark service="hetzner" size="sm" />,
+    s3: <IconTile icon={Cloud} tone="slate" size="sm" />,
+    drive: <ServiceMark service="google_drive" size="sm" />,
 };
 
 type SetForm = (patch: Partial<BackupForm>) => void;
@@ -99,8 +101,7 @@ export function DestinationCard({
                                 name="bk-type"
                                 value={k}
                                 size="sm"
-                                icon={TYPE_LOOK[k].icon}
-                                tone={TYPE_LOOK[k].tone}
+                                leading={TYPE_MARK[k]}
                                 checked={form.type === k}
                                 onChange={() => {
                                     set({ type: k });
@@ -154,8 +155,8 @@ export function DestinationCard({
                         </Field>
 
                         <fieldset className="igr:space-y-2">
-                            <legend className="igr:text-[13px] igr:font-medium">{t('platform.backups.form.heartbeats')}</legend>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('platform.backups.form.heartbeatsHelp')}</p>
+                            <legend className="igr:text-support igr:font-medium">{t('platform.backups.form.heartbeats')}</legend>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('platform.backups.form.heartbeatsHelp')}</p>
                             {BACKUP_JOBS.map((k) => {
                                 const removing = form.clear_heartbeats.includes(k);
                                 return (
@@ -267,14 +268,14 @@ function SftpFields({ data, form, set, err }: FieldsProps) {
             </div>
 
             <fieldset className="igr:space-y-2">
-                <legend className="igr:mb-1 igr:text-[13px] igr:font-medium">{t('platform.backups.form.auth')}</legend>
+                <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('platform.backups.form.auth')}</legend>
                 <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                     {(['key', 'password'] as const).map((a) => (
                         <label key={a} className={cn('igr:flex igr:cursor-pointer igr:gap-2 igr:rounded-lg igr:border igr:p-3', form.auth === a && 'igr:border-primary igr:bg-primary/5')}>
                             <input type="radio" name="bk-auth" value={a} checked={form.auth === a} onChange={() => set({ auth: a })} className="igr:mt-0.5" />
                             <span>
-                                <span className="igr:block igr:text-[13px] igr:font-medium">{t(a === 'key' ? 'platform.backups.form.authKey' : 'platform.backups.form.authPassword')}</span>
-                                <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(a === 'key' ? 'platform.backups.form.authKeyHelp' : 'platform.backups.form.authPasswordHelp')}</span>
+                                <span className="igr:block igr:text-support igr:font-medium">{t(a === 'key' ? 'platform.backups.form.authKey' : 'platform.backups.form.authPassword')}</span>
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(a === 'key' ? 'platform.backups.form.authKeyHelp' : 'platform.backups.form.authPasswordHelp')}</span>
                             </span>
                         </label>
                     ))}
@@ -347,7 +348,7 @@ function S3Fields({ data, form, set, err }: FieldsProps) {
                     </Field>
                 ) : null}
             </div>
-            {endpoint ? <p className="igr:text-xs igr:break-all igr:text-muted-foreground">{t('platform.backups.s3.endpoint', { value: endpoint })}</p> : null}
+            {endpoint ? <p className="igr:text-caption igr:break-all igr:text-muted-foreground">{t('platform.backups.s3.endpoint', { value: endpoint })}</p> : null}
             {provider !== 'r2' && provider !== 'other' ? <FieldError message={err('endpoint')} /> : null}
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                 <Field
@@ -401,7 +402,7 @@ function DrivePanel({ data, failure }: { data: BackupsPayload; failure: DriveFai
     return (
         <div className="igr:space-y-3">
             {pending ? (
-                <p className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]" aria-live="polite">
+                <p className="igr:flex igr:items-center igr:gap-2 igr:text-support" aria-live="polite">
                     <Loader2 className="igr:size-4 igr:animate-spin" aria-hidden />
                     {t('platform.backups.drive.pending')}
                 </p>
@@ -440,7 +441,7 @@ function DrivePanel({ data, failure }: { data: BackupsPayload; failure: DriveFai
                     pending={connect.isPending}
                     onClose={() => setConfirming(false)}
                     onConfirm={(currentPassword, fail) =>
-                        connect.mutate({ current_password: currentPassword, workspace: workspace.id }, {
+                        connect.mutate({ current_password: currentPassword, workspace: workspace.id || null }, {
                             onSuccess: (res) => window.location.assign(res.url),
                             onError: (e) => fail(isApiError(e) ? e.message : t('errors.title')),
                         })
@@ -456,11 +457,11 @@ export function Notice({ tone, title, children }: { tone: 'warning' | 'info'; ti
         <div
             role="status"
             className={cn(
-                'igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-[13px]',
-                tone === 'warning' ? 'igr:border-warning/40 igr:bg-warning/5' : 'igr:border-primary/30 igr:bg-primary/5',
+                'igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:p-3 igr:text-support',
+                tone === 'warning' ? 'igr:border-warning-line igr:bg-warning-soft' : 'igr:border-primary/30 igr:bg-primary/5',
             )}
         >
-            <TriangleAlert className={cn('igr:mt-0.5 igr:size-4 igr:shrink-0', tone === 'warning' ? 'igr:text-warning' : 'igr:text-primary')} aria-hidden />
+            <TriangleAlert className={cn('igr:mt-0.5 igr:size-4 igr:shrink-0', tone === 'warning' ? 'igr:text-warning-icon' : 'igr:text-primary')} aria-hidden />
             <div className="igr:min-w-0">
                 <p className="igr:font-medium">{title}</p>
                 {children}
@@ -512,7 +513,7 @@ function ConfirmPassword({
                         autoFocus
                     />
                     {error ? (
-                        <p id="bk-current-error" className="igr:text-sm igr:text-destructive">
+                        <p id="bk-current-error" className="igr:text-body igr:text-destructive">
                             {error}
                         </p>
                     ) : null}
@@ -535,7 +536,7 @@ export function Field({ id, label, hint, error, children }: { id: string; label:
         <div className="igr:space-y-1">
             <Label htmlFor={id}>{label}</Label>
             {children}
-            {hint ? <p className="igr:text-xs igr:text-muted-foreground">{hint}</p> : null}
+            {hint ? <p className="igr:text-caption igr:text-muted-foreground">{hint}</p> : null}
             <FieldError message={error} />
         </div>
     );

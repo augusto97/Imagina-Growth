@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TFunction } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -68,6 +68,28 @@ describe('tarjeta de sesiones abiertas', () => {
         expect(screen.getAllByRole('button', { name: /^Cerrar la sesión de/ })).toHaveLength(1);
         // Con una sola sesión más no hace falta «Cerrar las demás».
         expect(screen.queryByRole('button', { name: 'Cerrar las demás sesiones' })).toBeNull();
+    });
+
+    it('«hace 2 minutos» sigue corriendo con la pantalla abierta (0.84.0)', () => {
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(new Date('2027-01-12T15:02:00Z'));
+            renderCard([row({ id: 'uss_me', current: true }), row({ id: 'uss_cel', os: 'Android' })]);
+            expect(screen.getByText(/hace 2 minutos/)).toBeTruthy();
+            act(() => void vi.advanceTimersByTime(180_000));
+            expect(screen.getByText(/hace 5 minutos/)).toBeTruthy();
+        } finally {
+            cleanup();
+            vi.useRealTimers();
+        }
+    });
+
+    it('con muchas sesiones muestra las últimas y «Ver las 6 sesiones» abre el resto (0.84.0)', async () => {
+        renderCard([row({ id: 'uss_me', current: true }), ...['a', 'b', 'c', 'd', 'e'].map((id) => row({ id: `uss_${id}` }))]);
+        expect(screen.getAllByRole('listitem')).toHaveLength(3);
+        await userEvent.click(screen.getByRole('button', { name: 'Ver las 6 sesiones' }));
+        expect(screen.getAllByRole('listitem')).toHaveLength(6);
+        expect(screen.queryByRole('button', { name: 'Ver las 6 sesiones' })).toBeNull();
     });
 
     function inDialog(name: string): HTMLElement {

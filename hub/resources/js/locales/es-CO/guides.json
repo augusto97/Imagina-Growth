@@ -1572,17 +1572,11 @@
                 "need": [
                     "Una cuenta en Anthropic, OpenAI, Google AI Studio u OpenRouter, con saldo o método de pago. La suscripción de Claude o de ChatGPT no sirve: la clave de API se paga aparte."
                 ],
-                "steps": [
-                    "Abre la página de claves de tu proveedor (botones de abajo) y crea una clave nueva.",
-                    "Cópiala completa en ese momento: muchos proveedores la muestran una sola vez.",
-                    "Vuelve aquí, toca «Conectar» en ese proveedor y pégala. La probamos al guardar.",
-                    "Elige qué modelo usa cada cosa."
-                ],
                 "problems": [
                     {
                         "id": "auth",
                         "problem": "El proveedor no reconoce la clave",
-                        "fix": "La borraron, está incompleta o es de otra cuenta. Crea otra, cópiala completa y toca «Cambiar la clave».",
+                        "fix": "La borraron, está incompleta o es de otra cuenta. Crea otra, cópiala completa y conéctala de nuevo.",
                         "links": [
                             "anthropicKeys",
                             "openaiKeys",
@@ -1593,7 +1587,7 @@
                     {
                         "id": "billing",
                         "problem": "Dice que no hay saldo o llegó al límite de gasto",
-                        "fix": "Recarga o sube el límite en la facturación de tu proveedor y toca «Probar». En OpenRouter también puede ser el límite de esa clave.",
+                        "fix": "Recarga o sube el límite en la facturación de tu proveedor y toca «Probar».",
                         "links": [
                             "anthropicBilling",
                             "openaiBilling",
@@ -1601,12 +1595,36 @@
                         ]
                     },
                     {
+                        "id": "billing_key",
+                        "problem": "La clave de OpenRouter tiene su propio límite",
+                        "fix": "Al crearla se le puede poner un tope. Súbelo o quítalo donde la creaste y toca «Probar».",
+                        "links": [
+                            "openrouterKeys"
+                        ],
+                        "only": [
+                            "openrouter"
+                        ]
+                    },
+                    {
                         "id": "permission",
                         "problem": "La clave no tiene permiso",
-                        "fix": "En OpenAI edita la clave: con «Restricted», «Model capabilities» tiene que estar en «Write»; con «All» funciona todo. En Anthropic revisa que el espacio de trabajo de la clave pueda usar ese modelo.",
+                        "fix": "Edita la clave en OpenAI: con «Restricted», «Model capabilities» tiene que estar en «Write»; con «All» funciona todo.",
                         "links": [
-                            "openaiKeys",
+                            "openaiKeys"
+                        ],
+                        "only": [
+                            "openai"
+                        ]
+                    },
+                    {
+                        "id": "permission_workspace",
+                        "problem": "La clave no tiene permiso para ese modelo",
+                        "fix": "Revisa que el espacio de trabajo donde creaste la clave pueda usarlo.",
+                        "links": [
                             "anthropicWorkspaces"
+                        ],
+                        "only": [
+                            "anthropic"
                         ]
                     },
                     {
@@ -1673,9 +1691,9 @@
                     "En un plan Team o Enterprise, que el dueño de la organización lo agregue primero."
                 ],
                 "steps": [
-                    "Copia la URL del servidor.",
+                    "Copia la dirección de arriba.",
                     "En Claude abre «Customize» → «Connectors», pulsa «+» y elige «Add custom connector».",
-                    "Pega la URL, pulsa «Continue» y después «Add».",
+                    "Pégala, pulsa «Continue» y después «Add».",
                     "Pulsa «Connect», entra aquí con tu cuenta, elige el negocio y aprueba."
                 ],
                 "notes": [
@@ -1685,12 +1703,12 @@
                     {
                         "id": "owner",
                         "problem": "No sale «Add custom connector»",
-                        "fix": "Tu cuenta es de una organización y solo el dueño puede agregarlo. Pídeselo con la URL de aquí."
+                        "fix": "Tu cuenta es de una organización y solo el dueño puede agregarlo. Pídeselo con la dirección de aquí."
                     },
                     {
                         "id": "connect",
                         "problem": "Claude dice que no pudo conectar",
-                        "fix": "Quita el conector, agrégalo otra vez con la URL exacta y aprueba aquí con un rol que pueda ver los datos.",
+                        "fix": "Quita el conector, agrégalo otra vez con la dirección exacta y aprueba aquí con un rol que pueda ver los datos.",
                         "links": [
                             "claudeConnectors"
                         ]

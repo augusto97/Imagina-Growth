@@ -10,6 +10,7 @@ use App\Domain\Intelligence\Insights\Money;
 use App\Domain\Workspaces\Contracts\Branding;
 use App\Domain\Workspaces\Data\BrandingData;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Queue\RetriesMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -26,7 +27,7 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 final class MonthlyReportMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use Queueable, RetriesMail;
 
     public function __construct(public string $workspaceId, public string $reportId, public string $recipientName) {}
 

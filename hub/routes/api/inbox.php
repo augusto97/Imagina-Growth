@@ -26,6 +26,8 @@ Route::get('inbox/conversations/{conversation}/peek', [InboxController::class, '
 Route::get('inbox/badge', [InboxController::class, 'badge']);
 Route::get('inbox/labels', [InboxController::class, 'labels']);
 Route::post('inbox/conversations/{conversation}/messages', [InboxController::class, 'send'])->where('conversation', $cnv)->middleware('throttle:120,1');
+// «Volver a enviar» uno que no salió (0.84.0).
+Route::post('inbox/conversations/{conversation}/messages/{message}/retry', [InboxController::class, 'retry'])->where(['conversation' => $cnv, 'message' => 'msg_[0-9A-Z]{26}'])->middleware('throttle:60,1');
 Route::post('inbox/conversations/{conversation}/assign', [InboxController::class, 'assign'])->where('conversation', $cnv);
 // Equipos (0.39.0): pasar el chat a un equipo o sacarlo del suyo.
 Route::post('inbox/conversations/{conversation}/team', [InboxTeamController::class, 'assignTeam'])->where('conversation', $cnv);

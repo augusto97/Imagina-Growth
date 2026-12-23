@@ -1,6 +1,7 @@
 import { Check, ExternalLink } from 'lucide-react';
 import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-field';
 import { cn } from '@/lib/cn';
 import { guideHref, type GuideLinkKey, type GuideProblem, type GuideStepStatus, type GuideValue, problemLinks } from './model';
@@ -14,17 +15,13 @@ export function GuideLinks({ links, project }: { links: readonly GuideLinkKey[];
     return (
         <div className="igr:flex igr:flex-wrap igr:gap-2">
             {links.map((key) => (
-                <a
-                    key={key}
-                    href={guideHref(key, project)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="igr:inline-flex igr:min-h-8 igr:items-center igr:gap-1.5 igr:rounded-md igr:border igr:border-border igr:bg-card igr:px-2.5 igr:py-1 igr:text-xs igr:font-medium igr:text-foreground igr:shadow-xs igr:transition-colors igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/25"
-                >
-                    <ExternalLink className="igr:size-3.5 igr:shrink-0" aria-hidden />
-                    {t(`guides.links.${key}`)}
-                    <span className="igr:sr-only"> {t('guides.ui.opensNewTab')}</span>
-                </a>
+                <Button key={key} asChild size="sm" variant="outline">
+                    <a href={guideHref(key, project)} target="_blank" rel="noopener noreferrer">
+                        <ExternalLink aria-hidden />
+                        {t(`guides.links.${key}`)}
+                        <span className="igr:sr-only"> {t('guides.ui.opensNewTab')}</span>
+                    </a>
+                </Button>
             ))}
         </div>
     );
@@ -42,7 +39,7 @@ export function GuideValueRow({ value }: { value: GuideValue }) {
     return (
         <div className="igr:min-w-0 igr:space-y-1.5">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
-                <span className="igr:text-xs igr:font-medium igr:text-foreground">{label}</span>
+                <span className="igr:text-support igr:font-medium igr:text-foreground">{label}</span>
                 {value.list || value.multiline ? (
                     <CopyButton value={value.text} variant="outline" size="sm" label={copyLabel}>
                         {t('guides.ui.copyAll')}
@@ -52,18 +49,18 @@ export function GuideValueRow({ value }: { value: GuideValue }) {
             {value.list ? (
                 <ul className="igr:flex igr:flex-wrap igr:gap-1.5" aria-label={label}>
                     {value.list.map((item) => (
-                        <li key={item} className="igr:max-w-full igr:break-all igr:rounded igr:bg-muted igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-[11px]">
+                        <li key={item} className="igr:max-w-full igr:break-all igr:rounded igr:bg-muted igr:px-1.5 igr:py-0.5 igr:font-mono igr:text-caption">
                             {item}
                         </li>
                     ))}
                 </ul>
             ) : value.multiline ? (
-                <pre className="igr:max-h-64 igr:overflow-auto igr:rounded-md igr:border igr:bg-muted/60 igr:p-2 igr:font-mono igr:text-[11px] igr:leading-relaxed" tabIndex={0} aria-label={label}>
+                <pre className="igr:max-h-64 igr:overflow-auto igr:rounded-md igr:border igr:bg-muted/60 igr:p-2 igr:font-mono igr:text-caption igr:leading-relaxed" tabIndex={0} aria-label={label}>
                     {value.text}
                 </pre>
             ) : (
                 <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5">
-                    <code className="igr:min-w-0 igr:flex-1 igr:break-all igr:rounded igr:bg-muted igr:px-1.5 igr:py-1 igr:font-mono igr:text-xs">{value.text}</code>
+                    <code className="igr:min-w-0 igr:flex-1 igr:break-all igr:rounded igr:bg-muted igr:px-1.5 igr:py-1 igr:font-mono igr:text-caption">{value.text}</code>
                     <CopyButton value={value.text} variant="ghost" className="igr:size-8" label={copyLabel} />
                 </div>
             )}
@@ -78,7 +75,7 @@ export function GuideStepMarker({ index, status }: { index: number; status: Guid
     return (
         <span
             className={cn(
-                'igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:text-[11px] igr:font-semibold igr:tabular-nums',
+                'igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:text-caption igr:font-semibold igr:tabular-nums',
                 status === 'done' ? 'igr:bg-success igr:text-success-foreground' : status === 'todo' ? 'igr:bg-primary igr:text-primary-foreground' : 'igr:border igr:border-input igr:text-muted-foreground',
             )}
         >

@@ -115,7 +115,7 @@ final class InstallationDoctor
         $checks[] = $horizon === 'running'
             ? new DoctorCheck('services.horizon', 'services', DoctorCheck::OK, __('Las colas están corriendo (Horizon)'))
             : new DoctorCheck('services.horizon', 'services', DoctorCheck::ERROR, $horizon === 'paused' ? __('Las colas están en pausa (Horizon)') : __('Las colas no están corriendo (Horizon)'),
-                __('Sin colas no salen mensajes, no avanzan los flujos ni se envían conversiones. En el servidor: sudo systemctl restart growth-horizon.'));
+                __('Sin colas no salen mensajes, no avanzan las automatizaciones ni se envían conversiones. En el servidor: sudo systemctl restart growth-horizon.'));
 
         $heartbeat = Cache::get(self::SCHEDULER_HEARTBEAT);
         $age = is_numeric($heartbeat) ? now()->getTimestamp() - (int) $heartbeat : null;
@@ -183,7 +183,18 @@ final class InstallationDoctor
                 __('La anterior sigue sirviendo. Revisa el motivo en Plataforma → Copias de seguridad.'), [], $link);
         }
 
-        return new DoctorCheck('services.backups', 'services', DoctorCheck::OK, __('Copias de seguridad al día'), '', [], $link);
+        // Una copia sin las llaves se restaura, pero nadie puede leer los datos (0.84.0).
+        $keys = $this->backups->keys() ?? ['state' => null, 'readable_at' => null];
+        if (in_array($keys['state'], [BackupHealth::KEYS_NOT_ENCRYPTED, BackupHealth::KEYS_FAILED], true)) {
+            return new DoctorCheck('services.backups', 'services', DoctorCheck::WARNING, __('A tus copias de seguridad les faltan las llaves de los datos'),
+                $keys['state'] === BackupHealth::KEYS_FAILED
+                    ? __('La última copia no pudo guardar las llaves. Sin ellas los datos no se pueden leer: revisa el motivo en Plataforma → Copias de seguridad.')
+                    : __('El destino no va cifrado, así que las llaves no se suben. Sin ellas los datos no se pueden leer: en Plataforma → Copias de seguridad está cómo guardarlas.'), [], $link);
+        }
+        $readable = $keys['readable_at'] === null ? '' : __('La última prueba fue el :date: esa copia se puede leer.', [
+            'date' => CarbonImmutable::parse($keys['readable_at'])->settings(['locale' => 'es'])->isoFormat('D [de] MMMM')]);
+
+        return new DoctorCheck('services.backups', 'services', DoctorCheck::OK, __('Copias de seguridad al día'), $readable, [], $link);
     }
 
     /**

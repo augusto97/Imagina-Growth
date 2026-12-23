@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Domain\Workspaces\Models\User;
 use App\Support\Queue\FairRedisConnector;
+use App\Support\Queue\HorizonFastStop;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Redis\Factory;
 use Illuminate\Queue\QueueManager;
 use Illuminate\Support\Facades\Gate;
@@ -29,6 +31,9 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
     public function boot(): void
     {
         parent::boot();
+
+        // Al reiniciar no espera a los trabajos en curso: terminan solos (0.84.0).
+        HorizonFastStop::boot($this->app->make(Dispatcher::class));
 
         // Horizon::routeSmsNotificationsTo('15556667777');
         // Horizon::routeMailNotificationsTo('example@example.com');

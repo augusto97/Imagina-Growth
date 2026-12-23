@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { formatDate, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 
 /* Cambiar la moneda del negocio (0.76.0, `Commerce\Support\CurrencyChange` en el hub). */
 
@@ -49,7 +50,7 @@ export function CurrencyPreviewNotice({ preview }: { preview: ReturnType<typeof 
     const { workspace } = useWorkspace();
     const { changing, query } = preview;
     if (!changing) return null;
-    if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    if (blockedByError(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     if (!query.data) return <Callout tone="neutral">{t('business.currency.loading')}</Callout>;
     const { from, to, orders, carts, typed_leads: typed, blocked } = query.data;
     if (blocked.length > 0) {

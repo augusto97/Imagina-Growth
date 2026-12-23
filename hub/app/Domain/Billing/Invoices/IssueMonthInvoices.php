@@ -13,8 +13,9 @@ use App\Support\Money\Decimal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
-use RuntimeException;
+use Throwable;
 
 /**
  * Facturar el mes en lote desde la consola de la plataforma (0.34.0, revisión de módulos A14, modulos.md M21).
@@ -45,9 +46,11 @@ final class IssueMonthInvoices
     /** El plan lo cobra una suscripción y no hay nada más que cobrar (0.74.0). */
     public const REASON_SUBSCRIPTION = 'subscription';
 
+    /** Lo que dura una petición como mucho: si se corta, se puede repetir enseguida y sigue con las que faltan. */
+    private const LOCK_SECONDS = 70;
+
     public function __construct(
         private readonly IssueInvoice $issue,
-        private readonly InvoiceLifecycle $lifecycle,
         private readonly RecordAuditLog $audit,
     ) {}
 
@@ -108,39 +111,44 @@ final class IssueMonthInvoices
     }
 
     /**
-     * Emite las facturas del mes. Con `$send` las manda por correo al crearlas; si no, o si ningún correo salió (`unsent`),
-     * quedan en borrador.
+     * Crea las facturas del mes, en borrador. Con `$send` sus correos salen por la cola (`InvoiceRun`, 0.84.0): el PDF es lo que tarda y
+     * con muchas cuentas la petición se cortaba a la mitad. La de una cuenta que falla no frena a las demás.
      *
-     * @return array{period: string, created: list<BillingInvoice>, unsent: list<string>, skipped: array<string, int>}
+     * @return array{period: string, created: list<BillingInvoice>, sending: int, failed: list<string>, skipped: array<string, int>}
      *
-     * @throws RuntimeException si otro lote del mismo mes está corriendo
+     * @throws MonthInvoicesBusy si otro lote del mismo mes está corriendo
      */
     public function handle(string $period, User $actor, bool $send = false): array
     {
         self::assertPeriod($period);
-        $lock = Cache::lock('igr:billing:invoices-batch:'.$period, 300);
+        $lock = Cache::lock('igr:billing:invoices-batch:'.$period, self::LOCK_SECONDS);
         if (! $lock->get()) {
-            throw new RuntimeException('busy');
+            throw new MonthInvoicesBusy;
         }
         try {
             $plan = $this->plan($period);
             $created = [];
-            $unsent = [];
-            foreach ($plan['to_invoice'] as $row) {
-                $account = $row['account'];
-                $suggestion = $row['suggestion'];
-                $invoice = $this->issue->handle($account, $period, $suggestion->lines, $suggestion->currency, null, null, $actor, $suggestion->months, $suggestion->businesses);
-                if ($send && $this->lifecycle->send($invoice) === 0) {
-                    $unsent[] = $invoice->number;
+            $failed = [];
+            foreach ($plan['to_invoice'] as ['account' => $account, 'suggestion' => $suggestion]) {
+                try {
+                    $invoice = $this->issue->handle($account, $period, $suggestion->lines, $suggestion->currency, null, null, $actor, $suggestion->months, $suggestion->businesses, pdf: false);
+                } catch (Throwable $e) {
+                    Log::error('igr.billing.month_invoice_failed', ['account_id' => $account->id, 'period' => $period, 'error' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);
+                    $failed[] = (string) $account->name;
+
+                    continue;
                 }
                 $this->audit->handle('platform.invoice_created', $invoice, ['number' => $invoice->number, 'total' => (string) $invoice->total, 'batch' => $period], null, $account->id, $actor->id);
-                $created[] = $invoice->refresh();
+                $created[] = $invoice;
             }
             $this->audit->handle('platform.invoices_batch', null, [
                 'period' => $period, 'created' => count($created), 'skipped' => array_sum($plan['skipped']), 'sent' => $send,
             ], null, null, $actor->id);
+            if ($send) {
+                InvoiceRun::start(array_map(fn (BillingInvoice $i): string => $i->id, $created));
+            }
 
-            return ['period' => $period, 'created' => $created, 'unsent' => $unsent, 'skipped' => $plan['skipped']];
+            return ['period' => $period, 'created' => $created, 'sending' => $send ? count($created) : 0, 'failed' => $failed, 'skipped' => $plan['skipped']];
         } finally {
             $lock->release();
         }

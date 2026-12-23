@@ -34,7 +34,7 @@ final class OnboardingController
         return response()->json($this->state->handle($this->current->get(), $this->user($request)));
     }
 
-    /** PUT onboarding {business_type?, vertical?, current_step?, action?: skip|resume|complete, welcome_seen?} */
+    /** PUT onboarding {business_type?, vertical?, current_step?, after?: el paso terminado, action?: skip|resume|complete, welcome_seen?} */
     public function update(Request $request, UpdateOnboarding $update): JsonResponse
     {
         Gate::authorize('ws.viewWorkspace');
@@ -42,11 +42,12 @@ final class OnboardingController
             'business_type' => ['sometimes', 'nullable', Rule::in(WorkspaceOnboarding::BUSINESS_TYPES)],
             'vertical' => ['sometimes', 'nullable', Rule::in(Verticals::keys())],
             'current_step' => ['sometimes', 'nullable', Rule::in(WorkspaceOnboarding::STEPS)],
+            'after' => ['sometimes', 'nullable', Rule::in(OnboardingState::order('store'))],
             'action' => ['sometimes', 'nullable', Rule::in(UpdateOnboarding::ACTIONS)],
             'welcome_seen' => ['sometimes', 'boolean'],
         ]);
         $user = $this->user($request);
-        $workspaceChanges = array_intersect_key($data, array_flip(['business_type', 'vertical', 'current_step', 'action']));
+        $workspaceChanges = array_intersect_key($data, array_flip(['business_type', 'vertical', 'current_step', 'after', 'action']));
         if (array_filter($workspaceChanges, fn ($v) => $v !== null) !== []) {
             Gate::authorize('ws.manageWorkspace');
             $update->handle($this->current->get(), $workspaceChanges, $user?->id);
@@ -58,16 +59,18 @@ final class OnboardingController
         return response()->json($this->state->handle($this->current->get(), $user));
     }
 
-    /** POST onboarding/strategies {keys?: string[]} */
+    /** POST onboarding/strategies {keys?: string[], discounts?: {clave: porcentaje}} */
     public function strategies(Request $request, ActivateRecommendedStrategies $activate): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $data = $request->validate([
             'keys' => ['sometimes', 'nullable', 'array', 'max:10'],
             'keys.*' => ['string', Rule::in(StrategyRegistry::keys())],
-        ]);
+            'discounts' => ['sometimes', 'nullable', 'array:'.implode(',', StrategyRegistry::keys())],
+            'discounts.*' => ['integer', 'min:0', 'max:100'],
+        ], attributes: ['discounts.*' => __('descuento')]);
         $user = $this->user($request);
-        $results = $activate->handle($this->current->get(), isset($data['keys']) ? array_values($data['keys']) : null, $user?->id);
+        $results = $activate->handle($this->current->get(), isset($data['keys']) ? array_values($data['keys']) : null, $user?->id, array_map('intval', (array) ($data['discounts'] ?? [])));
 
         return response()->json(['results' => $results, 'onboarding' => $this->state->handle($this->current->get(), $user)]);
     }

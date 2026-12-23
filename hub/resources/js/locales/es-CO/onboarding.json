@@ -55,6 +55,7 @@
                 "ask": "Se enciende con la clave de IA de tu negocio: pídele al dueño o a un administrador que la conecte."
             },
             "stepOf": "Paso {{current}} de {{total}}",
+            "pending": "Pendiente",
             "back": "Atrás",
             "later": "Después",
             "next": "Continuar",
@@ -226,22 +227,26 @@
                 "finish": "Ir a mi Inicio",
                 "checks": {
                     "business": "Tu negocio",
-                    "connect": "Tu web conectada",
+                    "connect": "Tu web",
                     "channels": "WhatsApp o tu correo",
                     "agent": "Lo que sabe tu agente",
                     "try": "Tu agente atendiendo",
                     "strategies": "Tus primeras estrategias"
                 },
-                "ready": "listo",
-                "pending": "pendiente",
+                "ready": "Listo",
+                "pending": "Pendiente",
                 "on": "Prendidas: {{names}}.",
-                "later": "Lo pendiente te lo recordamos en tu Inicio, en «Para hoy».",
                 "next": "Qué va a pasar ahora",
                 "when": {
                     "today": "Hoy",
                     "week": "Esta semana",
                     "month": "Este mes"
-                }
+                },
+                "titlePending": "Ya puedes empezar",
+                "descriptionPending_one": "Te falta un paso. Hazlo ahora o cuando quieras: te lo recordamos en tu Inicio.",
+                "descriptionPending_other": "Te faltan {{count}} pasos. Hazlos ahora o cuando quieras: te los recordamos en tu Inicio.",
+                "notInPlan": "No está en tu plan",
+                "do": "Hacerlo ahora"
             },
             "agent": {
                 "title": "Tu agente aprende de tu negocio",
@@ -326,16 +331,65 @@
                         "other": "Otras políticas"
                     }
                 },
-                "placeholders": {
-                    "about": "Ej.: Tienda de ropa deportiva en Medellín. Vendemos en línea y en nuestro local.",
-                    "offer": "Ej.: Tenis, licras y chaquetas. Los tenis, desde $189.900.",
-                    "shipping": "Ej.: Enviamos a todo el país. En Medellín llega en 1 día; al resto, de 2 a 4 días.",
-                    "hours": "Ej.: Lunes a sábado de 9 a. m. a 7 p. m.",
-                    "contact": "Ej.: Calle 10 # 43-20, Medellín. También atendemos a domicilio.",
-                    "payment_methods": "Ej.: Tarjeta, PSE, Nequi y contraentrega.",
-                    "returns": "Ej.: Cambios dentro de los 30 días con la etiqueta puesta.",
-                    "faq": "Ej.: ¿Tienen tallas grandes? Sí, hasta la XXL.",
-                    "other": "Ej.: Los pedidos se despachan al día siguiente hábil."
+                "examples": {
+                    "store": {
+                        "about": "Ej.: Tienda de ropa deportiva en {{city}}. Vendemos en línea y en nuestro local.",
+                        "offer": "Ej.: Tenis, licras y chaquetas. Los tenis, desde {{price}}.",
+                        "shipping": "Ej.: Enviamos a todo el país. En nuestra ciudad llega en 1 día; al resto, de 2 a 4 días.",
+                        "hours": "Ej.: Lunes a sábado de 9 a. m. a 7 p. m.",
+                        "contact": "Ej.: Calle 10 # 43-20, {{city}}. También nos escribes por aquí.",
+                        "payment_methods": "Ej.: Tarjeta, transferencia y pago contra entrega.",
+                        "returns": "Ej.: Cambios dentro de los 30 días con la etiqueta puesta.",
+                        "faq": "Ej.: ¿Tienen tallas grandes? Sí, hasta la XXL.",
+                        "other": "Ej.: Los pedidos se despachan al día siguiente hábil."
+                    },
+                    "services": {
+                        "about": "Ej.: Empresa de aseo para oficinas en {{city}}. Vamos a donde estés.",
+                        "offer": "Ej.: Aseo por horas y planes por mes. La visita, desde {{price}}.",
+                        "shipping": "Ej.: Vamos a tu casa u oficina dentro de la ciudad.",
+                        "hours": "Ej.: Lunes a viernes de 8 a. m. a 6 p. m. y sábados hasta el mediodía.",
+                        "contact": "Ej.: Calle 10 # 43-20, segundo piso, {{city}}.",
+                        "payment_methods": "Ej.: Efectivo, tarjeta y transferencia.",
+                        "returns": "Ej.: Si no puedes venir, cambia tu cita hasta 24 horas antes.",
+                        "faq": "Ej.: ¿Tengo que pedir cita? Sí, y la agendas por aquí mismo.",
+                        "other": "Ej.: Llega 10 minutos antes de tu cita."
+                    },
+                    "health": {
+                        "about": "Ej.: Consultorio odontológico en {{city}}. Atendemos a niños y adultos con cita.",
+                        "offer": "Ej.: Valoración, limpieza y ortodoncia. La valoración, desde {{price}}."
+                    },
+                    "professional": {
+                        "about": "Ej.: Firma de abogados en {{city}}. Asesoramos a personas y a empresas.",
+                        "offer": "Ej.: Contratos, sucesiones y trámites. La primera consulta, desde {{price}}."
+                    },
+                    "education": {
+                        "about": "Ej.: Academia de inglés en {{city}}. Clases en grupo o personalizadas, en la sede y en línea.",
+                        "offer": "Ej.: Cursos por niveles y preparación de exámenes. La clase, desde {{price}}."
+                    },
+                    "real_estate": {
+                        "about": "Ej.: Inmobiliaria en {{city}}. Vendemos y arrendamos casas, apartamentos y locales.",
+                        "offer": "Ej.: Arriendos, ventas y avalúos. La visita al inmueble no tiene costo.",
+                        "faq": "Ej.: ¿Qué piden para arrendar? Dos codeudores o una póliza."
+                    },
+                    "hospitality": {
+                        "about": "Ej.: Hotel familiar en {{city}}, con desayuno y parqueadero.",
+                        "offer": "Ej.: Habitaciones sencillas, dobles y familiares. La noche, desde {{price}}.",
+                        "hours": "Ej.: Recepción las 24 horas. Entrada desde las 3 p. m. y salida hasta el mediodía.",
+                        "returns": "Ej.: Cambias o cancelas tu reserva sin costo hasta 48 horas antes.",
+                        "faq": "Ej.: ¿Reciben mascotas? Sí, las pequeñas."
+                    },
+                    "automotive": {
+                        "about": "Ej.: Taller en {{city}}. Mantenimiento y repuestos para carros y motos.",
+                        "offer": "Ej.: Cambio de aceite, frenos y alineación. La revisión, desde {{price}}.",
+                        "faq": "Ej.: ¿Tengo que pedir cita? Sí, y la agendas por aquí mismo."
+                    },
+                    "b2b": {
+                        "about": "Ej.: Fábrica de empaques en {{city}}. Vendemos al por mayor a otros negocios.",
+                        "offer": "Ej.: Cajas, bolsas y etiquetas a la medida, desde 500 unidades.",
+                        "shipping": "Ej.: Despachamos a todo el país. La producción tarda 8 días hábiles.",
+                        "payment_methods": "Ej.: Transferencia. Con cupo aprobado, a 30 días.",
+                        "returns": "Ej.: Si algo llega con un defecto, lo reponemos sin costo."
+                    }
                 }
             },
             "hoursTeam": {

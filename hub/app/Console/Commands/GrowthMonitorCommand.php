@@ -18,8 +18,9 @@ use Throwable;
  * heartbeats de Better Stack **solo de lo que está bien**: si algo falla no avisa, y Better Stack alerta
  * cuando el heartbeat deja de llegar (así también alerta si el servidor entero se cae).
  *
- * También avisa por correo a quienes administran la plataforma si las copias, Horizon o las colas tienen un problema
- * (0.77.0, `PlatformAlerts`): una vez cuando aparece y otra cuando se resuelve.
+ * También avisa por correo a quienes administran la plataforma si las copias, Horizon, las colas, las tareas programadas, una
+ * base de datos o la entrada de datos tienen un problema (0.77.0 y 0.84.0, `PlatformAlerts`): una vez cuando aparece y otra
+ * cuando se resuelve.
  *
  * Corre cada minuto desde growth-monitor.timer: growth-php artisan growth:monitor --ping
  */

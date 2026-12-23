@@ -112,21 +112,53 @@ it('parte el mismo dinero generado en chats, automatizaciones, campañas y lo de
         ->and(MoneyGenerated::partOf('quotes', null))->toBe('other');
 });
 
-it('reparte el mismo dinero generado por el canal por el que llegó cada venta', function () {
+/** Un chat por este canal; con `$cart`, el que armó ese carrito con la IA. */
+function agencyChat(string $workspaceId, string $channel, ?string $cart = null): string
+{
+    $account = agencyUlid();
+    DB::table('channel_accounts')->insert(['id' => $account, 'workspace_id' => $workspaceId, 'channel' => $channel, 'provider' => 'meta_cloud', 'display_name' => 'Canal',
+        'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+    $chat = agencyUlid();
+    DB::table('conversations')->insert(['id' => $chat, 'workspace_id' => $workspaceId, 'contact_id' => agencyUlid(), 'channel_account_id' => $account, 'status' => 'open', 'created_at' => now(), 'updated_at' => now()]);
+    if ($cart !== null) {
+        DB::table('ai_agent_turns')->where('workspace_id', $workspaceId)->where('cart_id', $cart)->update(['conversation_id' => $chat]);
+    }
+
+    return $chat;
+}
+
+it('reparte el mismo dinero generado por el canal por el que llegó cada venta: lo de un chat va en su canal (0.84.0, M3)', function () {
     [$from, $to] = MoneyGenerated::month($this->w->a);
     $money = app(MoneyGenerated::class);
+    $cart = (string) DB::table('ai_agent_turns')->where('workspace_id', $this->w->a->id)->value('cart_id');
+    agencyChat($this->w->a->id, 'whatsapp', $cart);
+    // Un enlace que mandó el equipo por el chat de la web.
+    $message = agencyUlid();
+    DB::table('messages')->insert(['id' => $message, 'workspace_id' => $this->w->a->id, 'channel' => 'web', 'kind' => 'service', 'source_type' => 'inbox', 'created_at' => now(), 'updated_at' => now()]);
+    AgencyWorld::order($this->w->a, 25000, ['attributed_message_id' => $message]);
     $by = collect($money->byChannel($this->w->a, $from, $to))->keyBy('channel');
 
-    // Afiliados → referidos; flujo y campaña sin mensaje → sin canal; agente → chats; bandeja y otros mensajes por WhatsApp;
-    // widget y carrito restaurado → tu web.
+    // Afiliados → referidos; flujo y campaña sin mensaje → sin canal; lo que cerró la IA y lo de la bandeja → el canal de su
+    // chat, igual que los otros mensajes; widget y carrito restaurado → tu web, con el chat de la web.
     expect((float) $by['referrals']['revenue'])->toBe(100000.0)
         ->and((float) $by['other']['revenue'])->toBe(250000.0)
-        ->and((float) $by['chats']['revenue'])->toBe(70000.0)
-        ->and((float) $by['whatsapp']['revenue'])->toBe(50000.0)
-        ->and($by['whatsapp']['orders'])->toBe(2)
-        ->and((float) $by['web']['revenue'])->toBe(100000.0)
+        ->and($by->has('chats'))->toBeFalse()
+        ->and((float) $by['whatsapp']['revenue'])->toBe(120000.0)
+        ->and($by['whatsapp']['orders'])->toBe(3)
+        ->and((float) $by['web']['revenue'])->toBe(125000.0)
         ->and(array_sum(array_map(fn ($x) => (float) $x['revenue'], $by->all())))->toBe((float) $money->forWorkspace($this->w->a, $from, $to)['total'])
         ->and($by->keys()->first())->toBe('other');
+
+    // Cada canal dice cuánto de lo suyo fue por un chat: la suma es la de «por tus chats».
+    expect((float) $by['whatsapp']['chats'])->toBe(100000.0)
+        ->and((float) $by['web']['chats'])->toBe(25000.0)
+        ->and((float) $by['referrals']['chats'])->toBe(0.0)
+        ->and($by->sum(fn ($x) => (float) $x['chats']))->toBe((float) $money->fromConversations($this->w->a, $from, $to)['total']);
+
+    // Sin el chat (se borró), la venta de la IA no desaparece: queda sin canal registrado.
+    DB::table('ai_agent_turns')->where('cart_id', $cart)->update(['conversation_id' => agencyUlid()]);
+    $gone = collect($money->byChannel($this->w->a, $from, $to))->keyBy('channel');
+    expect((float) $gone['other']['revenue'])->toBe(320000.0)->and((float) $gone['other']['chats'])->toBe(70000.0);
 });
 
 it('en un negocio de servicios los leads ganados son las ventas y suman al módulo que los captó', function () {
@@ -166,6 +198,8 @@ it('el panel muestra dinero, cambio, salud, hallazgos críticos y facturación p
         ['id' => agencyUlid(), 'workspace_id' => $w->c->id, 'detector_key' => 'z', 'severity' => 'critical', 'title' => 'Ajeno', 'facts' => '{}', 'status' => 'new', 'created_at' => now(), 'updated_at' => now()],
     ]);
 
+    // Vende desde septiembre: octubre es un mes entero con qué comparar (0.84.0).
+    AgencyWorld::order($w->a, 50000, ['paid_at' => CarbonImmutable::parse('2026-09-05 12:00', 'America/Bogota')->utc()]);
     // Después del 18 de octubre a la misma hora: no entra en la comparación (0.76.0: los mismos días del mes pasado).
     AgencyWorld::order($w->a, 900000, ['attributed_flow_id' => agencyUlid(), 'paid_at' => CarbonImmutable::parse('2026-10-25 12:00', 'America/Bogota')->utc()]);
 
@@ -179,6 +213,13 @@ it('el panel muestra dinero, cambio, salud, hallazgos críticos y facturación p
         ->and($a['health']['status'])->toBe('no_sites')
         ->and($res->json('totals.critical_insights'))->toBe(1)
         ->and((float) $res->json('totals.money_by_currency.COP'))->toBe(570000.0 + 777777.0);
+});
+
+it('R18: un cliente nuevo no sale con «+470 %» contra un mes en el que casi no existía', function () {
+    $clients = $this->actingAs($this->w->owner)->getJson($this->w->api($this->w->a, 'agency/overview'))->assertOk()->json('clients');
+    $a = collect($clients)->firstWhere('id', $this->w->a->publicId());
+
+    expect((float) $a['money']['previous_total'])->toBe(100000.0)->and($a['money']['delta_pct'])->toBeNull();
 });
 
 /*

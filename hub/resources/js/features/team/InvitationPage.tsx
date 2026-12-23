@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut, MailCheck, MailX } from 'lucide-react';
+import { LogOut, MailCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -7,11 +7,11 @@ import { keys, useInvitation, useMe } from '@/api/queries';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { invitationPath } from '@/features/auth/invitation';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, isApiError } from '@/lib/api';
 import { dropBrowserPush } from '@/lib/browserPush';
 import { formatDate } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 
 export function InvitationPage() {
     const { t } = useTranslation();
@@ -34,7 +34,7 @@ export function InvitationPage() {
         );
     }
     // Solo un «no existe» del servidor es una invitación vencida o usada; un corte de internet no (0.81.0).
-    if (invitation.isError && !(isApiError(invitation.error) && invitation.error.status === 404)) {
+    if (blockedByError(invitation) && !(isApiError(invitation.error) && invitation.error.status === 404)) {
         return (
             <AuthLayout title={t('invitation.loadFailed')} description={t('invitation.loadFailedBody')}>
                 <Button className="igr:w-full" onClick={() => void invitation.refetch()} loading={invitation.isFetching}>
@@ -43,11 +43,13 @@ export function InvitationPage() {
             </AuthLayout>
         );
     }
-    if (invitation.isError) {
+    if (blockedByError(invitation)) {
         return (
-            <div className="igr:mx-auto igr:max-w-md igr:p-10">
-                <EmptyState icon={MailX} title={t('invitation.invalid')} description={t('invitation.invalidDescription')} action={<Button asChild variant="outline"><Link to="/">{t('common.goHome')}</Link></Button>} />
-            </div>
+            <AuthLayout title={t('invitation.invalid')} description={t('invitation.invalidDescription')}>
+                <Button asChild variant="outline" className="igr:w-full">
+                    <Link to="/">{t('common.goHome')}</Link>
+                </Button>
+            </AuthLayout>
         );
     }
     const inv = invitation.data;
@@ -88,7 +90,7 @@ export function InvitationPage() {
             title={t('invitation.title')}
             description={t('invitation.description', { workspace: inv.workspace ?? '', role: t(`roles.${inv.role}`) })}
         >
-            <div className="igr:space-y-4 igr:text-[13px]">
+            <div className="igr:space-y-4 igr:text-support">
                 <div className="igr:flex igr:items-center igr:gap-2 igr:rounded-lg igr:bg-muted igr:p-3">
                     <MailCheck className="igr:size-4 igr:text-muted-foreground" />
                     <span>
@@ -102,7 +104,7 @@ export function InvitationPage() {
                         </Button>
                     ) : (
                         <div className="igr:space-y-3">
-                            <p className="igr:rounded-md igr:bg-warning/10 igr:px-3 igr:py-2">{t('invitation.otherAccount', { email: me.user.email, invited: inv.email })}</p>
+                            <p className="igr:rounded-md igr:bg-warning-soft igr:px-3 igr:py-2">{t('invitation.otherAccount', { email: me.user.email, invited: inv.email })}</p>
                             <Button className="igr:w-full" onClick={() => void switchAccount()} loading={busy}>
                                 <LogOut />
                                 {t('invitation.switchAccount')}

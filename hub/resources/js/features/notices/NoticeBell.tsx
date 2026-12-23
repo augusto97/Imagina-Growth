@@ -42,7 +42,7 @@ export function NoticeBell({ variant, className }: { variant: 'sidebar' | 'colla
             aria-label={label}
             className={cn(
                 'igr:relative igr:flex igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
-                variant === 'mobile' ? 'igr:p-1.5 igr:text-foreground' : variant === 'collapsed' ? 'igr:mx-auto igr:mt-1.5 igr:size-9 igr:rounded-lg' : 'igr:size-8',
+                variant === 'mobile' ? 'igr:size-10 igr:rounded-lg igr:text-foreground igr:hover:bg-accent' : variant === 'collapsed' ? 'igr:mx-auto igr:mt-1.5 igr:size-9 igr:rounded-lg igr:hover:bg-sidebar-accent' : 'igr:size-8 igr:rounded-lg igr:hover:bg-sidebar-accent',
                 className,
             )}
         >
@@ -50,7 +50,7 @@ export function NoticeBell({ variant, className }: { variant: 'sidebar' | 'colla
             {badge !== null ? (
                 <span
                     aria-hidden
-                    className="igr:absolute igr:-top-0.5 igr:-right-0.5 igr:flex igr:h-4 igr:min-w-4 igr:items-center igr:justify-center igr:rounded-full igr:bg-destructive igr:px-1 igr:text-[10px] igr:font-semibold igr:leading-none igr:text-white igr:tabular-nums"
+                    className="igr:absolute igr:-top-0.5 igr:-right-0.5 igr:flex igr:h-[18px] igr:min-w-[18px] igr:items-center igr:justify-center igr:rounded-full igr:bg-destructive igr:px-1 igr:text-caption igr:leading-none igr:font-semibold igr:text-white igr:tabular-nums"
                 >
                     {badge}
                 </span>

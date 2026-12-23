@@ -2,12 +2,29 @@
     "onboarding": {
         "wizard": {
             "agent": {
-                "placeholders": {
-                    "about": "Ej.: Tienda de ropa deportiva en Valencia. Vendemos en línea y en nuestro local.",
-                    "offer": "Ej.: Zapatos deportivos, licras y chaquetas. Los zapatos, desde $45.",
-                    "shipping": "Ej.: Enviamos a todo el país. En Valencia llega en 1 día; al resto, de 2 a 4 días.",
-                    "contact": "Ej.: Av. Bolívar Norte, Valencia. También atendemos a domicilio.",
-                    "payment_methods": "Ej.: Pago Móvil, Zelle, efectivo en divisas y pago contra entrega."
+                "examples": {
+                    "store": {
+                        "offer": "Ej.: Zapatos deportivos, licras y chaquetas. Los zapatos, desde {{price}}.",
+                        "contact": "Ej.: Av. Bolívar Norte, {{city}}. También nos escribes por aquí.",
+                        "payment_methods": "Ej.: Pago Móvil, Zelle, efectivo en divisas y pago contra entrega."
+                    },
+                    "services": {
+                        "about": "Ej.: Empresa de limpieza para oficinas en {{city}}. Vamos a donde estés.",
+                        "offer": "Ej.: Limpieza por horas y planes por mes. La visita, desde {{price}}.",
+                        "contact": "Ej.: Av. Bolívar Norte, segundo piso, {{city}}.",
+                        "payment_methods": "Ej.: Pago Móvil, Zelle y efectivo en divisas."
+                    },
+                    "real_estate": {
+                        "about": "Ej.: Inmobiliaria en {{city}}. Vendemos y alquilamos casas, apartamentos y locales.",
+                        "offer": "Ej.: Alquileres, ventas y avalúos. La visita al inmueble no tiene costo.",
+                        "faq": "Ej.: ¿Qué piden para alquilar? Un fiador o un depósito."
+                    },
+                    "hospitality": {
+                        "about": "Ej.: Hotel familiar en {{city}}, con desayuno y estacionamiento."
+                    },
+                    "b2b": {
+                        "payment_methods": "Ej.: Transferencia. Con crédito aprobado, a 30 días."
+                    }
                 }
             }
         }

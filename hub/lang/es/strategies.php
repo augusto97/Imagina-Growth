@@ -26,6 +26,13 @@ return [
                 'A la hora le llega un WhatsApp (o un correo) con su carrito listo para terminar la compra.',
                 'Si no vuelve, al día siguiente recibe un recordatorio con un cupón. Si compra, no le escribimos más.',
             ],
+            'no_coupon' => [
+                'steps' => [
+                    'Alguien agrega productos al carrito y se va sin comprar.',
+                    'A la hora le llega un WhatsApp (o un correo) con su carrito listo para terminar la compra.',
+                    'Si no vuelve, recibe otro recordatorio por correo. Si compra, no le escribimos más.',
+                ],
+            ],
         ],
         'abandoned_checkout' => [
             'name' => 'Recupera pagos que quedaron a medias',
@@ -89,6 +96,14 @@ return [
                 'Les enviamos un mensaje personal para retomar el contacto.',
                 'Si no vuelven en tres días, reciben un cupón para regresar.',
             ],
+            'no_coupon' => [
+                'promise' => 'Cuando un buen cliente deja de comprar, le escribimos un mensaje personal para que vuelva.',
+                'steps' => [
+                    'Detectamos a los buenos clientes que dejaron de comprar.',
+                    'Les enviamos un mensaje personal para retomar el contacto.',
+                    'Cuando alguno vuelve a comprar, ves cuánto vendió.',
+                ],
+            ],
         ],
         'ai_reactivate' => [
             'name' => 'Despierta a tus clientes dormidos con IA',
@@ -149,14 +164,22 @@ return [
             'steps' => [
                 'Quien visita tu web por primera vez ve una ventana con un regalo.',
                 'Deja su WhatsApp o su correo y recibe su cupón al instante.',
-                'Los días siguientes le contamos tu historia y tus productos más vendidos.',
+                'Los días siguientes le contamos quiénes son y le mostramos lo más vendido.',
             ],
             'services' => [
-                'promise' => 'Una ventana en tu web invita a dejar el WhatsApp o el correo para recibir información, y le damos la bienvenida.',
+                'promise' => 'Una ventana en tu web invita a dejar el WhatsApp o el correo para recibir información, y te llega como un contacto nuevo.',
                 'steps' => [
                     'Quien visita tu web ve una ventana que lo invita a dejar sus datos.',
                     'Deja su WhatsApp o su correo para que le escribas.',
-                    'Le damos la bienvenida y te llega como un contacto nuevo.',
+                    'Te llega como un contacto nuevo, con su permiso para escribirle.',
+                ],
+            ],
+            'no_coupon' => [
+                'promise' => 'Una ventana en tu web invita a dejar el WhatsApp o el correo para recibir tus novedades, y le damos la bienvenida.',
+                'steps' => [
+                    'Quien visita tu web por primera vez ve una ventana que lo invita a recibir tus novedades.',
+                    'Deja su WhatsApp o su correo, con su permiso para escribirle.',
+                    'Los días siguientes le contamos quiénes son y le mostramos lo más vendido.',
                 ],
             ],
         ],
@@ -343,7 +366,7 @@ return [
             'promise' => 'Quien pidió información recibe 4 o 5 correos útiles en 3 semanas, hasta que agenda, cotiza o compra.',
             'steps' => [
                 'Un contacto deja sus datos pero todavía no está listo.',
-                'Recibe correos con consejos, casos y respuestas a las dudas de siempre.',
+                'Recibe correos con cómo trabajas y respuestas a las dudas de siempre, y lo invitamos a contarte su caso.',
                 'Apenas agenda, pide una cotización o compra, deja de recibirlos.',
             ],
         ],
@@ -403,28 +426,28 @@ return [
         ],
         'enrollment_followup' => [
             'name' => 'Convierte interesados en inscritos',
-            'promise' => 'Quien pregunta por un curso recibe la información, testimonios y la fecha límite para inscribirse.',
+            'promise' => 'Quien pregunta por un curso recibe una respuesta al instante, la invitación a una clase de prueba y la fecha límite para inscribirse.',
             'steps' => [
                 'Un interesado pregunta por un curso o programa.',
-                'Le enviamos la información y lo que dicen quienes ya lo tomaron.',
+                'Le respondemos al instante, lo invitamos a una clase de prueba y a conocer a otros estudiantes.',
                 'Le recordamos la fecha límite antes de que se cierren las inscripciones.',
             ],
         ],
         'property_interest' => [
             'name' => 'Acompaña el interés por una propiedad',
-            'promise' => 'Quien pregunta por una propiedad recibe opciones parecidas, la invitación a visitarla y seguimiento.',
+            'promise' => 'Quien pregunta por una propiedad recibe la invitación a visitarla, otras opciones y seguimiento.',
             'steps' => [
                 'Alguien pregunta por una propiedad.',
-                'Le mostramos otras parecidas y lo invitamos a agendar la visita.',
+                'Lo invitamos a agendar la visita y le ofrecemos otras opciones.',
                 'Si no avanza, le hacemos seguimiento sin que se te olvide.',
             ],
         ],
         'lost_lead_revival' => [
             'name' => 'Vuelve a intentar con los que no cerraron',
-            'promise' => 'Tres meses después de perder un contacto, le escribimos con una novedad para retomar la conversación.',
+            'promise' => 'Tres meses después de perder un contacto, le escribimos sin presionar para retomar la conversación.',
             'steps' => [
                 'Un contacto no cerró contigo.',
-                'Pasados 90 días, le escribimos con algo nuevo que contarle.',
+                'Pasados 90 días, le preguntamos si todavía lo está pensando.',
                 'Si responde, vuelve a tu lista para que lo atiendas.',
             ],
         ],
@@ -439,11 +462,11 @@ return [
         ],
         'services_reactivation' => [
             'name' => 'Trae de vuelta a los clientes que no volvieron',
-            'promise' => 'Quien lleva meses sin contratarte recibe un mensaje personal con una buena razón para volver.',
+            'promise' => 'Quien lleva meses sin contratarte recibe un mensaje personal que lo invita a volver.',
             'steps' => [
                 'Un cliente deja de contratarte por varios meses.',
                 'Le escribimos un mensaje personal.',
-                'Con una razón para volver: una novedad, un control o una oferta tuya.',
+                'Con el enlace para agendar cuando le quede bien.',
             ],
         ],
         'cross_sell' => [
@@ -516,7 +539,14 @@ return [
             'optional' => 'Los recordatorios por WhatsApp necesitan un número oficial; con Imagina Whats solo salen respuestas del chat y avisos de pedidos. Mientras tanto salen por correo (no sale por Imagina Whats: :templates).',
             'action' => 'Conectar número oficial',
         ],
-        'ai' => ['label' => 'La IA disponible', 'missing' => 'La IA no está disponible en este momento. Pide al equipo de la plataforma que la active.', 'action' => 'Ver la IA'],
+        // El motivo cambia lo que hay que hacer (0.84.0, `AiAvailability`): `ai` es para la IA de la plataforma apagada.
+        'ai' => ['label' => 'La IA disponible', 'missing' => 'La IA no está disponible en este momento. Pídele al administrador de la plataforma que la active.', 'action' => 'Ver la IA'],
+        'ai_own_key' => ['missing' => 'Falta conectar una clave de IA: puedes usar la de tu negocio.', 'action' => 'Conectar mi clave de IA'],
+        'ai_own_models' => ['missing' => 'Falta elegir qué modelo de tu clave usa la IA.', 'action' => 'Elegir el modelo'],
+        'ai_own_error' => ['missing' => 'Tu clave de IA dejó de funcionar: sin saldo, vencida o sin permiso.', 'action' => 'Revisar mi clave'],
+        'ai_own_budget' => ['missing' => 'Tu clave de IA llegó al tope que le pusiste para este mes.', 'action' => 'Cambiar el tope'],
+        'ai_plan' => ['missing' => 'Tu plan no incluye la IA.', 'action' => 'Ver tu plan'],
+        'ai_budget' => ['missing' => 'Este mes ya se usó todo el cupo de IA de tu plan.', 'action' => 'Ver tu plan'],
         'ad_destination' => ['label' => 'Una cuenta de anuncios conectada', 'missing' => 'Conecta tu cuenta de Meta, Google o TikTok.', 'action' => 'Conectar anuncios'],
         'booking_service' => ['label' => 'Un servicio en tu agenda', 'missing' => 'Crea en la agenda el primer servicio que tus clientes pueden reservar.', 'action' => 'Crear un servicio'],
         'quote_calculator' => ['label' => 'Un cotizador listo', 'missing' => 'Arma tu primer cotizador con tus precios.', 'action' => 'Crear el cotizador'],
@@ -651,13 +681,29 @@ return [
         'web_chat' => 'El chat con tu agente en tu web',
     ],
 
+    // El cupón que recibe cada persona, dicho antes de prender la estrategia (0.84.0, revisión N6): «Da un cupón del 10 %».
+    'discount' => [
+        'percent' => 'un cupón del :percent %',
+        'amount' => 'un cupón de :amount',
+        'free_shipping' => 'un cupón de envío gratis',
+        'prizes' => 'el premio que saque en la ruleta',
+    ],
+
     'widgets' => [
         'popup' => 'Bienvenida con regalo',
+        'popup_plain' => 'Ventana de bienvenida',
         'wa_widget' => 'Botón de WhatsApp',
         'web_chat' => 'Chat con tu agente',
         'quiz' => 'Quiz de productos',
+        'popup_title' => ':percent% en tu primera compra',
+        'popup_plain_title' => 'Entérate antes que nadie',
+        'popup_plain_body' => 'Déjanos tu WhatsApp y recibe nuestras novedades y ofertas.',
+        'popup_plain_email_body' => 'Déjanos tu correo y recibe nuestras novedades y ofertas.',
+        'popup_plain_cta' => 'Quiero recibirlas',
+        'popup_plain_success' => '¡Gracias! Te escribimos muy pronto.',
         'popup_services_title' => '¿Te ayudamos?',
         'popup_services_body' => 'Déjanos tu WhatsApp y te contamos cómo podemos ayudarte.',
+        'popup_services_email_body' => 'Déjanos tu correo y te contamos cómo podemos ayudarte.',
         'popup_services_cta' => 'Quiero información',
         'popup_services_success' => '¡Gracias! Te escribimos muy pronto.',
         'popup_email_body' => 'Déjanos tu correo y recibe tu cupón al instante.',

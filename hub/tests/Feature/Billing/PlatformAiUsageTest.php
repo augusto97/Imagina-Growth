@@ -59,13 +59,13 @@ it('dice cuánto se le paga al proveedor en el mes, la proyección, cada cliente
 
     $res = $this->actingAs($this->admin)->getJson('/api/platform/ai-usage')->assertOk();
 
-    // La factura del mes (solo la clave de la plataforma) y al ritmo que va: 10 días de 31.
+    // La factura del mes (solo la clave de la plataforma) y al ritmo que va: 9 días y medio de 31 (es mediodía).
     expect($res->json('month'))->toBe('2026-12')->and($res->json('current'))->toBeTrue()
         ->and($res->json('days'))->toBe(['elapsed' => 10, 'total' => 31])
         ->and($res->json('months.0'))->toBe('2026-12')->and($res->json('months'))->toHaveCount(12)
         ->and($res->json('access'))->toMatchArray(['enabled' => true, 'billing' => AiAccess::MIXED, 'platform_pays' => true, 'key_configured' => true])
-        ->and($res->json('bill'))->toMatchArray(['provider' => 'Anthropic (Claude)', 'spent_usd' => 10, 'projected_usd' => 31, 'previous_usd' => 5,
-            'cop' => 40000, 'projected_cop' => 124000, 'requests' => 80])
+        ->and($res->json('bill'))->toMatchArray(['provider' => 'Anthropic (Claude)', 'spent_usd' => 10, 'projected_usd' => 32.63, 'previous_usd' => 5,
+            'cop' => 40000, 'projected_cop' => 130520, 'requests' => 80])
         ->and($res->json('models.0'))->toMatchArray(['model' => 'claude-sonnet-5-5', 'cost_usd' => 9, 'requests' => 30])
         ->and($res->json('models'))->toHaveCount(2)
         ->and($res->json('features.0'))->toMatchArray(['feature' => 'copilot', 'cost_usd' => 9])
@@ -77,7 +77,7 @@ it('dice cuánto se le paga al proveedor en el mes, la proyección, cada cliente
     $budget = app(AiMeter::class)->budgetFor($this->ws->fresh());
     $price = (float) DB::table('plans')->where('id', 'tienda_inicio')->value('price_usd');
     expect($first)->toMatchArray(['id' => $this->other->publicId(), 'name' => 'Café Manizales', 'platform_usd' => 6, 'own_usd' => 0.5, 'own_providers' => ['gemini']])
-        ->and($second)->toMatchArray(['id' => $this->ws->publicId(), 'platform_usd' => 4, 'platform_requests' => 60, 'projected_usd' => 12.4,
+        ->and($second)->toMatchArray(['id' => $this->ws->publicId(), 'platform_usd' => 4, 'platform_requests' => 60, 'projected_usd' => 13.05,
             'own_usd' => 2, 'own_requests' => 4, 'own_providers' => ['openai'], 'budget_usd' => round($budget, 2),
             'pct' => $budget > 0 ? (int) floor(400 / $budget) : null, 'plan_pct' => $price > 0 ? (int) round(400 / $price) : null])
         ->and($second['plan']['price_usd'])->toEqual($price)

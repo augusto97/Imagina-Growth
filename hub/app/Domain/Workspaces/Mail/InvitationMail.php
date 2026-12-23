@@ -8,6 +8,7 @@ use App\Domain\Workspaces\Data\IssuedInvitation;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Queue\RetriesMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
 /** Va por la cola: si el SMTP falla, la invitación igual queda creada y el correo se reintenta. */
 final class InvitationMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use Queueable, RetriesMail;
 
     public function __construct(
         public Workspace $workspace,

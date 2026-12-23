@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Platform;
 
+use App\Domain\Billing\Consumption\ConsumptionReport;
 use App\Domain\Billing\Models\Plan;
 use App\Domain\Billing\Plans\PlanPricing;
 use App\Domain\Intelligence\Ai\Keys\Actions\SyncAiModelPrices;
@@ -71,7 +72,7 @@ final class PlatformAiUsage
         $current = $now->format('Y-m') === $month;
         $days = $start->daysInMonth;
         $elapsed = $current ? $now->day : $days;
-        $factor = $current && $elapsed >= self::PROJECT_FROM_DAY && $elapsed < $days ? $days / $elapsed : null;
+        $factor = $current && $elapsed >= self::PROJECT_FROM_DAY && $elapsed < $days ? $days / ConsumptionReport::ran($now) : null;
 
         $rows = DB::table('ai_usage')->where('date', '>=', $start->toDateString())->where('date', '<', $end->toDateString());
         $platform = (clone $rows)->where('source', 'platform');

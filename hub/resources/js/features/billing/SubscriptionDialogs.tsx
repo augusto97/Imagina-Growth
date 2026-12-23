@@ -1,4 +1,4 @@
-import { CreditCard, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -14,8 +14,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type BillingCycle, type BillingOverview, type CancelMode, type GatewayKey, type PlanInfo, type Subscription, type SubscriptionOption, useCancelSubscription, useStartSubscription, useSubscriptionQuote } from './api';
+import { GatewayMark, GatewayName } from './GatewayMark';
 import { quoteFacts } from './model';
 
 /**
@@ -62,7 +64,7 @@ export function SubscribeDialog({ data, plan, cycle, onClose, onRequest }: { dat
                     <DialogTitle>{t(changes ? 'billing.subscribe.changeTitle' : 'billing.subscribe.title', { plan: plan.name })}</DialogTitle>
                     <DialogDescription>{t('billing.subscribe.intro')}</DialogDescription>
                 </DialogHeader>
-                {quote.isError ? (
+                {blockedByError(quote) ? (
                     <ErrorState error={quote.error} onRetry={() => void quote.refetch()} />
                 ) : quote.isPending ? (
                     <div aria-busy className="igr:space-y-3">
@@ -93,6 +95,7 @@ export function SubscribeDialog({ data, plan, cycle, onClose, onRequest }: { dat
                                             size="sm"
                                             checked={o.provider === option.provider}
                                             onChange={() => setPicked(o.provider)}
+                                            leading={<GatewayMark provider={o.provider} size="sm" />}
                                             title={o.label}
                                             description={t(`billing.subscribe.with.${o.provider}`)}
                                             badge={o.test ? <Badge variant="warning">{t('billing.subscribe.test')}</Badge> : undefined}
@@ -124,7 +127,7 @@ export function SubscribeDialog({ data, plan, cycle, onClose, onRequest }: { dat
                             </div>
                         ) : null}
                         <p className="igr:flex igr:items-start igr:gap-2 igr:text-caption igr:text-muted-foreground">
-                            <ShieldCheck aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" />
+                            <ShieldCheck aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" />
                             {t('billing.subscribe.safe', { provider: option.label })}
                         </p>
                     </form>
@@ -162,8 +165,7 @@ function QuoteSummary({ option, changes, current, locale, timezone, currency, si
                 <span className="igr:text-support igr:text-muted-foreground">{t(`billing.subscribe.each_${option.cycle}`)}</span>
                 {single ? (
                     <span className="igr:ml-auto igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
-                        <CreditCard aria-hidden className="igr:size-4 igr:text-muted-foreground" />
-                        {option.label}
+                        <GatewayName provider={option.provider} name={option.label} />
                         {option.test ? <Badge variant="warning">{t('billing.subscribe.test')}</Badge> : null}
                     </span>
                 ) : null}

@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/misc';
 import { Switch } from '@/components/ui/switch';
-import { cn } from '@/lib/cn';
 import { copyToOpenDays, DAY_KEYS, hoursProblems, type HoursDraft, type HoursRow } from './hours';
 
 /**
@@ -32,13 +31,13 @@ export function HoursEditor({
 
     return (
         <div className="igr:space-y-3">
-            <ul className="igr:divide-y igr:divide-border igr:rounded-lg igr:border">
+            <ul className="igr:divide-y igr:divide-border/70 igr:border-y igr:border-border/70">
                 {value.rows.map((row) => {
                     const name = t(`business.hours.long.${String(row.day)}`);
                     const wrong = problems.days.includes(row.day);
                     const serverError = errors[`business_hours.${DAY_KEYS[row.day - 1] ?? ''}`];
                     return (
-                        <li key={row.day} className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2 igr:px-3 igr:py-2">
+                        <li key={row.day} className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2 igr:py-2">
                             <div className="igr:flex igr:w-36 igr:shrink-0 igr:items-center igr:gap-2">
                                 <Switch
                                     size="sm"
@@ -83,7 +82,7 @@ export function HoursEditor({
                                 <span className="igr:text-support igr:text-muted-foreground">{t('business.hours.closed')}</span>
                             )}
                             {wrong || serverError ? (
-                                <p className={cn('igr:w-full igr:text-xs igr:text-destructive')} role="alert">
+                                <p className="igr:w-full igr:text-caption igr:text-destructive" role="alert">
                                     {serverError ?? t('business.hours.dayError')}
                                 </p>
                             ) : null}

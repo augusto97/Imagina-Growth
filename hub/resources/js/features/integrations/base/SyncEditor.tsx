@@ -13,10 +13,12 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHea
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { errorMessage } from '@/features/contacts/errors';
+import { useStepFocus } from '@/hooks/useStepFocus';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type BaseField, type BaseOverview, type BaseSource, type BaseSyncRow, type CatalogField, useBaseFields, useBaseLists, useSaveBaseSync } from './api';
 import { SOURCE_LOOK } from './look';
@@ -55,7 +57,9 @@ export function SyncEditor({ ws, source, overview, sync, onClose }: { ws: string
     const catalog = overview.catalog[source];
     const hasContactsSync = overview.sources.some((s) => s.source === 'contacts' && s.sync !== null);
     const [draft, setDraft] = useState<SyncDraft>(() => (sync ? draftFrom(sync) : newDraft(source, catalog, t(`imaginaBase.sources.${source}.title`), hasContactsSync)));
+    const [opened] = useState(draft);
     const [step, setStep] = useState<Step>(0);
+    const stepBox = useStepFocus(step);
     const [tried, setTried] = useState<Record<Step, boolean>>({ 0: false, 1: false, 2: false });
     const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
     // La lista cuyos campos ya se emparejaron solos: al elegir otra se vuelve a sugerir.
@@ -124,7 +128,7 @@ export function SyncEditor({ ws, source, overview, sync, onClose }: { ws: string
 
     return (
         <Sheet open onOpenChange={(o) => !o && onClose()}>
-            <SheetContent side="right" className="igr:sm:max-w-2xl">
+            <SheetContent side="right" dirty={draft !== opened || undefined} className="igr:sm:max-w-2xl">
                 <SheetHeader>
                     <div className="igr:flex igr:items-center igr:gap-3 igr:pr-8">
                         <IconTile icon={look.icon} tone={look.tone} />
@@ -135,7 +139,8 @@ export function SyncEditor({ ws, source, overview, sync, onClose }: { ws: string
                     </div>
                     <StepBar step={step} onPick={(s) => s < step && setStep(s)} />
                 </SheetHeader>
-                <SheetBody className="igr:space-y-5">
+                <SheetBody ref={stepBox} className="igr:space-y-5">
+                    <h3 className="igr:sr-only">{t(`imaginaBase.editor.steps.${STEPS[step]}`)}</h3>
                     {step === 0 && (
                         <ListStep
                             source={source}
@@ -143,7 +148,7 @@ export function SyncEditor({ ws, source, overview, sync, onClose }: { ws: string
                             setDraft={setDraft}
                             lists={lists.data?.data ?? null}
                             listsLoading={lists.isPending && draft.list.mode === 'existing'}
-                            listsError={lists.isError ? errorMessage(lists.error, t) : null}
+                            listsError={blockedByError(lists) ? errorMessage(lists.error, t) : null}
                             originalListId={sync?.list.id ?? null}
                             problem={tried[0] ? listIssue : null}
                             server={serverErrors.list}
@@ -446,7 +451,7 @@ function FieldRowItem({
     const both = row.direction === 'both';
     const id = `ib-row-${index}`;
     return (
-        <li className={cn('igr:rounded-lg igr:border igr:bg-card igr:p-2.5 igr:sm:p-2', error && 'igr:border-destructive/50')}>
+        <li className={cn('igr:rounded-lg igr:border igr:bg-card igr:p-2.5 igr:sm:p-2', error && 'igr:border-destructive-line')}>
             <div className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-2 igr:sm:grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)_2rem]">
                 <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:px-1">
                     <span className="igr:truncate igr:text-support igr:font-medium">{field.label}</span>
@@ -593,7 +598,7 @@ function OptionsStep({
                 </div>
             )}
             <div className="igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3.5">
-                <p className="igr:text-caption igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{t('imaginaBase.editor.options.summary')}</p>
+                <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('imaginaBase.editor.options.summary')}</p>
                 <ul className="igr:mt-2 igr:space-y-1 igr:text-support">
                     {listLine && <li>{listLine}</li>}
                     <li>

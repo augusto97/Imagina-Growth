@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { InlineFold } from '@/components/ui/fold';
 import { Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
@@ -52,8 +53,8 @@ export function AiModelFields({ section, draft, errors, onChange }: { section: S
                     <TierCard key={tier} tier={tier} section={section} models={models} features={features} draft={draft} errors={errors} onChange={onChange} />
                 ))}
             </div>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ai.explain.budget')}</p>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ai.explain.own')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.ai.explain.budget')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.ai.explain.own')}</p>
             <AdvancedFeatures section={section} models={models} features={features} draft={draft} errors={errors} onChange={onChange} />
         </div>
     );
@@ -66,23 +67,23 @@ function ModelGuide({ models }: { models: AiModelInfo[] }) {
     const name = useModelName();
     return (
         <div className="igr:space-y-3 igr:rounded-lg igr:border igr:bg-muted/40 igr:p-3">
-            <p className="igr:text-[13px] igr:font-medium">{t('platformSettings.ai.explain.title')}</p>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ai.explain.model')}</p>
+            <p className="igr:text-support igr:font-medium">{t('platformSettings.ai.explain.title')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.ai.explain.model')}</p>
             <ul className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                 {models.map((m) => (
                     <li key={m.id} className="igr:rounded-md igr:border igr:bg-card igr:p-2.5">
-                        <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-[13px] igr:font-medium">
+                        <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
                             {name(m.id)}
                             {m.id === 'claude-sonnet-5-5' || m.id === 'claude-haiku-5-5' ? <Badge variant="brand">{t('platformSettings.ai.explain.recommended')}</Badge> : null}
                         </p>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t(`platformSettings.ai.models.${m.id}.help`, { defaultValue: '' })}</p>
-                        <p className="igr:mt-1 igr:text-xs igr:tabular-nums">
+                        <p className="igr:text-caption igr:text-muted-foreground">{t(`platformSettings.ai.models.${m.id}.help`, { defaultValue: '' })}</p>
+                        <p className="igr:mt-1 igr:text-caption igr:tabular-nums">
                             {t('platformSettings.ai.explain.price', { input: usd(m.input_usd, workspace.locale), output: usd(m.output_usd, workspace.locale) })}
                         </p>
                     </li>
                 ))}
             </ul>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ai.explain.effort')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.ai.explain.effort')}</p>
         </div>
     );
 }
@@ -126,11 +127,11 @@ function TierCard({
     return (
         <div className="igr:space-y-3 igr:rounded-lg igr:border igr:p-3">
             <div>
-                <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-[13px] igr:font-medium">
+                <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
                     <Icon className="igr:size-4 igr:text-primary" aria-hidden />
                     {t(`platformSettings.ai.tiers.${tier}.title`)}
                 </p>
-                <p className="igr:text-xs igr:text-muted-foreground">{t(`platformSettings.ai.tiers.${tier}.description`)}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t(`platformSettings.ai.tiers.${tier}.description`)}</p>
             </div>
             <div className="igr:space-y-1.5">
                 <Label htmlFor={`${id}-model`}>{t('platformSettings.ai.model')}</Label>
@@ -159,7 +160,7 @@ function TierCard({
                         </option>
                     ))}
                 </Select>
-                {effort !== '' ? <p className="igr:text-xs igr:text-muted-foreground">{t(`platformSettings.ai.efforts.${effort}.help`)}</p> : null}
+                {effort !== '' ? <p className="igr:text-caption igr:text-muted-foreground">{t(`platformSettings.ai.efforts.${effort}.help`)}</p> : null}
                 <FieldError message={errors[effortField.key]} />
             </div>
         </div>
@@ -192,7 +193,7 @@ function AdvancedFeatures({
         <div className="igr:rounded-lg igr:border">
             <button
                 type="button"
-                className="igr:flex igr:w-full igr:items-center igr:gap-2 igr:px-3 igr:py-2.5 igr:text-left igr:text-[13px] igr:font-medium igr:hover:bg-accent/50"
+                className="igr:flex igr:w-full igr:items-center igr:gap-2 igr:px-3 igr:py-2.5 igr:text-left igr:text-support igr:font-medium igr:hover:bg-accent/50"
                 aria-expanded={open}
                 onClick={() => setOpen((o) => !o)}
             >
@@ -203,7 +204,7 @@ function AdvancedFeatures({
             </button>
             {open ? (
                 <div className="igr:space-y-2 igr:border-t igr:p-3">
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ai.advanced.help')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.ai.advanced.help')}</p>
                     <ul className="igr:divide-y">
                         {features.map((f) => {
                             const modelField = field(`feature_${f.key}_model`);
@@ -216,11 +217,11 @@ function AdvancedFeatures({
                             return (
                                 <li key={f.key} className="igr:grid igr:gap-2 igr:py-2.5 igr:md:grid-cols-[minmax(0,1fr)_12rem_9rem] igr:md:items-center">
                                     <div className="igr:min-w-0">
-                                        <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-[13px]">
+                                        <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-support">
                                             {t(`platformSettings.ai.features.${f.key}.name`)}
                                             <Badge variant="outline">{t(`platformSettings.ai.advanced.${f.tier}`)}</Badge>
                                         </p>
-                                        <p className="igr:text-xs igr:text-muted-foreground">
+                                        <p className="igr:text-caption igr:text-muted-foreground">
                                             {t(`platformSettings.ai.features.${f.key}.help`)}{' '}
                                             {t('platformSettings.ai.now', {
                                                 model: name(f.effective.model),
@@ -291,8 +292,8 @@ export function AiTestPanel({ section, dirty }: { section: SettingsSection; dirt
 
     return (
         <div className="igr:space-y-2 igr:rounded-lg igr:border igr:bg-muted/40 igr:p-3">
-            <p className="igr:text-[13px] igr:font-medium">{t('platformSettings.ai.test.title')}</p>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.ai.test.help')}</p>
+            <p className="igr:text-support igr:font-medium">{t('platformSettings.ai.test.title')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.ai.test.help')}</p>
             <div className="igr:flex igr:flex-wrap igr:items-end igr:gap-2">
                 <div className="igr:min-w-0 igr:flex-1 igr:basis-56 igr:space-y-1.5">
                     <Label htmlFor="ps-ai-test-model">{t('platformSettings.ai.test.model')}</Label>
@@ -310,7 +311,7 @@ export function AiTestPanel({ section, dirty }: { section: SettingsSection; dirt
                     {t('platformSettings.ai.test.run')}
                 </Button>
             </div>
-            {dirty ? <p className="igr:text-xs igr:text-warning">{t('platformSettings.ai.test.unsaved')}</p> : null}
+            {dirty ? <p className="igr:text-caption igr:text-warning">{t('platformSettings.ai.test.unsaved')}</p> : null}
             {result ? (
                 <Callout tone={result.ok ? 'success' : 'danger'} title={result.ok ? t('platformSettings.ai.test.okTitle') : t('platformSettings.ai.test.failTitle')}>
                     <p>{result.message}</p>
@@ -319,7 +320,7 @@ export function AiTestPanel({ section, dirty }: { section: SettingsSection; dirt
                             <GuideHelpButton problem={result.reason ?? []} always />
                         </div>
                     )}
-                    <ul className="igr:mt-1 igr:space-y-0.5 igr:text-xs igr:text-muted-foreground">
+                    <ul className="igr:mt-1 igr:space-y-0.5 igr:text-caption igr:text-muted-foreground">
                         {result.latency_ms !== undefined ? (
                             <li>{t('platformSettings.ai.test.latency', { seconds: (result.latency_ms / 1000).toLocaleString(workspace.locale, { maximumFractionDigits: 1 }) })}</li>
                         ) : null}
@@ -328,10 +329,9 @@ export function AiTestPanel({ section, dirty }: { section: SettingsSection; dirt
                         {result.cost_usd !== undefined ? <li>{t('platformSettings.ai.test.cost', { cost: usd(result.cost_usd, workspace.locale) })}</li> : null}
                     </ul>
                     {result.detail ? (
-                        <details className="igr:mt-1 igr:text-xs">
-                            <summary className="igr:cursor-pointer igr:text-muted-foreground">{t('platformSettings.ai.test.detail')}</summary>
-                            <p className="igr:mt-1 igr:break-all igr:font-mono">{result.detail}</p>
-                        </details>
+                        <InlineFold className="igr:mt-1 igr:text-muted-foreground" label={t('platformSettings.ai.test.detail')}>
+                            <p className="igr:mt-1 igr:font-mono igr:text-caption igr:break-all">{result.detail}</p>
+                        </InlineFold>
                     ) : null}
                 </Callout>
             ) : null}

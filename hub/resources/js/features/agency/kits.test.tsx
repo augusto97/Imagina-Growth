@@ -137,7 +137,7 @@ describe('Copiar esta estrategia a…', () => {
     it('elige la estrategia y los clientes, y muestra lo que pasó en cada uno', async () => {
         const user = userEvent.setup();
         mockGet({
-            '/agency/overview': { accounts: [], clients, totals: {} },
+            '/agency/overview?partial=1': { accounts: [], clients, totals: {} },
             '/agency/clients/ws_a/strategies': { strategies: [welcome, booking] },
         });
         const post = vi.spyOn(api, 'post').mockResolvedValue({
@@ -174,7 +174,7 @@ describe('Guardar como kit', () => {
     it('lleva el agente y las estrategias marcadas, con el negocio sugerido', async () => {
         const user = userEvent.setup();
         mockGet({
-            '/agency/overview': { accounts: [], clients, totals: {} },
+            '/agency/overview?partial=1': { accounts: [], clients, totals: {} },
             '/agency/clients/ws_a/strategies': { strategies: [welcome, cart, booking] },
         });
         const post = vi.spyOn(api, 'post').mockResolvedValue({ kit: kit({}) });

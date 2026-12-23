@@ -1,4 +1,4 @@
-import { Bot, Package, TriangleAlert } from 'lucide-react';
+import { Bot, Package } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -8,11 +8,12 @@ import { Label } from '@/components/ui/label';
 import { AccessProfileField } from '@/features/platform/AccessProfileField';
 import { DEFAULT_PROFILE } from '@/features/platform/accessProfiles';
 import { COUNTRY_DEFAULTS, countryDefaults } from '@/features/platform/api';
-import { InviteLink } from '@/features/platform/ClientsAdmin';
+import { InviteLink } from '@/features/platform/ClientForms';
 import { isApiError } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { type KitApplied, type NewAgencyClient, useAgencyKits, useCreateAgencyClient } from './api';
 import { kitsForAccount } from './kits';
+import { Warnings } from './Warnings';
 
 const CURRENCIES = ['COP', 'MXN', 'USD', 'PEN', 'CLP', 'ARS', 'EUR', 'VES'];
 
@@ -104,7 +105,7 @@ export function NewClientDialog({ ws, accounts, onClose }: { ws: string; account
                                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                                 placeholder={t('agency.newClient.namePlaceholder')}
                             />
-                            {errors.name && <p className="igr:text-xs igr:text-destructive">{errors.name}</p>}
+                            {errors.name && <p className="igr:text-caption igr:text-destructive">{errors.name}</p>}
                         </div>
                         {accounts.length > 1 && (
                             <div className="igr:space-y-1.5 igr:sm:col-span-2">
@@ -179,8 +180,8 @@ export function NewClientDialog({ ws, accounts, onClose }: { ws: string; account
                                         </option>
                                     ))}
                                 </Select>
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('agency.newClient.kitHelp')}</p>
-                                {errors.kit_id && <p className="igr:text-xs igr:text-destructive">{errors.kit_id}</p>}
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('agency.newClient.kitHelp')}</p>
+                                {errors.kit_id && <p className="igr:text-caption igr:text-destructive">{errors.kit_id}</p>}
                             </div>
                         ) : null}
                         <div className="igr:space-y-1.5 igr:sm:col-span-2">
@@ -196,8 +197,8 @@ export function NewClientDialog({ ws, accounts, onClose }: { ws: string; account
                                     })
                                 }
                             />
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('agency.newClient.inviteHelp')}</p>
-                            {errors.invite_email && <p className="igr:text-xs igr:text-destructive">{errors.invite_email}</p>}
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('agency.newClient.inviteHelp')}</p>
+                            {errors.invite_email && <p className="igr:text-caption igr:text-destructive">{errors.invite_email}</p>}
                         </div>
                         {form.invite_email ? (
                             <div className="igr:sm:col-span-2">
@@ -228,7 +229,7 @@ export function NewClientDialog({ ws, accounts, onClose }: { ws: string; account
 function KitSummary({ kit }: { kit: KitApplied }) {
     const { t } = useTranslation();
     return (
-        <div className="igr:space-y-2 igr:rounded-md igr:border igr:p-3 igr:text-[13px]">
+        <div className="igr:space-y-2 igr:rounded-md igr:border igr:p-3 igr:text-support">
             <div className="igr:font-medium">{t('agency.newClient.kitDoneTitle', { name: kit.name })}</div>
             <ul className="igr:space-y-1">
                 {kit.items.map((item) => (
@@ -242,19 +243,7 @@ function KitSummary({ kit }: { kit: KitApplied }) {
                     </li>
                 ))}
             </ul>
-            {kit.warnings.length > 0 ? (
-                <details className="igr:text-xs">
-                    <summary className="igr:inline-flex igr:cursor-pointer igr:items-center igr:gap-1 igr:text-warning">
-                        <TriangleAlert className="igr:size-3" aria-hidden />
-                        {t('agency.newClient.kitWarnings')}
-                    </summary>
-                    <ul className="igr:mt-1 igr:list-disc igr:space-y-0.5 igr:pl-4 igr:text-muted-foreground">
-                        {kit.warnings.map((w) => (
-                            <li key={w}>{w}</li>
-                        ))}
-                    </ul>
-                </details>
-            ) : null}
+            <Warnings label={t('agency.newClient.kitWarnings')} items={kit.warnings} />
         </div>
     );
 }

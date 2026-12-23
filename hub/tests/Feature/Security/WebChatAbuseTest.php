@@ -66,6 +66,36 @@ it('las conversaciones nuevas desde una misma red tienen tope diario por sitio, 
     expect(($this->in)(fn () => Conversation::query()->count()))->toBe(4);
 });
 
+it('pasado el tope de la red, una persona confirma con un toque y su mensaje entra (0.84.0)', function () {
+    // Los operadores móviles y las oficinas comparten la dirección de red: la persona que llega de última no espera a mañana.
+    config(['igr-public.webchat.new_per_network_per_day' => 2, 'igr-public.webchat.verified_per_network_per_day' => 2]);
+    pubChat($this)->assertCreated();
+    pubChat($this)->assertCreated();
+    $same = ['aid' => 'aid-persona-21', 'client_id' => 'c-persona-21'];
+    $ask = pubChat($this, $same)->assertStatus(429)->assertJsonPath('error', 'rate_limited');
+    $human = $ask->json('verify');
+    expect($human)->toBeString();
+
+    // Un programa que contesta al instante, uno inventado o el de otra red no sirven.
+    pubChat($this, $same + ['human' => $human])->assertStatus(429);
+    pubChat($this, $same + ['human' => '1764500000.AAAAAAAAAAAAAAAA.'.str_repeat('a', 40)])->assertStatus(429);
+    $this->travel(3)->seconds();
+    pubChat($this, $same + ['human' => $human], ['REMOTE_ADDR' => '181.50.7.8'])->assertCreated(); // otra red: no lo necesitaba, ni lo gasta
+    pubChat($this, ['human' => $human])->assertCreated();
+    // Una sola vez.
+    pubChat($this, ['human' => $human])->assertStatus(429);
+
+    // Y con su propio tope: ni confirmando se llena la bandeja desde una red.
+    $again = pubChat($this)->assertStatus(429)->json('verify');
+    $this->travel(3)->seconds();
+    pubChat($this, ['human' => $again])->assertCreated();
+    expect(pubChat($this)->assertStatus(429)->json('verify'))->toBeNull();
+});
+
+it('de fábrica, una red puede abrir 100 chats al día antes de pedir la confirmación', function () {
+    expect(config('igr-public.webchat.new_per_network_per_day'))->toBe(100);
+});
+
 it('los mensajes por red tienen tope por minuto aunque cada uno invente otro navegador', function () {
     config(['igr-public.webchat.messages_per_network_per_minute' => 4, 'igr-public.webchat.new_per_network_per_day' => 100]);
     for ($i = 0; $i < 4; $i++) {

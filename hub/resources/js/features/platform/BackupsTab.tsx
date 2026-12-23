@@ -2,6 +2,7 @@ import { CheckCircle2, CircleDashed, KeyRound, Loader2, PlayCircle, PlugZap, Ref
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,6 +17,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
     type BackupAction,
@@ -31,6 +33,7 @@ import {
 } from './backups-api';
 import { DestinationCard, type DriveFailure, Field, Notice } from './BackupDestination';
 import { FixHelp } from './BackupHelp';
+import { KeysHelp, KeysStatus } from './BackupKeys';
 import { BACKUP_JOBS, DRIVE_REASONS, driveRequestId, driveReturn, errorKey, finishedRequest, fixFor, formatBytes, jobTone, placeKey } from './backups-model';
 
 /**
@@ -40,6 +43,7 @@ import { BACKUP_JOBS, DRIVE_REASONS, driveRequestId, driveReturn, errorKey, fini
  */
 export function BackupsTab() {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     const backups = useBackups();
     const refresh = useRefreshBackups();
     const [sentId, setSentId] = useState<string | null>(null);
@@ -73,7 +77,7 @@ export function BackupsTab() {
         setParams(p, { replace: true });
     }, [params, setParams, t]);
 
-    if (backups.isError) return <ErrorState error={backups.error} onRetry={() => void backups.refetch()} />;
+    if (blockedByError(backups)) return <ErrorState error={backups.error} onRetry={() => void backups.refetch()} />;
     if (backups.isPending || !data) return <Skeleton className="igr:h-64" />;
 
     const sent = (p: BackupsPayload) => setSentId(p.pending?.id ?? null);
@@ -91,6 +95,7 @@ export function BackupsTab() {
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={backups} />
             {!data.answered && data.pending === null ? (
                 <Notice tone="warning" title={t('platform.backups.notAnswered.title')}>
                     <p>{t('platform.backups.notAnswered.body')}</p>
@@ -103,6 +108,7 @@ export function BackupsTab() {
             {data.pending?.stale ? <Notice tone="warning" title={t('platform.backups.stale')} /> : null}
             {data.configured && data.timers_enabled === false ? <Notice tone="warning" title={t('platform.backups.timersOff')} /> : null}
             {data.configured && !data.managed ? <Notice tone="info" title={t('platform.backups.manual', { remote: data.manual_remote ?? '—' })} /> : null}
+            <KeysHelp data={data} when={(iso) => formatDateTime(iso, workspace.locale, workspace.timezone)} />
             <StatusCard data={data} onSent={sent} onError={onError} hideDrive={onDrive} />
             {/* Cuando root publica un destino nuevo, el formulario vuelve a empezar con lo guardado. */}
             <DestinationCard key={JSON.stringify(data.destination)} data={data} type={chosen} onType={setType} onSent={sent} failure={driveFailure} />
@@ -148,7 +154,11 @@ function StatusCard({ data, onSent, onError, hideDrive }: { data: BackupsPayload
             <CardHeader className="igr:flex igr:flex-row igr:flex-wrap igr:items-start igr:justify-between igr:gap-3">
                 <div className="igr:space-y-1.5">
                     <CardTitle>{t('platform.backups.status.title')}</CardTitle>
-                    <CardDescription>{data.configured ? t('platform.backups.status.description', place) : t('platform.backups.status.descriptionNone')}</CardDescription>
+                    <CardDescription>
+                        {!data.configured
+                            ? t('platform.backups.status.descriptionNone')
+                            : t(data.keys?.state === 'not_encrypted' ? 'platform.backups.status.descriptionPlain' : 'platform.backups.status.description', place)}
+                    </CardDescription>
                 </div>
                 {/* Sin destino todavía no hay copia que hacer, probar ni mostrar: solo se dice qué sigue. */}
                 <div className={cn('igr:flex igr:flex-wrap igr:gap-2', !data.configured && 'igr:hidden')}>
@@ -163,13 +173,14 @@ function StatusCard({ data, onSent, onError, hideDrive }: { data: BackupsPayload
                 </div>
             </CardHeader>
             <CardContent className="igr:space-y-3">
-                {!data.configured ? <p className="igr:text-[13px] igr:text-muted-foreground">{t('platform.backups.status.notConfigured')}</p> : null}
+                {!data.configured ? <p className="igr:text-support igr:text-muted-foreground">{t('platform.backups.status.notConfigured')}</p> : null}
                 {working ? (
-                    <p className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]" aria-live="polite">
+                    <p className="igr:flex igr:items-center igr:gap-2 igr:text-support" aria-live="polite">
                         <Loader2 className="igr:size-4 igr:animate-spin" aria-hidden />
                         {t(`platform.backups.working.${working}`, { ...place, defaultValue: t('platform.backups.working.refresh') })}
                     </p>
                 ) : null}
+                <KeysStatus data={data} when={when} />
                 <div className="igr:overflow-x-auto" hidden={!data.configured}>
                     <Table>
                         <THead>
@@ -188,7 +199,7 @@ function StatusCard({ data, onSent, onError, hideDrive }: { data: BackupsPayload
                         </TBody>
                     </Table>
                 </div>
-                <div className="igr:text-[13px]" aria-live="polite">
+                <div className="igr:text-support" aria-live="polite">
                     {lastTest === null ? (
                         data.configured ? <p className="igr:text-muted-foreground">{t('platform.backups.status.noTest')}</p> : null
                     ) : lastTest.ok ? (
@@ -238,7 +249,7 @@ function JobRow({ data, job, value, next, when }: { data: BackupsPayload; job: B
             <TD className="igr:align-top">
                 <span className="igr:font-medium">{t(`platform.backups.jobs.${job}`)}</span>
                 {failed ? (
-                    <p className="igr:max-w-md igr:text-xs igr:text-destructive">
+                    <p className="igr:max-w-md igr:text-caption igr:text-destructive">
                         {describeError(t, data, value.code, value.message)}
                         {value.message && errorKey(value.code, data.destination?.type ?? null) ? <span className="igr:block igr:text-muted-foreground">{t('platform.backups.detail', { message: value.message })}</span> : null}
                         {value.last_success?.finished_at ? <span className="igr:block igr:text-muted-foreground">{t('platform.backups.status.lastGood', { date: when(value.last_success.finished_at) })}</span> : null}
@@ -276,14 +287,14 @@ function KeyCard({ data, onSent }: { data: BackupsPayload; onSent: (p: BackupsPa
                 </CardTitle>
                 <CardDescription>{t('platform.backups.key.description', place)}</CardDescription>
             </CardHeader>
-            <CardContent className="igr:space-y-3 igr:text-[13px]">
+            <CardContent className="igr:space-y-3 igr:text-support">
                 {key ? (
                     <>
                         <div className="igr:flex igr:items-start igr:gap-2">
-                            <code className="igr:block igr:min-w-0 igr:flex-1 igr:break-all igr:rounded-md igr:bg-muted igr:p-2 igr:font-mono igr:text-xs">{key.public}</code>
+                            <code className="igr:block igr:min-w-0 igr:flex-1 igr:break-all igr:rounded-md igr:bg-muted igr:p-2 igr:font-mono igr:text-caption">{key.public}</code>
                             <CopyButton value={key.public} />
                         </div>
-                        {key.fingerprint ? <p className="igr:text-xs igr:text-muted-foreground">{t('platform.backups.key.fingerprint', { value: key.fingerprint })}</p> : null}
+                        {key.fingerprint ? <p className="igr:text-caption igr:text-muted-foreground">{t('platform.backups.key.fingerprint', { value: key.fingerprint })}</p> : null}
                         <div>
                             <p className="igr:font-medium">{t('platform.backups.key.stepsTitle')}</p>
                             <ol className="igr:mt-1 igr:list-decimal igr:space-y-1 igr:pl-5 igr:text-muted-foreground">
@@ -304,7 +315,7 @@ function KeyCard({ data, onSent }: { data: BackupsPayload; onSent: (p: BackupsPa
                 ) : (
                     <p className="igr:text-muted-foreground">{t('platform.backups.key.none')}</p>
                 )}
-                {data.host_key?.fingerprint ? <p className="igr:text-xs igr:text-muted-foreground">{t('platform.backups.key.hostKey', { value: data.host_key.fingerprint })}</p> : null}
+                {data.host_key?.fingerprint ? <p className="igr:text-caption igr:text-muted-foreground">{t('platform.backups.key.hostKey', { value: data.host_key.fingerprint })}</p> : null}
             </CardContent>
             {installing ? <InstallKeyDialog place={place} onClose={() => setInstalling(false)} onSent={onSent} /> : null}
         </Card>
@@ -345,7 +356,7 @@ function InstallKeyDialog({ place, onClose, onSent }: { place: { place: string }
                     <Field id="bk-install-current" label={t('platform.backups.confirm.password')}>
                         <Input id="bk-install-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
                     </Field>
-                    {error ? <p className="igr:text-sm igr:text-destructive">{error}</p> : null}
+                    {error ? <p className="igr:text-body igr:text-destructive">{error}</p> : null}
                 </form>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>

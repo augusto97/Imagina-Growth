@@ -12,9 +12,11 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useReviewTurn, useSandbox, useTeachTurn } from '@/features/agent/api';
 import type { SandboxResult } from '@/features/agent/types';
+import { useHoursForm } from '@/features/settings/useHoursForm';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { isApiError } from '@/lib/api';
+import { dropUnsaved } from '@/lib/unsaved';
 import { toast } from '@/stores/toast';
 import { useStartAgent, useTryLive } from '../api';
 import { initialWhen, stepOf, waMeLink } from '../flow';
@@ -192,7 +194,7 @@ function Practice({ practice }: { practice: string[] }) {
                                 className={cn(
                                     'igr:max-w-[85%] igr:rounded-2xl igr:px-3.5 igr:py-2 igr:text-support igr:whitespace-pre-line',
                                     line.role === 'user' ? 'igr:rounded-br-md igr:bg-primary igr:text-primary-foreground' : 'igr:rounded-bl-md igr:bg-muted igr:text-foreground',
-                                    line.failed && 'igr:bg-warning/12 igr:text-foreground',
+                                    line.failed && 'igr:bg-warning-soft igr:text-foreground',
                                 )}
                             >
                                 {line.content}
@@ -325,7 +327,7 @@ function PhoneTry({ link, qr, base, agentOn }: { link: string; qr: string | null
     return (
         <section aria-labelledby="try-phone-title" className="igr:rounded-2xl igr:border igr:bg-card igr:p-5">
             <div className="igr:flex igr:items-start igr:gap-3">
-                <span className="igr:flex igr:size-11 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-xl igr:bg-success/12 igr:text-success" aria-hidden>
+                <span className="igr:flex igr:size-11 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-xl igr:bg-success-soft igr:text-success" aria-hidden>
                     <Smartphone className="igr:size-5" />
                 </span>
                 <div className="igr:min-w-0 igr:flex-1">
@@ -396,6 +398,19 @@ export function TryStep({
     const phone = step?.whatsapp_link ?? waMeLink(step?.whatsapp_number, t('onboarding.wizard.try.phone.text'));
     const active = available && canManage && ai;
 
+    const hours = useHoursForm();
+    /** «Continuar» guarda el horario que la persona cambió (0.84.0); si no se pudo, se queda aquí con el motivo a la vista. */
+    const next = async () => {
+        if (hours.edited) {
+            if (!(await hours.save())) {
+                document.getElementById('setup-hours-title')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                return;
+            }
+            dropUnsaved();
+        }
+        onNext();
+    };
+
     const turnOn = () =>
         start.mutate({ when: chosen, follow_up: followUp }, {
             onError: (e) => toast.error(isApiError(e) && e.message !== '' ? e.message : t('errors.generic')),
@@ -408,9 +423,9 @@ export function TryStep({
             title={t('onboarding.wizard.try.title')}
             description={t('onboarding.wizard.try.description')}
             onBack={onBack}
-            onNext={onNext}
+            onNext={() => void next()}
             nextLabel={!active || on ? t('onboarding.wizard.next') : t('onboarding.wizard.skipStep')}
-            busy={busy}
+            busy={busy || hours.saving}
         >
             <div className="igr:space-y-7">
                 {!available ? (
@@ -485,7 +500,7 @@ export function TryStep({
                     </div>
                 )}
                 {/* A11 (0.34.0): el horario único y el equipo, con o sin IA (las respuestas automáticas y el botón de WhatsApp también lo usan). */}
-                <HoursAndTeam />
+                <HoursAndTeam hours={hours} />
             </div>
         </StepFrame>
     );

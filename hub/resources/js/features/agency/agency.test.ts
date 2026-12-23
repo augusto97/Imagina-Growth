@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { AgencyReportRow, ReportReview } from './api';
-import { agencyClient } from './fixtures';
+import { agencyClient, clientMoney } from './fixtures';
 import {
     filterClients,
     formatDelta,
-    maxMoneyByCurrency,
+    moneyLines,
     needsAttention,
     normalizeHost,
     noteChanged,
@@ -14,15 +14,14 @@ import {
     REPORT_NOTE_MAX,
     reviewBadge,
     sendAllParts,
-    shareWidth,
     sortClients,
 } from './model';
 
 const client = agencyClient;
 
 describe('panel de agencia', () => {
-    const a = client({ name: 'Pinturas', money: { ...client({ name: 'x' }).money, total: '570000', delta_pct: 470 } });
-    const b = client({ name: 'Café', critical_insights: 2, money: { ...client({ name: 'x' }).money, total: '120000', delta_pct: -10 } });
+    const a = client({ name: 'Pinturas', money: { ...clientMoney, total: '570000', delta_pct: 470 } });
+    const b = client({ name: 'Café', critical_insights: 2, money: { ...clientMoney, total: '120000', delta_pct: -10 } });
     const c = client({
         name: 'Tienda',
         health: { status: 'disconnected', sites: 1, connected: 0, last_event_at: null, minutes_since_event: null },
@@ -36,14 +35,15 @@ describe('panel de agencia', () => {
         expect(sortClients([a, b, c], 'name', 'asc').map((x) => x.name)).toEqual(['Café', 'Pinturas', 'Tienda']);
     });
 
-    it('no mezcla monedas: ordena por dinero dentro de cada una y cada barra se mide con la suya (0.76.0)', () => {
-        const usd = (name: string, total: string) => client({ name, money: { ...client({ name: 'x' }).money, currency: 'USD', total } });
+    it('no mezcla monedas: ordena por dinero dentro de cada una (0.76.0)', () => {
+        const usd = (name: string, total: string) => client({ name, money: { ...clientMoney, currency: 'USD', total } });
         const list = [usd('Miami', '900'), a, usd('Orlando', '2500'), b, c];
         // Primero la moneda con más clientes (pesos) y después los dólares, cada una de mayor a menor.
         expect(sortClients(list, 'money', 'desc').map((x) => x.name)).toEqual(['Pinturas', 'Café', 'Tienda', 'Orlando', 'Miami']);
         expect(sortClients(list, 'money', 'asc').map((x) => x.name)).toEqual(['Tienda', 'Café', 'Pinturas', 'Miami', 'Orlando']);
-        expect(maxMoneyByCurrency(list)).toEqual({ COP: 570000, USD: 2500 });
-        expect(shareWidth(2500, maxMoneyByCurrency(list).USD ?? 0)).toBe(100);
+        // El total del mes: primero la moneda del panel, después las que tienen algo.
+        expect(moneyLines({ MXN: 0, USD: 2500, COP: 570000 }, 'COP').map((l) => l.currency)).toEqual(['COP', 'USD']);
+        expect(moneyLines({}, 'COP')).toEqual([{ currency: 'COP', total: 0 }]);
     });
 
     it('filtra los que necesitan atención y busca por nombre', () => {
@@ -55,13 +55,10 @@ describe('panel de agencia', () => {
         expect(filterClients([a, b], 'all', 'imagina')).toHaveLength(2);
     });
 
-    it('formatea el cambio, la barra y el mes anterior', () => {
+    it('formatea el cambio y el mes anterior', () => {
         expect(formatDelta(12.5)).toBe('▲ 12,5 %');
         expect(formatDelta(-3)).toBe('▼ 3 %');
         expect(formatDelta(null)).toBe('—');
-        expect(shareWidth(0, 100)).toBe(0);
-        expect(shareWidth(1, 1000)).toBe(2);
-        expect(shareWidth(50, 100)).toBe(50);
         expect(previousMonth(new Date(2026, 0, 15))).toBe('2025-12');
         expect(normalizeHost(' https://Panel.Agencia.co/login ')).toBe('panel.agencia.co');
     });

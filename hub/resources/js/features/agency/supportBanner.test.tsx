@@ -43,7 +43,8 @@ describe('a dónde vuelve el soporte', () => {
         const own = ws('ws_own', { abilities: ['viewWorkspace'] as Ability[] });
         const closed = ws('ws_closed', { status: 'closed' });
         expect(supportReturnPath({ workspaces: [closed, entered, own] }, entered, 'ws_x')).toBe('/w/ws_own/plataforma');
-        expect(supportReturnPath({ workspaces: [entered] }, entered, null)).toBe('/');
+        // 0.84.0 (P24): sin negocio propio, el panel también abre solo.
+        expect(supportReturnPath({ workspaces: [entered] }, entered, null)).toBe('/plataforma');
     });
 });
 

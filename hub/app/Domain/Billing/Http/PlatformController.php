@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Http;
 
 use App\Domain\Billing\Invoices\InvoiceLifecycle;
+use App\Domain\Billing\Invoices\InvoicePdf;
+use App\Domain\Billing\Invoices\InvoiceRun;
 use App\Domain\Billing\Invoices\InvoiceSuggestion;
 use App\Domain\Billing\Invoices\IssueInvoice;
 use App\Domain\Billing\Invoices\IssueMonthInvoices;
+use App\Domain\Billing\Invoices\MonthInvoicesBusy;
 use App\Domain\Billing\Models\BillingInvoice;
 use App\Domain\Billing\Models\BillingSubscription;
 use App\Domain\Billing\Models\Plan;
@@ -35,7 +38,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
-use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -257,7 +259,10 @@ final class PlatformController
         ]);
     }
 
-    /** POST /api/platform/invoices/batch {period, send} — factura el mes en lote (idempotente por mes, con auditoría). */
+    /**
+     * POST /api/platform/invoices/batch {period, send} — factura el mes en lote (idempotente por mes, con auditoría). Los correos salen
+     * por la cola (0.84.0) y `GET invoices/run` dice en qué van.
+     */
     public function issueBatch(Request $request, IssueMonthInvoices $batch): JsonResponse
     {
         $period = $this->batchPeriod($request);
@@ -265,7 +270,7 @@ final class PlatformController
         $user = $request->user();
         try {
             $result = $batch->handle($period, $user, $request->boolean('send'));
-        } catch (RuntimeException) {
+        } catch (MonthInvoicesBusy) {
             return response()->json(['message' => __('Ya se está facturando ese mes. Espera un momento y revisa las facturas.')], 409);
         }
 
@@ -273,10 +278,25 @@ final class PlatformController
             'period' => $period,
             'created' => count($result['created']),
             'numbers' => array_map(fn (BillingInvoice $i) => $i->number, $result['created']),
-            // Las que no se pudieron enviar a nadie (0.81.0): quedan en borrador, listas para reenviar.
-            'unsent' => $result['unsent'],
+            'sending' => $result['sending'],
+            // Las cuentas a las que no se les pudo crear; al repetir el mes se intenta otra vez.
+            'failed' => $result['failed'],
             'skipped' => $result['skipped'],
         ], 201);
+    }
+
+    /** GET /api/platform/invoices/run — en qué va el envío de las facturas del mes (0.84.0); null sin ninguno reciente. */
+    public function invoiceRun(): JsonResponse
+    {
+        return response()->json(['run' => InvoiceRun::progress()]);
+    }
+
+    /** POST /api/platform/invoices/run/retry — manda otra vez las que no salieron. */
+    public function retryInvoiceRun(): JsonResponse
+    {
+        InvoiceRun::retry();
+
+        return $this->invoiceRun();
     }
 
     /** El mes del lote: el que llega (Y-m) o el actual; nunca uno que todavía no empieza. */
@@ -292,12 +312,11 @@ final class PlatformController
     }
 
     /** GET /api/platform/invoices/{invoice}/pdf */
-    public function invoicePdf(string $invoice): StreamedResponse
+    public function invoicePdf(string $invoice, InvoicePdf $pdf): StreamedResponse
     {
         $model = BillingInvoice::findByPublicId($invoice) ?? abort(404);
-        abort_if($model->pdf_path === null || ! Storage::disk('local')->exists($model->pdf_path), 404);
 
-        return Storage::disk('local')->download($model->pdf_path, $model->number.'.pdf', ['Content-Type' => 'application/pdf']);
+        return Storage::disk('local')->download($pdf->path($model), $model->number.'.pdf', ['Content-Type' => 'application/pdf']);
     }
 
     /** POST /api/platform/plan-requests/{request}/{action} — apply | reject */
@@ -312,6 +331,9 @@ final class PlatformController
         $user = $request->user();
         if ($action === 'apply') {
             $account = Account::query()->findOrFail($model->account_id);
+            if ($account->plan_id === $model->to_plan) {
+                BillingStatus::endTrial($account->id); // pidió quedarse con el plan que estaba probando (0.84.0)
+            }
             $this->applyPlan($account, $model->to_plan, $user, $model->billing_cycle);
         }
         $model->forceFill(['status' => $action === 'apply' ? 'applied' : 'rejected', 'handled_by' => $user->id, 'handled_at' => now()])->save();

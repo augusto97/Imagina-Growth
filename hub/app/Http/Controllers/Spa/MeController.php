@@ -19,6 +19,7 @@ use App\Domain\Workspaces\Support\TwoFactorRequirement;
 use App\Domain\Workspaces\Support\WorkspaceClosure;
 use App\Http\Controllers\Spa\Concerns\Presenters;
 use App\Http\Middleware\ResolveWorkspace;
+use App\Support\AppVersion;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -94,6 +95,8 @@ final class MeController
             'require_two_factor' => TwoFactorRequirement::requiredFor($user),
             // 0.68.0: quien administra la plataforma entró como esta persona (la franja «Estás dentro como…»).
             'impersonation' => $this->impersonation($user),
+            // 0.84.0: una pestaña abierta durante una actualización se entera y ofrece «Actualizar» (app/AppNotice.tsx).
+            'version' => AppVersion::current(),
         ]);
     }
 

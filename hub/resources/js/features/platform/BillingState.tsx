@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
 import { Input, Select } from '@/components/ui/input';
 import type { BillingStatus } from '@/features/billing/api';
 import { isApiError } from '@/lib/api';
@@ -42,7 +43,10 @@ export function tomorrow(now: Date = new Date()): string {
 
 const TONE = { trial: 'secondary', active: 'success', grace: 'warning', suspended: 'destructive' } as const;
 
-/** Cómo está el cobro de la cuenta: el estado, hasta cuándo, si lo puso alguien a mano y qué negocios se frenaron por volumen. */
+/**
+ * Cómo está el cobro de la cuenta: el estado, hasta cuándo, si lo puso alguien a mano y qué negocios se frenaron por volumen. Al día
+ * es lo normal y va sin color.
+ */
 export function BillingStateNote({ account: a, locale, className }: { account: AccountBillingState; locale: string; className?: string }) {
     const { t } = useTranslation();
     const hand = a.by_hand ?? null;
@@ -59,11 +63,12 @@ export function BillingStateNote({ account: a, locale, className }: { account: A
                     : t('platform.billing.usageGrace', { business: ws.name, date: formatDate(ws.usage_grace_ends_at, locale) }),
             ),
     ].filter((l) => l !== null && l !== '');
+    const status = t(`billing.status.${a.billing_status}`);
     return (
         <div className={className}>
-            <Badge variant={TONE[a.billing_status]}>{t(`billing.status.${a.billing_status}`)}</Badge>
+            {a.billing_status === 'active' ? <span className="igr:text-muted-foreground">{status}</span> : <Badge variant={TONE[a.billing_status]}>{status}</Badge>}
             {lines.map((l) => (
-                <div key={l} className="igr:mt-1 igr:max-w-56 igr:text-xs igr:break-words igr:text-muted-foreground">
+                <div key={l} className="igr:mt-1 igr:max-w-60 igr:text-caption igr:break-words igr:text-muted-foreground">
                     {l}
                 </div>
             ))}
@@ -71,21 +76,8 @@ export function BillingStateNote({ account: a, locale, className }: { account: A
     );
 }
 
-/** El botón que abre el cambio, con el nombre del cliente para el lector de pantalla. */
-export function ChangeBillingState({ account }: { account: AccountBillingState }) {
-    const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    return (
-        <>
-            <Button size="sm" variant="outline" aria-label={t('platform.billing.changeFor', { account: account.name })} onClick={() => setOpen(true)}>
-                {t('platform.billing.change')}
-            </Button>
-            {open ? <BillingStateDialog account={account} onClose={() => setOpen(false)} /> : null}
-        </>
-    );
-}
-
-function BillingStateDialog({ account, onClose }: { account: AccountBillingState; onClose: () => void }) {
+/** Poner el cobro a mano (con motivo y, si se quiere, hasta cuándo) o dejarlo otra vez automático. */
+export function BillingStateDialog({ account, onClose }: { account: AccountBillingState; onClose: () => void }) {
     const { t } = useTranslation();
     const save = useSetBillingStatus();
     const [choice, setChoice] = useState<BillingChoice>(account.by_hand ? 'auto' : account.billing_status === 'active' ? 'suspended' : 'active');
@@ -108,41 +100,35 @@ function BillingStateDialog({ account, onClose }: { account: AccountBillingState
 
     return (
         <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-            <DialogContent className="igr:max-w-lg">
+            <DialogContent className="igr:max-w-md">
                 <DialogHeader>
                     <DialogTitle>{t('platform.billing.title', { account: account.name })}</DialogTitle>
                     <DialogDescription>{t('platform.billing.help')}</DialogDescription>
                 </DialogHeader>
-                <div className="igr:space-y-4 igr:text-sm">
-                    <label className="igr:block igr:space-y-1">
-                        <span className="igr:font-medium">{t('platform.billing.choice')}</span>
-                        <Select value={choice} onChange={(e) => setChoice(e.target.value as BillingChoice)}>
-                            {BILLING_CHOICES.map((c) => (
-                                <option key={c} value={c}>
-                                    {t(`platform.billing.choices.${c}.label`)}
-                                </option>
-                            ))}
-                        </Select>
-                        <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`platform.billing.choices.${choice}.help`)}</span>
-                    </label>
+                <div className="igr:space-y-4 igr:pt-1">
+                    <Field label={t('platform.billing.choice')} hint={t(`platform.billing.choices.${choice}.help`)}>
+                        {(field) => (
+                            <Select {...field} value={choice} onChange={(e) => setChoice(e.target.value as BillingChoice)}>
+                                {BILLING_CHOICES.map((c) => (
+                                    <option key={c} value={c}>
+                                        {t(`platform.billing.choices.${c}.label`)}
+                                    </option>
+                                ))}
+                            </Select>
+                        )}
+                    </Field>
                     {choice === 'grace' ? (
-                        <label className="igr:block igr:space-y-1">
-                            <span className="igr:font-medium">{t('platform.billing.days')}</span>
-                            <Input type="number" min={1} max={60} value={days} onChange={(e) => setDays(e.target.value)} className="igr:w-24" />
-                        </label>
+                        <Field label={t('platform.billing.days')}>{(field) => <Input {...field} type="number" min={1} max={60} value={days} onChange={(e) => setDays(e.target.value)} className="igr:w-24" />}</Field>
                     ) : null}
                     {choice === 'trial' || choice === 'active' || choice === 'suspended' ? (
-                        <label className="igr:block igr:space-y-1">
-                            <span className="igr:font-medium">{t(choice === 'trial' ? 'platform.billing.trialEnd' : 'platform.billing.until')}</span>
-                            <Input type="date" value={until} min={tomorrow()} onChange={(e) => setUntil(e.target.value)} className="igr:w-44" />
-                        </label>
+                        <Field label={t(choice === 'trial' ? 'platform.billing.trialEnd' : 'platform.billing.until')} optional={choice !== 'trial'}>
+                            {(field) => <Input {...field} type="date" value={until} min={tomorrow()} onChange={(e) => setUntil(e.target.value)} className="igr:w-44" />}
+                        </Field>
                     ) : null}
                     {choice === 'grace' || choice === 'active' || choice === 'suspended' ? (
-                        <label className="igr:block igr:space-y-1">
-                            <span className="igr:font-medium">{t('platform.billing.reason')}</span>
-                            <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder={t('platform.billing.reasonPlaceholder')} />
-                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('platform.billing.reasonHelp')}</span>
-                        </label>
+                        <Field label={t('platform.billing.reason')} hint={t('platform.billing.reasonHelp')}>
+                            {(field) => <Input {...field} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder={t('platform.billing.reasonPlaceholder')} />}
+                        </Field>
                     ) : null}
                 </div>
                 <DialogFooter>

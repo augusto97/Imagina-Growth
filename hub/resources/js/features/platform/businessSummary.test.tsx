@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { BusinessSummary } from './BusinessSummary';
-import { type PlatformSummary, billingParts, moneyLine, payingAccounts } from './summary';
+import { type PlatformSummary, moneyLine, payingAccounts } from './summary';
 
 /*
  * Resumen del negocio en la consola de la plataforma (0.34.0, revisión de módulos A14, modulos.md M21).
@@ -33,7 +34,9 @@ function show(data: PlatformSummary) {
     render(
         <QueryClientProvider client={client}>
             <TooltipProvider>
-                <BusinessSummary />
+                <MemoryRouter>
+                    <BusinessSummary />
+                </MemoryRouter>
             </TooltipProvider>
         </QueryClientProvider>,
     );
@@ -55,31 +58,27 @@ describe('montos del resumen', () => {
         expect(payingAccounts(summary())).toBe(3);
         expect(payingAccounts(summary({ monthly: [] }))).toBe(0);
     });
-
-    it('del cobro dice solo quiénes no están al día (0.59.0)', () => {
-        expect(billingParts({ trial: 2, grace: 1, suspended: 0 })).toEqual([{ key: 'trial', count: 2 }, { key: 'grace', count: 1 }]);
-        expect(billingParts({ trial: 0, grace: 0, suspended: 0 })).toEqual([]);
-    });
 });
 
 describe('BusinessSummary', () => {
-    it('muestra clientes, cobro, lo del mes y lo que falta por cobrar', async () => {
+    it('muestra clientes, lo que se factura, lo cobrado y lo que falta, con enlace a las facturas', async () => {
         show(summary());
-        expect(await screen.findByText('Clientes al día')).toBeTruthy();
+        expect(await screen.findByText('Clientes')).toBeTruthy();
         expect(api.get).toHaveBeenCalledWith('/api/platform/summary', expect.anything());
-        expect(screen.getByText('Agencias 2 · directos 5 · nuevos 1')).toBeTruthy();
-        expect(screen.getByText('Prueba 2 · gracia 1')).toBeTruthy();
+        expect(screen.getByText('11 negocios · 1 nuevo este mes · 2 en prueba')).toBeTruthy();
         expect(screen.getByText(moneyLine(summary().monthly) ?? '')).toBeTruthy();
         expect(screen.getByText('De 3 clientes que pagan')).toBeTruthy();
-        expect(screen.getByText(formatMoney('239000.00', 'COP'))).toBeTruthy();
-        expect(screen.getByText('2 facturas abiertas · vencidas: 1')).toBeTruthy();
-        expect(screen.getByText(/Negocios abiertos: 11 · cerrados: 1 · cobrado en enero de 2027/)).toBeTruthy();
+        expect(screen.getByText('Cobrado este mes')).toBeTruthy();
+        expect(screen.getByRole('link', { name: `Por cobrar: ${formatMoney('239000.00', 'COP')}` }).getAttribute('href')).toBe('/?pestana=invoices');
+        expect(screen.getByText('2 facturas · 1 vencida')).toBeTruthy();
     });
 
-    it('sin facturas ni planes dice «Nada» y avisa de los clientes sin plan', async () => {
+    it('sin facturas ni planes dice «Nada» y no inventa ceros', async () => {
         show(
             summary({
-                clients: { total: 1, agencies: 0, direct: 1, new_this_month: 1, without_plan: 1 },
+                clients: { total: 1, agencies: 0, direct: 1, new_this_month: 0, without_plan: 1 },
+                billing: { trial: 0, active: 1, grace: 0, suspended: 0 },
+                workspaces: { open: 1, closed: 0 },
                 monthly: [],
                 open_invoices: { count: 0, overdue: 0, by_currency: [] },
                 paid_this_month: [],
@@ -87,7 +86,7 @@ describe('BusinessSummary', () => {
         );
         expect(await screen.findByText('Nada')).toBeTruthy();
         expect(screen.getByText('—')).toBeTruthy();
-        expect(screen.getByText('De 0 clientes que pagan')).toBeTruthy();
-        expect(screen.getByText(/nada todavía · 1 cliente sin plan/)).toBeTruthy();
+        expect(screen.getByText('Nada todavía')).toBeTruthy();
+        expect(screen.getByText('1 negocio')).toBeTruthy();
     });
 });

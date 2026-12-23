@@ -209,7 +209,7 @@ final class Presenters
             'type' => $revoked ? 'revoked' : (string) ($payload['type'] ?? (is_array($payload['wa'] ?? null) ? 'template' : 'text')),
             'text' => $revoked ? null : $show(SharedContent::describe($payload)),
             'template' => is_array($payload['wa'] ?? null) ? (string) ($payload['wa']['name'] ?? '') : null,
-            'status' => $m->status,
+            'status' => $m->shownStatus(),
             'failed_reason' => $m->failed_reason !== null ? Pii::scrub($m->failed_reason) : null,
             'attachments' => $revoked || $files === null ? [] : $files->map(fn (MessageAttachment $a) => ['kind' => $a->kind, 'mime' => $a->mime, 'caption' => $show($a->caption)])->values()->all(),
             'created_at' => self::date($m->sent_at ?? $m->created_at),
@@ -279,6 +279,7 @@ final class Presenters
             'expires_at' => self::date($l->expires_at),
             'paid_at' => self::date($l->paid_at),
             'paid_amount' => self::money($l->paid_amount),
+            'refunded_amount' => self::money($l->refunded_amount),
             'payment_method' => $l->payment_method,
             'created_at' => self::date($l->created_at),
         ];

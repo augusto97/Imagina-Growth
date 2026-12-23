@@ -11,6 +11,7 @@ import { SkeletonText } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { PROPOSAL_STEPS, type ProposalsOverview, type ProposalStep, useProposalsActions, useProposalsConnection } from './api';
 
@@ -31,12 +32,12 @@ export function ProposalsDialog({ ws, onClose }: { ws: string; onClose: () => vo
                     <DialogDescription>{t('integrations.proposals.intro')}</DialogDescription>
                 </DialogHeader>
                 {!data ? (
-                    query.isError ? <FieldError message={errorMessage(query.error, t)} /> : <SkeletonText />
+                    blockedByError(query) ? <FieldError message={errorMessage(query.error, t)} /> : <SkeletonText />
                 ) : data.connection === null ? (
                     <>
                         <FieldError message={start.error ? errorMessage(start.error, t) : undefined} />
                         <DialogFooter>
-                            <Button variant="outline" onClick={onClose}>
+                            <Button variant="ghost" onClick={onClose}>
                                 {t('integrations.cancel')}
                             </Button>
                             <Button onClick={() => start.mutate()} loading={start.isPending}>
@@ -93,7 +94,7 @@ function ProposalsForm({ ws, data, connection, onClose }: { ws: string; data: Pr
                     <p className="igr:text-caption igr:text-muted-foreground">{t('integrations.proposals.secretHint')}</p>
                 </div>
                 <fieldset className="igr:space-y-2">
-                    <legend className="igr:text-[13px] igr:font-medium">{t('integrations.proposals.stages')}</legend>
+                    <legend className="igr:text-support igr:font-medium">{t('integrations.proposals.stages')}</legend>
                     <p className="igr:text-caption igr:text-muted-foreground">{t('integrations.proposals.stagesHint')}</p>
                     {PROPOSAL_STEPS.map((step) => (
                         <div key={step} className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
@@ -128,7 +129,7 @@ function ProposalsForm({ ws, data, connection, onClose }: { ws: string; data: Pr
                 <Button variant="ghost" className="igr:sm:mr-auto" onClick={() => setLeaving(true)}>
                     {t('integrations.ecosystem.disconnect')}
                 </Button>
-                <Button variant="outline" onClick={onClose}>
+                <Button variant="ghost" onClick={onClose}>
                     {t('integrations.cancel')}
                 </Button>
                 <Button type="submit" form="proposals-form" loading={save.isPending} disabled={missing}>

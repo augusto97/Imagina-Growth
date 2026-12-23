@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Workspaces\Notifications;
 
 use App\Domain\Workspaces\Support\EmailChange;
+use App\Support\Queue\RetriesMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,7 +18,7 @@ use Illuminate\Notifications\Notification;
  */
 final class ConfirmEmailChange extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use Queueable, RetriesMail;
 
     public function __construct(public string $token) {}
 

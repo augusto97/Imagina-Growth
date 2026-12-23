@@ -177,7 +177,7 @@ export interface LearnedSoFar {
     sources: { origin: string; label: string; count: number }[];
 }
 
-export type RecommendedStrategy = StrategySummary & Pick<StrategyDetail, 'steps' | 'preview'>;
+export type RecommendedStrategy = StrategySummary & Pick<StrategyDetail, 'steps' | 'preview' | 'discount'>;
 
 export interface Onboarding {
     status: OnboardingStatus;
@@ -215,6 +215,8 @@ export interface OnboardingUpdate {
     business_type?: BusinessType;
     vertical?: Vertical;
     current_step?: OnboardingStepKey;
+    /** El paso que se terminó (0.84.0): el servidor abre el que sigue para ese tipo de negocio. */
+    after?: OnboardingStepKey;
     action?: 'skip' | 'resume' | 'complete';
     welcome_seen?: boolean;
 }

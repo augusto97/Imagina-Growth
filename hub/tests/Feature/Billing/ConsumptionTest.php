@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Billing\Consumption\ConsumptionReport;
+use App\Domain\Billing\Platform\PlatformAiUsage;
 use App\Domain\Intelligence\Ai\Data\AiUsage;
 use App\Domain\Intelligence\Ai\Support\AiActor;
 use App\Domain\Intelligence\Ai\Support\AiMeter;
@@ -9,6 +10,7 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -76,15 +78,15 @@ it('da la IA del mes por función, modelo y persona, con lo automático, el tope
 
     $data = $this->actingAs($this->owner)->getJson($this->url)->assertOk()->json();
     expect($data['month'])->toBe('2026-11')->and($data['current'])->toBeTrue()
-        ->and($data['days'])->toBe(['elapsed' => 10, 'total' => 30])
+        ->and($data['days'])->toBe(['elapsed' => 10, 'ran' => 9.4167, 'total' => 30])
         ->and($data['months'])->toHaveCount(12)->and($data['months'][0])->toBe('2026-11')->and($data['months'][11])->toBe('2025-12');
     $ai = $data['ai'];
     expect($ai['spent_usd'])->toEqual(3.0)->and($ai['spent_local'])->toEqual(12000.0)
         ->and($ai['requests'])->toBe(76)
         ->and(collect($ai['features'])->pluck('feature')->all())->toBe(['sales_agent', 'copilot', 'ask_data', 'inbound_classifier'])
         ->and(collect($ai['models'])->pluck('model')->all())->toBe(['claude-sonnet-5-5', 'claude-haiku-5-5'])
-        // Al ritmo de 10 días: 3 ÷ 10 × 30.
-        ->and($ai['projected_usd'])->toEqual(9.0)->and($ai['projected_local'])->toEqual(36000.0)
+        // Son las 10:00 del día 10: van 9 días y 10 horas. 3 ÷ 9,4167 × 30.
+        ->and($ai['projected_usd'])->toEqual(9.56)->and($ai['projected_local'])->toEqual(38230.09)
         ->and($ai['budget_usd'])->toBeGreaterThan(0);
     // Las personas (el dueño ve a cada una) y lo automático = el total menos ellas.
     expect(collect($ai['people'])->map(fn ($p) => [$p['name'], $p['you'], $p['cost_usd']])->all())->toBe([
@@ -111,9 +113,26 @@ it('da la IA del mes por función, modelo y persona, con lo automático, el tope
     // Un mes cerrado no se proyecta; el de antes de los 12 meses vuelve al actual; uno mal escrito es 422.
     $closed = $this->actingAs($this->owner)->getJson("{$this->url}?month=2026-10")->assertOk()->json();
     expect($closed['current'])->toBeFalse()->and($closed['ai']['spent_usd'])->toEqual(9.0)->and($closed['ai']['projected_usd'])->toBeNull()
-        ->and($closed['days'])->toBe(['elapsed' => 31, 'total' => 31]);
+        ->and($closed['days'])->toBe(['elapsed' => 31, 'ran' => 31, 'total' => 31]);
     expect($this->actingAs($this->owner)->getJson("{$this->url}?month=2020-01")->json('month'))->toBe('2026-11');
     $this->actingAs($this->owner)->getJson("{$this->url}?month=noviembre")->assertStatus(422);
+});
+
+it('la proyección cuenta la parte de hoy que ya pasó, no el día entero (0.84.0)', function () {
+    // El día 3 a las 8:00 en Colombia: van 2 días y un tercio. Contarlo como 3 dejaba la proyección un 22 % baja.
+    $this->travelTo(CarbonImmutable::parse('2026-11-03 13:00', 'UTC'));
+    Cache::flush();
+    spend($this->ws->id, 'sales_agent', 2.8);
+    $data = $this->actingAs($this->owner)->getJson($this->url)->assertOk()->json();
+    expect($data['days']['elapsed'])->toBe(3)->and($data['days']['ran'])->toEqualWithDelta(2.3333, 0.0001)
+        ->and($data['ai']['projected_usd'])->toEqual(36.0)->and($data['ai']['projected_local'])->toEqual(144000.0);
+
+    // El día del tope sale con el mismo ritmo: a 1,2 USD por día, 11,5 USD se llenan el día 10; antes decía el 13.
+    expect(ConsumptionReport::budgetDay(2.8, 11.5, 7 / 3, 30))->toBe(10)
+        ->and(ConsumptionReport::budgetDay(2.8, 3.0, 7 / 3, 30))->toBeNull();                        // llega hoy mismo
+
+    // Para la plataforma, igual (sus días van en UTC): a las 13:00 van 2 días y 13 horas.
+    expect(app(PlatformAiUsage::class)->handle()['bill']['projected_usd'])->toEqual(round(2.8 / (2 + 13 / 24) * 30, 2));
 });
 
 it('da lo que cobra Meta por tipo y por número, sin los ecos de la app, con lo archivado y la proyección', function () {
@@ -140,7 +159,7 @@ it('da lo que cobra Meta por tipo y por número, sin los ecos de la app, con lo 
     // 2 × 0,0125 + 0,0008 + 0,05 (archivo) = 0,0758 USD × 4.000 = 303,2 COP.
     expect($wa['cost_usd'])->toEqualWithDelta(0.0758, 1e-6)->and($wa['cost'])->toEqualWithDelta(303.2, 0.01)
         ->and($wa['messages'])->toBe(9)                                                     // 2 + 1 + 1 + 1 (no oficial) + 4 archivados
-        ->and($wa['projected'])->toEqualWithDelta(909.6, 0.01);
+        ->and($wa['projected'])->toEqualWithDelta(965.95, 0.01);                              // 303,2 ÷ 9,4167 × 30
     expect(collect($data['whatsapp']['by_kind'])->map(fn ($k) => [$k['kind'], $k['messages']])->all())->toBe([['marketing', 6], ['utility', 1], ['service', 2]]);
     $numbers = collect($data['whatsapp']['numbers']);
     expect($numbers->pluck('name')->all())->toBe(['Ventas', 'Soporte'])

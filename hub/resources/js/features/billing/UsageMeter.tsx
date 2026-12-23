@@ -19,7 +19,7 @@ export function MeterStatus({ state, className, label }: { state: MeterState; cl
     const Icon = state === 'critical' ? OctagonAlert : state === 'warning' ? TriangleAlert : CircleCheck;
     const tone = state === 'critical' ? 'igr:text-destructive' : state === 'warning' ? 'igr:text-warning' : 'igr:text-muted-foreground';
     return (
-        <span className={cn('igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:text-foreground', className)}>
+        <span className={cn('igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:text-foreground', className)}>
             <Icon aria-hidden className={cn('igr:size-3.5', tone)} />
             {label ?? t(`billing.meter.${state}`)}
         </span>
@@ -29,7 +29,7 @@ export function MeterStatus({ state, className, label }: { state: MeterState; cl
 export function UsageMeter({ meter, locale }: { meter: Meter; locale: string }) {
     const { t } = useTranslation();
     const width = meterWidth(meter);
-    const fill = meter.state === 'critical' ? 'igr:bg-destructive' : meter.state === 'warning' ? 'igr:bg-warning' : 'igr:bg-primary';
+    const fill = meter.state === 'critical' ? 'igr:bg-destructive-icon' : meter.state === 'warning' ? 'igr:bg-warning-icon' : 'igr:bg-primary';
     const label = t(`billing.metric.${meter.metric}`);
     const of = t('billing.meter.of', {
         value: formatMeterValue(meter.metric, meter.value, locale),
@@ -38,7 +38,7 @@ export function UsageMeter({ meter, locale }: { meter: Meter; locale: string }) 
 
     return (
         <div className="igr:space-y-1.5" data-testid={`meter-${meter.metric}`}>
-            <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-sm">
+            <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3 igr:text-support">
                 <span className="igr:font-medium">{label}</span>
                 <span className="igr:tabular-nums igr:text-muted-foreground">
                     {of}
@@ -58,7 +58,8 @@ export function UsageMeter({ meter, locale }: { meter: Meter; locale: string }) 
                 {/* Marca del aviso al 80 %. */}
                 <span aria-hidden className="igr:absolute igr:inset-y-0 igr:left-[80%] igr:w-0.5 igr:bg-background" />
             </div>
-            <MeterStatus state={meter.state} />
+            {/* Dentro del plan es lo normal: solo se dice cuando se acerca o se pasa. */}
+            {meter.state === 'ok' ? null : <MeterStatus state={meter.state} />}
         </div>
     );
 }

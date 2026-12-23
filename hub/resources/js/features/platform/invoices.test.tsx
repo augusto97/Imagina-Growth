@@ -9,7 +9,6 @@ import { formatMoney } from '@/lib/format';
 import { useToasts } from '@/stores/toast';
 import { InvoiceList } from './InvoiceList';
 import { type PlatformInvoice, today } from './invoices';
-import { MonthBillingDialog } from './MonthBilling';
 
 /* Facturas de la plataforma (0.81.0, modulos.md M21): buscar, enviar diciendo a cuántos llegó y confirmar lo que toca dinero. */
 
@@ -46,6 +45,25 @@ afterEach(() => {
 });
 
 describe('la lista de facturas', () => {
+    it('en el celular cada factura es una fila con lo que se decide a la vista', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('767'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+        show([row()]);
+        const item = await screen.findByRole('listitem');
+        expect(screen.queryByRole('table')).toBeNull();
+        for (const said of ['IGR-2027-0001', 'Café La Montaña · enero de 2027', formatMoney('149000.00', 'COP'), 'Vencida']) expect(within(item).getByText(said)).toBeTruthy();
+        expect(within(item).getByRole('button', { name: 'Marcar pagada: IGR-2027-0001' })).toBeTruthy();
+        vi.unstubAllGlobals();
+    });
+
+    it('sin coincidencias ofrece quitar los filtros', async () => {
+        const get = show([]);
+        await screen.findByText('Todavía no hay facturas');
+        fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por número o cliente' }), { target: { value: 'zzz' } });
+        fireEvent.click(await screen.findByRole('button', { name: 'Quitar filtros' }));
+        await waitFor(() => expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe(''));
+        expect(get).toHaveBeenCalledWith('/api/platform/invoices?q=zzz', expect.anything());
+    });
+
     it('busca por número o cliente, filtra por estado y trae el resto con «Ver más»', async () => {
         const get = show([row()], { total: 31, has_more: true });
         expect(await screen.findByText('IGR-2027-0001')).toBeTruthy();
@@ -68,13 +86,17 @@ describe('la lista de facturas', () => {
     it('dice a cuántos correos salió y, con ninguno, que no se pudo enviar', async () => {
         const user = userEvent.setup();
         const post = vi.spyOn(api, 'post').mockResolvedValueOnce({ sent_to: 2 }).mockResolvedValueOnce({ sent_to: 0 });
-        show([row({ status: 'draft' })]);
-        for (const said of ['Salió a 2 correos', 'No se pudo enviar']) {
-            await user.click(await screen.findByRole('button', { name: 'Más acciones de IGR-2027-0001' }));
-            await user.click(await screen.findByRole('menuitem', { name: 'Enviar' }));
-            await waitFor(() => expect(toasts()).toContain(said));
-        }
-        expect(post).toHaveBeenCalledWith('/api/platform/invoices/inv_1/send', {});
+        show([row({ status: 'draft' }), row({ id: 'inv_2', number: 'IGR-2027-0002' })]);
+        // Un borrador se envía desde la fila; una que ya salió se reenvía desde «Más».
+        await user.click(await screen.findByRole('button', { name: 'Enviar: IGR-2027-0001' }));
+        await waitFor(() => expect(toasts()).toContain('Salió a 2 correos'));
+        await user.click(screen.getByRole('button', { name: 'Más acciones de IGR-2027-0002' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Reenviar' }));
+        await waitFor(() => expect(toasts()).toContain('No se pudo enviar'));
+        expect(post).toHaveBeenNthCalledWith(1, '/api/platform/invoices/inv_1/send', {});
+        expect(post).toHaveBeenNthCalledWith(2, '/api/platform/invoices/inv_2/send', {});
+        await user.click(screen.getByRole('button', { name: 'Más acciones de IGR-2027-0001' }));
+        expect(await screen.findByRole('menuitem', { name: 'Marcar pagada' })).toBeTruthy();
     });
 
     it('marcar pagada pide confirmar con número, cliente, valor, fecha y medio', async () => {
@@ -111,16 +133,5 @@ describe('la lista de facturas', () => {
         await user.click(screen.getByRole('button', { name: 'Deshacer: IGR-2027-0002' }));
         fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Deshacer' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/platform/invoices/inv_2/undo', {}));
-    });
-});
-
-describe('facturar el mes', () => {
-    it('dice cuáles quedaron en borrador porque no se pudieron enviar', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue({ period: '2027-01', accounts: [{ id: 'acc_1', name: 'Café', plan: 'Inicio', quantity: 1, currency: 'COP', total: '1' }], totals: [], skipped: {} });
-        vi.spyOn(api, 'post').mockResolvedValue({ period: '2027-01', created: 2, numbers: ['A-1', 'A-2'], unsent: ['A-2'], skipped: {} });
-        wrap(<MonthBillingDialog onClose={vi.fn()} now={new Date(2027, 0, 12)} />);
-        fireEvent.click(await screen.findByRole('checkbox'));
-        fireEvent.click(screen.getByRole('button', { name: 'Crear y enviar 1 factura' }));
-        await waitFor(() => expect(toasts()).toEqual(['Se crearon, pero 1 no se pudo enviar']));
     });
 });

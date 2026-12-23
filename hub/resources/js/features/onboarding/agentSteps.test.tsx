@@ -321,6 +321,34 @@ describe('Pruébalo y elige cómo atiende', () => {
         expect(screen.getByRole('switch', { name: 'Retomar a quien deja de responder' }).getAttribute('aria-checked')).toBe('false');
     });
 
+    it('«Lo hago después» también guarda el horario que cambió; si no se pudo guardar, se queda aquí (0.84.0)', async () => {
+        const state = onboarding();
+        const calls = server(state, { status: 'idle' });
+        const onNext = vi.fn();
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={onNext} onGoTo={() => undefined} busy={false} />));
+        await userEvent.click(screen.getByRole('switch', { name: 'Abre el sábado' }));
+        await userEvent.click(screen.getByRole('button', { name: /Lo hago después/ }));
+        await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+        expect(calls.filter((c) => c.method === 'PATCH')).toEqual([{ url: '/api/w/ws_1', method: 'PATCH', body: { business_hours: expect.objectContaining({ sat: '08:00-18:00' }) as unknown } }]);
+
+        // Un día sin franja válida: no sigue y el error queda a la vista (aquí lo guardado sigue siendo el de la prueba).
+        await userEvent.click(screen.getByRole('switch', { name: 'Abre el sábado' }));
+        await userEvent.clear(screen.getByLabelText('Hora en que cierra el sábado'));
+        await userEvent.click(screen.getByRole('button', { name: /Lo hago después/ }));
+        expect(onNext).toHaveBeenCalledTimes(1);
+        expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+    });
+
+    it('sin cambios en el horario sigue sin guardar nada', async () => {
+        const state = onboarding();
+        const calls = server(state, { status: 'idle' });
+        const onNext = vi.fn();
+        render(wrap(<TryStep state={state} base="/w/ws_1" onBack={() => undefined} onNext={onNext} onGoTo={() => undefined} busy={false} />));
+        await userEvent.click(screen.getByRole('button', { name: /Lo hago después/ }));
+        await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
+        expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+    });
+
     it('«Yo lo diría así» enseña la respuesta para esa pregunta', async () => {
         const state = onboarding();
         const calls = server(state, { status: 'idle' });

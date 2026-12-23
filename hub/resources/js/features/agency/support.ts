@@ -35,7 +35,7 @@ export function isPlatformSupport(ws: Pick<Workspace, 'support' | 'support_via'>
 /**
  * A dónde lleva «Volver»: al panel de agencia desde el que se entró; si no se sabe, al de un negocio propio de la persona
  * con el panel de agencia; si no, al del negocio en que está (el panel es de la cuenta). Como soporte de la plataforma
- * (0.44.0), a Plataforma desde un negocio propio. null: no está como soporte.
+ * (0.44.0), a Plataforma: dentro de un negocio propio o, si no tiene, sola (0.84.0). null: no está como soporte.
  */
 export function supportReturnPath(me: Pick<Me, 'workspaces'>, current: Workspace, origin: string | null): string | null {
     if (current.support !== true) {
@@ -43,7 +43,7 @@ export function supportReturnPath(me: Pick<Me, 'workspaces'>, current: Workspace
     }
     if (isPlatformSupport(current)) {
         const own = me.workspaces.find((w) => w.id !== current.id && w.support !== true && w.status !== 'closed');
-        return own ? `/w/${own.id}/plataforma` : '/';
+        return own ? `/w/${own.id}/plataforma` : '/plataforma';
     }
     const target =
         me.workspaces.find((w) => w.id === origin && agencyPanel(w)) ??

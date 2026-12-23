@@ -75,7 +75,7 @@ export default function SaveKitDialog({ onClose }: { onClose: () => void }) {
                                 </option>
                             ))}
                         </Select>
-                        {errors.source_workspace ? <p className="igr:text-xs igr:text-destructive">{errors.source_workspace}</p> : null}
+                        {errors.source_workspace ? <p className="igr:text-caption igr:text-destructive">{errors.source_workspace}</p> : null}
                     </div>
                     <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2">
                         <div className="igr:space-y-1.5">
@@ -87,7 +87,7 @@ export default function SaveKitDialog({ onClose }: { onClose: () => void }) {
                                 onChange={(e) => setName(e.target.value)}
                                 placeholder={t('agency.kits.namePlaceholder')}
                             />
-                            {errors.name ? <p className="igr:text-xs igr:text-destructive">{errors.name}</p> : null}
+                            {errors.name ? <p className="igr:text-caption igr:text-destructive">{errors.name}</p> : null}
                         </div>
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="kit-business">{t('agency.kits.businessLabel')}</Label>
@@ -99,7 +99,7 @@ export default function SaveKitDialog({ onClose }: { onClose: () => void }) {
                                 ))}
                             </Select>
                         </div>
-                        <p className="igr:-mt-2 igr:text-xs igr:text-muted-foreground igr:sm:col-span-2">{t('agency.kits.businessHelp')}</p>
+                        <p className="igr:-mt-2 igr:text-caption igr:text-muted-foreground igr:sm:col-span-2">{t('agency.kits.businessHelp')}</p>
                     </div>
                     <div className="igr:space-y-1.5">
                         <Label htmlFor="kit-description">{t('agency.kits.description')}</Label>
@@ -108,20 +108,20 @@ export default function SaveKitDialog({ onClose }: { onClose: () => void }) {
                     <Switch checked={agent} onCheckedChange={setAgent} label={t('agency.kits.agentToggle')} description={t('agency.kits.agentHelp')} />
                     {source !== '' ? (
                         <fieldset className="igr:space-y-1.5">
-                            <legend className="igr:mb-1 igr:flex igr:w-full igr:items-center igr:justify-between igr:text-[13px] igr:font-medium">
+                            <legend className="igr:mb-1 igr:flex igr:w-full igr:items-center igr:justify-between igr:text-support igr:font-medium">
                                 {t('agency.kits.strategiesLabel')}
-                                <span className="igr:text-xs igr:font-normal igr:text-muted-foreground">
+                                <span className="igr:text-caption igr:font-normal igr:text-muted-foreground">
                                     {t('agency.kits.picked', { count: picked.length, max: MAX_KIT_STRATEGIES })}
                                 </span>
                             </legend>
                             {strategies.isPending ? (
                                 <Skeleton className="igr:h-20 igr:w-full" />
                             ) : available.length === 0 ? (
-                                <p className="igr:text-[13px] igr:text-muted-foreground">{t('agency.kits.noStrategies')}</p>
+                                <p className="igr:text-support igr:text-muted-foreground">{t('agency.kits.noStrategies')}</p>
                             ) : (
                                 <div className="igr:max-h-56 igr:space-y-1 igr:overflow-y-auto igr:rounded-md igr:border igr:p-2">
                                     {available.map((s) => (
-                                        <label key={s.key} className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                                        <label key={s.key} className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                                             <Checkbox
                                                 className="igr:mt-0.5"
                                                 checked={picked.includes(s.key)}
@@ -130,19 +130,19 @@ export default function SaveKitDialog({ onClose }: { onClose: () => void }) {
                                             />
                                             <span className="igr:min-w-0">
                                                 <span className="igr:block">{s.name}</span>
-                                                <span className="igr:block igr:truncate igr:text-xs igr:text-muted-foreground">{piecesLine(s)}</span>
+                                                <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{piecesLine(s)}</span>
                                             </span>
                                         </label>
                                     ))}
                                 </div>
                             )}
-                            {errors.strategies ? <p className="igr:text-xs igr:text-destructive">{errors.strategies}</p> : null}
+                            {errors.strategies ? <p className="igr:text-caption igr:text-destructive">{errors.strategies}</p> : null}
                         </fieldset>
                     ) : null}
                 </div>
                 <DialogFooter className="igr:items-center">
                     {problem !== null && problem !== 'source' ? (
-                        <p className="igr:mr-auto igr:text-xs igr:text-muted-foreground">{t(`agency.kits.problems.${problem}`, { max: MAX_KIT_STRATEGIES })}</p>
+                        <p className="igr:mr-auto igr:text-caption igr:text-muted-foreground">{t(`agency.kits.problems.${problem}`, { max: MAX_KIT_STRATEGIES })}</p>
                     ) : null}
                     <Button variant="outline" onClick={onClose}>
                         {t('common.cancel')}

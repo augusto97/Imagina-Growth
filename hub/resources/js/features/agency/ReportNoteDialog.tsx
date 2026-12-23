@@ -45,6 +45,7 @@ export function ReportNoteDialog({ ws, month, row, onClose }: { ws: string; mont
                     maxLength={REPORT_NOTE_MAX}
                     rows={6}
                     disabled={!editable}
+                    aria-label={t('agency.monthly.note.title', { client: row.workspace })}
                     placeholder={t('agency.monthly.note.placeholder')}
                     aria-describedby="igr-report-note-left"
                 />

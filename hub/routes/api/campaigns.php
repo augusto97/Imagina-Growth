@@ -16,6 +16,8 @@ Route::get('campaigns/{campaign}', [CampaignController::class, 'show']);
 Route::patch('campaigns/{campaign}', [CampaignController::class, 'update']);
 Route::delete('campaigns/{campaign}', [CampaignController::class, 'destroy']);
 Route::post('campaigns/{campaign}/duplicate', [CampaignController::class, 'duplicate']);
+Route::post('campaigns/{campaign}/archive', [CampaignController::class, 'archive']);
+Route::post('campaigns/{campaign}/restore', [CampaignController::class, 'restore']);
 // «¿Con qué empiezas?»: el mensaje propio de una variante, en blanco, de una plantilla o de un diseño (0.62.0).
 Route::post('campaigns/{campaign}/message', [CampaignController::class, 'startMessage']);
 Route::post('campaigns/{campaign}/audience-count', [CampaignController::class, 'audienceCount']);

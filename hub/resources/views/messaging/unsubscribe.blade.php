@@ -3,7 +3,7 @@
 @section('title', __('Darse de baja'))
 @section('content')
     <h1>{{ __('¿Quieres dejar de recibir promociones por :channel?', ['channel' => $channelLabel]) }}</h1>
-    <p>{{ __('Seguirás recibiendo los avisos de tus pedidos. Puedes volver a suscribirte cuando quieras.') }}</p>
+    <p>{{ __('Seguirás recibiendo los avisos de tus citas o pedidos. Puedes volver a suscribirte cuando quieras.') }}</p>
     <form method="post" action="{{ $action }}">
         <div class="row">
             <button type="submit">{{ __('Darme de baja') }}</button>

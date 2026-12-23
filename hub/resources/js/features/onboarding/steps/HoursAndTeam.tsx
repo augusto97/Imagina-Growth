@@ -5,24 +5,27 @@ import { useMembers } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { describeHours } from '@/features/settings/hours';
 import { HoursEditor } from '@/features/settings/HoursEditor';
-import { useHoursForm } from '@/features/settings/useHoursForm';
+import type { HoursForm } from '@/features/settings/useHoursForm';
 import { InviteDialog } from '@/features/team/InviteDialog';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 
 /*
  * «Tu horario y tu equipo» en el asistente de la primera vez (A11, 0.34.0): el único horario del negocio (un horario por
  * día y «cerrado en festivos», el mismo de Ajustes → Tu negocio) y la invitación al equipo que va a atender los chats
  * (rol «agente» por defecto). Con el horario, la IA sabe cuándo pasa un chat y las respuestas automáticas dicen cuándo
- * vuelven. Cada parte se ve solo con su permiso; sin ninguno, no aparece.
+ * vuelven. Cada parte se ve solo con su permiso; sin ninguno, no aparece. El formulario del horario es del paso (0.84.0):
+ * «Continuar» también lo guarda.
  */
 
-export function HoursAndTeam() {
+export function HoursAndTeam({ hours }: { hours: HoursForm }) {
     const canHours = useCan('manageWorkspace');
     const canInvite = useCan('manageMembers');
     if (!canHours && !canInvite) return null;
     return (
-        <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
-            {canHours ? <HoursPart /> : null}
+        /* Una debajo de la otra: a media columna, cada día del horario ocupaba tres líneas (0.84.0). */
+        <div className="igr:space-y-4">
+            {canHours ? <HoursPart form={hours} /> : null}
             {canInvite ? <TeamPart /> : null}
         </div>
     );
@@ -47,9 +50,9 @@ function Section({ id, icon: Icon, title, body, children }: { id: string; icon: 
     );
 }
 
-function HoursPart() {
+function HoursPart({ form }: { form: HoursForm }) {
     const { t } = useTranslation();
-    const form = useHoursForm();
+    useUnsaved(form.edited, form.blocked ? undefined : form.save);
     return (
         <Section id="setup-hours-title" icon={Clock} title={t('onboarding.wizard.hoursTeam.hours.title')} body={t('onboarding.wizard.hoursTeam.hours.body')}>
             <div className="igr:space-y-4">
@@ -60,10 +63,10 @@ function HoursPart() {
                 ) : null}
                 <HoursEditor value={form.value} onChange={form.setDraft} errors={form.errors} idPrefix="setup-hours" />
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
-                    <Button type="button" onClick={form.save} loading={form.saving} disabled={!form.dirty || form.blocked}>
+                    <Button type="button" variant="outline" onClick={() => void form.save()} loading={form.saving} disabled={!form.dirty || form.blocked}>
                         {t(form.saved.defined ? 'onboarding.wizard.hoursTeam.hours.change' : 'onboarding.wizard.hoursTeam.hours.save')}
                     </Button>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('business.hours.uses', { timezone: form.timezone })}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('business.hours.uses', { timezone: form.timezone })}</p>
                 </div>
             </div>
         </Section>

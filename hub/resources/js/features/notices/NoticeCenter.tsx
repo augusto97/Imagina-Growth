@@ -5,16 +5,19 @@ import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FieldGroup } from '@/components/ui/field-group';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useNow } from '@/hooks/useNow';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
     type NoticeGroup,
@@ -77,6 +80,7 @@ function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
     const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();
+    const now = useNow();
     const list = useNotices(workspace.id, true);
     const read = useMarkNoticesRead(workspace.id);
     const items = list.data?.data ?? [];
@@ -99,7 +103,7 @@ function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
             </div>
         );
     }
-    if (list.isError) {
+    if (blockedByError(list)) {
         return <Callout tone="danger" title={t('notices.error')} />;
     }
     if (items.length === 0) {
@@ -110,7 +114,7 @@ function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
         <div className="igr:space-y-3">
             {unread > 0 ? (
                 <div className="igr:flex igr:justify-end">
-                    <Button size="sm" variant="ghost" onClick={() => read.mutate(null)} disabled={read.isPending}>
+                    <Button size="sm" variant="ghost" onClick={() => read.mutate(null)} loading={read.isPending}>
                         <CheckCheck />
                         {t('notices.markAll')}
                     </Button>
@@ -134,7 +138,7 @@ function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
                                     <span className={cn('igr:block igr:text-support', !item.read && 'igr:font-semibold')}>{item.title}</span>
                                     {item.body ? <span className="igr:mt-0.5 igr:line-clamp-2 igr:block igr:text-caption igr:text-muted-foreground">{item.body}</span> : null}
                                     {item.created_at ? (
-                                        <span className="igr:mt-0.5 igr:block igr:text-caption igr:text-muted-foreground">{formatRelative(item.created_at, i18n.language)}</span>
+                                        <span className="igr:mt-0.5 igr:block igr:text-caption igr:text-muted-foreground">{formatRelative(item.created_at, i18n.language, now)}</span>
                                     ) : null}
                                 </span>
                                 {!item.read ? (
@@ -157,7 +161,7 @@ export function NoticePreferencesForm() {
     if (prefs.isPending) {
         return <Skeleton className="igr:h-64" />;
     }
-    if (prefs.isError) {
+    if (blockedByError(prefs)) {
         return <Callout tone="danger" title={t('notices.error')} />;
     }
     // Al guardar llega lo guardado: el formulario vuelve a empezar desde ahí.
@@ -188,8 +192,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                 const scoped = data.can_choose_scope && (group === 'appointments' || group === 'leads' || group === 'conversations');
                 if ((group === 'connections' || group === 'daily_summary') && !data.manager) return null;
                 return (
-                    <fieldset key={group} className="igr:space-y-2 igr:rounded-lg igr:border igr:p-3">
-                        <legend className="igr:px-1 igr:text-support igr:font-semibold">{t(`notices.prefs.groups.${group}.title`)}</legend>
+                    <FieldGroup key={group} title={t(`notices.prefs.groups.${group}.title`)} contentClassName="igr:space-y-2">
                         <p className="igr:text-caption igr:text-muted-foreground">{t(`notices.prefs.groups.${group}.help`)}</p>
                         <div className="igr:grid igr:gap-2 igr:sm:grid-cols-2">
                             {channels.map((channel) => (
@@ -228,7 +231,7 @@ function PreferencesFields({ data }: { data: NoticePreferencesData }) {
                                 ))}
                             </div>
                         ) : null}
-                    </fieldset>
+                    </FieldGroup>
                 );
             })}
             {wantsWhatsapp ? (

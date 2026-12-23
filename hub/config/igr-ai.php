@@ -15,6 +15,8 @@ $config = [
     'base_url' => env('IGR_ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
     'timeout' => (float) env('IGR_AI_TIMEOUT', 60),
     'max_retries' => (int) env('IGR_AI_MAX_RETRIES', 2),
+    // Cuántas peticiones del panel pueden esperar a la IA a la vez (0.84.0, `PanelAi`). Vacío: la mitad de los hilos del servidor web.
+    'panel_requests' => env('IGR_AI_PANEL_REQUESTS'),
 
     // Reintento del lado del servidor en otro modelo si el pedido se rechaza por política.
     'server_fallbacks' => (bool) env('IGR_AI_SERVER_FALLBACKS', true),

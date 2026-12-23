@@ -70,20 +70,22 @@
             "included_contacts_other": "{{n}} contactos activos al mes incluidos",
             "unlimited_orders": "Sin tope de pedidos al mes",
             "unlimited_contacts": "Sin tope de contactos al mes",
-            "defaultHelp": "Es el plan gratuito con el que empieza toda cuenta: analítica, grupos de clientes, RFM y hallazgos. Elige un plan para enviar correos y mensajes desde la plataforma y activar más módulos.",
+            "defaultHelp": "Es el plan gratuito con el que empieza toda cuenta: analítica, grupos de clientes y recomendaciones. Elige un plan para enviar correos y mensajes desde la plataforma y activar más módulos.",
             "extraClient_one": "{{count}} cliente incluido además de tu negocio; cada cliente más, {{price}} al mes",
             "extraClient_other": "{{count}} clientes incluidos además de tu negocio; cada cliente más, {{price}} al mes",
             "perClient": "por cada negocio",
-            "aiByConsumption": "La inteligencia artificial se cobra aparte, por lo que uses, o con la clave de cada cliente."
+            "aiByConsumption": "La inteligencia artificial se cobra aparte, por lo que uses, o con la clave de cada cliente.",
+            "keep": "Quedarme con este plan",
+            "trialUntil": "En prueba hasta el {{date}}"
         },
         "usage": {
             "title": "Uso de este mes",
             "description": "De {{period}}",
-            "computedAt": "calculado {{at}}",
-            "pending": "Aún no calculamos tu uso de este mes.",
-            "pendingAction": "Actualizar",
+            "computedAt": "actualizado {{at}}",
             "noLimits": "Sin plan no hay límites que medir.",
-            "counts": "Además, este mes"
+            "counts": "Además, este mes",
+            "calculating": "Estamos calculando tu uso de este mes…",
+            "failed": "No pudimos calcular tu uso de este mes."
         },
         "meter": {
             "of": "{{value}} de {{limit}}",
@@ -111,10 +113,6 @@
             "api_requests_per_minute": "Llamadas a la API por minuto"
         },
         "modules": {
-            "title": "Módulos",
-            "description": "Lo que incluye tu plan. Los que tienen candado se activan con otro plan.",
-            "active": "activo",
-            "inactive": "no incluido",
             "forced": "Activado por el equipo"
         },
         "module": {
@@ -135,7 +133,6 @@
         },
         "invoices": {
             "title": "Facturas",
-            "empty": "Todavía no tienes facturas.",
             "number": "Número",
             "period": "Mes",
             "total": "Total",
@@ -145,10 +142,18 @@
             "pay": "Pagar",
             "pdf": "PDF",
             "description": "Las facturas de tu plan, con su estado y el PDF. Con el cobro automático se pagan solas.",
-            "emptyHelp": "Cuando el equipo te facture el plan, la verás aquí con el enlace para pagarla y el PDF.",
+            "emptyHelp": "Todavía no tienes facturas. Cuando te facturen el plan, aquí la pagas y bajas el PDF.",
             "range": "{{from}} a {{to}}",
             "payFor": "Pagar {{number}}",
-            "pdfFor": "PDF de {{number}}"
+            "pdfFor": "PDF de {{number}}",
+            "payDue": "Pagar la factura {{number}}",
+            "pdfDue": "PDF de la factura {{number}}",
+            "dueOn": "Vence el {{date}}",
+            "dueWas": "Venció el {{date}}",
+            "dueTitle_one": "Tienes una factura por pagar",
+            "dueTitle_other": "Tienes {{count}} facturas por pagar",
+            "lateTitle_one": "Tienes una factura vencida",
+            "lateTitle_other": "Tienes {{count}} facturas por pagar"
         },
         "invoiceStatus": {
             "draft": "Borrador",
@@ -172,7 +177,7 @@
             "pending": "Pediste el plan {{plan}}. El equipo te escribe para confirmarlo.",
             "dialogTitle": "Pedir el plan {{plan}}",
             "dialogBody": "Le avisamos al equipo. El cambio se aplica cuando lo confirmen contigo.",
-            "note": "Nota para el equipo (opcional)",
+            "note": "Nota para el equipo",
             "send": "Enviar pedido",
             "sent": "Pedido enviado",
             "volume": "Volumen al mes",
@@ -188,24 +193,29 @@
             "descriptionOnline": "Elige un plan y págalo en línea. El cobro queda automático y lo cancelas cuando quieras.",
             "choose": "Elegir este plan",
             "stay": "Seguir con este plan",
-            "scheduled": "Ya lo elegiste"
+            "scheduled": "Ya lo elegiste",
+            "keepTitle": "Quedarte con el plan {{plan}}",
+            "keepBody": "Le avisamos al equipo. Cuando lo confirmen contigo, la prueba termina y el plan empieza. Ahora no se cobra nada.",
+            "pendingKeep": "Pediste quedarte con el plan {{plan}}. El equipo te escribe para confirmarlo."
         },
         "page": {
-            "modulesCount": "{{on}} de {{total}} funciones activas",
-            "nextTitle": "Con {{plan}} tendrías",
+            "nextTitle": "Con {{plan}} tendrías:",
             "upgrade": "Ver planes y subir",
             "planModules_one": "{{count}} función incluida",
             "planModules_other": "{{count}} funciones incluidas",
             "compareAll": "Comparar todo en detalle",
             "allOf": "Todo lo de {{plan}}, más:",
             "andMore_one": "y {{count}} función más",
-            "andMore_other": "y {{count}} funciones más"
+            "andMore_other": "y {{count}} funciones más",
+            "included": "Ver qué incluye",
+            "includedTitle": "Qué incluye tu plan",
+            "includedHelp": "Las funciones del plan {{plan}}. Las demás se activan con otro plan."
         },
         "return": {
             "title": "Lo que te devolvió la plataforma",
             "subtitleInProgress": "Este mes, hasta hoy: las ventas que generaron tus automatizaciones, campañas, chats y herramientas.",
             "subtitle": "Las ventas que generaron tus automatizaciones, campañas, chats y herramientas en el mes.",
-            "ratio": "Este mes generó {{generated}}; pagas {{price}}: {{times}} veces.",
+            "ratio": "Este mes generó {{generated}} y pagas {{price}}.",
             "times": "{{times}} veces lo que pagas",
             "generated": "Este mes generó {{generated}}.",
             "empty": "Este mes todavía no hay ventas de la plataforma.",

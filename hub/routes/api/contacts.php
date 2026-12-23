@@ -51,6 +51,7 @@ Route::post('contacts/{contact}/consents', [ProfileController::class, 'consent']
 Route::get('contacts/{contact}/notes', [ProfileController::class, 'notes']);
 Route::post('contacts/{contact}/notes', [ProfileController::class, 'addNote']);
 Route::delete('notes/{note}', [ProfileController::class, 'deleteNote']);
+Route::post('notes/undo', [ProfileController::class, 'undoDeleteNote'])->middleware('throttle:60,1');
 Route::post('contacts/{contact}/merge', [ProfileController::class, 'merge']);
 // Posibles duplicados (0.33.0, K15).
 Route::get('contacts/{contact}/duplicates', [DuplicateController::class, 'index']);

@@ -49,4 +49,10 @@ final class BotSignals
     {
         return $renderedAt !== null && ($now ?? time()) - $renderedAt < max(0, (int) config('igr-public.forms.min_seconds', 2));
     }
+
+    /** El aviso de un formulario que vuelve por `tooFast` (0.84.0): puede ser una persona con los datos ya puestos por el navegador. */
+    public static function tooFastNotice(): string
+    {
+        return (string) __('Tus datos llegaron demasiado rápido y no se guardaron. Revísalos y envíalos otra vez.');
+    }
 }

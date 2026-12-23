@@ -71,9 +71,9 @@ export function LinkedInSheet({
                         {products.map((p) => (
                             <li key={p.use} className="igr:flex igr:items-start igr:gap-2.5 igr:px-3 igr:py-2.5">
                                 {p.granted ? (
-                                    <CircleCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
+                                    <CircleCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
                                 ) : (
-                                    <CircleAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden />
+                                    <CircleAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning-icon" aria-hidden />
                                 )}
                                 <div className="igr:min-w-0 igr:flex-1">
                                     <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:text-support igr:font-medium">

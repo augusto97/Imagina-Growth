@@ -1,15 +1,15 @@
 import { LifeBuoy, LogIn } from 'lucide-react';
-import { useState, type SyntheticEvent } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { DialogFooter } from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { isApiError } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { toast } from '@/stores/toast';
+import { SheetForm, WIDE } from './SheetForm';
 import { reasonProblem, SUPPORT_REASON_MAX, useEnterSupport, useLeaveSupport, useOpenSupport } from './supportAccess';
 
 /*
@@ -23,67 +23,44 @@ export function EnterSupportForm({ workspace, onCancel }: { workspace: { id: str
     const navigate = useNavigate();
     const enter = useEnterSupport();
     const [reason, setReason] = useState('');
-    const [problem, setProblem] = useState<string | null>(null);
-    const submit = (e: SyntheticEvent) => {
-        e.preventDefault();
+    const [problem, setProblem] = useState<string | undefined>();
+    const submit = () => {
         const local = reasonProblem(reason);
         if (local !== null) {
             setProblem(t(`platform.support.${local}`));
             return;
         }
-        setProblem(null);
+        setProblem(undefined);
         enter.mutate(
             { workspace: workspace.id, reason },
             {
                 onSuccess: (res) => {
-                    if (res.support_session === null) {
-                        toast.success(t('platform.support.already'));
-                    }
+                    if (res.support_session === null) toast.success(t('platform.support.already'));
                     void navigate(`/w/${res.workspace_id}`);
                 },
                 onError: (err) => {
                     const field = isApiError(err) ? err.fieldErrors.reason : undefined;
-                    if (field) {
-                        setProblem(field);
-                    } else {
-                        toast.error(t('errors.title'), isApiError(err) ? err.message : undefined);
-                    }
+                    if (field) setProblem(field);
+                    else toast.error(t('errors.title'), isApiError(err) ? err.message : undefined);
                 },
             },
         );
     };
     return (
-        <form onSubmit={submit} className="igr:space-y-3 igr:py-2" noValidate>
-            <p className="igr:text-sm igr:font-medium">{t('platform.support.title', { name: workspace.name })}</p>
-            <p className="igr:text-sm igr:text-muted-foreground">{t('platform.support.hint')}</p>
-            <div className="igr:space-y-1.5">
-                <Label htmlFor="support-reason">{t('platform.support.reason')}</Label>
-                <Textarea
-                    id="support-reason"
-                    rows={2}
-                    value={reason}
-                    maxLength={SUPPORT_REASON_MAX}
-                    placeholder={t('platform.support.reasonPlaceholder')}
-                    aria-invalid={problem !== null}
-                    aria-describedby="support-reason-help"
-                    onChange={(e) => setReason(e.target.value)}
-                />
-                <p id="support-reason-help" className="igr:text-xs igr:text-muted-foreground">
-                    {t('platform.support.reasonHelp')}
-                </p>
-                {problem && <p className="igr:text-xs igr:text-destructive">{problem}</p>}
-            </div>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('platform.support.duration')}</p>
-            <DialogFooter>
-                <Button type="button" variant="outline" onClick={onCancel}>
-                    {t('common.cancel')}
-                </Button>
-                <Button type="submit" loading={enter.isPending}>
-                    <LogIn aria-hidden />
-                    {t('platform.support.go')}
-                </Button>
-            </DialogFooter>
-        </form>
+        <SheetForm
+            title={t('platform.support.title', { name: workspace.name })}
+            hint={t('platform.support.hint')}
+            action={t('platform.support.go')}
+            icon={<LogIn aria-hidden />}
+            busy={enter.isPending}
+            onSubmit={submit}
+            onCancel={onCancel}
+        >
+            <Field className={WIDE} label={t('platform.support.reason')} hint={t('platform.support.reasonHelp')} error={problem}>
+                {(field) => <Textarea {...field} rows={2} value={reason} maxLength={SUPPORT_REASON_MAX} placeholder={t('platform.support.reasonPlaceholder')} onChange={(e) => setReason(e.target.value)} />}
+            </Field>
+            <p className="igr:text-caption igr:text-muted-foreground igr:sm:col-span-2">{t('platform.support.duration')}</p>
+        </SheetForm>
     );
 }
 

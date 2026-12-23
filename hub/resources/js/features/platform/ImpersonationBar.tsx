@@ -34,9 +34,9 @@ export function ImpersonationBar({ impersonation }: { impersonation: Impersonati
         <div
             role="status"
             style={{ height: BAR_HEIGHT }}
-            className="igr:sticky igr:top-0 igr:z-40 igr:flex igr:items-center igr:gap-3 igr:border-b igr:border-warning/30 igr:bg-warning/12 igr:px-3 igr:text-sm igr:backdrop-blur igr:md:px-4"
+            className="igr:sticky igr:top-0 igr:z-40 igr:flex igr:items-center igr:gap-3 igr:border-b igr:border-warning-line igr:bg-warning-soft igr:px-3 igr:text-body igr:backdrop-blur igr:md:px-4"
         >
-            <UserRoundCheck aria-hidden className="igr:size-4 igr:shrink-0 igr:text-warning" />
+            <UserRoundCheck aria-hidden className="igr:size-4 igr:shrink-0 igr:text-warning-icon" />
             <p className="igr:min-w-0 igr:flex-1 igr:truncate" title={`${t('workspace.impersonation.hint', { name: impersonation.user })}${twoFactor}`}>
                 <span className="igr:font-semibold">{t('workspace.impersonation.title', { name: impersonation.user })}</span>
                 <span className="igr:hidden igr:text-muted-foreground igr:md:inline"> · {t('workspace.impersonation.hint', { name: impersonation.user })}</span>
@@ -48,7 +48,7 @@ export function ImpersonationBar({ impersonation }: { impersonation: Impersonati
                 )}
             </p>
             {impersonation.needs_two_factor && (
-                <span className="igr:hidden igr:shrink-0 igr:rounded-full igr:bg-warning/15 igr:px-2 igr:py-0.5 igr:text-xs igr:font-medium igr:text-warning igr:lg:inline" title={twoFactor.trim()}>
+                <span className="igr:hidden igr:shrink-0 igr:rounded-full igr:bg-warning-soft igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium igr:text-warning igr:lg:inline" title={twoFactor.trim()}>
                     {t('workspace.impersonation.noTwoFactor')}
                 </span>
             )}

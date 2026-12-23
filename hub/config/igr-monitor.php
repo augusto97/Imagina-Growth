@@ -26,5 +26,6 @@ return [
     'max_redis_memory_pct' => (int) env('GROWTH_MONITOR_MAX_REDIS_MEMORY_PCT', 85),
     // Minutos seguidos con el problema antes de escribirle a quien administra la plataforma (0.77.0): reiniciar Horizon o un
     // pico de trabajo no es un problema.
-    'alert_after_minutes' => ['horizon' => 5, 'queues' => 15],
+    // Las tareas programadas ya llevan cinco minutos sin dar señal cuando empieza a contar (0.84.0).
+    'alert_after_minutes' => ['horizon' => 5, 'queues' => 15, 'scheduler' => 2, 'clickhouse' => 5, 'database' => 5, 'ingest' => 15, 'tasks' => 0],
 ];

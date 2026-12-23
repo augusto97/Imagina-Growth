@@ -26,9 +26,9 @@ function Learned({ learned, services, currency }: { learned: LearnedSoFar; servi
         return (
             <div className="igr:space-y-4">
                 <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
-                    <StatCard label={t('onboarding.wizard.history.contacts')} value={n(learned.contacts)} icon={Users} tone="sky" />
-                    <StatCard label={t('onboarding.wizard.history.leads')} value={n(learned.leads)} icon={Inbox} tone="rose" />
-                    <StatCard label={t('onboarding.wizard.history.appointments')} value={n(learned.appointments)} icon={CalendarCheck} tone="teal" />
+                    <StatCard label={t('onboarding.wizard.history.contacts')} value={n(learned.contacts)} icon={Users} />
+                    <StatCard label={t('onboarding.wizard.history.leads')} value={n(learned.leads)} icon={Inbox} />
+                    <StatCard label={t('onboarding.wizard.history.appointments')} value={n(learned.appointments)} icon={CalendarCheck} />
                 </div>
                 {learned.sources.length > 0 ? (
                     <div className="igr:rounded-xl igr:border igr:bg-card igr:p-4">
@@ -51,9 +51,9 @@ function Learned({ learned, services, currency }: { learned: LearnedSoFar; servi
     return (
         <div className="igr:space-y-4">
             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-3">
-                <StatCard label={t('onboarding.wizard.history.customers')} value={n(learned.customers)} icon={Users} tone="sky" />
-                <StatCard label={t('onboarding.wizard.history.orders')} value={n(learned.orders)} icon={ShoppingBag} tone="indigo" />
-                <StatCard label={t('onboarding.wizard.history.revenue')} value={formatMoney(learned.revenue, currency, workspace.locale)} icon={Coins} tone="emerald" />
+                <StatCard label={t('onboarding.wizard.history.customers')} value={n(learned.customers)} icon={Users} />
+                <StatCard label={t('onboarding.wizard.history.orders')} value={n(learned.orders)} icon={ShoppingBag} />
+                <StatCard label={t('onboarding.wizard.history.revenue')} value={formatMoney(learned.revenue, currency, workspace.locale)} icon={Coins} />
             </div>
             {learned.top_products.length > 0 ? (
                 <div className="igr:rounded-xl igr:border igr:bg-card igr:p-4">

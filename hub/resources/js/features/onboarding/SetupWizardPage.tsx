@@ -4,12 +4,16 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { keys } from '@/api/queries';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Stepper } from '@/components/ui/checklist';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/misc';
 import { Skeleton, SkeletonText } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
+import { leaveFor } from '@/lib/unsaved';
 import { nextStep, useOnboarding, useUpdateOnboarding } from './api';
 import { initialStep, previousStep, stepperStatuses } from './flow';
 import { OnboardingShell } from './OnboardingShell';
@@ -57,7 +61,7 @@ function Wizard({ base }: { base: string }) {
     const [viewing, setViewing] = useState<OnboardingStepKey | null>(null);
     const canSetup = workspace.abilities.includes('manageWorkspace');
 
-    if (onboarding.isError) {
+    if (blockedByError(onboarding)) {
         return (
             <div className="igr:mx-auto igr:max-w-md igr:p-8">
                 <ErrorState error={onboarding.error} onRetry={() => void onboarding.refetch()} />
@@ -87,19 +91,19 @@ function Wizard({ base }: { base: string }) {
 
     const step = viewing ?? initialStep(state, params.get('paso'));
     const save = async (changes: OnboardingUpdate) => {
-        await update.mutateAsync(changes);
+        const saved = await update.mutateAsync(changes);
         if (changes.business_type !== undefined || changes.vertical !== undefined) {
             // El tipo de negocio y la vertical cambian el menú y las palabras de toda la app.
             void qc.invalidateQueries({ queryKey: keys.me });
         }
-        if (changes.current_step) {
-            setViewing(changes.current_step);
-        }
+        if (changes.after) setViewing(saved.current_step);
     };
-    const go = (to: OnboardingStepKey) => {
-        setViewing(to);
-        update.mutate({ current_step: to });
-    };
+    // Los pasos no cambian la dirección: si queda algo sin guardar, se pregunta antes (0.84.0).
+    const go = (to: OnboardingStepKey) =>
+        leaveFor(() => {
+            setViewing(to);
+            update.mutate({ current_step: to });
+        });
     const back = () => {
         const prev = previousStep(state, step);
         if (prev) go(prev);
@@ -114,9 +118,26 @@ function Wizard({ base }: { base: string }) {
 
     return (
         <div className="igr:flex igr:min-h-full igr:flex-col">
-            <div className="igr:border-b igr:bg-card/60">
+            {/* En «Listo» el celular ya ve la lista completa: la barra de «Paso 2 de 6» sobraría. */}
+            <div className={cn('igr:border-b igr:bg-card/60', step === 'done' && 'igr:max-md:hidden')}>
                 <div className="igr:mx-auto igr:w-full igr:max-w-3xl igr:px-4 igr:py-3 igr:md:px-8 igr:md:py-4">
-                    <Stepper steps={stepperStatuses(state, step).map((s) => ({ ...s, title: t(`onboarding.wizard.steps.${s.key}`) }))} />
+                    <StaleLine query={onboarding} />
+                    <Stepper
+                        steps={stepperStatuses(state, step).map(({ key, status, skipped }) => ({
+                            key,
+                            status,
+                            title: skipped ? (
+                                <>
+                                    {t(`onboarding.wizard.steps.${key}`)}
+                                    <span aria-hidden className="igr:block igr:font-normal igr:text-warning">
+                                        {t('onboarding.wizard.pending')}
+                                    </span>
+                                </>
+                            ) : (
+                                t(`onboarding.wizard.steps.${key}`)
+                            ),
+                        }))}
+                    />
                 </div>
             </div>
             <div className="igr:flex igr:flex-1 igr:flex-col">
@@ -133,7 +154,7 @@ function Wizard({ base }: { base: string }) {
                 ) : step === 'strategies' ? (
                     <StrategiesStep state={state} base={base} onBack={back} onNext={forward} onGoTo={go} busy={busy} />
                 ) : (
-                    <DoneStep state={state} onBack={back} onFinish={() => void finish()} busy={busy} />
+                    <DoneStep state={state} onBack={back} onFinish={() => void finish()} onGoTo={go} busy={busy} />
                 )}
             </div>
         </div>

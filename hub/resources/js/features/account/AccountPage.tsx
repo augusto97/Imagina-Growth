@@ -59,7 +59,7 @@ function Section({ icon, title, description, children }: { icon: LucideIcon; tit
                 <div className="igr:flex igr:items-start igr:gap-3">
                     <IconTile icon={icon} tone="slate" size="sm" />
                     <div className="igr:min-w-0 igr:flex-1">
-                        <CardTitle className="igr:text-base">{title}</CardTitle>
+                        <CardTitle className="igr:text-body">{title}</CardTitle>
                         <CardDescription className="igr:mt-1">{description}</CardDescription>
                     </div>
                 </div>
@@ -265,8 +265,8 @@ function BusinessesCard({ workspaces }: { workspaces: Workspace[] }) {
                 {workspaces.map((w) => (
                     <li key={w.id} className="igr:flex igr:items-center igr:gap-3 igr:px-3 igr:py-2.5">
                         <div className="igr:min-w-0 igr:flex-1">
-                            <p className="igr:truncate igr:text-[13px] igr:font-medium">{w.name}</p>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t(`roles.${w.role}`)}</p>
+                            <p className="igr:truncate igr:text-support igr:font-medium">{w.name}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t(`roles.${w.role}`)}</p>
                         </div>
                         <Button variant="ghost" size="sm" onClick={() => setLeaving(w)} aria-label={t('account.businesses.leaveLabel', { name: w.name })}>
                             <LogOut />

@@ -394,6 +394,8 @@ export interface GuideProblem {
     fix: string;
     id?: string;
     links?: string[];
+    /** A quiénes les pasa, si no es a todos: los proveedores de la clave de IA (0.84.0). */
+    only?: string[];
 }
 
 export const problemLinks = (p: GuideProblem): GuideLinkKey[] => textList(p.links).filter(isGuideLink);

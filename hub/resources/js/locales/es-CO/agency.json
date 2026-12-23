@@ -1,7 +1,7 @@
 {
     "agency": {
         "title": "Agencia",
-        "description": "Todos tus clientes en un solo lugar: el dinero que generó la plataforma este mes, la salud de cada conexión y lo que necesita atención.",
+        "description": "Tus clientes en un solo lugar: cuánto generó cada uno este mes y quién te necesita.",
         "tabs": {
             "clients": "Clientes",
             "templates": "Plantillas de la agencia",
@@ -10,68 +10,61 @@
             "kits": "Kits y estrategias"
         },
         "tiles": {
+            "label": "Este mes con tus clientes",
             "generated": "Generado este mes",
-            "generated_hint": "Ventas atribuidas a la plataforma en el mes, sumando todos los clientes",
-            "clients": "Clientes",
-            "critical": "Hallazgos críticos",
-            "disconnected": "Desconectados",
-            "over_limit": "Sobre el límite del plan",
+            "generated_hint": "Lo que vendieron tus clientes este mes gracias a la plataforma.",
             "needs_attention": "Necesitan atención",
-            "needs_attention_hint": "Clientes con algo por revisar: primero sus conversaciones (WhatsApp, el agente y los chats que esperan), luego su web, hallazgos, plan o facturación",
-            "waiting": "Chats esperando a una persona",
-            "waiting_hint": "Suma de los chats abiertos que esperan a alguien del equipo en todos los clientes, con la misma regla de la bandeja"
+            "needs_attention_hint": "Clientes con algo por revisar: sus conversaciones, su web, una recomendación urgente, su plan o su pago.",
+            "of_clients_one": "de {{count}} cliente",
+            "of_clients_other": "de {{count}} clientes",
+            "waiting": "Chats por contestar",
+            "waiting_hint": "Los chats de todos tus clientes que esperan a una persona de su equipo.",
+            "critical": "Recomendaciones urgentes"
         },
         "filters": {
             "search": "Buscar cliente…",
             "all": "Todos",
             "attention": "Necesitan atención",
-            "disconnected": "Web desconectada",
-            "critical": "Con hallazgos críticos",
-            "over_limit": "Sobre el límite",
-            "billing": "Facturación atrasada",
-            "waiting": "Con chats esperando",
-            "whatsapp": "WhatsApp caído o con fallas",
+            "disconnected": "Con la web desconectada",
+            "critical": "Con recomendaciones urgentes",
+            "over_limit": "Pasados de su plan",
+            "billing": "Con el pago atrasado",
+            "waiting": "Con chats por contestar",
+            "whatsapp": "Con fallas en WhatsApp",
             "count": "{{label}} ({{count}})",
-            "label": "Mostrar"
+            "label": "Mostrar",
+            "clear": "Quitar filtros"
         },
         "columns": {
             "client": "Cliente",
-            "connection": "Conexión",
             "generated": "Generado este mes",
             "change": "Frente a los mismos días del mes pasado",
-            "top_module": "Lo que más aportó",
-            "critical": "Críticos",
-            "usage": "Uso del plan",
-            "billing": "Facturación",
-            "state": "Estado",
+            "usage": "Plan",
+            "state": "Por revisar",
             "chat_sales": "Ventas por chat",
-            "chat_sales_hint": "Ventas desde conversaciones de este mes: la misma cifra del Inicio del cliente"
+            "chat_sales_hint": "Ventas por chat de este mes: la misma cifra del Inicio del cliente",
+            "change_short": "Cambio"
         },
-        "sort_by": "Ordenar por {{column}}",
+        "sort": {
+            "label": "Ordenar",
+            "urgency": "Lo urgente primero",
+            "conversations": "Más ventas por chat",
+            "money": "Más generado",
+            "delta": "Los que más bajaron",
+            "usage": "Más cerca de su tope",
+            "name": "Por nombre"
+        },
+        "delta_short": "{{delta}} frente al mes pasado",
         "of_store": "{{pct}} de las ventas",
-        "health": {
-            "healthy": "Conectado",
-            "degraded": "Con fallas",
-            "disconnected": "Desconectado",
-            "no_sites": "Sin sitio",
-            "last_event": "Último evento {{when}}"
-        },
         "billing_status": {
-            "trial": "Prueba",
-            "active": "Al día",
-            "grace": "En gracia",
-            "suspended": "Suspendida",
-            "none": "—"
+            "trial": "En prueba"
         },
-        "usage_of": "{{used}} de {{limit}}",
-        "usage_unlimited": "{{used}} · sin límite",
         "enter": "Entrar",
-        "enter_reason": "Motivo (queda en la auditoría del cliente)",
+        "enter_reason": "Motivo",
         "enter_title": "Entrar a {{client}}",
-        "enter_hint": "Como no eres miembro directo, se abre una sesión de soporte con este motivo y queda en la auditoría del cliente.",
-        "enter_go": "Entrar al cliente",
+        "enter_hint": "Queda en el registro de actividad del cliente, con este motivo.",
         "empty": "Todavía no hay clientes en tus cuentas de agencia.",
-        "no_results": "Ningún cliente coincide con el filtro.",
+        "no_results": "Ningún cliente coincide con lo que buscas.",
         "modules": {
             "affiliates": "Afiliados",
             "referrals": "Referidos",
@@ -89,7 +82,7 @@
             "quotes": "Cotizador"
         },
         "templates": {
-            "intro": "Guarda una automatización, un grupo, un widget, una plantilla, una campaña o el agente con IA de un cliente y aplícalo a otros. Se copian en borrador, sin contactos ni datos personales.",
+            "intro": "Guarda una automatización, un grupo, un formulario o una ventana del sitio, una plantilla, una campaña o el agente con IA de un cliente y aplícalo a otros. Se copian en borrador, sin contactos ni datos personales.",
             "save": "Guardar desde un cliente",
             "copy": "Copiar entre clientes",
             "kind_filter": "Tipo",
@@ -97,7 +90,7 @@
             "kinds": {
                 "flow": "Automatización",
                 "segment": "Grupo de clientes",
-                "widget": "Widget",
+                "widget": "Formulario o ventana",
                 "template": "Plantilla de mensaje",
                 "campaign": "Campaña",
                 "agent": "Agente con IA"
@@ -108,8 +101,7 @@
             "name": "Nombre en la biblioteca",
             "description": "Descripción",
             "from": "De {{client}}",
-            "includes": "Incluye {{templates}} plantillas y {{segments}} grupos de clientes",
-            "warnings": "{{count}} avisos para revisar",
+            "includes": "Incluye {{what}}",
             "apply": "Aplicar a clientes",
             "apply_title": "Aplicar «{{name}}»",
             "targets": "Clientes de destino",
@@ -117,10 +109,20 @@
             "result_ok": "Creado en borrador: {{name}}",
             "result_error": "No se pudo: {{error}}",
             "delete": "Borrar",
-            "delete_confirm": "¿Borrar «{{name}}» de la biblioteca? Lo que ya se aplicó a los clientes no cambia.",
-            "empty": "La biblioteca está vacía. Guarda tu mejor automatización para reutilizarlo con otros clientes.",
+            "deleteTitle": "¿Borrar «{{name}}» de la biblioteca?",
+            "deleteHelp": "Lo que ya aplicaste a tus clientes no cambia. La plantilla no se puede recuperar.",
+            "empty": "Tu biblioteca está vacía",
             "saved": "Guardado en la biblioteca",
-            "copy_title": "Copiar directo a otros clientes"
+            "copy_title": "Copiar directo a otros clientes",
+            "emptyHelp": "Guarda la mejor automatización de un cliente y aplícala a los demás.",
+            "emptyKind": "No hay nada de este tipo en la biblioteca",
+            "withTemplates_one": "{{count}} plantilla",
+            "withTemplates_other": "{{count}} plantillas",
+            "withSegments_one": "{{count}} grupo de clientes",
+            "withSegments_other": "{{count}} grupos de clientes",
+            "and": " y ",
+            "warnings_one": "{{count}} aviso para revisar",
+            "warnings_other": "{{count}} avisos para revisar"
         },
         "reports": {
             "intro": "El día 1 de cada mes, desde las 8:00 de cada cliente, se genera el reporte del mes anterior y se envía a sus dueños con tu marca.",
@@ -136,6 +138,8 @@
             "sent": "Enviado {{when}}",
             "not_sent": "Sin enviar",
             "no_owners": "Sin dueños para recibirlo",
+            "owners_count_one": "Le llega a {{count}} dueño",
+            "owners_count_other": "Les llega a {{count}} dueños",
             "generate": "Generar",
             "generate_send": "Generar y enviar",
             "resend": "Reenviar",
@@ -176,7 +180,7 @@
             "add_domain": "Agregar dominio",
             "verify": "Verificar",
             "remove": "Quitar",
-            "records": "Registros DNS",
+            "removeTitle": "¿Quitar {{host}}?",
             "record_type": "Tipo",
             "record_name": "Nombre",
             "record_value": "Valor",
@@ -185,7 +189,12 @@
                 "verified": "Verificado",
                 "failed": "Sin verificar"
             },
-            "no_domains": "Sin dominios propios todavía."
+            "removeHelp": {
+                "panel": "Tus clientes ya no podrán entrar al panel por esta dirección. Para volver a usarla hay que agregarla y verificarla otra vez.",
+                "client": "Lo que ya enviaste con esta dirección deja de abrir. Para volver a usarla hay que agregarla y verificarla otra vez.",
+                "pending": "Todavía no está verificada: nada deja de funcionar."
+            },
+            "record": "Registro {{type}}"
         },
         "newClient": {
             "button": "Nuevo cliente",
@@ -261,7 +270,7 @@
             "intro": "Copia una estrategia que ya funciona en un cliente a otros, o arma un kit con el agente y tus mejores estrategias para empezar clientes nuevos. Todo llega en borrador, sin contactos ni datos personales.",
             "copy": "Copiar una estrategia",
             "save": "Guardar como kit",
-            "empty": "Aún no tienes kits. Guarda el agente y las estrategias de tu mejor cliente para empezar los nuevos en minutos.",
+            "empty": "Aún no tienes kits",
             "from": "De {{client}}",
             "business": {
                 "store": "Tienda",
@@ -296,11 +305,12 @@
                 "name": "Ponle un nombre al kit.",
                 "empty": "Elige el agente o al menos una estrategia.",
                 "too_many": "Un kit lleva hasta {{max}} estrategias."
-            }
+            },
+            "emptyHelp": "Guarda el agente y las estrategias de tu mejor cliente para empezar los nuevos en minutos."
         },
         "copyStrategy": {
             "title": "Copiar una estrategia",
-            "help": "Llega en borrador a cada cliente: sus automatizaciones y widgets quedan listos para revisarlos y prenderlos desde sus Estrategias.",
+            "help": "Llega en borrador a cada cliente: sus automatizaciones, formularios y ventanas quedan listos para revisarlos y prenderlos desde sus Estrategias.",
             "source": "Cliente de origen",
             "pickSource": "Elige un cliente…",
             "strategy": "Estrategia",
@@ -317,8 +327,8 @@
             "resultOk": "En borrador: {{items}}",
             "resultError": "No se copió: {{error}}"
         },
-        "chat_sales_orders_one": "{{count}} venta este mes",
-        "chat_sales_orders_other": "{{count}} ventas este mes",
+        "chat_sales_orders_one": "{{count}} venta",
+        "chat_sales_orders_other": "{{count}} ventas",
         "signals": {
             "ok": "Todo en orden",
             "whatsapp_down": "WhatsApp desconectado: no recibe ni envía mensajes",
@@ -336,7 +346,12 @@
             "no_whatsapp": "Sin WhatsApp conectado",
             "setup": "No terminó la configuración inicial ({{done}} de {{total}})",
             "site_disconnected": "Web desconectada",
-            "site_degraded": "Web con fallas"
+            "site_degraded": "Web con fallas",
+            "billing_grace": "Tiene el pago atrasado",
+            "billing_suspended": "Suspendido por falta de pago",
+            "over_limit": "Pasó el tope de su plan",
+            "critical_one": "{{count}} recomendación urgente",
+            "critical_other": "{{count}} recomendaciones urgentes"
         },
         "wait": {
             "minutes_one": "{{count}} minuto",
@@ -347,7 +362,22 @@
             "days_other": "{{count}} días"
         },
         "more_signals_one": "y {{count}} cosa más",
-        "more_signals_other": "y {{count}} cosas más"
+        "more_signals_other": "y {{count}} cosas más",
+        "usage": {
+            "orders_of": "{{used}} de {{limit}} pedidos",
+            "contacts_of": "{{used}} de {{limit}} contactos",
+            "orders_one": "{{used}} pedido",
+            "orders_other": "{{used}} pedidos",
+            "contacts_one": "{{used}} contacto",
+            "contacts_other": "{{used}} contactos"
+        },
+        "pending": {
+            "now": "Calculando…",
+            "failed": "No pudimos calcular sus cifras. Lo intentamos otra vez en unos minutos.",
+            "missing_one": "Falta {{count}} cliente por calcular",
+            "missing_other": "Faltan {{count}} clientes por calcular"
+        },
+        "enter_example": "Revisar su agente con IA"
     },
     "client_reports": {
         "title": "Informes",

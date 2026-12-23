@@ -6,6 +6,7 @@ namespace App\Domain\Api\Http\V1;
 
 use App\Analytics\Dashboards\OverviewDashboard;
 use App\Analytics\Semantic\Catalog;
+use App\Analytics\Semantic\HistoryStart;
 use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
@@ -113,7 +114,7 @@ final class AnalyticsController
             $from = $start->format('Y-m-d');
             $to = $start->endOfMonth()->format('Y-m-d');
         }
-        $period = Period::make($tz, is_string($from) ? $from : null, is_string($to) ? $to : null, null, $daily ? 'day' : null);
+        $period = Period::make($tz, is_string($from) ? $from : null, is_string($to) ? $to : null, null, $daily ? 'day' : null)->since(HistoryStart::of($workspace));
         $metrics = [...OverviewDashboard::KPIS, ...self::ACTIVITY_KPIS];
         $result = $runner->run($workspace, new MetricQuery($metrics, [], $period));
 

@@ -20,6 +20,7 @@ use App\Support\Net\ClientIp;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -237,6 +238,13 @@ final class SecurityAuthServiceProvider extends ServiceProvider
 
     private function listeners(): void
     {
+        // Crear la cuenta es escribir la contraseña (0.84.0): activar enseguida la verificación en dos pasos, que a los dueños y
+        // administradores les toca, no la vuelve a pedir. Dura lo mismo que confirmarla (`auth.password_timeout`, 15 minutos).
+        Event::listen(Registered::class, function (): void {
+            if (request()->hasSession()) {
+                request()->session()->put('auth.password_confirmed_at', now()->getTimestamp());
+            }
+        });
         Event::listen(Login::class, function (Login $event): void {
             if ($event->guard === 'web' && $event->user instanceof User) {
                 app(AccountSecurity::class)->loggedIn($event->user, request());

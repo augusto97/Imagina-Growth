@@ -11,6 +11,7 @@ import { isApiError } from '@/lib/api';
 import { formatDate, formatRelative } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type Connection, type ProviderInfo, type RedirectProvider, useCheckConnection, useDisconnectConnection, useStartConnection, useWhatsAppSignupApi } from './api';
+import { AskWho } from './AskWho';
 import { WabaPhonesDialog } from './WabaPhonesDialog';
 
 /** Plataforma → Ajustes, en la sección de la app que falta (`meta.app_id` → `meta`). Solo la ve quien administra la plataforma. */
@@ -103,8 +104,10 @@ export function ProviderConnection({ info, onPick, connectLabel }: { info: Provi
                         </>
                     ) : null}
                 </div>
-            ) : (
-                <p className="igr:text-support igr:text-muted-foreground">{t('connections.alerts.askAdmin')}</p>
+            ) : connection?.status === 'active' ? null : (
+                <p className="igr:text-support igr:text-muted-foreground">
+                    <AskWho what={connection === null ? 'connect' : 'again'} />
+                </p>
             )}
             <DisconnectDialog connection={disconnecting} onClose={() => setDisconnecting(null)} />
         </div>

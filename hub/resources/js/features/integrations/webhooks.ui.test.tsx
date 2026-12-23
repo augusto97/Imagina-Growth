@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import texts from '@/locales/es-CO/integrations.json';
 import type { IntegrationsOverview, WebhookRow } from './api';
@@ -112,8 +113,10 @@ describe('webhooks', () => {
     it('confirma antes de cambiar el secreto y dice hasta cuándo sirve el anterior (0.81.0)', async () => {
         post.mockResolvedValue({ secret: 'whsec_nuevo', previous_secret_until: '2026-12-16T14:00:00Z' });
         show();
-        fireEvent.click(await screen.findByRole('button', { name: 'Cambiar secreto' }));
-        expect(screen.getByText(/El de ahora sigue sirviendo 24 horas/)).toBeInTheDocument();
+        // «Probar» y las entregas, a la vista; lo demás, en «Más opciones».
+        await userEvent.click(await screen.findByRole('button', { name: 'Más opciones de Make' }));
+        await userEvent.click(await screen.findByRole('menuitem', { name: 'Cambiar secreto' }));
+        expect(await screen.findByText(/El de ahora sigue sirviendo 24 horas/)).toBeInTheDocument();
         expect(post).not.toHaveBeenCalled();
         fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cambiar secreto' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/webhooks/whk_1/rotate-secret'));

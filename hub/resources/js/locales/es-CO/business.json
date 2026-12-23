@@ -71,7 +71,7 @@
         },
         "hours": {
             "title": "Horario de atención",
-            "description": "Lo usan tu equipo, el agente con IA, la bienvenida y la ausencia automáticas y el botón de WhatsApp.",
+            "description": "Lo usan tu equipo, el agente con IA, las citas, la bienvenida y la ausencia automáticas y el botón de WhatsApp.",
             "notSet": "Todavía no lo has definido: por ahora se usa lunes a viernes de 8:00 a 18:00 y los festivos cerrado.",
             "openOn": "Abre el {{day}}",
             "startOn": "Hora en que abre el {{day}}",

@@ -36,11 +36,12 @@ export function TwoFactorChallengePage() {
             await navigate(next, { replace: true });
         } catch (e) {
             if (isApiError(e, 'validation')) {
-                setError(recovery ? t('auth.invalidRecoveryCode') : t('auth.invalidCode'));
+                setError(e.fieldErrors.login ?? (recovery ? t('auth.invalidRecoveryCode') : t('auth.invalidCode')));
             } else if (isApiError(e, 'rate_limited')) {
                 setError(t('auth.tooManyAttempts'));
             } else {
-                setError(t('auth.sessionExpiredLogin'));
+                // El servidor falló o no hay internet: el ingreso sigue en pie y el código queda escrito (0.84.0).
+                setError(isApiError(e) && e.message !== '' ? e.message : t('errors.generic'));
             }
         } finally {
             setBusy(false);
@@ -82,7 +83,7 @@ export function TwoFactorChallengePage() {
                 </Button>
                 <button
                     type="button"
-                    className="igr:w-full igr:text-center igr:text-xs igr:text-muted-foreground igr:hover:text-foreground"
+                    className="igr:w-full igr:text-center igr:text-caption igr:text-muted-foreground igr:hover:text-foreground"
                     onClick={() => {
                         setRecovery(!recovery);
                         setValue('');

@@ -49,6 +49,7 @@ Route::put('leads/settings', [LeadSettingsController::class, 'update']);
 Route::post('leads/sellers', [LeadSettingsController::class, 'storeSeller']);
 Route::put('leads/sellers/{seller}', [LeadSettingsController::class, 'updateSeller'])->where('seller', 'lsl_[0-9A-Z]{26}');
 Route::delete('leads/sellers/{seller}', [LeadSettingsController::class, 'destroySeller'])->where('seller', 'lsl_[0-9A-Z]{26}');
+Route::post('leads/sellers/undo', [LeadSettingsController::class, 'undoDestroySeller'])->middleware('throttle:60,1');
 Route::post('leads/pipelines', [LeadSettingsController::class, 'storePipeline']);
 Route::put('leads/pipelines/{pipeline}', [LeadSettingsController::class, 'updatePipeline'])->where('pipeline', 'lpl_[0-9A-Z]{26}');
 Route::delete('leads/pipelines/{pipeline}', [LeadSettingsController::class, 'destroyPipeline'])->where('pipeline', 'lpl_[0-9A-Z]{26}');
@@ -57,6 +58,7 @@ Route::put('leads/pipelines/{pipeline}/stages/{stage}', [LeadStageRulesControlle
 Route::get('leads/{lead}', [LeadController::class, 'show'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::patch('leads/{lead}', [LeadController::class, 'update'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::post('leads/{lead}/stage', [LeadController::class, 'stage'])->where('lead', 'ld_[0-9A-Z]{26}');
+Route::post('leads/{lead}/stage/undo', [LeadController::class, 'undoStage'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::post('leads/{lead}/not-a-lead', [LeadReviewController::class, 'notALead'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::patch('leads/{lead}/brief', [LeadController::class, 'brief'])->where('lead', 'ld_[0-9A-Z]{26}');
 Route::post('leads/{lead}/tasks', [LeadTaskController::class, 'store'])->where('lead', 'ld_[0-9A-Z]{26}')->middleware('throttle:60,1');

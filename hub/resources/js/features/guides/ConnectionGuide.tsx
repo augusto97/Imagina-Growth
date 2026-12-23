@@ -1,9 +1,10 @@
-import { ChevronDown, LifeBuoy } from 'lucide-react';
+import { LifeBuoy } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GuideBullets, GuideLinks, GuideProblems } from './GuideParts';
 import { reveal } from './help';
 import { CONNECTION_LINKS, type GuideFocus, hasConnectionGuide, problemList, textList } from './model';
+import { BoxFold } from '@/components/ui/fold';
 
 /**
  * «Antes de conectar» en la hoja de cada tarjeta de Conexiones: lo que el cliente necesita tener listo (ser administrador
@@ -53,47 +54,44 @@ export function ConnectionGuide({
         ) : null;
 
     return (
-        <details ref={root} open={defaultOpen || failing} className="igr:group igr:rounded-xl igr:border igr:bg-muted/30">
-            <summary className="igr:flex igr:cursor-pointer igr:list-none igr:items-center igr:gap-3 igr:rounded-xl igr:p-3 igr:focus-visible:outline-none igr:focus-visible:ring-3 igr:focus-visible:ring-ring/25 igr:[&::-webkit-details-marker]:hidden">
-                <LifeBuoy className="igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
-                <span className="igr:min-w-0 igr:flex-1">
-                    <span className="igr:block igr:text-support igr:font-semibold">{t(problemsFirst ? 'guides.ui.connection.titleFailing' : 'guides.ui.connection.title')}</span>
-                    <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(problemsFirst ? 'guides.ui.connection.summaryFailing' : 'guides.ui.connection.summary')}</span>
-                </span>
-                <ChevronDown className="igr:size-4 igr:shrink-0 igr:text-muted-foreground igr:transition-transform igr:group-open:rotate-180" aria-hidden />
-            </summary>
-            <div className="igr:space-y-4 igr:border-t igr:p-3">
-                {problemsFirst ? problemsPart : null}
-                {need.length > 0 ? (
-                    <Part title={t('guides.ui.connection.need')}>
-                        <GuideBullets items={need} />
-                    </Part>
-                ) : null}
-                {steps.length > 0 ? (
-                    <Part title={t('guides.ui.connection.steps')}>
-                        <ol className="igr:list-decimal igr:space-y-1 igr:pl-5 igr:text-support igr:text-muted-foreground igr:marker:font-semibold igr:marker:text-primary">
-                            {steps.map((s) => (
-                                <li key={s}>{s}</li>
-                            ))}
-                        </ol>
-                    </Part>
-                ) : null}
-                <GuideLinks links={CONNECTION_LINKS[card] ?? []} />
-                {notes.length > 0 ? (
-                    <Part title={t('guides.ui.connection.notes')}>
-                        <GuideBullets items={notes} />
-                    </Part>
-                ) : null}
-                {problemsFirst ? null : problemsPart}
-            </div>
-        </details>
+        <BoxFold
+            ref={root}
+            defaultOpen={defaultOpen || failing}
+            icon={LifeBuoy}
+            label={t(problemsFirst ? 'guides.ui.connection.titleFailing' : 'guides.ui.connection.title')}
+            hint={t(problemsFirst ? 'guides.ui.connection.summaryFailing' : 'guides.ui.connection.summary')}
+            bodyClassName="igr:space-y-4"
+        >
+            {problemsFirst ? problemsPart : null}
+            {need.length > 0 ? (
+                <Part title={t('guides.ui.connection.need')}>
+                    <GuideBullets items={need} />
+                </Part>
+            ) : null}
+            {steps.length > 0 ? (
+                <Part title={t('guides.ui.connection.steps')}>
+                    <ol className="igr:list-decimal igr:space-y-1 igr:pl-5 igr:text-support igr:text-muted-foreground igr:marker:font-semibold igr:marker:text-primary">
+                        {steps.map((s) => (
+                            <li key={s}>{s}</li>
+                        ))}
+                    </ol>
+                </Part>
+            ) : null}
+            <GuideLinks links={CONNECTION_LINKS[card] ?? []} />
+            {notes.length > 0 ? (
+                <Part title={t('guides.ui.connection.notes')}>
+                    <GuideBullets items={notes} />
+                </Part>
+            ) : null}
+            {problemsFirst ? null : problemsPart}
+        </BoxFold>
     );
 }
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
     return (
         <div className="igr:space-y-1.5">
-            <h4 className="igr:text-caption igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{title}</h4>
+            <h3 className="igr:text-caption igr:font-medium igr:text-muted-foreground">{title}</h3>
             {children}
         </div>
     );

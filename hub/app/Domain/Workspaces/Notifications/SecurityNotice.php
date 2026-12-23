@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Notifications;
 
+use App\Support\Queue\RetriesMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,7 +21,7 @@ use Illuminate\Notifications\Notification;
  */
 final class SecurityNotice extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
-    use Queueable;
+    use Queueable, RetriesMail;
 
     public const KINDS = [
         'new_device', 'password_changed', 'password_reset', 'email_changed', 'two_factor_enabled', 'two_factor_disabled',

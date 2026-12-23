@@ -1,15 +1,19 @@
 import { LogOut, Monitor, Smartphone, Tablet } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge } from '@/components/ui/badge';
+import { StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { IconTile } from '@/components/ui/icon-tile';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useNow } from '@/hooks/useNow';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { deviceName, othersOf, sortSessions, useCloseOtherSessions, useCloseSession, useSessions, type UserSessionRow } from './sessions';
+
+/** Cuántas se ven sin tocar «Ver las 6 sesiones»: la de este equipo y las dos últimas. */
+const SHOWN = 3;
 
 /**
  * «Sesiones abiertas» de Seguridad (0.34.0, A14, modulos.md M01): dónde está abierta la cuenta, con cerrar una o todas
@@ -17,10 +21,12 @@ import { deviceName, othersOf, sortSessions, useCloseOtherSessions, useCloseSess
  */
 export function SessionsCard() {
     const { t, i18n } = useTranslation();
+    const now = useNow();
     const sessions = useSessions();
     const closeOne = useCloseSession();
     const closeOthers = useCloseOtherSessions();
     const [closing, setClosing] = useState<UserSessionRow | 'others' | null>(null);
+    const [all, setAll] = useState(false);
     const rows = sortSessions(sessions.data?.sessions ?? []);
     const others = othersOf(rows);
 
@@ -43,58 +49,67 @@ export function SessionsCard() {
         }
     };
 
+    // Las de siempre son pocas: con muchas, las últimas y el resto detrás de «Ver las 6 sesiones» (0.84.0).
+    const shown = all || rows.length <= SHOWN + 1 ? rows : rows.slice(0, SHOWN);
+
     return (
-        <Card className="igr:mt-4">
-            <CardHeader>
-                <div className="igr:flex igr:items-start igr:gap-3">
-                    <IconTile icon={Monitor} tone="slate" size="sm" />
-                    <div className="igr:min-w-0 igr:flex-1">
-                        <CardTitle className="igr:text-base">{t('security.sessions.title')}</CardTitle>
-                        <CardDescription className="igr:mt-1">{t('security.sessions.description')}</CardDescription>
-                    </div>
-                </div>
-            </CardHeader>
-            <CardContent className="igr:space-y-3">
-                {sessions.isPending ? (
+        <Card className="igr:mt-4 igr:overflow-hidden">
+            <CardHeading
+                title={t('security.sessions.title')}
+                description={t('security.sessions.description')}
+                action={
+                    others.length > 1 ? (
+                        <Button variant="outline" size="sm" onClick={() => setClosing('others')}>
+                            {t('security.sessions.closeOthers')}
+                        </Button>
+                    ) : null
+                }
+            />
+            {sessions.isPending ? (
+                <div className="igr:border-t igr:p-4 igr:sm:p-5">
                     <Skeleton className="igr:h-16 igr:w-full" />
-                ) : sessions.isError ? (
-                    <p className="igr:text-[13px] igr:text-muted-foreground">{t('errors.generic')}</p>
-                ) : (
-                    <ul className="igr:divide-y igr:rounded-lg igr:border">
-                        {rows.map((s) => (
-                            <li key={s.id} className="igr:flex igr:items-center igr:gap-3 igr:px-3 igr:py-2.5">
-                                <DeviceIcon type={s.device_type} />
-                                <div className="igr:min-w-0 igr:flex-1">
-                                    <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-[13px] igr:font-medium">
-                                        {deviceName(t, s)}
-                                        {s.current ? <Badge variant="success">{t('security.sessions.thisDevice')}</Badge> : null}
-                                    </p>
-                                    <p className="igr:text-xs igr:text-muted-foreground">
-                                        {s.current
-                                            ? t('security.sessions.activeNow')
-                                            : t('security.sessions.lastSeen', { when: formatRelative(s.last_seen_at, i18n.language) })}
-                                        {' · '}
-                                        {t('security.sessions.since', { when: formatDateTime(s.created_at, i18n.language) })}
-                                        {s.ip_hint ? ` · ${t('security.sessions.ip', { ip: s.ip_hint })}` : ''}
-                                    </p>
-                                </div>
-                                {s.current ? null : (
-                                    <Button variant="ghost" size="sm" onClick={() => setClosing(s)} aria-label={t('security.sessions.closeOneLabel', { device: deviceName(t, s) })}>
-                                        <LogOut />
-                                        {t('security.sessions.closeOne')}
-                                    </Button>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-                {others.length > 1 ? (
-                    <Button variant="outline" onClick={() => setClosing('others')}>
-                        {t('security.sessions.closeOthers')}
+                </div>
+            ) : blockedByError(sessions) ? (
+                <p className="igr:border-t igr:px-4 igr:py-4 igr:text-support igr:text-muted-foreground igr:sm:px-5">{t('errors.generic')}</p>
+            ) : (
+                <ul className={CARD_ROWS}>
+                    {shown.map((s) => (
+                        <li key={s.id} className={CARD_ROW}>
+                            <DeviceIcon type={s.device_type} />
+                            <div className="igr:min-w-0 igr:flex-1 igr:text-support">
+                                <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2.5 igr:font-medium">
+                                    {deviceName(t, s)}
+                                    {s.current ? (
+                                        <span className="igr:inline-flex igr:items-center igr:gap-2 igr:font-normal igr:text-muted-foreground">
+                                            <StatusDot tone="success" />
+                                            <span>{t('security.sessions.thisDevice')}</span>
+                                        </span>
+                                    ) : null}
+                                </p>
+                                <p className="igr:text-muted-foreground">
+                                    {s.current ? '' : `${t('security.sessions.lastSeen', { when: formatRelative(s.last_seen_at, i18n.language, now) })} · `}
+                                    {t('security.sessions.since', { when: formatDateTime(s.created_at, i18n.language) })}
+                                    {s.ip_hint ? ` · ${t('security.sessions.ip', { ip: s.ip_hint })}` : ''}
+                                </p>
+                            </div>
+                            {s.current ? null : (
+                                <Button variant="ghost" size="sm" onClick={() => setClosing(s)} aria-label={t('security.sessions.closeOneLabel', { device: deviceName(t, s) })}>
+                                    <LogOut />
+                                    {t('security.sessions.closeOne')}
+                                </Button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-x-4 igr:gap-y-1 igr:border-t igr:px-4 igr:py-3 igr:sm:px-5">
+                <p className="igr:text-caption igr:text-muted-foreground">{t('security.sessions.hint')}</p>
+                {shown.length < rows.length ? (
+                    <Button variant="ghost" size="sm" onClick={() => setAll(true)}>
+                        {t('security.sessions.seeAll', { count: rows.length })}
                     </Button>
                 ) : null}
-                <p className="igr:text-xs igr:text-muted-foreground">{t('security.sessions.hint')}</p>
-            </CardContent>
+            </div>
             <ConfirmDialog
                 open={closing !== null}
                 onOpenChange={(open) => (open ? null : setClosing(null))}

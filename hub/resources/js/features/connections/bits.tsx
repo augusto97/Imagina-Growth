@@ -46,23 +46,3 @@ export function StatusBadge({ status }: { status: ConnectionStatus | 'none' | 'u
     const variant = status === 'active' ? 'success' : status === 'expired' || status === 'error' ? 'warning' : 'outline';
     return <Badge variant={variant}>{t(`connections.status.${status}`)}</Badge>;
 }
-
-/** Iniciales con color, sin logos de marca. */
-export function ProviderMark({ provider }: { provider: 'meta' | 'meta_whatsapp' | 'google' | 'tiktok' | 'linkedin' }) {
-    const tone = {
-        meta: 'igr:bg-blue-600',
-        meta_whatsapp: 'igr:bg-green-600',
-        google: 'igr:bg-emerald-600',
-        tiktok: 'igr:bg-zinc-900 igr:dark:bg-zinc-100 igr:dark:text-zinc-900',
-        linkedin: 'igr:bg-sky-700',
-    }[provider];
-    const letter = { meta: 'M', meta_whatsapp: 'W', google: 'G', tiktok: 'T', linkedin: 'in' }[provider];
-    return (
-        <span
-            aria-hidden
-            className={`igr:inline-flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:text-[13px] igr:font-semibold igr:text-white igr:shadow-xs ${tone}`}
-        >
-            {letter}
-        </span>
-    );
-}

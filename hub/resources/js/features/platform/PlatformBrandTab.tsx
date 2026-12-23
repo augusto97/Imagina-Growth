@@ -1,6 +1,8 @@
 import { ArrowRight, ImageUp, Monitor, Moon, RotateCcw, Sun, Trash2 } from 'lucide-react';
 import { useId, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SaveBar } from '@/components/SaveBar';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -11,8 +13,10 @@ import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { BRAND_ASSETS, type BrandAssetKind, type BrandingValues, type PlatformBranding, usePlatformBranding, useRemoveBrandAsset, useResetBranding, useSaveBranding, useUploadBrandAsset } from './brand-api';
 import {
@@ -42,9 +46,14 @@ import { BrandPreview } from './BrandPreview';
  */
 export function PlatformBrandTab() {
     const query = usePlatformBranding();
-    if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    if (blockedByError(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     if (query.isPending) return <Skeleton className="igr:h-96" />;
-    return <BrandEditor branding={query.data.branding} />;
+    return (
+        <>
+            <StaleLine query={query} />
+            <BrandEditor branding={query.data.branding} />
+        </>
+    );
 }
 
 function BrandEditor({ branding }: { branding: PlatformBranding }) {
@@ -73,6 +82,8 @@ function BrandEditor({ branding }: { branding: PlatformBranding }) {
             onError: (e) => toast.error(t('platformBrand.saveError'), isApiError(e) ? (Object.values(e.fieldErrors)[0] ?? e.message) : undefined),
         });
 
+    useUnsaved(dirty, invalid ? undefined : onSave, { within: ['pestana'] });
+
     const onReset = () =>
         reset.mutate(undefined, {
             onSuccess: (data) => {
@@ -87,8 +98,8 @@ function BrandEditor({ branding }: { branding: PlatformBranding }) {
         <div className="igr:space-y-4">
             <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-2">
                 <div className="igr:space-y-1">
-                    <h2 className="igr:text-sm igr:font-semibold">{t('platformBrand.title')}</h2>
-                    <p className="igr:max-w-2xl igr:text-[13px] igr:text-muted-foreground">{t('platformBrand.description')}</p>
+                    <h2 className="igr:text-body igr:font-semibold">{t('platformBrand.title')}</h2>
+                    <p className="igr:max-w-2xl igr:text-support igr:text-muted-foreground">{t('platformBrand.description')}</p>
                 </div>
                 {branding.factory ? <Badge variant="secondary">{t('platformBrand.factoryBadge')}</Badge> : <Badge variant="brand">{t('platformBrand.customBadge')}</Badge>}
             </div>
@@ -135,23 +146,15 @@ function BrandEditor({ branding }: { branding: PlatformBranding }) {
                 </div>
             </div>
 
-            {dirty ? (
-                <div
-                    role="region"
-                    aria-label={t('platformBrand.unsavedLabel')}
-                    className="igr:sticky igr:bottom-3 igr:z-10 igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:rounded-xl igr:border igr:border-border igr:bg-card igr:p-3 igr:shadow-lg"
-                >
-                    <p className="igr:text-support igr:font-medium">{invalid ? t('platformBrand.colors.invalid') : t('platformBrand.unsaved')}</p>
-                    <div className="igr:flex igr:gap-2">
-                        <Button type="button" variant="ghost" onClick={() => setDraft(saved)} disabled={save.isPending}>
-                            {t('platformBrand.discard')}
-                        </Button>
-                        <Button type="button" onClick={onSave} loading={save.isPending} disabled={invalid || save.isPending}>
-                            {t('platformBrand.save')}
-                        </Button>
-                    </div>
-                </div>
-            ) : null}
+            <SaveBar
+                dirty={dirty}
+                saving={save.isPending}
+                disabled={invalid}
+                hint={invalid ? t('platformBrand.colors.invalid') : undefined}
+                saveLabel={t('platformBrand.save')}
+                onSave={onSave}
+                onDiscard={() => setDraft(saved)}
+            />
 
             <ConfirmDialog
                 open={confirmReset}
@@ -344,7 +347,7 @@ function AssetPreview({ kind, url, branding }: { kind: BrandAssetKind; url: stri
             <div className="igr:flex igr:max-w-full igr:items-center igr:gap-2 igr:rounded-t-lg igr:border igr:border-b-0 igr:border-border/70 igr:bg-card igr:px-3 igr:py-2 igr:shadow-xs">
                 <img src={branding.favicon_url} alt="" className="igr:size-4 igr:shrink-0" />
                 <span className="igr:truncate igr:text-caption igr:font-medium">{branding.display_name}</span>
-                {!url ? <span className="igr:shrink-0 igr:text-[11px] igr:text-muted-foreground">· {t('platformBrand.assets.autoFavicon')}</span> : null}
+                {!url ? <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">· {t('platformBrand.assets.autoFavicon')}</span> : null}
             </div>
         </div>
     );

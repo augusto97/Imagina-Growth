@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Copy, Download, ExternalLink, FileText, Globe, LogIn, Plug, Plus, QrCode, ShieldAlert, ShoppingCart } from 'lucide-react';
+import { ArrowRight, Check, Copy, Download, ExternalLink, FileText, LogIn, Plug, Plus, QrCode, ShieldAlert } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -10,6 +10,7 @@ import { copyText } from '@/components/ui/copy-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
+import { ServiceMark } from '@/components/ui/service-mark';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { qrDownloadUrl, useLandingMutations, useLandingPages } from '@/features/capture/api';
@@ -28,15 +29,17 @@ import { DestinationParts, MissingHalf } from '@/features/measurement/Destinatio
 import { destinationErrors, missingHalf, onlySpend, showsParts } from '@/features/measurement/logic';
 import { ConnectManualDialog } from '@/features/sites/ConnectManualDialog';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
+import { RemovedSites } from '@/features/sites/RemovedSites';
 import { RemoveSiteButton } from '@/features/sites/RemoveSite';
 import { causeAction, causeTitle, ReconnectSteps, SiteHealthBadge } from '@/features/sites/SiteHealth';
 import { GuideHelpButton } from '@/features/guides/GuideHelpButton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
-import type { Connection, ProviderInfo, RedirectProvider } from './api';
-import { useStartConnection } from './api';
+import { type Connection, type ProviderInfo, type RedirectProvider, useStartConnection } from './api';
+import { AskWho } from './AskWho';
 import { type CardKey, IW_AUTHORIZED, sendsCtaClicks, toggleCtaClicks } from './hub';
 import { ProviderConnection, ProviderUnavailable, WhatsAppConnections } from './ProviderParts';
 import { WhatsAppOneClick } from './WhatsAppOneClick';
@@ -48,7 +51,7 @@ export function SheetSection({ title, children, action, id }: { title: ReactNode
     return (
         <section id={id} className="igr:space-y-3 igr:border-t igr:py-5 igr:first:border-t-0 igr:first:pt-0">
             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
-                <h3 className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title}</h3>
+                <h3 className="igr:text-caption igr:font-medium igr:text-muted-foreground">{title}</h3>
                 {action}
             </div>
             {children}
@@ -65,7 +68,7 @@ export function Allows({ card, services }: { card: CardKey; services?: boolean }
         <ul className="igr:space-y-1.5 igr:text-support">
             {bullets.map((b) => (
                 <li key={b} className="igr:flex igr:gap-2">
-                    <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
+                    <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
                     <span>{b}</span>
                 </li>
             ))}
@@ -95,12 +98,10 @@ export function WebSheet({ sites, connectOpen, onConnectOpen, onCapture }: { sit
                             return (
                                 <li key={site.id} className="igr:space-y-2 igr:rounded-lg igr:border igr:p-3">
                                     <div className="igr:flex igr:items-start igr:gap-2.5">
-                                        <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:bg-muted">
-                                            {site.platform === 'woocommerce' ? <ShoppingCart className="igr:size-4" aria-hidden /> : <Globe className="igr:size-4" aria-hidden />}
-                                        </span>
+                                        <ServiceMark service={site.platform} />
                                         <div className="igr:min-w-0 igr:flex-1">
                                             <p className="igr:truncate igr:text-support igr:font-medium">{site.name ?? site.host}</p>
-                                            <p className="igr:truncate igr:text-xs igr:text-muted-foreground">
+                                            <p className="igr:truncate igr:text-caption igr:text-muted-foreground">
                                                 {site.host}
                                                 {site.plugin_version ? ` · ${t('connections.hub.sheet.plugin', { version: site.plugin_version })}` : ''}
                                                 {site.last_event_at ? ` · ${t('connections.hub.sheet.lastData', { when: formatRelative(site.last_event_at, workspace.locale) })}` : ''}
@@ -109,12 +110,12 @@ export function WebSheet({ sites, connectOpen, onConnectOpen, onCapture }: { sit
                                         <SiteHealthBadge site={site} />
                                     </div>
                                     {cause ? (
-                                        <p className="igr:rounded-md igr:bg-muted/60 igr:px-2.5 igr:py-2 igr:text-xs igr:text-muted-foreground">
+                                        <p className="igr:rounded-md igr:bg-muted/60 igr:px-2.5 igr:py-2 igr:text-caption igr:text-muted-foreground">
                                             <span className="igr:font-medium igr:text-foreground">{causeTitle(t, cause)}</span> {causeAction(t, cause)}
                                         </p>
                                     ) : null}
                                     {site.status === 'disconnected' ? (
-                                        <ReconnectSteps site={site}>{canManage ? <RemoveSiteButton workspaceId={workspace.id} site={site} /> : null}</ReconnectSteps>
+                                        <ReconnectSteps site={site}>{canManage ? <RemoveSiteButton workspaceId={workspace.id} site={site} locale={workspace.locale} /> : null}</ReconnectSteps>
                                     ) : null}
                                     <Button asChild size="sm" variant={site.status === 'disconnected' ? 'ghost' : 'outline'}>
                                         <Link to={`/w/${workspace.id}/sitios/${site.id}`}>
@@ -132,7 +133,7 @@ export function WebSheet({ sites, connectOpen, onConnectOpen, onCapture }: { sit
                     <ol className="igr:space-y-2 igr:text-support">
                         {(['step1', 'step2', 'step3'] as const).map((k, i) => (
                             <li key={k} className="igr:flex igr:gap-2.5">
-                                <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-[11px] igr:font-semibold igr:text-brand-soft-foreground">{i + 1}</span>
+                                <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-semibold igr:text-brand-soft-foreground">{i + 1}</span>
                                 <span>{t(`connections.hub.sheet.web.${k}`)}</span>
                             </li>
                         ))}
@@ -147,7 +148,7 @@ export function WebSheet({ sites, connectOpen, onConnectOpen, onCapture }: { sit
                             {list.length > 0 ? t('connections.hub.sheet.web.another') : t('connections.hub.sheet.web.connect')}
                         </Button>
                     ) : (
-                        <p className="igr:text-support igr:text-muted-foreground">{t('ui.locked.askAdmin.site')}</p>
+                        <p className="igr:text-support igr:text-muted-foreground"><AskWho what="site" /></p>
                     )}
                     <PluginDownloadButton />
                 </div>
@@ -159,6 +160,7 @@ export function WebSheet({ sites, connectOpen, onConnectOpen, onCapture }: { sit
                     {t('connections.hub.sheet.web.toCapture')}
                 </Button>
             </SheetSection>
+            {canManage ? <RemovedSites workspaceId={workspace.id} locale={workspace.locale} /> : null}
             {canManage ? <ConnectManualDialog workspaceId={workspace.id} open={connectOpen} onOpenChange={onConnectOpen} /> : null}
         </>
     );
@@ -201,7 +203,7 @@ export function CaptureSheet() {
                 <Allows card="capture" />
             </SheetSection>
             <SheetSection title={t('connections.hub.sheet.capture.yours')}>
-                {pages.isError ? (
+                {blockedByError(pages) ? (
                     <ErrorState error={pages.error} onRetry={() => void pages.refetch()} />
                 ) : pages.isPending ? (
                     <Skeleton className="igr:h-24" />
@@ -227,7 +229,7 @@ export function CaptureSheet() {
                                     <Label htmlFor={`url-${page.id}`} className="igr:sr-only">
                                         {t('connections.hub.sheet.capture.url')}
                                     </Label>
-                                    <Input id={`url-${page.id}`} readOnly value={page.url} className="igr:font-mono igr:text-xs" />
+                                    <Input id={`url-${page.id}`} readOnly value={page.url} className="igr:font-mono igr:text-caption" />
                                     <Button size="icon" variant="outline" onClick={() => copy(page.url)} aria-label={t('connections.hub.sheet.capture.copy')}>
                                         {copied === page.url ? <Check aria-hidden /> : <Copy aria-hidden />}
                                     </Button>
@@ -253,7 +255,7 @@ export function CaptureSheet() {
                                     </Button>
                                 </div>
                                 {page.stats ? (
-                                    <p className="igr:text-xs igr:text-muted-foreground igr:tabular-nums">
+                                    <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                                         {t('connections.hub.sheet.capture.stats', { views: page.stats.views, leads: page.stats.submissions })}
                                     </p>
                                 ) : null}
@@ -365,13 +367,13 @@ export function WhatsAppSheet({ accounts, meta, signup }: { accounts: ChannelAcc
                                 {t('connections.hub.sheet.whatsapp.manual')}
                             </Button>
                         </div>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('connections.hub.sheet.whatsapp.cost')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('connections.hub.sheet.whatsapp.cost')}</p>
                         {unofficial ? (
                             <div className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:border igr:border-dashed igr:p-3">
-                                <ShieldAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden="true" />
+                                <ShieldAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning-icon" aria-hidden="true" />
                                 <div className="igr:min-w-0 igr:flex-1 igr:space-y-1">
-                                    <h4 className="igr:text-[13px] igr:font-semibold">{t('connections.hub.sheet.whatsapp.imaginaWhatsTitle')}</h4>
-                                    <p className="igr:text-xs igr:text-muted-foreground">
+                                    <h4 className="igr:text-support igr:font-semibold">{t('connections.hub.sheet.whatsapp.imaginaWhatsTitle')}</h4>
+                                    <p className="igr:text-caption igr:text-muted-foreground">
                                         {isOwner ? t('connections.hub.sheet.whatsapp.imaginaWhats') : t('channels.wa.ownerOnly')}
                                     </p>
                                     <Button variant="outline" size="sm" disabled={!isOwner} onClick={() => setDialog('imagina_whats')}>
@@ -382,7 +384,7 @@ export function WhatsAppSheet({ accounts, meta, signup }: { accounts: ChannelAcc
                         ) : null}
                     </div>
                 ) : (
-                    <p className="igr:text-support igr:text-muted-foreground">{t('ui.locked.askAdmin.channel')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground"><AskWho what="channel" /></p>
                 )}
             </SheetSection>
             <WhatsAppDialog open={dialog === 'manual'} meta={meta} onClose={() => setDialog(null)} onZender={() => setDialog('zender')} />
@@ -441,7 +443,7 @@ export function SocialSheet({ kind, accounts, meta, onPick }: { kind: 'messenger
                         {meta && !meta.configured ? <ProviderUnavailable info={meta} /> : null}
                     </div>
                 ) : (
-                    <p className="igr:text-support igr:text-muted-foreground">{t('ui.locked.askAdmin.channel')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground"><AskWho what="channel" /></p>
                 )}
             </SheetSection>
             <SocialDialog kind={kind} open={manual} onClose={() => setManual(false)} />
@@ -481,17 +483,17 @@ export function EmailSheet({ accounts, meta }: { accounts: ChannelAccount[]; met
                             {t('connections.hub.sheet.email.platform')}
                             {platform ? <Badge variant="brand">{t('connections.hub.sheet.email.recommended')}</Badge> : <Badge variant="outline">{t('connections.hub.sheet.email.notInPlan')}</Badge>}
                         </p>
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('connections.hub.sheet.email.platformHelp')}</p>
+                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('connections.hub.sheet.email.platformHelp')}</p>
                     </div>
                     {apiProviders.length > 0 ? (
                         <div className="igr:rounded-lg igr:border igr:p-3">
                             <p className="igr:text-support igr:font-medium">{t('connections.hub.sheet.email.api')}</p>
-                            <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('connections.hub.sheet.email.apiHelp', { providers: listFormat.format(apiProviders) })}</p>
+                            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('connections.hub.sheet.email.apiHelp', { providers: listFormat.format(apiProviders) })}</p>
                         </div>
                     ) : null}
                     <div className="igr:rounded-lg igr:border igr:p-3">
                         <p className="igr:text-support igr:font-medium">{t('connections.hub.sheet.email.own')}</p>
-                        <p className="igr:mt-1 igr:text-xs igr:text-muted-foreground">{t('connections.hub.sheet.email.ownHelp')}</p>
+                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('connections.hub.sheet.email.ownHelp')}</p>
                     </div>
                 </div>
                 {canManage ? (
@@ -500,7 +502,7 @@ export function EmailSheet({ accounts, meta }: { accounts: ChannelAccount[]; met
                         {t('connections.hub.sheet.email.connect')}
                     </Button>
                 ) : (
-                    <p className="igr:text-support igr:text-muted-foreground">{t('connections.alerts.askAdmin')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground"><AskWho what="connect" /></p>
                 )}
             </SheetSection>
             <EmailDialog
@@ -638,7 +640,7 @@ export function AdsSheet({
                             description={t(`connections.hub.sheet.ads.ctaHelp_${provider}`)}
                         />
                         {provider === 'google' && cta ? (
-                            <div className="igr:mt-3 igr:ml-14 igr:space-y-2 igr:text-xs">
+                            <div className="igr:mt-3 igr:ml-14 igr:space-y-2 igr:text-caption">
                                 <p className={contactAction ? 'igr:text-muted-foreground' : 'igr:text-warning'}>
                                     {contactAction ? t('connections.hub.sheet.ads.contactAction', { id: contactAction }) : t('connections.hub.sheet.ads.contactMissing')}
                                 </p>

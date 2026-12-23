@@ -96,6 +96,38 @@ it('el panel configura las opciones sin romper las claves existentes', function 
     $this->actingAs($viewer)->putJson($url, [])->assertForbidden();
 });
 
+it('lo que escriben en «Otro» se lee en la encuesta y la línea de tiempo dice las palabras del negocio, también de una opción que ya no está (0.84.0)', function () {
+    $url = "/api/w/{$this->ws->publicId()}/surveys/hdyhau";
+    $body = ['status' => 'active', 'title' => 'Una pregunta', 'question' => '¿Cómo nos conociste?', 'thanks' => 'Gracias', 'allow_other' => true, 'other_label' => 'Otra forma'];
+    $shop = ['key' => 'tienda_fisica', 'label' => 'En el local de la 23'];
+    $rest = [['key' => 'instagram', 'label' => 'Instagram'], ['key' => 'google', 'label' => 'Google']];
+    $this->actingAs($this->owner)->putJson($url, $body + ['options' => [$shop, ...$rest]])->assertOk();
+    $surveyId = $this->getJson("/p/{$this->site->public_key}/widgets.json?page_type=thankyou")->json('widgets.0.id');
+
+    $this->postSigned($this->site, $this->secret, [$this->envelope($this->site, 'order.paid', ['order' => $this->orderSnapshot()], ['identity' => ['anonymous_id' => 'anon-1']])]);
+    $this->runWorker();
+    answerSurvey($this, $surveyId, ['order_token' => orderToken($this, '1234'), 'answer' => 'tienda_fisica'])->assertStatus(202);
+    // Del mismo cliente en otra compra: lo escribió con sus palabras. Dos personas dijeron lo mismo.
+    answerSurvey($this, $surveyId, ['order_token' => orderToken($this, '1235'), 'answer' => 'otro', 'other' => 'Una valla en la autopista', 'anonymous_id' => 'anon-1'])->assertStatus(202);
+    answerSurvey($this, $surveyId, ['order_token' => orderToken($this, '1236'), 'answer' => 'otro', 'other' => ' una valla  en la AUTOPISTA '])->assertStatus(202);
+    answerSurvey($this, $surveyId, ['order_token' => orderToken($this, '1237'), 'answer' => 'otro', 'other' => 'Me lo dijo Ana, ana.perez@correo.co'])->assertStatus(202);
+    answerSurvey($this, $surveyId, ['order_token' => orderToken($this, '1238'), 'answer' => 'otro'])->assertStatus(202);
+
+    // El negocio quita la opción: lo que ya respondieron se sigue leyendo con sus palabras.
+    $res = $this->actingAs($this->owner)->putJson($url, $body + ['options' => $rest])->assertOk();
+    expect(collect($res->json('questions.retired'))->firstWhere('key', 'tienda_fisica'))->toBe($shop)
+        ->and(array_map(fn (array $o) => [$o['text'], $o['count']], $res->json('responses.others')))->toBe([['Una valla en la autopista', 2], ['Me lo dijo Ana, a********@c*****.co', 1]])
+        ->and($res->json('responses.by_answer'))->toBe(['otro' => 4, 'tienda_fisica' => 1]);
+
+    // Y en los grupos se elige por ese texto, no por su clave.
+    $answers = collect($this->getJson("/api/w/{$this->ws->publicId()}/segments/options")->assertOk()->json('survey_answers'))->pluck('name', 'key');
+    expect($answers['tienda_fisica'])->toBe('En el local de la 23')->and($answers['otro'])->toBe('Otra forma')->and($answers['instagram'])->toBe('Instagram');
+
+    $contact = app(CurrentWorkspace::class)->run($this->ws, fn () => Contact::query()->firstOrFail());
+    $timeline = $this->getJson("/api/w/{$this->ws->publicId()}/contacts/{$contact->publicId()}/timeline?groups[]=encuestas")->assertOk();
+    expect(collect($timeline->json('data'))->pluck('summary.answer')->sort()->values()->all())->toBe(['En el local de la 23', 'Otra forma: Una valla en la autopista']);
+});
+
 it('el tablero suma solo lo pagado y la tasa va sobre los pedidos en los que se mostró, con los mismos filtros', function () {
     config(['igr.analytics.cache' => false]);
     $survey = app(CurrentWorkspace::class)->run($this->ws, fn () => app(HdyhauSurvey::class)->for($this->ws));

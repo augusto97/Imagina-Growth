@@ -29,5 +29,5 @@
         </div>
     </form>
     <hr>
-    <p class="muted">{{ __('Los avisos de tus pedidos (confirmación, envío) te seguirán llegando.') }}</p>
+    <p class="muted">{{ __('Los avisos de tus citas o pedidos (confirmaciones, envíos y recordatorios) te seguirán llegando.') }}</p>
 @endsection

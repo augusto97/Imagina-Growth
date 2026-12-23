@@ -26,4 +26,8 @@
 
 {{ __('Míralas en Plataforma → Cobros y en la pasarela. Si la tarjeta ya no sirve, pídeles que cambien el medio de pago.') }}
 @endif
+
+<x-mail::button :url="$url">
+{{ __('Abrir el panel') }}
+</x-mail::button>
 </x-mail::message>

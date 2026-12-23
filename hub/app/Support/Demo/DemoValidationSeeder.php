@@ -11,6 +11,7 @@ use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
 use App\Domain\Flows\Library\FlowLibrary;
+use App\Domain\Flows\Library\LibraryCatalog;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Models\ConversationEvent;
@@ -112,7 +113,7 @@ final class DemoValidationSeeder
     {
         $this->ownerId = (string) $workspace->users()->orderBy('users.created_at')->value('users.id');
         $wa = $this->whatsapp($workspace);
-        $this->templates($workspace, $wa);
+        $this->templates($workspace, $wa, $kind);
         $this->agent($workspace, $kind);
         if ($this->ownerId !== '') {
             // La prueba empieza en el Inicio: la cuenta ya está configurada y la bienvenida, vista.
@@ -154,12 +155,18 @@ final class DemoValidationSeeder
      * Las plantillas de WhatsApp que usan los flujos de la biblioteca, instaladas y aprobadas en el número de
      * demostración, como en una cuenta con su número oficial y las plantillas ya aprobadas por Meta: así las
      * estrategias se prenden con un clic (tarea 4: los carritos abandonados). El proveedor de demostración no tiene
-     * plantillas de Meta, así que al enviar se componen como texto (igual que con un número no oficial).
+     * plantillas de Meta, así que al enviar se componen como texto (igual que con un número no oficial). Solo las que le sirven a ese
+     * tipo de negocio, como las instala un negocio de verdad (0.84.0): la clínica traía 40, casi todas de carritos y pedidos.
+     *
+     * @param  'store'|'services'  $kind
      */
-    private function templates(Workspace $workspace, ChannelAccount $wa): void
+    private function templates(Workspace $workspace, ChannelAccount $wa, string $kind): void
     {
         $keys = [];
         foreach ([...FlowLibrary::all(), ...FlowLibrary::extras()] as $flow) {
+            if (! in_array(LibraryCatalog::audience((string) $flow['key']), [$kind, 'both'], true)) {
+                continue;
+            }
             $graph = $flow['graph'] ?? null;
             $keys = [...$keys, ...FlowBlock::channelsOf(is_array($graph) ? $graph : [])['wa_keys']];
         }

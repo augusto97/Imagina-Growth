@@ -3,8 +3,10 @@ import {
     agentApplyPayload,
     audienceOf,
     businessChoice,
+    exampleFacts,
     initialStep,
     initialWhen,
+    pendingSteps,
     preselectedVertical,
     previousStep,
     profileTopics,
@@ -44,16 +46,34 @@ describe('el asistente y la bienvenida', () => {
         expect(previousStep(SERVICES, 'connect')).toBe('channels');
     });
 
-    it('la barra de pasos marca los anteriores como hechos y el que se ve como actual', () => {
-        // Sin «Listo», como «3 de 6 pasos» del Inicio.
-        expect(stepperStatuses(STORE, 'channels').map((s) => s.status)).toEqual(['done', 'done', 'current', 'todo', 'todo', 'todo']);
-        expect(stepperStatuses(SERVICES, 'channels').map((s) => s.status)).toEqual(['done', 'current', 'todo', 'todo', 'todo', 'todo']);
+    it('la barra de pasos solo marca lo que está hecho de verdad; lo saltado queda pendiente (0.84.0)', () => {
+        // Sin «Listo», como «3 de 6 pasos» del Inicio. Un consultorio que siguió sin conectar su WhatsApp no lo ve como listo.
+        expect(stepperStatuses(SERVICES, 'connect')).toEqual([
+            { key: 'business', status: 'todo', skipped: true },
+            { key: 'channels', status: 'todo', skipped: true },
+            { key: 'connect', status: 'current', skipped: false },
+            { key: 'agent', status: 'todo', skipped: false },
+            { key: 'try', status: 'todo', skipped: false },
+            { key: 'strategies', status: 'todo', skipped: false },
+        ]);
         expect(stepPosition(SERVICES, 'agent')).toEqual({ current: 4, total: 6 });
         expect(stepPosition(SERVICES, 'done')).toBeNull();
         // Un paso hecho de verdad después del que se ve sale hecho, no pendiente (0.59.0).
         const agentDone = { steps: STORE.steps.map((s) => (s.key === 'agent' ? { ...s, done: true } : s)) };
-        expect(stepperStatuses(agentDone, 'connect').map((s) => s.status)).toEqual(['done', 'current', 'todo', 'done', 'todo', 'todo']);
-        expect(stepperStatuses(STORE, 'done').every((s) => s.status === 'done')).toBe(true);
+        expect(stepperStatuses(agentDone, 'connect').map((s) => s.status)).toEqual(['todo', 'current', 'todo', 'done', 'todo', 'todo']);
+        expect(stepperStatuses(agentDone, 'done').filter((s) => s.status === 'done')).toHaveLength(1);
+    });
+
+    it('«Listo» dice lo que falta: sin «Listo» ni lo que el plan no trae (0.84.0)', () => {
+        expect(pendingSteps(SERVICES)).toEqual(['business', 'channels', 'connect', 'agent', 'try', 'strategies']);
+        const noAgent = { steps: STORE.steps.map((s) => (s.key === 'agent' || s.key === 'try' ? { ...s, available: false } : { ...s, done: s.key !== 'channels' })) } as typeof STORE;
+        expect(pendingSteps(noAgent)).toEqual(['channels']);
+    });
+
+    it('los ejemplos de la ficha son del país, la moneda y el tipo de negocio (0.84.0)', () => {
+        expect(exampleFacts('CO', 'COP', true)).toEqual({ city: 'Medellín', price: 80_000 });
+        expect(exampleFacts('MX', 'MXN', false)).toEqual({ city: 'Guadalajara', price: 899 });
+        expect(exampleFacts('EC', 'USD', true)).toEqual({ city: 'tu ciudad', price: 30 });
     });
 
     it('«Tu agente aprende»: los temas del negocio y lo que se guarda al aprobar', () => {

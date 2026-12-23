@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import { pollInterval } from '@/lib/realtime';
+import { usePollInterval } from '@/lib/realtime';
 
 /* Avisos (lote 0.4.0, hub/routes/api/notices.php, docs/avisos.md). */
 
@@ -80,10 +80,11 @@ export const noticeKeys = {
 
 /** Cuántos avisos sin leer: cada minuto sin tiempo real, cada 5 con Reverb conectado (el canal avisa de lo nuevo). */
 export function useUnreadNotices(ws: string) {
+    const every = usePollInterval(60_000, 300_000);
     return useQuery({
         queryKey: noticeKeys.unread(ws),
         queryFn: ({ signal }) => api.get<{ unread: number }>(`${wsPath(ws)}/notices/unread`, signal),
-        refetchInterval: () => pollInterval(60_000, 300_000),
+        refetchInterval: every,
         refetchOnWindowFocus: true,
         staleTime: 15_000,
     });

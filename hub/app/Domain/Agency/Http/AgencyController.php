@@ -33,12 +33,12 @@ final class AgencyController
 {
     use ResolvesAgency;
 
-    /** GET agency/overview */
+    /** GET agency/overview?partial=1 (0.84.0: con `partial`, los clientes sin calcular llegan con `pending` y la pantalla vuelve a preguntar) */
     public function overview(Request $request, AgencyOverview $overview): JsonResponse
     {
         $user = $this->agencyUser($request);
         $ids = $this->agencyAccountIds($user);
-        $data = $overview->handle($ids);
+        $data = $overview->handle($ids, $request->boolean('partial'));
         foreach ($data['accounts'] as $i => $account) {
             $data['accounts'][$i]['can_manage'] = AgencyAccess::isOwner($user, substr((string) $account['id'], 4));
         }

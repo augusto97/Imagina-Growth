@@ -8,6 +8,7 @@ import { FullPageSkeleton, needsTwoFactor, NotFoundPage } from '@/components/lay
 import { Button } from '@/components/ui/button';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { useBrandSync } from '@/lib/brand';
+import { setBusinessTimeZone } from '@/lib/format';
 import { setLocale } from '@/lib/i18n';
 import { useUi } from '@/stores/ui';
 
@@ -32,6 +33,7 @@ export function OnboardingShell({ children, exitLabel, aside }: { children: (bas
         }
     }, [workspace, setLastWorkspace]);
     useBrandSync(workspace ? (workspace.branding ?? null) : undefined);
+    if (workspace) setBusinessTimeZone(workspace.timezone);
 
     if (!me) {
         return <FullPageSkeleton />;
@@ -60,7 +62,7 @@ export function OnboardingShell({ children, exitLabel, aside }: { children: (bas
                         </Link>
                     </Button>
                 </header>
-                <main id="igr-main" className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
+                <main id="igr-main" tabIndex={-1} className="igr:relative igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
                     {children(base)}
                 </main>
             </div>

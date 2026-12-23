@@ -57,6 +57,11 @@ export function hasFilters(filters: AuditFilters): boolean {
     return filters.user !== '' || filters.type !== '' || filters.from !== '' || filters.to !== '';
 }
 
+/** Cuántos filtros hay detrás de «Filtros» en el celular: el tipo va a la vista, así que no cuenta. */
+export function hiddenFilters(filters: AuditFilters): number {
+    return [filters.user, filters.from, filters.to].filter((v) => v !== '').length;
+}
+
 /** «Hasta» antes de «Desde»: el hub lo rechaza, así que no se pide. */
 export function datesInvalid(filters: AuditFilters): boolean {
     return filters.from !== '' && filters.to !== '' && filters.to < filters.from;

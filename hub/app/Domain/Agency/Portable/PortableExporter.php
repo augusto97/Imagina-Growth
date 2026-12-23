@@ -101,7 +101,7 @@ final class PortableExporter
         $version = $flow->draftVersion() ?? $flow->currentVersion();
         $flow->forceFill($flow->editing()); // el borrador completo, no los ajustes publicados con los pasos nuevos (0.78.0)
         if ($flow->exclusions) {
-            $this->warnings[] = __('Las exclusiones entre flujos no se copian: elígelas de nuevo en el destino.');
+            $this->warnings[] = __('Las exclusiones entre automatizaciones no se copian: elígelas de nuevo en el destino.');
         }
 
         return ['name' => $flow->name, 'description' => $flow->description, 'item' => [

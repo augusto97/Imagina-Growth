@@ -26,6 +26,12 @@ it('inyecta en el HTML la conexión pública a Reverb y la versión, sin el secr
         ->and($html)->not->toContain('secreto-que-no-sale');
 });
 
+it('una pestaña abierta durante una actualización se entera de la versión publicada', function () {
+    config(['app.version' => '0.84.0']);
+
+    $this->actingAs($this->userWith2fa()->fresh())->getJson('/api/me')->assertOk()->assertJsonPath('version', '0.84.0');
+});
+
 it('sin sesión el HTML no dice la versión instalada ni si hay dueño (A18)', function () {
     $this->withoutVite();
     config(['app.version' => '0.4.0', 'igr.registration_open' => false]);
@@ -57,12 +63,12 @@ it('precarga el subconjunto latino de cada fuente variable del build y nada sin 
     $manifest = (string) tempnam(sys_get_temp_dir(), 'igr-manifest');
     file_put_contents($manifest, (string) json_encode([
         'resources/js/main.tsx' => ['file' => 'assets/main-abc.js', 'isEntry' => true],
-        'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2' => ['file' => 'assets/inter-latin-wght-normal-X1.woff2'],
-        'node_modules/@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2' => ['file' => 'assets/inter-latin-ext-wght-normal-X2.woff2'],
-        'node_modules/@fontsource-variable/inter/files/inter-cyrillic-wght-normal.woff2' => ['file' => 'assets/inter-cyrillic-wght-normal-X3.woff2'],
+        'node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2' => ['file' => 'assets/inter-latin-opsz-normal-X1.woff2'],
+        'node_modules/@fontsource-variable/inter/files/inter-latin-ext-opsz-normal.woff2' => ['file' => 'assets/inter-latin-ext-opsz-normal-X2.woff2'],
+        'node_modules/@fontsource-variable/inter/files/inter-cyrillic-opsz-normal.woff2' => ['file' => 'assets/inter-cyrillic-opsz-normal-X3.woff2'],
     ]));
 
-    expect(SpaRuntime::fontPreloads($manifest))->toBe([asset('build/assets/inter-latin-wght-normal-X1.woff2')])
+    expect(SpaRuntime::fontPreloads($manifest))->toBe([asset('build/assets/inter-latin-opsz-normal-X1.woff2')])
         ->and(SpaRuntime::fontPreloads($manifest.'-no-existe'))->toBe([]);
     unlink($manifest);
 });

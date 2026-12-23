@@ -47,11 +47,3 @@ export function moneyLine(rows: readonly MoneyRow[], locale = 'es-CO'): string |
 export function payingAccounts(summary: PlatformSummary): number {
     return summary.monthly.reduce((n, r) => n + r.accounts, 0);
 }
-
-/**
- * Los que no están al día, solo los que hay (0.59.0): «Prueba 2 · gracia 1» en lugar de «… · suspendidos 0», que en una
- * tarjeta angosta se cortaba. Las claves son de `platform.summary.billingPart`; vacía si todos están al día.
- */
-export function billingParts(billing: { trial: number; grace: number; suspended: number }): { key: 'trial' | 'grace' | 'suspended'; count: number }[] {
-    return (['trial', 'grace', 'suspended'] as const).filter((k) => billing[k] > 0).map((k) => ({ key: k, count: billing[k] }));
-}

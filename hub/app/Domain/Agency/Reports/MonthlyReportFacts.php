@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Reports;
 
+use App\Analytics\Semantic\HistoryStart;
 use App\Analytics\Semantic\MetricQuery;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Analytics\Semantic\Period;
@@ -82,6 +83,8 @@ final class MonthlyReportFacts
         [$prevFrom, $prevTo] = $draft ? MoneyGenerated::sameStretchLastMonth($workspace, $now) : [$from->subMonth(), $from];
         $money = $this->money->forWorkspace($workspace, $from, $to);
         $previous = $this->money->forWorkspace($workspace, $prevFrom, $prevTo);
+        // Contra un mes en el que el negocio casi no existía, un porcentaje no dice nada (0.84.0): van las cifras, sin el cambio.
+        $compare = HistoryStart::covers(HistoryStart::of($workspace), $prevFrom, $prevTo);
         $labels = self::moduleLabels();
 
         $mode = self::mode($workspace);
@@ -94,7 +97,7 @@ final class MonthlyReportFacts
                     continue; // no usa leads
                 }
             }
-            $kpis[] = $kpi + ['clave' => $key, 'anterior' => $before[$key]['valor'], 'cambio_pct' => self::change((float) $kpi['valor'], (float) $before[$key]['valor'])];
+            $kpis[] = $kpi + ['clave' => $key, 'anterior' => $before[$key]['valor'], 'cambio_pct' => $compare ? self::change((float) $kpi['valor'], (float) $before[$key]['valor']) : null];
         }
 
         $modules = [];
@@ -125,7 +128,7 @@ final class MonthlyReportFacts
                 'ventas_tienda' => self::round($money['store_total']),
                 'participacion_pct' => $money['share_pct'],
                 'mes_anterior' => self::round($previous['total']),
-                'cambio_vs_anterior_pct' => self::change((float) $money['total'], (float) $previous['total']),
+                'cambio_vs_anterior_pct' => $compare ? self::change((float) $money['total'], (float) $previous['total']) : null,
                 'por_modulo' => $modules,
             ],
             'kpis' => $kpis,
@@ -239,7 +242,7 @@ final class MonthlyReportFacts
      */
     private function predictions(Workspace $workspace): array
     {
-        $base = DB::table('contacts')->where('workspace_id', $workspace->id)->whereNull('merged_into_id');
+        $base = DB::table('contacts')->where('workspace_id', $workspace->id)->whereNull('deleted_at')->whereNull('merged_into_id');
         $clv = (clone $base)->whereNotNull('predicted_clv_12m_ws');
 
         return [

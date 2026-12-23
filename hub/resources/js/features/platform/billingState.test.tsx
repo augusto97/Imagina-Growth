@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/format';
-import { type AccountBillingState, billingInput, BillingStateNote, ChangeBillingState, tomorrow } from './BillingState';
+import { type AccountBillingState, billingInput, BillingStateDialog, BillingStateNote, tomorrow } from './BillingState';
 
 /* El cobro de un cliente en Plataforma (0.81.0, modulos.md M21): a mano con motivo y fecha, la prueba y la gracia. */
 
@@ -15,15 +15,18 @@ function show(a: AccountBillingState) {
     render(
         <QueryClientProvider client={new QueryClient()}>
             <BillingStateNote account={a} locale="es-CO" />
-            <ChangeBillingState account={a} />
         </QueryClientProvider>,
     );
 }
 
+const onClose = vi.fn();
 function open(a: AccountBillingState) {
-    show(a);
-    fireEvent.click(screen.getByRole('button', { name: 'Cambiar el cobro de Agencia Sur' }));
-    return screen.getByRole('dialog');
+    render(
+        <QueryClientProvider client={new QueryClient()}>
+            <BillingStateDialog account={a} onClose={onClose} />
+        </QueryClientProvider>,
+    );
+    return screen.getByRole('dialog', { name: 'Cobro de Agencia Sur' });
 }
 
 afterEach(() => {
@@ -64,6 +67,12 @@ describe('cómo se ve', () => {
         expect(screen.queryByText(/Negocio tranquilo/)).toBeNull();
     });
 
+    it('al día no lleva insignia de color: es lo normal', () => {
+        show(account());
+        expect(screen.getByText('Al día').tagName).toBe('SPAN');
+        expect(screen.getByText('Al día').className).toContain('text-muted-foreground');
+    });
+
     it('la prueba dice hasta cuándo va o que no tiene fecha', () => {
         show(account({ billing_status: 'trial', trial_ends_at: '2027-02-10T12:00:00Z' }));
         expect(screen.getByText(`Prueba hasta el ${FEB}`)).toBeTruthy();
@@ -84,7 +93,7 @@ describe('cambiarlo', () => {
         fireEvent.change(within(dialog).getByLabelText(/^Motivo/), { target: { value: 'Paga a fin de mes' } });
         fireEvent.click(save);
         await waitFor(() => expect(put).toHaveBeenCalledWith('/api/platform/accounts/acc_1/billing-status', { status: 'grace', grace_days: 15, reason: 'Paga a fin de mes' }));
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await waitFor(() => expect(onClose).toHaveBeenCalled());
     });
 
     it('lo que está a mano propone volver a automático', async () => {

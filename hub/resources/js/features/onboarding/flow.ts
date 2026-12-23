@@ -27,13 +27,29 @@ export function previousStep(state: Pick<Onboarding, 'steps'>, current: Onboardi
 }
 
 /**
- * Los pasos para la barra de arriba, sin «Listo» (como «3 de 6 pasos» del Inicio): el que se ve, actual; los anteriores
- * y los que ya están hechos de verdad, hechos (0.59.0: antes un paso hecho después del que se ve salía pendiente).
+ * Los pasos para la barra de arriba, sin «Listo» (como «3 de 6 pasos» del Inicio): el que se ve, actual, y hechos solo los que
+ * están hechos de verdad. Los que se dejaron atrás sin hacer (`skipped`) dicen «Pendiente»: antes salían con ✓ y quien no
+ * conectó su WhatsApp creía que ya estaba (0.84.0).
  */
-export function stepperStatuses(state: Pick<Onboarding, 'steps'>, viewing: OnboardingStepKey): { key: OnboardingStepKey; status: 'done' | 'current' | 'todo' }[] {
+export function stepperStatuses(state: Pick<Onboarding, 'steps'>, viewing: OnboardingStepKey): { key: OnboardingStepKey; status: 'done' | 'current' | 'todo'; skipped: boolean }[] {
     const work = state.steps.filter((s) => s.key !== 'done');
     const at = viewing === 'done' ? work.length : work.findIndex((s) => s.key === viewing);
-    return work.map((s, i) => ({ key: s.key, status: i === at ? 'current' : i < at || s.done ? 'done' : 'todo' }));
+    return work.map((s, i) => ({ key: s.key, status: i === at ? 'current' : s.done ? 'done' : 'todo', skipped: i < at && !s.done }));
+}
+
+/** Lo que falta por hacer de verdad, en su orden: sin «Listo» ni lo que el plan no trae (0.84.0). */
+export function pendingSteps(state: Pick<Onboarding, 'steps'>): OnboardingStepKey[] {
+    return state.steps.filter((s) => s.key !== 'done' && !s.done && !('available' in s && !s.available)).map((s) => s.key);
+}
+
+/** Las ciudades y los precios de los ejemplos de la ficha: del país y en la moneda del negocio, redondos. */
+const EXAMPLE_CITY: Record<string, string> = { CO: 'Medellín', MX: 'Guadalajara', VE: 'Caracas' };
+const EXAMPLE_PRICE: Record<string, { store: number; services: number }> = { COP: { store: 189_900, services: 80_000 }, MXN: { store: 899, services: 500 } };
+
+/** Lo que cambia en los ejemplos de «Tu agente aprende» (0.84.0): un consultorio no ve ropa deportiva ni contraentrega. */
+export function exampleFacts(country: string, currency: string, services: boolean): { city: string; price: number } {
+    const price = EXAMPLE_PRICE[currency] ?? { store: 49, services: 30 };
+    return { city: EXAMPLE_CITY[country] ?? 'tu ciudad', price: services ? price.services : price.store };
 }
 
 export function stepOf<K extends OnboardingStepKey>(state: Pick<Onboarding, 'steps'>, key: K): Extract<OnboardingStep, { key: K }> | undefined {

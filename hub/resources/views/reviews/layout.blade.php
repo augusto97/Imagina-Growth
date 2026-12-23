@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex, nofollow">
     <title>@yield('title') · {{ $brand }}</title>
     <style>
-        :root { color-scheme: light dark; --fg: #111827; --muted: #6b7280; --bg: #f6f7f9; --card: #ffffff; --line: #e5e7eb; --accent: #2563eb; --accent-fg: #ffffff; --star: #f59e0b; --star-off: #d1d5db; --ok: #047857; --err: #b91c1c; --soft: #f3f4f6; }
+        :root { color-scheme: light dark; --fg: #111827; --muted: #5b6472; --bg: #f6f7f9; --card: #ffffff; --line: #e5e7eb; --accent: #2563eb; --accent-fg: #ffffff; --star: #f59e0b; --star-off: #d1d5db; --ok: #047857; --err: #b91c1c; --soft: #f3f4f6; }
         @media (prefers-color-scheme: dark) { :root { --fg: #f3f4f6; --muted: #9ca3af; --bg: #0b0f17; --card: #111827; --line: #1f2937; --accent: #60a5fa; --accent-fg: #0b0f17; --star-off: #374151; --ok: #34d399; --err: #f87171; --soft: #1f2937; } }
         * { box-sizing: border-box; }
         body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--fg); -webkit-text-size-adjust: 100%; }
@@ -55,5 +55,9 @@
     <footer>{{ __('Formulario seguro de :brand', ['brand' => $brand]) }}</footer>
 </main>
 @yield('scripts')
+@hasSection('sent')
+{{-- Se envió: ya no hace falta lo que quedó guardado en esta pestaña (0.84.0). --}}
+<script>try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('igr-review:') === 0) { sessionStorage.removeItem(k); } }); } catch (e) {}</script>
+@endif
 </body>
 </html>

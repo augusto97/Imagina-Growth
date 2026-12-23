@@ -9,6 +9,7 @@ use App\Domain\ImaginaBase\Jobs\SyncToBase;
 use App\Domain\ImaginaBase\Models\BaseConnection;
 use App\Domain\ImaginaBase\Models\BaseSync;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
 
@@ -32,7 +33,8 @@ final class SyncBaseCommand extends Command
         foreach ($active->chunk(200) as $chunk) {
             $syncs = BaseSync::withoutWorkspaceScope()->whereIn('connection_id', $chunk->all())->where('enabled', true)
                 ->where(fn ($q) => $q->whereNull('paused_until')->orWhere('paused_until', '<=', now()))->get();
-            foreach ($syncs as $sync) {
+            // Una sincronización que falla no detiene las demás (0.84.0).
+            KeepGoing::each('base.sync', $syncs, function (BaseSync $sync) use ($push, $current, &$count): void {
                 if ($this->option('full')) {
                     $sync->forceFill(['cursor_at' => null, 'cursor_id' => null])->save();
                 }
@@ -45,7 +47,7 @@ final class SyncBaseCommand extends Command
                     SyncToBase::dispatch($sync->id, $sync->workspace_id);
                 }
                 $count++;
-            }
+            }, fn (BaseSync $sync): array => ['workspace' => $sync->workspace_id, 'sync' => $sync->id]);
         }
         $this->info(trans_choice('{0} Nada que sincronizar.|{1} Una sincronización en marcha.|[2,*] :count sincronizaciones en marcha.', $count, ['count' => $count]));
 

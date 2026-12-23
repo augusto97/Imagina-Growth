@@ -25,6 +25,12 @@ final class FormStamp
         return $at.'.'.$nonce.'.'.self::sign($scope, $at, $nonce);
     }
 
+    /** El sello de un formulario que vuelve a pintarse con lo que la persona escribió: el que traía si todavía sirve, para que no empiece a contar de cero. */
+    public static function keep(string $scope, mixed $stamp): string
+    {
+        return is_string($stamp) && self::age($scope, $stamp) !== null ? $stamp : self::issue($scope);
+    }
+
     /** Segundos desde que se pintó el formulario, o null si el sello no es válido, no es de este alcance o venció. */
     public static function age(string $scope, mixed $stamp, ?int $now = null): ?int
     {

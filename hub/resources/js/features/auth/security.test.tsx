@@ -52,6 +52,12 @@ describe('inicio de sesión', () => {
 });
 
 describe('registro', () => {
+    it('a quien llega con una invitación no le habla de conectar su tienda (0.84.0)', () => {
+        show(<RegisterPage />, `/registro?email=ana%40tienda.co&next=${encodeURIComponent('/invitacion/tok123?v=prueba')}`);
+        expect(screen.getByText(/entras a trabajar con tu equipo/)).toBeTruthy();
+        expect(screen.queryByText(/tu tienda/)).toBeNull();
+    });
+
     it('manda el token de la invitación y la prueba del correo', async () => {
         show(<RegisterPage />, `/registro?email=ana%40tienda.co&next=${encodeURIComponent('/invitacion/tok123?v=prueba')}`);
         fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana Ruiz' } });

@@ -1,5 +1,6 @@
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, isApiError } from '@/lib/api';
+import { claimTab } from '@/lib/tabMemory';
 import type { ContactRow, InvitationPreview, Me, MembersResponse, Overview, Paginated, Site, SiteShowResponse, Workspace } from './types';
 
 export const keys = {
@@ -20,7 +21,10 @@ export const meQuery = queryOptions({
     queryKey: keys.me,
     queryFn: async ({ signal }): Promise<Me | null> => {
         try {
-            return await api.get<Me>('/api/me', signal);
+            const me = await api.get<Me>('/api/me', signal);
+            // Lo que otra persona dejó escribiendo en esta pestaña no lo ve quien entra después (0.84.0).
+            claimTab(me.user.id);
+            return me;
         } catch (error) {
             if (isApiError(error, 'unauthenticated')) {
                 return null;

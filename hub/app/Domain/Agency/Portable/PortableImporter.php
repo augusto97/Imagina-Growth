@@ -16,6 +16,7 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Domain\Workspaces\Support\AuditSubjects;
 use App\Support\Html\EmailHtmlSanitizer;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
@@ -79,7 +80,7 @@ final class PortableImporter
             'agent' => $this->createAgent($workspace, $item, $name !== null && trim($name) !== '' ? trim($name) : (string) ($bundle['name'] ?? __('Agente con IA'))),
             default => $this->createCampaign($item),
         }));
-        $this->audit->handle('agency.template_applied', null, ['kind' => $kind, 'id' => $created['id'], 'name' => $created['name']], $workspace->id, null, $user->id);
+        $this->audit->handle('agency.template_applied', null, ['kind' => $kind, 'id' => $created['id'], AuditSubjects::NAME => $created['name']], $workspace->id, null, $user->id);
 
         return ['kind' => $kind, 'id' => $created['id'], 'name' => $created['name'], 'warnings' => array_values(array_unique($this->warnings))];
     }
@@ -130,7 +131,7 @@ final class PortableImporter
     private function createFlow(array $item): array
     {
         $data = [
-            'name' => (string) ($item['name'] ?? __('Flujo')),
+            'name' => (string) ($item['name'] ?? __('Automatización')),
             'description' => $item['description'] ?? null,
             'template_key' => $item['template_key'] ?? null,
             'trigger' => (array) $this->replace($item['trigger'] ?? ['type' => 'manual']),
@@ -145,7 +146,7 @@ final class PortableImporter
             $result = $this->saveFlow->handle(null, $data, $this->requireUser()->id);
         } catch (InvalidFlow|ValidationException) {
             // El disparador o la meta apuntan a algo que no hay en el destino.
-            $this->warnings[] = __('El disparador o la meta del flujo no se pudieron enlazar: el flujo queda con disparador manual para que lo elijas.');
+            $this->warnings[] = __('No se pudo copiar cuándo empieza la automatización o cuál es su meta: queda para iniciarla a mano hasta que lo elijas.');
             $data['trigger'] = ['type' => 'manual'];
             unset($data['goal']);
             $result = $this->saveFlow->handle(null, $data, $this->requireUser()->id);

@@ -18,6 +18,7 @@ import {
 import { type SyntheticEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge, StatusDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
@@ -38,6 +39,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate, formatNumber, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
     type BaseConnectionInfo,
@@ -76,7 +78,7 @@ function BaseMark({ className }: { className?: string }) {
         <span
             aria-hidden
             className={cn(
-                'igr:grid igr:size-10 igr:shrink-0 igr:place-items-center igr:rounded-xl igr:bg-emerald-500/12 igr:text-[15px] igr:font-bold igr:text-emerald-700 igr:ring-1 igr:ring-inset igr:ring-emerald-500/25 igr:dark:text-emerald-300',
+                'igr:grid igr:size-10 igr:shrink-0 igr:place-items-center igr:rounded-xl igr:bg-emerald-500/12 igr:text-body igr:font-bold igr:text-emerald-700 igr:ring-1 igr:ring-inset igr:ring-emerald-500/25 igr:dark:text-emerald-300',
                 className,
             )}
         >
@@ -98,12 +100,14 @@ export function ImaginaBasePage() {
     const retryWebhook = useRetryWebhook(ws);
     const connection = overview.data?.connection ?? null;
     const sources = visibleSources(businessKind(workspace) !== 'services', overview.data?.sources ?? []);
+    // El siguiente paso: la primera que falta lleva el botón lleno; las demás, con borde.
+    const next = sources.find((source) => overview.data?.sources.some((s) => s.source === source && s.available && s.sync === null));
 
     const header = (
         <PageHeader
             title={t('imaginaBase.title')}
             description={t('imaginaBase.description')}
-            breadcrumb={[{ label: t('integrations.title'), to: `/w/${ws}/integraciones` }, { label: t('imaginaBase.title') }]}
+            breadcrumb={[{ label: t('integrations.title'), to: `/w/${ws}/integraciones` }]}
             actions={
                 connection && (
                     <>
@@ -130,7 +134,7 @@ export function ImaginaBasePage() {
                                 {t('imaginaBase.menu.changeKey')}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem className="igr:text-destructive" onSelect={() => setLeaving(true)}>
+                            <DropdownMenuItem className="igr:text-destructive igr:[&_svg]:text-destructive" onSelect={() => setLeaving(true)}>
                                 <Unplug aria-hidden />
                                 {t('imaginaBase.menu.disconnect')}
                             </DropdownMenuItem>
@@ -153,7 +157,8 @@ export function ImaginaBasePage() {
     return (
         <>
             {header}
-            {overview.isError ? (
+            <StaleLine query={overview} />
+            {blockedByError(overview) ? (
                 <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
             ) : overview.isPending ? (
                 <div aria-busy className="igr:space-y-4">
@@ -185,6 +190,7 @@ export function ImaginaBasePage() {
                                     available={row?.available ?? false}
                                     sync={row?.sync ?? null}
                                     hasContactsSync={overview.data.sources.some((s) => s.source === 'contacts' && s.sync !== null)}
+                                    next={source === next}
                                     onEdit={() => setEditing(source)}
                                 />
                             );
@@ -230,33 +236,31 @@ function ConnectPanel({ ws, defaultUrl }: { ws: string; defaultUrl: string }) {
     const { t } = useTranslation();
     return (
         <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-            <Card className="igr:p-5 igr:sm:p-6">
+            <Card className="igr:p-4 igr:sm:p-5">
                 <div className="igr:flex igr:items-start igr:gap-3">
                     <BaseMark />
                     <div className="igr:min-w-0">
-                        <h2 className="igr:text-title igr:font-semibold">{t('imaginaBase.connect.title')}</h2>
-                        <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('imaginaBase.connect.body')}</p>
+                        <h2 className="igr:text-body igr:font-semibold">{t('imaginaBase.connect.title')}</h2>
+                        <p className="igr:text-support igr:text-muted-foreground">{t('imaginaBase.connect.body')}</p>
                     </div>
                 </div>
-                <ol className="igr:mt-5 igr:grid igr:gap-2 igr:sm:grid-cols-3">
-                    {(['one', 'two', 'three'] as const).map((step, i) => (
-                        <li key={step} className="igr:flex igr:items-start igr:gap-2.5 igr:rounded-lg igr:border igr:bg-muted/40 igr:p-3 igr:text-support">
-                            <span aria-hidden className="igr:grid igr:size-5 igr:shrink-0 igr:place-items-center igr:rounded-full igr:bg-primary igr:text-[11px] igr:font-semibold igr:text-primary-foreground">
-                                {i + 1}
-                            </span>
-                            <span>{t(`imaginaBase.connect.steps.${step}`)}</span>
+                <ol className="igr:mt-5 igr:list-decimal igr:space-y-1.5 igr:pl-5 igr:text-support igr:marker:font-semibold igr:marker:text-muted-foreground">
+                    {(['one', 'two', 'three'] as const).map((step) => (
+                        <li key={step}>
+                            {t(`imaginaBase.connect.steps.${step}`)}
+                            {/* Lo que casi siempre falta va en el paso donde se elige, no en un párrafo aparte. */}
+                            {step === 'two' ? <span className="igr:block igr:text-muted-foreground">{t('imaginaBase.connect.roleTip')}</span> : null}
                         </li>
                     ))}
                 </ol>
-                <p className="igr:mt-2 igr:text-caption igr:text-muted-foreground">{t('imaginaBase.connect.roleTip')}</p>
                 <KeyForm ws={ws} defaultUrl={defaultUrl} submitLabel={t('imaginaBase.connect.submit')} doneMessage={t('imaginaBase.connect.done')} className="igr:mt-5" />
             </Card>
-            <Card className="igr:p-5">
-                <h3 className="igr:text-body igr:font-semibold">{t('imaginaBase.connect.what.title')}</h3>
+            <Card className="igr:p-4 igr:sm:p-5">
+                <h2 className="igr:text-body igr:font-semibold">{t('imaginaBase.connect.what.title')}</h2>
                 <ul className="igr:mt-3 igr:space-y-3 igr:text-support igr:text-muted-foreground">
                     {(['one', 'two', 'three'] as const).map((k) => (
                         <li key={k} className="igr:flex igr:gap-2">
-                            <CheckCircle2 aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" />
+                            <CheckCircle2 aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" />
                             <span>{t(`imaginaBase.connect.what.${k}`)}</span>
                         </li>
                     ))}
@@ -406,10 +410,14 @@ function ConnectionStrip({
                     <div className="igr:min-w-0">
                         <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-0.5">
                             <span className="igr:truncate igr:text-body igr:font-semibold">{connection.tenant_name}</span>
-                            <Badge variant={broken ? 'destructive' : 'success'}>
-                                <StatusDot tone={broken ? 'destructive' : 'success'} />
-                                {broken ? t('imaginaBase.state.error') : t('integrations.ecosystem.connected')}
-                            </Badge>
+                            {broken ? (
+                                <Badge variant="destructive">{t('imaginaBase.state.error')}</Badge>
+                            ) : (
+                                <span className="igr:inline-flex igr:items-center igr:gap-2 igr:text-support igr:text-muted-foreground">
+                                    <StatusDot tone="success" />
+                                    {t('integrations.ecosystem.connected')}
+                                </span>
+                            )}
                         </p>
                         <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground">
                             {[
@@ -423,12 +431,12 @@ function ConnectionStrip({
                     </div>
                 </div>
                 {hook === 'active' && (
-                    <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-success">
-                        <ArrowLeftRight aria-hidden className="igr:size-3.5" />
-                        {t('imaginaBase.webhook.active')}
-                        {connection.webhook.last_event_at && (
-                            <span className="igr:text-muted-foreground"> · {t('imaginaBase.webhook.lastEvent', { when: formatRelative(connection.webhook.last_event_at, workspace.locale) })}</span>
-                        )}
+                    <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
+                        <ArrowLeftRight aria-hidden className="igr:size-3.5 igr:shrink-0 igr:text-success-icon" />
+                        <span>
+                            {t('imaginaBase.webhook.active')}
+                            {connection.webhook.last_event_at ? ` · ${t('imaginaBase.webhook.lastEvent', { when: formatRelative(connection.webhook.last_event_at, workspace.locale) })}` : null}
+                        </span>
                     </p>
                 )}
             </Card>
@@ -472,6 +480,7 @@ function SourceCard({
     available,
     sync,
     hasContactsSync,
+    next,
     onEdit,
 }: {
     ws: string;
@@ -479,6 +488,7 @@ function SourceCard({
     available: boolean;
     sync: BaseSyncRow | null;
     hasContactsSync: boolean;
+    next: boolean;
     onEdit: () => void;
 }) {
     const { t } = useTranslation();
@@ -492,12 +502,12 @@ function SourceCard({
     const title = t(`imaginaBase.sources.${source}.title`);
 
     return (
-        <Card data-testid={`base-source-${source}`} className={cn('igr:flex igr:flex-col igr:p-5', !available && 'igr:bg-muted/30')}>
+        <Card data-testid={`base-source-${source}`} className={cn('igr:flex igr:flex-col igr:p-4 igr:sm:p-5', !available && 'igr:bg-muted/30')}>
             <div className="igr:flex igr:items-start igr:gap-3">
                 <IconTile icon={look.icon} tone={look.tone} />
                 <div className="igr:min-w-0 igr:flex-1">
                     <h2 className="igr:text-body igr:font-semibold">{title}</h2>
-                    {sync ? <StateBadge sync={sync} /> : <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t(`imaginaBase.sources.${source}.body`)}</p>}
+                    {sync ? <StateBadge sync={sync} /> : <p className="igr:text-support igr:text-muted-foreground">{t(`imaginaBase.sources.${source}.body`)}</p>}
                 </div>
                 {sync && (
                     <MoreMenu label={t('imaginaBase.more')} size="sm">
@@ -516,7 +526,7 @@ function SourceCard({
                             {sync.enabled ? t('imaginaBase.card.pause') : t('imaginaBase.card.resume')}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem className="igr:text-destructive" onSelect={() => setRemoving(true)}>
+                        <DropdownMenuItem className="igr:text-destructive igr:[&_svg]:text-destructive" onSelect={() => setRemoving(true)}>
                             <Trash2 aria-hidden />
                             {t('imaginaBase.card.remove')}
                         </DropdownMenuItem>
@@ -533,9 +543,8 @@ function SourceCard({
                 </div>
             ) : sync === null ? (
                 <div className="igr:mt-4 igr:flex igr:flex-1 igr:flex-col igr:justify-end igr:gap-3">
-                    {source !== 'contacts' && !hasContactsSync && <p className="igr:rounded-md igr:bg-muted/60 igr:px-2.5 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('imaginaBase.card.needsContacts')}</p>}
-                    <Button onClick={onEdit} className="igr:w-full">
-                        <Database aria-hidden />
+                    {source !== 'contacts' && !hasContactsSync && <p className="igr:text-caption igr:text-muted-foreground">{t('imaginaBase.card.needsContacts')}</p>}
+                    <Button variant={next ? 'default' : 'outline'} onClick={onEdit} className="igr:w-full">
                         {t('imaginaBase.card.start')}
                     </Button>
                 </div>
@@ -579,9 +588,17 @@ function StateBadge({ sync }: { sync: BaseSyncRow }) {
     const { t } = useTranslation();
     const state = syncState(sync);
     const look = STATE_LOOK[state];
+    // Lo normal va sin color de fondo; la insignia queda para lo que pide atención.
+    if (state === 'ok' || state === 'paused') {
+        return (
+            <p className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:text-muted-foreground">
+                <StatusDot tone={look.dot} />
+                {t(`imaginaBase.state.${state}`)}
+            </p>
+        );
+    }
     return (
-        <Badge variant={look.variant} className="igr:mt-1">
-            <StatusDot tone={look.dot} />
+        <Badge variant={look.variant} className="igr:mt-0.5">
             {t(`imaginaBase.state.${state}`)}
         </Badge>
     );
@@ -622,7 +639,7 @@ function SyncBody({
 
     return (
         <div className="igr:mt-4 igr:flex igr:flex-1 igr:flex-col">
-            <div className="igr:rounded-lg igr:border igr:bg-muted/30 igr:p-3">
+            <div className="igr:rounded-lg igr:bg-muted/60 igr:p-3">
                 <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
                     <span className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
                         <Database aria-hidden className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" />
@@ -674,20 +691,20 @@ function SyncBody({
 
             {state === 'error' && sync.last_error && <Callout tone="danger" className="igr:mt-3" title={sync.last_error} />}
             {missingGrowthId(sync.fields) && (
-                <p className="igr:mt-3 igr:flex igr:items-start igr:gap-1.5 igr:rounded-md igr:bg-warning/10 igr:px-2.5 igr:py-2 igr:text-caption igr:text-warning">
+                <p className="igr:mt-3 igr:flex igr:items-start igr:gap-1.5 igr:rounded-md igr:bg-warning-soft igr:px-2.5 igr:py-2 igr:text-caption igr:text-warning">
                     <AlertTriangle aria-hidden className="igr:mt-px igr:size-3.5 igr:shrink-0" />
                     {t('imaginaBase.card.noGrowthId')}
                 </p>
             )}
             {state === 'waiting' && sync.paused_until && (
-                <p className="igr:mt-3 igr:rounded-md igr:bg-warning/10 igr:px-2.5 igr:py-2 igr:text-caption igr:text-warning">
+                <p className="igr:mt-3 igr:rounded-md igr:bg-warning-soft igr:px-2.5 igr:py-2 igr:text-caption igr:text-warning">
                     {t('imaginaBase.waitingHelp', { when: formatRelative(sync.paused_until, locale) })}
                 </p>
             )}
             {(sync.counts.failed > 0 || sync.counts.deleted > 0) && (
-                <div className="igr:mt-3 igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:rounded-md igr:border igr:border-warning/30 igr:bg-warning/8 igr:px-2.5 igr:py-2">
+                <div className="igr:mt-3 igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2 igr:rounded-md igr:border igr:border-warning-line igr:bg-warning-soft igr:px-2.5 igr:py-2">
                     <p className="igr:flex igr:items-start igr:gap-1.5 igr:text-caption">
-                        <AlertTriangle aria-hidden className="igr:mt-px igr:size-3.5 igr:shrink-0 igr:text-warning" />
+                        <AlertTriangle aria-hidden className="igr:mt-px igr:size-3.5 igr:shrink-0 igr:text-warning-icon" />
                         <span>
                             {[
                                 sync.counts.failed > 0 ? t('imaginaBase.card.failed', { count: sync.counts.failed }) : null,

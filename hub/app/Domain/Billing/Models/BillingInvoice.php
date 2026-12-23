@@ -89,7 +89,7 @@ class BillingInvoice extends Model
             // El botón «Pagar»: la página con Mercado Pago y PayPal o el enlace propio; ninguno mientras la pasarela reintenta el cobro.
             'payment_url' => InvoiceLink::retrying($this) ? null : app(InvoiceLink::class)->for($this), 'source' => $this->source ?: self::MANUAL,
             'due_at' => $this->due_at?->toIso8601String(), 'paid_at' => $this->paid_at?->toIso8601String(),
-            'sent_at' => $this->sent_at?->toIso8601String(), 'has_pdf' => $this->pdf_path !== null, 'notes' => $this->notes,
+            'sent_at' => $this->sent_at?->toIso8601String(), 'has_pdf' => true, 'notes' => $this->notes,
         ];
     }
 }

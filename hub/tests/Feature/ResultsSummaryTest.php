@@ -2,6 +2,7 @@
 
 use App\Domain\Agency\Reports\MonthlyReports;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
+use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,12 +28,21 @@ function summaryMessage(string $workspaceId, string $channel): string
     return $id;
 }
 
+/** El negocio ya vendía desde agosto: el periodo anterior sirve para comparar (0.84.0, `HistoryStart`). */
+function summarySellingSinceAugust(Workspace $ws): void
+{
+    $at = CarbonImmutable::parse('2026-08-03 09:00', 'America/Bogota')->utc();
+    AgencyWorld::order($ws, 10000, ['paid_at' => $at, 'created_at' => $at]);
+}
+
 it('el resumen da las ventas, el dinero generado por estrategia y por canal, y lo compara con el periodo anterior', function () {
     $ws = $this->w->a;
+    summarySellingSinceAugust($ws);
     AgencyWorld::order($ws, 300000, ['attributed_campaign_id' => strtoupper((string) Str::ulid()), 'attributed_message_id' => summaryMessage($ws->id, 'whatsapp')]);
     AgencyWorld::order($ws, 100000, ['attributed_campaign_id' => strtoupper((string) Str::ulid()), 'attributed_message_id' => summaryMessage($ws->id, 'email')]);
     AgencyWorld::order($ws, 600000);                                                                     // la tienda sola
     AgencyWorld::order($ws, 50000, ['attributed_campaign_id' => strtoupper((string) Str::ulid()), 'paid_at' => now()->subDays(40), 'created_at' => now()->subDays(40)]);
+    AgencyWorld::order($ws, 20000, ['paid_at' => now()->subDays(100), 'created_at' => now()->subDays(100)]); // ya vendía antes del periodo anterior: se compara (0.84.0)
     AgencyWorld::order($this->w->b, 999999, ['attributed_campaign_id' => strtoupper((string) Str::ulid())]); // otro espacio de trabajo
 
     $res = $this->actingAs($this->w->clientOwnerA)->getJson($this->w->api($ws, 'analytics/summary?from=2026-10-20&to=2026-11-18&compare=previous'))->assertOk();
@@ -76,8 +86,10 @@ function summaryCampaign(string $workspaceId, string $name, string $at): void
 
 it('la gráfica explica el cambio: el periodo anterior alineado y los días en que se prendió una estrategia o salió una campaña', function () {
     $ws = $this->w->a;
+    summarySellingSinceAugust($ws);
     AgencyWorld::order($ws, 300000);
     AgencyWorld::order($ws, 50000, ['paid_at' => now()->subDays(40), 'created_at' => now()->subDays(40)]);   // en el periodo anterior
+    AgencyWorld::order($ws, 20000, ['paid_at' => now()->subDays(100), 'created_at' => now()->subDays(100)]); // ya vendía antes: se compara (0.84.0)
     summaryStrategy($ws->id, 'abandoned_cart', '2026-11-10 09:00');
     summaryStrategy($ws->id, 'winback', '2026-09-01 09:00');                                                // antes del periodo
     summaryCampaign($ws->id, 'Black Friday', '2026-11-12 23:30');                                           // de noche en Bogotá: día 12

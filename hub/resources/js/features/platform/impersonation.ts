@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import type { Impersonation } from '@/api/types';
 import { api } from '@/lib/api';
+import { dateTimeFormat } from '@/lib/intlCache';
 import type { ClientMember } from './api';
 
 /*
@@ -55,7 +56,7 @@ export function impersonationEndsAt(impersonation: Pick<Impersonation, 'started_
 
 /** «5:40 p. m.» en el idioma de la persona. */
 export function clockTime(date: Date, locale = 'es-CO'): string {
-    return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date);
+    return dateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
 /** ¿El hub dijo que la entrada terminó? (401 con `reason: impersonation_ended`). */

@@ -7,10 +7,10 @@ namespace App\Domain\Agency\Reports;
 use App\Domain\Agency\Mail\MonthlyReportMail;
 use App\Domain\Agency\Models\MonthlyReport;
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Reports\Support\ReportEmails;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Domain\Workspaces\Support\WorkspaceOwners;
 use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\WorkspaceLocale;
@@ -156,14 +156,12 @@ final class MonthlyReports
     }
 
     /**
-     * Los dueños (`WorkspaceOwners`) que reciben un informe (`monthly_report` o `weekly_report`): los que no lo apagaron en sus avisos.
+     * Los dueños que reciben el informe del mes: los que no lo apagaron (`ReportEmails`).
      *
      * @return Collection<int, User>
      */
-    public static function recipients(Workspace $workspace, string $notification = 'monthly_report'): Collection
+    public static function recipients(Workspace $workspace): Collection
     {
-        return WorkspaceOwners::users($workspace)
-            ->filter(fn (User $u) => (json_decode((string) $u->pivot?->getAttribute('notifications'), true)[$notification] ?? true) !== false)
-            ->values();
+        return ReportEmails::recipients($workspace, 'monthly');
     }
 }

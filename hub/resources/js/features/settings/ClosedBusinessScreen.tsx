@@ -38,7 +38,7 @@ export function ClosedBusinessScreen({ workspace, me }: { workspace: Workspace; 
                     </div>
                 </CardHeader>
                 <CardContent className="igr:space-y-4 igr:pt-3">
-                    <p className="igr:text-sm">
+                    <p className="igr:text-body">
                         {closure?.can_reopen === false ? t('workspace.closed.exportOver') : t('workspace.closed.until', { date: date(closure?.export_until) })}{' '}
                         {t('workspace.closed.purge', { date: date(closure?.purge_at) })}
                     </p>

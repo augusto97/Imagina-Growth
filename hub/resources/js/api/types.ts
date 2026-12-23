@@ -172,6 +172,8 @@ export interface Me {
     require_two_factor: boolean;
     /** 0.68.0: quien administra la plataforma entró como esta persona («Entrar como esta persona»). */
     impersonation?: Impersonation | null;
+    /** La versión publicada (0.84.0): si no es la que abrió la pestaña, «Hay una versión nueva» (`app/AppNotice.tsx`). */
+    version?: string;
 }
 
 /** La entrada «como esta persona» de `/api/me` (0.68.0). */
@@ -224,7 +226,11 @@ export type SiteHealthCauseKey =
     | 'rejections'
     | 'outbox_dead'
     | 'backfill_stalled'
-    | 'backfill_failed';
+    | 'backfill_failed'
+    | 'address_pending'
+    | 'address_instead'
+    | 'coupons_failing'
+    | 'consent_unreadable';
 
 export interface SiteHealthCause {
     key: SiteHealthCauseKey;
@@ -255,7 +261,39 @@ export interface Site {
     health_status?: SiteHealthStatus | null;
 }
 
+/** Qué es otra dirección desde la que llegan datos con las claves de un sitio (0.84.0, api-connector.md §4.3). */
+export type AddressAnswer = 'copy' | 'moved' | 'both';
+
+export interface SiteAddress {
+    id: string;
+    address: string;
+    url: string;
+    status: 'pending' | 'copy' | 'allowed' | 'former';
+    first_seen_at: string;
+    last_seen_at: string | null;
+    former_at: string | null;
+    decided_at: string | null;
+    /** Datos que esperan la respuesta y cuántos días se guardan. */
+    held_events: number;
+    held_days: number;
+    /** Si nadie responde y la de siempre se calla un día, se sigue en esta. */
+    moves_alone: boolean;
+    suggestion: 'copy' | 'moved' | null;
+    reason: 'test_address' | 'store_was_test' | 'former' | 'store_sends' | 'store_stopped' | null;
+}
+
+/** El cambio de dirección que se hizo solo y nadie ha confirmado (api-connector.md §4.3). */
+export interface SiteMoved {
+    id: string;
+    address: string;
+    from: string;
+    reason: 'redirect' | 'visits' | 'silent';
+    at: string;
+}
+
 export interface SiteDetail extends Site {
+    addresses?: SiteAddress[];
+    moved?: SiteMoved | null;
     public_key: string;
     rest_url: string | null;
     timezone: string | null;

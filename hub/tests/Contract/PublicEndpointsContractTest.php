@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Commerce\Jobs\FinishCoupon;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Identity\SiteToken;
@@ -20,7 +21,10 @@ use App\Domain\Referrals\Models\Affiliate;
 use App\Domain\Referrals\Support\ReferralSwitch;
 use App\Domain\Reviews\Models\Review;
 use App\Support\Ids\PrefixedId;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Recommendations\Support\CommerceFixtures;
 
@@ -274,6 +278,33 @@ it('submit: 200, 409, 422 y 404 con la forma que lee el tracker', function () {
     }
 });
 
+it('submit con la tienda sin responder (0.84.0): `pending` en lugar de `coupon`, y `coupons/{id}` para preguntar por él', function () {
+    $down = true;
+    Http::swap(new HttpFactory);
+    Http::fake(['tienda.co/wp-json/imagina-growth/v1/commands' => function () use (&$down) {
+        return $down ? throw new ConnectionException('cURL error 28') : Http::response(['ok' => true, 'data' => ['coupon_id' => '992']]);
+    }]);
+    Queue::fake([FinishCoupon::class]);
+    $res = contractPost($this, "widgets/{$this->widgets['popup']}/submit", ['anonymous_id' => 'aid-lento-1', 'step' => 1, 'fields' => ['phone' => '3007651111'], 'consents' => []], '181.50.1.20')->assertOk();
+    expect($res->json())->not->toHaveKey('coupon')->and(contractKeys($res->json('pending')))->toBe(['coupon', 'sent_by'])
+        ->and($res->json('pending.coupon'))->toMatch('/^cpn_[0-9A-Z]{26}$/')->and($res->json('pending.sent_by'))->toBeNull()
+        ->and($res->json('message'))->toBeString()->not->toBe('');
+
+    $check = fn () => $this->call('GET', "/p/{$this->key}/coupons/{$res->json('pending.coupon')}", [], [], [], ['HTTP_ORIGIN' => 'https://tienda.co']);
+    $wait = $check()->assertOk();
+    expect($wait->json())->toBe(['status' => 'pending'])->and($wait->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($wait->headers->get('Access-Control-Allow-Origin'))->toBe('https://tienda.co');
+    $down = false;
+    $this->travel(1)->minutes();
+    $this->commerceRun(fn () => app()->call([Queue::pushed(FinishCoupon::class)->last(), 'handle']));
+    $ready = $check()->assertOk();
+    expect(contractKeys($ready->json()))->toBe(['coupon', 'message', 'status'])->and($ready->json('status'))->toBe('ready')
+        ->and(contractKeys($ready->json('coupon')))->toBe(['code', 'description', 'expires_at', 'expires_in']);
+    $this->commerceRun(fn () => DB::table('coupons_issued')->where('code', $ready->json('coupon.code'))->update(['status' => 'failed']));
+    expect($check()->assertOk()->json())->toBe(['status' => 'failed'])
+        ->and($this->getJson("/p/{$this->key}/coupons/cpn_01JD3QG7Y2V8K6N4M5P9R0S1T2")->assertNotFound()->json())->toBe(['error' => 'unknown_coupon']);
+});
+
 it('«Recíbelo por WhatsApp» (0.30.0, W3): `content.claim` en widgets.json y el aviso del toque con 202, 409, 422 y 404', function () {
     $this->commerceRun(fn () => ChannelAccount::query()->create([
         'workspace_id' => $this->ws->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'WhatsApp', 'status' => 'active',
@@ -426,7 +457,8 @@ it('me: 401 sin token válido; con token, la forma completa con la sección de r
         expect($res->json())->toBe(['ok' => false, 'error' => ['code' => 'invalid_token']]);
     }
     $me = $this->getJson("/p/{$this->key}/me?token={$this->token}")->assertOk();
-    expect(contractKeys($me->json()))->toBe(['history', 'points', 'program', 'referral', 'rewards', 'tier', 'wallet', 'ways_to_earn'])
+    expect(contractKeys($me->json()))->toBe(['coupons', 'history', 'points', 'program', 'referral', 'rewards', 'tier', 'wallet', 'ways_to_earn'])
+        ->and($me->json('coupons'))->toBe([])
         ->and($me->json('ways_to_earn'))->each->toBeString()
         ->and(array_map(contractKeys(...), $me->json('history')))->each->toBe(['date', 'label', 'points', 'state'])
         ->and(contractKeys($me->json('program')))->toBe(['active', 'currency_name', 'currency_singular'])
@@ -447,14 +479,29 @@ it('me: 401 sin token válido; con token, la forma completa con la sección de r
 
 it('me/redeem: cupón o saldo, 401 y 422 con error.code y error.message', function () {
     $coupon = contractPost($this, 'me/redeem', ['token' => $this->token, 'reward_id' => $this->couponReward->publicId()])->assertOk();
-    expect(contractKeys($coupon->json()))->toBe(['balance', 'coupon', 'ok'])
+    // `again` (0.84.0): ya tenía ese cupón sin usar y no se gastaron más puntos. Los suyos vienen en `coupons` de `me`.
+    expect(contractKeys($coupon->json()))->toBe(['again', 'balance', 'coupon', 'ok'])->and($coupon->json('again'))->toBeFalse()
         ->and(contractKeys($coupon->json('coupon')))->toBe(['code', 'description', 'expires_at'])
         ->and($coupon->json('coupon.expires_at'))->toMatch('/^\d{4}-\d{2}-\d{2}$/');
+    $mine = $this->getJson("/p/{$this->key}/me?token={$this->token}")->assertOk()->json('coupons');
+    expect($mine)->toHaveCount(1)->and(contractKeys($mine[0]))->toBe(['code', 'description', 'expires_at', 'id', 'reward_id', 'status'])
+        ->and($mine[0]['code'])->toBe($coupon->json('coupon.code'))->and($mine[0]['status'])->toBe('ready')->and($mine[0]['reward_id'])->toBe($this->couponReward->publicId());
     $wallet = contractPost($this, 'me/redeem', ['token' => $this->token, 'reward_id' => $this->walletReward->publicId()], '181.50.1.9')->assertOk();
-    expect(contractKeys($wallet->json()))->toBe(['balance', 'ok', 'wallet'])->and(contractKeys($wallet->json('wallet')))->toBe(['balance', 'currency']);
+    expect(contractKeys($wallet->json()))->toBe(['again', 'balance', 'ok', 'wallet'])->and(contractKeys($wallet->json('wallet')))->toBe(['balance', 'currency']);
     contractPost($this, 'me/redeem', ['token' => 'x', 'reward_id' => $this->couponReward->publicId()], '181.50.1.10')->assertStatus(401)->assertExactJson(['ok' => false, 'error' => ['code' => 'invalid_token']]);
     $bad = contractPost($this, 'me/redeem', ['token' => $this->token, 'reward_id' => 'rw_01JD3QG7Y2V8K6N4M5P9R0S1T2'], '181.50.1.11')->assertStatus(422);
     expect($bad->json('ok'))->toBeFalse()->and(contractKeys($bad->json('error')))->toBe(['code', 'message']);
+
+    // Si la tienda no alcanza a crearlo (0.84.0): `pending` y `message` en lugar del cupón, que después sale en `coupons` de `me`.
+    DB::table('coupons_issued')->where('workspace_id', $this->ws->id)->update(['status' => 'redeemed']);
+    $this->commerceRun(fn () => app(LoyaltyLedger::class)->earnPoints($this->contact->id, 900, 'campaign', 'contrato-bono-2'));
+    Http::swap(new HttpFactory);
+    Http::fake(['tienda.co/wp-json/imagina-growth/v1/commands' => fn () => throw new ConnectionException('cURL error 28')]);
+    Queue::fake([FinishCoupon::class]);
+    $late = contractPost($this, 'me/redeem', ['token' => $this->token, 'reward_id' => $this->couponReward->publicId()], '181.50.1.21')->assertOk();
+    expect(contractKeys($late->json()))->toBe(['again', 'balance', 'message', 'ok', 'pending'])->and(contractKeys($late->json('pending')))->toBe(['coupon']);
+    $waiting = $this->getJson("/p/{$this->key}/me?token={$this->token}")->assertOk()->json('coupons');
+    expect($waiting[0]['status'])->toBe('pending')->and($waiting[0]['code'])->toBeNull()->and($waiting[0]['id'])->toBe($late->json('pending.coupon'));
 });
 
 it('me/share: 202 con token y 401 sin él', function () {

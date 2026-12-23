@@ -941,7 +941,8 @@
         "push": {
             "generate": "Generar llaves nuevas",
             "regenerate": "Cambiar las llaves",
-            "regenerateConfirm": "Si cambias las llaves, cada persona debe volver a activar los avisos en su navegador. ¿Seguir?",
+            "regenerateTitle": "¿Cambiar las llaves de los avisos?",
+            "regenerateHelp": "Los avisos vuelven solos cuando cada persona abra la app en su navegador; mientras tanto no le llegan. Las llaves de ahora no se pueden recuperar.",
             "generated": "Llaves nuevas guardadas."
         },
         "holidays": {

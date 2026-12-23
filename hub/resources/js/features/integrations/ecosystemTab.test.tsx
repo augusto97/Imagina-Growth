@@ -16,7 +16,7 @@ const ws = { id: 'ws_1', name: 'Negocio', locale: 'es-CO', timezone: 'America/Bo
 const product = (key: string, over: Partial<EcosystemPreset> = {}): EcosystemPreset => ({ key, name: `Imagina ${key}`, scopes: ['contacts:read'], events: [], connected: false, connections: 0, way: null, link: null, ...over });
 
 function show(ecosystem: EcosystemPreset[]) {
-    const overview = { plan: { api: true, mcp: true }, base_url: 'https://growth.test/api/v1', ecosystem } as unknown as IntegrationsOverview;
+    const overview = { plan: { api: true, mcp: true }, base_url: 'https://growth.test/api/v1', events: { orders: ['order.created', 'order.paid'], contacts: ['customer.registered'] }, ecosystem } as unknown as IntegrationsOverview;
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <WorkspaceContext.Provider value={{ workspace: ws } as never}>
@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe('tarjetas de los productos de Imagina', () => {
-    it('no muestra los que no se pueden conectar todavía y dice el último paso de Base', () => {
+    it('no muestra los que no se pueden conectar todavía y dice el último paso de Base', async () => {
         show([
             product('crm'),
             product('base', { way: 'sync', connected: true, link: { status: 'ok', since: '2026-12-01T10:00:00Z', at: new Date().toISOString(), detail: 'Clientes' } }),
@@ -43,9 +43,21 @@ describe('tarjetas de los productos de Imagina', () => {
         expect(screen.queryByTestId('preset-crm')).toBeNull();
         expect(screen.getByTestId('preset-base')).toHaveTextContent(/Sincronizó .* con «Clientes»/);
         expect(screen.getByTestId('preset-base')).not.toHaveTextContent('todavía sin usar');
-        expect(screen.getByTestId('preset-search')).toHaveTextContent('Conectar a mano');
+        expect(screen.getByRole('link', { name: 'Conectar Imagina search' })).toHaveAttribute('href', 'https://search.imagina.cloud/growth');
+        // Pegar una clave a mano es la segunda opción: va en «Más opciones».
+        await userEvent.click(screen.getByRole('button', { name: 'Más opciones de Imagina search' }));
+        expect(await screen.findByRole('menuitem', { name: 'Conectar a mano' })).toBeInTheDocument();
         expect(screen.getByText('1 de 2 conectados')).toBeInTheDocument();
         expect(screen.queryByText(/busca «Conectar con Imagina Growth»/)).toBeNull();
+    });
+
+    it('ningún producto lleva botón lleno y lo que puede leer se dice una vez, con palabras (0.84.0)', () => {
+        show([product('base', { way: 'sync', events: ['order.*', 'customer.registered'] }), product('reports', { way: 'report' }), product('proposals', { way: 'signals' })]);
+        for (const name of ['Ver los pasos', 'Recibir sus avisos']) expect(screen.getByRole('button', { name }).className).toContain('igr:border');
+        expect(screen.getByRole('link', { name: 'Elegir una lista' })).toHaveAttribute('href', '/w/ws_1/integraciones/imagina-base');
+        expect(screen.getAllByText(/^Qué puede leer y escribir/)).toHaveLength(1);
+        expect(screen.getByText('Recibe avisos de: Pedidos, Contactos')).toBeInTheDocument();
+        expect(screen.queryByText(/contacts:read|order\.\*/)).toBeNull();
     });
 
     it('muestra por qué falló la sincronización', () => {

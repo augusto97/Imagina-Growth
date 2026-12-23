@@ -275,9 +275,9 @@ describe('la pantalla de Imagina Base', () => {
         vi.spyOn(api, 'get').mockResolvedValue(overview());
         const post = vi.spyOn(api, 'post').mockResolvedValue({ connection });
         render(wrap(<ImaginaBasePage />));
-        expect(await screen.findByText('Conecta tu Imagina Base')).toBeInTheDocument();
+        expect(await screen.findByText('Conéctalo con una llave')).toBeInTheDocument();
         expect(screen.getByText('Crea una llave con permiso «Leer y escribir».')).toBeInTheDocument();
-        expect(screen.getByText(/su rol en Base \(Ajustes → Roles\) necesita «Usar la API»/)).toBeInTheDocument();
+        expect(screen.getByText(/en su rol de Base \(Ajustes → Roles\) «Usar la API»/)).toBeInTheDocument();
         await user.type(screen.getByLabelText('Llave de Imagina Base'), 'mi-llave');
         await user.click(screen.getByRole('button', { name: 'Conectar' }));
         expect(await screen.findByText('Esa no parece una llave de Imagina Base: empieza por ib_pat_.')).toBeInTheDocument();

@@ -1,0 +1,107 @@
+{
+    "welcome_2": {
+        "name": "Bienvenida · nuestra historia",
+        "copy": {
+            "subject": "Así nació {{ tienda.nombre }}",
+            "preheader": "Te contamos quiénes somos y qué nos hace diferentes.",
+            "headline": "{{ contacto.nombre | default: 'Hola' }}, te contamos quiénes somos",
+            "intro": "Detrás de cada pedido hay un equipo que cuida los detalles.",
+            "body": "Escribe aquí la historia de tu marca: cómo empezaron, qué los hace diferentes y por qué la gente vuelve. Las historias reales venden más que cualquier descuento.",
+            "cta": "Conocer más",
+            "cta_url": "{{ tienda.url }}"
+        }
+    },
+    "post_purchase": {
+        "name": "Poscompra · gracias",
+        "copy": {
+            "subject": "¡Gracias por tu compra, {{ contacto.nombre | default: 'Hola' }}!",
+            "preheader": "Algunos consejos para que lo disfrutes al máximo.",
+            "headline": "¡Gracias por tu compra!",
+            "intro": "Ya tienes tu pedido. Queremos que lo disfrutes al máximo.",
+            "body": "Escribe aquí consejos de uso o cuidado de tus productos. Un buen consejo reduce las devoluciones y genera confianza.",
+            "products_title": "Combina con"
+        }
+    },
+    "lead_nurture_3": {
+        "name": "Nutrición · casos reales",
+        "copy": {
+            "subject": "Lo que lograron personas como tú",
+            "preheader": "Casos reales de clientes que estaban donde estás hoy.",
+            "headline": "Casos reales, resultados reales",
+            "intro": "{{ contacto.nombre | default: 'Hola' }}, te compartimos lo que logramos con clientes que tenían una necesidad parecida a la tuya.",
+            "body": "Escribe aquí uno o dos casos de éxito: qué necesitaba el cliente, qué hicieron y el resultado. Las historias concretas convencen más que cualquier promesa.",
+            "cta": "Agendar una cita",
+            "cta_url": "{{ enlaces.agendar | default: tienda.url }}"
+        }
+    },
+    "enrollment_info": {
+        "name": "Inscripciones · información (correo)",
+        "copy": {
+            "subject": "La información de {{ lead.servicio | default: 'nuestros cursos' }}",
+            "preheader": "Horarios, metodología y cómo inscribirte.",
+            "headline": "Hola {{ contacto.nombre | default: 'hola' }}, esto es lo que necesitas saber",
+            "intro": "Gracias por tu interés en {{ lead.servicio | default: 'nuestros cursos' }}.",
+            "body": "Escribe aquí los horarios, la duración, el valor y lo que incluye. Cuéntale también cómo es la clase de prueba: es la mejor forma de decidir.",
+            "cta": "Agendar una clase de prueba",
+            "cta_url": "{{ enlaces.agendar | default: tienda.url }}"
+        }
+    },
+    "enrollment_testimonials": {
+        "name": "Inscripciones · testimonios",
+        "copy": {
+            "subject": "Lo que dicen nuestros estudiantes",
+            "preheader": "Historias de quienes ya dieron el paso.",
+            "headline": "Ellos ya dieron el paso",
+            "intro": "{{ contacto.nombre | default: 'Hola' }}, te compartimos lo que dicen quienes estudian con nosotros.",
+            "body": "Escribe aquí dos o tres testimonios cortos con el nombre y lo que lograron.",
+            "cta": "Quiero inscribirme",
+            "cta_url": "{{ tienda.url }}"
+        }
+    },
+    "property_similar": {
+        "name": "Propiedad · opciones parecidas",
+        "copy": {
+            "subject": "Otras opciones parecidas a la que viste",
+            "preheader": "Por si quieres comparar antes de decidir.",
+            "headline": "Opciones parecidas para comparar",
+            "intro": "{{ contacto.nombre | default: 'Hola' }}, si estás comparando, estas opciones tienen características parecidas.",
+            "body": "Describe aquí dos o tres propiedades similares (zona, área, precio) o enlaza tu catálogo.",
+            "cta": "Ver las propiedades",
+            "cta_url": "{{ tienda.url }}"
+        }
+    },
+    "lost_lead_revival": {
+        "name": "Lead perdido · novedad (correo)",
+        "copy": {
+            "subject": "{{ contacto.nombre | default: 'Hola' }}, tenemos novedades para ti",
+            "preheader": "Han cambiado cosas desde la última vez que hablamos.",
+            "headline": "Han cambiado cosas desde la última vez",
+            "intro": "Hace un tiempo hablamos sobre {{ lead.servicio | default: 'lo que necesitabas' }}.",
+            "body": "Escribe aquí la novedad: un servicio nuevo, otra forma de pago o un precio especial. Una razón concreta para volver a hablar.",
+            "cta": "Volver a hablar",
+            "cta_url": "{{ tienda.whatsapp_url | default: tienda.url }}"
+        }
+    },
+    "new_client_welcome": {
+        "name": "Cliente nuevo · bienvenida (correo)",
+        "copy": {
+            "subject": "Bienvenido a {{ tienda.nombre }}, {{ contacto.nombre | default: 'Hola' }}",
+            "preheader": "Esto es lo que sigue y cómo contactarnos.",
+            "headline": "¡Bienvenido, {{ contacto.nombre | default: 'hola' }}!",
+            "intro": "Gracias por confiar en nosotros. Ya iniciamos tu proceso de {{ lead.servicio | default: 'servicio' }}.",
+            "body": "Lo que sigue: te contactaremos para coordinar los detalles, te avisaremos de cada avance y siempre puedes escribirnos si tienes una pregunta. Escribe aquí los próximos pasos concretos de tu servicio."
+        }
+    },
+    "services_reactivation": {
+        "name": "Reactivación · una razón para volver (correo)",
+        "copy": {
+            "subject": "{{ contacto.nombre | default: 'Hola' }}, hace un tiempo no te vemos",
+            "preheader": "Tenemos algo pensado para ti.",
+            "headline": "Te extrañamos, {{ contacto.nombre | default: 'hola' }}",
+            "intro": "Hace un tiempo no te vemos por {{ tienda.nombre }} y queremos saber cómo estás.",
+            "body": "Escribe aquí la razón para volver: un servicio nuevo, una revisión de cortesía o un beneficio para clientes que ya nos conocen.",
+            "cta": "Agendar",
+            "cta_url": "{{ enlaces.agendar | default: tienda.url }}"
+        }
+    }
+}

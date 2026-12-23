@@ -46,7 +46,7 @@ function Pillar({ pillar, audience, amounts }: { pillar: (typeof PILLARS)[number
             <div className="igr:mt-4 igr:flex igr:flex-1 igr:flex-col igr:justify-end">
                 <Illustration name={pillar.illustration} className="igr:mx-auto igr:w-32 igr:max-sm:hidden" />
                 <p className="igr:mt-3 igr:rounded-xl igr:bg-muted/60 igr:px-3.5 igr:py-3 igr:text-support igr:text-foreground">
-                    <span className="igr:mb-1 igr:block igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">
+                    <span className="igr:mb-1 igr:block igr:text-caption igr:font-medium igr:text-muted-foreground">
                         {t('onboarding.intro.example')}
                     </span>
                     {t(`onboarding.intro.pillars.${pillar.key}.${audience}`, amounts)}
@@ -87,13 +87,13 @@ export function WelcomeContent({ base }: { base: string }) {
         <div className="igr:hero-surface igr:min-h-full">
             <div className="igr:mx-auto igr:w-full igr:max-w-6xl igr:px-4 igr:pt-10 igr:md:px-8 igr:md:py-14">
                 <div className="igr:mx-auto igr:max-w-3xl igr:text-center">
-                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-brand-soft-foreground igr:uppercase">
+                    <p className="igr:text-caption igr:font-semibold igr:text-brand-soft-foreground">
                         {t('onboarding.intro.eyebrow', { name: workspace.name })}
                     </p>
-                    <h1 className="igr:mt-3 igr:text-[28px] igr:leading-9 igr:font-semibold igr:tracking-tight igr:text-foreground igr:sm:text-[36px] igr:sm:leading-[44px]">
+                    <h1 className="igr:mt-3 igr:text-figure igr:font-semibold igr:text-foreground igr:sm:text-4xl igr:sm:leading-11">
                         {t(`onboarding.intro.promise.${audience}`)}
                     </h1>
-                    <p className="igr:mx-auto igr:mt-3 igr:max-w-2xl igr:text-body igr:text-muted-foreground igr:sm:text-[15px] igr:sm:leading-6">
+                    <p className="igr:mx-auto igr:mt-3 igr:max-w-2xl igr:text-body igr:text-muted-foreground igr:sm:text-base">
                         {t(`onboarding.intro.promiseBody.${audience}`)}
                     </p>
                 </div>
@@ -131,7 +131,7 @@ export function WelcomeContent({ base }: { base: string }) {
                         )}
                     </div>
                     <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
-                        <ShieldCheck className="igr:size-3.5 igr:shrink-0 igr:text-success" aria-hidden />
+                        <ShieldCheck className="igr:size-3.5 igr:shrink-0 igr:text-success-icon" aria-hidden />
                         {canSetup && !done ? t('onboarding.intro.reassure') : t('onboarding.intro.reassureMember')}
                     </p>
                 </div>

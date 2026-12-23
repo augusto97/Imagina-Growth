@@ -7,6 +7,7 @@ import { useLibraryPreview } from '@/features/templates/api';
 import { PhoneMock, WaBubble } from '@/features/templates/editor/MessageMock';
 import { PreviewView } from '@/features/templates/editor/PreviewPanel';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { blockedByError } from '@/lib/staleQuery';
 import { useWaGalleryPreview } from './api';
 import type { GalleryEntry } from './types';
 
@@ -31,7 +32,7 @@ export function GalleryPreviewDialog({ entry, onClose, footer }: { entry: Galler
                 {entry?.channel === 'email' ? (
                     email.isPending ? (
                         <Skeleton className="igr:h-[420px]" />
-                    ) : email.isError ? (
+                    ) : blockedByError(email) ? (
                         <ErrorState error={email.error} />
                     ) : (
                         <PreviewView result={email.data} channel="email" />
@@ -39,7 +40,7 @@ export function GalleryPreviewDialog({ entry, onClose, footer }: { entry: Galler
                 ) : entry ? (
                     wa.isPending ? (
                         <Skeleton className="igr:mx-auto igr:h-80 igr:max-w-[320px] igr:rounded-[30px]" />
-                    ) : wa.isError || !wa.data.ok ? (
+                    ) : blockedByError(wa) || !wa.data.ok ? (
                         <ErrorState error={wa.error} />
                     ) : (
                         <PhoneMock business={workspace.name}>

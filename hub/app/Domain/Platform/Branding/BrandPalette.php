@@ -32,12 +32,12 @@ final class BrandPalette
      * fondo, barra lateral, popover, los grises tenues y el hover. El tinte de la marca se suma al calcularlo.
      */
     public const SURFACES = [
-        'light' => [[1.0, 0.0, 0.0], [0.984, 0.003, 285.0], [0.972, 0.005, 285.0], [0.962, 0.005, 285.0], [0.955, 0.006, 285.0], [0.951, 0.006, 285.0]],
-        'dark' => [[0.2, 0.009, 285.0], [0.165, 0.008, 285.0], [0.22, 0.01, 285.0], [0.15, 0.008, 285.0], [0.24, 0.009, 285.0], [0.25, 0.01, 285.0], [0.26, 0.01, 285.0]],
+        'light' => [[1.0, 0.0, 0.0], [0.984, 0.003, 285.0], [0.957, 0.008, 285.0], [0.966, 0.005, 285.0], [0.955, 0.007, 285.0], [0.951, 0.007, 285.0]],
+        'dark' => [[0.205, 0.01, 285.0], [0.165, 0.008, 285.0], [0.232, 0.012, 285.0], [0.128, 0.008, 285.0], [0.24, 0.009, 285.0], [0.25, 0.01, 285.0], [0.26, 0.01, 285.0]],
     ];
 
     /** La tarjeta de cada tema: el anillo del foco se mide contra ella. */
-    public const CARD = ['light' => [1.0, 0.0, 0.0], 'dark' => [0.2, 0.009, 285.0]];
+    public const CARD = ['light' => [1.0, 0.0, 0.0], 'dark' => [0.205, 0.01, 285.0]];
 
     public const TOKENS = ['primary', 'primary-foreground', 'brand-2', 'brand-soft', 'brand-soft-foreground', 'ring'];
 

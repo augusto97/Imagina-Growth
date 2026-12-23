@@ -7,6 +7,7 @@ use App\Domain\Agency\Http\AgencyController;
 use App\Domain\Agency\Http\AgencyStrategyController;
 use App\Domain\Agency\Http\AgencyTemplateController;
 use App\Domain\Agency\Http\MonthlyReportController;
+use App\Domain\Reports\Http\ReportEmailController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -52,6 +53,7 @@ Route::delete('agency/domains/{domain}', [AgencyBrandingController::class, 'dele
 
 Route::get('reports', [MonthlyReportController::class, 'index']);
 Route::post('reports/generate', [MonthlyReportController::class, 'generate'])->middleware('throttle:20,1');
+Route::put('reports/email', ReportEmailController::class)->middleware('throttle:60,1');
 Route::get('reports/preview', [MonthlyReportController::class, 'preview'])->middleware('throttle:30,1');
 Route::get('reports/{report}', [MonthlyReportController::class, 'show']);
 Route::get('reports/{report}/pdf', [MonthlyReportController::class, 'pdf']);

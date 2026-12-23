@@ -1,6 +1,7 @@
 import { ExternalLink, RotateCcw } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type WaCategory, type WaRatesData, useSaveWaRates, useSeedWaRates, useWaRates } from './settings-api';
 import { parseWaRate } from './settings-model';
@@ -18,12 +20,19 @@ import { parseWaRate } from './settings-model';
 /** Plataforma → Ajustes → Tarifas de WhatsApp (F17): la tabla de Meta por mercado y tipo de mensaje, editable con su fecha. */
 export function WaRatesPanel() {
     const rates = useWaRates();
-    if (rates.isError) return <ErrorState error={rates.error} onRetry={() => void rates.refetch()} />;
+    // La fecha sola: con la hora de la consulta, cada actualización borraba lo que la persona estaba escribiendo. Cargar las de Meta sí cambia los campos.
+    const [loaded, setLoaded] = useState(0);
+    if (blockedByError(rates)) return <ErrorState error={rates.error} onRetry={() => void rates.refetch()} />;
     if (rates.isPending) return <Skeleton className="igr:h-96" />;
-    return <WaRatesForm key={`${rates.data.effective_from ?? ''}-${rates.dataUpdatedAt}`} data={rates.data} />;
+    return (
+        <>
+            <StaleLine query={rates} />
+            <WaRatesForm key={`${rates.data.effective_from ?? ''}-${loaded}`} data={rates.data} onSeeded={() => setLoaded((n) => n + 1)} />
+        </>
+    );
 }
 
-function WaRatesForm({ data }: { data: WaRatesData }) {
+function WaRatesForm({ data, onSeeded }: { data: WaRatesData; onSeeded: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const save = useSaveWaRates();
@@ -73,14 +82,14 @@ function WaRatesForm({ data }: { data: WaRatesData }) {
                     <CardDescription>{t('platformSettings.sections.wa_rates.description')}</CardDescription>
                 </CardHeader>
                 <CardContent className="igr:space-y-4">
-                    <div className="igr:space-y-1 igr:text-[13px]">
+                    <div className="igr:space-y-1 igr:text-support">
                         <p>{t('platformSettings.waRates.effective', { date: day(data.effective_from) })}</p>
                         {data.stale ? <p className="igr:text-warning">{t('platformSettings.waRates.stale', { days: data.stale_after_days })}</p> : null}
                         <a
                             href={data.source_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:text-primary igr:underline-offset-4 igr:hover:underline"
+                            className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:text-primary igr:underline-offset-4 igr:hover:underline"
                         >
                             {t('platformSettings.waRates.source')}
                             <ExternalLink className="igr:size-3" />
@@ -118,13 +127,13 @@ function WaRatesForm({ data }: { data: WaRatesData }) {
                             </TBody>
                         </Table>
                     </div>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.waRates.unit')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.waRates.unit')}</p>
                     <div className="igr:max-w-xs igr:space-y-1.5">
                         <Label htmlFor="wa-from">{t('platformSettings.waRates.from')}</Label>
                         <Input id="wa-from" type="date" required value={from} onChange={(e) => setFrom(e.target.value)} />
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.waRates.fromHelp')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.waRates.fromHelp')}</p>
                     </div>
-                    {error ? <p className="igr:text-sm igr:text-destructive">{error}</p> : null}
+                    {error ? <p className="igr:text-body igr:text-destructive">{error}</p> : null}
                 </CardContent>
                 <CardFooter className="igr:flex-wrap igr:justify-between">
                     <Button
@@ -134,7 +143,10 @@ function WaRatesForm({ data }: { data: WaRatesData }) {
                         title={t('platformSettings.waRates.seedHelp', { date: day(data.bundled_from) })}
                         onClick={() =>
                             seed.mutate(undefined, {
-                                onSuccess: () => toast.success(t('platformSettings.waRates.seeded')),
+                                onSuccess: () => {
+                                    toast.success(t('platformSettings.waRates.seeded'));
+                                    onSeeded();
+                                },
                                 onError: (e) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined),
                             })
                         }

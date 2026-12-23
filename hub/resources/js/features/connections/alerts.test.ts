@@ -17,12 +17,13 @@ const base: ConnectionAlert = {
 };
 
 describe('aviso de conexiones por vencer o caídas', () => {
-    it('«Reconectar» abre el consentimiento de Meta, Google o TikTok y lleva a Conexiones o a la agenda en lo demás', () => {
+    it('«Reconectar» abre el consentimiento de Meta, Google o TikTok y lleva a su tarjeta o a la agenda en lo demás', () => {
         expect(reconnectAction(base)).toEqual({ kind: 'oauth', provider: 'meta' });
         expect(reconnectAction({ ...base, provider: 'google' })).toEqual({ kind: 'oauth', provider: 'google' });
         expect(reconnectAction({ ...base, provider: 'google', subject: 'calendar' })).toEqual({ kind: 'link', path: 'agenda?pestana=personas' });
-        expect(reconnectAction({ ...base, provider: 'meta_whatsapp', subject: 'whatsapp' })).toEqual({ kind: 'link', path: 'conexiones' });
-        expect(reconnectAction({ ...base, kind: 'channel', provider: 'meta', subject: 'messenger', state: 'disconnected' })).toEqual({ kind: 'link', path: 'conexiones' });
+        // A la tarjeta donde se vuelve a conectar (0.84.0): en Conexiones apuntaba a un ancla que ya no existía y no hacía nada.
+        expect(reconnectAction({ ...base, provider: 'meta_whatsapp', subject: 'workspace' })).toEqual({ kind: 'link', path: 'conexiones?tarjeta=whatsapp' });
+        expect(reconnectAction({ ...base, kind: 'channel', provider: 'meta', subject: 'messenger', state: 'disconnected' })).toEqual({ kind: 'link', path: 'conexiones?tarjeta=messenger' });
     });
 
     it('dice qué vence y cuándo, en palabras del dueño', () => {

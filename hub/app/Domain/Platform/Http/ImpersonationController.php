@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Platform\Http;
 
 use App\Domain\Platform\Support\Impersonations;
+use App\Domain\Platform\Support\PlatformPanel;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Http\JsonResponse;
@@ -66,7 +67,7 @@ final class ImpersonationController
         $home = $admin instanceof User ? Impersonations::workspacesOf($admin)->sortBy('name')->first() : null;
 
         return response()->json([
-            'redirect' => $home instanceof Workspace ? '/w/'.$home->publicId().'/plataforma' : '/',
+            'redirect' => $home instanceof Workspace ? '/w/'.$home->publicId().'/plataforma' : PlatformPanel::path(),
         ]);
     }
 

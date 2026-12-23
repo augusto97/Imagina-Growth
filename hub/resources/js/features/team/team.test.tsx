@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Ability, Me, MembersResponse, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
-import { busyInvitation, EXPIRES_SOON_MS, invitationStatus, isRevoking, seatsFull, seatsLabel, teamSummary } from './logic';
+import { busyInvitation, EXPIRES_SOON_MS, invitationStatus, seatsFull, seatsLabel, teamSummary } from './logic';
 import { TeamPage } from './TeamPage';
 
 /*
@@ -73,6 +73,11 @@ function renderPage(response: MembersResponse, abilities: Ability[] = ['manageMe
     );
 }
 
+async function chooseRole(name: string) {
+    await userEvent.click(screen.getByLabelText('Rol'));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: new RegExp(`^${name}`) }));
+}
+
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -88,10 +93,7 @@ describe('reglas de Equipo', () => {
         expect(seatsLabel({ used: 3, limit: null })).toBeNull();
     });
 
-    it('«Revocar» carga solo en la fila que se tocó', () => {
-        expect(isRevoking(true, 'inv_2', 'inv_2')).toBe(true);
-        expect(isRevoking(true, 'inv_2', 'inv_1')).toBe(false);
-        expect(isRevoking(false, 'inv_2', 'inv_2')).toBe(false);
+    it('«Copiar enlace» y «Reenviar» cargan solo en la fila que se tocó', () => {
         expect(busyInvitation(true, { id: 'inv_2' }, 'inv_2')).toBe(true);
         expect(busyInvitation(true, { id: 'inv_2' }, 'inv_1')).toBe(false);
         expect(busyInvitation(false, { id: 'inv_2' }, 'inv_2')).toBe(false);
@@ -128,6 +130,13 @@ describe('pantalla de Equipo', () => {
         expect(screen.getAllByText(/25/)).toHaveLength(1);
     });
 
+    it('qué puede hacer cada rol se abre con un enlace; en la pantalla no hay una tarjeta fija (0.84.0)', async () => {
+        renderPage(data({ used: 2, limit: 25 }));
+        expect(screen.queryByText('Todo, también el plan, los pagos y borrar el negocio.')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Qué puede hacer cada rol' }));
+        expect(await screen.findByText('Todo, también el plan, los pagos y borrar el negocio.')).toBeInTheDocument();
+    });
+
     it('con el plan lleno dice el límite, apaga «Invitar» y lleva a los planes al dueño', () => {
         renderPage(data({ used: 4, limit: 4 }));
         expect(screen.getByText('4 de 4 personas de tu plan')).toBeTruthy();
@@ -150,15 +159,17 @@ describe('pantalla de Equipo', () => {
         expect(screen.getByRole<HTMLButtonElement>('button', { name: /Invitar/ }).disabled).toBe(false);
     });
 
-    it('al revocar una invitación, solo esa fila queda cargando', async () => {
-        vi.spyOn(api, 'delete').mockReturnValue(new Promise(() => undefined));
+    it('revocar pregunta con el correo de esa invitación y no hace nada hasta confirmar (0.84.0)', async () => {
+        const gone = vi.spyOn(api, 'delete').mockResolvedValue({});
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
         renderPage(data({ used: 4, limit: 10 }));
         const buttons = screen.getAllByRole('button', { name: 'Revocar' });
         expect(buttons).toHaveLength(2);
-        await userEvent.click(buttons[1] as HTMLElement);
-        const after = screen.getAllByRole('button', { name: 'Revocar' });
-        expect(after[0]?.getAttribute('aria-busy')).toBeNull();
-        expect(after[1]?.getAttribute('aria-busy')).toBe('true');
+        await user.click(buttons[1] as HTMLElement);
+        const dialog = screen.getByRole('alertdialog', { name: '¿Revocar la invitación de luis@cafe.co?' });
+        expect(gone).not.toHaveBeenCalled();
+        await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+        await waitFor(() => expect(gone).toHaveBeenCalledWith('/api/w/ws_1/invitations/inv_2'));
     });
 
     it('al invitar muestra el enlace para copiarlo, por si el correo no llega', async () => {
@@ -166,10 +177,29 @@ describe('pantalla de Equipo', () => {
         renderPage(data({ used: 2, limit: 10 }));
         await userEvent.click(screen.getByRole('button', { name: /Invitar/ }));
         await userEvent.type(screen.getByLabelText('Correo'), 'sara@cafe.co');
+        await chooseRole('Agente');
         await userEvent.click(screen.getByRole('button', { name: /Enviar invitación/ }));
         expect(await screen.findByText('Invitación lista')).toBeTruthy();
         expect(screen.getByDisplayValue('https://growth.test/invitacion/abc')).toBeTruthy();
         expect(screen.getByText(/Le enviamos un correo a sara@cafe.co/)).toBeTruthy();
+    });
+
+    it('«Invitar» no trae un rol puesto: lo elige quien invita (0.84.0)', async () => {
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'inv_9', email: 'sara@cafe.co', role: 'agent', expires_at: '2026-12-18T00:00:00Z', invite_url: 'https://growth.test/invitacion/abc' });
+        renderPage(data({ used: 2, limit: 10 }));
+        await userEvent.click(screen.getByRole('button', { name: /Invitar/ }));
+        const role = screen.getByLabelText('Rol');
+        expect(role).toHaveTextContent('Elige un rol');
+        await userEvent.type(screen.getByLabelText('Correo'), 'sara@cafe.co');
+        await userEvent.click(screen.getByRole('button', { name: /Enviar invitación/ }));
+        await waitFor(() => expect(role).toHaveFocus());
+        expect(role).toHaveAccessibleDescription(/Elige qué podrá hacer/);
+        expect(post).not.toHaveBeenCalled();
+        await chooseRole('Agente');
+        expect(screen.queryByText('Elige qué podrá hacer.')).toBeNull();
+        expect(role).toHaveAccessibleDescription(/^Agente Solo responde los chats que le asignan/);
+        await userEvent.click(screen.getByRole('button', { name: /Enviar invitación/ }));
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/invitations', { email: 'sara@cafe.co', role: 'agent' }));
     });
 
     it('«Copiar enlace» pide un enlace nuevo sin correo y lo muestra', async () => {
@@ -186,7 +216,7 @@ describe('pantalla de Equipo', () => {
         response.invitations[0] = { id: 'inv_1', email: 'ana@cafe.co', role: 'agent', expires_at: '2026-12-01T00:00:00Z', expired: true };
         const post = vi.spyOn(api, 'post').mockResolvedValue({ ...response.invitations[0], expired: false, invite_url: 'https://growth.test/invitacion/x' });
         renderPage(response);
-        expect(screen.getByText('Venció')).toBeTruthy();
+        expect(screen.getByText(/Venció el /)).toBeTruthy();
         await userEvent.click(screen.getAllByRole('button', { name: /Reenviar/ })[0] as HTMLElement);
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/invitations/inv_1/resend', { send_email: true });
     });

@@ -23,6 +23,8 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -51,6 +53,13 @@ final class NotifyProductWatches
     private const PERMANENT = [PolicyDecision::NO_CONSENT, PolicyDecision::NO_ADDRESS, PolicyDecision::SUPPRESSED, PolicyDecision::UNSUBSCRIBED, PolicyDecision::EXCLUDED_REGISTRY,
         PolicyDecision::PUSH_NOT_SUBSCRIBED, PolicyDecision::CONTACT_BLOCKED];
 
+    private const AVAILABLE = ['instock', 'onbackorder'];
+
+    /** Avisos por tanda y por corrida; lo que quede sigue en la siguiente (cada 10 minutos). */
+    private const BATCH = 500;
+
+    private const MAX_PER_RUN = 5000;
+
     public function __construct(private readonly MessageDispatcher $dispatcher, private readonly HubEvents $events, private readonly PushText $pushText) {}
 
     /**
@@ -65,47 +74,79 @@ final class NotifyProductWatches
         $settings = CommerceSettings::current()->watchSettings();
         $expireDays = (int) config('igr-commerce.watches.expire_days', 120);
 
-        $watches = ProductWatch::query()->where('site_id', $site->id)->where('status', ProductWatch::ACTIVE)
-            ->when($productId !== null, fn ($q) => $q->where('external_product_id', $productId))
-            ->where(fn ($q) => $q->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', $now))
-            ->orderBy('created_at')->limit(2000)->get();
-        if ($watches->isEmpty()) {
-            return $stats;
-        }
-        $products = DB::table('products')->where('workspace_id', $workspace->id)->where('site_id', $site->id)
-            ->whereIn('external_id', $watches->pluck('external_product_id')->unique()->values()->all())
-            ->get(['external_id', 'name', 'price', 'regular_price', 'sale_price', 'permalink', 'image_url', 'stock_status', 'status', 'deleted_at'])
-            ->keyBy('external_id');
-
-        foreach ($watches as $watch) {
-            /** @var ProductWatch $watch */
-            $product = $products[$watch->external_product_id] ?? null;
-            if ($product === null || $product->deleted_at !== null || $product->status !== 'publish' || ($watch->created_at !== null && $watch->created_at->lt($now->subDays($expireDays)))) {
-                $watch->forceFill(['status' => ProductWatch::CANCELLED, 'last_reason' => $product === null || $product->deleted_at !== null ? 'product_gone' : 'expired'])->save();
-                $stats['cancelled']++;
-
-                continue;
+        // Por tandas, en orden y solo los que hay que mover hoy (0.84.0): antes se miraban siempre los 2.000 más viejos, y con
+        // tantos esperando un producto que no volvía, los que ya se cumplían no salían nunca.
+        $last = null;
+        for ($seen = 0; $seen < self::MAX_PER_RUN; $seen += $watches->count()) {
+            $watches = $this->due($workspace, $site, $productId, $now, $now->subDays($expireDays))
+                ->when($last !== null, fn (Builder $q) => $q->where('product_watches.id', '>', $last))
+                ->orderBy('product_watches.id')->limit(self::BATCH)->get();
+            if ($watches->isEmpty()) {
+                break;
             }
-            if (! $this->triggered($watch, $product)) {
-                continue;
+            $last = $watches->last()->id;
+            $products = DB::table('products')->where('workspace_id', $workspace->id)->where('site_id', $site->id)
+                ->whereIn('external_id', $watches->pluck('external_product_id')->unique()->values()->all())
+                ->get(['external_id', 'name', 'price', 'regular_price', 'sale_price', 'permalink', 'image_url', 'stock_status', 'status', 'deleted_at'])
+                ->keyBy('external_id');
+            foreach ($watches as $watch) {
+                $outcome = $this->review($workspace, $site, $watch, $products[$watch->external_product_id] ?? null, $settings, $now, $now->subDays($expireDays));
+                if ($outcome !== null) {
+                    $stats[$outcome]++;
+                }
             }
-            if (! $settings['enabled']) {
-                $this->retryLater($watch, 'disabled', $now);
-                $stats['waiting']++;
-
-                continue;
-            }
-            $stats[$this->notify($workspace, $site, $watch, $product, $settings, $now)]++;
         }
 
         return $stats;
+    }
+
+    /**
+     * Los avisos activos a los que les toca: ya se cumplen, o hay que cerrarlos porque el producto ya no está o pasó el plazo.
+     *
+     * @return Builder<ProductWatch>
+     */
+    private function due(Workspace $workspace, Site $site, ?string $productId, CarbonImmutable $now, CarbonImmutable $expired): Builder
+    {
+        return ProductWatch::query()->select('product_watches.*')
+            ->leftJoin('products', fn (JoinClause $j) => $j->on('products.external_id', '=', 'product_watches.external_product_id')
+                ->where('products.workspace_id', $workspace->id)->where('products.site_id', $site->id))
+            ->where('product_watches.site_id', $site->id)->where('product_watches.status', ProductWatch::ACTIVE)
+            ->when($productId !== null, fn (Builder $q) => $q->where('product_watches.external_product_id', $productId))
+            ->where(fn (Builder $q) => $q->whereNull('product_watches.next_attempt_at')->orWhere('product_watches.next_attempt_at', '<=', $now))
+            ->where(fn (Builder $q) => $q->whereNull('products.id')->orWhereNotNull('products.deleted_at')->orWhere('products.status', '!=', 'publish')
+                ->orWhere('product_watches.created_at', '<', $expired)
+                ->orWhere(fn (Builder $w) => $w->where('product_watches.kind', 'back_in_stock')->whereIn('products.stock_status', self::AVAILABLE))
+                ->orWhere(fn (Builder $w) => $w->where('product_watches.kind', 'price_drop')->where('products.price', '>', 0)->whereColumn('products.price', '<', 'product_watches.threshold')));
+    }
+
+    /**
+     * @param  array{enabled: bool, channels: list<string>, templates: array<string, array<string, mixed>>}  $settings
+     * @return 'notified'|'deferred'|'waiting'|'cancelled'|null null = todavía no se cumple
+     */
+    private function review(Workspace $workspace, Site $site, ProductWatch $watch, ?\stdClass $product, array $settings, CarbonImmutable $now, CarbonImmutable $expired): ?string
+    {
+        if ($product === null || $product->deleted_at !== null || $product->status !== 'publish' || ($watch->created_at !== null && $watch->created_at->lt($expired))) {
+            $watch->forceFill(['status' => ProductWatch::CANCELLED, 'last_reason' => $product === null || $product->deleted_at !== null ? 'product_gone' : 'expired'])->save();
+
+            return 'cancelled';
+        }
+        if (! self::triggered($watch, $product)) {
+            return null;
+        }
+        if (! $settings['enabled']) {
+            $this->retryLater($watch, 'disabled', $now);
+
+            return 'waiting';
+        }
+
+        return $this->notify($workspace, $site, $watch, $product, $settings, $now);
     }
 
     /** ¿El producto ya cumple lo que pidió la persona? */
     public static function triggered(ProductWatch $watch, \stdClass $product): bool
     {
         return match ($watch->kind) {
-            'back_in_stock' => in_array($product->stock_status, ['instock', 'onbackorder'], true),
+            'back_in_stock' => in_array($product->stock_status, self::AVAILABLE, true),
             'price_drop' => $watch->threshold !== null && (float) $product->price > 0 && (float) $product->price < (float) $watch->threshold,
             default => false,
         };
@@ -186,7 +227,7 @@ final class NotifyProductWatches
                 return 'notified';
             }
             if ($result->status === DispatchResult::DEFERRED) {
-                $watch->forceFill(['next_attempt_at' => $result->until, 'last_reason' => mb_substr((string) $result->reason, 0, 64), 'attempts' => $watch->attempts + 1])->save();
+                $watch->forceFill(['next_attempt_at' => $result->until ?? $now->addHours((int) config('igr-commerce.watches.retry_hours', 6)), 'last_reason' => mb_substr((string) $result->reason, 0, 64), 'attempts' => $watch->attempts + 1])->save();
 
                 return 'deferred';
             }

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '@/api/types';
@@ -70,6 +71,16 @@ function app(qc: QueryClient, url: string): void {
         </QueryClientProvider>,
     );
 }
+
+it('con el teclado se pasa del correo a la contraseña, y «¿La olvidaste?» viene después (0.84.0)', async () => {
+    app(client(), '/login');
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText('Correo'));
+    await user.tab();
+    expect(screen.getByLabelText('Contraseña')).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('link', { name: '¿La olvidaste?' })).toHaveFocus();
+});
 
 async function signIn(): Promise<void> {
     fireEvent.change(await screen.findByLabelText('Correo'), { target: { value: 'ana@tienda.co' } });

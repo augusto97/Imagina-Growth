@@ -1,5 +1,6 @@
 @extends('reviews.layout')
 @section('title', __('¡Gracias!'))
+@section('sent', '1')
 @section('content')
     <h1>{{ __('¡Gracias por tu reseña!') }}</h1>
     @if ($review !== null)

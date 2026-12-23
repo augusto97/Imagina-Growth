@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type DoctorCheck, doctorLinkParams, sortChecks, statusVariant } from './doctor-api';
+import { type DoctorCheck, doctorLinkParams, sortChecks, statusTone } from './doctor-api';
 
 const check = (key: string, status: DoctorCheck['status']): DoctorCheck => ({ key, group: 'email', status, title: key, detail: '', items: [], link: null });
 
@@ -10,10 +10,10 @@ describe('revisión de la instalación', () => {
     });
 
     it('usa el color de cada estado', () => {
-        expect(statusVariant('ok')).toBe('success');
-        expect(statusVariant('warning')).toBe('warning');
-        expect(statusVariant('error')).toBe('destructive');
-        expect(statusVariant('info')).toBe('secondary');
+        expect(statusTone('ok')).toBe('success');
+        expect(statusTone('warning')).toBe('warning');
+        expect(statusTone('error')).toBe('destructive');
+        expect(statusTone('info')).toBe("muted");
     });
 
     it('lleva a la sección de Ajustes que lo arregla sin perder el resto de la dirección', () => {

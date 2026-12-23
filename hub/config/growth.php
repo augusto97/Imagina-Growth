@@ -9,6 +9,9 @@ return [
     // Carpeta compartida con growth-update: pedido, estado, historial y la última versión vista.
     'state_path' => env('GROWTH_STATE_PATH', '/opt/growth/shared/state'),
 
+    // La unidad de systemd de las colas: dice si al reiniciar los trabajos en curso siguen hasta terminar (HorizonFastStop, 0.84.0).
+    'horizon_unit' => '/etc/systemd/system/growth-horizon.service',
+
     'update' => [
         'repo' => env('GROWTH_UPDATE_REPO', 'augusto97/Imagina-Growth'),
         'api' => env('GROWTH_UPDATE_API', 'https://api.github.com'),

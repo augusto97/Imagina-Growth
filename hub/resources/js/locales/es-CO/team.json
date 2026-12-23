@@ -23,19 +23,23 @@
             "resendHelp": "Le llega otro correo con un enlace nuevo. El anterior deja de servir.",
             "resent": "Reenviamos la invitación a {{email}}",
             "cannot": "No se pudo",
-            "expired": "Venció",
             "expiredOn": "Venció el {{date}}",
             "soon": "Vence pronto",
             "done": "Listo",
-            "another": "Invitar a otra persona"
+            "another": "Invitar a otra persona",
+            "emailMissing": "Escribe su correo.",
+            "roleMissing": "Elige qué podrá hacer."
         },
         "listLabel": "Personas del equipo",
         "roleOf": "Rol de {{name}}",
         "online": "Atendiendo ahora",
         "stats": {
             "people": "Personas",
-            "online": "Atendiendo ahora",
-            "twoFactor": "Con verificación en 2 pasos"
+            "onlineCount_one": "{{count}} atendiendo ahora",
+            "onlineCount_other": "{{count}} atendiendo ahora",
+            "nobodyOnline": "Nadie atendiendo ahora",
+            "twoFactorMissing_one": "a {{count}} le falta la verificación en 2 pasos",
+            "twoFactorMissing_other": "a {{count}} les falta la verificación en 2 pasos"
         },
         "inboxTeams": {
             "title": "Equipos de atención",

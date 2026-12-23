@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Mail;
 
+use App\Domain\Platform\Support\PlatformPanel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -37,6 +38,10 @@ final class CollectionsAlertMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'billing.mail.collections-alert');
+        return new Content(markdown: 'billing.mail.collections-alert', with: ['url' => match ($this->kind) {
+            self::KEYS => PlatformPanel::url('ajustes', 'payments'),
+            self::TRIALS => PlatformPanel::url('accounts'),
+            default => PlatformPanel::url('cobros'),
+        }]);
     }
 }

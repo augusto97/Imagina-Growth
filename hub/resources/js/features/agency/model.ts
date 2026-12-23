@@ -1,14 +1,12 @@
-import type { AgencyClient, AgencyReportRow, ClientLevel, ClientSignal, HealthStatus, ReportReview, SendAllCounts } from './api';
+import type { AgencyClient, AgencyReportRow, ClientLevel, ClientSignal, ReportReview, SendAllCounts } from './api';
 
 /* Lógica pura del panel de agencia (con pruebas en agency.test.ts y health.test.tsx). */
 
-export type ClientSort = 'urgency' | 'money' | 'conversations' | 'delta' | 'name' | 'critical' | 'usage';
+export type ClientSort = 'urgency' | 'conversations' | 'money' | 'delta' | 'usage' | 'name';
+/** Cada orden va en el sentido que sirve: arriba lo urgente, lo que más vende, lo que más bajó o quien está por llegar a su tope. */
+export const CLIENT_SORTS: Record<ClientSort, 'asc' | 'desc'> = { urgency: 'asc', conversations: 'desc', money: 'desc', delta: 'asc', usage: 'desc', name: 'asc' };
 export type ClientFilter = 'all' | 'attention' | 'waiting' | 'whatsapp' | 'disconnected' | 'critical' | 'over_limit' | 'billing';
 export const CLIENT_FILTERS: ClientFilter[] = ['all', 'attention', 'waiting', 'whatsapp', 'disconnected', 'critical', 'over_limit', 'billing'];
-
-export function healthTone(status: HealthStatus): 'success' | 'warning' | 'destructive' | 'muted' {
-    return status === 'healthy' ? 'success' : status === 'degraded' ? 'warning' : status === 'disconnected' ? 'destructive' : 'muted';
-}
 
 export function isOverLimit(c: AgencyClient): boolean {
     return c.usage.pct !== null && c.usage.pct >= 100;
@@ -38,7 +36,7 @@ export const SIGNAL_LEVEL: Record<ClientSignal, Exclude<ClientLevel, 'ok'>> = {
 export type ChipTone = 'destructive' | 'warning' | 'success';
 
 export interface HealthChip {
-    signal: ClientSignal | 'ok';
+    signal: ClientSignal | 'billing' | 'over_limit' | 'critical' | 'ok';
     tone: ChipTone;
     /** Clave del texto (con `count` si tiene plural). */
     key: string;
@@ -81,12 +79,25 @@ export function signalChip(c: AgencyClient, signal: ClientSignal): HealthChip {
     }
 }
 
-/** Las señales del cliente en palabras, de la más urgente a la menos; sin ninguna, «Todo en orden». */
-export function healthChips(c: AgencyClient): HealthChip[] {
-    if (c.state.signals.length === 0) {
-        return [{ signal: 'ok', tone: 'success', key: 'agency.signals.ok', params: {} }];
+/** Lo que no es de sus conversaciones ni de su web pero también pide algo: el pago, el tope del plan y los hallazgos críticos. */
+function accountChips(c: AgencyClient): HealthChip[] {
+    const chips: HealthChip[] = [];
+    if (billingNeedsAttention(c)) {
+        chips.push({ signal: 'billing', tone: c.billing.status === 'suspended' ? 'destructive' : 'warning', key: `agency.signals.billing_${c.billing.status}`, params: {} });
     }
-    return c.state.signals.map((s) => signalChip(c, s));
+    if (isOverLimit(c)) {
+        chips.push({ signal: 'over_limit', tone: 'warning', key: 'agency.signals.over_limit', params: {} });
+    }
+    if (c.critical_insights > 0) {
+        chips.push({ signal: 'critical', tone: 'warning', key: 'agency.signals.critical', params: { count: c.critical_insights } });
+    }
+    return chips;
+}
+
+/** Lo que el cliente tiene por revisar, de lo más urgente a lo menos; sin nada, «Todo en orden». */
+export function healthChips(c: AgencyClient): HealthChip[] {
+    const chips = [...c.state.signals.map((s) => signalChip(c, s)), ...accountChips(c)];
+    return chips.length > 0 ? chips : [{ signal: 'ok', tone: 'success', key: 'agency.signals.ok', params: {} }];
 }
 
 /** ¿El cliente necesita atención? Algo en sus conversaciones o su web, hallazgos críticos, sobre el límite o la facturación atrasada. */
@@ -148,57 +159,58 @@ export function compareUrgency(a: AgencyClient, b: AgencyClient): number {
     return 0;
 }
 
-/** El mayor «Generado» de cada moneda: la barra de un cliente en pesos no se mide contra la de uno en dólares (0.76.0). */
-export function maxMoneyByCurrency(clients: AgencyClient[]): Record<string, number> {
-    const max: Record<string, number> = {};
-    for (const c of clients) {
-        max[c.money.currency] = Math.max(max[c.money.currency] ?? 0, Number(c.money.total));
-    }
-    return max;
-}
-
 /** Las monedas de los clientes, la más usada primero: al ordenar por dinero van juntas (sin tasa de cambio no se pueden mezclar). */
 function currencyOrder(clients: AgencyClient[]): string[] {
     const count = new Map<string, number>();
-    for (const c of clients) {
-        count.set(c.money.currency, (count.get(c.money.currency) ?? 0) + 1);
+    for (const { money } of clients) {
+        if (money) {
+            count.set(money.currency, (count.get(money.currency) ?? 0) + 1);
+        }
     }
     return [...count].sort(([a, n], [b, m]) => m - n || a.localeCompare(b)).map(([currency]) => currency);
 }
 
-export function sortClients(clients: AgencyClient[], sort: ClientSort, dir: 'asc' | 'desc'): AgencyClient[] {
+export function sortClients(clients: AgencyClient[], sort: ClientSort, dir: 'asc' | 'desc' = CLIENT_SORTS[sort]): AgencyClient[] {
+    const sign = dir === 'asc' ? 1 : -1;
+    const byName = (a: AgencyClient, b: AgencyClient) => a.name.localeCompare(b.name, 'es');
+    if (sort === 'urgency') {
+        return [...clients].sort((a, b) => compareUrgency(a, b) * sign || byName(a, b));
+    }
+    if (sort === 'name') {
+        return [...clients].sort((a, b) => byName(a, b) * sign);
+    }
     const currencies = sort === 'money' || sort === 'conversations' ? currencyOrder(clients) : [];
-    const value = (c: AgencyClient): number | string => {
+    const value = (c: AgencyClient): number => {
         switch (sort) {
-            case 'name':
-                return c.name.toLocaleLowerCase('es');
             case 'delta':
-                return c.money.delta_pct ?? Number.NEGATIVE_INFINITY;
-            case 'critical':
-                return c.critical_insights;
+                return c.money?.delta_pct ?? Number.NEGATIVE_INFINITY;
             case 'usage':
                 return c.usage.pct ?? -1;
             case 'conversations':
-                return Number(c.conversations.sales.total);
+                return Number(c.conversations.sales?.total ?? 0);
             default:
-                return Number(c.money.total);
+                return Number(c.money?.total ?? 0);
         }
     };
-    const sign = dir === 'asc' ? 1 : -1;
-    return [...clients].sort((a, b) => {
-        if (sort === 'urgency') {
-            const cmp = compareUrgency(a, b);
-            return cmp !== 0 ? cmp * sign : a.name.localeCompare(b.name, 'es');
+    const compare = (a: AgencyClient, b: AgencyClient): number => {
+        // Los que aún se calculan no compiten: van al final, en cualquier sentido.
+        if (a.money === null || b.money === null) {
+            return Number(a.money === null) - Number(b.money === null);
         }
         const byCurrency = currencies.indexOf(a.money.currency) - currencies.indexOf(b.money.currency);
-        if (byCurrency !== 0) {
-            return byCurrency;
-        }
-        const va = value(a);
-        const vb = value(b);
-        const cmp = typeof va === 'string' && typeof vb === 'string' ? va.localeCompare(vb, 'es') : (va as number) - (vb as number);
-        return cmp !== 0 ? cmp * sign : a.name.localeCompare(b.name, 'es');
-    });
+        const [va, vb] = [value(a), value(b)];
+        return byCurrency !== 0 ? byCurrency : va === vb ? 0 : va < vb ? -sign : sign;
+    };
+    return [...clients].sort((a, b) => compare(a, b) || byName(a, b));
+}
+
+/** Lo generado en el mes: primero en la moneda del panel y aparte las demás que tienen algo (entre monedas no se suma). */
+export function moneyLines(byCurrency: Record<string, number>, own: string): { currency: string; total: number }[] {
+    const lines = Object.entries(byCurrency)
+        .filter(([, total]) => total > 0)
+        .map(([currency, total]) => ({ currency, total }))
+        .sort((a, b) => Number(b.currency === own) - Number(a.currency === own) || a.currency.localeCompare(b.currency));
+    return lines.length > 0 ? lines : [{ currency: own, total: 0 }];
 }
 
 /** «▲ 12,5 %» / «▼ 3 %» / «—». */
@@ -208,14 +220,6 @@ export function formatDelta(pct: number | null | undefined, locale = 'es-CO'): s
     }
     const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(Math.abs(pct));
     return `${pct >= 0 ? '▲' : '▼'} ${n} %`;
-}
-
-/** Ancho de la barra de participación (0–100), con un mínimo visible si hay valor. */
-export function shareWidth(value: number, max: number): number {
-    if (max <= 0 || value <= 0) {
-        return 0;
-    }
-    return Math.max(2, Math.min(100, (value / max) * 100));
 }
 
 /** El mes anterior al de `now`, como AAAA-MM. */

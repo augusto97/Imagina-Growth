@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CircleCheck, Mail, MessageCircle, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ArrowRight, CircleCheck, Mail, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { keys } from '@/api/queries';
 import { Badge } from '@/components/ui/badge';
+import { BrandMark } from '@/components/ui/brand-mark';
 import { Button } from '@/components/ui/button';
-import { IconTile, type IconTone } from '@/components/ui/icon-tile';
+import { IconTile } from '@/components/ui/icon-tile';
 import { useChannels } from '@/features/channels/api';
 import { EmailDialog } from '@/features/channels/dialogs/EmailDialog';
 import { WhatsAppOneClick } from '@/features/connections/WhatsAppOneClick';
@@ -23,16 +24,15 @@ import type { Onboarding } from '../types';
  */
 
 function ChannelCard({
-    icon,
-    tone,
+    mark,
     title,
     benefits,
     state,
     badge,
     children,
 }: {
-    icon: LucideIcon;
-    tone: IconTone;
+    /** El logo de la plataforma, o el ícono si no tiene. */
+    mark: ReactNode;
     title: string;
     benefits: string[];
     state: 'active' | 'down' | null;
@@ -43,7 +43,7 @@ function ChannelCard({
     return (
         <article className="igr:flex igr:min-w-0 igr:flex-col igr:rounded-2xl igr:border igr:bg-card igr:p-5">
             <div className="igr:flex igr:items-center igr:gap-3">
-                <IconTile icon={icon} tone={tone} />
+                {mark}
                 <h2 className="igr:min-w-0 igr:flex-1 igr:text-body igr:font-semibold igr:text-foreground">{title}</h2>
                 {badge}
             </div>
@@ -112,8 +112,7 @@ export function ChannelsStep({ state, base, onBack, onNext, busy }: { state: Onb
         >
             <div className="igr:grid igr:gap-4 igr:md:grid-cols-2">
                 <ChannelCard
-                    icon={MessageCircle}
-                    tone="emerald"
+                    mark={<BrandMark brand="whatsapp" />}
                     title={t('onboarding.wizard.channels.whatsapp')}
                     benefits={list(services ? 'onboarding.wizard.channels.whatsappBenefitsServices' : 'onboarding.wizard.channels.whatsappBenefits')}
                     state={wa}
@@ -139,8 +138,7 @@ export function ChannelsStep({ state, base, onBack, onNext, busy }: { state: Onb
                     )}
                 </ChannelCard>
                 <ChannelCard
-                    icon={Mail}
-                    tone="sky"
+                    mark={<IconTile icon={Mail} tone="sky" />}
                     title={t('onboarding.wizard.channels.email')}
                     benefits={list(services ? 'onboarding.wizard.channels.emailBenefitsServices' : 'onboarding.wizard.channels.emailBenefits')}
                     state={email}

@@ -75,7 +75,7 @@ describe('GuideHelpButton', () => {
         expect(focused?.querySelector('a')).toHaveAttribute('href', GUIDE_LINKS.googleLinkedApps);
         // Con un problema abierto, lo que suele fallar va antes que lo que se necesita.
         expect(screen.getByText(t('guides.ui.connection.titleFailing'))).toBeInTheDocument();
-        const headings = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
+        const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
         expect(headings[0]).toBe(t('guides.ui.connection.problems'));
     });
 
@@ -115,7 +115,7 @@ describe('la guía cuando algo falla', () => {
     it('sale abierta y empieza por lo que suele fallar', () => {
         const { container } = render(<ConnectionGuide card="tiktok" failing />);
         expect(container.querySelector('details')).toHaveAttribute('open');
-        expect(screen.getAllByRole('heading', { level: 4 })[0]).toHaveTextContent(t('guides.ui.connection.problems'));
+        expect(screen.getAllByRole('heading', { level: 3 })[0]).toHaveTextContent(t('guides.ui.connection.problems'));
     });
 
     it('la de Plataforma → Ajustes se abre en el problema aunque la sección ya esté lista', () => {

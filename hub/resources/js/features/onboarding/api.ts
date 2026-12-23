@@ -57,7 +57,9 @@ export function useUpdateOnboarding(ws: string) {
 export function useActivateRecommended(ws: string) {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: (keys?: StrategyKey[]) => api.post<ActivateRecommendedResponse>(`${base(ws)}/strategies`, keys === undefined ? {} : { keys }),
+        /** `discounts`: el descuento que se eligió para cada una (0, ninguno); las demás van con el recomendado. */
+        mutationFn: ({ keys, discounts }: { keys: StrategyKey[]; discounts: Partial<Record<StrategyKey, number>> }) =>
+            api.post<ActivateRecommendedResponse>(`${base(ws)}/strategies`, { keys, ...(Object.keys(discounts).length > 0 ? { discounts } : {}) }),
         onSuccess: (res) => {
             qc.setQueryData(onboardingKeys.state(ws), res.onboarding);
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'home'] });

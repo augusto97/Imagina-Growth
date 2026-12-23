@@ -4,16 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Agency\Queries;
 
+use App\Domain\Agency\Support\ClientFigures;
 use App\Domain\Agency\Support\ClientHealth;
-use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Billing\Usage\BillingStatus;
-use App\Domain\Commerce\Support\CurrencyChange;
 use App\Domain\Workspaces\Models\Account;
 use App\Domain\Workspaces\Models\Workspace;
-use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * Tablero de la agencia (M22): cada cliente con la salud de la conexión, el
@@ -26,44 +25,77 @@ use Illuminate\Support\Facades\DB;
  * persona, el asistente de bienvenida y las ventas desde conversaciones del mes)
  * y un estado (`ClientHealth::state`) que pone las conversaciones primero; la
  * lista sale ordenada por urgencia (`ClientHealth::compare`).
+ *
+ * Desde la 0.84.0 (P17) cuesta lo mismo con 2 clientes que con 50: lo que cambia de un momento a otro se lee de todos a la vez y
+ * lo que pesa (el dinero, el plan, la IA) sale de `ClientFigures`. Un cliente que aún no se ha calculado llega con `pending` y
+ * sin cifras (`failed` si no se pudo); `refreshing` le dice a la pantalla que vuelva a preguntar.
+ *
+ * @phpstan-import-type Figures from ClientFigures
  */
 final class AgencyOverview
 {
     public function __construct(
-        private readonly MoneyGenerated $money,
-        private readonly Entitlements $entitlements,
+        private readonly ClientFigures $figures,
         private readonly ClientConversations $conversations,
     ) {}
 
     /**
      * @param  list<string>  $accountIds
-     * @return array{accounts: list<array<string, mixed>>, clients: list<array<string, mixed>>, totals: array<string, mixed>}
+     * @param  bool  $partial  la pantalla sabe mostrar clientes por calcular
+     * @return array{accounts: list<array<string, mixed>>, clients: list<array<string, mixed>>, totals: array<string, mixed>, refreshing: bool}
      */
-    public function handle(array $accountIds): array
+    public function handle(array $accountIds, bool $partial = false): array
     {
         $accounts = Account::query()->whereIn('id', $accountIds)->get()->keyBy('id');
         $clients = [];
-        $totals = ['clients' => 0, 'money_by_currency' => [], 'critical_insights' => 0, 'disconnected' => 0, 'over_limit' => 0, 'needs_attention' => 0, 'waiting' => 0];
+        $totals = ['clients' => 0, 'money_by_currency' => [], 'critical_insights' => 0, 'disconnected' => 0, 'over_limit' => 0, 'needs_attention' => 0, 'waiting' => 0, 'pending' => 0];
         $workspaces = Workspace::query()->whereIn('account_id', $accountIds)->orderBy('name')->get();
-        $conversations = $this->conversations->forWorkspaces($workspaces->all());
+        $ids = array_values($workspaces->map(fn (Workspace $w) => (string) $w->id)->all());
+        ['rows' => $figures, 'failed' => $failed, 'refreshing' => $refreshing] = $this->figures->forWorkspaces($workspaces->all(), wait: ! $partial);
+        $conversations = $this->conversations->forWorkspaces($workspaces->all(), $figures);
         // El de cada cliente (0.81.0): uno que se pasó del volumen no pinta a los demás de la agencia.
-        $billing = BillingStatus::forWorkspaces(array_values($workspaces->map(fn (Workspace $w) => (string) $w->id)->all()));
+        $billing = BillingStatus::forWorkspaces($ids);
+        $sites = DB::table('sites')->whereIn('workspace_id', $ids)->whereNull('removed_at')->get(['workspace_id', 'status', 'last_event_at', 'platform'])->groupBy('workspace_id');
+        $critical = DB::table('insights')->whereIn('workspace_id', $ids)->where('severity', 'critical')->whereIn('status', ['new', 'seen'])
+            ->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>', now()))
+            ->groupBy('workspace_id')->selectRaw('workspace_id, COUNT(*) AS n')->pluck('n', 'workspace_id');
+        $used = $this->used($workspaces);
         $keys = [];
         foreach ($workspaces as $ws) {
-            $row = $this->client($ws, $accounts->get($ws->account_id));
-            $row['billing'] = $billing[(string) $ws->id];
+            $account = $accounts->get($ws->account_id);
+            $mine = $figures[$ws->id] ?? null;
+            $web = $sites->get($ws->id) ?? collect();
+            $health = $this->health($web);
             $chats = $conversations[$ws->id];
-            $state = ClientHealth::state($chats, $row['health']);
-            $row['conversations'] = $chats;
-            $row['state'] = $state;
+            $state = ClientHealth::state($chats, $health);
+            $usage = $this->usage($mine, $used[$ws->id] ?? null, $web->contains('platform', 'woocommerce') ? 'orders' : 'contacts');
+            $insights = (int) ($critical[$ws->id] ?? 0);
+            $clients[] = [
+                'id' => $ws->publicId(),
+                'name' => $ws->name,
+                'account' => $account !== null ? ['id' => $account->publicId(), 'name' => $account->name] : null,
+                'country' => $ws->country,
+                'currency' => $ws->currency,
+                'pending' => $mine === null,
+                'failed' => $mine === null && in_array((string) $ws->id, $failed, true),
+                'health' => $health,
+                'money' => $mine['money'] ?? null,
+                'critical_insights' => $insights,
+                'usage' => $usage,
+                'billing' => $billing[(string) $ws->id],
+                'conversations' => $chats,
+                'state' => $state,
+            ];
             $keys[] = ClientHealth::sortKey($state, $chats['waiting'], $ws->name);
-            $clients[] = $row;
             $totals['clients']++;
-            $cur = (string) $row['money']['currency'];
-            $totals['money_by_currency'][$cur] = round(($totals['money_by_currency'][$cur] ?? 0) + (float) $row['money']['total'], 2);
-            $totals['critical_insights'] += (int) $row['critical_insights'];
-            $totals['disconnected'] += $row['health']['status'] === 'disconnected' ? 1 : 0;
-            $totals['over_limit'] += ($row['usage']['pct'] ?? 0) >= 100 ? 1 : 0;
+            if ($mine !== null) {
+                $cur = (string) $mine['money']['currency'];
+                $totals['money_by_currency'][$cur] = round(($totals['money_by_currency'][$cur] ?? 0) + (float) $mine['money']['total'], 2);
+            }
+            $totals['pending'] += $mine === null ? 1 : 0;
+            $totals['critical_insights'] += $insights;
+            $totals['disconnected'] += $health['status'] === 'disconnected' ? 1 : 0;
+            $totals['over_limit'] += ($usage['pct'] ?? 0) >= 100 ? 1 : 0;
             $totals['needs_attention'] += $state['level'] !== 'ok' ? 1 : 0;
             $totals['waiting'] += $chats['waiting']['count'];
         }
@@ -76,41 +108,17 @@ final class AgencyOverview
             'accounts' => array_values($accounts->map(fn (Account $a) => ['id' => $a->publicId(), 'name' => $a->name, 'billing_status' => $a->getAttribute('billing_status')])->all()),
             'clients' => $clients,
             'totals' => $totals,
+            'refreshing' => $refreshing,
         ];
     }
 
-    /** @return array<string, mixed> */
-    private function client(Workspace $ws, ?Account $account): array
+    /**
+     * @param  Collection<int, stdClass>  $sites
+     * @return array{status: string, sites: int, connected: int, last_event_at: string|null, minutes_since_event: int|null}
+     */
+    private function health(Collection $sites): array
     {
-        [$from, $to] = MoneyGenerated::month($ws);
-        // Contra los mismos días del mes pasado, como el Inicio del cliente (0.76.0): con el mes pasado completo todos salían
-        // en rojo a principio de mes.
-        [$prevFrom, $prevTo] = MoneyGenerated::sameStretchLastMonth($ws);
-        $cacheKey = RedisKey::for($ws->id, 'agency:money:'.CurrencyChange::stamp($ws).$from->format('Y-m'));
-        $now = Cache::remember($cacheKey, now()->addMinutes(10), fn () => $this->money->forWorkspace($ws, $from, $to));
-        $prev = Cache::remember(RedisKey::for($ws->id, 'agency:money:'.CurrencyChange::stamp($ws).MoneyGenerated::stretchKey($prevFrom, $prevTo)), now()->addHour(), fn () => $this->money->forWorkspace($ws, $prevFrom, $prevTo));
-        $delta = (float) $prev['total'] > 0 ? round(((float) $now['total'] - (float) $prev['total']) / (float) $prev['total'] * 100, 1) : null;
-
-        return [
-            'id' => $ws->publicId(),
-            'name' => $ws->name,
-            'account' => $account !== null ? ['id' => $account->publicId(), 'name' => $account->name] : null,
-            'country' => $ws->country,
-            'currency' => $ws->currency,
-            'health' => $this->health($ws),
-            'money' => ['currency' => $now['currency'], 'total' => $now['total'], 'orders' => $now['orders'], 'store_total' => $now['store_total'],
-                'share_pct' => $now['share_pct'], 'previous_total' => $prev['total'], 'delta_pct' => $delta, 'top_module' => $now['modules'][0]['revenue'] > 0 ? $now['modules'][0]['key'] : null],
-            'critical_insights' => DB::table('insights')->where('workspace_id', $ws->id)->where('severity', 'critical')
-                ->whereIn('status', ['new', 'seen'])->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>', now()))->count(),
-            'usage' => $this->usage($ws),
-        ];
-    }
-
-    /** @return array{status: string, sites: int, connected: int, last_event_at: string|null, minutes_since_event: int|null} */
-    private function health(Workspace $ws): array
-    {
-        $sites = DB::table('sites')->where('workspace_id', $ws->id)->whereNull('removed_at')->get(['status', 'last_event_at']);
-        $connected = $sites->whereIn('status', ['connected'])->count();
+        $connected = $sites->where('status', 'connected')->count();
         $degraded = $sites->where('status', 'degraded')->count();
         $last = $sites->max('last_event_at');
         $minutes = $last !== null ? (int) CarbonImmutable::parse((string) $last)->diffInMinutes(now(), true) : null;
@@ -124,16 +132,36 @@ final class AgencyOverview
         return ['status' => $status, 'sites' => $sites->count(), 'connected' => $connected, 'last_event_at' => self::iso($last), 'minutes_since_event' => $minutes];
     }
 
-    /** @return array{plan: string|null, metric: string|null, used: int|null, limit: int|null, pct: float|null} */
-    private function usage(Workspace $ws): array
+    /**
+     * Lo que va del mes de cada uno, en una consulta (el mes es el de su zona horaria).
+     *
+     * @param  Collection<int, Workspace>  $workspaces
+     * @return array<string, stdClass>
+     */
+    private function used(Collection $workspaces): array
     {
-        $plan = $this->entitlements->planFor($ws);
-        $metric = DB::table('sites')->where('workspace_id', $ws->id)->where('platform', 'woocommerce')->exists() ? 'orders' : 'contacts';
-        $limit = $this->entitlements->limit($ws, $metric);
-        $row = DB::table('usage_counters')->where('workspace_id', $ws->id)->where('period', now($ws->timezone ?: 'America/Bogota')->format('Y-m'))->first();
+        $periods = $workspaces->mapWithKeys(fn (Workspace $ws): array => [(string) $ws->id => now($ws->timezone ?: 'America/Bogota')->format('Y-m')])->all();
+        $out = [];
+        foreach ($periods === [] ? [] : DB::table('usage_counters')->whereIn('workspace_id', array_keys($periods))->whereIn('period', array_values(array_unique($periods)))->get() as $row) {
+            if ($row->period === $periods[$row->workspace_id]) {
+                $out[(string) $row->workspace_id] = $row;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  Figures|null  $figures
+     * @param  'orders'|'contacts'  $metric
+     * @return array{plan: string|null, metric: string, used: int|null, limit: int|null, pct: float|null}
+     */
+    private function usage(?array $figures, ?stdClass $row, string $metric): array
+    {
+        $limit = $figures['limits'][$metric] ?? null;
         $used = $row !== null ? (int) ($row->{$metric} ?? 0) : null;
 
-        return ['plan' => $plan, 'metric' => $metric, 'used' => $used, 'limit' => $limit,
+        return ['plan' => $figures['plan'] ?? null, 'metric' => $metric, 'used' => $used, 'limit' => $limit,
             'pct' => $used !== null && $limit !== null && $limit > 0 ? round($used / $limit * 100, 1) : null];
     }
 

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Ability, Me, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { type AuditEntry, type AuditPage, auditExportUrl } from './api';
 import { AuditPage as AuditScreen } from './AuditPage';
 import { EMPTY_FILTERS, actorTone, auditQuery, changeText, datesInvalid, dayGroups, dayOf, filtersFromSearch, filtersToSearch, flatEntries, hasFilters } from './logic';
@@ -84,6 +84,7 @@ function entry(over: Partial<AuditEntry>): AuditEntry {
         group_label: 'Configuración',
         actor: { kind: 'user', id: 'usr_1', name: 'Laura Gómez' },
         changes: [],
+        subject: null,
         more_changes: 0,
         details: [],
         created_at: '2026-12-10T15:00:00Z',
@@ -130,7 +131,13 @@ function renderPage(path = '/w/ws_1/auditoria') {
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
+
+/** Un celular: por debajo de 768 px. */
+function onPhone() {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('767'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+}
 
 describe('línea de tiempo del registro (0.61.0)', () => {
     it('agrupa por día en la zona del negocio sin cambiar el orden', () => {
@@ -202,5 +209,56 @@ describe('pantalla del registro', () => {
         expect(await screen.findByText('Nada coincide con los filtros.')).toBeTruthy();
         expect(screen.queryByRole('link', { name: /Descargar CSV/ })).toBeNull();
         expect(screen.getByRole('alert').textContent).toContain('«Hasta»');
+    });
+
+    it('dice qué se tocó, con su enlace; de un cliente, solo dónde verlo (0.84.0, P19)', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(
+            page(
+                [
+                    entry({ id: 5, label: 'Publicó una automatización', subject: { name: 'Carrito abandonado', path: 'flujos/flw_1', kind: 'thing' } }),
+                    entry({ id: 4, label: 'Eliminó un grupo de clientes', subject: { name: 'Compraron en mayo', path: null, kind: 'thing' } }),
+                    entry({ id: 3, label: 'Cambió los datos de un contacto', subject: { name: null, path: 'contactos/ct_1', kind: 'client' } }),
+                    entry({ id: 2, label: 'Pasó un chat a otra persona', subject: { name: null, path: 'bandeja/cnv_1', kind: 'chat' } }),
+                    entry({ id: 1, label: 'Cambió el rol de alguien', subject: { name: 'Andrés Asesor', path: 'equipo', kind: 'team' } }),
+                ],
+                null,
+            ),
+        );
+        renderPage();
+
+        expect((await screen.findByRole('link', { name: 'Carrito abandonado' })).getAttribute('href')).toBe('/w/ws_1/flujos/flw_1');
+        // Lo que ya se borró dice cómo se llamaba, sin un enlace que no lleva a nada.
+        expect(screen.getByText('Compraron en mayo').closest('a')).toBeNull();
+        expect(screen.getByRole('link', { name: 'Ver la ficha' }).getAttribute('href')).toBe('/w/ws_1/contactos/ct_1');
+        expect(screen.getByRole('link', { name: 'Ver el chat' }).getAttribute('href')).toBe('/w/ws_1/bandeja/cnv_1');
+        expect(screen.getByRole('link', { name: 'Andrés Asesor' }).getAttribute('href')).toBe('/w/ws_1/equipo');
+    });
+
+    it('en el celular lo primero son las acciones: los tipos en una fila y lo demás detrás de «Filtros»', async () => {
+        onPhone();
+        const get = vi.spyOn(api, 'get').mockResolvedValue(page([entry({})], null));
+        renderPage('/w/ws_1/auditoria?persona=ai&desde=2026-12-01');
+        await screen.findByText('Cambió los datos del negocio');
+
+        expect(screen.getByRole('button', { name: 'Equipo' })).toBeTruthy();
+        expect(screen.queryByRole('combobox', { name: 'Quién' })).toBeNull();
+        // Cuántos hay puestos, sin abrirlos.
+        const open = screen.getByRole('button', { name: 'Filtros: 2 puestos' });
+        await userEvent.click(open);
+        const sheet = await screen.findByRole('dialog', { name: 'Filtros' });
+        await userEvent.selectOptions(within(sheet).getByRole('combobox', { name: 'Quién' }), 'system');
+        expect(get.mock.calls.at(-1)?.[0]).toBe('/api/w/ws_1/audit-logs?user=system&from=2026-12-01');
+        await userEvent.click(within(sheet).getByRole('button', { name: 'Quitar filtros' }));
+        expect(get.mock.calls.at(-1)?.[0]).toBe('/api/w/ws_1/audit-logs');
+        await userEvent.click(within(sheet).getByRole('button', { name: 'Listo' }));
+        expect(screen.getByRole('button', { name: 'Filtros' })).toBeTruthy();
+    });
+
+    it('a quien no puede verlo no le deja filtros de algo que no hay', async () => {
+        vi.spyOn(api, 'get').mockRejectedValue(new ApiError(403, 'forbidden', 'No tienes permiso para hacer esto.', {}, {}));
+        renderPage();
+        expect(await screen.findByText('Tu rol no ve esto')).toBeTruthy();
+        expect(screen.queryByRole('combobox', { name: 'Quién' })).toBeNull();
+        expect(screen.queryByLabelText('Desde')).toBeNull();
     });
 });

@@ -68,7 +68,7 @@ final class SpaRuntime
         $entries = json_decode((string) file_get_contents($manifest), true);
         $urls = [];
         foreach (is_array($entries) ? $entries : [] as $source => $entry) {
-            if (is_string($source) && preg_match('#/files/[a-z0-9-]+-latin-wght-normal\.woff2$#', $source) === 1 && is_string($entry['file'] ?? null)) {
+            if (is_string($source) && preg_match('#/files/[a-z0-9-]+-latin-(?:wght|opsz)-normal\.woff2$#', $source) === 1 && is_string($entry['file'] ?? null)) {
                 $urls[] = asset('build/'.$entry['file']);
             }
         }

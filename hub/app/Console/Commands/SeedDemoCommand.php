@@ -10,6 +10,7 @@ use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Contacts\Jobs\RecalculateContactStats;
 use App\Domain\Intelligence\Insights\InsightEngine;
+use App\Domain\Intelligence\Predictions\Actions\RunPredictions;
 use App\Domain\Intelligence\Rfm\RfmCalculator;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Segments\Actions\ComputeSegmentsQuietly;
@@ -59,7 +60,7 @@ final class SeedDemoCommand extends Command
         {--browsing=direct : Navegación demo: direct (directo a ClickHouse) o none}
         {--browsing-months=12 : Meses de navegación hacia atrás}
         {--process : Procesa el stream al terminar, arma sesiones, KPI, RFM y hallazgos, y muestra la conciliación}
-        {--validacion : Suma lo de la prueba de uso con clientes: chats que esperan a una persona, la pregunta del agente, ventas desde los chats y un WhatsApp de demostración que no envía}
+        {--validacion : Suma lo de la prueba de uso con clientes: chats que esperan a una persona, la pregunta del agente, ventas por los chats y un WhatsApp de demostración que no envía}
         {--agencia : Solo la demo de agencia: «Agencia Demo» con agencia@growth.test, su negocio y tres clientes para el panel de agencia y la franja de soporte}';
 
     protected $description = 'Genera una tienda colombiana creíble (clientes, pedidos COP, festivos, PSE, Nequi, contraentrega) y la ingiere';
@@ -159,8 +160,10 @@ final class SeedDemoCommand extends Command
             app(SessionsBuilder::class)->build($workspace, $since, CarbonImmutable::now()->addDay());
             app(KpiDailyBuilder::class)->build($workspace, (int) $since->diffInDays(now()) + 2);
             app(RfmCalculator::class)->run($workspace);
+            // Las que encoló la importación corren sin pedidos si la cola va en línea: «hoy tienes 0 clientes con 2 compras».
+            app(RunPredictions::class)->handle($workspace, false);
             app(InsightEngine::class)->run($workspace);
-            $this->info(sprintf('Sesiones, KPI diarios, RFM y hallazgos listos en %.1f s.', microtime(true) - $started));
+            $this->info(sprintf('Sesiones, KPI diarios, RFM, predicciones y hallazgos listos en %.1f s.', microtime(true) - $started));
             $this->computeGroups($workspace);
 
             $result = $reconciliation->handle($site->fresh() ?? $site);

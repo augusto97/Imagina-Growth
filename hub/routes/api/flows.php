@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Flows\Http\FlowController;
+use App\Domain\Flows\Http\FlowPublishController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -18,12 +19,13 @@ Route::get('flows/{flow}', [FlowController::class, 'show']);
 Route::patch('flows/{flow}', [FlowController::class, 'update']);
 Route::delete('flows/{flow}', [FlowController::class, 'destroy']);
 Route::post('flows/{flow}/duplicate', [FlowController::class, 'duplicate']);
-Route::post('flows/{flow}/publish', [FlowController::class, 'publish']);
-Route::post('flows/{flow}/{action}', [FlowController::class, 'status'])->where('action', 'activate|pause|archive|unarchive');
+Route::post('flows/{flow}/check', [FlowPublishController::class, 'check'])->middleware('throttle:120,1,igr-flow-check');
+Route::post('flows/{flow}/publish', [FlowPublishController::class, 'publish']);
+Route::post('flows/{flow}/{action}', [FlowPublishController::class, 'status'])->where('action', 'activate|pause|archive|unarchive');
 Route::post('flows/{flow}/restore/{version}', [FlowController::class, 'restore']);
 Route::post('flows/{flow}/webhook-token', [FlowController::class, 'rotateWebhookToken'])->middleware('throttle:10,1,igr-flow-webhook-token');
 Route::get('flows/{flow}/versions/{version}', [FlowController::class, 'version']);
-Route::get('flows/{flow}/entry', [FlowController::class, 'entry']);
+Route::get('flows/{flow}/entry', [FlowPublishController::class, 'entry']);
 Route::get('flows/{flow}/analytics', [FlowController::class, 'analytics']);
 Route::get('flows/{flow}/runs', [FlowController::class, 'runs']);
 Route::post('flows/{flow}/test', [FlowController::class, 'test'])->middleware('throttle:20,1');

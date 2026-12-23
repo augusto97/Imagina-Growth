@@ -1,6 +1,7 @@
 import { Copy, UserPlus } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,6 +15,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type PlatformAdmin, useAddAdmin, usePlatformAdmins, useRemoveAdmin } from './settings-api';
 
@@ -38,7 +40,8 @@ export function AdminsPanel() {
                 </Button>
             </CardHeader>
             <CardContent>
-                {admins.isError ? (
+                <StaleLine query={admins} />
+                {blockedByError(admins) ? (
                     <ErrorState error={admins.error} onRetry={() => void admins.refetch()} />
                 ) : admins.isPending ? (
                     <Skeleton className="igr:h-40" />
@@ -67,7 +70,7 @@ export function AdminsPanel() {
                                                     </Badge>
                                                 ) : null}
                                             </p>
-                                            <p className="igr:break-all igr:text-xs igr:text-muted-foreground">{a.email}</p>
+                                            <p className="igr:break-all igr:text-caption igr:text-muted-foreground">{a.email}</p>
                                         </TD>
                                         <TD>
                                             <Badge variant={a.two_factor ? 'success' : 'warning'}>
@@ -135,9 +138,9 @@ function AddAdminDialog({ onClose }: { onClose: () => void }) {
                             <DialogDescription>{t('platformSettings.admins.passwordHelp')}</DialogDescription>
                         </DialogHeader>
                         <div className="igr:space-y-2 igr:py-4">
-                            <p className="igr:text-[13px]">{t('platformSettings.admins.password')}</p>
+                            <p className="igr:text-support">{t('platformSettings.admins.password')}</p>
                             <div className="igr:flex igr:items-center igr:gap-2">
-                                <code className="igr:flex-1 igr:break-all igr:rounded igr:bg-muted igr:px-2 igr:py-1.5 igr:font-mono igr:text-sm">{created.password}</code>
+                                <code className="igr:flex-1 igr:break-all igr:rounded igr:bg-muted igr:px-2 igr:py-1.5 igr:font-mono igr:text-body">{created.password}</code>
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -172,10 +175,10 @@ function AddAdminDialog({ onClose }: { onClose: () => void }) {
                             <div className="igr:space-y-1.5">
                                 <Label htmlFor="adm-password">{t('platformSettings.admins.yourPassword')}</Label>
                                 <Input id="adm-password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('platformSettings.admins.yourPasswordHelp')}</p>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('platformSettings.admins.yourPasswordHelp')}</p>
                                 <FieldError message={errors.password} />
                             </div>
-                            {errors.form && !errors.email && !errors.password ? <p className="igr:text-sm igr:text-destructive">{errors.form}</p> : null}
+                            {errors.form && !errors.email && !errors.password ? <p className="igr:text-body igr:text-destructive">{errors.form}</p> : null}
                         </div>
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={onClose}>
@@ -223,7 +226,7 @@ function RemoveAdminDialog({ admin, onClose }: { admin: PlatformAdmin; onClose: 
                     <div className="igr:grid igr:gap-2 igr:py-4">
                         <Label htmlFor="adm-remove-password">{t('platformSettings.admins.yourPassword')}</Label>
                         <Input id="adm-remove-password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                        {error ? <p className="igr:text-sm igr:text-destructive">{error}</p> : null}
+                        {error ? <p className="igr:text-body igr:text-destructive">{error}</p> : null}
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>

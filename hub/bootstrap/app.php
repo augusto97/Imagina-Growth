@@ -6,12 +6,14 @@ use App\Http\Middleware\FrameGuard;
 use App\Http\Middleware\MemoizeSafeRequests;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Http\Middleware\TrackUserSession;
+use App\Support\Http\ErrorTexts;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -65,4 +67,6 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return $e->hasStatus() ? $copy->withStatus($e->status()) : $copy;
         });
+        // Un error que nadie redactó («Server Error», «No query results for model…») llega en palabras de la persona (0.84.0).
+        $exceptions->respond(fn (Response $response, Throwable $e, Request $request): Response => ErrorTexts::translate($response, $request));
     })->create();

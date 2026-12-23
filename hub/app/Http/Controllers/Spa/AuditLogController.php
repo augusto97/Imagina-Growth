@@ -97,7 +97,7 @@ final class AuditLogController
             foreach (AuditEntryPresenter::rows($logs, $workspace->id) as $row) {
                 $when = is_string($row['created_at']) ? CarbonImmutable::parse($row['created_at'])->setTimezone($tz)->format('Y-m-d H:i') : '';
                 fputcsv($out, Csv::row([
-                    $when, (string) $row['actor']['name'], (string) $row['group_label'], (string) $row['label'],
+                    $when, (string) $row['actor']['name'], (string) $row['group_label'], AuditEntryPresenter::labelLine($row),
                     AuditEntryPresenter::changesLine($row), AuditEntryPresenter::detailsLine($row),
                 ]), ',', '"', '');
             }

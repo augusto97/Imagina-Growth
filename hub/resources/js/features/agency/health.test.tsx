@@ -1,15 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Workspace } from '@/api/types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import esCO from '@/locales/es-CO/agency.json';
-import type { AgencyClient, AgencyOverview, ClientSignal } from './api';
+import { type AgencyClient, type AgencyOverview, type ClientSignal, overviewPoll } from './api';
 import { ClientsTab } from './ClientsTab';
-import { agencyClient } from './fixtures';
+import { agencyClient, clientMoney } from './fixtures';
 import { SIGNAL_LEVEL, filterClients, filterCounts, healthChips, needsAttention, signalChip, sortClients, waitSince } from './model';
 
 /*
@@ -34,7 +35,16 @@ const shortWait = agencyClient({
     conversations: { ...agencyClient({ name: 'x' }).conversations, waiting: waiting(1, 12) },
     state: { level: 'attention', reason: 'waiting', signals: ['waiting'], urgency: 4 },
 });
-const fine = agencyClient({ name: 'Dulces Ana', money: { ...agencyClient({ name: 'x' }).money, total: '900000' } });
+const fine = agencyClient({ name: 'Dulces Ana', money: { ...clientMoney, total: '900000' } });
+
+/** Un cliente cuyas cifras todavía se calculan (0.84.0, P17): el hub lo manda sin ellas, nunca en ceros. */
+const calculating = agencyClient({
+    name: 'Aún Nuevo',
+    pending: true,
+    money: null,
+    usage: { plan: null, metric: 'contacts', used: null, limit: null, pct: null },
+    conversations: { ...agencyClient({ name: 'x' }).conversations, setup: null, sales: null },
+});
 
 describe('lógica de la salud', () => {
     it('cada señal tiene su texto en es-CO y el nivel del hub', () => {
@@ -83,6 +93,32 @@ describe('lógica de la salud', () => {
         expect(counts.waiting).toBe(2);
     });
 
+    it('los hallazgos críticos, el plan y la facturación van con el estado, sin decir «Todo en orden» (0.84.0)', () => {
+        const busy = agencyClient({
+            name: 'Moda',
+            critical_insights: 2,
+            usage: { plan: 'starter', metric: 'orders', used: 520, limit: 500, pct: 104 },
+            billing: { status: 'suspended', trial_ends_at: null, grace_ends_at: null },
+        });
+        expect(healthChips(busy).map((c) => [c.signal, c.tone])).toEqual([
+            ['billing', 'destructive'],
+            ['over_limit', 'warning'],
+            ['critical', 'warning'],
+        ]);
+        const texts = esCO.agency.signals as Record<string, string>;
+        for (const chip of healthChips(busy)) {
+            const key = chip.key.replace('agency.signals.', '');
+            expect(texts[key] ?? texts[`${key}_one`], chip.signal).toBeTruthy();
+        }
+    });
+
+    it('vuelve a preguntar mientras se calcula y baja el ritmo si demora (0.84.0)', () => {
+        expect(overviewPoll(undefined, 0)).toBe(false);
+        expect(overviewPoll({ refreshing: false }, 1)).toBe(false);
+        expect(overviewPoll({ refreshing: true }, 1)).toBe(3000);
+        expect(overviewPoll({ refreshing: true }, 30)).toBe(30_000);
+    });
+
     it('ordena por urgencia como el hub y por ventas desde conversaciones', () => {
         const older = agencyClient({ ...shortWait, name: 'Bici Sur', conversations: { ...shortWait.conversations, waiting: waiting(1, 40) } });
         expect(sortClients([fine, shortWait, longWait, older, down], 'urgency', 'asc').map((c) => c.name)).toEqual([
@@ -93,6 +129,9 @@ describe('lógica de la salud', () => {
             'Dulces Ana',
         ]);
         expect(sortClients([fine, longWait], 'conversations', 'desc').map((c) => c.name)).toEqual(['Pinturas La 14', 'Dulces Ana']);
+        // Los que aún se calculan van al final, en cualquier sentido.
+        expect(sortClients([calculating, fine, longWait], 'money', 'desc').map((c) => c.name)).toEqual(['Dulces Ana', 'Pinturas La 14', 'Aún Nuevo']);
+        expect(sortClients([calculating, fine, longWait], 'conversations', 'asc').map((c) => c.name)).toEqual(['Dulces Ana', 'Pinturas La 14', 'Aún Nuevo']);
     });
 });
 
@@ -117,6 +156,7 @@ const me = { user: { id: 'usr_1', name: 'Ana Agencia' }, workspaces: [], require
 
 function overview(clients: AgencyClient[]): AgencyOverview {
     return {
+        refreshing: clients.some((c) => c.pending),
         accounts: [{ id: 'acc_1', name: 'Imagina La Web', billing_status: 'active', can_manage: true }],
         clients,
         totals: {
@@ -127,18 +167,26 @@ function overview(clients: AgencyClient[]): AgencyOverview {
             over_limit: 0,
             needs_attention: clients.filter((c) => c.state.level !== 'ok').length,
             waiting: clients.reduce((n, c) => n + c.conversations.waiting.count, 0),
+            pending: clients.filter((c) => c.pending).length,
         },
     };
 }
 
-function renderTab() {
+function Where() {
+    return <output data-testid="where">{useLocation().search}</output>;
+}
+
+function renderTab(at = '/agencia') {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
         <QueryClientProvider client={client}>
             <WorkspaceContext.Provider value={{ workspace: ws(), me }}>
-                <MemoryRouter>
-                    <ClientsTab />
-                </MemoryRouter>
+                <TooltipProvider>
+                    <MemoryRouter initialEntries={[at]}>
+                        <ClientsTab />
+                        <Where />
+                    </MemoryRouter>
+                </TooltipProvider>
             </WorkspaceContext.Provider>
         </QueryClientProvider>,
     );
@@ -167,7 +215,7 @@ describe('pantalla de clientes', () => {
         expect(screen.getByText('3 chats esperan a una persona; el primero hace 3 horas')).toBeTruthy();
         expect(screen.getByText('1 chat espera a una persona hace 12 minutos')).toBeTruthy();
         expect(screen.getByText('Todo en orden')).toBeTruthy();
-        expect(screen.getByText('4 ventas este mes')).toBeTruthy();
+        expect(screen.getByText('4 ventas')).toBeTruthy();
 
         const filter = screen.getByRole('combobox', { name: 'Mostrar' });
         expect(within(filter).getByRole('option', { name: 'Necesitan atención (3)' })).toBeTruthy();
@@ -176,12 +224,48 @@ describe('pantalla de clientes', () => {
         expect(screen.queryByText('Todo en orden')).toBeNull();
     });
 
-    it('la casilla de chats esperando lleva al filtro', async () => {
-        vi.spyOn(api, 'get').mockResolvedValue(overview([fine, shortWait, longWait]));
+    it('la cifra de chats esperando lleva a esos clientes, y el filtro queda en la dirección', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(overview([longWait, fine]));
         renderTab();
-        await userEvent.click(await screen.findByRole('button', { name: /Chats esperando a una persona/ }));
+        await userEvent.click(await screen.findByRole('link', { name: 'Chats por contestar: 3' }));
         expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Mostrar' }).value).toBe('waiting');
+        expect(screen.getByTestId('where').textContent).toBe('?ver=waiting');
         expect(screen.queryByText('Dulces Ana')).toBeNull();
         expect(screen.getByText('Pinturas La 14')).toBeTruthy();
+    });
+
+    it('abre con el filtro de la dirección y «Quitar filtros» muestra a todos', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue(overview([fine]));
+        renderTab('/agencia?ver=critical');
+        expect(await screen.findByText('Ningún cliente coincide con lo que buscas.')).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
+        expect(screen.getByText('Dulces Ana')).toBeTruthy();
+        expect(screen.getByTestId('where').textContent).toBe('');
+    });
+
+    it('«Necesitan atención» dice lo mismo arriba que en el filtro', async () => {
+        const overLimit = agencyClient({ name: 'Moda', usage: { plan: 'starter', metric: 'orders', used: 520, limit: 500, pct: 104 } });
+        vi.spyOn(api, 'get').mockResolvedValue(overview([down, overLimit, fine]));
+        renderTab();
+        expect(await screen.findByRole('link', { name: 'Necesitan atención: 2' })).toBeTruthy();
+        expect(screen.getByRole('option', { name: 'Necesitan atención (2)' })).toBeTruthy();
+    });
+
+    it('un cliente por calcular lo dice y nunca sale en cero (0.84.0)', async () => {
+        const get = vi.spyOn(api, 'get').mockResolvedValue(overview([fine, calculating]));
+        renderTab();
+        const row = (await screen.findByText('Aún Nuevo')).closest('tr') as HTMLElement;
+        expect(within(row).getAllByText('Calculando…').length).toBeGreaterThan(0);
+        expect(row.textContent).not.toContain('0');
+        expect(screen.getByText('Falta 1 cliente por calcular')).toBeTruthy();
+        expect(String(get.mock.calls[0]?.[0])).toContain('/agency/overview?partial=1');
+    });
+
+    it('si no se pudieron calcular sus cifras, lo dice', async () => {
+        vi.spyOn(api, 'get').mockResolvedValue({ ...overview([{ ...calculating, failed: true }]), refreshing: false });
+        renderTab();
+        const row = (await screen.findByText('Aún Nuevo')).closest('tr') as HTMLElement;
+        expect(within(row).queryByText('Calculando…')).toBeNull();
+        expect(within(row).getByText('No pudimos calcular sus cifras. Lo intentamos otra vez en unos minutos.')).toBeTruthy();
     });
 });

@@ -10,7 +10,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { TOUCH_AROUND } from '@/components/ui/touch';
 import { api, ensureCsrf, isApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { safeNext } from '@/lib/forms';
 import { registrationOpen } from '@/lib/runtime';
 import { runningInstalled } from '@/lib/systemBars';
@@ -86,26 +88,32 @@ export function LoginPage() {
                     <Input id="email" type="email" autoComplete="email" autoFocus aria-invalid={form.formState.errors.email ? true : undefined} {...form.register('email')} />
                     <FieldError message={form.formState.errors.email?.message} />
                 </div>
-                <div className="igr:space-y-1.5">
-                    <div className="igr:flex igr:items-center igr:justify-between">
-                        <Label htmlFor="password">{t('auth.password')}</Label>
-                        <Link to="/recuperar" className="igr:text-xs igr:text-muted-foreground igr:hover:text-foreground">
-                            {t('auth.forgot')}
-                        </Link>
-                    </div>
-                    <Input id="password" type="password" autoComplete="current-password" aria-invalid={form.formState.errors.password ? true : undefined} {...form.register('password')} />
-                    <FieldError message={form.formState.errors.password?.message} />
+                {/* «¿La olvidaste?» se ve arriba, junto a la etiqueta, pero el teclado pasa antes por la contraseña (0.84.0). */}
+                <div className="igr:grid igr:grid-cols-[1fr_auto] igr:items-center igr:gap-y-1.5">
+                    <Label htmlFor="password">{t('auth.password')}</Label>
+                    <Input
+                        id="password"
+                        type="password"
+                        autoComplete="current-password"
+                        aria-invalid={form.formState.errors.password ? true : undefined}
+                        className="igr:col-span-2 igr:row-start-2"
+                        {...form.register('password')}
+                    />
+                    <FieldError className="igr:col-span-2 igr:row-start-3" message={form.formState.errors.password?.message} />
+                    <Link to="/recuperar" className={cn('igr:col-start-2 igr:row-start-1 igr:text-caption igr:text-muted-foreground igr:hover:text-foreground', TOUCH_AROUND)}>
+                        {t('auth.forgot')}
+                    </Link>
                 </div>
                 {/* 0.67.0 (A2): la sesión larga es una decisión de la persona, no algo que pasa siempre. */}
-                <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                     <input type="checkbox" className="igr:mt-0.5" {...form.register('remember')} />
                     <span>
                         {t('auth.remember')}
-                        <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('auth.rememberHelp')}</span>
+                        <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('auth.rememberHelp')}</span>
                     </span>
                 </label>
                 {formError ? (
-                    <p role="alert" className="igr:rounded-md igr:bg-destructive/10 igr:px-3 igr:py-2 igr:text-[13px] igr:text-destructive">
+                    <p role="alert" className="igr:rounded-md igr:bg-destructive-soft igr:px-3 igr:py-2 igr:text-support igr:text-destructive">
                         {formError}
                     </p>
                 ) : null}

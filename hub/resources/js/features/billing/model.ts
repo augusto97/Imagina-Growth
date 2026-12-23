@@ -1,4 +1,4 @@
-import type { BillingCycle, BillingOverview, BillingReason, BillingStatus, InvoiceStatus, Meter, MeterState, PlanInfo, PlatformReturn, ReturnSource, Subscription, SubscriptionOption } from './api';
+import type { BillingCycle, BillingOverview, BillingReason, BillingStatus, Invoice, InvoiceStatus, Meter, MeterState, PlanInfo, PlatformReturn, ReturnSource, Subscription, SubscriptionOption } from './api';
 
 /* Reglas de presentación de «Plan y facturación», sin React (se prueban con Vitest). */
 
@@ -39,7 +39,7 @@ export function visibleCounts(counts: Meter[]): Meter[] {
     return counts.filter((m) => !internal.includes(m.metric) && m.value > 0);
 }
 
-/** El uso todavía no se calculó este mes: se dice en palabras con «Actualizar» en lugar de mostrar ceros. */
+/** El uso todavía no se calculó este mes: la pantalla lo calcula al abrir, en lugar de mostrar ceros. */
 export function usagePending(usage: { computed_at: string | null }): boolean {
     return usage.computed_at === null;
 }
@@ -101,6 +101,21 @@ export function comparablePlans(plans: PlanInfo[], current: PlanInfo | null): Pl
     return [...list].sort((a, b) => agency(a) - agency(b) || Number(a.price_usd) - Number(b.price_usd));
 }
 
+/**
+ * El siguiente paso: el plan más barato por encima del actual que no le quita nada. A una agencia no se le ofrece uno de un solo negocio
+ * aunque cueste más (0.84.0): perdería a sus clientes, los reportes y la marca blanca.
+ */
+export function nextPlan(data: Pick<BillingOverview, 'plan' | 'plans'>): PlanInfo | null {
+    const now = data.plan;
+    if (now === null) return null;
+    const agency = now.clients_included != null;
+    return (
+        comparablePlans(data.plans, now).find(
+            (p) => p.id !== now.id && (p.clients_included != null) === agency && Number(p.price_usd) > Number(now.price_usd) && now.modules.every((m) => p.modules.includes(m)),
+        ) ?? null
+    );
+}
+
 /** Filas de límites en «Comparar planes». */
 export const LIMIT_ROWS = ['emails', 'ai_budget_usd', 'users', 'api_requests_per_minute'] as const;
 export type LimitRow = (typeof LIMIT_ROWS)[number];
@@ -136,6 +151,11 @@ export function returnHeadline(r: PlatformReturn): ReturnHeadline {
     if (r.current.generated <= 0) return { kind: 'empty', reason };
     if (r.current.ratio !== null && r.price !== null) return { kind: 'ratio', reason: null };
     return { kind: 'generated', reason };
+}
+
+/** Hay algo que contar: sin ventas de la plataforma ni este mes ni el anterior, la tarjeta no sale (0.84.0). */
+export function returnWorthShowing(r: PlatformReturn): boolean {
+    return r.current.generated > 0 || r.previous.generated > 0;
 }
 
 /** «2,8» / «3»: las veces con un decimal solo si hace falta (como `MonthlyReportSummary::times`). */
@@ -212,6 +232,38 @@ export function subscriptionView(s: Subscription | null | undefined, now: Date =
 /** ¿Cobra solo (o va a cobrar solo)? */
 export function subscriptionLive(s: Subscription | null | undefined): s is Subscription & { status: 'active' | 'past_due' } {
     return !!s && (s.status === 'active' || s.status === 'past_due');
+}
+
+/** Las facturas que hay que pagar a mano, la más vieja primero. Con el cobro automático andando, solo las vencidas: las demás se pagan solas. */
+export function dueInvoices(data: Pick<BillingOverview, 'invoices' | 'subscription'>): Invoice[] {
+    const alone = subscriptionLive(data.subscription);
+    return (data.invoices ?? [])
+        .filter((inv) => inv.payment_url !== null && (inv.status === 'overdue' || (inv.status === 'sent' && !alone)))
+        .sort((a, b) => (a.due_at ?? '').localeCompare(b.due_at ?? ''));
+}
+
+/** En prueba, o la prueba terminó y nadie la convirtió en plan (con la cuenta en gracia o en pausa). */
+export function onTrial(data: Pick<BillingOverview, 'account'>): boolean {
+    return data.account.billing_status === 'trial' || data.account.trial_ends_at !== null;
+}
+
+/** Ya pidió quedarse con el plan que está probando. */
+export function asksToKeep(data: Pick<BillingOverview, 'account' | 'plan' | 'pending_request'>): boolean {
+    return data.plan !== null && onTrial(data) && data.pending_request?.to_plan === data.plan.id;
+}
+
+/**
+ * Puede quedarse con el plan que está probando (0.84.0). Antes el plan de la prueba no traía botón y el aviso decía «Elige un plan»:
+ * quien estaba contento con el suyo no tenía cómo decirlo y a los días se le pausaban los envíos.
+ */
+export function canKeep(data: Pick<BillingOverview, 'account' | 'plan' | 'pending_request' | 'can_manage_billing' | 'subscription'>): boolean {
+    return data.can_manage_billing && data.plan !== null && onTrial(data) && !subscriptionLive(data.subscription) && !asksToKeep(data);
+}
+
+/** El aviso de arriba ya habla de la prueba (por terminar o terminada): el botón para quedarse va ahí y no se repite en el plan. */
+export function trialNotice(data: Pick<BillingOverview, 'account'>): boolean {
+    const banner = billingBanner(data.account.billing_status, data.account.grace_ends_at, data.account.trial_ends_at);
+    return banner !== null && (banner.kind === 'trial' || data.account.billing_reason === 'trial');
 }
 
 /** El plan de la cuenta tiene precio y hay con qué cobrarlo: se ofrece el cobro automático. */

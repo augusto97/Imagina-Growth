@@ -2,21 +2,25 @@ import { KeyRound, RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { Input, Select } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/misc';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { AiProviderMark } from '@/features/ai-settings/AiProviderMark';
 import { usdDigits } from '@/features/ai-settings/usage';
 import { MeterStatus } from '@/features/billing/UsageMeter';
 import { dailySeries } from '@/features/consumption/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatMoney, formatNumber, formatPeriod } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
     type ClientFilter,
@@ -59,59 +63,62 @@ export function AiUsageTab() {
     const usage = usePlatformAiUsage(month);
     const { locale } = useFormat();
 
-    if (usage.isError) return <ErrorState error={usage.error} onRetry={() => void usage.refetch()} />;
+    if (blockedByError(usage)) return <ErrorState error={usage.error} onRetry={() => void usage.refetch()} />;
     if (usage.isPending) return <Skeleton className="igr:h-96" />;
     const d = usage.data;
     const notice = accessNotice(d.access);
 
     return (
-        <div className="igr:grid igr:gap-4">
-            <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-3">
-                <div>
-                    <h2 className="igr:text-base igr:font-semibold">{t('platform.ai.title')}</h2>
-                    <p className="igr:text-sm igr:text-muted-foreground">{t('platform.ai.description')}</p>
+        <>
+            <StaleLine query={usage} />
+            <div className="igr:grid igr:gap-4">
+                <div className="igr:flex igr:flex-wrap igr:items-end igr:justify-between igr:gap-3">
+                    <div>
+                        <h2 className="igr:text-body igr:font-semibold">{t('platform.ai.title')}</h2>
+                        <p className="igr:text-body igr:text-muted-foreground">{t('platform.ai.description')}</p>
+                    </div>
+                    <label className="igr:grid igr:gap-1 igr:text-caption igr:text-muted-foreground">
+                        {t('platform.ai.month')}
+                        <Select value={d.month} onChange={(e) => setMonth(e.target.value === d.months[0] ? null : e.target.value)} className="igr:w-44">
+                            {d.months.map((m) => (
+                                <option key={m} value={m}>
+                                    {formatPeriod(m, locale)}
+                                </option>
+                            ))}
+                        </Select>
+                    </label>
                 </div>
-                <label className="igr:grid igr:gap-1 igr:text-xs igr:text-muted-foreground">
-                    {t('platform.ai.month')}
-                    <Select value={d.month} onChange={(e) => setMonth(e.target.value === d.months[0] ? null : e.target.value)} className="igr:w-44">
-                        {d.months.map((m) => (
-                            <option key={m} value={m}>
-                                {formatPeriod(m, locale)}
-                            </option>
-                        ))}
-                    </Select>
-                </label>
-            </div>
 
-            {notice !== null ? (
-                <Callout
-                    tone={notice === 'own_only' ? 'info' : 'warning'}
-                    title={t(`platform.ai.notice.${notice}.title`)}
-                    action={
-                        <Button asChild size="sm" variant="outline">
-                            <Link to="?pestana=ajustes&seccion=ai">{t('platform.ai.notice.settings')}</Link>
-                        </Button>
-                    }
-                >
-                    {t(`platform.ai.notice.${notice}.body`)}
-                </Callout>
-            ) : null}
+                {notice !== null ? (
+                    <Callout
+                        tone={notice === 'own_only' ? 'info' : 'warning'}
+                        title={t(`platform.ai.notice.${notice}.title`)}
+                        action={
+                            <Button asChild size="sm" variant="outline">
+                                <Link to="?pestana=ajustes&seccion=ai">{t('platform.ai.notice.settings')}</Link>
+                            </Button>
+                        }
+                    >
+                        {t(`platform.ai.notice.${notice}.body`)}
+                    </Callout>
+                ) : null}
 
-            <BillCard d={d} />
-            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
-                <BreakdownCard title={t('platform.ai.byModel')} rows={withShare(d.models).map((r) => ({ key: r.model, label: r.model, ...r }))} useModelName />
-                <BreakdownCard
-                    title={t('platform.ai.byFeature')}
-                    rows={withShare(d.features).map((r) => ({ key: r.feature, label: t(`platformSettings.ai.features.${r.feature}.name`, { defaultValue: r.feature }), ...r }))}
-                />
+                <BillCard d={d} />
+                <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
+                    <BreakdownCard title={t('platform.ai.byModel')} rows={withShare(d.models).map((r) => ({ key: r.model, label: r.model, ...r }))} useModelName />
+                    <BreakdownCard
+                        title={t('platform.ai.byFeature')}
+                        rows={withShare(d.features).map((r) => ({ key: r.feature, label: t(`platformSettings.ai.features.${r.feature}.name`, { defaultValue: r.feature }), ...r }))}
+                    />
+                </div>
+                <ClientsCard d={d} />
+                <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
+                    <OwnKeysCard d={d} />
+                    <HistoryCard d={d} />
+                </div>
+                <PricesCard d={d} />
             </div>
-            <ClientsCard d={d} />
-            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
-                <OwnKeysCard d={d} />
-                <HistoryCard d={d} />
-            </div>
-            <PricesCard d={d} />
-        </div>
+        </>
     );
 }
 
@@ -127,24 +134,27 @@ function BillCard({ d }: { d: PlatformAiUsage }) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>{t(d.current ? 'platform.ai.bill.title' : 'platform.ai.bill.titleClosed', { provider: b.provider, month: formatPeriod(d.month, locale) })}</CardTitle>
+                <CardTitle className="igr:flex igr:items-center igr:gap-2.5">
+                    <AiProviderMark provider="anthropic" size="sm" />
+                    {t(d.current ? 'platform.ai.bill.title' : 'platform.ai.bill.titleClosed', { provider: b.provider, month: formatPeriod(d.month, locale) })}
+                </CardTitle>
                 <CardDescription>{t('platform.ai.bill.help')}</CardDescription>
             </CardHeader>
             <CardContent className="igr:grid igr:gap-4">
-                <dl className="igr:grid igr:grid-cols-2 igr:gap-px igr:overflow-hidden igr:rounded-lg igr:bg-border/70 igr:md:grid-cols-4">
-                    <Figure label={t(d.current ? 'platform.ai.bill.spent' : 'platform.ai.bill.total')} value={usd(b.spent_usd)} help={b.cop !== null ? cop(b.cop) : undefined} strong />
-                    <Figure
+                <FigureStrip>
+                    <FigureItem label={t(d.current ? 'platform.ai.bill.spent' : 'platform.ai.bill.total')} value={usd(b.spent_usd)} hint={b.cop !== null ? cop(b.cop) : undefined} />
+                    <FigureItem
                         label={t('platform.ai.bill.projected')}
                         value={b.projected_usd !== null ? usd(b.projected_usd) : '—'}
-                        help={b.projected_usd !== null ? (b.projected_cop !== null ? cop(b.projected_cop) : undefined) : t(d.current ? 'platform.ai.bill.early' : 'platform.ai.bill.closed')}
+                        hint={b.projected_usd !== null ? (b.projected_cop !== null ? cop(b.projected_cop) : undefined) : t(d.current ? 'platform.ai.bill.early' : 'platform.ai.bill.closed')}
                     />
-                    <Figure
+                    <FigureItem
                         label={t('platform.ai.bill.previous')}
                         value={usd(b.previous_usd)}
-                        help={change !== null ? t(change >= 0 ? 'platform.ai.bill.up' : 'platform.ai.bill.down', { value: Math.abs(change) }) : undefined}
+                        hint={change !== null ? t(change >= 0 ? 'platform.ai.bill.up' : 'platform.ai.bill.down', { value: Math.abs(change) }) : undefined}
                     />
-                    <Figure label={t('platform.ai.bill.calls')} value={n(b.requests)} help={t('platform.ai.bill.tokens', { input: n(b.tokens_in + b.cache_read + b.cache_write), output: n(b.tokens_out) })} />
-                </dl>
+                    <FigureItem label={t('platform.ai.bill.calls')} value={n(b.requests)} hint={t('platform.ai.bill.tokens', { input: n(b.tokens_in + b.cache_read + b.cache_write), output: n(b.tokens_out) })} />
+                </FigureStrip>
                 {days.length > 1 && max > 0 ? (
                     <div className="igr:rounded-lg igr:bg-muted/40 igr:px-3 igr:pt-3 igr:pb-2">
                         <div role="img" aria-label={t('platform.ai.bill.byDay')} className="igr:flex igr:h-24 igr:items-end igr:gap-[3px] igr:border-b igr:border-border">
@@ -160,14 +170,14 @@ function BillCard({ d }: { d: PlatformAiUsage }) {
                                 <span key={`f${i}`} aria-hidden className="igr:h-1 igr:min-w-0 igr:flex-1 igr:rounded-t-[3px] igr:bg-muted-foreground/15" />
                             ))}
                         </div>
-                        <div aria-hidden className="igr:mt-1.5 igr:flex igr:justify-between igr:text-[11px] igr:text-muted-foreground igr:tabular-nums">
+                        <div aria-hidden className="igr:mt-1.5 igr:flex igr:justify-between igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                             <span>1</span>
                             <span>{Math.ceil(d.days.total / 2)}</span>
                             <span>{d.days.total}</span>
                         </div>
                     </div>
                 ) : null}
-                <p className="igr:text-xs igr:text-muted-foreground">{t('platform.ai.bill.note', { provider: b.provider })}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('platform.ai.bill.note', { provider: b.provider })}</p>
             </CardContent>
         </Card>
     );
@@ -180,19 +190,19 @@ function BreakdownCard({ title, rows, useModelName = false }: { title: string; r
     return (
         <Card>
             <CardHeader className="igr:pb-3">
-                <CardTitle className="igr:text-sm">{title}</CardTitle>
+                <CardTitle className="igr:text-body">{title}</CardTitle>
             </CardHeader>
             <CardContent>
                 {rows.length === 0 ? (
-                    <p className="igr:text-sm igr:text-muted-foreground">{t('platform.ai.none')}</p>
+                    <p className="igr:text-body igr:text-muted-foreground">{t('platform.ai.none')}</p>
                 ) : (
-                    <ul className="igr:grid igr:gap-2.5 igr:text-sm">
+                    <ul className="igr:grid igr:gap-2.5 igr:text-body">
                         {rows.map((r) => (
                             <li key={r.key} className="igr:grid igr:gap-1">
                                 <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-3">
                                     <span className="igr:min-w-0 igr:truncate">{name(r)}</span>
                                     <span className="igr:shrink-0 igr:tabular-nums">
-                                        {usd(r.cost_usd)} <span className="igr:text-xs igr:text-muted-foreground">· {t('platform.ai.calls', { count: r.requests, n: n(r.requests) })}</span>
+                                        {usd(r.cost_usd)} <span className="igr:text-caption igr:text-muted-foreground">· {t('platform.ai.calls', { count: r.requests, n: n(r.requests) })}</span>
                                     </span>
                                 </div>
                                 <ShareBar value={r.share} />
@@ -223,7 +233,7 @@ function ClientsCard({ d }: { d: PlatformAiUsage }) {
             </CardHeader>
             <CardContent className="igr:grid igr:gap-3">
                 {d.clients.list.length === 0 ? (
-                    <p className="igr:text-sm igr:text-muted-foreground">{t('platform.ai.clients.none')}</p>
+                    <p className="igr:text-body igr:text-muted-foreground">{t('platform.ai.clients.none')}</p>
                 ) : (
                     <>
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
@@ -240,7 +250,7 @@ function ClientsCard({ d }: { d: PlatformAiUsage }) {
                             />
                         </div>
                         {rows.length === 0 ? (
-                            <p className="igr:text-sm igr:text-muted-foreground">{t('platform.ai.clients.noMatch')}</p>
+                            <p className="igr:text-body igr:text-muted-foreground">{t('platform.ai.clients.noMatch')}</p>
                         ) : (
                             <Table>
                                 <THead>
@@ -261,35 +271,35 @@ function ClientsCard({ d }: { d: PlatformAiUsage }) {
                                             <TR key={c.id}>
                                                 <TD>
                                                     <p className="igr:font-medium">{c.name}</p>
-                                                    {c.account !== null && c.account.name !== c.name ? <p className="igr:text-xs igr:text-muted-foreground">{c.account.name}</p> : null}
+                                                    {c.account !== null && c.account.name !== c.name ? <p className="igr:text-caption igr:text-muted-foreground">{c.account.name}</p> : null}
                                                 </TD>
                                                 <TD className="igr:text-right igr:tabular-nums">
                                                     {usd(c.platform_usd)}
-                                                    <p className="igr:text-xs igr:text-muted-foreground">{t('platform.ai.calls', { count: c.platform_requests, n: n(c.platform_requests) })}</p>
+                                                    <p className="igr:text-caption igr:text-muted-foreground">{t('platform.ai.calls', { count: c.platform_requests, n: n(c.platform_requests) })}</p>
                                                 </TD>
                                                 <TD className="igr:text-right igr:tabular-nums igr:max-md:hidden">{c.projected_usd !== null ? usd(c.projected_usd) : '—'}</TD>
                                                 <TD>
                                                     {c.pct !== null ? (
                                                         <MeterStatus state={budget} label={t('platform.ai.clients.ofBudget', { pct: c.pct, budget: usd(c.budget_usd) })} />
                                                     ) : (
-                                                        <span className="igr:text-xs igr:text-muted-foreground">{t('platform.ai.clients.noBudget')}</span>
+                                                        <span className="igr:text-caption igr:text-muted-foreground">{t('platform.ai.clients.noBudget')}</span>
                                                     )}
                                                 </TD>
                                                 <TD className="igr:max-md:hidden">
                                                     {c.plan !== null ? (
                                                         <div className="igr:grid igr:gap-0.5">
-                                                            <span className="igr:text-xs">{c.plan.name}</span>
+                                                            <span className="igr:text-caption">{c.plan.name}</span>
                                                             {c.plan_pct !== null ? <MeterStatus state={margin} label={t('platform.ai.clients.ofPlan', { pct: c.plan_pct })} /> : null}
                                                         </div>
                                                     ) : (
-                                                        <span className="igr:text-xs igr:text-muted-foreground">—</span>
+                                                        <span className="igr:text-caption igr:text-muted-foreground">—</span>
                                                     )}
                                                 </TD>
                                                 <TD className="igr:text-right igr:tabular-nums">
                                                     {c.own_usd > 0 || c.own_providers.length > 0 ? (
                                                         <>
                                                             {usd(c.own_usd)}
-                                                            <p className="igr:text-xs igr:text-muted-foreground">{c.own_providers.map((p) => t(`platform.ai.providers.${p}`, { defaultValue: p })).join(', ')}</p>
+                                                            <p className="igr:text-caption igr:text-muted-foreground">{c.own_providers.map((p) => t(`platform.ai.providers.${p}`, { defaultValue: p })).join(', ')}</p>
                                                         </>
                                                     ) : (
                                                         <span className="igr:text-muted-foreground">—</span>
@@ -306,7 +316,7 @@ function ClientsCard({ d }: { d: PlatformAiUsage }) {
                                 {t('platform.ai.clients.showAll', { count: rows.length })}
                             </Button>
                         ) : null}
-                        {d.clients.total > d.clients.list.length ? <p className="igr:text-xs igr:text-muted-foreground">{t('platform.ai.clients.capped', { shown: n(d.clients.list.length), total: n(d.clients.total) })}</p> : null}
+                        {d.clients.total > d.clients.list.length ? <p className="igr:text-caption igr:text-muted-foreground">{t('platform.ai.clients.capped', { shown: n(d.clients.list.length), total: n(d.clients.total) })}</p> : null}
                     </>
                 )}
             </CardContent>
@@ -338,7 +348,12 @@ function OwnKeysCard({ d }: { d: PlatformAiUsage }) {
                     <TBody>
                         {d.own.providers.map((p) => (
                             <TR key={p.provider}>
-                                <TD>{p.label}</TD>
+                                <TD>
+                                    <span className="igr:flex igr:items-center igr:gap-2.5">
+                                        <AiProviderMark provider={p.provider} size="sm" />
+                                        {p.label}
+                                    </span>
+                                </TD>
                                 <TD className="igr:text-right igr:tabular-nums">
                                     {n(p.keys)}
                                     {p.errors > 0 ? (
@@ -349,13 +364,13 @@ function OwnKeysCard({ d }: { d: PlatformAiUsage }) {
                                 </TD>
                                 <TD className="igr:text-right igr:tabular-nums">
                                     {usd(p.usd)}
-                                    <p className="igr:text-xs igr:text-muted-foreground">{t('platform.ai.calls', { count: p.requests, n: n(p.requests) })}</p>
+                                    <p className="igr:text-caption igr:text-muted-foreground">{t('platform.ai.calls', { count: p.requests, n: n(p.requests) })}</p>
                                 </TD>
                             </TR>
                         ))}
                     </TBody>
                 </Table>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('platform.ai.own.note', { value: usd(d.own.usd) })}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('platform.ai.own.note', { value: usd(d.own.usd) })}</p>
             </CardContent>
         </Card>
     );
@@ -369,7 +384,7 @@ function HistoryCard({ d }: { d: PlatformAiUsage }) {
         <Card>
             <CardHeader className="igr:pb-3">
                 <CardTitle>{t('platform.ai.history.title')}</CardTitle>
-                <div className="igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-1 igr:text-xs igr:text-muted-foreground">
+                <div className="igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
                     <span className="igr:inline-flex igr:items-center igr:gap-1.5">
                         <span aria-hidden className="igr:size-2 igr:rounded-sm igr:bg-primary" />
                         {t('platform.ai.history.platform')}
@@ -381,12 +396,12 @@ function HistoryCard({ d }: { d: PlatformAiUsage }) {
                 </div>
             </CardHeader>
             <CardContent>
-                <ul className="igr:grid igr:gap-3 igr:text-sm">
+                <ul className="igr:grid igr:gap-3 igr:text-body">
                     {rows.map((r) => (
                         <li key={r.month} className={cn('igr:grid igr:gap-1.5 igr:rounded-lg igr:px-2 igr:py-1.5', r.month === d.month && 'igr:bg-muted/60')}>
                             <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
                                 <span className="igr:font-medium igr:first-letter:uppercase">{formatPeriod(r.month, locale)}</span>
-                                <span className="igr:text-xs igr:tabular-nums igr:text-muted-foreground">
+                                <span className="igr:text-caption igr:tabular-nums igr:text-muted-foreground">
                                     {usd(r.platform_usd)} · {usd(r.own_usd)}
                                 </span>
                             </div>
@@ -440,13 +455,13 @@ function PricesCard({ d }: { d: PlatformAiUsage }) {
                         ))}
                     </TBody>
                 </Table>
-                <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:rounded-lg igr:border igr:p-3 igr:text-sm">
+                <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3 igr:rounded-lg igr:border igr:p-3 igr:text-body">
                     <div className="igr:grid igr:gap-0.5">
                         <p className="igr:font-medium">{t('platform.ai.prices.list')}</p>
-                        <p className="igr:text-xs igr:text-muted-foreground">
+                        <p className="igr:text-caption igr:text-muted-foreground">
                             {list.synced_at !== null ? t('platform.ai.prices.synced', { count: list.count, date: formatDateTime(list.synced_at, locale) }) : t('platform.ai.prices.notSynced')}
                         </p>
-                        {list.ok === false && list.error !== null ? <p className="igr:text-xs igr:text-destructive">{list.error}</p> : stale && list.synced_at !== null ? <p className="igr:text-xs igr:text-warning">{t('platform.ai.prices.stale')}</p> : null}
+                        {list.ok === false && list.error !== null ? <p className="igr:text-caption igr:text-destructive">{list.error}</p> : stale && list.synced_at !== null ? <p className="igr:text-caption igr:text-warning">{t('platform.ai.prices.stale')}</p> : null}
                     </div>
                     <Button
                         size="sm"
@@ -463,19 +478,9 @@ function PricesCard({ d }: { d: PlatformAiUsage }) {
                         {t('platform.ai.prices.sync')}
                     </Button>
                 </div>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('platform.ai.prices.note')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('platform.ai.prices.note')}</p>
             </CardContent>
         </Card>
-    );
-}
-
-function Figure({ label, value, help, strong = false }: { label: string; value: string; help?: string | undefined; strong?: boolean }) {
-    return (
-        <div className="igr:bg-card igr:px-3.5 igr:py-3">
-            <dt className="igr:text-xs igr:text-muted-foreground">{label}</dt>
-            <dd className={cn('igr:mt-0.5 igr:font-semibold igr:tabular-nums', strong ? 'igr:text-xl' : 'igr:text-base')}>{value}</dd>
-            {help ? <dd className="igr:text-xs igr:text-muted-foreground">{help}</dd> : null}
-        </div>
     );
 }
 

@@ -1,16 +1,20 @@
-import { Copy, Library, Plus, Send, Trash2, TriangleAlert } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { Copy, Library, Plus, Send, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
 import { Input, Select, Textarea } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
     type AgencyTemplate,
@@ -25,6 +29,7 @@ import {
     useDeleteTemplate,
     useSaveTemplate,
 } from './api';
+import { Warnings } from './Warnings';
 
 /* «Plantillas de la agencia» (M22): biblioteca portable entre clientes. */
 export function TemplatesTab() {
@@ -35,17 +40,20 @@ export function TemplatesTab() {
     const [kind, setKind] = useState<PortableKind | 'all'>('all');
     const [dialog, setDialog] = useState<'save' | 'copy' | null>(null);
     const [applying, setApplying] = useState<AgencyTemplate | null>(null);
+    const [deleting, setDeleting] = useState<AgencyTemplate | null>(null);
 
-    if (templates.isError) {
+    if (blockedByError(templates)) {
         return <ErrorState error={templates.error} onRetry={() => void templates.refetch()} />;
     }
-    const list = (templates.data?.templates ?? []).filter((x) => kind === 'all' || x.kind === kind);
+    const all = templates.data?.templates ?? [];
+    const list = all.filter((x) => kind === 'all' || x.kind === kind);
 
     return (
         <div className="igr:space-y-4">
+            <StaleLine query={templates} />
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
-                <p className="igr:max-w-2xl igr:text-[13px] igr:text-muted-foreground">{t('agency.templates.intro')}</p>
-                <div className="igr:flex igr:gap-2">
+                <p className="igr:max-w-2xl igr:text-support igr:text-muted-foreground">{t('agency.templates.intro')}</p>
+                <div className="igr:flex igr:flex-wrap igr:gap-2">
                     <Button variant="outline" onClick={() => setDialog('copy')}>
                         <Copy aria-hidden />
                         {t('agency.templates.copy')}
@@ -56,71 +64,80 @@ export function TemplatesTab() {
                     </Button>
                 </div>
             </div>
-            <Select value={kind} onChange={(e) => setKind(e.target.value as PortableKind | 'all')} className="igr:w-56" aria-label={t('agency.templates.kind_filter')}>
-                <option value="all">{t('agency.templates.all_kinds')}</option>
-                {PORTABLE_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                        {t(`agency.templates.kinds.${k}`)}
-                    </option>
-                ))}
-            </Select>
+            {all.length > 0 ? (
+                <Select value={kind} onChange={(e) => setKind(e.target.value as PortableKind | 'all')} className="igr:w-56" aria-label={t('agency.templates.kind_filter')}>
+                    <option value="all">{t('agency.templates.all_kinds')}</option>
+                    {PORTABLE_KINDS.map((k) => (
+                        <option key={k} value={k}>
+                            {t(`agency.templates.kinds.${k}`)}
+                        </option>
+                    ))}
+                </Select>
+            ) : null}
             {templates.isPending ? (
                 <Skeleton className="igr:h-40 igr:w-full" />
             ) : list.length === 0 ? (
-                <EmptyState icon={Library} title={t('agency.templates.empty')} />
+                <EmptyState
+                    icon={Library}
+                    title={t(all.length === 0 ? 'agency.templates.empty' : 'agency.templates.emptyKind')}
+                    description={all.length === 0 ? t('agency.templates.emptyHelp') : undefined}
+                />
             ) : (
                 <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
                     {list.map((tpl) => (
-                        <div key={tpl.id} className="igr:flex igr:flex-col igr:rounded-lg igr:border igr:bg-card igr:p-4">
+                        <Card key={tpl.id} className="igr:flex igr:flex-col igr:p-4">
                             <div className="igr:flex igr:items-start igr:justify-between igr:gap-2">
                                 <div className="igr:min-w-0">
-                                    <div className="igr:truncate igr:font-medium">{tpl.name}</div>
-                                    <div className="igr:text-xs igr:text-muted-foreground">
+                                    <h3 className="igr:text-body igr:font-semibold igr:break-words">{tpl.name}</h3>
+                                    <div className="igr:text-caption igr:text-muted-foreground">
                                         {tpl.source_workspace ? t('agency.templates.from', { client: tpl.source_workspace }) : null}
                                         {tpl.updated_at ? ` · ${formatDate(tpl.updated_at, i18n.language)}` : null}
                                     </div>
                                 </div>
                                 <Badge variant="secondary">{t(`agency.templates.kinds.${tpl.kind}`)}</Badge>
                             </div>
-                            {tpl.description ? <p className="igr:mt-2 igr:text-[13px] igr:text-muted-foreground">{tpl.description}</p> : null}
-                            <p className="igr:mt-2 igr:text-xs igr:text-muted-foreground">{t('agency.templates.includes', tpl.includes)}</p>
-                            {tpl.warnings.length > 0 ? (
-                                <details className="igr:mt-2 igr:text-xs">
-                                    <summary className="igr:inline-flex igr:cursor-pointer igr:items-center igr:gap-1 igr:text-warning">
-                                        <TriangleAlert className="igr:size-3" aria-hidden />
-                                        {t('agency.templates.warnings', { count: tpl.warnings.length })}
-                                    </summary>
-                                    <ul className="igr:mt-1 igr:list-disc igr:space-y-0.5 igr:pl-4 igr:text-muted-foreground">
-                                        {tpl.warnings.map((w) => (
-                                            <li key={w}>{w}</li>
-                                        ))}
-                                    </ul>
-                                </details>
+                            {tpl.description ? <p className="igr:mt-2 igr:text-support">{tpl.description}</p> : null}
+                            {tpl.includes.templates + tpl.includes.segments > 0 ? (
+                                <p className="igr:mt-2 igr:text-support igr:text-muted-foreground">
+                                    {t('agency.templates.includes', {
+                                        what: [
+                                            tpl.includes.templates > 0 ? t('agency.templates.withTemplates', { count: tpl.includes.templates }) : null,
+                                            tpl.includes.segments > 0 ? t('agency.templates.withSegments', { count: tpl.includes.segments }) : null,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(t('agency.templates.and')),
+                                    })}
+                                </p>
                             ) : null}
+                            <Warnings className="igr:mt-2" label={t('agency.templates.warnings', { count: tpl.warnings.length })} items={tpl.warnings} />
                             <div className="igr:mt-auto igr:flex igr:justify-end igr:gap-2 igr:pt-3">
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label={t('agency.templates.delete')}
-                                    onClick={() => {
-                                        if (window.confirm(t('agency.templates.delete_confirm', { name: tpl.name }))) {
-                                            remove.mutate(tpl.id, { onError: (e) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined) });
-                                        }
-                                    }}
-                                >
+                                <Button size="icon" variant="ghost" className="igr:size-8" aria-label={t('agency.templates.delete')} onClick={() => setDeleting(tpl)}>
                                     <Trash2 aria-hidden />
                                 </Button>
-                                <Button size="sm" onClick={() => setApplying(tpl)}>
+                                <Button size="sm" variant="soft" onClick={() => setApplying(tpl)}>
                                     <Send aria-hidden />
                                     {t('agency.templates.apply')}
                                 </Button>
                             </div>
-                        </div>
+                        </Card>
                     ))}
                 </div>
             )}
             <SaveDialog mode={dialog} onClose={() => setDialog(null)} />
             <ApplyDialog template={applying} onClose={() => setApplying(null)} />
+            <ConfirmDialog
+                open={deleting !== null}
+                onOpenChange={(open) => !open && setDeleting(null)}
+                tone="danger"
+                title={t('agency.templates.deleteTitle', { name: deleting?.name })}
+                description={t('agency.templates.deleteHelp')}
+                confirmLabel={t('agency.templates.delete')}
+                loading={remove.isPending}
+                onConfirm={() =>
+                    deleting &&
+                    remove.mutate(deleting.id, { onError: (e) => toast.error(t('errors.title'), isApiError(e) ? e.message : undefined), onSettled: () => setDeleting(null) })
+                }
+            />
         </div>
     );
 }
@@ -170,42 +187,46 @@ function SaveDialog({ mode, onClose }: { mode: 'save' | 'copy' | null; onClose: 
                 ) : (
                     <div className="igr:space-y-3">
                         <Field label={t('agency.templates.source')}>
-                            <Select value={source} onChange={(e) => (setSource(e.target.value), setItem(''), setTargets([]))}>
-                                <option value="">{t('agency.templates.pick_item')}</option>
-                                {clients.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </Select>
+                            {(field) => (
+                                <Select {...field} value={source} onChange={(e) => (setSource(e.target.value), setItem(''), setTargets([]))}>
+                                    <option value="">{t('agency.templates.pick_item')}</option>
+                                    {clients.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            {c.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            )}
                         </Field>
                         <Field label={t('agency.templates.kind_filter')}>
-                            <Select value={kind} onChange={(e) => (setKind(e.target.value as PortableKind), setItem(''))}>
-                                {PORTABLE_KINDS.map((k) => (
-                                    <option key={k} value={k}>
-                                        {t(`agency.templates.kinds.${k}`)}
-                                    </option>
-                                ))}
-                            </Select>
+                            {(field) => (
+                                <Select {...field} value={kind} onChange={(e) => (setKind(e.target.value as PortableKind), setItem(''))}>
+                                    {PORTABLE_KINDS.map((k) => (
+                                        <option key={k} value={k}>
+                                            {t(`agency.templates.kinds.${k}`)}
+                                        </option>
+                                    ))}
+                                </Select>
+                            )}
                         </Field>
                         <Field label={t('agency.templates.item')}>
-                            <Select value={item} onChange={(e) => setItem(e.target.value)} disabled={source === ''}>
-                                <option value="">{t('agency.templates.pick_item')}</option>
-                                {(items.data?.items ?? []).map((x) => (
-                                    <option key={x.id} value={x.id}>
-                                        {x.name}
-                                        {x.detail ? ` · ${x.detail}` : ''}
-                                    </option>
-                                ))}
-                            </Select>
+                            {(field) => (
+                                <Select {...field} value={item} onChange={(e) => setItem(e.target.value)} disabled={source === ''}>
+                                    <option value="">{t('agency.templates.pick_item')}</option>
+                                    {(items.data?.items ?? []).map((x) => (
+                                        <option key={x.id} value={x.id}>
+                                            {x.name}
+                                            {x.detail ? ` · ${x.detail}` : ''}
+                                        </option>
+                                    ))}
+                                </Select>
+                            )}
                         </Field>
                         {mode === 'save' ? (
                             <>
-                                <Field label={t('agency.templates.name')}>
-                                    <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={160} />
-                                </Field>
+                                <Field label={t('agency.templates.name')}>{(field) => <Input {...field} value={name} onChange={(e) => setName(e.target.value)} maxLength={160} />}</Field>
                                 <Field label={t('agency.templates.description')}>
-                                    <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={1000} />
+                                    {(field) => <Textarea {...field} value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={1000} />}
                                 </Field>
                             </>
                         ) : (
@@ -302,10 +323,10 @@ function TargetPicker({ clients, value, onChange }: { clients: { id: string; nam
     const { t } = useTranslation();
     return (
         <fieldset className="igr:space-y-1.5">
-            <legend className="igr:mb-1 igr:text-[13px] igr:font-medium">{t('agency.templates.targets')}</legend>
+            <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('agency.templates.targets')}</legend>
             <div className="igr:max-h-56 igr:space-y-1 igr:overflow-y-auto igr:rounded-md igr:border igr:p-2">
                 {clients.map((c) => (
-                    <label key={c.id} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                    <label key={c.id} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                         <input
                             type="checkbox"
                             checked={value.includes(c.id)}
@@ -322,7 +343,7 @@ function TargetPicker({ clients, value, onChange }: { clients: { id: string; nam
 function ResultsList({ results }: { results: ApplyResult[] }) {
     const { t } = useTranslation();
     return (
-        <ul className="igr:space-y-2 igr:text-[13px]">
+        <ul className="igr:space-y-2 igr:text-support">
             {results.map((r) => (
                 <li key={r.workspace_id} className="igr:rounded-md igr:border igr:p-2">
                     <div className="igr:font-medium">{r.workspace}</div>
@@ -330,7 +351,7 @@ function ResultsList({ results }: { results: ApplyResult[] }) {
                         {r.ok ? t('agency.templates.result_ok', { name: r.name ?? '' }) : t('agency.templates.result_error', { error: r.error ?? '' })}
                     </div>
                     {(r.warnings ?? []).length > 0 ? (
-                        <ul className="igr:mt-1 igr:list-disc igr:pl-4 igr:text-xs igr:text-muted-foreground">
+                        <ul className="igr:mt-1 igr:list-disc igr:pl-4 igr:text-caption igr:text-muted-foreground">
                             {(r.warnings ?? []).map((w) => (
                                 <li key={w}>{w}</li>
                             ))}
@@ -339,14 +360,5 @@ function ResultsList({ results }: { results: ApplyResult[] }) {
                 </li>
             ))}
         </ul>
-    );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div className="igr:space-y-1">
-            <Label>{label}</Label>
-            {children}
-        </div>
     );
 }

@@ -16,4 +16,8 @@
 @endif
 
 {{ __('Las devoluciones se hacen en :provider. Después márcalo como revisado en Plataforma → Cobros.', ['provider' => $provider]) }}
+
+<x-mail::button :url="$url">
+{{ __('Abrir el panel') }}
+</x-mail::button>
 </x-mail::message>

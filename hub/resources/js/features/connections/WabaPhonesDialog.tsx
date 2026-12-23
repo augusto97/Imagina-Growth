@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { ChannelAccount } from '@/features/channels/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type Connection, useWabaPhones, useWhatsAppSignupApi, type WabaPhone } from './api';
 import { canAdd, otherAppNames, phoneLabel, phoneTone, warnsDoubleReply } from './wabaPhones';
@@ -67,8 +68,8 @@ export function WabaPhonesDialog({
                         <Skeleton className="igr:h-14" />
                         <Skeleton className="igr:h-14" />
                     </div>
-                ) : phones.isError ? (
-                    <p role="alert" className="igr:flex igr:items-start igr:gap-1.5 igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">
+                ) : blockedByError(phones) ? (
+                    <p role="alert" className="igr:flex igr:items-start igr:gap-1.5 igr:rounded-md igr:bg-destructive-soft igr:p-2 igr:text-caption igr:text-destructive">
                         <CircleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden="true" />
                         {isApiError(phones.error) && phones.error.message !== '' ? phones.error.message : t('connections.wabaPhones.loadError')}
                     </p>
@@ -81,11 +82,11 @@ export function WabaPhonesDialog({
                                 <Phone className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden="true" />
                                 <div className="igr:min-w-0 igr:flex-1 igr:space-y-1">
                                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                                        <span className="igr:text-[13px] igr:font-medium igr:tabular-nums">{phoneLabel(phone)}</span>
+                                        <span className="igr:text-support igr:font-medium igr:tabular-nums">{phoneLabel(phone)}</span>
                                         <Badge variant={BADGE[phoneTone(phone)]}>{t(`connections.wabaPhones.state.${phone.state}`)}</Badge>
                                     </div>
-                                    {phone.verified_name ? <p className="igr:truncate igr:text-xs igr:text-muted-foreground">{phone.verified_name}</p> : null}
-                                    <p className="igr:text-xs igr:text-muted-foreground">
+                                    {phone.verified_name ? <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{phone.verified_name}</p> : null}
+                                    <p className="igr:text-caption igr:text-muted-foreground">
                                         {phone.state === 'connected' && (phone.account_status === 'paused' || phone.account_status === 'reconnecting')
                                             ? t(`channels.statusHelp.${phone.account_status}`)
                                             : phone.state === 'connected' && phone.account_status !== 'active'
@@ -108,7 +109,7 @@ export function WabaPhonesDialog({
                         {t('connections.wabaPhones.otherApps', { apps: others.join(', ') })}
                     </Callout>
                 ) : null}
-                <p className="igr:text-xs igr:text-muted-foreground">{t('connections.wabaPhones.otherAccount')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('connections.wabaPhones.otherAccount')}</p>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>
                         {t('common.close')}

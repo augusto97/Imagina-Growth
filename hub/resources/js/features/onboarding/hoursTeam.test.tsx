@@ -4,8 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keys } from '@/api/queries';
 import type { Ability, Me, MembersResponse, Workspace } from '@/api/types';
+import { useHoursForm } from '@/features/settings/useHoursForm';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
+import { hasUnsaved } from '@/lib/unsaved';
 import { HoursAndTeam } from './steps/HoursAndTeam';
 
 /*
@@ -32,13 +34,17 @@ const members: MembersResponse = {
     invitations: [{ id: 'inv_1', email: 'ana@cafe.co', role: 'agent', expires_at: '2026-12-20T00:00:00Z' }],
 };
 
+function Part() {
+    return <HoursAndTeam hours={useHoursForm()} />;
+}
+
 function renderPart(workspace: Workspace) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     client.setQueryData(keys.members(workspace.id), members);
     return render(
         <QueryClientProvider client={client}>
             <WorkspaceContext.Provider value={{ workspace, me }}>
-                <HoursAndTeam />
+                <Part />
             </WorkspaceContext.Provider>
         </QueryClientProvider>,
     );
@@ -84,6 +90,15 @@ describe('Tu horario y tu equipo', () => {
 
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/invitations', { email: 'sara@cafe.co', role: 'agent' });
         expect(await screen.findByText(/sara@cafe.co/)).toBeTruthy();
+    });
+
+    it('lo que cambió queda anotado para preguntar antes de salir; el horario de ejemplo que nadie tocó, no (0.84.0)', async () => {
+        const view = renderPart(ws(['manageWorkspace']));
+        expect(hasUnsaved()).toBe(false);
+        await userEvent.click(screen.getByRole('switch', { name: 'Abre el sábado' }));
+        expect(hasUnsaved()).toBe(true);
+        view.unmount();
+        expect(hasUnsaved()).toBe(false);
     });
 
     it('sin permisos no aparece', () => {

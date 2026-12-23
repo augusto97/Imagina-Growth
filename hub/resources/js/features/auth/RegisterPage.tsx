@@ -56,7 +56,7 @@ export function RegisterPage() {
     return (
         <AuthLayout
             title={t('auth.registerTitle')}
-            description={registrationOpen() || invitation !== null ? t('auth.registerDescription') : t('auth.inviteOnly')}
+            description={invitation !== null ? t('auth.registerInvited') : registrationOpen() ? t('auth.registerDescription') : t('auth.inviteOnly')}
             footer={
                 <>
                     {t('auth.haveAccount')}{' '}
@@ -94,14 +94,14 @@ export function RegisterPage() {
                     <FieldError message={errors.password_confirmation?.message} />
                 </div>
                 {formError ? (
-                    <p role="alert" className="igr:rounded-md igr:bg-destructive/10 igr:px-3 igr:py-2 igr:text-[13px] igr:text-destructive">
+                    <p role="alert" className="igr:rounded-md igr:bg-destructive-soft igr:px-3 igr:py-2 igr:text-support igr:text-destructive">
                         {formError}
                     </p>
                 ) : null}
                 <Button type="submit" className="igr:w-full" loading={form.formState.isSubmitting}>
                     {t('auth.createAccount')}
                 </Button>
-                <p className="igr:text-center igr:text-xs igr:text-muted-foreground">{t('auth.registerTwoFactorNote')}</p>
+                <p className="igr:text-center igr:text-caption igr:text-muted-foreground">{t(invitation !== null ? 'auth.registerTwoFactorInvited' : 'auth.registerTwoFactorNote')}</p>
             </form>
         </AuthLayout>
     );

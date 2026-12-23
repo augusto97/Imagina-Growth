@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keys } from '@/api/queries';
 import type { Me } from '@/api/types';
+import { api, ApiError } from '@/lib/api';
 import { SecurityPage } from './SecurityPage';
 import { sessionsKey } from './sessions';
 
@@ -26,7 +28,10 @@ function show(path: string, user: Partial<Me['user']> = {}) {
     );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
 
 describe('Seguridad', () => {
     it('pasa a Mi cuenta sin perder a dónde vuelve', () => {
@@ -41,5 +46,30 @@ describe('Seguridad', () => {
         expect(screen.getByText(/Quitamos tu verificación anterior/)).toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Mi cuenta' })).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Volver' })).not.toBeInTheDocument();
+    });
+
+    const OTPAUTH = 'otpauth://totp/Imagina%20Growth:laura@cafe.co?secret=JBSWY3DPEHPK3PXP&issuer=Imagina%20Growth';
+
+    it('desde el celular se activa sin escanear: abre la app de códigos o copia la clave (0.84.0)', async () => {
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.includes('qr-code') ? { svg: '<svg></svg>', url: OTPAUTH } : { secretKey: 'JBSWY3DPEHPK3PXP' }));
+        const copied = vi.fn(() => Promise.resolve());
+        vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { clipboard: { writeText: copied } }));
+        show('/seguridad?requerido=1', { two_factor_pending: true });
+        expect(await screen.findByRole('link', { name: 'Abrir en mi app de códigos' })).toHaveAttribute('href', OTPAUTH);
+        await userEvent.click(screen.getAllByRole('button', { name: /Copiar la clave/ })[0] as HTMLElement);
+        expect(copied).toHaveBeenCalledWith('JBSWY3DPEHPK3PXP');
+        // El QR sigue estando para quien lo abre en otro equipo.
+        const toggle = screen.getByRole('button', { name: /ver el código QR/ });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await userEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        vi.unstubAllGlobals();
+    });
+
+    it('si no pudo traer el código lo dice y deja reintentar, en lugar de quedarse cargando', async () => {
+        const get = vi.spyOn(api, 'get').mockRejectedValue(new ApiError(500, 'server', ''));
+        show('/seguridad?requerido=1', { two_factor_pending: true });
+        await userEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
+        expect(get.mock.calls.length).toBeGreaterThan(2);
     });
 });

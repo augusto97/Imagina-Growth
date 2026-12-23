@@ -39,7 +39,7 @@ it('envía el resumen semanal a los dueños: 5 cifras, hallazgos y 1 acción, un
 it('el correo se renderiza en español con las cifras de la semana', function () {
     $facts = app(WeeklyReport::class)->facts($this->ws, WeeklyReport::lastWeekStart($this->ws));
     $html = (new WeeklyReportMail($facts, 'Dueño demo'))->render();
-    expect($html)->toContain('Hola, Dueño')->toContain('Ventas')->toContain('Ticket promedio')->toContain('Tu acción de esta semana');
+    expect($html)->toContain('Hola, Dueño')->toContain('Ventas')->toContain('Ticket promedio')->toContain('Qué hacer esta semana');
     $dir = '/tmp/claude-0/-home-user-Imagina-Growth/a9bf6664-b5fa-539b-a7c5-48becaac4935/scratchpad';
     if (is_dir($dir)) {
         file_put_contents($dir.'/informe-semanal.html', $html);

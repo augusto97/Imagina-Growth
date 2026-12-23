@@ -6,25 +6,29 @@ import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { keys, useUpdateWorkspace } from '@/api/queries';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SettingsNav, useScrollToHash } from '@/components/ui/settings';
+import { SettingsNav } from '@/components/ui/settings';
 import { ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AgendaHoursNote } from '@/features/agenda/AgendaHoursNote';
 import { WorkspaceFields, type WorkspaceFormValues } from '@/features/onboarding/WorkspaceFields';
 import { useUpdateOnboarding } from '@/features/onboarding/api';
 import type { BusinessType, Vertical } from '@/features/strategies/types';
 import { useBusinessProfile, useUpdateBusinessProfile } from '@/features/templates/api';
 import { useApplyVertical, useVerticals } from '@/features/verticals/api';
 import type { VerticalProfile } from '@/features/verticals/types';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { applyServerErrors } from '@/lib/forms';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { BrandKitCard } from './BrandKitCard';
 import { CloseBusinessCard } from './CloseBusiness';
@@ -44,7 +48,6 @@ export function WorkspaceSettingsPage() {
     const { workspace } = useWorkspace();
     const canManage = useCan('manageWorkspace');
     const canSee = useCan('viewDashboards');
-    useScrollToHash();
     const sections = settingsSections({ seeBrand: canSee, close: workspace.abilities.includes('deleteWorkspace') });
     const nav = sections.map((id) => ({ id, label: t(`business.nav.${id}`), icon: SECTION_ICONS[id], danger: id === 'cerrar' }));
     return (
@@ -78,7 +81,7 @@ export function WorkspaceSettingsPage() {
                     {/* 0.34.0 (A14): solo el dueño; al final, lejos de lo que se cambia a diario, como zona de peligro. */}
                     {sections.includes('cerrar') ? (
                         <section id="cerrar" aria-labelledby="zona-peligro" className="igr:scroll-mt-6 igr:pt-2">
-                            <h2 id="zona-peligro" className="igr:mb-3 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-destructive igr:uppercase">
+                            <h2 id="zona-peligro" className="igr:mb-3 igr:text-caption igr:font-semibold igr:text-destructive">
                                 {t('business.close.zone')}
                             </h2>
                             <CloseBusinessCard />
@@ -162,7 +165,8 @@ function BusinessTypeCard() {
                 </Button>
             ) : undefined}
         >
-            {verticals.isError ? (
+            <StaleLine query={verticals} />
+            {blockedByError(verticals) ? (
                 <ErrorState error={verticals.error} onRetry={() => void verticals.refetch()} />
             ) : verticals.isPending ? (
                 <div className="igr:space-y-3">
@@ -177,10 +181,10 @@ function BusinessTypeCard() {
                         ))}
                     </div>
                     <div>
-                        <p className="igr:mb-2 igr:text-support igr:font-medium">{t('business.type.vertical')}</p>
-                        <div role="radiogroup" aria-label={t('business.type.vertical')} className="igr:grid igr:gap-2 igr:sm:grid-cols-2 igr:lg:grid-cols-3">
+                        <p className="igr:mb-1.5 igr:text-support igr:font-medium">{t('business.type.vertical')}</p>
+                        <div role="radiogroup" aria-label={t('business.type.vertical')} className="igr:-mx-2.5 igr:grid igr:gap-x-2 igr:gap-y-0.5 igr:sm:grid-cols-2 igr:lg:grid-cols-3">
                             {options.map((v) => (
-                                <Choice key={v.key} name="vertical" checked={chosenVertical === v.key} onSelect={() => setVertical(v.key)} title={v.name} help={v.examples} />
+                                <Choice key={v.key} plain name="vertical" checked={chosenVertical === v.key} onSelect={() => setVertical(v.key)} title={v.name} help={v.examples} />
                             ))}
                         </div>
                     </div>
@@ -191,19 +195,24 @@ function BusinessTypeCard() {
     );
 }
 
-/** Opción en tarjeta (radio): título y una línea de ayuda; el radio nativo da el teclado y el lector de pantalla. */
-function Choice({ name, checked, onSelect, title, help }: { name: string; checked: boolean; onSelect: () => void; title: string; help?: string }) {
+/**
+ * Una opción (radio) con su línea de ayuda; el radio nativo da el teclado y el lector de pantalla. `plain`: sin caja, para una lista
+ * larga dentro de la tarjeta (0.84.0: el tipo de negocio y las ocho actividades eran once cajas con borde).
+ */
+function Choice({ name, checked, onSelect, title, help, plain = false }: { name: string; checked: boolean; onSelect: () => void; title: string; help?: string; plain?: boolean }) {
     return (
         <label
             className={cn(
-                'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:border igr:p-3 igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring igr:has-[:disabled]:cursor-default',
-                checked ? 'igr:border-primary igr:bg-brand-soft/50' : 'igr:hover:bg-accent/50',
+                'igr:flex igr:cursor-pointer igr:gap-2.5 igr:rounded-lg igr:transition-colors igr:has-[:focus-visible]:ring-2 igr:has-[:focus-visible]:ring-ring igr:has-[:disabled]:cursor-default',
+                plain ? 'igr:px-2.5 igr:py-2' : 'igr:border igr:p-3',
+                checked ? 'igr:bg-brand-soft/60' : 'igr:hover:bg-accent/50',
+                checked && !plain && 'igr:border-primary',
             )}
         >
-            <input type="radio" name={name} checked={checked} onChange={onSelect} className="igr:mt-0.5 igr:accent-primary" />
+            <input type="radio" name={name} checked={checked} onChange={onSelect} className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:accent-primary" />
             <span className="igr:min-w-0">
                 <span className="igr:block igr:text-support igr:font-medium">{title}</span>
-                {help ? <span className="igr:mt-0.5 igr:block igr:text-xs igr:text-muted-foreground">{help}</span> : null}
+                {help ? <span className="igr:block igr:text-caption igr:text-muted-foreground">{help}</span> : null}
             </span>
         </label>
     );
@@ -279,6 +288,7 @@ function DetailsCard() {
         }
     });
     const errors = form.formState.errors;
+    useUnsaved(form.formState.isDirty, currency.ready ? onSubmit : undefined);
 
     return (
         <form onSubmit={(e) => void onSubmit(e)} noValidate>
@@ -290,7 +300,9 @@ function DetailsCard() {
                 footer={
                     canManage ? (
                         <div className="igr:flex igr:w-full igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
-                            <span className="igr:text-support igr:text-destructive">{formError}</span>
+                            <span role="alert" className="igr:text-support igr:text-destructive">
+                                {formError}
+                            </span>
                             <Button type="submit" loading={form.formState.isSubmitting} disabled={!form.formState.isDirty || !currency.ready}>
                                 {t('business.details.save')}
                             </Button>
@@ -330,10 +342,11 @@ function HoursCard() {
     const { t } = useTranslation();
     const canManage = useCan('manageWorkspace');
     const form = useHoursForm();
+    useUnsaved(form.edited, form.blocked ? undefined : form.save);
 
     const submit = (e: SyntheticEvent) => {
         e.preventDefault();
-        form.save();
+        void form.save();
     };
 
     return (
@@ -354,7 +367,8 @@ function HoursCard() {
                 <fieldset disabled={!canManage} className="igr:space-y-4">
                     {!form.saved.defined ? <p className="igr:text-support igr:text-muted-foreground">{t('business.hours.notSet')}</p> : null}
                     <HoursEditor value={form.value} onChange={form.setDraft} errors={form.errors} disabled={!canManage} />
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('business.hours.uses', { timezone: form.timezone })}</p>
+                    <AgendaHoursNote />
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('business.hours.uses', { timezone: form.timezone })}</p>
                 </fieldset>
             </Block>
         </form>
@@ -375,18 +389,21 @@ function BrandCard() {
     const field = (key: 'name' | 'logo_url' | 'address' | 'contact' | 'whatsapp') => values[key] ?? '';
     const set = (key: string, value: string) => setDraft({ ...values, [key]: value });
     const errors = isApiError(save.error, 'validation') ? save.error.fieldErrors : {};
+    const submit = () =>
+        save.mutate(values, {
+            onSuccess: () => {
+                setDraft(null);
+                toast.success(t('business.brand.saved'));
+            },
+        });
+    useUnsaved(draft !== null, submit);
     if (!canSee) return null;
 
     return (
         <form
             onSubmit={(e) => {
                 e.preventDefault();
-                save.mutate(values, {
-                    onSuccess: () => {
-                        setDraft(null);
-                        toast.success(t('business.brand.saved'));
-                    },
-                });
+                submit();
             }}
         >
             <Block
@@ -402,7 +419,8 @@ function BrandCard() {
                     ) : undefined
                 }
             >
-                {profile.isError ? (
+                <StaleLine query={profile} />
+                {blockedByError(profile) ? (
                     <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />
                 ) : profile.isPending ? (
                     <Skeleton className="igr:h-40" />
@@ -437,7 +455,7 @@ function BrandCard() {
                                 <Input id="brand-whatsapp" inputMode="tel" placeholder={t('business.brand.whatsappPlaceholder')} value={field('whatsapp')} onChange={(e) => set('whatsapp', e.target.value)} />
                                 <FieldError message={errors.whatsapp} />
                             </div>
-                            <p className="igr:text-xs igr:text-muted-foreground igr:sm:col-span-2">{t('business.brand.help')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground igr:sm:col-span-2">{t('business.brand.help')}</p>
                         </fieldset>
                         <FooterPreview name={field('name')} address={field('address')} contact={field('contact')} />
                     </div>
@@ -455,7 +473,7 @@ function FooterPreview({ name, address, contact }: { name: string; address: stri
     return (
         <figure className="igr:self-start igr:rounded-xl igr:bg-muted/60 igr:p-3">
             <figcaption className="igr:mb-2 igr:px-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('business.brand.previewTitle')}</figcaption>
-            <div className="igr:rounded-lg igr:bg-white igr:px-4 igr:py-5 igr:text-center igr:text-[12px] igr:leading-[18px] igr:text-[#6b7280] igr:shadow-xs">
+            <div className="igr:rounded-lg igr:bg-white igr:px-4 igr:py-5 igr:text-center igr:text-caption igr:leading-[18px] igr:text-[#6b7280] igr:shadow-xs">
                 <p>{t('business.brand.previewWhy', { name: footer.name })}</p>
                 <p>{footer.line}</p>
                 <p>

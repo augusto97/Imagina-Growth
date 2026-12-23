@@ -21,6 +21,14 @@ export interface AuditChange {
     after: string;
 }
 
+/** Qué se tocó (0.84.0): una cosa del negocio con su nombre, alguien del equipo o, de un cliente, solo dónde verlo. */
+export interface AuditSubject {
+    name: string | null;
+    /** La pantalla donde se abre, dentro del negocio; null si ya no existe o no tiene pantalla propia. */
+    path: string | null;
+    kind: 'thing' | 'team' | 'client' | 'chat';
+}
+
 export interface AuditEntry {
     id: number;
     action: string;
@@ -29,6 +37,7 @@ export interface AuditEntry {
     group: string;
     group_label: string;
     actor: AuditActor;
+    subject: AuditSubject | null;
     changes: AuditChange[];
     more_changes: number;
     details: { label: string; value: string }[];

@@ -30,8 +30,10 @@ return [
 
     // Chat de la web (B2). Los topes del sitio no bloquean a nadie: el chat entra sin la IA y lo atiende el equipo.
     'webchat' => [
-        // Conversaciones nuevas.
-        'new_per_network_per_day' => (int) env('IGR_WEBCHAT_NEW_PER_NETWORK_DAY', 20),
+        // Conversaciones nuevas por red y sitio (0.84.0: 100; los operadores móviles y las oficinas comparten la dirección).
+        // Pasado, quien confirma con un toque que es una persona sigue entrando, hasta `verified_per_network_per_day`.
+        'new_per_network_per_day' => (int) env('IGR_WEBCHAT_NEW_PER_NETWORK_DAY', 100),
+        'verified_per_network_per_day' => (int) env('IGR_WEBCHAT_VERIFIED_PER_NETWORK_DAY', 300),
         'new_per_site_per_hour' => (int) env('IGR_WEBCHAT_NEW_PER_SITE_HOUR', 60),
         'new_per_site_per_day' => (int) env('IGR_WEBCHAT_NEW_PER_SITE_DAY', 300),
         // Mensajes del visitante.
@@ -62,6 +64,13 @@ return [
         // Cupones únicos de un widget por día y del sitio por minuto (cada uno escribe en la tienda).
         'coupons_per_widget_per_day' => (int) env('IGR_FORMS_COUPONS_PER_WIDGET_DAY', 300),
         'coupons_per_site_per_minute' => 30,
+        // Pasado el tope (0.84.0) no se le dice que no a la persona: el cupón se crea después, a este ritmo, y le llega por el
+        // canal que dejó. Por widget al día, para que un robot no llene la cola; y los mensajes que eso manda, por negocio a la hora.
+        'coupons_late_per_widget_per_day' => (int) env('IGR_FORMS_COUPONS_LATE_PER_WIDGET_DAY', 1000),
+        'coupons_late_per_site_per_minute' => 20,
+        'coupon_messages_per_workspace_per_hour' => 120,
+        // Cuántas veces puede preguntar el navegador si ya está su cupón, por red y minuto.
+        'coupon_checks_per_network_per_minute' => 60,
         // Reservas: citas por venir de una misma persona (su teléfono o su correo; una mamá puede reservar para sus hijos)
         // y citas nuevas de una misma red al día en un negocio.
         'bookings_per_destination' => (int) env('IGR_BOOKINGS_PER_DESTINATION', 3),

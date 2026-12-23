@@ -21,6 +21,8 @@ use Tests\Feature\Agency\AgencyWorld;
 function agencyReportData(AgencyWorld $w): void
 {
     $nov = CarbonImmutable::parse('2026-11-10 12:00:00', 'America/Bogota');
+    // Vende desde septiembre: octubre es un mes entero de historia y sí se compara.
+    AgencyWorld::order($w->a, 50000, ['paid_at' => $nov->subMonths(2), 'created_at' => $nov->subMonths(2)]);
     AgencyWorld::order($w->a, 300000, ['attributed_flow_id' => strtoupper((string) Str::ulid()), 'paid_at' => $nov, 'created_at' => $nov]);
     AgencyWorld::order($w->a, 200000, ['paid_at' => $nov, 'created_at' => $nov]);
     AgencyWorld::order($w->a, 100000, ['attributed_flow_id' => strtoupper((string) Str::ulid()), 'paid_at' => $nov->subMonth(), 'created_at' => $nov->subMonth()]);
@@ -59,6 +61,19 @@ it('arma los hechos del mes: dinero por módulo, KPI frente al mes anterior, hal
         ->and(json_encode($f))->not->toContain('@');
 });
 
+it('R18: contra un mes en el que el negocio casi no existía van las cifras, sin un «+400 %» que no dice nada', function () {
+    FakeAiGateway::install()->failWith('provider');
+    // Su primera venta fue el 10 de octubre: octubre no fue un mes entero.
+    DB::table('orders')->where('workspace_id', $this->w->a->id)->where('paid_at', '<', '2026-10-01')->delete();
+    $report = app(MonthlyReports::class)->generate($this->w->a, MonthlyReports::lastMonth($this->w->a));
+    $money = $report->facts['dinero_generado'];
+    $sales = collect($report->facts['kpis'])->firstWhere('clave', 'ventas');
+
+    expect($money['mes_anterior'])->toEqual(100000)->and($money['cambio_vs_anterior_pct'])->toBeNull()
+        ->and($sales['anterior'])->toEqual(100000)->and($sales['cambio_pct'])->toBeNull()
+        ->and((string) $report->summary)->not->toContain('200')->not->toContain('más que');
+});
+
 it('E18: sin predicciones el PDF no muestra «Valor futuro $0»: dice «—» con el motivo', function () {
     FakeAiGateway::install()->failWith('provider');
     $report = app(MonthlyReports::class)->generate($this->w->a, MonthlyReports::lastMonth($this->w->a));
@@ -74,6 +89,12 @@ it('E18: sin predicciones el PDF no muestra «Valor futuro $0»: dice «—» co
     $report = app(MonthlyReports::class)->generate($this->w->a, MonthlyReports::lastMonth($this->w->a), force: true);
     expect($report->facts['predicciones']['valor_futuro_12m'])->toEqual(750000)
         ->and($render($report))->toContain('$750.000')->not->toContain('Todavía no hay predicciones');
+
+    // Un contacto borrado no suma en lo que se espera del negocio (0.84.0).
+    DB::table('contacts')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->w->a->id, 'predicted_clv_12m_ws' => 900000, 'churn_band' => 'high',
+        'expected_next_order_at' => now()->addDays(5), 'deleted_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+    $report = app(MonthlyReports::class)->generate($this->w->a, MonthlyReports::lastMonth($this->w->a), force: true);
+    expect($report->facts['predicciones'])->toEqual(['clientes_en_riesgo_alto' => 0, 'valor_futuro_12m' => 750000, 'compras_esperadas_30_dias' => 0]);
 });
 
 it('en un sitio corporativo sin tienda el reporte habla de negocios cerrados con los leads ganados', function () {

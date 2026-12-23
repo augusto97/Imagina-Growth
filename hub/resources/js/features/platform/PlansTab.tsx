@@ -1,18 +1,25 @@
 import { Archive, ArchiveRestore, ChevronDown, ChevronUp, Layers, Pencil, Plus, RefreshCw } from 'lucide-react';
-import { useState, type SyntheticEvent } from 'react';
+import { type ReactNode, useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { HelpTip } from '@/components/ui/help-tip';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { isApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { formatMoney, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type PlanInput, type PlatformPlan, usePlanArchive, usePlatformPlans, useSavePlan } from './api';
 import { useSyncPlans } from './settings-api';
@@ -25,8 +32,9 @@ export function PlansTab() {
     const sync = useSyncPlans();
     const [editing, setEditing] = useState<PlatformPlan | 'new' | null>(null);
     const [showArchived, setShowArchived] = useState(false);
+    const phone = useMedia(PHONE_QUERY);
 
-    if (plans.isError) return <ErrorState error={plans.error} onRetry={() => void plans.refetch()} />;
+    if (blockedByError(plans)) return <ErrorState error={plans.error} onRetry={() => void plans.refetch()} />;
     if (plans.isPending) return <Skeleton className="igr:h-64" />;
 
     const archivedCount = plans.data.plans.filter((p) => p.archived).length;
@@ -39,10 +47,14 @@ export function PlansTab() {
             },
         );
 
+    const shown = showArchived ? plans.data.plans : plans.data.plans.filter((p) => !p.archived);
+    const props = (plan: PlatformPlan): PlanRowProps => ({ plan, onEdit: () => setEditing(plan), onArchive: () => toggleArchive(plan) });
+
     return (
         <div className="igr:space-y-3">
+            <StaleLine query={plans} />
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-3">
-                <p className="igr:min-w-64 igr:flex-1 igr:text-sm igr:text-muted-foreground">{t('platform.plans.help')}</p>
+                <p className="igr:min-w-64 igr:flex-1 igr:text-body igr:text-muted-foreground">{t('platform.plans.help')}</p>
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
                     <Button
                         variant="outline"
@@ -66,15 +78,21 @@ export function PlansTab() {
             {plans.data.plans.length === 0 ? (
                 <EmptyState icon={Layers} title={t('platform.plans.empty')} />
             ) : (
-                <Card>
-                    <CardContent className="igr:overflow-x-auto igr:pt-4">
-                        <Table>
+                <Card className="igr:overflow-hidden">
+                    {phone ? (
+                        <ul aria-label={t('platform.tabs.plans')} className="igr:divide-y">
+                            {shown.map((p) => (
+                                <PlanItem key={p.id} {...props(p)} />
+                            ))}
+                        </ul>
+                    ) : (
+                        <Table aria-label={t('platform.tabs.plans')}>
                             <THead>
                                 <TR>
                                     <TH>{t('platform.plans.name')}</TH>
                                     <TH>{t('platform.plans.included')}</TH>
-                                    <TH className="igr:text-right">{t('platform.plans.price')}</TH>
                                     <TH>{t('platform.plans.modules')}</TH>
+                                    <TH className="igr:text-right">{t('platform.plans.price')}</TH>
                                     <TH className="igr:text-right">{t('platform.plans.accounts')}</TH>
                                     <TH>
                                         <span className="igr:sr-only">{t('platform.accounts.actions')}</span>
@@ -82,64 +100,164 @@ export function PlansTab() {
                                 </TR>
                             </THead>
                             <TBody>
-                                {(showArchived ? plans.data.plans : plans.data.plans.filter((p) => !p.archived)).map((p) => (
-                                    <TR key={p.id} className={p.archived ? 'igr:opacity-60' : undefined}>
-                                        <TD>
-                                            <div className="igr:font-medium">{p.name}</div>
-                                            <div className="igr:flex igr:flex-wrap igr:gap-1 igr:pt-1">
-                                                <code className="igr:text-[11px] igr:text-muted-foreground">{p.id}</code>
-                                                {p.archived && <Badge variant="outline">{t('platform.plans.archived')}</Badge>}
-                                                {!p.public && !p.archived && <Badge variant="outline">{t('platform.plans.private')}</Badge>}
-                                            </div>
-                                        </TD>
-                                        <TD>
-                                            {p.included <= 0
-                                                ? t('platform.plans.noCap')
-                                                : p.metric === 'either'
-                                                ? t('platform.plans.metric.either', { orders: formatNumber(p.included), contacts: formatNumber(p.included_contacts ?? 0) })
-                                                : t(`platform.plans.metric.${p.metric}`, { count: p.included, value: formatNumber(p.included) })}
-                                            {p.clients_included != null ? (
-                                                <div className="igr:text-xs igr:text-muted-foreground">
-                                                    {t('platform.plans.agencyLine', {
-                                                        count: p.clients_included,
-                                                        price: p.extra_client_cop != null ? formatMoney(Number(p.extra_client_cop), 'COP') : formatMoney(Number(p.extra_client_usd ?? 0), 'USD'),
-                                                    })}
-                                                </div>
-                                            ) : null}
-                                        </TD>
-                                        <TD className="igr:text-right igr:whitespace-nowrap">
-                                            {p.price_cop !== null && <div>{formatMoney(Number(p.price_cop), 'COP')}</div>}
-                                            <div className="igr:text-muted-foreground">{formatMoney(Number(p.price_usd), 'USD')}</div>
-                                        </TD>
-                                        <TD className="igr:max-w-72 igr:text-[13px] igr:text-muted-foreground">
-                                            {p.modules.length === 0 ? t('platform.plans.coreOnly') : p.modules.map((m) => t(`billing.module.${m}`)).join(', ')}
-                                        </TD>
-                                        <TD className="igr:text-right">{formatNumber(p.accounts ?? 0)}</TD>
-                                        <TD className="igr:text-right igr:whitespace-nowrap">
-                                            <Button variant="ghost" size="sm" onClick={() => setEditing(p)}>
-                                                <Pencil />
-                                                {t('platform.plans.edit')}
-                                            </Button>
-                                            <Button variant="ghost" size="sm" onClick={() => toggleArchive(p)} loading={archive.isPending && archive.variables.plan === p.id}>
-                                                {p.archived ? <ArchiveRestore /> : <Archive />}
-                                                {p.archived ? t('platform.plans.restore') : t('platform.plans.archive')}
-                                            </Button>
-                                        </TD>
-                                    </TR>
+                                {shown.map((p) => (
+                                    <PlanRow key={p.id} {...props(p)} />
                                 ))}
                             </TBody>
                         </Table>
-                        {archivedCount > 0 ? (
-                            <Button variant="ghost" size="sm" className="igr:mt-2" aria-expanded={showArchived} onClick={() => setShowArchived((v) => !v)}>
+                    )}
+                    {archivedCount > 0 ? (
+                        <div className="igr:border-t igr:p-2">
+                            <Button variant="ghost" size="sm" aria-expanded={showArchived} onClick={() => setShowArchived((v) => !v)}>
                                 {showArchived ? <ChevronUp /> : <ChevronDown />}
                                 {t('platform.plans.archivedCount', { count: archivedCount })}
                             </Button>
-                        ) : null}
-                    </CardContent>
+                        </div>
+                    ) : null}
                 </Card>
             )}
             {editing !== null && <PlanDialog plan={editing === 'new' ? null : editing} modules={plans.data.modules} onClose={() => setEditing(null)} />}
         </div>
+    );
+}
+
+interface PlanRowProps {
+    plan: PlatformPlan;
+    onEdit: () => void;
+    onArchive: () => void;
+}
+
+function PlanName({ plan: p, onEdit }: Pick<PlanRowProps, 'plan' | 'onEdit'>) {
+    const { t } = useTranslation();
+    return (
+        <>
+            <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
+                <button
+                    type="button"
+                    onClick={onEdit}
+                    className="igr:rounded-sm igr:text-left igr:font-medium igr:text-foreground igr:underline-offset-4 igr:hover:underline igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                >
+                    {p.name}
+                </button>
+                {p.archived ? <Badge variant="outline">{t('platform.plans.archived')}</Badge> : null}
+                {!p.public && !p.archived ? <Badge variant="outline">{t('platform.plans.private')}</Badge> : null}
+            </span>
+            <code className="igr:text-caption igr:text-muted-foreground">{p.id}</code>
+        </>
+    );
+}
+
+/** El tope del mes y, en los de agencia, los clientes que trae. */
+function PlanIncludes({ plan: p }: { plan: PlatformPlan }) {
+    const { t } = useTranslation();
+    return (
+        <>
+            {p.included <= 0
+                ? t('platform.plans.noCap')
+                : p.metric === 'either'
+                  ? t('platform.plans.metric.either', { orders: formatNumber(p.included), contacts: formatNumber(p.included_contacts ?? 0) })
+                  : t(`platform.plans.metric.${p.metric}`, { count: p.included, value: formatNumber(p.included) })}
+            {p.clients_included != null ? (
+                <span className="igr:block igr:text-caption igr:text-muted-foreground">
+                    {t('platform.plans.agencyLine', {
+                        count: p.clients_included,
+                        price: p.extra_client_cop != null ? formatMoney(Number(p.extra_client_cop), 'COP') : formatMoney(Number(p.extra_client_usd ?? 0), 'USD'),
+                    })}
+                </span>
+            ) : null}
+        </>
+    );
+}
+
+/** Dos módulos se leen en la fila; quince la volvían un párrafo: se dice cuántos son y el «?» los nombra. */
+function PlanModules({ plan: p }: { plan: PlatformPlan }) {
+    const { t } = useTranslation();
+    if (p.modules.length === 0) return <>{t('platform.plans.coreOnly')}</>;
+    const names = p.modules.map((m) => t(`billing.module.${m}`)).join(', ');
+    if (p.modules.length <= 2) return <>{names}</>;
+    return (
+        <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:whitespace-nowrap">
+            {t('platform.plans.modulesCount', { count: p.modules.length })}
+            <HelpTip label={t('platform.plans.modulesOf', { name: p.name })} content={names} />
+        </span>
+    );
+}
+
+function PlanPrice({ plan: p }: { plan: PlatformPlan }) {
+    return (
+        <span className="igr:block igr:text-right igr:whitespace-nowrap igr:tabular-nums">
+            {p.price_cop !== null ? <span className="igr:block igr:font-medium">{formatMoney(Number(p.price_cop), 'COP')}</span> : null}
+            <span className={cn('igr:block', p.price_cop !== null && 'igr:text-caption igr:text-muted-foreground')}>{formatMoney(Number(p.price_usd), 'USD')}</span>
+        </span>
+    );
+}
+
+function PlanMenu({ plan: p, onArchive, children }: Pick<PlanRowProps, 'plan' | 'onArchive'> & { children?: ReactNode }) {
+    const { t } = useTranslation();
+    return (
+        <MoreMenu size="sm" label={t('platform.plans.moreFor', { name: p.name })}>
+            {children}
+            <DropdownMenuItem onSelect={onArchive}>
+                {p.archived ? <ArchiveRestore /> : <Archive />}
+                {t(p.archived ? 'platform.plans.restore' : 'platform.plans.archive')}
+            </DropdownMenuItem>
+        </MoreMenu>
+    );
+}
+
+function PlanRow({ plan: p, onEdit, onArchive }: PlanRowProps) {
+    const { t } = useTranslation();
+    return (
+        <TR className={p.archived ? 'igr:opacity-60' : undefined}>
+            <TD className="igr:min-w-40">
+                <PlanName plan={p} onEdit={onEdit} />
+            </TD>
+            <TD className="igr:min-w-48">
+                <PlanIncludes plan={p} />
+            </TD>
+            <TD className="igr:min-w-32 igr:text-muted-foreground">
+                <PlanModules plan={p} />
+            </TD>
+            <TD>
+                <PlanPrice plan={p} />
+            </TD>
+            <TD className="igr:text-right igr:tabular-nums">{formatNumber(p.accounts ?? 0)}</TD>
+            <TD>
+                <div className="igr:flex igr:justify-end igr:gap-1.5">
+                    <Button size="sm" variant="soft" onClick={onEdit} aria-label={t('platform.plans.editFor', { name: p.name })}>
+                        {t('platform.plans.edit')}
+                    </Button>
+                    <PlanMenu plan={p} onArchive={onArchive} />
+                </div>
+            </TD>
+        </TR>
+    );
+}
+
+/** Un plan en el celular: el nombre y su precio arriba, lo que incluye debajo y las acciones en «Más». */
+function PlanItem({ plan: p, onEdit, onArchive }: PlanRowProps) {
+    const { t } = useTranslation();
+    return (
+        <li className={cn('igr:flex igr:items-start igr:gap-3 igr:p-4 igr:text-support', p.archived && 'igr:opacity-60')}>
+            <div className="igr:min-w-0 igr:flex-1">
+                <PlanName plan={p} onEdit={onEdit} />
+                <div className="igr:mt-1.5">
+                    <PlanIncludes plan={p} />
+                </div>
+                <div className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:text-caption igr:text-muted-foreground">
+                    <PlanModules plan={p} />
+                    <span aria-hidden>·</span>
+                    {t('platform.plans.clientsCount', { count: p.accounts ?? 0 })}
+                </div>
+            </div>
+            <PlanPrice plan={p} />
+            <PlanMenu plan={p} onArchive={onArchive}>
+                <DropdownMenuItem onSelect={onEdit}>
+                    <Pencil />
+                    {t('platform.plans.edit')}
+                </DropdownMenuItem>
+            </PlanMenu>
+        </li>
     );
 }
 
@@ -207,7 +325,7 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="plan-name">{t('platform.plans.name')}</Label>
                             <Input id="plan-name" required value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={t('platform.plans.namePlaceholder')} />
-                            {fieldError('name') && <p className="igr:text-xs igr:text-destructive">{fieldError('name')}</p>}
+                            {fieldError('name') && <p className="igr:text-caption igr:text-destructive">{fieldError('name')}</p>}
                         </div>
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="plan-id">{t('platform.plans.id')}</Label>
@@ -219,8 +337,8 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                                 onChange={(e) => set('id', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))}
                                 placeholder="tienda_pro"
                             />
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('platform.plans.idHelp')}</p>
-                            {fieldError('id') && <p className="igr:text-xs igr:text-destructive">{fieldError('id')}</p>}
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('platform.plans.idHelp')}</p>
+                            {fieldError('id') && <p className="igr:text-caption igr:text-destructive">{fieldError('id')}</p>}
                         </div>
                         <div className="igr:space-y-1.5">
                             <Label htmlFor="plan-metric">{t('platform.plans.metricLabel')}</Label>
@@ -255,8 +373,8 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                             <MoneyInput id="plan-usd" currency="USD" required value={form.price_usd} onValueChange={(v) => set('price_usd', Number(v))} />
                         </div>
                         <fieldset className="igr:grid igr:gap-3 igr:sm:col-span-2 igr:sm:grid-cols-3">
-                            <legend className="igr:text-sm igr:font-medium">{t('platform.plans.agency')}</legend>
-                            <p className="igr:text-xs igr:text-muted-foreground igr:sm:col-span-3">{t('platform.plans.agencyHelp')}</p>
+                            <legend className="igr:text-body igr:font-medium">{t('platform.plans.agency')}</legend>
+                            <p className="igr:text-caption igr:text-muted-foreground igr:sm:col-span-3">{t('platform.plans.agencyHelp')}</p>
                             <div className="igr:space-y-1.5">
                                 <Label htmlFor="plan-clients">{t('platform.plans.clientsIncluded')}</Label>
                                 <Input id="plan-clients" type="number" min={1} value={form.clients_included ?? ''} onChange={(e) => set('clients_included', num(e.target.value))} />
@@ -275,11 +393,11 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                             ) : null}
                         </fieldset>
                         <fieldset className="igr:space-y-2 igr:sm:col-span-2">
-                            <legend className="igr:text-sm igr:font-medium">{t('platform.plans.modules')}</legend>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('platform.plans.modulesHelp')}</p>
+                            <legend className="igr:text-body igr:font-medium">{t('platform.plans.modules')}</legend>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('platform.plans.modulesHelp')}</p>
                             <div className="igr:grid igr:gap-1.5 igr:sm:grid-cols-2">
                                 {modules.map((m) => (
-                                    <label key={m} className="igr:flex igr:items-center igr:gap-2 igr:text-sm">
+                                    <label key={m} className="igr:flex igr:items-center igr:gap-2 igr:text-body">
                                         <input
                                             type="checkbox"
                                             checked={form.modules.includes(m)}
@@ -291,7 +409,7 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                             </div>
                         </fieldset>
                         <fieldset className="igr:grid igr:gap-3 igr:sm:col-span-2 igr:sm:grid-cols-2">
-                            <legend className="igr:pb-1 igr:text-sm igr:font-medium">{t('platform.plans.limits')}</legend>
+                            <legend className="igr:pb-1 igr:text-body igr:font-medium">{t('platform.plans.limits')}</legend>
                             {LIMITS.map((k) => (
                                 <div key={k} className="igr:space-y-1.5">
                                     <Label htmlFor={`plan-limit-${k}`}>{t(`platform.plans.limit.${k}`)}</Label>
@@ -310,11 +428,11 @@ function PlanDialog({ plan, modules, onClose }: { plan: PlatformPlan | null; mod
                                 </div>
                             ))}
                         </fieldset>
-                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-sm igr:sm:col-span-2">
+                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-body igr:sm:col-span-2">
                             <input type="checkbox" checked={form.ai_by_consumption} onChange={(e) => set('ai_by_consumption', e.target.checked)} />
                             {t('platform.plans.aiByConsumption')}
                         </label>
-                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-sm igr:sm:col-span-2">
+                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-body igr:sm:col-span-2">
                             <input type="checkbox" checked={form.public} onChange={(e) => set('public', e.target.checked)} />
                             {t('platform.plans.publicLabel')}
                         </label>

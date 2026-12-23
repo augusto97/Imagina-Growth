@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Allows, SheetSection } from '@/features/connections/Sheets';
 import { PluginDownloadButton } from '@/features/sites/PluginDownload';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type CompletedMeans, useSaveShipping, useShipping } from './api';
 import { shippingFigures } from './shipping';
@@ -26,7 +27,7 @@ export function ShippingSheet() {
     const data = query.data;
     const figures = shippingFigures(data?.stats);
 
-    if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    if (blockedByError(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     if (!data) return <Skeleton className="igr:h-40 igr:w-full" />;
 
     const means: CompletedMeans[] = data.options.completed_means;

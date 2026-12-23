@@ -6,7 +6,7 @@ import type { Impersonation } from '@/api/types';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { api, ApiError } from '@/lib/api';
 import type { ClientMember } from './api';
-import { ImpersonateButton, ImpersonateForm } from './ImpersonateForm';
+import { ImpersonateForm } from './ImpersonateForm';
 import { BAR_HEIGHT, ImpersonationFrame } from './ImpersonationBar';
 import {
     canImpersonate,
@@ -113,14 +113,6 @@ describe('«Entrar como…» en la ficha del cliente', () => {
             </DialogContent>
         </Dialog>
     );
-
-    it('el botón dice el primer nombre', () => {
-        const onClick = vi.fn();
-        render(<ImpersonateButton member={member} onClick={onClick} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Entrar a la cuenta de Mayerli Gómez' }));
-        expect(screen.getByText('Entrar como Mayerli')).toBeTruthy();
-        expect(onClick).toHaveBeenCalledOnce();
-    });
 
     it('explica lo que pasa, pide el motivo y carga la página como la persona', async () => {
         const post = vi.spyOn(api, 'post').mockResolvedValue({ redirect: '/w/ws_c/inicio', expires_at: '2026-12-17T15:30:00Z' });

@@ -55,7 +55,7 @@ export function StepFrame({
             <div className="igr:mx-auto igr:w-full igr:max-w-3xl igr:flex-1 igr:px-4 igr:pt-6 igr:pb-8 igr:md:px-8 igr:md:pt-10">
                 {/* En el celular la barra de pasos ya dice «Paso 2 de 6». «Listo» no lleva número. */}
                 {position ? (
-                    <p className="igr:text-caption igr:font-semibold igr:tracking-wide igr:text-brand-soft-foreground igr:uppercase igr:max-md:hidden">
+                    <p className="igr:text-caption igr:font-semibold igr:text-brand-soft-foreground igr:max-md:hidden">
                         {t('onboarding.wizard.stepOf', position)}
                     </p>
                 ) : null}
@@ -63,7 +63,7 @@ export function StepFrame({
                     id="wizard-title"
                     ref={heading}
                     tabIndex={-1}
-                    className="igr:mt-1.5 igr:text-[22px] igr:leading-7 igr:font-semibold igr:tracking-tight igr:text-foreground igr:outline-none igr:sm:text-title"
+                    className="igr:mt-1.5 igr:text-xl igr:font-semibold igr:tracking-tight igr:text-foreground igr:outline-none igr:sm:text-title"
                 >
                     {title}
                 </h1>
@@ -79,16 +79,17 @@ export function StepFrame({
                                 <span className="igr:max-sm:sr-only">{t('onboarding.wizard.back')}</span>
                             </Button>
                         ) : null}
-                        <span className="igr:min-w-0 igr:flex-1">
-                            {footerNote ? <span className="igr:text-caption igr:text-muted-foreground igr:max-sm:hidden">{footerNote}</span> : null}
+                        <span className="igr:min-w-0 igr:flex-1 igr:max-sm:hidden">
+                            {footerNote ? <span className="igr:text-caption igr:text-muted-foreground">{footerNote}</span> : null}
                         </span>
                         {onLater ? (
-                            <Button variant="ghost" onClick={onLater} disabled={busy}>
+                            <Button variant="ghost" onClick={onLater} disabled={busy} className="igr:max-sm:ml-auto">
                                 {laterLabel ?? t('onboarding.wizard.later')}
                             </Button>
                         ) : null}
                         {onNext ? (
-                            <Button onClick={onNext} disabled={nextDisabled} loading={busy} size="lg">
+                            // En el celular ocupa lo que queda de la línea, o toda la segunda si su texto es largo.
+                            <Button onClick={onNext} disabled={nextDisabled} loading={busy} size="lg" className="igr:max-sm:grow">
                                 {nextLabel ?? t('onboarding.wizard.next')}
                                 <ArrowRight aria-hidden />
                             </Button>

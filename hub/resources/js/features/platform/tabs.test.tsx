@@ -22,8 +22,8 @@ function Where() {
     return <output data-testid="where">{useLocation().search}</output>;
 }
 
-function open(search: string) {
-    vi.spyOn(api, 'get').mockImplementation((url: string) => (url === '/api/platform/overview' ? Promise.resolve(overview) : new Promise(() => undefined)));
+function open(search: string, data: PlatformOverview = overview) {
+    vi.spyOn(api, 'get').mockImplementation((url: string) => (url === '/api/platform/overview' ? Promise.resolve(data) : new Promise(() => undefined)));
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <WorkspaceContext.Provider value={{ workspace: { id: 'ws_1', locale: 'es-CO', timezone: 'America/Bogota', currency: 'COP', abilities: [] } as unknown as Workspace, me: { user: { is_platform_admin: true } } as unknown as Me }}>
@@ -73,5 +73,12 @@ describe('las pestañas de Plataforma', () => {
         expect(screen.getByTestId('where').textContent).toBe('?pestana=updates');
         await user.click(within(groups()).getByRole('tab', { name: /^Clientes/ }));
         expect(screen.getByTestId('where').textContent).toBe('');
+    });
+
+    it('un pedido para quedarse con el plan de la prueba no dice «de un plan al mismo» (0.84.0)', async () => {
+        const plan_requests = overview.plan_requests.map((r) => ({ ...r, from_plan: 'inicio' }));
+        open('?pestana=requests', { ...overview, plans: [{ id: 'inicio', name: 'Inicio' }] as PlatformOverview['plans'], plan_requests });
+        expect(await screen.findByText('Se queda con Inicio')).toBeInTheDocument();
+        expect(screen.queryByText('Inicio → Inicio')).toBeNull();
     });
 });

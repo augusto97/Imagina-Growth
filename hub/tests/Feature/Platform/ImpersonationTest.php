@@ -87,7 +87,7 @@ it('lo que hace adentro queda en el registro del cliente con el nombre de quien 
     impStart($this)->assertCreated();
     impSpa($this)->patchJson($this->wsUrl, ['name' => 'Pinturas La 14 SAS'])->assertOk();
     impSpa($this)->postJson('/api/impersonation/leave')->assertOk()
-        ->assertJsonPath('redirect', '/');
+        ->assertJsonPath('redirect', '/plataforma'); // sin negocio propio, la plataforma abre sola (0.84.0)
 
     $rows = collect(impAudit($this));
     $started = $rows->firstWhere('action', 'support.impersonation_started');

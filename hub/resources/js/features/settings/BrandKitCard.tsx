@@ -1,6 +1,7 @@
 import { Globe, ImageUp, Paintbrush, RefreshCw, Trash2 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { readableOn } from '@/lib/brand';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import {
     canUseWebLogo,
@@ -78,7 +80,8 @@ export function BrandKitCard() {
                 </div>
             </CardHeader>
             <CardContent className="igr:space-y-5 igr:pt-3">
-                {kit.isError ? (
+                <StaleLine query={kit} />
+                {blockedByError(kit) ? (
                     <ErrorState error={kit.error} onRetry={() => void kit.refetch()} />
                 ) : kit.isPending ? (
                     <Skeleton className="igr:h-40" />
@@ -110,7 +113,7 @@ export function BrandKitCard() {
 
                         <fieldset disabled={!canManage} className="igr:grid igr:gap-6 igr:md:grid-cols-2">
                             <div className="igr:space-y-2">
-                                <Label>{t('business.kit.logo')}</Label>
+                                <p className="igr:text-support igr:font-medium">{t('business.kit.logo')}</p>
                                 <div className="igr:flex igr:h-20 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted/60 igr:p-3">
                                     {kit.data.logo_url !== '' ? (
                                         <img src={kit.data.logo_url} alt={t('business.kit.logoAlt')} className="igr:max-h-14 igr:max-w-full igr:object-contain" />
@@ -160,7 +163,7 @@ export function BrandKitCard() {
                                         value={(color ?? '#4F46E5').toLowerCase()}
                                         onChange={(e) => setDraft(e.target.value.toUpperCase())}
                                         aria-label={t('business.kit.pick')}
-                                        className="igr:h-9 igr:w-12 igr:cursor-pointer igr:rounded-md igr:border igr:border-input igr:bg-card igr:p-1"
+                                        className="igr:h-9 igr:w-12 igr:cursor-pointer igr:rounded-md igr:border igr:border-input igr:bg-card igr:p-1 igr:pointer-coarse:h-10"
                                     />
                                     <Input
                                         id={colorId}

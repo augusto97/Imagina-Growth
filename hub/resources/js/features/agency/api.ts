@@ -29,7 +29,8 @@ export interface ClientConversations {
     agent: { state: AgentState; mode: 'off' | 'assist' | 'auto'; ai_reason: 'disabled' | 'plan' | 'budget' | 'own_key' | 'own_models' | 'own_error' | 'own_budget' | null };
     waiting: { count: number; oldest_since: string | null; minutes: number | null };
     setup: { finished: boolean; completed: number; total: number } | null;
-    sales: { currency: string; total: string; orders: number };
+    /** null mientras se calculan sus cifras. */
+    sales: { currency: string; total: string; orders: number } | null;
 }
 
 export interface ClientState {
@@ -47,6 +48,10 @@ export interface AgencyClient {
     account: { id: string; name: string } | null;
     country: string;
     currency: string;
+    /** Sus cifras todavía se calculan (0.84.0): sin dinero, sin ventas por chat y sin plan, nunca en ceros. */
+    pending: boolean;
+    /** No se pudieron calcular hace un momento; el hub lo intenta otra vez en un rato. */
+    failed: boolean;
     health: { status: HealthStatus; sites: number; connected: number; last_event_at: string | null; minutes_since_event: number | null };
     money: {
         currency: string;
@@ -57,9 +62,9 @@ export interface AgencyClient {
         previous_total: string;
         delta_pct: number | null;
         top_module: string | null;
-    };
+    } | null;
     critical_insights: number;
-    usage: { plan: string | null; metric: 'orders' | 'contacts'; used: number; limit: number | null; pct: number | null };
+    usage: { plan: string | null; metric: 'orders' | 'contacts'; used: number | null; limit: number | null; pct: number | null };
     billing: { status: string | null; trial_ends_at: string | null; grace_ends_at: string | null };
     conversations: ClientConversations;
     state: ClientState;
@@ -76,7 +81,10 @@ export interface AgencyOverview {
         over_limit: number;
         needs_attention: number;
         waiting: number;
+        pending: number;
     };
+    /** Hay cifras calculándose: se vuelve a preguntar (`overviewPoll`). */
+    refreshing: boolean;
 }
 
 export interface AgencyTemplate {
@@ -255,8 +263,20 @@ const keys = {
     clientReports: (ws: string) => ['ws', ws, 'reports'] as const,
 };
 
+/**
+ * Cada cuánto se vuelve a pedir el tablero mientras el hub calcula las cifras que faltan (0.84.0): cada 3 segundos y, si ya va un
+ * minuto, cada medio minuto. Con todo calculado no se pregunta más.
+ */
+export function overviewPoll(data: { refreshing: boolean } | undefined, answers: number): number | false {
+    return data?.refreshing ? (answers <= 20 ? 3000 : 30_000) : false;
+}
+
 export function useAgencyOverview(ws: string) {
-    return useQuery({ queryKey: keys.overview(ws), queryFn: ({ signal }) => api.get<AgencyOverview>(`${base(ws)}/overview`, signal) });
+    return useQuery({
+        queryKey: keys.overview(ws),
+        queryFn: ({ signal }) => api.get<AgencyOverview>(`${base(ws)}/overview?partial=1`, signal),
+        refetchInterval: (q) => overviewPoll(q.state.data, q.state.dataUpdateCount),
+    });
 }
 
 export interface NewAgencyClient {

@@ -101,7 +101,7 @@ describe('pantalla del negocio cerrado', () => {
         expect(screen.getByText('Panadería La Espiga está cerrado')).toBeTruthy();
         expect(screen.getByText(/Hasta el 11 de feb de 2027/)).toBeTruthy();
         expect(screen.getByText(/El 13 de mar de 2027 se borra todo/)).toBeTruthy();
-        expect(screen.getByRole('link', { name: 'Descargar los contactos' }).getAttribute('href')).toBe('/api/w/ws_1/contacts/export?all=1');
+        expect(screen.getByRole('link', { name: 'Descargar la lista de personas' }).getAttribute('href')).toBe('/api/w/ws_1/contacts/export?all=1');
         expect(screen.getByRole('link', { name: 'Descargar el registro de actividad' }).getAttribute('href')).toBe('/api/w/ws_1/audit-logs/export');
         // Sin otro negocio abierto no hay a dónde ir.
         expect(screen.queryByRole('link', { name: 'Ir a otro negocio' })).toBeNull();

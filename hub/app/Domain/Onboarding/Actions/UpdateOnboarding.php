@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Onboarding\Actions;
 
 use App\Domain\Onboarding\Models\WorkspaceOnboarding;
+use App\Domain\Onboarding\Queries\OnboardingState;
 use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Strategies\Support\StrategyCache;
+use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Actions\UpdateWorkspaceSettings;
 use App\Domain\Workspaces\Models\Workspace;
@@ -29,7 +31,9 @@ final class UpdateOnboarding
      * La vertical se guarda en el espacio de trabajo (se cambia después en Configuración); si todavía no hay tipo de
      * negocio, toma el que implica la vertical.
      *
-     * @param  array{business_type?: string|null, vertical?: string|null, current_step?: string|null, action?: string|null}  $changes  ya validados
+     * `after` es el paso que se acaba de terminar (0.84.0): se abre el que sigue para ese tipo de negocio.
+     *
+     * @param  array{business_type?: string|null, vertical?: string|null, current_step?: string|null, after?: string|null, action?: string|null}  $changes  ya validados
      */
     public function handle(Workspace $workspace, array $changes, ?string $userId): WorkspaceOnboarding
     {
@@ -46,6 +50,8 @@ final class UpdateOnboarding
         }
         if (isset($changes['current_step'])) {
             $row->current_step = $changes['current_step'];
+        } elseif (isset($changes['after'])) {
+            $row->current_step = OnboardingState::next($row->business_type ?? StrategyContext::for($workspace)->businessType(), $changes['after']);
         }
         match ($changes['action'] ?? null) {
             'skip' => $row->forceFill(['skipped_at' => now()]),

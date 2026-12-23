@@ -29,8 +29,8 @@ export function reconnectAction(alert: ConnectionAlert): ReconnectAction {
     if (alert.kind === 'connection' && provider) {
         return { kind: 'oauth', provider };
     }
-    // WhatsApp se vuelve a conectar con la ventana de Meta (Embedded Signup); Messenger e Instagram, eligiendo la página.
-    return { kind: 'link', path: 'conexiones' };
+    // WhatsApp se vuelve a conectar con la ventana de Meta (Embedded Signup); Messenger e Instagram, eligiendo la página: en su tarjeta.
+    return { kind: 'link', path: `conexiones?tarjeta=${alert.provider === 'meta_whatsapp' ? 'whatsapp' : alert.subject}` };
 }
 
 /** El canal sigue conectado, pero no está enviando o Meta lo restringió (0.77.0). */

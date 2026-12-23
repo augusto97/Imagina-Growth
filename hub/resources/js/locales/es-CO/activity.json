@@ -8,7 +8,6 @@
         "moreChanges_one": "y {{count}} cambio más",
         "moreChanges_other": "y {{count}} cambios más",
         "more": "Cargar más",
-        "loadingMore": "Cargando…",
         "end": "Eso es todo.",
         "export": "Descargar CSV",
         "exportHelp": "Con los filtros de la pantalla, hasta {{max}} filas. La descarga queda en el registro y no lleva datos personales.",
@@ -25,7 +24,15 @@
             "from": "Desde",
             "to": "Hasta",
             "clear": "Quitar filtros",
-            "badDates": "La fecha «Hasta» debe ser igual o posterior a «Desde»."
+            "badDates": "La fecha «Hasta» debe ser igual o posterior a «Desde».",
+            "open": "Filtros",
+            "done": "Listo",
+            "openCount_one": "Filtros: {{count}} puesto",
+            "openCount_other": "Filtros: {{count}} puestos"
+        },
+        "open": {
+            "client": "Ver la ficha",
+            "chat": "Ver el chat"
         }
     }
 }

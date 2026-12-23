@@ -17,4 +17,13 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 final class ResetPasswordNotification extends ResetPassword implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
+
+    // El enlace vale una hora: se reintenta mientras sirve (0.84.0).
+    public int $tries = 4;
+
+    /** @return list<int> */
+    public function backoff(): array
+    {
+        return [60, 300, 900];
+    }
 }

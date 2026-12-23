@@ -1,7 +1,10 @@
 <?php
 
+use App\Domain\Contacts\Models\Contact;
+use App\Domain\Flows\Models\Flow;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Support\AuditActions;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -56,4 +59,20 @@ it('el registro y la descarga de otro espacio de trabajo no existen para quien n
     $b = $this->b['ws']->publicId();
     $this->actingAs($this->a['owner'])->getJson("/api/w/{$b}/audit-logs")->assertNotFound();
     $this->actingAs($this->a['owner'])->get("/api/w/{$b}/audit-logs/export")->assertNotFound();
+});
+
+it('qué se tocó (0.84.0) nunca sale de otro espacio de trabajo, ni su nombre ni su enlace', function () {
+    $run = fn ($ws, Closure $fn) => app(CurrentWorkspace::class)->run($ws, $fn);
+    $b = $this->b['ws'];
+    $flow = $run($b, fn () => Flow::query()->create(['workspace_id' => $b->id, 'name' => 'Automatización de B', 'status' => 'active', 'trigger' => ['type' => 'manual']]));
+    $contact = $run($b, fn () => Contact::query()->create(['workspace_id' => $b->id, 'first_name' => 'Persona de B']));
+    $a = $this->a['ws'];
+    foreach ([['Flow', $flow->id], ['Contact', $contact->id], ['User', $this->b['owner']->id], ['Segment', (string) Str::ulid()]] as [$type, $id]) {
+        DB::table('audit_logs')->insert(['workspace_id' => $a->id, 'account_id' => $a->account_id, 'user_id' => $this->a['owner']->id, 'action' => 'flow.published',
+            'subject_type' => $type, 'subject_id' => $id, 'created_at' => now()]);
+    }
+
+    $data = $this->actingAs($this->a['owner'])->getJson("/api/w/{$a->publicId()}/audit-logs")->assertOk()->json('data');
+    expect(collect($data)->pluck('subject')->filter()->all())->toBe([])
+        ->and(json_encode($data))->not->toContain('de B')->not->toContain($flow->id)->not->toContain($contact->id)->not->toContain('Dueña b');
 });

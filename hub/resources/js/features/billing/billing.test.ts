@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import esCO from '@/locales/es-CO/billing.json';
 import type { PlanInfo, PlatformReturn } from './api';
-import { annualPrice, billingBanner, comparablePlans, extraClientPrice, formatTimes, limitCell, meterState, meterWidth, planGridClass, planHighlights, planPrice, returnHeadline, returnSources, splitMeters, usagePending, visibleCounts } from './model';
+import { annualPrice, billingBanner, comparablePlans, extraClientPrice, formatTimes, limitCell, meterState, meterWidth, nextPlan, planGridClass, planHighlights, planPrice, returnHeadline, returnSources, splitMeters, usagePending, visibleCounts } from './model';
 
 const plan = (id: string, metric: 'orders' | 'contacts', usd: string, cop: string | null = null): PlanInfo => ({
     id,
@@ -197,7 +197,7 @@ describe('el plan en palabras (0.34.0, A13)', () => {
 
     it('los textos no dicen «Periodo» con la fecha técnica', () => {
         expect(esCO.billing.usage.title).not.toMatch(/Periodo/);
-        expect(esCO.billing.usage.pending).toBe('Aún no calculamos tu uso de este mes.');
+        expect(esCO.billing.usage.calculating).toBe('Estamos calculando tu uso de este mes…');
     });
 });
 
@@ -210,5 +210,25 @@ describe('tarjetas de planes (0.61.0)', () => {
             { id: 'Pro', previous: 'Inicio', added: ['flows', 'inbox'] },
         ]);
         expect(planHighlights([])).toEqual([]);
+    });
+});
+
+describe('el siguiente plan (0.84.0)', () => {
+    const with_ = (id: string, usd: string, modules: string[], clients: number | null = null): PlanInfo => ({ ...plan(id, 'contacts', usd), modules, clients_included: clients });
+    const small = with_('a', '10', ['inbox']);
+    const big = with_('b', '50', ['inbox', 'reviews']);
+    const agency = with_('g', '30', ['inbox', 'reviews', 'white_label'], 3);
+    const agencyBig = with_('h', '90', ['inbox', 'reviews', 'white_label'], 10);
+
+    it('es el más barato que suma y nunca uno que quite funciones', () => {
+        const plans = [small, with_('c', '20', ['reviews']), big, agency];
+        expect(nextPlan({ plan: small, plans })?.id).toBe('b');
+        expect(nextPlan({ plan: big, plans })).toBeNull();
+        expect(nextPlan({ plan: null, plans })).toBeNull();
+    });
+
+    it('a una agencia no se le ofrece un plan de un solo negocio', () => {
+        expect(nextPlan({ plan: agency, plans: [small, big, agency] })).toBeNull();
+        expect(nextPlan({ plan: agency, plans: [small, big, agency, agencyBig] })?.id).toBe('h');
     });
 });

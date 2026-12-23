@@ -14,11 +14,11 @@ final class PlanChangeRequestedMail extends Mailable
 {
     use Queueable;
 
-    public function __construct(public string $accountName, public ?string $fromPlan, public string $toPlan, public ?string $note, public string $url, public bool $annual = false) {}
+    public function __construct(public string $accountName, public ?string $fromPlan, public string $toPlan, public ?string $note, public string $url, public bool $annual = false, public bool $keeps = false) {}
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: __(':account pide cambiar al plan :plan', ['account' => $this->accountName, 'plan' => $this->toPlan]));
+        return new Envelope(subject: __($this->keeps ? ':account quiere quedarse con el plan :plan' : ':account pide cambiar al plan :plan', ['account' => $this->accountName, 'plan' => $this->toPlan]));
     }
 
     public function content(): Content

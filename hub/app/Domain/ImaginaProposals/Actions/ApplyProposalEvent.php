@@ -66,7 +66,7 @@ final class ApplyProposalEvent
         }
         $won = Pipelines::for($lead)->kindOf($to) === 'won';
         // El valor es el total de la propuesta, y solo si está en la moneda del negocio: Growth no convierte.
-        $this->stage->handle($workspace, $lead, $to, 'system', value: $won && $currency === $workspace->currency ? $total : null);
+        $this->stage->handle($workspace, $lead, $to, 'system', value: $won && $currency === $workspace->currency ? $total : null, sameOrder: false); // no es un pedido de la tienda (0.84.0)
 
         return 'moved';
     }

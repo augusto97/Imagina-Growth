@@ -41,6 +41,7 @@ use Illuminate\Support\Facades\DB;
  * - **Según Meta (0.80.0):** `wa_meta_costs`, lo que Meta dice que cobra por los mensajes, que `igr:whatsapp:costs` trae cada
  *   noche. Va junto al estimado y no lo reemplaza: el de hoy solo lo tiene el estimado.
  * - **Proyección:** solo en el mes en curso y desde el día `PROJECT_FROM_DAY`: lo gastado ÷ días que van × días del mes.
+ *   De hoy cuenta solo la parte que ya pasó (`ran`, 0.84.0): el día 3 a las 8:00 van 2 días y un tercio, no 3.
  *
  * Lo de cada persona solo lo ve quien puede administrar el equipo (`$everyone`); los demás ven lo suyo, lo de los demás
  * junto y lo automático.
@@ -98,6 +99,7 @@ final class ConsumptionReport
         $current = $now->format('Y-m') === $month;
         $days = $start->daysInMonth;
         $elapsed = $current ? $now->day : $days;
+        $ran = $current ? self::ran($now) : (float) $days;
         $projects = $current && $elapsed >= self::PROJECT_FROM_DAY && $elapsed < $days;
 
         $ai = $this->ai($workspace, $start, $end, $currency, $viewerId, $everyone);
@@ -109,15 +111,15 @@ final class ConsumptionReport
         $ai['configured'] = AiAccess::platformPays();
         $ai['available'] = app(AiGateway::class)->available($workspace->id);
         $ai['reason'] = app(AiAvailability::class)->reason($workspace->id);
-        $ai['projected_usd'] = $projects ? round($ai['spent_usd'] / $elapsed * $days, 2) : null;
-        $ai['projected_local'] = $projects && $ai['spent_local'] !== null ? round($ai['spent_local'] / $elapsed * $days, 2) : null;
-        $ai['budget_day'] = $projects ? self::budgetDay($platformSpent, $budget, $elapsed, $days) : null;
+        $ai['projected_usd'] = $projects ? round($ai['spent_usd'] / $ran * $days, 2) : null;
+        $ai['projected_local'] = $projects && $ai['spent_local'] !== null ? round($ai['spent_local'] / $ran * $days, 2) : null;
+        $ai['budget_day'] = $projects ? self::budgetDay($platformSpent, $budget, $ran, $days) : null;
         $ai['platform_usd'] = round($platformSpent, 4);
-        $ai['own']['projected_usd'] = $projects ? round($ai['own_usd'] / $elapsed * $days, 2) : null;
+        $ai['own']['projected_usd'] = $projects ? round($ai['own_usd'] / $ran * $days, 2) : null;
 
         $messaging = $this->messaging($workspace, $start, $end, $currency, ! $current);
         foreach ($messaging['channels'] as &$channel) {
-            $channel['projected'] = $projects && $channel['cost'] !== null ? round($channel['cost'] / $elapsed * $days, 2) : null;
+            $channel['projected'] = $projects && $channel['cost'] !== null ? round($channel['cost'] / $ran * $days, 2) : null;
         }
         unset($channel);
 
@@ -133,7 +135,7 @@ final class ConsumptionReport
             'month' => $month,
             'months' => self::months($workspace),
             'current' => $current,
-            'days' => ['elapsed' => $elapsed, 'total' => $days],
+            'days' => ['elapsed' => $elapsed, 'ran' => round($ran, 4), 'total' => $days],
             'currency' => $currency,
             'ai' => $ai,
             'whatsapp' => $this->withMeta($messaging['whatsapp'], $workspace, $month, $currency),
@@ -442,15 +444,25 @@ final class ConsumptionReport
         return $part['tokens_in'] + $part['tokens_out'] + $part['cache_read'] + $part['cache_write'];
     }
 
-    /** El día del mes en que se llegaría al tope al ritmo que va, si es después de hoy y antes de que cierre. */
-    public static function budgetDay(float $spent, float $budget, int $elapsed, int $days): ?int
+    /** Los días del mes que ya pasaron, con la parte de hoy que va (nunca cero). */
+    public static function ran(CarbonImmutable $now): float
     {
-        if ($budget <= 0.0 || $spent <= 0.0 || $elapsed <= 0 || $spent >= $budget) {
+        return max(1 / 24, $now->day - 1 + $now->secondsSinceMidnight() / 86400);
+    }
+
+    /**
+     * El día del mes en que se llegaría al tope al ritmo que va, si es después de hoy y antes de que cierre.
+     *
+     * @param  float  $ran  los días que van, con la parte de hoy (`ran`)
+     */
+    public static function budgetDay(float $spent, float $budget, float $ran, int $days): ?int
+    {
+        if ($budget <= 0.0 || $spent <= 0.0 || $ran <= 0.0 || $spent >= $budget) {
             return null;
         }
-        $day = (int) ceil($budget / ($spent / $elapsed));
+        $day = (int) ceil($budget / ($spent / $ran));
 
-        return $day > $elapsed && $day <= $days ? $day : null;
+        return $day > (int) ceil($ran) && $day <= $days ? $day : null;
     }
 
     private static function tz(Workspace $workspace): string

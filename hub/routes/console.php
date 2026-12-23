@@ -37,3 +37,6 @@ Schedule::command('igr:queue:sweep')->everyMinute()->withoutOverlapping(5)->onOn
 Schedule::command('igr:contacts:repair-merges')->hourlyAt(23)->withoutOverlapping()->onOneServer();
 // Solicitudes de datos personales a las que les quedan tres días de plazo (0.78.0, cumplimiento.md §9): 8:07 en Bogotá.
 Schedule::command('igr:privacy:remind')->dailyAt('13:07')->withoutOverlapping()->onOneServer();
+// Borrados de datos personales a medias (0.84.0, cumplimiento.md §9): vuelve a intentar los que esperan a ClickHouse y
+// termina, una sola vez, los que las versiones anteriores dieron por atendidos sin serlo.
+Schedule::command('igr:privacy:finish')->hourlyAt(37)->withoutOverlapping()->onOneServer();

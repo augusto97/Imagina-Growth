@@ -11,6 +11,7 @@ import { isApiError } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type BillingCycle, type BillingOverview, type PlanInfo, useCancelSubscription, useRefreshSubscription } from './api';
+import { GatewayMark } from './GatewayMark';
 import { type SubscriptionView, awaitingGateway, canSubscribe, subscriptionLive, subscriptionView } from './model';
 import { CancelSubscriptionDialog } from './SubscriptionDialogs';
 
@@ -63,7 +64,8 @@ export function SubscriptionCard({ data, onSubscribe }: { data: BillingOverview;
     return (
         <Card>
             <CardContent className="igr:flex igr:flex-wrap igr:items-start igr:gap-4 igr:pt-4 igr:sm:pt-5">
-                <IconTile icon={CreditCard} tone={view === 'failed' ? 'rose' : view === 'retrying' || view === 'pending' ? 'amber' : TONE[view] === 'success' ? 'emerald' : 'indigo'} />
+                {/* Con qué se paga, por su logo; el estado lo dice la insignia. */}
+                {s && TONE[view] ? <GatewayMark provider={s.provider} /> : <IconTile icon={CreditCard} tone="slate" />}
                 <div className="igr:min-w-0 igr:flex-1 igr:basis-64">
                     <h2 className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-body igr:font-semibold">
                         {t('billing.auto.title')}

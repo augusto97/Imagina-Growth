@@ -7,6 +7,38 @@ return [
         'checkout' => 'del checkout',
         'payment' => 'del pago',
     ],
+    // Los valores de los datos del detalle (`InsightFacts`).
+    'step' => [
+        'cart' => 'carrito',
+        'checkout' => 'checkout',
+        'payment' => 'pago',
+    ],
+    'dimension' => [
+        'all' => 'todo el sitio',
+        'device' => 'dispositivo',
+        'browser' => 'navegador',
+        'payment' => 'forma de pago',
+    ],
+    'flow' => [
+        'missing' => 'no la tienes',
+        'draft' => 'en borrador',
+        'paused' => 'en pausa',
+        'active' => 'activa',
+    ],
+    'stock' => [
+        'instock' => 'disponible',
+        'outofstock' => 'agotado',
+        'onbackorder' => 'se puede reservar',
+    ],
+    'site_change' => [
+        'plugin_activated' => 'se activó un plugin',
+        'plugin_deactivated' => 'se desactivó un plugin',
+        'plugin_updated' => 'se actualizó un plugin',
+        'theme_switched' => 'cambió el tema',
+        'theme_updated' => 'se actualizó el tema',
+        'wp_updated' => 'se actualizó WordPress',
+        'wc_updated' => 'se actualizó WooCommerce',
+    ],
     'device' => [
         'mobile' => 'celular',
         'desktop' => 'computador',

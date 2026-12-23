@@ -6,6 +6,8 @@ namespace App\Support\Dates;
 
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use InvalidArgumentException;
+use Throwable;
 
 /**
  * Días de calendario en la zona del negocio (0.26.1, E15): «hoy» es la fecha de hoy allá, no las últimas 24 horas. Un
@@ -24,6 +26,42 @@ final class CalendarDays
         $day = CarbonImmutable::instance($date)->setTimezone($zone)->startOfDay();
 
         return max(0, (int) round($day->diffInDays($today, false)));
+    }
+
+    /** «10 de mayo» para una fecha del calendario (AAAA-MM-DD, sin hora ni zona), como se dice en un texto. */
+    public static function inWords(string $date): string
+    {
+        $day = CarbonImmutable::parse($date)->locale('es');
+
+        return $day instanceof CarbonImmutable ? $day->translatedFormat('j \\d\\e F') : $date;
+    }
+
+    /**
+     * El periodo en palabras (0.61.0), sin repetir el mes ni el año: «del 1 al 15 de diciembre de 2026», «del 16 de noviembre al
+     * 15 de diciembre de 2026». Con fechas que no se entienden, tal cual llegaron.
+     */
+    public static function span(string $from, string $to): string
+    {
+        $day = '/^\d{4}-\d{2}-\d{2}/';
+        try {
+            if (preg_match($day, $from) !== 1 || preg_match($day, $to) !== 1) {
+                throw new InvalidArgumentException('fecha');
+            }
+            $a = CarbonImmutable::parse(substr($from, 0, 10));
+            $b = CarbonImmutable::parse(substr($to, 0, 10));
+        } catch (Throwable) {
+            return __('del :from al :to', ['from' => $from, 'to' => $to]);
+        }
+        if ($a->isSameDay($b)) {
+            return __('del :date', ['date' => $a->isoFormat('D [de] MMMM [de] YYYY')]);
+        }
+        $start = match (true) {
+            $a->isSameMonth($b) => $a->isoFormat('D'),
+            $a->isSameYear($b) => $a->isoFormat('D [de] MMMM'),
+            default => $a->isoFormat('D [de] MMMM [de] YYYY'),
+        };
+
+        return __('del :from al :to', ['from' => $start, 'to' => $b->isoFormat('D [de] MMMM [de] YYYY')]);
     }
 
     /** La zona del negocio, o la de Colombia si no tiene una válida. */

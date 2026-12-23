@@ -49,7 +49,7 @@ export function ConfirmEmailPage() {
     }
     return (
         <AuthLayout title={t('account.confirm.title')} description={t('account.confirm.description', { current: me.user.email })}>
-            <div className="igr:space-y-4 igr:text-[13px]">
+            <div className="igr:space-y-4 igr:text-support">
                 {me.user.pending_email ? (
                     <p className="igr:flex igr:items-center igr:gap-2 igr:rounded-lg igr:bg-muted igr:p-3">
                         <MailCheck className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />

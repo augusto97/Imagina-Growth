@@ -7,6 +7,7 @@ namespace App\Domain\Workspaces\Support;
 use App\Domain\Workspaces\Models\AuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Queries\AuditLogQuery;
+use App\Support\Money\NumberStyle;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -14,8 +15,9 @@ use Illuminate\Support\Facades\DB;
  * Una entrada del registro de actividad en palabras (0.31.0, A8), igual para la pantalla y para el CSV: qué hizo
  * (`AuditActions::label`), de qué tipo, quién (`actor`: una persona del equipo, «Soporte de la agencia», «Soporte de la
  * plataforma» (0.44.0), «Soporte de la plataforma (nombre) como persona» (0.68.0), «La IA» o «Automático») y qué cambió, antes → después, con los valores ya enmascarados al guardarse (`RecordAuditLog`, Pii::mask).
- * Los IDs internos y los datos que no tienen nombre no se muestran. Quién lo hizo se resuelve en lote: tres consultas
- * por página, nunca una por fila.
+ * Desde la 0.84.0 también qué se tocó (`subject`: `AuditSubjects`). Los IDs internos, los datos que no tienen nombre y los
+ * valores internos sin texto (`CODES`) no se muestran. Todo se resuelve en lote: unas pocas consultas por página, nunca una
+ * por fila.
  */
 final class AuditEntryPresenter
 {
@@ -37,7 +39,17 @@ final class AuditEntryPresenter
 
     /** Llaves de los registros que son internas: no son algo que la persona cambió. */
     private const HIDDEN = ['id', 'updated_at', 'created_at', 'deleted_at', 'request', 'refs', 'client', 'draft', 'proposal',
-        'lesson', 'case', 'procedure', 'into', 'workspace', 'account', 'user', 'by'];
+        'lesson', 'case', 'procedure', 'into', 'workspace', 'account', 'user', 'by', AuditSubjects::NAME];
+
+    /**
+     * Los campos que guardan un valor interno («calendar», «left») y no algo que alguien escribió: si ese valor no tiene su texto
+     * en `audit.values`, no se muestra (0.84.0).
+     */
+    private const CODES = ['source', 'origin', 'via', 'kind', 'type', 'position', 'format', 'purpose', 'method', 'event', 'moment',
+        'when', 'mode', 'platform', 'provider', 'status', 'scope', 'state', 'result', 'cycle', 'step', 'command', 'template', 'target', 'preset', 'action'];
+
+    /** Los que dicen cómo se llama lo que se tocó: si ya se dice arriba, no se repiten abajo. */
+    private const OWN_NAME = ['name', 'title', 'label'];
 
     /**
      * @param  Collection<int, AuditLog>  $logs
@@ -47,16 +59,18 @@ final class AuditEntryPresenter
     {
         $actors = self::actors($logs, $workspaceId);
         $impersonators = self::impersonators($logs);
+        $subjects = AuditSubjects::of($logs, $workspaceId);
 
-        return array_values($logs->map(fn (AuditLog $log) => self::row($log, $actors, $impersonators))->all());
+        return array_values($logs->map(fn (AuditLog $log) => self::row($log, $actors, $impersonators, $subjects[(int) $log->id] ?? null))->all());
     }
 
     /**
      * @param  array<string, array{kind: string, id: string|null, name: string}>  $actors
      * @param  array<string, string>  $impersonators
+     * @param  array{name: string|null, path: string|null, kind: string}|null  $subject
      * @return array<string, mixed>
      */
-    private static function row(AuditLog $log, array $actors, array $impersonators = []): array
+    private static function row(AuditLog $log, array $actors, array $impersonators = [], ?array $subject = null): array
     {
         $changes = is_array($log->changes) ? $log->changes : null;
         $userId = $log->getAttribute('user_id');
@@ -81,7 +95,7 @@ final class AuditEntryPresenter
             ];
         }
         $group = AuditActions::groupOf($log->action);
-        ['changes' => $diff, 'more' => $more, 'details' => $details] = self::describe($log->action, $changes);
+        ['changes' => $diff, 'more' => $more, 'details' => $details] = self::describe($log->action, $subject !== null && $changes !== null ? array_diff_key($changes, array_flip(self::OWN_NAME)) : $changes);
 
         return [
             'id' => (int) $log->id,
@@ -90,6 +104,7 @@ final class AuditEntryPresenter
             'group' => $group,
             'group_label' => AuditActions::groupLabel($group),
             'actor' => $actor,
+            'subject' => $subject,
             'changes' => $diff,
             'more_changes' => $more,
             'details' => $details,
@@ -246,7 +261,8 @@ final class AuditEntryPresenter
                 continue;
             }
             $label = self::text('audit.fields.'.$key, [], '');
-            if ($label === '') {
+            $value = $key === 'fields' ? self::fieldNames($value) : $value;
+            if ($label === '' || self::blank($value) || self::internal($value, $key)) {
                 continue;
             }
             $details[] = ['label' => $label, 'value' => self::value($value, $key)];
@@ -268,6 +284,18 @@ final class AuditEntryPresenter
         }
 
         return implode('; ', $parts);
+    }
+
+    /**
+     * Qué hizo y a qué, para el CSV: «Publicó una automatización: Carrito abandonado».
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public static function labelLine(array $row): string
+    {
+        $name = is_array($row['subject'] ?? null) ? ($row['subject']['name'] ?? null) : null;
+
+        return (string) $row['label'].(is_string($name) ? ': '.$name : '');
     }
 
     /** @param  array{details?: list<array{label: string, value: string}>}  $row */
@@ -343,9 +371,12 @@ final class AuditEntryPresenter
             return self::text($value ? 'audit.values.true' : 'audit.values.false');
         }
         if (is_int($value) || is_float($value)) {
-            return (string) $value;
+            return self::number($value);
         }
         if (is_string($value)) {
+            if ($field === 'timezone' && str_contains($value, '/')) {
+                return str_replace('_', ' ', substr($value, (int) strrpos($value, '/') + 1)); // «America/Mexico_City» → «Mexico City»
+            }
             $known = self::text('audit.values.common.'.$value, [], '');
             if ($known !== '' && preg_match('/^[a-z_]+$/', $value) === 1) {
                 return $known;
@@ -364,6 +395,42 @@ final class AuditEntryPresenter
         }
 
         return self::text('audit.values.many', ['count' => is_countable($value) ? count($value) : 1]);
+    }
+
+    /** Un precio o una cantidad grande con sus miles («80.000»); un año o un conteo, tal cual. */
+    private static function number(int|float $value): string
+    {
+        $decimals = is_float($value) && floor($value) !== $value ? 2 : 0;
+
+        return abs($value) >= 10000 || $decimals > 0 ? NumberStyle::format((float) $value, $decimals) : (string) $value;
+    }
+
+    /**
+     * «Campos: Nombre, Ciudad»: la lista de lo que se cambió (`fields`), en palabras. Los que no tienen nombre no se listan.
+     *
+     * @return list<string>
+     */
+    private static function fieldNames(mixed $fields): array
+    {
+        $names = [];
+        foreach (is_array($fields) ? $fields : [] as $field) {
+            $name = is_string($field) ? self::text('audit.field_names.'.$field, [], self::text('audit.fields.'.$field, [], '')) : '';
+            if ($name !== '') {
+                $names[$name] = $name;
+            }
+        }
+
+        return array_values($names);
+    }
+
+    /** ¿Es un valor interno sin texto propio? («amor_amistad_co»). Lo que escribió una persona nunca lo es. */
+    private static function internal(mixed $value, string $field): bool
+    {
+        if (! is_string($value) || preg_match('/^[a-z0-9]+([_.-][a-z0-9]+)*$/', $value) !== 1) {
+            return false;
+        }
+
+        return (in_array($field, self::CODES, true) || str_contains($value, '_')) && self::value($value, $field) === $value;
     }
 
     private static function fieldLabel(string $key): string

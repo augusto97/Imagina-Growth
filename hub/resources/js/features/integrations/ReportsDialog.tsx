@@ -44,7 +44,7 @@ export function ReportsDialog({ ws, overview, onClose }: { ws: string; overview:
                         <CopyField label={t('integrations.reports.metrics')} value={mapping} mono />
                     </li>
                 </ol>
-                <p className="igr:mt-2 igr:rounded-md igr:bg-warning/10 igr:px-2.5 igr:py-2 igr:text-caption igr:text-foreground">{t('integrations.reports.oneSource')}</p>
+                <p className="igr:mt-2 igr:rounded-md igr:bg-warning-soft igr:px-2.5 igr:py-2 igr:text-caption igr:text-foreground">{t('integrations.reports.oneSource')}</p>
                 <DialogFooter>
                     <Button onClick={onClose}>{t('integrations.done')}</Button>
                 </DialogFooter>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import texts from '@/locales/es-CO/integrations.json';
 import type { EcosystemPreset } from './api';
-import { connectedProducts, DEFAULT_INTEGRATION_TAB, integrationTab, INTEGRATION_TABS, productMark, reportsMapping, reportsUrl, safeConnectUrl, visibleProducts } from './ecosystem';
+import { connectedProducts, DEFAULT_INTEGRATION_TAB, eventGroups, integrationTab, INTEGRATION_TABS, productMark, reportsMapping, reportsUrl, safeConnectUrl, visibleProducts } from './ecosystem';
 
 /*
  * Ecosistema primero (0.34.0, revisión de módulos A14): la pestaña de los productos de Imagina es la primera y la de
@@ -47,6 +47,12 @@ describe('ecosistema primero', () => {
         expect(metrics.every((m) => Boolean(m.label) && !m.label?.startsWith(' '))).toBe(true);
     });
 
+    it('dice de qué son los avisos con palabras, no con códigos (0.84.0)', () => {
+        const events = { orders: ['order.created', 'order.paid'], contacts: ['contact.created', 'customer.registered'], leads: ['lead.won'] };
+        expect(eventGroups(events, ['order.*', 'customer.registered'])).toEqual(['orders', 'contacts']);
+        expect(eventGroups(events, [])).toEqual([]);
+    });
+
     it('cuenta los productos conectados', () => {
         expect(connectedProducts([preset({ connected: true }), preset({ key: 'base' }), preset({ key: 'turbo', connected: true })])).toBe(2);
         expect(connectedProducts(undefined)).toBe(0);
@@ -54,7 +60,7 @@ describe('ecosistema primero', () => {
 
     it('tiene los textos de la tarjeta conectada y de desconectar', () => {
         const eco: Record<string, unknown> = texts.integrations.ecosystem;
-        for (const key of ['introTitle', 'intro', 'since', 'lastUsed', 'neverUsed', 'manual', 'disconnect', 'disconnectTitle', 'disconnectBody', 'disconnected']) {
+        for (const key of ['title', 'intro', 'since', 'lastUsed', 'neverUsed', 'manual', 'disconnect', 'disconnectTitle', 'disconnectBody', 'disconnected']) {
             expect(eco[key], key).toBeTypeOf('string');
         }
     });

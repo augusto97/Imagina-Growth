@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, FileText, Globe, QrCode } from 'lucide-react';
+import { Check, Copy, ExternalLink, FileText, QrCode } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import { Callout } from '@/components/ui/callout';
 import { ChoiceCard } from '@/components/ui/choice-card';
 import { copyText } from '@/components/ui/copy-field';
 import { Illustration } from '@/components/ui/illustrations';
+import { ServiceMark } from '@/components/ui/service-mark';
 import { qrDownloadUrl, useLandingMutations, useLandingPages } from '@/features/capture/api';
 import type { LandingPage } from '@/features/capture/types';
 import { ConnectCodePanel } from '@/features/connect/ConnectCodePanel';
@@ -30,7 +31,7 @@ function Connected({ services }: { services: boolean }) {
     const { t } = useTranslation();
     const items = t(services ? 'onboarding.wizard.connect.startsServices' : 'onboarding.wizard.connect.starts', { returnObjects: true }) as unknown;
     return (
-        <div className="igr-enter igr:rounded-2xl igr:border igr:border-success/25 igr:bg-success/6 igr:p-5 igr:text-center igr:sm:p-7" role="status">
+        <div className="igr-enter igr:rounded-2xl igr:border igr:border-success-line igr:bg-success-soft igr:p-5 igr:text-center igr:sm:p-7" role="status">
             <Illustration name="celebration" className="igr:mx-auto igr:w-40" />
             <p className="igr:mt-3 igr:text-section igr:font-semibold igr:text-foreground">
                 {t(services ? 'onboarding.wizard.connect.doneTitleWeb' : 'onboarding.wizard.connect.doneTitle')}
@@ -39,7 +40,7 @@ function Connected({ services }: { services: boolean }) {
             <ul className="igr:mx-auto igr:mt-5 igr:max-w-md igr:space-y-2 igr:text-left">
                 {(Array.isArray(items) ? (items as string[]) : []).map((item) => (
                     <li key={item} className="igr:flex igr:gap-2 igr:text-support igr:text-foreground">
-                        <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
+                        <Check className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
                         <span className="igr:min-w-0">{item}</span>
                     </li>
                 ))}
@@ -52,7 +53,7 @@ function PageReady({ page }: { page: LandingPage }) {
     const { t } = useTranslation();
     const [copied, setCopied] = useState(false);
     return (
-        <div className="igr-enter igr:space-y-4 igr:rounded-2xl igr:border igr:border-success/25 igr:bg-success/6 igr:p-5" role="status">
+        <div className="igr-enter igr:space-y-4 igr:rounded-2xl igr:border igr:border-success-line igr:bg-success-soft igr:p-5" role="status">
             <p className="igr:text-body igr:font-semibold igr:text-foreground">{t('onboarding.wizard.connect.page.readyTitle')}</p>
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:border igr:bg-card igr:px-3 igr:py-2">
                 <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:font-mono igr:text-support igr:text-foreground">{page.url}</span>
@@ -189,7 +190,7 @@ export function ConnectStep({ state, base, onBack, onNext, busy }: { state: Onbo
                                     value="wordpress"
                                     checked={path === 'wordpress'}
                                     onChange={() => setPath('wordpress')}
-                                    icon={Globe}
+                                    leading={<ServiceMark service={services ? 'wordpress' : 'woocommerce'} />}
                                     title={t(services ? 'onboarding.wizard.connect.wordpress' : 'onboarding.wizard.connect.woocommerce')}
                                     description={t(services ? 'onboarding.wizard.connect.wordpressHint' : 'onboarding.wizard.connect.woocommerceHint')}
                                 />

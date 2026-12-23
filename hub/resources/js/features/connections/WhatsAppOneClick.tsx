@@ -66,7 +66,7 @@ export function WhatsAppOneClick({ configured, onConnected }: { configured: bool
     };
 
     if (!configured) {
-        return <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.notConfigured')}</p>;
+        return <p className="igr:text-caption igr:text-muted-foreground">{t('connections.whatsapp.notConfigured')}</p>;
     }
 
     return (
@@ -75,12 +75,12 @@ export function WhatsAppOneClick({ configured, onConnected }: { configured: bool
                 <LogIn />
                 {t('connections.whatsapp.button')}
             </Button>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.coexistenceHelp')}</p>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.hiddenNumbers')}</p>
-            {view.kind === 'cancelled' ? <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.cancelled')}</p> : null}
+            <p className="igr:text-caption igr:text-muted-foreground">{t('connections.whatsapp.coexistenceHelp')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('connections.whatsapp.hiddenNumbers')}</p>
+            {view.kind === 'cancelled' ? <p className="igr:text-caption igr:text-muted-foreground">{t('connections.whatsapp.cancelled')}</p> : null}
             {view.kind === 'error' ? (
                 <>
-                    <p role="alert" className="igr:flex igr:items-start igr:gap-1.5 igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">
+                    <p role="alert" className="igr:flex igr:items-start igr:gap-1.5 igr:rounded-md igr:bg-destructive-soft igr:p-2 igr:text-caption igr:text-destructive">
                         <CircleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden="true" />
                         <span>
                             {view.message}
@@ -90,7 +90,7 @@ export function WhatsAppOneClick({ configured, onConnected }: { configured: bool
                     <GuideHelpButton problem={view.problems} always />
                 </>
             ) : null}
-            {view.kind === 'linked' ? <p className="igr:text-xs igr:text-muted-foreground">{t('connections.whatsapp.linkedNoNumber')}</p> : null}
+            {view.kind === 'linked' ? <p className="igr:text-caption igr:text-muted-foreground">{t('connections.whatsapp.linkedNoNumber')}</p> : null}
             <WabaPhonesDialog
                 connection={view.kind === 'choose' ? view.connection : null}
                 onClose={() => setView({ kind: 'linked' })}

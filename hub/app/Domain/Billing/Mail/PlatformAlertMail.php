@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Mail;
 
+use App\Domain\Platform\Support\PlatformPanel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
-/** Aviso a quienes administran la plataforma: copias, colas u Horizon con un problema, o ya resuelto (0.77.0, `PlatformAlerts`). */
+/** Aviso a quienes administran la plataforma: algo del servidor tiene un problema, o ya se resolvió (0.77.0, `PlatformAlerts`). */
 final class PlatformAlertMail extends Mailable
 {
     use Queueable;
 
-    public function __construct(public string $key, public bool $solved, public string $title, public string $detail) {}
+    public function __construct(public string $key, public bool $solved, public string $title, public string $detail, public string $tab = 'doctor') {}
 
     public function envelope(): Envelope
     {
@@ -25,7 +26,7 @@ final class PlatformAlertMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'billing.mail.platform-alert', with: ['heading' => $this->solved ? $this->solvedTitle() : $this->title, 'url' => (string) config('app.url')]);
+        return new Content(markdown: 'billing.mail.platform-alert', with: ['heading' => $this->solved ? $this->solvedTitle() : $this->title, 'url' => PlatformPanel::url($this->tab)]);
     }
 
     private function solvedTitle(): string
@@ -33,6 +34,11 @@ final class PlatformAlertMail extends Mailable
         return match ($this->key) {
             'backups' => __('Las copias de seguridad están al día'),
             'horizon' => __('Las colas están corriendo otra vez'),
+            'scheduler' => __('Las tareas programadas están corriendo otra vez'),
+            'database' => __('La base de datos responde otra vez'),
+            'clickhouse' => __('La base de los eventos responde otra vez'),
+            'ingest' => __('Los datos de los sitios entran al día'),
+            'tasks' => __('Las tareas que fallaban ya salen bien'),
             default => __('Las colas están al día'),
         };
     }

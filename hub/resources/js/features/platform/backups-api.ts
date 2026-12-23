@@ -24,6 +24,17 @@ export interface BackupJob {
     last_success: { finished_at: string | null; name: string | null; size_bytes: number | null } | null;
 }
 
+/** Las llaves que abren los datos de las copias (0.84.0, `BackupHealth::keys`). Nunca trae una llave. */
+export interface BackupKeys {
+    /** `saved`: viajan con la copia; `pending`: van con la próxima; `failed`: no se pudieron guardar; `not_encrypted`: el destino no va cifrado. */
+    state: 'saved' | 'pending' | 'failed' | 'not_encrypted';
+    saved_at: string | null;
+    /** La última prueba semanal que abrió un dato con ellas. */
+    readable_at: string | null;
+    /** La última prueba no pudo abrir los datos. */
+    mismatch: boolean;
+}
+
 interface DestinationBase {
     path: string | null;
     keep_days: number | null;
@@ -64,6 +75,8 @@ export interface BackupsPayload {
     last_request: BackupRequestState | null;
     last_test: { ok: boolean; code: string | null; message: string | null; at: string | null; free_bytes: number | null } | null;
     jobs: Record<BackupJobKey, BackupJob | null>;
+    /** null sin copias configuradas; falta mientras el servidor corre una versión anterior. */
+    keys?: BackupKeys | null;
     schedule: Partial<Record<BackupJobKey, string | null>>;
     pending: { id: string | null; action: BackupAction | null; requested_at: string | null; stale: boolean } | null;
     busy: boolean;
@@ -124,5 +137,5 @@ export function useInstallBackupKey() {
 
 /** Devuelve la dirección de Google para dar el permiso; Google vuelve a esta pantalla con `drive=ok|cancelado|error`. */
 export function useConnectDrive() {
-    return useMutation({ mutationFn: (v: { current_password: string; workspace: string }) => api.post<{ url: string }>(`${base}/drive/connect`, v) });
+    return useMutation({ mutationFn: (v: { current_password: string; workspace: string | null }) => api.post<{ url: string }>(`${base}/drive/connect`, v) });
 }

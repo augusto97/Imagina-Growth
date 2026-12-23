@@ -178,6 +178,8 @@ return [
     |
     */
 
+    // Lo enciende la unidad de systemd growth-horizon.service, junto con KillMode=process (`HorizonFastStop`, 0.84.0): sin ella, al
+    // salir Horizon systemd cortaría los trabajos en curso.
     'fast_termination' => false,
 
     /*

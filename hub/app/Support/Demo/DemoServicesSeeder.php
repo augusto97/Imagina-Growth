@@ -7,7 +7,6 @@ namespace App\Support\Demo;
 use App\Domain\Billing\Plans\PlanCatalog;
 use App\Domain\Billing\Plans\PlanResolver;
 use App\Domain\Bookings\Models\Appointment;
-use App\Domain\Bookings\Models\BookingAvailability;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
 use App\Domain\Contacts\Models\Contact;
@@ -24,6 +23,8 @@ use App\Domain\Quotes\Support\QuoteCapture;
 use App\Domain\Quotes\Support\QuoteEngine;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadSeller;
+use App\Domain\Services\Leads\Models\LeadSettings;
+use App\Domain\Services\Leads\Support\LeadScorer;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Services\Verticals\ApplyVerticalDefaults;
 use App\Domain\Sites\Models\Site;
@@ -150,6 +151,8 @@ final class DemoServicesSeeder
         $ownerId = (string) $workspace->users()->value('users.id');
         $workspace->forceFill(['vertical' => $vertical, 'country' => 'CO', 'timezone' => $tz, 'currency' => 'COP', 'settings' => array_replace((array) ($workspace->settings ?? []), [
             'business_profile' => ['name' => $d['name'], 'address' => $d['address'], 'contact' => 'hola@'.preg_replace('/^demo\./', '', $d['host']), 'whatsapp' => '573001234567', 'logo_url' => ''],
+            // El horario de atención, que también es el de la agenda (0.84.0).
+            'business_hours' => array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri'], '08:00-18:00') + ['sat' => '08:00-12:00', 'sun' => null, 'closed_holidays' => true],
         ])])->save();
         $this->defaults->handle($workspace, $vertical);
         $pipeline = Pipelines::default($workspace->id);
@@ -161,16 +164,11 @@ final class DemoServicesSeeder
         $wa = ChannelAccount::query()->create(['workspace_id' => $workspace->id, 'channel' => 'whatsapp', 'provider' => 'meta_cloud', 'display_name' => 'WhatsApp (demo)',
             'status' => 'disconnected', 'is_default' => true, 'external_id' => 'demo-'.Str::lower((string) Str::ulid()), 'identity' => '+57 300 123 4567', 'config' => []]);
 
-        // Agenda: dos personas, horario de lunes a sábado y los servicios de la vertical.
+        // Agenda: dos personas (con el horario de Tu negocio) y los servicios de la vertical.
         $staff = [];
         foreach (['Laura Gómez', 'Andrés Restrepo'] as $name) {
             $staff[] = BookingStaff::query()->create(['workspace_id' => $workspace->id, 'name' => $name, 'timezone' => $tz, 'active' => true]);
         }
-        foreach ([1, 2, 3, 4, 5] as $day) {
-            BookingAvailability::query()->create(['workspace_id' => $workspace->id, 'staff_id' => null, 'weekday' => $day, 'start_time' => '08:00', 'end_time' => '12:00']);
-            BookingAvailability::query()->create(['workspace_id' => $workspace->id, 'staff_id' => null, 'weekday' => $day, 'start_time' => '14:00', 'end_time' => '18:00']);
-        }
-        BookingAvailability::query()->create(['workspace_id' => $workspace->id, 'staff_id' => null, 'weekday' => 6, 'start_time' => '08:00', 'end_time' => '12:00']);
         $services = [];
         foreach ($d['services'] as [$name, $minutes, $price, $location]) {
             $services[] = BookingService::query()->create(['workspace_id' => $workspace->id, 'name' => $name, 'slug' => Str::slug($name), 'duration_min' => $minutes, 'buffer_min' => 0,
@@ -199,6 +197,7 @@ final class DemoServicesSeeder
         }
         $open = array_values(array_filter($pipeline->stages, fn (array $s) => $s['kind'] === 'open'));
         $counts = ['contacts' => 0, 'leads' => 0, 'appointments' => 0, 'quotes' => 0, 'conversations' => 0];
+        $scoring = LeadSettings::for($workspace->id);
         for ($i = 0; $i < $count; $i++) {
             $created = $now->subMinutes($this->int(30, 180 * 24 * 60))->setTimezone($tz);
             $created = $this->businessHour($created);
@@ -230,7 +229,7 @@ final class DemoServicesSeeder
                         'paid_meta' => 'facebook', 'paid_google' => 'google', default => null
                     },
                     'utm_campaign' => in_array($channel, ['paid_meta', 'paid_google'], true) ? 'servicios-'.Str::slug($ask) : null]),
-                'score' => $this->int(5, 95), 'temperature' => ['cold', 'warm', 'hot'][$this->int(0, 2)], 'score_reasons' => [],
+                'score' => $score = $this->int(5, 95), 'temperature' => LeadScorer::temperature($score, $scoring), 'score_reasons' => [],
                 'first_response_at' => $firstResponse?->utc(), 'created_at' => $created->utc(), 'updated_at' => $created->utc(), 'last_activity_at' => $created->utc(),
             ]);
             $lead->save();

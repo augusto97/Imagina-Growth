@@ -1,5 +1,5 @@
 import type { GuideLinkKey, GuideStepStatus } from '@/features/guides/model';
-import type { BackupDestination, BackupDestinationInput, BackupJob, BackupJobKey, BackupSettingsInput, BackupsPayload, BackupType, S3Provider } from './backups-api';
+import type { BackupDestination, BackupDestinationInput, BackupJob, BackupJobKey, BackupKeys, BackupSettingsInput, BackupsPayload, BackupType, S3Provider } from './backups-api';
 
 /* Lógica pura de Plataforma → Copias de seguridad (docs/despliegue.md §6), sin React, para probarla sola. */
 
@@ -45,6 +45,8 @@ export const KNOWN_ERRORS = [
     'restore_failed',
     'no_backups',
     'verify_mismatch',
+    'keys_failed',
+    'keys_mismatch',
     'unknown',
 ] as const;
 
@@ -256,6 +258,12 @@ export function shouldPoll(p: BackupsPayload): boolean {
         const s = p.jobs[k]?.state;
         return s === 'queued' || s === 'running';
     });
+}
+
+/** Qué se dice de las llaves de los datos: lo peor primero. null si no hay copias o el servidor todavía no lo publica. */
+export function keysView(p: BackupsPayload): BackupKeys['state'] | 'mismatch' | null {
+    if (!p.configured || !p.keys) return null;
+    return p.keys.mismatch ? 'mismatch' : p.keys.state;
 }
 
 export type Tone = 'ok' | 'critical' | 'active' | 'neutral';

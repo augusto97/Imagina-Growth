@@ -16,6 +16,7 @@ use App\Domain\Onboarding\Support\Verticals;
 use App\Domain\Strategies\Queries\StrategyCatalog;
 use App\Domain\Strategies\StrategyRegistry;
 use App\Domain\Strategies\Support\StrategyContext;
+use App\Domain\Strategies\Support\StrategyDiscount;
 use App\Domain\Strategies\Support\StrategyPotential;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -77,11 +78,13 @@ final class OnboardingState
         $row = $this->row($ctx);
         $steps = $this->steps($ctx, $row, false);
         $progress = self::progress($steps);
+        $current = $this->current($row, $steps);
 
         return [
             'status' => self::status($row),
             'visible' => $row?->completed_at === null,
-            'current_step' => $this->current($row, $steps),
+            // Llegó a «Listo» con pasos pendientes (0.84.0): lo que sigue es lo primero que falta, no «ya casi».
+            'current_step' => $current === 'done' && $row?->completed_at === null ? self::firstPending($steps) : $current,
         ] + $progress + ['welcome_seen' => self::welcomeSeen($workspace, $user)];
     }
 
@@ -106,9 +109,13 @@ final class OnboardingState
             if ($definition === null) {
                 continue;
             }
-            $out[] = $this->catalog->present($definition, $ctx, $potentials, $results, true) + [
-                'steps' => $this->catalog->texts($key, $ctx)['steps'],
+            $discount = StrategyDiscount::of($definition, $ctx);
+            $text = $this->catalog->texts($key, $ctx, $discount !== null);
+            $out[] = array_replace($this->catalog->present($definition, $ctx, $potentials, $results, true), ['promise' => $text['promise']]) + [
+                'steps' => $text['steps'],
                 'preview' => $definition->primary()->preview($ctx),
+                // El cupón que da a cada persona (0.84.0): se dice, y se cambia, antes de prenderla.
+                'discount' => $discount,
             ];
         }
 
@@ -174,10 +181,26 @@ final class OnboardingState
             'strategies' => ['key' => 'strategies', 'done' => $active !== [], 'active' => $active],
             'done' => ['key' => 'done', 'done' => $row?->completed_at !== null],
         ];
-        $order = $type === 'services' ? ['business', 'channels', 'connect', 'agent', 'try', 'strategies', 'done'] : ['business', 'connect', 'channels', 'agent', 'try', 'strategies', 'done'];
-        $steps = array_values(array_map(fn (string $k) => $byKey[$k], $order));
 
-        return $steps;
+        return array_map(fn (string $k) => $byKey[$k], self::order($type));
+    }
+
+    /**
+     * El orden de los pasos de ese tipo de negocio: servicios conecta su WhatsApp antes que la web.
+     *
+     * @return list<string>
+     */
+    public static function order(string $type): array
+    {
+        return $type === 'services' ? ['business', 'channels', 'connect', 'agent', 'try', 'strategies', 'done'] : ['business', 'connect', 'channels', 'agent', 'try', 'strategies', 'done'];
+    }
+
+    /** El paso que sigue a ese (0.84.0): lo dice el servidor porque depende del tipo de negocio que se acaba de elegir. */
+    public static function next(string $type, string $after): string
+    {
+        $order = self::order($type);
+
+        return $order[(int) array_search($after, $order, true) + 1] ?? 'done';
     }
 
     /**
@@ -223,8 +246,16 @@ final class OnboardingState
         if (is_string($row?->current_step) && in_array($row->current_step, self::STEPS, true)) {
             return $row->current_step === 'history' ? 'connect' : $row->current_step;
         }
+
+        return self::firstPending($steps);
+    }
+
+    /** @param list<array<string, mixed>> $steps */
+    private static function firstPending(array $steps): string
+    {
         foreach ($steps as $step) {
-            if (! $step['done'] && $step['key'] !== 'done') {
+            // Lo que el plan no trae no es un paso pendiente (0.84.0).
+            if (! $step['done'] && $step['key'] !== 'done' && ($step['available'] ?? true) === true) {
                 return (string) $step['key'];
             }
         }

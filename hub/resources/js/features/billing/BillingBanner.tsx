@@ -1,8 +1,9 @@
 import { OctagonAlert, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
+import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { bannerText, billingBanner } from './model';
 
@@ -27,29 +28,20 @@ export function BillingBanner() {
     const canResolve = workspace.abilities.includes('manageBilling');
 
     return (
-        <div
-            role="status"
-            className={cn(
-                'igr:mb-4 igr:flex igr:items-start igr:gap-2 igr:rounded-md igr:border igr:px-3 igr:py-2.5 igr:text-sm',
-                banner.tone === 'critical' ? 'igr:border-destructive/40 igr:bg-destructive/5' : 'igr:border-warning/50 igr:bg-warning/10',
-            )}
+        <Callout
+            tone={banner.tone === 'critical' ? 'danger' : 'warning'}
+            icon={banner.tone === 'critical' ? OctagonAlert : TriangleAlert}
+            title={t(`${text}.title`)}
+            className="igr:mb-4"
+            action={
+                canResolve ? (
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={`/w/${workspace.id}/facturacion`}>{t('billing.banner.cta')}</Link>
+                    </Button>
+                ) : undefined
+            }
         >
-            {banner.tone === 'critical' ? (
-                <OctagonAlert aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-destructive" />
-            ) : (
-                <TriangleAlert aria-hidden className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" />
-            )}
-            <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:font-medium">{t(`${text}.title`)}</p>
-                <p className="igr:text-muted-foreground">
-                    {t(`${text}.body`, { date: formatDate(banner.until, workspace.locale, workspace.timezone) })}
-                </p>
-            </div>
-            {canResolve ? (
-                <Link to={`/w/${workspace.id}/facturacion`} className="igr:shrink-0 igr:text-sm igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
-                    {t('billing.banner.cta')}
-                </Link>
-            ) : null}
-        </div>
+            {t(`${text}.body`, { date: formatDate(banner.until, workspace.locale, workspace.timezone) })}
+        </Callout>
     );
 }

@@ -8,7 +8,7 @@ export type ResultsDays = 7 | 30 | 90 | 365;
 export type ResultsGranularity = 'day' | 'week' | 'month';
 export type KpiUnit = 'count' | 'minutes' | 'percent' | 'money';
 export type ServicesKpiKey = 'leads' | 'first_response_minutes' | 'appointments_booked' | 'appointments_attended' | 'close_rate' | 'won_value';
-export type AttributionGroupKey = 'flows' | 'campaigns' | 'forms' | 'ads' | 'chats' | 'bookings' | 'quotes' | 'charges' | 'other';
+export type AttributionGroupKey = 'chats' | 'forms' | 'ads' | 'bookings' | 'quotes' | 'charges' | 'other';
 
 /** Los mismos indicadores del Inicio de servicios, frente al periodo con el que se compara. */
 export interface ServicesKpi {
@@ -102,13 +102,14 @@ export interface ServicesResults {
         stages: string[];
     };
     won: { count: number; value: string };
-    /** Lo que trajo cada lead ganado (una vez cada uno). */
+    /** Por dónde llegó cada venta (una vez cada una), con el mismo reparto de «Generado este mes» (0.84.0). */
     attribution: {
         window_days: number;
         won: number;
         /** Todos los grupos menos «otros» (manuales y de la API): el mismo dinero generado del Inicio (0.76.0). */
         platform_value: string;
         groups: Array<{ key: AttributionGroupKey; label: string; count: number; value: string }>;
+        /** Las automatizaciones y campañas que ayudaron (clic o respuesta en los días antes de ganarse): no son otra parte de la suma. */
         flows: Array<{ id: string; name: string; count: number; value: string }>;
         campaigns: Array<{ id: string; name: string; count: number; value: string }>;
     };

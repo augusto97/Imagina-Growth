@@ -15,11 +15,6 @@ export function seatsLabel(seats: TeamSeats | undefined): { used: number; limit:
     return seats !== undefined && seats.limit !== null ? { used: seats.used, limit: seats.limit } : null;
 }
 
-/** El «Revocar» que está cargando es solo el de la fila que se tocó (E21). */
-export function isRevoking(pending: boolean, variables: string | undefined, id: string): boolean {
-    return pending && variables === id;
-}
-
 /** Cuánto antes de vencer una invitación se avisa «Vence pronto». */
 export const EXPIRES_SOON_MS = 48 * 3600 * 1000;
 
@@ -37,16 +32,18 @@ export function busyInvitation(pending: boolean, variables: { id: string } | und
     return pending && variables?.id === id;
 }
 
-/**
- * El resumen del equipo (0.61.0): cuántas personas hay, cuántas atienden la bandeja ahora, cuántas tienen la
- * verificación en dos pasos y los equipos de la bandeja con cuántas personas tiene cada uno (de más a menos).
- */
-export function teamSummary(members: readonly Pick<Member, 'two_factor_enabled' | 'online' | 'teams'>[]): {
+export interface TeamSummary {
     people: number;
     online: number;
     twoFactor: number;
     teams: { name: string; count: number }[];
-} {
+}
+
+/**
+ * El resumen del equipo (0.61.0): cuántas personas hay, cuántas atienden la bandeja ahora, cuántas tienen la
+ * verificación en dos pasos y los equipos de la bandeja con cuántas personas tiene cada uno (de más a menos).
+ */
+export function teamSummary(members: readonly Pick<Member, 'two_factor_enabled' | 'online' | 'teams'>[]): TeamSummary {
     const teams = new Map<string, number>();
     for (const m of members) {
         for (const name of m.teams ?? []) teams.set(name, (teams.get(name) ?? 0) + 1);

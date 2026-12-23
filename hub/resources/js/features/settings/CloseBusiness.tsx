@@ -38,7 +38,7 @@ export function CloseBusinessCard() {
     const error = isApiError(close.error) ? (close.error.fieldErrors.confirm_name ?? close.error.message) : null;
 
     return (
-        <Card className="igr:border-destructive/40">
+        <Card className="igr:border-destructive-line">
             {/* Zona de peligro al estilo de Vercel: qué pasa a la izquierda, el botón rojo a la derecha. */}
             <div className="igr:flex igr:flex-col igr:gap-4 igr:p-5 igr:sm:flex-row igr:sm:items-start igr:sm:justify-between igr:sm:px-6">
                 <div className="igr:flex igr:min-w-0 igr:gap-3">
@@ -49,7 +49,7 @@ export function CloseBusinessCard() {
                         <ul className="igr:mt-3 igr:space-y-1.5 igr:text-caption igr:text-muted-foreground">
                             {(['stops', 'export', 'purge'] as const).map((k) => (
                                 <li key={k} className="igr:flex igr:gap-2">
-                                    <span aria-hidden className="igr:mt-1.5 igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-destructive/60" />
+                                    <span aria-hidden className="igr:mt-1.5 igr:size-1.5 igr:shrink-0 igr:rounded-full igr:bg-destructive-icon" />
                                     {t(`business.close.${k}`)}
                                 </li>
                             ))}

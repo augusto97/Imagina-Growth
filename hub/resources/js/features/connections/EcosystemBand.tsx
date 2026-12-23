@@ -32,7 +32,7 @@ export function EcosystemBand({ className }: { className?: string }) {
                     {on > 0 ? t('connections.hub.ecosystem.connected', { count: on, names }) : t('connections.hub.ecosystem.none')}
                 </p>
             </div>
-            <Button size="sm" variant={on > 0 ? 'outline' : 'default'} asChild>
+            <Button size="sm" variant="outline" asChild>
                 <Link to={`/w/${workspace.id}/integraciones`}>
                     {on > 0 ? t('connections.hub.ecosystem.manage') : t('connections.hub.ecosystem.connect')}
                     <ArrowRight aria-hidden />

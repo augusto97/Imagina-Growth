@@ -46,7 +46,7 @@ export function NoticeLogList({ rows, loading = false, error = false, withCustom
 function Group({ title, rows }: { title: string; rows: NoticeLogRow[] }) {
     return (
         <section>
-            <h3 className="igr:mb-1.5 igr:text-caption igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">{title}</h3>
+            <h3 className="igr:mb-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">{title}</h3>
             <ul className="igr:divide-y igr:rounded-lg igr:border">
                 {rows.map((row) => (
                     <Row key={row.id} row={row} />

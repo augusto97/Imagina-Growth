@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Support\Monitor;
 
 use App\Analytics\Ch;
+use App\Domain\Billing\Platform\InstallationDoctor;
 use App\Ingest\IngestStream;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Horizon\Contracts\MasterSupervisorRepository;
@@ -149,6 +151,38 @@ class SystemProbe
         }
 
         return 'running';
+    }
+
+    /** Hace cuántos segundos dieron señal de vida las tareas programadas (la dan cada minuto); null, no se sabe de ellas. */
+    public function schedulerAge(): ?int
+    {
+        try {
+            $at = Cache::get(InstallationDoctor::SCHEDULER_HEARTBEAT);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return is_numeric($at) ? max(0, now()->getTimestamp() - (int) $at) : null;
+    }
+
+    /**
+     * La entrada de datos con los topes de `igr-monitor`: `late` (atrasada), `full` (la memoria de las colas casi llena), null si va
+     * bien o '' si Redis no contesta. `$share` baja los topes para no dar por resuelto lo que sube y baja alrededor de ellos.
+     */
+    public function ingest(float $share = 1.0): ?string
+    {
+        $streams = $this->streams();
+        if ($streams === null) {
+            return '';
+        }
+        $memory = $this->queueMemory();
+        if ($memory !== null && $memory['used_pct'] >= (int) config('igr-monitor.max_redis_memory_pct') * $share) {
+            return 'full';
+        }
+        $backlog = array_sum(array_map(fn (array $s): int => $s['lag'] + $s['pending'], $streams));
+
+        return $backlog >= (int) config('igr-monitor.max_stream_lag') * $share || max([0, ...array_column($streams, 'oldest_seconds')]) >= (int) config('igr-monitor.max_stream_age_seconds') * $share
+            ? 'late' : null;
     }
 
     /**

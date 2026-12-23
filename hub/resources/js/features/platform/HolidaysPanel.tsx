@@ -1,6 +1,7 @@
 import { CalendarPlus, Undo2 } from 'lucide-react';
 import { useState, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type HolidayRow, usePlatformHolidays, useResetHoliday, useSetHoliday } from './settings-api';
 
@@ -99,7 +101,8 @@ export function HolidaysPanel() {
                         {t('platformSettings.holidays.add')}
                     </Button>
                 </div>
-                {list.isError ? (
+                <StaleLine query={list} />
+                {blockedByError(list) ? (
                     <ErrorState error={list.error} onRetry={() => void list.refetch()} />
                 ) : list.isPending ? (
                     <Skeleton className="igr:h-64" />
@@ -189,7 +192,7 @@ function AddHolidayDialog({ country, year, onClose }: { country: string; year: n
                             />
                             <FieldError message={errors.name} />
                         </div>
-                        {errors.form && !errors.name && !errors.date ? <p className="igr:text-sm igr:text-destructive">{errors.form}</p> : null}
+                        {errors.form && !errors.name && !errors.date ? <p className="igr:text-body igr:text-destructive">{errors.form}</p> : null}
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>

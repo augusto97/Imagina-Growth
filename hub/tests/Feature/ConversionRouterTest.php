@@ -117,6 +117,7 @@ it('envía eventos del navegador con el mismo event_id que el píxel (deduplicac
 });
 
 it('no encola dos veces el mismo evento aunque la ingesta lo publique de nuevo', function () {
+    $this->travelTo('2026-11-17T18:10:00-05:00'); // cinco minutos después de la compra de ejemplo
     Queue::fake();
     $this->destination($this->ws, Platform::Meta);
     $router = app(ConversionRouter::class);
@@ -152,6 +153,7 @@ it('sin un destino que envíe el evento no consulta nada (0.42.0, rendimiento)',
 });
 
 it('al crear, apagar o cambiar los eventos de un destino se renueva la lista (0.42.0)', function () {
+    $this->travelTo('2026-11-17T18:10:00-05:00'); // cinco minutos después de la compra de ejemplo
     Queue::fake();
     $router = app(ConversionRouter::class);
     $router->handle($this->paidEvent($this->ws, $this->site->id));
@@ -175,6 +177,7 @@ it('al crear, apagar o cambiar los eventos de un destino se renueva la lista (0.
 });
 
 it('en modo completo GA4 no recibe otra vez la vista que ya mandó el navegador; en los demás modos la manda el servidor (0.76.0)', function () {
+    $this->travelTo('2026-11-17T18:10:00-05:00');
     $view = fn (string $event, array $consent) => new EventIngested($this->ws->id, $this->site->id, $event, (string) Str::uuid7(), null, [
         'event' => $event, 'event_id' => 'x', 'occurred_at' => now()->toIso8601String(), 'source' => ['type' => 'browser'],
         'identity' => ['anonymous_id' => 'anon-1'], 'context' => ['consent' => $consent],

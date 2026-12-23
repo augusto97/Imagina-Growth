@@ -6,7 +6,7 @@
 @elseif ($status === 'suspended')
 # {{ __('Pausamos los envíos de marketing') }}
 
-{{ __('Terminó el periodo de gracia de :account. Mientras se resuelve, no salen campañas ni mensajes de marketing de los flujos y no se pueden hacer importaciones nuevas. Los datos, la medición, la bandeja y los mensajes de servicio siguen funcionando.', ['account' => $accountName]) }}
+{{ __('Terminó el periodo de gracia de :account. Mientras se resuelve, no salen campañas ni mensajes de marketing de las automatizaciones y no se pueden hacer importaciones nuevas. Los datos, la medición, la bandeja y los mensajes de servicio siguen funcionando.', ['account' => $accountName]) }}
 @else
 # {{ __('Empezó tu periodo de gracia') }}
 
