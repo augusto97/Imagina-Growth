@@ -26,4 +26,5 @@ Route::get('p/{publicKey}/reservar/{slug}', [BookingPageController::class, 'show
 Route::post('p/{publicKey}/reservar/{slug}', [BookingPageController::class, 'store'])->where('slug', '[a-z0-9-]{1,80}');
 Route::get('p/{publicKey}/cita/{token}', [BookingManageController::class, 'manage']);
 Route::get('p/{publicKey}/cita/{token}/calendario.ics', [BookingManageController::class, 'ics']);
+Route::post('p/{publicKey}/cita/{token}/saldo', [BookingManageController::class, 'payBalance']);
 Route::post('p/{publicKey}/cita/{token}/{action}', [BookingManageController::class, 'act'])->whereIn('action', ['confirmar', 'reprogramar', 'cancelar']);

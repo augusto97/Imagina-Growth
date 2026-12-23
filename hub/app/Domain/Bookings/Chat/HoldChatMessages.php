@@ -60,9 +60,11 @@ final class HoldChatMessages implements BookingChatMessages
     {
         $vars = self::vars($ws, $hold) + ['until' => self::until($ws, CarbonImmutable::instance($hold->pay_until)), 'url' => (string) $link->url];
 
+        $left = ($later = self::later($hold)) !== null ? "\n".$later : '';
+
         return $moved
-            ? __('Listo, cambié tu hora al :when. El enlace de pago es el mismo: para confirmarla, paga :amount aquí :until: :url', $vars)
-            : __('Aparté tu hora: :service, el :when. Para confirmarla, paga :amount aquí :until: :url', $vars)."\n".__('Cuando entre el pago te confirmo por aquí.');
+            ? __('Listo, cambié tu hora al :when. El enlace de pago es el mismo: para confirmarla, paga :amount aquí :until: :url', $vars).$left
+            : __('Aparté tu hora: :service, el :when. Para confirmarla, paga :amount aquí :until: :url', $vars).$left."\n".__('Cuando entre el pago te confirmo por aquí.');
     }
 
     public function reminder(Workspace $ws, BookingHold $hold, PaymentLink $link): bool
@@ -113,12 +115,13 @@ final class HoldChatMessages implements BookingChatMessages
     {
         return $this->safely(function () use ($ws, $hold): bool {
             $text = __('¡Recibimos tu pago de :amount! Tu hora del :when se ocupó mientras llegaba. No tienes que pagar otra vez: elige otra aquí.', self::vars($ws, $hold));
+            $left = ($later = self::later($hold)) !== null ? ' '.$later : '';
             $service = BookingService::query()->find($hold->service_id);
             $offer = $service !== null ? $this->slots->offer($ws, $service, new BookingDecision(allowed: true), paid: $hold) : null;
             if ($offer === null) {
-                return $this->send($ws, $hold, self::key($hold, 'unplaced'), $text.' '.BookingSettings::manageUrl($ws, (string) $hold->manage_token));
+                return $this->send($ws, $hold, self::key($hold, 'unplaced'), $text.' '.BookingSettings::manageUrl($ws, (string) $hold->manage_token).$left);
             }
-            $interactive = WhatsAppInteractive::withBody($offer['interactive'], $text);
+            $interactive = WhatsAppInteractive::withBody($offer['interactive'], $text.$left);
 
             return $this->send($ws, $hold, self::key($hold, 'unplaced'), WhatsAppInteractive::asText($interactive), $interactive);
         });
@@ -165,6 +168,12 @@ final class HoldChatMessages implements BookingChatMessages
             'when' => ChatSlots::when($ws, CarbonImmutable::instance($hold->starts_at)),
             'amount' => ChatSlots::money($hold->price, $hold->currency),
         ];
+    }
+
+    /** Con un anticipo (0.82.0), lo que queda para después; null si el enlace cobra todo. */
+    private static function later(BookingHold $hold): ?string
+    {
+        return (float) $hold->balance() > 0 ? (string) __('Los :left que faltan los pagas después.', ['left' => ChatSlots::money($hold->balance(), $hold->currency)]) : null;
     }
 
     /** «antes de las 10:45 am»; si ya es otro día, «antes del viernes 8 de enero a las 10:45 am». */

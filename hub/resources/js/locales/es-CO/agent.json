@@ -95,6 +95,7 @@
             "my_appointments": "Citas del cliente",
             "reschedule_appointment": "Cambiar una cita",
             "cancel_appointment": "Cancelar una cita",
+            "pay_appointment_balance": "Pagar lo que falta de una cita",
             "get_qualification": "Preguntas para calificar",
             "save_qualification_answer": "Guardar respuestas",
             "list_quote_calculators": "Ver los cotizadores",

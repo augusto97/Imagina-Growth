@@ -29,7 +29,7 @@
                     @switch($state)
                         @case('held')
                             <h2 id="pane-title">{{ __('Tu hora está apartada') }}</h2>
-                            <p>{{ __('Paga :amount antes de :until para confirmarla.', ['amount' => $amount, 'until' => $payUntilLabel]) }}</p>
+                            <p>{{ __('Paga :amount antes de :until para confirmarla.', ['amount' => $amount, 'until' => $payUntilLabel]) }}@if ($left) {{ __('Quedan :left para el día de la cita.', ['left' => $left]) }}@endif</p>
                             @break
                         @case('processing')
                             <h2 id="pane-title">{{ __('Tu pago está en proceso') }}</h2>
@@ -41,10 +41,11 @@
                             @break
                         @case('confirmed')
                             <h2 id="pane-title">{{ __('¡Recibimos tu pago! Tu cita quedó confirmada.') }}</h2>
+                            @if ($left)<p>{{ __('Quedan :left por pagar.', ['left' => $left]) }}</p>@endif
                             @break
                         @case('unplaced')
                             <h2 id="pane-title">{{ __('Recibimos tu pago, pero la hora se ocupó') }}</h2>
-                            <p>{{ __('Elige otra sin volver a pagar.') }}</p>
+                            <p>{{ __('Elige otra sin volver a pagar.') }}@if ($left) {{ __('Quedan :left para el día de la cita.', ['left' => $left]) }}@endif</p>
                             @break
                         @case('refunded')
                             <h2 id="pane-title">{{ __('Te devolvimos el pago') }}</h2>

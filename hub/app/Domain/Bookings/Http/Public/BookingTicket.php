@@ -82,6 +82,7 @@ final class BookingTicket
             'ok' => 'nueva', 'sentVia' => 'whatsapp', 'settings' => $settings, 'preview' => true, 'status' => 'booked',
             'bookUrl' => null, 'changeable' => true, 'rescheduling' => false, 'newStart' => null, 'newLabel' => null, 'pickUrl' => '#',
             'base' => '#', 'icsUrl' => '#', 'redirectUrl' => self::redirect($settings['redirect_url']), 'errors' => [], 'carry' => [], 'payment' => null,
+            'balance' => null, 'balancePaid' => null, 'balanceBack' => false, 'upcoming' => true,
         ];
     }
 

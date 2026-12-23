@@ -227,7 +227,8 @@ final class EndChatTask
         $when = $booking !== null ? mb_ucfirst(ChatSlots::when($workspace, CarbonImmutable::instance($booking->starts_at))).'.' : '';
         if ($booking instanceof BookingHold) {
             $until = CarbonImmutable::instance($booking->pay_until);
-            $vars = ['amount' => ChatSlots::money($booking->price, $booking->currency)];
+            $amount = ChatSlots::money($booking->price, $booking->currency);
+            $vars = ['amount' => (float) $booking->balance() > 0 ? __(':amount de anticipo', ['amount' => $amount]) : $amount];
             $tz = ChatSlots::timezone($workspace);
 
             return [__(':name apartó :service', ['name' => $name, 'service' => $service]), $when.' '.($until->setTimezone($tz)->isSameDay(now()->setTimezone($tz))

@@ -590,6 +590,7 @@
                 "apptPlace": "Lugar de la cita",
                 "apptLink": "Enlace de la cita",
                 "apptMeeting": "Enlace de la reunión",
+                "apptBalance": "Lo que falta por pagar",
                 "leadService": "Lo que pidió",
                 "leadStage": "Etapa",
                 "quoteService": "Qué se cotizó",

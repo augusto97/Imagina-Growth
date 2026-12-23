@@ -88,7 +88,17 @@ it('en un servicio que se paga antes aparta la hora, manda el enlace y termina',
     ($this->in)(fn () => expect(BookingHold::query()->where('contact_id', $this->contact->id)->where('status', 'held')->count())->toBe(1)
         ->and(Appointment::query()->count())->toBe(0));
     expect(ctaTask($this))->status->toBe('done')->end_reason->toBe('held');
-    expect(ctaNotes($this)[0])->toContain('apartó Soporte por horas')->toContain('para pagar $80.000');
+    expect(ctaNotes($this)[0])->toContain('apartó Soporte por horas')->toContain('para pagar $80.000')->not->toContain('anticipo');
+});
+
+it('con un anticipo, la persona ve las dos cifras antes de elegir y la nota dice que es el anticipo (0.82.0)', function () {
+    ($this->in)(fn () => $this->hours->forceFill(['deposit_type' => 'percent', 'deposit_value' => '30'])->save());
+    ctaStart($this, input: ['service' => $this->hours->publicId(), 'after' => 'team']);
+    expect(ctaSent($this)[0])->toContain('(60 min, $80.000). Se reserva con $24.000: al elegir te mando el enlace.');
+    $first = cbrOptions($this)[0];
+    ctaSays($this, $first['title'], button: $first['id']);
+    expect(end($this->graph)['text']['body'] ?? '')->toContain('paga $24.000 aquí')->toContain('Los $56.000 que faltan los pagas después.')
+        ->and(ctaNotes($this)[0])->toContain('para pagar $24.000 de anticipo');
 });
 
 it('elige la persona: primero el servicio y después el horario, solo con los que puede agendar', function () {

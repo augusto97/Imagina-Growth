@@ -28,7 +28,7 @@ final class SmsEstimate
         'cupon.codigo' => 16, 'cupon.descuento' => 8, 'cupon.vence' => 28,
         'pedido.numero' => 8, 'pedido.total' => 14, 'pedido.metodo_pago' => 20,
         'producto.nombre' => 40, 'producto.precio' => 14,
-        'cita.servicio' => 30, 'cita.fecha' => 28, 'cita.hora' => 8, 'cita.lugar' => 20, 'cita.duracion' => 10,
+        'cita.servicio' => 30, 'cita.fecha' => 28, 'cita.hora' => 8, 'cita.lugar' => 20, 'cita.duracion' => 10, 'cita.saldo' => 14,
         'lead.servicio' => 30, 'lead.etapa' => 20, 'cotizacion.servicio' => 30, 'cotizacion.valor' => 14, 'cobro.concepto' => 40,
         'evento.nombre' => 30, 'evento.fecha' => 28, 'evento.hora' => 8,
         'envio.estado' => 16, 'envio.transportadora' => 20, 'envio.guia' => 20, 'envio.novedad' => 60,

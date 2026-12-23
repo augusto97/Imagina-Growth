@@ -447,6 +447,10 @@ it('para agendar solo ofrece lo que esa persona puede, con el precio si se paga 
 
     app(CurrentWorkspace::class)->run($this->ws, fn () => $this->contact->forceFill(['tags' => ['Plan de Soporte']])->save());
     expect($names())->toContain('Soporte de tu plan');
+
+    // Con un anticipo (0.82.0), las dos cifras.
+    app(CurrentWorkspace::class)->run($this->ws, fn () => $paid->forceFill(['deposit_type' => 'percent', 'deposit_value' => '30'])->save());
+    expect($names())->toContain('Soporte por horas · $80.000, reservas con $24.000');
 });
 
 it('una plantilla abre un formulario: cada persona lleva su token y su respuesta cotiza aunque no tuviera chat (0.81.0)', function () {

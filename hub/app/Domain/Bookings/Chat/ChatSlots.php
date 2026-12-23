@@ -67,10 +67,14 @@ final class ChatSlots
         if ($starts === []) {
             return null;
         }
-        $body = trim($intro.' '.self::intro($service, $decision, $paid !== null, count($starts) === 1 ? self::when($workspace, $starts[0]) : null));
+        $body = trim($intro.' '.self::intro($service, $decision, $paid, count($starts) === 1 ? self::when($workspace, $starts[0]) : null));
         $interactive = self::interactive($workspace, $service, $starts,
             fn (CarbonImmutable $s) => $paid !== null ? ChatBookingIds::usePayment($paid->id, $s) : ChatBookingIds::book($service->id, $s),
-            $body, ChatBookingIds::more($service->id, $starts[count($starts) - 1]), $paid !== null ? __('ya está pagada') : self::about($service, $decision));
+            $body, ChatBookingIds::more($service->id, $starts[count($starts) - 1]), match (true) {
+                $paid === null => self::about($service, $decision),
+                (float) $paid->balance() > 0 => __('ya pagaste :amount', ['amount' => self::money($paid->price, $paid->currency)]),
+                default => __('ya está pagada'),
+            });
 
         return ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive, 'starts' => $starts];
     }
@@ -233,15 +237,26 @@ final class ChatSlots
     }
 
     /** El texto de los horarios (§5.1): qué es, cuánto dura y, si se paga antes, cuánto cuesta y cuándo llega el enlace. Con `$only` (la única hora), pregunta por esa. */
-    public static function intro(BookingService $service, BookingDecision $decision, bool $paid = false, ?string $only = null): string
+    public static function intro(BookingService $service, BookingDecision $decision, ?BookingHold $paid = null, ?string $only = null): string
     {
-        $vars = ['service' => $service->name, 'min' => $service->duration_min, 'amount' => self::money($decision->amount, $decision->currency), 'when' => (string) $only];
+        // Pagó un anticipo y se quedó sin hora (0.82.0): sirve para la que elija, pero todavía queda una parte.
+        if ($paid !== null && (float) $paid->balance() > 0) {
+            $vars = ['service' => $service->name, 'amount' => self::money($paid->price, $paid->currency), 'when' => (string) $only];
+
+            return $only !== null ? __('Ya pagaste :amount para reservar :service: no tienes que pagarlos otra vez. Tengo libre el :when. ¿Te la agendo?', $vars)
+                : __('Ya pagaste :amount para reservar :service: no tienes que pagarlos otra vez. Elige tu nueva hora:', $vars);
+        }
+        $deposit = (float) $decision->balance() > 0; // las dos cifras: lo que vale y con cuánto se reserva (0.82.0)
+        $vars = ['service' => $service->name, 'min' => $service->duration_min, 'amount' => self::money($decision->amount, $decision->currency), 'when' => (string) $only,
+            'total' => self::money($decision->total ?? $decision->amount, $decision->currency)];
 
         return match (true) {
-            $only !== null && $paid => __('Tu pago de :service ya está hecho: no tienes que pagar otra vez. Tengo libre el :when. ¿Te la agendo?', $vars),
+            $only !== null && $paid !== null => __('Tu pago de :service ya está hecho: no tienes que pagar otra vez. Tengo libre el :when. ¿Te la agendo?', $vars),
+            $only !== null && $deposit => __('Tengo libre el :when para :service (:min min, :total). Se reserva con :amount: si te sirve, te mando el enlace.', $vars),
             $only !== null && $decision->payment === 'before' => __('Tengo libre el :when para :service (:min min, :amount). Se paga antes: si te sirve, te mando el enlace.', $vars),
             $only !== null => __('Tengo libre el :when para :service (:min min). ¿Te la agendo?', $vars),
-            $paid => __('Tu pago de :service ya está hecho: no tienes que pagar otra vez. Elige tu nueva hora:', $vars),
+            $paid !== null => __('Tu pago de :service ya está hecho: no tienes que pagar otra vez. Elige tu nueva hora:', $vars),
+            $deposit => __('Estos son los horarios libres para :service (:min min, :total). Se reserva con :amount: al elegir te mando el enlace.', $vars),
             $decision->payment === 'before' => __('Estos son los horarios libres para :service (:min min, :amount). Se paga antes: al elegir te mando el enlace.', $vars),
             default => __('Estos son los horarios libres para :service (:min min). Elige el que te sirva:', $vars),
         };
@@ -250,9 +265,15 @@ final class ChatSlots
     /** «60 min · $80.000, se paga antes». */
     private static function about(BookingService $service, BookingDecision $decision): string
     {
-        return $decision->payment === 'before'
-            ? __(':min min · :amount, se paga antes', ['min' => $service->duration_min, 'amount' => self::money($decision->amount, $decision->currency)])
-            : __(':min min', ['min' => $service->duration_min]);
+        return $decision->payment === 'before' ? __(':min min', ['min' => $service->duration_min]).' · '.self::cost($decision) : __(':min min', ['min' => $service->duration_min]);
+    }
+
+    /** Lo que cuesta algo que se paga antes: «$80.000, se paga antes» o, con un anticipo (0.82.0), «$80.000, reservas con $24.000». */
+    public static function cost(BookingDecision $decision): string
+    {
+        return (float) $decision->balance() > 0
+            ? __(':total, reservas con :deposit', ['total' => self::money($decision->total, $decision->currency), 'deposit' => self::money($decision->amount, $decision->currency)])
+            : __(':amount, se paga antes', ['amount' => self::money($decision->amount, $decision->currency)]);
     }
 
     /**
@@ -283,7 +304,8 @@ final class ChatSlots
 
     /**
      * Los datos de una cita para el chat: qué, cuándo, dónde, por dónde se entra y cómo se cambia. Con Meet o Teams (o el
-     * enlace fijo del servicio) lleva el enlace para entrar (0.79.0).
+     * enlace fijo del servicio) lleva el enlace para entrar (0.79.0). Si se reservó con un anticipo, también cuánto queda y dónde
+     * se paga (0.82.0).
      */
     public static function details(Workspace $workspace, BookingService $service, Appointment $appointment): string
     {
@@ -297,7 +319,8 @@ final class ChatSlots
         ]);
 
         return $line.($join !== null ? ' '.__('Entra por aquí: :url', ['url' => $join]) : '')
-            .' '.__('Si necesitas cambiarla o cancelarla, escríbenos por aquí o entra a :url', ['url' => $vars['enlace']]);
+            .' '.__('Si necesitas cambiarla o cancelarla, escríbenos por aquí o entra a :url', ['url' => $vars['enlace']])
+            .((float) $appointment->balance_due > 0 ? "\n".__('Quedan :left por pagar. Puedes pagarlos en ese mismo enlace o el día de la cita.', ['left' => self::money($appointment->balance_due, $appointment->currency)]) : '');
     }
 
     /** Una opción del formulario de agendar (0.52.0, hasta 30): «mié 17 dic · 10:00 am». */

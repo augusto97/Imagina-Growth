@@ -77,7 +77,7 @@ final class ChatActions
     /** @param array{service: BookingService, decision: BookingDecision} $row */
     private static function servicePreview(Contact $contact, array $row): string
     {
-        return ChatSlots::intro($row['service'], $row['decision'], ChatSlots::paidHold($contact->id, $row['service']->id, 'team', null) !== null);
+        return ChatSlots::intro($row['service'], $row['decision'], ChatSlots::paidHold($contact->id, $row['service']->id, 'team', null));
     }
 
     /** @param list<array{service: BookingService, decision: BookingDecision}> $services */

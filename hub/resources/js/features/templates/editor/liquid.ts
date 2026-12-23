@@ -180,6 +180,7 @@ const VAR_KEYS: Record<string, string> = {
     'cita.lugar': 'apptPlace',
     'cita.enlace': 'apptLink',
     'cita.reunion': 'apptMeeting',
+    'cita.saldo': 'apptBalance',
     'lead.servicio': 'leadService',
     'lead.etapa': 'leadStage',
     'cotizacion.servicio': 'quoteService',

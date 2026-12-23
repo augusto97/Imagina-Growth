@@ -150,6 +150,10 @@ final class BookingPageParts
     public static function price(Workspace $workspace, BookingService $service, array $settings, ?BookingDecision $decision = null): ?string
     {
         return match (true) {
+            // Con anticipo (0.82.0), las dos cifras: lo que vale y con cuánto se reserva.
+            $decision?->payment === 'before' && $decision->amount !== null && (float) $decision->balance() > 0 => (string) __(':total · reservas con :deposit', [
+                'total' => self::money((string) $decision->total, (string) $decision->currency), 'deposit' => self::money($decision->amount, (string) $decision->currency),
+            ]),
             $decision?->payment === 'before' && $decision->amount !== null => self::money($decision->amount, (string) $decision->currency).' · '.__('se paga al agendar'),
             $decision?->payment === 'free' => (string) __('Sin costo para ti'),
             default => $settings['show_price'] && $service->price !== null ? self::money((string) $service->price, (string) $workspace->currency) : null,
@@ -157,9 +161,10 @@ final class BookingPageParts
     }
 
     /**
-     * Lo que se dice junto a «Continuar al pago»: cuánto se guarda la hora y si se devuelve. Null si no se paga ahora.
+     * Lo que se dice junto a «Continuar al pago»: cuánto se guarda la hora, qué paga hoy y qué queda si es un anticipo (0.82.0)
+     * y si se devuelve. Null si no se paga ahora.
      *
-     * @return array{hold: string, refund: string}|null
+     * @return array{hold: string, split: string|null, refund: string}|null
      */
     public static function payment(BookingService $service, BookingDecision $decision): ?array
     {
@@ -170,7 +175,11 @@ final class BookingPageParts
         $time = $minutes < 60 ? trans_choice('{1} :count minuto|[2,*] :count minutos', $minutes, ['count' => $minutes])
             : trans_choice('{1} :count hora|[2,*] :count horas', intdiv($minutes, 60), ['count' => intdiv($minutes, 60)]);
 
-        return ['hold' => __('Te apartamos la hora :time mientras pagas.', ['time' => $time]), 'refund' => self::refund($service)];
+        $split = (float) $decision->balance() > 0 ? (string) __('Hoy pagas :amount. Quedan :left para el día de la cita.', [
+            'amount' => self::money((string) $decision->amount, (string) $decision->currency), 'left' => self::money($decision->balance(), (string) $decision->currency),
+        ]) : null;
+
+        return ['hold' => __('Te apartamos la hora :time mientras pagas.', ['time' => $time]), 'split' => $split, 'refund' => self::refund($service)];
     }
 
     /** Si se devuelve el pago al cancelar, dicho antes de pagar. */

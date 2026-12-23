@@ -206,7 +206,7 @@ final class BookingTask
         if ($starts === []) {
             return null;
         }
-        $interactive = $this->options($workspace, $service, $starts, $paid, ChatSlots::intro($service, $decision, $paid !== null, count($starts) === 1 ? ChatSlots::when($workspace, $starts[0]) : null));
+        $interactive = $this->options($workspace, $service, $starts, $paid, ChatSlots::intro($service, $decision, $paid, count($starts) === 1 ? ChatSlots::when($workspace, $starts[0]) : null));
 
         return ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive, 'starts' => $starts];
     }

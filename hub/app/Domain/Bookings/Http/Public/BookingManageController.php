@@ -43,6 +43,7 @@ final class BookingManageController
         private readonly BookingPageParts $parts,
         private readonly BookingTicket $ticket,
         private readonly BookingHoldPage $holds,
+        private readonly BookingBalancePage $balance,
     ) {}
 
     /** GET /p/{key}/cita/{token}?ok=…&reprogramar=1&mes=&dia=&hora= — la cita o, si todavía no existe, su hora apartada */
@@ -58,7 +59,10 @@ final class BookingManageController
             : $this->managePage($request, $workspace, $key, $found, []));
     }
 
-    /** GET /p/{key}/cita/{token}/estado — `{state, pay_until}`: la página de la hora apartada pregunta si ya llegó el pago (0.79.0) */
+    /**
+     * GET /p/{key}/cita/{token}/estado — `{state, pay_until}`: la página de la hora apartada pregunta si ya llegó el pago (0.79.0).
+     * Una cita con anticipo (0.82.0) trae también `balance`: `due`, `processing`, `closed`, `paid` o null.
+     */
     public function status(Request $request, string $key, string $token): Response
     {
         $ctx = $this->find($request, $key, $token, 60, 'manage-state');
@@ -67,7 +71,7 @@ final class BookingManageController
         }
         [$workspace, $found] = $ctx;
         $data = $found instanceof BookingHold ? $this->current->run($workspace, fn () => $this->holds->status($request, $workspace, $found))
-            : ['state' => 'confirmed', 'pay_until' => null];
+            : ['state' => 'confirmed', 'pay_until' => null] + $this->current->run($workspace, fn () => $this->balance->status($request, $workspace, $found));
 
         return response()->json($data)->withHeaders(['Cache-Control' => 'no-store, private', 'X-Robots-Tag' => 'noindex', 'Referrer-Policy' => 'no-referrer']);
     }
@@ -86,6 +90,22 @@ final class BookingManageController
         return $this->onHold($request, $key, $token, function (Workspace $workspace, BookingHold $hold) use ($request, $place): void {
             $place->handle($workspace, $hold, BookingPageParts::instant($request->input('start')), self::person($request));
         }, '?ok=pagada');
+    }
+
+    /** POST /p/{key}/cita/{token}/saldo — «Pagar lo que falta» (0.82.0): lleva a la pasarela; si no se puede, la página dice por qué */
+    public function payBalance(Request $request, string $key, string $token): Response
+    {
+        $ctx = $this->appointment($request, $key, $token, 10, 'manage-balance');
+        if ($ctx instanceof Response) {
+            return $ctx;
+        }
+        [$workspace, $appointment] = $ctx;
+
+        return $this->current->run($workspace, function () use ($request, $workspace, $key, $appointment): Response {
+            $pay = $this->balance->pay($workspace, $appointment);
+
+            return isset($pay['url']) ? self::to($pay['url']) : $this->managePage($request, $workspace, $key, $appointment->refresh(), ['form' => $pay['error']], $pay['status']);
+        });
     }
 
     /** @param Closure(Workspace, BookingHold): void $do */
@@ -203,7 +223,12 @@ final class BookingManageController
         $base = BookingPageParts::base($key).'/cita/'.$appointment->manage_token;
         $carry = [['reprogramar', '1']];
         $settings = BookingSettings::for($workspace);
-        $ok = self::ok($request, $appointment);
+        $back = $this->balance->back($request, $workspace, $appointment); // antes que nada: si el pago ya entró, deja la cita al día
+        $ok = match (true) {
+            is_array($back) => 'saldo',
+            $back => null,
+            default => self::ok($request, $appointment),
+        };
 
         $picker = [];
         $newStart = null;
@@ -241,6 +266,11 @@ final class BookingManageController
                 default => null,
             },
             'payment' => self::payment($appointment, $service),
+            // Lo que falta si se reservó con un anticipo (0.82.0), y lo que acaba de pagar de eso.
+            'balance' => BookingBalancePage::data($appointment),
+            'balancePaid' => is_array($back) ? $back : null,
+            'balanceBack' => $back === true,
+            'upcoming' => $start->isFuture(),
             'settings' => $settings,
             'preview' => false,
             'status' => $appointment->status,
@@ -260,17 +290,19 @@ final class BookingManageController
 
     /**
      * Lo que la página dice del pago (0.79.0): cuánto pagó, si se le devuelve al cancelar (se advierte **antes**) y en qué va
-     * la devolución. Null si no pagó por adelantado.
+     * la devolución. Null si no pagó por adelantado. Con un anticipo (0.82.0), `amount` es todo lo que ha pagado y `total`, lo que
+     * vale, mientras falte algo por pagar.
      *
-     * @return array{status: string, amount: string, refundable: bool, told: string|null}|null
+     * @return array{status: string, amount: string, refundable: bool, told: string|null, total: string|null}|null
      */
     private static function payment(Appointment $appointment, ?BookingService $service): ?array
     {
         return ! in_array($appointment->payment_status, ['paid', 'refund_due', 'refunded'], true) ? null : [
             'status' => $appointment->payment_status,
-            'amount' => BookingPageParts::money((string) $appointment->price, (string) $appointment->currency),
+            'amount' => BookingPageParts::money($appointment->payment_status === 'refunded' ? RefundPolicy::returned($appointment) : RefundPolicy::pending($appointment), (string) $appointment->currency),
             'refundable' => RefundPolicy::onCancel($appointment, $service),
             'told' => RefundPolicy::told($appointment, $service),
+            'total' => (float) $appointment->balance_due > 0 ? BookingPageParts::money((string) $appointment->total, (string) $appointment->currency) : null,
         ];
     }
 
@@ -283,9 +315,9 @@ final class BookingManageController
     }
 
     /** @return array{0: Workspace, 1: Appointment}|Response */
-    private function appointment(Request $request, string $key, string $token, int $perMinute): array|Response
+    private function appointment(Request $request, string $key, string $token, int $perMinute, string $bucket = 'manage'): array|Response
     {
-        $ctx = $this->find($request, $key, $token, $perMinute);
+        $ctx = $this->find($request, $key, $token, $perMinute, $bucket);
         if ($ctx instanceof Response) {
             return $ctx;
         }

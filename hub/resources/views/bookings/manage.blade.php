@@ -6,6 +6,8 @@
 @section('content')
     @php
         $live = ! $preview;
+        // Vuelve de pagar lo que falta y todavía no aparece (0.82.0): la página pregunta sola y nadie debe pagar dos veces.
+        $watching = $balance && ($balanceBack || $balance['state'] === 'processing');
         $parts = explode(' ', $day);
     @endphp
     <div class="shell">
@@ -35,6 +37,14 @@
                         @else
                             <p>{{ __('Guarda este enlace: con él ves, cambias o cancelas tu cita cuando quieras.') }}</p>
                         @endif
+                    </div>
+                </div>
+            @elseif ($ok === 'saldo')
+                <div class="hero" role="status">
+                    <span class="mark">@include('bookings._icon', ['name' => 'check'])</span>
+                    <div>
+                        <h2 id="pane-title">{{ __('¡Recibimos tu pago de :amount!', ['amount' => $balancePaid['paid']]) }}</h2>
+                        <p>{{ $balancePaid['extra'] ? __('Esta cita ya no tenía nada por pagar: el equipo te lo devuelve.') : ($balance ? __('Todavía quedan :due por pagar.', ['due' => $balance['due']]) : __('Ya no debes nada de esta cita.')) }}</p>
                     </div>
                 </div>
             @elseif ($ok === 'cancelada')
@@ -97,10 +107,24 @@
                             @default <span class="badge">{{ __('Agendada') }}</span>
                         @endswitch
                         @if ($payment)
-                            <span class="badge {{ $payment['status'] === 'paid' ? 'ok' : '' }}">{{ match ($payment['status']) { 'paid' => __('Pagaste :amount', ['amount' => $payment['amount']]), 'refund_due' => __('Te devolvemos :amount', ['amount' => $payment['amount']]), default => __('Te devolvimos :amount', ['amount' => $payment['amount']]) } }}</span>
+                            <span class="badge {{ $payment['status'] === 'paid' ? 'ok' : '' }}">{{ match ($payment['status']) { 'paid' => $payment['total'] ? __('Pagaste :amount de :total', ['amount' => $payment['amount'], 'total' => $payment['total']]) : __('Pagaste :amount', ['amount' => $payment['amount']]), 'refund_due' => __('Te devolvemos :amount', ['amount' => $payment['amount']]), default => __('Te devolvimos :amount', ['amount' => $payment['amount']]) } }}</span>
                         @endif
                     </div>
                 </div>
+                @if ($balance)
+                    <div class="owe">
+                        <p class="block-title">{{ __('Quedan :due por pagar', ['due' => $balance['due']]) }}</p>
+                        @if ($balance['state'] === 'processing')
+                            <p class="info">@include('bookings._icon', ['name' => 'clock'])<span>{{ __('Tu pago está en proceso: no pagues otra vez. Apenas se apruebe te confirmamos.') }}</span></p>
+                        @elseif ($balance['state'] === 'due')
+                            @if ($balanceBack)<p class="info">@include('bookings._icon', ['name' => 'info'])<span>{{ __('Si ya pagaste, no pagues otra vez: la confirmación puede tardar un momento y esta página se actualiza sola.') }}</span></p>@endif
+                            <form method="post" action="{{ $base }}/saldo" data-once><button type="submit" class="block {{ $balanceBack ? 'secondary' : '' }}" data-busy="{{ __('Un momento…') }}">{{ __('Pagar lo que falta') }}</button></form>
+                            @if ($upcoming)<p class="small muted" style="margin:8px 0 0">{{ __('Puedes pagarlo ahora o el día de la cita.') }}</p>@endif
+                        @else
+                            <p class="small muted" style="margin:0">{{ __('Para pagarlo, escríbele al negocio.') }}</p>
+                        @endif
+                    </div>
+                @endif
                 @if ($place && $status !== 'cancelled')
                     <div class="place">
                         @include('bookings._icon', ['name' => $place['kind'] === 'onsite' ? 'map' : $place['kind']])
@@ -148,4 +172,24 @@
 @endsection
 @section('scripts')
     @include('bookings._script')
+    @if ($balance && $live)
+        <script>
+            (function () {
+                // Volver atrás desde la pasarela muestra la página guardada: se carga otra vez para no ofrecer lo que ya pagó.
+                window.addEventListener('pageshow', function (e) { if (e.persisted) { window.location.reload(); } });
+                @if ($watching)
+                    var now = @json($balance['state']), url = @json($base.'/estado?volvio=1'), started = Date.now();
+                    function ask() {
+                        fetch(url, { headers: { 'Accept': 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) {
+                            if (s && s.balance !== undefined && s.balance !== now) { window.location.reload(); }
+                        }).catch(function () {});
+                    }
+                    ask();
+                    // Cada 5 segundos hasta 10 minutos; al volver a esta pestaña empieza otra vez.
+                    setInterval(function () { if (!document.hidden && Date.now() - started < 600000) { ask(); } }, 5000);
+                    document.addEventListener('visibilitychange', function () { if (!document.hidden) { started = Date.now(); ask(); } });
+                @endif
+            })();
+        </script>
+    @endif
 @endsection

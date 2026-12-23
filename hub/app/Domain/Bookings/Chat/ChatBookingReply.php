@@ -12,6 +12,7 @@ use App\Domain\Bookings\Exceptions\BookingBusy;
 use App\Domain\Bookings\Exceptions\BookingNotAllowed;
 use App\Domain\Bookings\Exceptions\PaymentLinkFailed;
 use App\Domain\Bookings\Holds\PlacePaidHold;
+use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
@@ -325,7 +326,7 @@ final class ChatBookingReply implements ShouldQueue
             'when' => ChatSlots::when($workspace, CarbonImmutable::instance($appointment->starts_at)),
         ]).' '.match ($appointment->payment_status) {
             // Lo que se devuelve lo decidió la agenda al cancelar (0.79.0); aquí solo se dice.
-            'refund_due', 'refunded' => __('Te devolvemos :amount; el equipo te confirma cuando salga.', ['amount' => ChatSlots::money($appointment->price, $appointment->currency)]),
+            'refund_due', 'refunded' => __('Te devolvemos :amount; el equipo te confirma cuando salga.', ['amount' => ChatSlots::money($appointment->payment_status === 'refunded' ? RefundPolicy::returned($appointment) : RefundPolicy::pending($appointment), $appointment->currency)]),
             'paid' => $service?->refund_hours !== null
                 ? __('Como faltaban menos de :hours horas, el pago no se devuelve.', ['hours' => $service->refund_hours])
                 : __('El pago no se devuelve.'),

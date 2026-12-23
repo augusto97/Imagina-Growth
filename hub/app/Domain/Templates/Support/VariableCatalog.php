@@ -97,6 +97,9 @@ final class VariableCatalog
                 ['expr' => '{{ cita.lugar }}', 'label' => __('Lugar'), 'example' => __('presencial'), 'phase' => 5],
                 ['expr' => '{{ cita.enlace }}', 'label' => __('Enlace para reprogramar o cancelar'), 'example' => $url.'/cita/…', 'phase' => 5],
                 ['expr' => '{{ cita.reunion }}', 'label' => __('Enlace de la reunión (Meet o Teams)'), 'example' => 'https://meet.google.com/abc-defg-hij', 'phase' => 5],
+                // Con un anticipo (0.82.0). Vacía si no debe nada: con el valor de respaldo sirve en una plantilla de WhatsApp,
+                // que no acepta variables vacías. Se paga en el enlace de la cita.
+                ['expr' => "{{ cita.saldo | moneda | default: '\$0' }}", 'label' => __('Lo que falta por pagar ($0 si no debe nada)'), 'example' => $money($price['pintura']), 'phase' => 5],
             ]],
             ['key' => 'lead', 'label' => __('Lead'), 'items' => [
                 ['expr' => "{{ lead.servicio | default: 'tu solicitud' }}", 'label' => __('Lo que pidió'), 'example' => 'Valoración inicial', 'phase' => 5],

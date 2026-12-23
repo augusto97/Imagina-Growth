@@ -7,6 +7,7 @@ namespace App\Domain\Bookings\Chat;
 use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Models\Appointment;
+use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
@@ -47,6 +48,7 @@ final class BookingAgentTools
         private readonly BookingRules $rules,
         private readonly ChatSlots $slots,
         private readonly DriverRegistry $drivers,
+        private readonly BalanceAgentTool $balance,
     ) {}
 
     /** @return list<AiTool> */
@@ -57,7 +59,10 @@ final class BookingAgentTools
                 fn (array $in) => ['available' => false, 'message' => 'Este negocio no agenda citas por aquí; ofrece pasar con una persona.'])];
         }
 
-        return [$this->services($run), $this->offer($run), $this->mine($run), $this->reschedule($run), $this->cancel($run)];
+        // Lo que falta de una cita (0.82.0), solo si el negocio pide anticipos: si no, el agente ve lo mismo de siempre.
+        $deposits = BalanceAgentTool::used();
+
+        return [$this->services($run), $this->offer($run), $this->mine($run, $deposits), $this->reschedule($run), $this->cancel($run), ...($deposits ? $this->balance->for($run) : [])];
     }
 
     private function services(AgentRun $run): AiTool
@@ -86,14 +91,17 @@ final class BookingAgentTools
 
     /**
      * Lo que paga esa persona: `none` (no se cobra al agendar; el precio va como información), `before` (paga antes) o `free`
-     * (se cobra, pero ella no lo paga: el precio no va).
+     * (se cobra, pero ella no lo paga: el precio no va). Con un anticipo (0.82.0), `price` es lo que vale, `deposit` lo que paga
+     * para reservar y `pay_later` lo que queda: el modelo no hace ninguna cuenta.
      *
      * @return array<string, mixed>
      */
     private static function payment(BookingService $s, BookingDecision $decision): array
     {
         return match ($decision->payment) {
-            'before' => ['payment' => 'before', 'price' => $decision->amount, 'currency' => $decision->currency, 'pay_within_min' => $decision->holdMinutes],
+            'before' => (float) $decision->balance() > 0
+                ? ['payment' => 'before', 'price' => $decision->total, 'deposit' => $decision->amount, 'pay_later' => $decision->balance(), 'currency' => $decision->currency, 'pay_within_min' => $decision->holdMinutes]
+                : ['payment' => 'before', 'price' => $decision->amount, 'currency' => $decision->currency, 'pay_within_min' => $decision->holdMinutes],
             'free' => ['payment' => 'free'],
             default => ['payment' => 'none', 'price' => $s->price],
         };
@@ -138,15 +146,18 @@ final class BookingAgentTools
                 }
                 // El enlace de la página, solo si ahí podría agendar lo mismo y pagando lo mismo.
                 $page = $this->rules->decide($run->workspace, $service, null, 'typed', 'page');
-                $extra = ['service' => $service->name] + ($paid !== null ? ['payment' => 'already_paid'] : self::payment($service, $decision))
+                $extra = ['service' => $service->name] + ($paid !== null ? ['payment' => 'already_paid'] + self::split($paid) : self::payment($service, $decision))
                     + ($paid === null && $page->allowed && $page->payment === $decision->payment ? ['booking_url' => BookingSettings::pageUrl($run->workspace, $service->slug)] : []);
                 $offer = $this->slots->offer($run->workspace, $service, $decision, self::str($in['date'] ?? null), self::part($in['part_of_day'] ?? null), self::str($in['time'] ?? null), paid: $paid);
                 if ($offer === null) {
                     return ['available' => false, 'message' => 'No hay horarios libres con eso. Ofrece otro día'.(isset($extra['booking_url']) ? ' o el enlace para ver todos.' : '.')] + $extra;
                 }
                 $note = match ($extra['payment']) {
-                    'before' => ' Se paga antes: dile cuánto cuesta y que, al elegir la hora, se la guardamos '.$decision->holdMinutes.' minutos y le llega el enlace para pagarla.',
-                    'already_paid' => ' Su pago ya está hecho y sirve para la hora que elija: no le cobres otra vez.',
+                    'before' => isset($extra['deposit'])
+                        ? ' Se reserva con un anticipo: dile cuánto cuesta (price), cuánto paga ahora (deposit) y cuánto queda para después (pay_later), y que, al elegir la hora, se la guardamos '.$decision->holdMinutes.' minutos y le llega el enlace para pagar el anticipo.'
+                        : ' Se paga antes: dile cuánto cuesta y que, al elegir la hora, se la guardamos '.$decision->holdMinutes.' minutos y le llega el enlace para pagarla.',
+                    'already_paid' => isset($extra['pay_later']) ? ' Ya pagó el anticipo (amount_paid) y sirve para la hora que elija: no se lo cobres otra vez. Le queda pay_later para después.'
+                        : ' Su pago ya está hecho y sirve para la hora que elija: no le cobres otra vez.',
                     default => '',
                 };
 
@@ -154,23 +165,31 @@ final class BookingAgentTools
             });
     }
 
-    private function mine(AgentRun $run): AiTool
+    /** @param bool $deposits si el negocio pide anticipos: también dice lo que falta por pagar (0.82.0) */
+    private function mine(AgentRun $run, bool $deposits): AiTool
     {
-        return new AiTool('my_appointments', 'Las próximas citas de la persona de este chat (solo las suyas) y las horas que tiene apartadas mientras paga.', self::schema([]),
-            function (array $in) use ($run): array {
+        return new AiTool('my_appointments', 'Las próximas citas de la persona de este chat (solo las suyas) y las horas que tiene apartadas mientras paga.'
+            .($deposits ? ' También cuánto ha pagado y cuánto le falta (due) de las que reservó con un anticipo.' : ''), self::schema([]),
+            function (array $in) use ($run, $deposits): array {
                 if ($run->contact === null) {
                     return ['appointments' => []];
                 }
                 $held = $this->held($run, $run->contact->id);
 
-                return ['appointments' => Appointment::query()->where('contact_id', $run->contact->id)
+                $out = ['appointments' => Appointment::query()->where('contact_id', $run->contact->id)
                     ->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>', now())->orderBy('starts_at')->limit(5)->get()
                     ->map(fn (Appointment $a) => [
                         'appointment_id' => $a->publicId(),
                         'service' => (string) BookingService::query()->whereKey($a->service_id)->value('name'),
                         'when' => ChatSlots::when($run->workspace, CarbonImmutable::instance($a->starts_at)),
                         'confirmed' => $a->status === 'confirmed',
-                    ] + ($a->payment_status === 'paid' ? ['paid' => true] : []))->values()->all()]
+                    ] + BalanceAgentTool::facts($run, $a))->values()->all()]
+                    + ($deposits ? BalanceAgentTool::past($run, $run->contact->id) : []);
+                if ($deposits) {
+                    $out['due_note'] = 'due es lo que falta por pagar de una cita: dilo tal cual, sin calcular nada. Si quiere pagarlo, usa '.BalanceAgentTool::NAME.'. Con due_status processing, la pasarela lo está procesando: que no pague otra vez.';
+                }
+
+                return $out
                     + ($held !== [] ? ['held' => $held, 'held_note' => 'Horas apartadas que todavía no son citas. waiting: falta el pago; comparte payment_link si lo pide y dile hasta cuándo se la guardamos; si no la quiere, no tiene que hacer nada. '
                         .'processing: la pasarela lo está procesando; le avisamos por aquí. paid_choose_time: ya pagó y su hora se ocupó; ofrécele horarios con offer_appointment_slots, sin cobrar otra vez.'] : []);
             });
@@ -189,13 +208,26 @@ final class BookingAgentTools
             $out[] = array_filter([
                 'service' => $service?->name, 'service_id' => $service?->publicId(), 'status' => $status,
                 'when' => $status !== 'paid_choose_time' ? ChatSlots::when($run->workspace, CarbonImmutable::instance($hold->starts_at)) : null,
-                'price' => $hold->price, 'currency' => $hold->currency,
+                ...self::split($hold) ?: ['price' => $hold->price], 'currency' => $hold->currency,
                 'pay_before' => $status === 'waiting' ? ChatSlots::when($run->workspace, CarbonImmutable::instance($hold->pay_until)) : null,
                 'payment_link' => $status === 'waiting' && $link?->status === 'pending' && $hold->pay_until->isFuture() ? $link->url : null,
             ], fn ($v) => $v !== null);
         }
 
         return $out;
+    }
+
+    /**
+     * Una hora apartada con un anticipo (0.82.0): lo que vale, lo que se paga (o ya se pagó) para reservarla y lo que queda.
+     * Vacío si se cobra todo.
+     *
+     * @return array<string, string|null>
+     */
+    private static function split(BookingHold $hold): array
+    {
+        return (float) $hold->balance() > 0
+            ? ['price' => $hold->total, $hold->status === 'unplaced' ? 'amount_paid' : 'deposit' => $hold->price, 'pay_later' => $hold->balance()]
+            : [];
     }
 
     private function reschedule(AgentRun $run): AiTool
@@ -260,7 +292,7 @@ final class BookingAgentTools
         }
 
         return match (true) {
-            RefundPolicy::onCancel($appointment, $service) => __('Te devolvemos :amount.', ['amount' => ChatSlots::money($appointment->price, $appointment->currency)]),
+            RefundPolicy::onCancel($appointment, $service) => __('Te devolvemos :amount.', ['amount' => ChatSlots::money(RefundPolicy::pending($appointment), $appointment->currency)]),
             $service?->refund_hours === null => __('El pago no se devuelve.'),
             default => __('Faltan menos de :hours horas: el pago no se devuelve.', ['hours' => $service->refund_hours]),
         };

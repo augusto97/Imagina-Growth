@@ -677,7 +677,8 @@ final class SendInboxMessage
         $this->chargeLinkId = $link->id;
         $amount = self::money((string) $link->amount, $link->currency);
 
-        return ($link->kind === 'deposit'
+        // El de una cita (0.82.0) ya dice «Anticipo · …» o «Saldo · …» en el concepto.
+        return ($link->kind === 'deposit' && $link->booking_id === null
             ? __('Aquí puedes pagar el anticipo de :concept (:amount):', ['concept' => $link->concept, 'amount' => $amount])
             : __('Aquí puedes pagar :concept (:amount):', ['concept' => $link->concept, 'amount' => $amount]))
             ."\n".$link->url;

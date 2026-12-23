@@ -166,7 +166,7 @@
         .solo .biz { justify-content: center; }
 
         /* Servicios */
-        .services { display: grid; gap: 8px; }
+        .services { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
         a.service { display: flex; gap: 12px; align-items: center; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; transition: border-color .12s, background .12s; }
         a.service[aria-disabled="true"] { opacity: .7; }
         a.service[href]:hover { border-color: var(--accent-line); background: var(--hover); }
@@ -174,7 +174,7 @@
         .service .body { min-width: 0; flex: 1; }
         .service strong { display: block; font-size: 15.5px; }
         .service .sub { color: var(--muted); font-size: 13.5px; display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; }
-        .service .sub span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+        .service .sub span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
         .service .sub svg.i { width: 14px; height: 14px; }
         .service .text { color: var(--muted); font-size: 13.5px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .service .go { color: var(--soft); }

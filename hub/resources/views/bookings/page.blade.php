@@ -111,7 +111,7 @@
 
                     <div class="submit">
                         <button type="submit" class="block" data-busy="{{ $payment ? __('Un momento…') : __('Agendando…') }}" @disabled($preview)>{{ $payment ? __('Continuar al pago') : __('Agendar cita') }}</button>
-                        @if ($payment)<p class="note">@include('bookings._icon', ['name' => 'clock'])<span>{{ $payment['hold'] }} {{ $payment['refund'] }}</span></p>@endif
+                        @if ($payment)<p class="note">@include('bookings._icon', ['name' => 'clock'])<span>{{ $payment['hold'] }} @if ($payment['split'])<strong>{{ $payment['split'] }}</strong> @endif{{ $payment['refund'] }}</span></p>@endif
                         <p class="note">@include('bookings._icon', ['name' => 'shield']){{ __('Te enviamos la confirmación y los recordatorios por WhatsApp o correo. Puedes reprogramar o cancelar desde el enlace que te llega.') }}</p>
                     </div>
                 </form>

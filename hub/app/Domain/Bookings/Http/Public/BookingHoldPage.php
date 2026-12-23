@@ -83,6 +83,8 @@ final class BookingHoldPage
             'time' => $time,
             'staffName' => $hold->staff_id !== null ? BookingStaff::query()->find($hold->staff_id)?->name : null,
             'amount' => BookingPageParts::money((string) ($hold->status === 'held' || $link === null ? $hold->price : $link->paid_amount ?? $hold->price), $hold->currency),
+            // Con un anticipo (0.82.0), lo que queda para después de reservar.
+            'left' => (float) $hold->balance() > 0 ? BookingPageParts::money($hold->balance(), $hold->currency) : null,
             'provider' => $link !== null ? PaymentTexts::provider($link->provider) : null,
             // Con el enlace cerrado no se ofrece pagar.
             'payUrl' => $state === 'held' && $link?->status === 'pending' ? $link->url : null,
