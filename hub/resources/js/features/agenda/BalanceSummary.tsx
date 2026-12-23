@@ -9,9 +9,10 @@ import { MoreMenu } from '@/components/ui/more-menu';
 import { paidInAll } from '@/features/payments/payments';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
+import { AppointmentRefund, RefundNote } from './AppointmentRefund';
 import type { BalanceStep } from './BalanceDialogs';
 import { balanceText, money } from './model';
-import { PartBack, RefundedButton } from './PaymentParts';
+import { PartBack } from './PaymentParts';
 import type { AppointmentDetail, BalanceDetail } from './types';
 
 /**
@@ -28,20 +29,20 @@ export function BalanceSummary({ detail, balance, name, onStep }: { detail: Appo
     const refund = detail.refund ?? null;
     // La pasarela pudo devolver solo el anticipo: sigue «por devolver» hasta que se devuelva también lo demás.
     const depositBack = detail.payment_status === 'refunded' || (refund !== null && !refund.payments.some((p) => p.kind !== 'balance'));
-    const received = (refund?.payments.length ?? 0) || balance.payments.filter((p) => p.status === 'paid').length + 1;
-    const kept = detail.payment_status === 'paid' && detail.status === 'cancelled';
+    // Con una parte devuelta (0.85.0) se dice cuánto y de cuánto: «Pagó $40.000 de $80.000» no sería verdad.
+    const account = detail.returnable && Number(detail.returnable.returned) > 0 ? detail.returnable : null;
     const link = balance.link;
 
     return (
         <div className="igr:space-y-2.5">
-            <p className="igr:font-medium">{detail.payment_status === 'refunded' ? t(Number(balance.paid) > 0 ? 'agenda.pay.balance.returnedPart' : 'agenda.pay.balance.returned') : balanceText(balance, workspace.locale, t)}</p>
-            {refund !== null ? (
-                <p className="igr:text-warning">
-                    {t('agenda.pay.refund.due', { amount: show(refund.amount) })} {t('agenda.pay.balance.refundHow')}
-                </p>
-            ) : kept ? (
-                <p className="igr:text-muted-foreground">{t('agenda.pay.refund.kept')}</p>
-            ) : null}
+            <p className="igr:font-medium">
+                {account !== null
+                    ? t('agenda.pay.balance.returnedOf', { amount: show(account.returned), total: show(account.total), left: show(account.left) })
+                    : detail.payment_status === 'refunded'
+                      ? t(Number(balance.paid) > 0 ? 'agenda.pay.balance.returnedPart' : 'agenda.pay.balance.returned')
+                      : balanceText(balance, workspace.locale, t)}
+            </p>
+            <RefundNote detail={detail} />
             <ul className="igr:space-y-2" aria-label={t('agenda.pay.balance.list')}>
                 {deposit !== null ? (
                     <PaymentRow
@@ -81,8 +82,8 @@ export function BalanceSummary({ detail, balance, name, onStep }: { detail: Appo
                           : null}
                 </p>
             ) : null}
-            {refund !== null || kept ? (
-                deposit !== null ? <RefundedButton id={detail.id} payment={deposit} name={name} total={refund?.amount ?? balance.paid} several={received > 1} /> : null
+            {refund !== null || detail.status === 'cancelled' ? (
+                <AppointmentRefund detail={detail} name={name} />
             ) : canCollect && (balance.can_charge || balance.can_record) ? (
                 <div className="igr:flex igr:flex-wrap igr:gap-2">
                     {balance.can_charge ? (

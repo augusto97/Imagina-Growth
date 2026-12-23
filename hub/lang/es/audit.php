@@ -90,7 +90,7 @@ return [
         'payments.link_paid' => 'El cliente pagó un enlace de cobro',
         'payments.link_cancelled' => 'Anuló un enlace de cobro',
         'payments.amount_mismatch' => 'Llegó un pago menor que el enlace de cobro (no se marcó como pagado)',
-        'payments.link_refunded' => 'Devolvieron o anularon el pago de un enlace de cobro (ya no cuenta como venta)',
+        'payments.link_refunded' => 'Devolvieron o anularon el pago de un enlace de cobro (lo devuelto ya no cuenta como venta)',
         'payments.duplicate' => 'Pagaron dos veces el mismo enlace de cobro (hay que devolver uno)',
         'payments.link_reminded' => 'Le recordó un cobro a un cliente',
         'payments.link_reviewed' => 'Marcó como revisado un cobro',
@@ -585,6 +585,16 @@ return [
         'onsite_widget.paused' => 'Estado',
         'onsite_widget.archived' => 'Estado',
         'onsite_widget.updated' => 'Estado',
+    ],
+
+    // El dinero que una acción dice con su propio nombre y en la moneda del registro (0.85.0): «Devuelto: $60.000».
+    'money_of' => [
+        'appointment.refund_due.amount' => 'Por devolver',
+        'appointment.refunded.amount' => 'Devuelto',
+        'appointment.refunded.kept' => 'Se quedó el negocio',
+        'appointment.refunded.left' => 'Falta por devolver',
+        'payments.link_refunded.amount' => 'Devuelto',
+        'payments.link_refunded.kept' => 'Sigue contando como venta',
     ],
 
     'fields' => [

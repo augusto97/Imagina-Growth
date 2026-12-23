@@ -14,7 +14,7 @@ import { formatDateTime, formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type Charges, type ChargeSource, type PaymentLink, useCancelCharge } from './api';
 import { LazyChargeDialog } from './LazyChargeDialog';
-import { conceptOf, linkTone } from './payments';
+import { conceptOf, linkTone, paidInAll } from './payments';
 
 /**
  * «Cobros» en el perfil del chat y en el lead (0.51.0): «Cobrar» con la pasarela conectada y los últimos enlaces de la
@@ -81,6 +81,9 @@ function LinkRow({ link, source }: { link: PaymentLink; source: ChargeSource }) 
     // Con la hora del negocio, no la del computador de quien mira.
     const when = (iso: string | null) => formatDateTime(iso, workspace.locale, workspace.timezone);
     const concept = conceptOf(link.kind, link.concept);
+    // Si le devolvieron una parte (0.85.0), `paid_amount` es lo que queda: se dice lo que pagó y, aparte, lo devuelto.
+    const left = link.paid_amount ?? link.amount;
+    const paid = money(paidInAll(left, link.refunded_amount));
     return (
         <li className="igr:space-y-1 igr:py-2.5 igr:text-support igr:first:pt-1 igr:last:pb-0">
             <div className="igr:flex igr:items-start igr:justify-between igr:gap-2">
@@ -98,10 +101,11 @@ function LinkRow({ link, source }: { link: PaymentLink; source: ChargeSource }) 
             {link.status === 'paid' ? (
                 <p className="igr:text-caption igr:text-muted-foreground">
                     {link.payment_method
-                        ? t('payments.card.paidWith', { amount: money(link.paid_amount ?? link.amount), method: link.payment_method, when: when(link.paid_at) })
-                        : t('payments.card.paid', { amount: money(link.paid_amount ?? link.amount), when: when(link.paid_at) })}
+                        ? t('payments.card.paidWith', { amount: paid, method: link.payment_method, when: when(link.paid_at) })
+                        : t('payments.card.paid', { amount: paid, when: when(link.paid_at) })}
                 </p>
             ) : null}
+            {link.status === 'paid' && Number(link.refunded_amount ?? 0) > 0 ? <p className="igr:text-caption">{t('payments.card.refundedPart', { amount: money(link.refunded_amount ?? '0'), left: money(left) })}</p> : null}
             {link.status === 'pending' && link.url ? (
                 <>
                     {link.expires_at ? <p className="igr:text-caption igr:text-muted-foreground">{t('payments.card.until', { when: when(link.expires_at) })}</p> : null}

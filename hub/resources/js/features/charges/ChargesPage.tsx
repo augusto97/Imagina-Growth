@@ -296,7 +296,7 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
                     </Attention>
                 ) : null}
                 {c.refund_due ? (
-                    <Attention>{t(`chargeList.refundDue.${c.manual ? 'here' : c.payment_id ? 'numbered' : 'gateway'}`, { amount: money(c.paid_amount ?? c.amount), provider: c.provider_label, number: c.payment_id ?? '' })}</Attention>
+                    <Attention>{t(`chargeList.refundDue.${Number(c.refunded_amount ?? 0) > 0 ? 'rest' : c.manual ? 'here' : c.payment_id ? 'numbered' : 'gateway'}`, { amount: money(c.paid_amount ?? c.amount), provider: c.provider_label, number: c.payment_id ?? '' })}</Attention>
                 ) : null}
                 {c.status === 'paid' && Number(c.refunded_amount ?? 0) > 0 ? (
                     <p className="igr:text-support">{t('chargeList.refundedPart', { amount: money(c.refunded_amount ?? '0'), total: money(paidInAll(c.paid_amount, c.refunded_amount)) })}</p>

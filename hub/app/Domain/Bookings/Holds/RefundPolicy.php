@@ -18,7 +18,7 @@ use Carbon\CarbonImmutable;
  * La página y el chat lo dicen **antes** de cancelar con esta misma regla.
  *
  * Lo que se devuelve (0.82.0, docs/diseno/anticipos-citas.md §5.4) es todo lo que pagó: el anticipo y lo que haya pagado del
- * saldo, cada uno por donde entró. `pending`, `returned` y `payments` son las únicas que hacen esa cuenta. Lo que ya se le devolvió a
+ * saldo, cada uno por donde entró. `pending`, `returned`, `payments` y `tally` son las únicas que hacen esa cuenta. Lo que ya se le devolvió a
  * medias (0.84.0, `appointments.refunded_amount`) no se le debe otra vez.
  */
 final class RefundPolicy
@@ -71,6 +71,33 @@ final class RefundPolicy
         return array_values([...($deposit?->status === 'paid' ? [$deposit] : []), ...$balance]);
     }
 
+    /**
+     * La cuenta pago por pago (0.85.0): cuánto pagó, cuánto se le ha devuelto y cuánto queda, que es lo que todavía se puede anotar con «Ya
+     * la devolví» (`RefundAppointment`). Sale de los cobros y no de en qué quedó la cita: cuenta también un aviso de la pasarela que la
+     * cita no ha anotado y sirve para la que ya se cerró con una parte.
+     *
+     * @return array{total: string, returned: string, left: string, payments: list<PaymentLink>} `payments`: los que siguen recibidos, en el orden en que sale el dinero (del último del saldo al que la reservó)
+     */
+    public static function tally(Appointment $appointment): array
+    {
+        $deposit = BalanceBook::deposit($appointment);
+        $balance = ! $appointment->hasDeposit() ? [] : PaymentLink::query()->where('balance_for', $appointment->id)->whereIn('status', ['paid', 'refunded'])->whereNotNull('counts_in')
+            ->orderByDesc('paid_at')->orderByDesc('id')->get()->all();
+        [$left, $returned, $payments] = ['0.00', '0.00', []];
+        foreach ([...$balance, ...($deposit !== null ? [$deposit] : [])] as $payment) {
+            $amount = Decimal::of($payment->paid_amount ?? $payment->amount);
+            if ($payment->status === 'paid') {
+                $left = Decimal::add($left, $amount);
+                $returned = Decimal::add($returned, Decimal::of($payment->refunded_amount ?? '0'));
+                $payments[] = $payment;
+            } elseif ($payment->status === 'refunded') {
+                $returned = Decimal::add($returned, $amount);
+            }
+        }
+
+        return ['total' => Decimal::add($left, $returned), 'returned' => $returned, 'left' => $left, 'payments' => $payments];
+    }
+
     /** ¿Se le devuelve si el cliente cancela ahora? */
     public static function onCancel(Appointment $appointment, ?BookingService $service): bool
     {
@@ -80,16 +107,22 @@ final class RefundPolicy
             && CarbonImmutable::instance($appointment->starts_at)->subHours($hours)->greaterThanOrEqualTo(CarbonImmutable::now());
     }
 
-    /** Lo que se le dice al cliente del pago de una cita que ya se canceló; null si no había pagado. */
+    /**
+     * Lo que se le dice al cliente del pago de una cita que ya se canceló; null si no había pagado. Si se le devolvió una parte (0.85.0),
+     * cuánto de cuánto: nunca «no se devuelve» ni una cifra que no salió.
+     */
     public static function told(Appointment $appointment, ?BookingService $service): ?string
     {
         $hours = $service?->refund_hours;
-        $amount = OrderActions::money($appointment->payment_status === 'refunded' ? self::returned($appointment) : self::pending($appointment), (string) $appointment->currency);
+        [$back, $left] = [self::returned($appointment), self::pending($appointment)];
+        $money = fn (string $amount): string => OrderActions::money($amount, (string) $appointment->currency);
 
         $told = match (true) {
-            $appointment->payment_status === 'refund_due' => __('Te devolvemos :amount; el equipo te confirma cuando salga.', ['amount' => $amount]),
-            $appointment->payment_status === 'refunded' => __('Te devolvimos :amount.', ['amount' => $amount]),
-            ! self::paid($appointment) => null,
+            $appointment->payment_status === 'refund_due' => ((float) $back > 0 ? __('Ya te devolvimos :amount.', ['amount' => $money($back)]).' ' : '')
+                .__('Te devolvemos :amount; el equipo te confirma cuando salga.', ['amount' => $money($left)]),
+            $appointment->payment_status !== 'refunded' && ! self::paid($appointment) => null,
+            (float) $back > 0 && (float) $left > 0 => __('Te devolvimos :amount de :total.', ['amount' => $money($back), 'total' => $money(Decimal::add($back, $left))]),
+            $appointment->payment_status === 'refunded' => __('Te devolvimos :amount.', ['amount' => $money($back)]),
             $hours !== null && $hours > 0 && ! self::onCancel($appointment, $service) => trans_choice('{1} Como faltaba menos de :count hora, el pago no se devuelve.|[2,*] Como faltaban menos de :count horas, el pago no se devuelve.', $hours, ['count' => $hours]),
             default => __('El pago no se devuelve.'),
         };

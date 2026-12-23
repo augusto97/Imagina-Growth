@@ -283,17 +283,18 @@ describe('cancelar', () => {
 
         const due = appointment({ status: 'cancelled', payment_status: 'refund_due', balance: { ...settled } });
         const back = { amount: '80000.00', currency: 'COP', payments: [{ ...deposit, status: 'refund_due', kind: 'deposit' }, { ...deposit, amount: '56000.00', provider: 'En el negocio', payment_id: null, kind: 'balance' }] };
-        const post = mockApi(detail({ ...settled, payments: [{ ...cash, can_undo: false }], ...closed }), { refund: back }, due).mockResolvedValue({});
+        const returnable = { total: '80000.00', returned: '0.00', left: '80000.00', currency: 'COP', payments: [...back.payments].reverse() };
+        const post = mockApi(detail({ ...settled, payments: [{ ...cash, can_undo: false }], ...closed }), { refund: back, returnable }, due).mockResolvedValue({});
         panel(due);
         const s = await sheet();
         expect(await s.findByText('Hay que devolverle $80.000. Devuelve cada pago por donde entró.')).toBeInTheDocument();
         expect(s.getByText(/^Anticipo: \$24\.000 con Mercado Pago/)).toBeInTheDocument();
         expect(s.getByText('Saldo: $56.000 en el negocio (efectivo)')).toBeInTheDocument();
         await user.click(s.getByRole('button', { name: 'Ya la devolví' }));
-        const ask = within(await screen.findByRole('alertdialog', { name: '¿Ya le devolviste $80.000 a Andrea Gil?' }));
-        expect(ask.getByText(/Pagó en varias partes/)).toBeInTheDocument();
-        await user.click(ask.getByRole('button', { name: 'Sí, ya la devolví' }));
-        expect(post).toHaveBeenCalledWith(`${BASE}/refunded`, {});
+        const ask = within(await screen.findByRole('alertdialog', { name: '¿Cuánto le devolviste a Andrea Gil?' }));
+        expect(within(ask.getByRole('list', { name: 'Devuélvelo por donde entró' })).getAllByRole('listitem')).toHaveLength(2);
+        await user.click(ask.getByRole('button', { name: 'Anotar la devolución' }));
+        expect(post).toHaveBeenCalledWith(`${BASE}/refunded`, { expected: '80000.00' });
     });
 });
 

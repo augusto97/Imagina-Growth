@@ -204,6 +204,25 @@ export interface AppointmentRefund {
     payments: (AppointmentPayment & { kind: string })[];
 }
 
+/**
+ * Lo que se puede anotar con «Ya la devolví» (0.85.0): cuánto pagó, cuánto se le ha devuelto y cuánto queda, con los pagos en el orden en
+ * que sale el dinero (del último del saldo al que reservó la cita).
+ */
+export interface AppointmentReturnable {
+    total: string;
+    returned: string;
+    left: string;
+    currency: string | null;
+    payments: (AppointmentPayment & { kind: string })[];
+}
+
+/** `POST …/refunded`: sin `amount`, todo lo que queda; con `keep`, nada más. `expected`: lo que quedaba al abrirla. */
+export interface AppointmentRefunded {
+    amount?: string;
+    keep?: boolean;
+    expected: string;
+}
+
 /** `POST …/balance-link`: el enlace y, si se mandó por el chat, qué pasó con el mensaje. */
 export interface BalanceLinkResult {
     appointment: Appointment;
@@ -444,6 +463,8 @@ export interface AppointmentDetail extends Appointment {
     balance?: BalanceDetail | null;
     /** Lo que hay que devolver (0.82.0); null si no hay nada por devolver. */
     refund?: AppointmentRefund | null;
+    /** Lo que se puede anotar como devuelto (0.85.0): también en una cancelada que se quedó con una parte; null si no hay nada. */
+    returnable?: AppointmentReturnable | null;
     /** La sesión del paquete que usó (0.83.0); null si no es de uno. */
     package?: AppointmentPackage | null;
 }

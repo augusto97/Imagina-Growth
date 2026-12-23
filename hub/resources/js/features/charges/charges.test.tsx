@@ -251,6 +251,13 @@ describe('pantalla «Cobros»', () => {
         cleanup();
         show(undefined, '/w/ws_1/cobros?estado=paid');
         expect(within(await screen.findByTestId('charge-pyl_1')).getByText('Por devolver')).toBeTruthy();
+        cleanup();
+        // Ya salió una parte (0.85.0): lo demás se le devuelve o se lo queda el negocio, y eso se decide en la cita.
+        reply = () => [200, page([charge({ ...back, payment_id: '987654321', paid_amount: '20000.00', refunded_amount: '40000.00' })])];
+        show(undefined, '/w/ws_1/cobros?estado=refund_due');
+        const part = within(await screen.findByTestId('charge-pyl_1'));
+        expect(part.getByText('Se canceló su cita y faltan $20.000 por devolver. Devuélveselos o, si te los quedas, cierra la devolución en la cita.')).toBeTruthy();
+        expect(part.getByText('Se devolvieron $40.000 de $60.000.')).toBeTruthy();
     });
 
     it.each([

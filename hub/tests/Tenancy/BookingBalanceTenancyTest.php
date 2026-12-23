@@ -3,6 +3,7 @@
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Bookings\Balance\ApplyBalancePayment;
 use App\Domain\Bookings\Balance\AppointmentMoney;
+use App\Domain\Bookings\Holds\RefundAppointment;
 use App\Domain\Payments\Models\PaymentLink;
 use Carbon\CarbonImmutable;
 
@@ -10,7 +11,7 @@ require_once __DIR__.'/../Feature/Bookings/BalanceFixtures.php';
 
 /*
  * El saldo de una cita (0.82.0) no cruza negocios: ni verlo, ni cobrarlo, ni marcarlo pagado, ni deshacerlo, ni perdonarlo, ni
- * mover la cuenta con un trabajo que lleve el espacio de trabajo de otro.
+ * mover la cuenta con un trabajo que lleve el espacio de trabajo de otro. Tampoco anotar cuánto se devolvió (0.85.0).
  */
 
 it('un negocio no ve ni toca el saldo de otro', function () {
@@ -44,4 +45,26 @@ it('un negocio no ve ni toca el saldo de otro', function () {
     expect(balanceOf($a))->toBe(balanceIs('36000.00', '20000.00'))
         ->and(app(MoneyGenerated::class)->forWorkspace($mine, CarbonImmutable::now()->startOfMonth(), CarbonImmutable::now()->addDay())['store_total'])->toBe('0.00')
         ->and(bookingIn($mine, fn () => PaymentLink::query()->count()))->toBe(0);
+});
+
+it('un negocio no anota la devolución de la cita de otro', function () {
+    balanceSetup($this);
+    $a = balanceBooked($this);
+    balanceCash($this, $a, '20000');
+    $this->actingAs($this->owner)->postJson("{$this->base}/appointments/{$a->publicId()}/cancel")->assertOk()->assertJsonPath('payment_status', 'refund_due');
+    $payments = fn (): array => bookingIn($this->ws, fn () => PaymentLink::query()->orderBy('id')->get()->map(fn (PaymentLink $l) => [$l->status, $l->paid_amount, $l->refunded_amount])->all());
+    $before = $payments();
+    $me = $this->userWith2fa();
+    $mine = $this->workspaceFor($me, 'Mi negocio');
+
+    $this->actingAs($me);
+    foreach ([$mine, $this->ws] as $ws) {
+        foreach ([[], ['amount' => 10000], ['amount' => 10000, 'expected' => '44000.00'], ['keep' => true]] as $body) {
+            $this->postJson("/api/w/{$ws->publicId()}/bookings/appointments/{$a->publicId()}/refunded", $body)->assertNotFound();
+        }
+    }
+    // Ni la clase que lo hace, si le llegara la cita de otro negocio.
+    bookingIn($mine, fn () => app(RefundAppointment::class)->handle($mine, $a->replicate()->forceFill(['id' => $a->id]), '10000.00', null, false, $me->id));
+
+    expect(bookingIn($this->ws, fn () => $a->refresh()->payment_status))->toBe('refund_due')->and($a->refunded_amount)->toBeNull()->and($payments())->toBe($before);
 });

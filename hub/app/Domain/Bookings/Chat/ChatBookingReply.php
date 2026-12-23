@@ -316,10 +316,11 @@ final class ChatBookingReply implements ShouldQueue
         if ($appointment === null) {
             return ['text' => __('No encontré esa cita.')];
         }
-        if ($appointment->status === 'cancelled') {
-            return ['text' => __('Esa cita ya estaba cancelada.')];
-        }
         $service = BookingService::query()->find($appointment->service_id);
+        if ($appointment->status === 'cancelled') {
+            // Volvió a tocar el botón: en qué quedó su pago (0.85.0).
+            return ['text' => trim(__('Esa cita ya estaba cancelada.').' '.RefundPolicy::told($appointment, $service))];
+        }
         try {
             $this->change->cancel($workspace, $appointment, 'contact', confirmedInChat: true);
         } catch (InvalidArgumentException) {
@@ -331,14 +332,10 @@ final class ChatBookingReply implements ShouldQueue
         return ['text' => __('Listo, cancelamos tu cita de :service del :when.', [
             'service' => $service !== null ? $service->name : __('tu servicio'),
             'when' => ChatSlots::when($workspace, CarbonImmutable::instance($appointment->starts_at)),
-        ]).' '.match ($appointment->payment_status) {
-            // Lo que se devuelve lo decidió la agenda al cancelar (0.79.0); aquí solo se dice.
-            'refund_due', 'refunded' => __('Te devolvemos :amount; el equipo te confirma cuando salga.', ['amount' => ChatSlots::money($appointment->payment_status === 'refunded' ? RefundPolicy::returned($appointment) : RefundPolicy::pending($appointment), $appointment->currency)]),
-            'paid' => $service?->refund_hours !== null
-                ? __('Como faltaban menos de :hours horas, el pago no se devuelve.', ['hours' => $service->refund_hours])
-                : __('El pago no se devuelve.'),
-            'package' => (string) PackageReturn::after($appointment), // si recuperó la sesión y cuántas le quedan (0.83.0)
-            default => __('Si quieres agendar otra, escríbenos por aquí.'),
+        ]).' '.match (true) {
+            $appointment->payment_status === 'package' => (string) PackageReturn::after($appointment), // si recuperó la sesión y cuántas le quedan (0.83.0)
+            // Lo que se devuelve lo decidió la agenda al cancelar (0.79.0); aquí solo se dice, con las palabras de la página y del correo.
+            default => RefundPolicy::told($appointment, $service) ?? __('Si quieres agendar otra, escríbenos por aquí.'),
         }];
     }
 

@@ -204,9 +204,9 @@ export function useAgendaMutations(ws: string) {
             mutationFn: ({ id, ...data }: { id: string; start: string; staff_id?: string | null; other_time?: boolean }) => api.post<Appointment>(`${base(ws)}/holds/${enc(id)}/place`, data),
             onSettled: done,
         }),
-        /** «Ya la devolví»: de una cita (`ap_…`) o de un pago sin hora (`hd_…`). */
-        refunded: useMutation({
-            mutationFn: (id: string) => api.post<unknown>(`${base(ws)}/${id.startsWith('hd_') ? 'holds' : 'appointments'}/${enc(id)}/refunded`, {}),
+        /** «Ya la devolví» de un pago que se quedó sin hora: se devuelve completo. El de una cita es `useAppointmentRefund`. */
+        refundedHold: useMutation({
+            mutationFn: (id: string) => api.post<{ hold: BookingHold }>(`${base(ws)}/holds/${enc(id)}/refunded`, {}),
             onSettled: done,
         }),
     };
