@@ -1,3 +1,4 @@
+import { datesLast } from '@/features/gallery/order';
 import type { GalleryEntry } from '@/features/gallery/types';
 import type { TemplateSummary } from '@/features/templates/api';
 import type { CampaignPatch } from './api';
@@ -87,13 +88,13 @@ export function libraryChoices(templates: TemplateSummary[], { channel, textOnly
         .map((row) => row.tpl);
 }
 
-/** «Diseños listos»: los de la galería del canal hechos para campañas (los de las automatizaciones no salen). SMS no tiene. */
+/** «Diseños listos»: los de la galería del canal hechos para campañas (los de las automatizaciones no salen) y al final los de cada fecha. SMS no tiene. */
 export function designChoices(entries: GalleryEntry[], channel: CampaignChannel, q = ''): GalleryEntry[] {
     if (channel === 'sms') return [];
     const needle = fold(q.trim());
-    return entries.filter(
-        (e) => e.flow === null && e.channel === channel && e.category === 'marketing' && (needle === '' || fold(`${e.name} ${e.description}`).includes(needle)),
-    );
+    return entries
+        .filter((e) => e.flow === null && e.channel === channel && e.category === 'marketing' && (needle === '' || fold(`${e.name} ${e.description}`).includes(needle)))
+        .sort(datesLast);
 }
 
 /** Elegir otro mensaje para la versión: `own` borra el suyo; `library` deja de usar la plantilla de Plantillas (no se borra). */

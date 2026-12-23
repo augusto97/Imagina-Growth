@@ -159,6 +159,11 @@ describe('la galería «¿Con qué empiezas?»', () => {
         expect(designChoices(all, 'email', 'navidad')).toEqual([]);
     });
 
+    it('«Diseños listos»: los de cada fecha especial van al final, sin tapar a los demás (0.85.0)', () => {
+        const all = [entry({ key: 'wa_date_navidad', channel: 'whatsapp' }), entry({ key: 'wa_gal_promo', channel: 'whatsapp' }), entry({ key: 'wa_date_halloween', channel: 'whatsapp' }), entry({ key: 'wa_gal_news', channel: 'whatsapp' })];
+        expect(designChoices(all, 'whatsapp').map((e) => e.key)).toEqual(['wa_gal_promo', 'wa_gal_news', 'wa_date_navidad', 'wa_date_halloween']);
+    });
+
     it('qué se pierde al elegir otro mensaje o al cambiar de canal', () => {
         expect(replaceKind(null)).toBeNull();
         expect(replaceKind({ owned: true })).toBe('own');

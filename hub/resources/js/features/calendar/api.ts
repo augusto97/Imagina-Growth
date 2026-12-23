@@ -8,7 +8,9 @@ import type {
     CalendarResponse,
     MomentKey,
     PlatformCalendarResponse,
+    PrepareDateResult,
 } from './types';
+import { waitingForMeta } from './whatsapp';
 
 /*
  * Calendario comercial (modulos.md M10). Del espacio de trabajo en hub/routes/api/calendar.php; las excepciones de la
@@ -25,7 +27,8 @@ export function useCommercialCalendar(ws: string, days = 180, enabled = true) {
     return useQuery({
         queryKey: calendarKeys.upcoming(ws, days),
         queryFn: ({ signal }) => api.get<CalendarResponse>(`${wsPath(ws)}/calendar?days=${days}`, signal),
-        staleTime: 10 * 60_000,
+        // Con un WhatsApp en revisión, al volver a la pantalla se pregunta otra vez: Meta suele responder en minutos (0.85.0).
+        staleTime: (query) => (waitingForMeta(query.state.data?.data ?? []) > 0 ? 30_000 : 10 * 60_000),
         enabled,
     });
 }
@@ -40,6 +43,13 @@ export function useCreateCalendarCampaign(ws: string) {
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'calendar'] });
             void qc.invalidateQueries({ queryKey: ['ws', ws, 'campaigns'] });
         },
+    });
+}
+
+/** Manda a revisión de Meta el WhatsApp que nombra la fecha (0.85.0). Repetirlo no manda otro. Quien los manda refresca al final (`usePrepareDates`). */
+export function usePrepareDateWhatsApp(ws: string) {
+    return useMutation({
+        mutationFn: (key: MomentKey) => api.post<PrepareDateResult>(`${wsPath(ws)}/calendar/${encodeURIComponent(key)}/whatsapp`),
     });
 }
 

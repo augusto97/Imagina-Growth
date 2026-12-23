@@ -8,7 +8,9 @@ import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { useCreateCalendarCampaign } from './api';
 import { DateBadge } from './DateBadge';
+import { DateWhatsAppLine } from './DateWhatsApp';
 import type { CalendarMoment } from './types';
+import type { OwnDate } from './whatsapp';
 
 /** «lunes, 7 de diciembre» de una fecha Y-m-d (sin zona). */
 export function momentDate(ymd: string, locale: string, withWeekday = false): string {
@@ -48,9 +50,10 @@ export function useCreateMomentCampaign() {
 
 /**
  * Una fecha del calendario en una fila (0.84.0): cuándo es, cuántos días faltan y cuándo conviene enviarla, las ideas y el botón para
- * dejar la campaña lista. Por qué canal sale y a cuántas personas se dice una sola vez, arriba de la lista.
+ * dejar la campaña lista. Por qué canal sale y a cuántas personas se dice una sola vez, arriba de la lista. Las fechas grandes dicen
+ * además en qué va su WhatsApp propio (0.85.0).
  */
-export function MomentRow({ moment: m }: { moment: CalendarMoment }) {
+export function MomentRow({ moment: m, onPrepare }: { moment: CalendarMoment; onPrepare: (dates: OwnDate[]) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
@@ -68,6 +71,7 @@ export function MomentRow({ moment: m }: { moment: CalendarMoment }) {
                     {range ? <> · {range}</> : null}
                 </p>
                 <p className="igr:text-support igr:text-muted-foreground">{sendOnText(t, m.send_on, workspace.locale, workspace.timezone)}</p>
+                <DateWhatsAppLine moment={m} onPrepare={onPrepare} />
                 {m.ideas.length > 0 ? (
                     <InlineFold className="igr:pt-1" label={<span className="igr:font-medium igr:text-primary">{t('campaigns.moments.ideas', { count: m.ideas.length })}</span>}>
                         <ul className="igr:mt-1 igr:list-disc igr:space-y-0.5 igr:pl-5 igr:text-support igr:text-muted-foreground">

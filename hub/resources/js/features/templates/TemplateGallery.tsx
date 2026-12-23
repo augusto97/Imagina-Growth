@@ -12,6 +12,7 @@ import { businessKind } from '@/features/flows/business';
 import { useGallery, useInstallFromGallery } from '@/features/gallery/api';
 import { GalleryPreviewDialog } from '@/features/gallery/GalleryPreviewDialog';
 import { GalleryThumb } from '@/features/gallery/GalleryThumb';
+import { datesLast } from '@/features/gallery/order';
 import type { GalleryChannel, GalleryEntry, GalleryGoal } from '@/features/gallery/types';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { blockedByError } from '@/lib/staleQuery';
@@ -39,8 +40,8 @@ export function TemplateGallery() {
         () =>
             (all ?? [])
                 .filter((e) => (goal === 'all' || e.goal === goal) && (channel === '' || e.channel === channel))
-                // Primero las de la galería (gal_*), luego las de las automatizaciones; WhatsApp antes que correo.
-                .sort((a, b) => Number(a.flow !== null) - Number(b.flow !== null) || Number(a.channel !== 'whatsapp') - Number(b.channel !== 'whatsapp')),
+                // Primero las de la galería (gal_*), luego las de las automatizaciones y al final las de cada fecha; WhatsApp antes que correo.
+                .sort((a, b) => datesLast(a, b) || Number(a.flow !== null) - Number(b.flow !== null) || Number(a.channel !== 'whatsapp') - Number(b.channel !== 'whatsapp')),
         [all, goal, channel],
     );
     const goals = GOALS.filter((g) => g === goal || (all ?? []).some((e) => e.goal === g));
