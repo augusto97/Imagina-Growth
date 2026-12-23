@@ -6,13 +6,14 @@ namespace App\Domain\Services\Queries;
 
 use App\Analytics\Semantic\Period;
 use App\Domain\Intelligence\Insights\Support\Data;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Los indicadores de un negocio sin tienda (rediseño v2 §11.2) que comparten el Inicio (`GET home`) y los Resultados
  * de servicios (`GET services/results`): leads nuevos, tiempo de primera respuesta (mediana en minutos), citas
- * agendadas y cumplidas, tasa de cierre (ganados ÷ cerrados del periodo) y valor ganado; la serie diaria de leads y
- * valor ganado, y los leads por origen. Todo de MariaDB y siempre filtrado por `workspace_id`.
+ * agendadas y cumplidas, tasa de cierre (ganados ÷ cerrados del periodo) y valor ganado (`LeadMoney`: lo que pagó el que ganó un
+ * pago, en su fecha, y el valor del que ganó el equipo); la serie diaria de leads y valor ganado, y los leads por origen. Todo de MariaDB y siempre filtrado por `workspace_id`.
  */
 final class ServicesKpis
 {
@@ -37,7 +38,7 @@ final class ServicesKpis
             'appointments_booked' => (float) (clone $appointments)->whereBetween('created_at', $range)->count(),
             'appointments_attended' => (float) (clone $appointments)->where('status', 'completed')->whereBetween('starts_at', $range)->count(),
             'close_rate' => $closed > 0 ? round($wonCount / $closed * 100, 1) : null,
-            'won_value' => (float) $won->sum('value_ws'),
+            'won_value' => (float) LeadMoney::entries($workspaceId, $p->from, $p->to)->sum('money.amount'),
         ];
     }
 
@@ -55,8 +56,8 @@ final class ServicesKpis
             ->selectRaw('DATE(DATE_ADD(created_at, INTERVAL ? SECOND)) AS d, COUNT(*) AS n', $offset)->groupBy('d')->get() as $r) {
             $rows[(string) $r->d]['leads'] = (float) $r->n;
         }
-        foreach (DB::table('leads')->where('workspace_id', $workspaceId)->whereBetween('won_at', $range)
-            ->selectRaw('DATE(DATE_ADD(won_at, INTERVAL ? SECOND)) AS d, COALESCE(SUM(value_ws), 0) AS v', $offset)->groupBy('d')->get() as $r) {
+        foreach (LeadMoney::entries($workspaceId, $series->from, $series->to)
+            ->selectRaw('DATE(DATE_ADD(money.at, INTERVAL ? SECOND)) AS d, COALESCE(SUM(money.amount), 0) AS v', $offset)->groupBy('d')->get() as $r) {
             $rows[(string) $r->d]['won_value'] = (float) $r->v;
         }
         $list = [];

@@ -93,6 +93,8 @@ return [
         'payments.link_refunded' => 'Devolvieron o anularon el pago de un enlace de cobro (ya no cuenta como venta)',
         'payments.duplicate' => 'Pagaron dos veces el mismo enlace de cobro (hay que devolver uno)',
         'payments.link_reminded' => 'Le recordó un cobro a un cliente',
+        'payments.recorded' => 'Anotó un pago que un cliente hizo por fuera de la plataforma',
+        'payments.record_undone' => 'Deshizo un pago que se había anotado',
         'payments.link_reviewed' => 'Marcó como revisado un cobro',
         'payments.links_exported' => 'Descargó la lista de cobros',
         'order.action_requested' => 'Le pidió al cliente confirmar un cambio de su pedido',

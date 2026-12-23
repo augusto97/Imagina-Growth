@@ -6,6 +6,7 @@ namespace App\Analytics\Semantic;
 
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Reports\Queries\ChatResults;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
@@ -17,9 +18,9 @@ use Illuminate\Support\Facades\DB;
  * datos», la API y el MCP. Solo se parten por fecha y no llevan los filtros de los tableros (`MetricQuery` lo revisa).
  *
  * Las cifras son **las** de siempre, no otra definición: lo vendido desde los chats sale de
- * `MoneyGenerated::listSales(..., 'conversations')` (la misma regla de `fromConversations`, el Inicio y los informes),
- * los chats de `ChatResults::customerMessages` (los de los informes) y los leads ganados con la regla de
- * `MoneyGenerated` (etapa `won` con `won_at` en el periodo).
+ * `MoneyGenerated::payments(..., 'conversations')` (la misma regla de `fromConversations`, el Inicio y los informes),
+ * los chats de `ChatResults::customerMessages` (los de los informes), los leads ganados por su `won_at` y su valor con
+ * `LeadMoney`, la misma regla de `MoneyGenerated`.
  */
 final class ActivityMetrics
 {
@@ -58,14 +59,13 @@ final class ActivityMetrics
                 $put($bucket, 'leads_new', (int) $n);
             }
         }
-        $won = fn () => $this->between($leads()->whereNotNull('won_at'), 'won_at', $period);
         if (in_array('leads_won', $metrics, true)) {
-            foreach ($this->grouped($won(), 'won_at', $period, $byDate, 'COUNT(*)') as $bucket => $n) {
+            foreach ($this->grouped($this->between($leads()->whereNotNull('won_at'), 'won_at', $period), 'won_at', $period, $byDate, 'COUNT(*)') as $bucket => $n) {
                 $put($bucket, 'leads_won', (int) $n);
             }
         }
         if (in_array('leads_won_value', $metrics, true)) {
-            foreach ($this->grouped($won(), 'won_at', $period, $byDate, 'COALESCE(SUM(value_ws), 0)') as $bucket => $sum) {
+            foreach ($this->grouped(LeadMoney::entries($workspace->id, $period->from, $period->to), 'money.at', $period, $byDate, 'COALESCE(SUM(money.amount), 0)') as $bucket => $sum) {
                 $put($bucket, 'leads_won_value', Decimal::of((string) $sum));
             }
         }
@@ -106,13 +106,12 @@ final class ActivityMetrics
     private function chatSales(Workspace $workspace, Period $period, bool $byDate): array
     {
         $out = [];
-        $sales = app(MoneyGenerated::class)->listSales($workspace, $period->from, $period->to, 'conversations', PHP_INT_MAX)['rows'];
-        foreach ($sales as $sale) {
+        foreach (app(MoneyGenerated::class)->payments($workspace, $period->from, $period->to, 'conversations') as $sale) {
             $bucket = $byDate && $sale['at'] !== null ? self::bucketOf(CarbonImmutable::parse((string) $sale['at'])->setTimezone($period->timezone), $period->granularity) : '';
             $sums = $out[$bucket] ?? ['chat_sales' => '0.00', 'chat_orders' => 0, 'ai_chat_sales' => '0.00', 'team_chat_sales' => '0.00'];
             $amount = (string) $sale['amount'];
             $sums['chat_sales'] = Decimal::add((string) $sums['chat_sales'], $amount);
-            $sums['chat_orders'] = (int) $sums['chat_orders'] + 1;
+            $sums['chat_orders'] = (int) $sums['chat_orders'] + $sale['count'];
             if ($sale['by'] === 'ai') {
                 $sums['ai_chat_sales'] = Decimal::add((string) $sums['ai_chat_sales'], $amount);
             } elseif ($sale['by'] === 'team') {

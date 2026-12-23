@@ -23,6 +23,7 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Money\Decimal;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * «Cobros» (0.81.0, modulos.md M11): todos los enlaces de pago del negocio, los del chat, los de un lead, los de las citas,
@@ -136,7 +137,9 @@ final class ChargeList
         $due = $bookings === [] ? [] : self::due($links);
         $leads = Lead::query()->whereIn('id', $ids('lead_id'))->when(! $seesAll, fn (Builder $q) => $q->where('owner_id', $userId))->pluck('id')->flip()->all();
 
-        return array_map(function (PaymentLink $l) use ($people, $openIds, $users, $chats, $dates, $booked, $due, $leads, $timezone, $userId, $seesAll): array {
+        $manages = Gate::allows('ws.manageServices');
+
+        return array_map(function (PaymentLink $l) use ($people, $openIds, $users, $chats, $dates, $booked, $due, $leads, $timezone, $userId, $seesAll, $manages): array {
             $contact = $people->get($l->contact_id);
             $chat = $chats[$l->id] ?? null;
             $booking = $l->booking_id ?? $l->balance_for;
@@ -173,7 +176,7 @@ final class ChargeList
                 'can_cancel' => $l->isPending() && ! $l->overdue() && ($seesAll || $l->created_by === $userId),
             ];
 
-            return PaymentLinks::present($l) + self::package($l) + $row;
+            return PaymentLinks::present($l, $manages) + self::package($l) + $row;
         }, $links);
     }
 

@@ -12,10 +12,12 @@ use App\Domain\Quotes\Models\Quote;
 use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadPipeline;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -43,6 +45,8 @@ final class ContactServicesController
         $pipelines = LeadPipeline::query()->whereIn('id', $leads->pluck('pipeline_id')->filter()->unique()->values()->all())->get()->keyBy('id');
         $default = $leads->contains(fn (Lead $l) => $l->pipeline_id === null || ! $pipelines->has($l->pipeline_id)) ? Pipelines::default($workspace->id) : null;
 
+        $paid = LeadMoney::paid($workspace->id, array_values($leads->map(fn (Lead $l) => $l->id)->all()));
+
         $now = now();
         $upcoming = Appointment::query()->where('contact_id', $person->id)->where('starts_at', '>=', $now)->orderBy('starts_at')->limit(self::LIMIT)->get();
         $past = Appointment::query()->where('contact_id', $person->id)->where('starts_at', '<', $now)->orderByDesc('starts_at')->limit(self::LIMIT)->get();
@@ -56,7 +60,7 @@ final class ContactServicesController
 
         return response()->json([
             'currency' => $workspace->currency,
-            'leads' => $leads->map(function (Lead $l) use ($pipelines, $default): array {
+            'leads' => $leads->map(function (Lead $l) use ($pipelines, $default, $paid): array {
                 $pipeline = $pipelines->get((string) $l->pipeline_id) ?? $default;
                 $stage = $pipeline?->stage($l->stage);
 
@@ -69,6 +73,8 @@ final class ContactServicesController
                     'score' => (int) $l->score,
                     'service' => $l->service,
                     'value' => $l->value_ws,
+                    'paid' => $paid[$l->id] ?? null,
+                    'won_by_payment' => (bool) $l->won_by_payment,
                     'origin' => $l->origin,
                     'next_step' => $l->next_step,
                     'next_step_at' => $l->next_step_at?->toIso8601String(),
@@ -101,7 +107,7 @@ final class ContactServicesController
                 'lead_id' => $q->lead_id !== null ? PrefixedId::encode('ld', $q->lead_id) : null,
             ])->values(),
             'totals' => [
-                'won_value' => number_format((float) Lead::query()->where('contact_id', $person->id)->whereNotNull('won_at')->sum('value_ws'), 2, '.', ''),
+                'won_value' => number_format((float) Lead::query()->where('contact_id', $person->id)->whereNotNull('won_at')->sum(DB::raw(LeadMoney::SOLD)), 2, '.', ''),
                 'appointments_completed' => (int) ($counts['completed'] ?? 0),
                 'appointments_no_show' => (int) ($counts['no_show'] ?? 0),
                 'appointments_upcoming' => $upcoming->whereIn('status', Appointment::ACTIVE)->count(),

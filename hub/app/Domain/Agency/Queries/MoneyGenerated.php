@@ -41,6 +41,11 @@ use Illuminate\Support\Facades\DB;
  * `bookings`, cotizador → `quotes`. Los leads creados a mano o por la API cuentan
  * como ventas, no como dinero generado. Un lead ganado es una venta, igual que un pedido.
  *
+ * **Lo que se paga por partes** (0.85.0, `LeadMoney`): de un lead que ganó un pago cuenta lo que ya pagó, cada pago en su fecha, y no
+ * su valor completo; es una fila `charge` por pago, con el módulo, el canal y el chat de su lead. El que ganó el equipo cuenta con su
+ * valor el día en que lo ganó. Los pagos de la misma venta (los de un lead, o el anticipo y el saldo de una cita) llevan el mismo
+ * `deal` y son una sola venta en el periodo: `count` es 1 en el primero y 0 en los demás, que solo suman dinero.
+ *
  * La usan el panel de agencia, el reporte mensual y cualquier pantalla que
  * quiera el dinero generado.
  *
@@ -60,6 +65,9 @@ use Illuminate\Support\Facades\DB;
  * **Una sola cifra de lo que vendió la IA** (0.26.1, E10): el Inicio («La cerró la IA»), el estudio del agente («Ventas
  * del agente», `AgentPerformance` y «Por revisar») y las métricas de la bandeja salen de aquí (`aiSales` y `listSales`);
  * no la vuelvas a contar con los carritos del agente.
+ *
+ * @phpstan-type SaleRow array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null, agent: string|null, message: string|null, deal: string, count: int}
+ * @phpstan-type ListedSale array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null, message: string|null, module: string|null, source: string|null, deal: string, count: int}
  */
 final class MoneyGenerated
 {
@@ -115,15 +123,15 @@ final class MoneyGenerated
         $sales = 0;
         foreach ($this->sales($workspace, $from, $to) as $sale) {
             $store = Decimal::add($store, $sale['amount']);
-            $sales++;
+            $sales += $sale['count'];
             $key = $sale['module'];
             if ($key === null || ! isset($modules[$key])) {
                 continue;
             }
             $modules[$key]['revenue'] = Decimal::add($modules[$key]['revenue'], $sale['amount']);
-            $modules[$key]['orders']++;
+            $modules[$key]['orders'] += $sale['count'];
             $total = Decimal::add($total, $sale['amount']);
-            $count++;
+            $count += $sale['count'];
         }
 
         $list = [];
@@ -165,8 +173,8 @@ final class MoneyGenerated
                 continue;
             }
             $out['total'] = Decimal::add($out['total'], $sale['amount']);
-            $out['orders']++;
-            $out['modules'][$module] = self::plus($out['modules'][$module] ?? null, $sale['amount']);
+            $out['orders'] += $sale['count'];
+            $out['modules'][$module] = self::plus($out['modules'][$module] ?? null, $sale['amount'], $sale['count']);
             $bucket = match ($module) {
                 'flows' => 'flows', 'campaigns' => 'campaigns', 'widgets' => 'widgets', 'recommendations' => 'recommendations', 'banners' => 'banners', default => null,
             };
@@ -262,7 +270,7 @@ final class MoneyGenerated
             if ($sale['module'] === null) {
                 continue;
             }
-            $sums[$sale['channel']] = self::plus($sums[$sale['channel']] ?? null, $sale['amount']);
+            $sums[$sale['channel']] = self::plus($sums[$sale['channel']] ?? null, $sale['amount'], $sale['count']);
             if ($sale['conversation'] !== null) {
                 $chats[$sale['channel']] = Decimal::add($chats[$sale['channel']] ?? '0.00', $sale['amount']);
             }
@@ -301,15 +309,15 @@ final class MoneyGenerated
             if ($by === null) {
                 continue;
             }
-            $parts[$by] = self::plus($parts[$by]['orders'] > 0 ? $parts[$by] : null, $sale['amount']);
+            $parts[$by] = self::plus($parts[$by], $sale['amount'], $sale['count']);
             $total = Decimal::add($total, $sale['amount']);
-            $count++;
+            $count += $sale['count'];
             if ($by === 'ai') {
                 // Las claves de los agentes, una vez (un agente ya borrado del todo no se cuenta aparte).
                 $keys ??= DB::table('ai_agents')->where('workspace_id', $workspace->id)->pluck('key', 'id')->map(fn ($v) => (string) $v)->all();
                 $key = $sale['agent'] === null ? AgentProfile::MAIN : ($keys[$sale['agent']] ?? null);
                 if ($key !== null) {
-                    $agents[$key] = self::plus($agents[$key] ?? null, $sale['amount']);
+                    $agents[$key] = self::plus($agents[$key] ?? null, $sale['amount'], $sale['count']);
                 }
             }
         }
@@ -353,13 +361,13 @@ final class MoneyGenerated
             if ($part === null) {
                 continue;
             }
-            $parts[$part] = ['revenue' => Decimal::add($parts[$part]['revenue'], $sale['amount']), 'orders' => $parts[$part]['orders'] + 1];
+            $parts[$part] = self::plus($parts[$part], $sale['amount'], $sale['count']);
             if ($part === 'other') {
                 $module = (string) $sale['module'];
-                $other[$module] = ['revenue' => Decimal::add($other[$module]['revenue'] ?? '0.00', $sale['amount']), 'orders' => ($other[$module]['orders'] ?? 0) + 1];
+                $other[$module] = self::plus($other[$module] ?? null, $sale['amount'], $sale['count']);
             }
             $total = Decimal::add($total, $sale['amount']);
-            $count++;
+            $count += $sale['count'];
         }
         $modules = [];
         foreach ($other as $key => $row) {
@@ -430,7 +438,7 @@ final class MoneyGenerated
             }
             $layer = in_array($part, ['flows', 'campaigns', 'other'], true) ? $part : 'chats';
             $rows[$key]['total'] = Decimal::add($rows[$key]['total'], $sale['amount']);
-            $rows[$key]['orders']++;
+            $rows[$key]['orders'] += $sale['count'];
             $rows[$key][$layer] = Decimal::add($rows[$key][$layer], $sale['amount']);
         }
 
@@ -457,8 +465,9 @@ final class MoneyGenerated
     /**
      * Lo ganado por un negocio de servicios por donde llegó (0.84.0, R6): los leads ganados y los cobros por enlace del
      * periodo —los pedidos van en el bloque de la tienda—, con la misma regla de `parts()`: lo de un chat (la IA, el equipo
-     * y los clientes ganados por un chat) es `chats`; lo demás, el módulo que lo captó; y lo que nadie de la plataforma trajo
-     * (a mano, por la API o un paquete que anotó el equipo), `other`. Todo menos `other` suma lo generado con esas ventas.
+     * y los clientes ganados por un chat) es `chats`; lo demás, el módulo que lo captó (en un lead que ganó un pago, el del lead); y
+     * lo que nadie de la plataforma trajo (a mano, por la API o un paquete que anotó el equipo), `other`. Todo menos `other` suma lo
+     * generado con esas ventas.
      *
      * @return array{count: int, platform: string, groups: array<string, array{count: int, value: string}>}
      */
@@ -480,8 +489,8 @@ final class MoneyGenerated
                 $sale['module'] === 'quotes' => 'quotes',
                 default => 'charges',
             };
-            $groups[$group] = ['count' => $groups[$group]['count'] + 1, 'value' => Decimal::add($groups[$group]['value'], $sale['amount'])];
-            $count++;
+            $groups[$group] = ['count' => $groups[$group]['count'] + $sale['count'], 'value' => Decimal::add($groups[$group]['value'], $sale['amount'])];
+            $count += $sale['count'];
             if ($group !== 'other') {
                 $platform = Decimal::add($platform, $sale['amount']);
             }
@@ -512,11 +521,38 @@ final class MoneyGenerated
      * `message` es el ID interno del mensaje que se atribuyó el pedido (las métricas de la bandeja lo reparten por persona).
      * `module` y `source` (0.34.0, A7) dicen qué la explica en `bySource`: con ellos StrategyResults sabe de qué estrategia es.
      *
-     * @return array{rows: list<array{kind: string, id: string, number: string|null, amount: string, at: string|null, by: string, contact_id: string|null, message: string|null, module: string|null, source: string|null}>, total: int}
+     * Lo que se pagó por partes en el periodo sale una vez, con la suma y la fecha del primer pago (0.85.0): así las filas son tantas
+     * como dice la cifra. Para tener cada pago en su fecha, `payments`.
+     *
+     * @param  (callable(ListedSale): bool)|null  $only  para quedarse con algunos pagos (`StrategyResults`)
+     * @return array{rows: list<ListedSale>, total: int}
      */
-    public function listSales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $scope, int $limit = 100): array
+    public function listSales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $scope, int $limit = 100, ?callable $only = null): array
     {
-        $rows = [];
+        $deals = [];
+        foreach ($this->payments($workspace, $from, $to, $scope) as $row) {
+            if ($only !== null && ! $only($row)) {
+                continue;
+            }
+            $deal = $row['deal'];
+            $deals[$deal] = isset($deals[$deal])
+                ? ['amount' => Decimal::add($deals[$deal]['amount'], $row['amount']), 'count' => $deals[$deal]['count'] + $row['count']] + $deals[$deal]
+                : $row;
+        }
+        $rows = array_values($deals);
+        usort($rows, fn (array $a, array $b) => strcmp((string) $b['at'], (string) $a['at']));
+
+        return ['rows' => array_slice($rows, 0, max(1, $limit)), 'total' => count($rows)];
+    }
+
+    /**
+     * Las ventas de `listSales` sin juntar lo que se pagó por partes (0.85.0): una fila por pago, en su fecha. `count` es 1 en el
+     * primero de cada venta y 0 en los demás.
+     *
+     * @return \Generator<int, ListedSale>
+     */
+    public function payments(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to, string $scope): \Generator
+    {
         foreach ($this->sales($workspace, $from, $to) as $sale) {
             $by = match ($scope) {
                 'sales' => $sale['module'] ?? 'direct',
@@ -528,26 +564,24 @@ final class MoneyGenerated
             if ($by === null) {
                 continue;
             }
-            $rows[] = ['kind' => $sale['kind'], 'id' => $sale['id'], 'number' => $sale['number'], 'amount' => $sale['amount'], 'at' => $sale['at'], 'by' => $by,
-                'contact_id' => $sale['contact_id'], 'message' => $sale['message'], 'module' => $sale['module'], 'source' => $sale['source']];
+            yield ['kind' => $sale['kind'], 'id' => $sale['id'], 'number' => $sale['number'], 'amount' => $sale['amount'], 'at' => $sale['at'], 'by' => $by,
+                'contact_id' => $sale['contact_id'], 'message' => $sale['message'], 'module' => $sale['module'], 'source' => $sale['source'],
+                'deal' => $sale['deal'], 'count' => $sale['count']];
         }
-        usort($rows, fn (array $a, array $b) => strcmp((string) $b['at'], (string) $a['at']));
-
-        return ['rows' => array_slice($rows, 0, max(1, $limit)), 'total' => count($rows)];
     }
 
     /**
      * Cada venta que generó la plataforma en el periodo, una por una y sin armar la lista en memoria: con ella
-     * `StrategyResults` decide de qué estrategia es (0.84.0).
+     * `StrategyResults` decide de qué estrategia es (0.84.0). Lo que se paga por partes sale un pago a la vez (`count`, 0.85.0).
      *
-     * @return \Generator<int, array{kind: string, id: string, at: string|null, amount: string, module: string, source: string|null, conversation: string|null, contact_id: string|null}>
+     * @return \Generator<int, array{kind: string, id: string, at: string|null, amount: string, module: string, source: string|null, conversation: string|null, contact_id: string|null, count: int}>
      */
     public function generated(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): \Generator
     {
         foreach ($this->sales($workspace, $from, $to) as $sale) {
             if ($sale['module'] !== null) {
                 yield ['kind' => $sale['kind'], 'id' => $sale['id'], 'at' => $sale['at'], 'amount' => $sale['amount'], 'module' => $sale['module'], 'source' => $sale['source'],
-                    'conversation' => $sale['conversation'], 'contact_id' => $sale['contact_id']];
+                    'conversation' => $sale['conversation'], 'contact_id' => $sale['contact_id'], 'count' => $sale['count']];
             }
         }
     }
@@ -574,25 +608,28 @@ final class MoneyGenerated
             ->where($alias.'.paid_at', '>=', $from->utc())->where($alias.'.paid_at', '<', $to->utc());
     }
 
-    /** Los leads ganados en el periodo. El que ganó un pedido pagado (0.41.0, `won_order_id`) ya cuenta como ese pedido. */
+    /**
+     * Los leads que ganó el equipo en el periodo: cuentan con su valor. El que ganó un pedido pagado (0.41.0, `won_order_id`) ya
+     * cuenta como ese pedido, y el que ganó un pago (0.85.0, `won_by_payment`), con lo que ha pagado (`linkCharges`).
+     */
     public static function wonLeads(string $workspaceId, CarbonImmutable $from, CarbonImmutable $to): Builder
     {
-        return DB::table('leads')->where('workspace_id', $workspaceId)->whereNull('won_order_id')
+        return DB::table('leads')->where('workspace_id', $workspaceId)->whereNull('won_order_id')->where('won_by_payment', false)
             ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc());
     }
 
     /**
-     * Cobros sin lead (0.51.0, `counts_in = charge`): lo pagado por un enlace de Mercado Pago o Wompi a alguien sin lead
-     * abierto o cuyo lead ya se ganó con un pedido, y la cita de alguien que ya tenía otro lead (0.79.0). Los que ganan un
-     * lead cuentan en el valor de ese lead mientras siga ganado (0.84.0): si vuelve a una etapa abierta, se pierde o se borra, el
-     * dinero entró igual y cuenta aquí, en la fecha en que se pagó.
+     * Los cobros del periodo que cuentan con lo que se pagó, en su fecha: los de alguien sin lead abierto o cuyo lead ya se ganó con
+     * un pedido (0.51.0, `counts_in = charge`), la cita de alguien que ya tenía otro lead (0.79.0) y los de un lead que ganó un pago
+     * (0.85.0). Si ese lead vuelve a una etapa abierta, se pierde o se borra, el dinero entró igual y cuentan lo mismo (0.84.0). Solo
+     * quedan por fuera los de un lead que ganó el equipo, que ya cuenta con su valor.
      */
     public static function linkCharges(string $workspaceId, CarbonImmutable $from, CarbonImmutable $to, string $alias = 'payment_links'): Builder
     {
         return DB::table('payment_links as '.$alias)->where($alias.'.workspace_id', $workspaceId)->where($alias.'.status', 'paid')
             ->whereNotNull($alias.'.counts_in')
             ->where(fn (Builder $q) => $q->where($alias.'.counts_in', 'charge')->orWhereNotExists(fn (Builder $won) => $won->from('leads as cl')->whereColumn('cl.id', $alias.'.lead_id')
-                ->whereColumn('cl.workspace_id', $alias.'.workspace_id')->whereNotNull('cl.won_at')->whereNull('cl.won_order_id')))
+                ->whereColumn('cl.workspace_id', $alias.'.workspace_id')->whereNotNull('cl.won_at')->whereNull('cl.won_order_id')->where('cl.won_by_payment', false)))
             ->where($alias.'.paid_at', '>=', $from->utc())->where($alias.'.paid_at', '<', $to->utc());
     }
 
@@ -602,9 +639,10 @@ final class MoneyGenerated
      * y en banners el ID interno del banner), si salió de una
      * conversación (`conversation`: ai | team | leads, o null) y, en las de la IA, el agente (`agent`: el ID interno del
      * agente del último turno con ese carrito o del turno que envió el mensaje de la IA; null = el principal, 0.23.0) y el
-     * mensaje que se atribuyó el pedido (`message`, su ID interno).
+     * mensaje que se atribuyó el pedido (`message`, su ID interno). `deal` es la venta de la que hace parte y `count`, si es su primer
+     * pago del periodo (0.85.0).
      *
-     * @return \Generator<int, array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null, agent: string|null, message: string|null}>
+     * @return \Generator<int, SaleRow>
      */
     private function sales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): \Generator
     {
@@ -614,7 +652,7 @@ final class MoneyGenerated
         $memo = RequestMemo::current();
         $key = $workspace->id.'|'.$from->utc()->format('Y-m-d H:i:s').'|'.$to->utc()->format('Y-m-d H:i:s');
         if ($memo->has(self::MEMO_BUCKET, $key)) {
-            /** @var list<array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null, agent: string|null, message: string|null}> $saved */
+            /** @var list<SaleRow> $saved */
             $saved = $memo->get(self::MEMO_BUCKET, $key);
             yield from $saved;
 
@@ -635,9 +673,7 @@ final class MoneyGenerated
         }
     }
 
-    /**
-     * @return \Generator<int, array{kind: string, id: string, number: string|null, contact_id: string|null, at: string|null, amount: string, module: string|null, source: string|null, channel: string, conversation: string|null, agent: string|null, message: string|null}>
-     */
+    /** @return \Generator<int, SaleRow> */
     private function computeSales(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): \Generator
     {
         $ws = $workspace->id;
@@ -696,58 +732,121 @@ final class MoneyGenerated
                     'ai_agent' => 'ai', 'inbox' => 'team', default => $origin !== null && in_array($origin, self::CHAT_ORIGINS, true) ? 'leads' : null,
                 },
                 'agent' => $key === 'ai_agent' ? self::nonEmpty($agentOrders[(string) $r->id] ?? ($byAiMessage ? $aiMessages[(string) $message] : null)) : null,
-                'message' => $message];
+                'message' => $message, 'deal' => 'order:'.$r->id, 'count' => 1];
         }
 
         $won = self::wonLeads($ws, $from, $to)->get(['id', 'contact_id', 'won_at', 'origin', 'value_ws']);
-        // Cobros (0.51.0): un lead que se ganó al pagar un enlace mandado por un chat es una venta desde conversaciones.
-        $chargedInChat = $won->isEmpty() ? [] : array_flip(DB::table('payment_links')->where('workspace_id', $ws)->where('status', 'paid')
-            ->whereNotNull('conversation_id')->where('kind', '!=', PaymentLink::BALANCE)->whereIn('lead_id', $won->pluck('id')->all())->distinct()->pluck('lead_id')->map(fn ($id) => (string) $id)->all());
-        // Citas pagadas (0.79.0): la que apartó el agente en su chat la vendió la IA; la que inició un asesor, el equipo. La venta es
-        // de quien consiguió la reserva: quién cobró después el saldo no la cambia (0.82.0).
-        $booked = $won->isEmpty() ? [] : DB::table('payment_links as p')->join('conversations as c', 'c.id', '=', 'p.conversation_id')->where('p.workspace_id', $ws)->where('p.status', 'paid')
-            // Un paquete de sesiones (0.83.0) también es de la agenda, lo mande quien lo mande.
-            ->where(fn ($q) => $q->where('p.created_via', 'booking')->orWhereNotNull('p.package_purchase_id'))->where('p.kind', '!=', PaymentLink::BALANCE)->whereIn('p.lead_id', $won->pluck('id')->all())->get(['p.lead_id', 'p.created_by', 'c.ai_agent_id'])->keyBy('lead_id')->all();
-        foreach ($won as $lead) {
-            $booking = $booked[(string) $lead->id] ?? null;
-            yield ['kind' => 'lead', 'id' => (string) $lead->id, 'number' => null, 'contact_id' => $lead->contact_id !== null ? (string) $lead->contact_id : null,
-                'at' => self::iso($lead->won_at), 'amount' => Decimal::of((string) ($lead->value_ws ?? '0')),
-                'module' => self::LEAD_ORIGINS[(string) $lead->origin] ?? null, 'source' => null,
-                'channel' => self::LEAD_CHANNELS[(string) $lead->origin] ?? 'other',
-                'conversation' => match (true) {
-                    $booking !== null => $booking->created_by === null ? 'ai' : 'team',
-                    in_array((string) $lead->origin, self::CHAT_ORIGINS, true) || isset($chargedInChat[(string) $lead->id]) => 'leads',
-                    default => null,
-                },
-                'agent' => $booking !== null && $booking->created_by === null ? self::nonEmpty((string) $booking->ai_agent_id) : null, 'message' => null];
-        }
-
         // El saldo de una cita (0.82.0) es de quien consiguió la reserva: toma el chat y el autor de su anticipo (`d`).
         $charges = self::linkCharges($ws, $from, $to, 'p')
             ->leftJoin('appointments as ap', fn ($j) => $j->on('ap.workspace_id', '=', 'p.workspace_id')->on('ap.id', '=', 'p.balance_for'))
             ->leftJoin('payment_links as d', fn ($j) => $j->on('d.workspace_id', '=', 'p.workspace_id')->on('d.id', '=', 'ap.payment_link_id'))
             ->leftJoin('conversations as c', 'c.id', '=', DB::raw('IF(p.balance_for IS NULL, p.conversation_id, d.conversation_id)'))
             ->leftJoin('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
-            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.created_via', 'p.package_purchase_id', 'p.provider', 'a.channel', 'c.ai_agent_id',
+            ->leftJoin('leads as l', fn ($j) => $j->on('l.workspace_id', '=', 'p.workspace_id')->on('l.id', '=', 'p.lead_id'))
+            ->orderBy('p.paid_at')->orderBy('p.id')
+            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.created_via', 'p.package_purchase_id', 'p.provider', 'p.counts_in', 'p.lead_id', 'p.booking_id', 'p.balance_for',
+                'l.origin as lead_origin', 'a.channel', 'c.ai_agent_id',
                 DB::raw('IF(p.balance_for IS NULL, p.conversation_id, d.conversation_id) AS conversation_id'), DB::raw('IF(p.balance_for IS NULL, p.created_by, d.created_by) AS created_by'),
                 DB::raw('IF(p.balance_for IS NULL, p.message_id, d.message_id) AS message_id')]);
+        $chats = self::leadChats($ws, array_values(array_unique([
+            ...$won->map(fn ($l) => (string) $l->id)->all(),
+            ...$charges->filter(fn ($c) => $c->counts_in === 'lead' && $c->lead_origin !== null)->map(fn ($c) => (string) $c->lead_id)->all(),
+        ])));
+        foreach ($won as $lead) {
+            yield ['kind' => 'lead', 'id' => (string) $lead->id, 'number' => null, 'contact_id' => $lead->contact_id !== null ? (string) $lead->contact_id : null,
+                'at' => self::iso($lead->won_at), 'amount' => Decimal::of((string) ($lead->value_ws ?? '0')), 'source' => null, 'message' => null,
+                'deal' => 'lead:'.$lead->id, 'count' => 1] + self::leadSale((string) $lead->origin, $chats[(string) $lead->id] ?? null);
+        }
+
+        $deals = [];
         foreach ($charges as $charge) {
+            $deal = match (true) {
+                $charge->counts_in === 'lead' => 'lead:'.($charge->lead_id ?? $charge->id),
+                // El anticipo y el saldo de una cita son la misma venta (`booking_id` es también el de la cita).
+                $charge->balance_for !== null || $charge->booking_id !== null => 'visit:'.($charge->balance_for ?? $charge->booking_id),
+                default => 'charge:'.$charge->id,
+            };
+            $row = ['kind' => 'charge', 'id' => (string) $charge->id, 'number' => null, 'contact_id' => $charge->contact_id !== null ? (string) $charge->contact_id : null,
+                'at' => self::iso($charge->paid_at), 'amount' => Decimal::of((string) ($charge->paid_amount ?? $charge->amount ?? '0')), 'source' => null,
+                'message' => $charge->message_id !== null ? (string) $charge->message_id : null, 'deal' => $deal, 'count' => isset($deals[$deal]) ? 0 : 1];
+            $deals[$deal] = true;
+            if ($charge->counts_in === 'lead' && $charge->lead_origin !== null) {
+                yield $row + self::leadSale((string) $charge->lead_origin, $chats[(string) $charge->lead_id] ?? null);
+
+                continue;
+            }
             $booking = $charge->created_via === 'booking' || $charge->package_purchase_id !== null;
             $byAi = $booking && $charge->conversation_id !== null && $charge->created_by === null && $charge->created_via !== 'api';
-            // Un paquete que el equipo registró a mano se vendió por fuera (0.83.0): es una venta, pero no la generó la plataforma.
-            $byHand = $charge->package_purchase_id !== null && $charge->provider === PaymentLink::MANUAL;
-            yield ['kind' => 'charge', 'id' => (string) $charge->id, 'number' => null, 'contact_id' => $charge->contact_id !== null ? (string) $charge->contact_id : null,
-                'at' => self::iso($charge->paid_at), 'amount' => Decimal::of((string) ($charge->paid_amount ?? $charge->amount ?? '0')),
+            // Un paquete que el equipo registró a mano se vendió por fuera (0.83.0): es una venta, pero no la generó la plataforma. Lo
+            // que anotó en un lead (0.85.0) es de quien trajo ese lead.
+            $byHand = $charge->provider === PaymentLink::MANUAL && ($charge->package_purchase_id !== null || $charge->created_via === 'lead');
+            yield $row + [
                 'module' => match (true) {
-                    $byHand => null, $booking => 'bookings', $charge->created_via === 'lead' => 'leads', default => 'inbox'
-                }, 'source' => null,
+                    $byHand => $charge->package_purchase_id === null ? (self::LEAD_ORIGINS[(string) $charge->lead_origin] ?? null) : null,
+                    $booking => 'bookings', $charge->created_via === 'lead' => 'leads', default => 'inbox'
+                },
                 'channel' => $booking && ! $byHand && $charge->conversation_id === null ? 'web' : (self::MESSAGE_CHANNELS[(string) ($charge->channel ?? '')] ?? 'other'),
                 'conversation' => match (true) {
                     $charge->conversation_id === null => null, $byAi => 'ai', default => 'team'
                 },
-                'agent' => $byAi ? self::nonEmpty((string) $charge->ai_agent_id) : null,
-                'message' => $charge->message_id !== null ? (string) $charge->message_id : null];
+                'agent' => $byAi ? self::nonEmpty((string) $charge->ai_agent_id) : null];
         }
+    }
+
+    /**
+     * De dónde salió la venta de un lead: el módulo que lo captó y su canal, si la cerró un chat y el agente que la vendió. Vale para
+     * el que ganó el equipo y para cada pago del que ganó un pago (0.85.0).
+     *
+     * @param  array{channel: string|null, booked_by: string|null, agent: string|null}|null  $chat  lo que se le cobró por un chat (`leadChats`)
+     * @return array{module: string|null, channel: string, conversation: string|null, agent: string|null}
+     */
+    private static function leadSale(string $origin, ?array $chat): array
+    {
+        $module = self::LEAD_ORIGINS[$origin] ?? null;
+        $conversation = match (true) {
+            $chat !== null && $chat['booked_by'] !== null => $chat['booked_by'],
+            $chat !== null || in_array($origin, self::CHAT_ORIGINS, true) => 'leads',
+            default => null,
+        };
+
+        return [
+            // Uno creado a mano que se cobró por un chat lo vendió ese chat (0.85.0): contaba en las conversaciones y no en lo generado.
+            'module' => $module ?? ($conversation === null ? null : ($conversation === 'leads' ? 'leads' : 'bookings')),
+            'channel' => self::LEAD_CHANNELS[$origin] ?? self::MESSAGE_CHANNELS[(string) ($chat['channel'] ?? '')] ?? 'other',
+            'conversation' => $conversation,
+            'agent' => $conversation === 'ai' ? self::nonEmpty($chat['agent'] ?? null) : null,
+        ];
+    }
+
+    /**
+     * De estos leads, los que pagaron algo que se les cobró por un chat (0.51.0): el canal de ese chat y, si fue una cita o un
+     * paquete (0.79.0), quién lo vendió: la IA si lo apartó ella, el equipo si lo inició un asesor. El saldo no lo cambia: la venta es
+     * de quien consiguió la reserva (0.82.0).
+     *
+     * @param  list<string>  $leadIds
+     * @return array<string, array{channel: string|null, booked_by: string|null, agent: string|null}>
+     */
+    private static function leadChats(string $workspaceId, array $leadIds): array
+    {
+        $out = [];
+        foreach (array_chunk($leadIds, self::CHUNK) as $chunk) {
+            $links = DB::table('payment_links as p')->leftJoin('conversations as c', 'c.id', '=', 'p.conversation_id')
+                ->leftJoin('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
+                ->where('p.workspace_id', $workspaceId)->where('p.status', 'paid')->whereNotNull('p.conversation_id')->where('p.kind', '!=', PaymentLink::BALANCE)
+                ->whereIn('p.lead_id', $chunk)->orderBy('p.paid_at')->orderBy('p.id')
+                ->get(['p.lead_id', 'p.created_via', 'p.created_by', 'p.package_purchase_id', 'c.id as chat', 'c.ai_agent_id', 'a.channel']);
+            foreach ($links as $link) {
+                $lead = (string) $link->lead_id;
+                $out[$lead] ??= ['channel' => $link->channel !== null ? (string) $link->channel : null, 'booked_by' => null, 'agent' => null];
+                // Un paquete de sesiones (0.83.0) también es de la agenda, lo mande quien lo mande.
+                if ($link->chat !== null && $out[$lead]['booked_by'] === null && ($link->created_via === 'booking' || $link->package_purchase_id !== null)) {
+                    $out[$lead]['booked_by'] = $link->created_by === null ? 'ai' : 'team';
+                    $out[$lead]['agent'] = $link->ai_agent_id !== null ? (string) $link->ai_agent_id : null;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -854,9 +953,9 @@ final class MoneyGenerated
      * @param  array{revenue: string, orders: int}|null  $sum
      * @return array{revenue: string, orders: int}
      */
-    private static function plus(?array $sum, string $amount): array
+    private static function plus(?array $sum, string $amount, int $count = 1): array
     {
-        return $sum === null ? ['revenue' => $amount, 'orders' => 1] : ['revenue' => Decimal::add($sum['revenue'], $amount), 'orders' => $sum['orders'] + 1];
+        return $sum === null ? ['revenue' => $amount, 'orders' => $count] : ['revenue' => Decimal::add($sum['revenue'], $amount), 'orders' => $sum['orders'] + $count];
     }
 
     /**

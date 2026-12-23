@@ -37,6 +37,9 @@ use Illuminate\Validation\ValidationException;
  * la conversión. `$sameOrder` es lo que dijo la persona sobre ese pedido (null: se deduce). Pasar de una etapa ganada a otra tampoco
  * es otra venta. Un lead ganado sin pedido vale como mínimo lo que pagó por sus enlaces.
  *
+ * `won_by_payment` (0.85.0) queda marcado si al ganarse ya había pagado algo: en las ventas cuenta cada pago en su fecha y no su
+ * valor (`LeadMoney`). Al que gana el equipo sin ningún pago se le cuenta el valor.
+ *
  * El lead se vuelve a leer con su fila bloqueada (0.84.0): si su pago entra a la vez, no queda abierto y ganado. Lo que mueve una
  * persona guarda cómo estaba (`before` en la actividad) para «Deshacer» (`UndoLeadMove`); por eso los avisos a los anuncios
  * esperan `UNDO_SECONDS`.
@@ -54,7 +57,7 @@ final class ChangeLeadStage
     public const UNDO_SECONDS = 60;
 
     /** Lo que cambia en un lead al moverlo: con esto se deja como estaba. */
-    public const STATE = ['pipeline_id', 'stage', 'stage_changed_at', 'value_ws', 'won_at', 'won_order_id', 'last_win', 'lost_at', 'lost_reason', 'first_response_at'];
+    public const STATE = ['pipeline_id', 'stage', 'stage_changed_at', 'value_ws', 'won_at', 'won_order_id', 'won_by_payment', 'last_win', 'lost_at', 'lost_reason', 'first_response_at'];
 
     public function __construct(private readonly LeadEvents $events) {}
 
@@ -130,6 +133,7 @@ final class ChangeLeadStage
             if ($wonAt === null) {
                 $lead->won_at = $back !== null ? Carbon::instance($back['at']) : $now;
                 $lead->won_order_id = $order['id'] ?? ($back['order'] ?? null)?->id;
+                $lead->won_by_payment = $lead->won_order_id === null && ($back !== null ? $back['by_payment'] : PastSale::paidByLinks($lead) !== null);
                 $lead->last_win = null;
             }
             if ($order !== null) {
@@ -149,6 +153,7 @@ final class ChangeLeadStage
             $lost = $stage['kind'] === 'lost';
             $lead->won_at = null;
             $lead->won_order_id = null;
+            $lead->won_by_payment = false;
             $lead->lost_at = $lost ? $now : null;
             $lead->lost_reason = $lost && $lostReason !== null && trim($lostReason) !== '' ? mb_substr(trim($lostReason), 0, 120) : null;
         }

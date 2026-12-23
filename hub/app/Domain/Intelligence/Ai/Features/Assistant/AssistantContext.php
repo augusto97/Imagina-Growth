@@ -16,8 +16,10 @@ use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Segments\Queries\SegmentTrends;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Throwable;
@@ -174,13 +176,13 @@ final class AssistantContext
         $open = $base()->whereNotIn('stage', ['won', 'lost'])->selectRaw('stage, COUNT(*) AS n')->groupBy('stage')->pluck('n', 'stage')->map(fn ($n) => (int) $n)->all();
         $hot = (int) $base()->whereNotIn('stage', ['won', 'lost'])->where('temperature', 'hot')->count();
         $month = now()->startOfMonth();
-        $won = $base()->where('won_at', '>=', $month)->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->first();
+        $money = LeadMoney::entries($workspace->id, $month, now()->addSecond(), fn (Builder $q): Builder => $q->when($mine, fn ($q) => $q->where('leads.owner_id', $userId)));
 
         return [
             'leads_abiertos_por_etapa' => $open,
             'leads_calientes' => $hot,
-            'ganados_este_mes' => (int) ($won->n ?? 0),
-            'valor_ganado_este_mes' => round((float) ($won->v ?? 0)),
+            'ganados_este_mes' => $base()->where('won_at', '>=', $month)->count(),
+            'valor_ganado_este_mes' => round((float) $money->sum('money.amount')),
             'moneda' => (string) $workspace->currency,
         ];
     }

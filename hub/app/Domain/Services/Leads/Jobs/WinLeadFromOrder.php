@@ -94,7 +94,7 @@ final class WinLeadFromOrder implements ShouldQueue, WorkspaceAware
             return;
         }
         DB::transaction(function () use ($lead, $order, $value): void {
-            $lead->forceFill(['won_order_id' => $order->id, 'value_ws' => $value])->save();
+            $lead->forceFill(['won_order_id' => $order->id, 'won_by_payment' => false, 'value_ws' => $value])->save();
             LeadActivity::log($lead, 'value', 'system', ['value' => $value, 'order' => (string) ($order->number ?? '')]);
         });
     }

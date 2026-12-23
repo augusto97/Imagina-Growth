@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Services\Leads\Http;
 
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Queries\ContactSearch;
@@ -16,6 +17,7 @@ use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\LeadTeam;
 use App\Domain\Services\Leads\Support\NextStep;
 use App\Domain\Services\Leads\Support\Pipelines;
@@ -66,7 +68,7 @@ final class LeadController
     }
 
     /**
-     * Tablero: una columna por etapa con su conteo, su valor y los 50 leads más recientes. Los ganados y perdidos son los de
+     * Tablero: una columna por etapa con su conteo, su valor (en la de ganados, lo que vendieron: `LeadMoney`) y los 50 leads más recientes. Los ganados y perdidos son los de
      * los últimos 30 días (0.81.0; `closed`): antes sumaban toda la historia. Al buscar a alguien se ven todos.
      */
     public function board(Request $request): JsonResponse
@@ -77,7 +79,7 @@ final class LeadController
         $request->merge(['closed' => 'all']);
         $every = $this->filtered($request, $pipeline);
         $base = self::closedIn(clone $every, $closed);
-        $totals = (clone $base)->selectRaw('stage, COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->groupBy('stage')->get()->keyBy('stage');
+        $totals = (clone $base)->selectRaw('stage, COUNT(*) AS n, COALESCE(SUM('.LeadMoney::SOLD.'), 0) AS v')->groupBy('stage')->get()->keyBy('stage');
         $ws = $this->current->get();
         $byStage = [];
         foreach ($pipeline->stages as $stage) {
@@ -199,6 +201,10 @@ final class LeadController
         }
         if (array_key_exists('value', $data)) {
             $value = $data['value'] !== null ? number_format((float) $data['value'], 2, '.', '') : null;
+            $paid = LeadMoney::paidOver($l, $value);
+            if ($paid !== null) {
+                throw ValidationException::withMessages(['value' => __('Ya pagó :amount: el valor no puede ser menor.', ['amount' => OrderActions::money($paid, $this->current->get()->currency)])]);
+            }
             if ($value !== $l->value_ws) {
                 LeadActivity::log($l, 'value', $actor, ['value' => $value]);
                 $l->value_ws = $value;

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Payments\Http\ChargesController;
+use App\Domain\Payments\Http\LeadPaymentController;
 use App\Domain\Payments\Http\PaymentAccountController;
 use App\Domain\Payments\Http\PaymentLinkController;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,10 @@ Route::post('leads/{lead}/payment-links', [PaymentLinkController::class, 'fromLe
 Route::get('contacts/{contact}/payment-links', [PaymentLinkController::class, 'ofContact'])->where('contact', 'ct_[0-9A-Z]{26}');
 Route::post('contacts/{contact}/payment-links', [PaymentLinkController::class, 'fromContact'])->where('contact', 'ct_[0-9A-Z]{26}')->middleware('throttle:30,1');
 Route::post('payments/links/{link}/cancel', [PaymentLinkController::class, 'cancel'])->where('link', 'pyl_[0-9A-Z]{26}')->middleware('throttle:30,1');
+
+// «Anotar un pago» en un lead (0.85.0): lo que pagó por fuera de la plataforma, y deshacerlo si se anotó mal.
+Route::post('leads/{lead}/payments', [LeadPaymentController::class, 'store'])->where('lead', 'ld_[0-9A-Z]{26}')->middleware('throttle:30,1');
+Route::post('payments/links/{link}/undo', [LeadPaymentController::class, 'undo'])->where('link', 'pyl_[0-9A-Z]{26}')->middleware('throttle:30,1');
 
 // «Cobros» (0.81.0): todos los enlaces del negocio, el archivo, «Recordar» y «Ya lo revisé».
 Route::get('payments/links', [ChargesController::class, 'index']);

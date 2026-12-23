@@ -13,6 +13,7 @@ use App\Domain\Segments\Support\SegmentSignals;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Models\LeadActivity;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
@@ -154,6 +155,10 @@ final class GrowthWriter
                         break;
                     }
                     $money = $value !== null ? number_format((float) $value, 2, '.', '') : null;
+                    if (LeadMoney::paidOver($lead, $money) !== null) {
+                        $rejected[] = $key; // ya pagó más que eso (0.85.0)
+                        break;
+                    }
                     if ($money !== $lead->value_ws) {
                         LeadActivity::log($lead, 'value', self::ACTOR, ['value' => $money]);
                         $lead->value_ws = $money;

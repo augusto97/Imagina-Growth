@@ -6,11 +6,13 @@ namespace App\Domain\Api\Http\V1;
 
 use App\Domain\Api\Actions\ResolveApiContact;
 use App\Domain\Api\Support\ApiError;
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Services\Contracts\LeadIntake;
 use App\Domain\Services\Data\LeadIntakeInput;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\NextStep;
 use App\Support\Ids\PrefixedId;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -168,6 +170,10 @@ final class LeadsController
         $fields = [];
         if (array_key_exists('value', $data)) {
             $fields['value_ws'] = $data['value'] !== null ? number_format((float) $data['value'], 2, '.', '') : null;
+            $paid = LeadMoney::paidOver($model, $fields['value_ws']);
+            if ($paid !== null) {
+                return ApiError::make(422, 'validation_failed', ApiError::defaultMessage(422), ['value' => [(string) __('Ya pagó :amount: el valor no puede ser menor.', ['amount' => OrderActions::money($paid, $this->current->get()->currency)])]]);
+            }
         }
         foreach (['next_step', 'next_step_at', 'external_crm_id'] as $field) {
             if (array_key_exists($field, $data)) {

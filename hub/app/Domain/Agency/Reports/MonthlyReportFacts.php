@@ -12,6 +12,7 @@ use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Billing\Queries\PlatformReturn;
 use App\Domain\Intelligence\Insights\Queries\TopInsights;
 use App\Domain\Reports\Queries\ChatResults;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Strategies\Support\StrategyContext;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
@@ -203,7 +204,7 @@ final class MonthlyReportFacts
         if ($mode === 'servicios') {
             $won = DB::table('leads')->where('workspace_id', $workspace->id)
                 ->where('won_at', '>=', $from->utc())->where('won_at', '<', $to->utc())
-                ->selectRaw('COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS revenue')->first();
+                ->selectRaw('COUNT(*) AS n, COALESCE(SUM('.LeadMoney::SOLD.'), 0) AS revenue')->first();
             $n = (int) ($won->n ?? 0);
             $revenue = (float) ($won->revenue ?? 0);
             $new = DB::table('leads')->where('workspace_id', $workspace->id)->where('created_at', '>=', $from->utc())->where('created_at', '<', $to->utc())->count();

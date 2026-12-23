@@ -6,6 +6,7 @@ namespace App\Domain\Services\Leads\Queries;
 
 use App\Domain\Inbox\Queries\ConnectedTime;
 use App\Domain\Inbox\Queries\InboxMetrics;
+use App\Domain\Services\Leads\Support\LeadMoney;
 use App\Domain\Services\Leads\Support\LeadTeam;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
@@ -18,7 +19,8 @@ use Illuminate\Support\Facades\DB;
  * El informe por asesor (0.54.0, modulos.md M18 «Equipo de ventas»): por cada persona que atiende leads, en el periodo
  * (en la zona del negocio):
  *
- * - **Dinero ganado:** la suma de `value_ws` de sus leads ganados en el periodo (`won_at`), sin importar el embudo.
+ * - **Dinero ganado:** lo que sumaron sus leads ganados en el periodo (`LeadMoney`), sin importar el embudo: el valor del que ganó
+ *   el equipo y, del que ganó un pago, lo que ha pagado, en su fecha.
  * - **Tasa de cierre:** ganados ÷ (ganados + perdidos) de los leads que cerró en el periodo; null si no cerró ninguno.
  * - **Leads nuevos:** los creados en el periodo que hoy están a su cargo.
  * - **Sin atender y tareas vencidas:** ahora mismo (no dependen del periodo): leads abiertos suyos sin primera respuesta
@@ -65,7 +67,8 @@ final class SalesTeamReport
         $between = fn (string $column) => fn ($q) => $q->where($column, '>=', $from->utc())->where($column, '<', $to->utc());
 
         $created = $leads()->where($between('created_at'))->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');
-        $won = $leads()->whereNotNull('won_at')->where($between('won_at'))->selectRaw('owner_id, COUNT(*) AS n, COALESCE(SUM(value_ws), 0) AS v')->groupBy('owner_id')->get()->keyBy(fn ($r) => (string) ($r->owner_id ?? ''));
+        $won = $leads()->whereNotNull('won_at')->where($between('won_at'))->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');
+        $money = LeadMoney::entries($ws, $from, $to)->selectRaw('leads.owner_id, SUM(money.amount) AS v')->groupBy('leads.owner_id')->pluck('v', 'owner_id');
         $lost = $leads()->whereNotNull('lost_at')->where($between('lost_at'))->selectRaw('owner_id, COUNT(*) AS n')->groupBy('owner_id')->pluck('n', 'owner_id');
         $open = $leads()->whereNull('won_at')->whereNull('lost_at')->selectRaw('owner_id, COUNT(*) AS n, SUM(first_response_at IS NULL) AS unattended')->groupBy('owner_id')->get()->keyBy(fn ($r) => (string) ($r->owner_id ?? ''));
         $overdue = DB::table('lead_tasks')->where('workspace_id', $ws)->where('status', 'open')->where('due_at', '<', $now->utc())
@@ -80,7 +83,7 @@ final class SalesTeamReport
 
         $members = self::members($ws);
         $ids = array_keys($members);
-        foreach ([$created->keys(), $won->keys(), $lost->keys(), $open->keys(), $overdue->keys(), $tasksDone->keys()] as $keys) {
+        foreach ([$created->keys(), $won->keys(), $money->keys(), $lost->keys(), $open->keys(), $overdue->keys(), $tasksDone->keys()] as $keys) {
             foreach ($keys as $id) {
                 if ($id !== '' && $id !== null && ! in_array((string) $id, $ids, true)) {
                     $ids[] = (string) $id;
@@ -93,9 +96,8 @@ final class SalesTeamReport
 
         $rows = [];
         foreach ($ids as $id) {
-            $w = $won->get($id);
             $o = $open->get($id);
-            $wonCount = (int) ($w->n ?? 0);
+            $wonCount = (int) ($won[$id] ?? 0);
             $lostCount = (int) ($lost[$id] ?? 0);
             $row = [
                 'id' => PrefixedId::encode(User::ID_PREFIX, $id),
@@ -103,7 +105,7 @@ final class SalesTeamReport
                 'member' => isset($members[$id]),
                 'new_leads' => (int) ($created[$id] ?? 0),
                 'won' => $wonCount,
-                'won_value' => Decimal::of((string) ($w->v ?? '0')),
+                'won_value' => Decimal::of((string) ($money[$id] ?? '0')),
                 'lost' => $lostCount,
                 'close_rate' => $wonCount + $lostCount > 0 ? round($wonCount / ($wonCount + $lostCount), 4) : null,
                 'open' => (int) ($o->n ?? 0),
@@ -115,7 +117,7 @@ final class SalesTeamReport
                 'connected_seconds' => $connected[$id] ?? 0,
             ];
             // Quien ya no está y no tiene nada en el periodo ni pendiente no se muestra.
-            if (! $row['member'] && $row['won'] + $row['lost'] + $row['new_leads'] + $row['open'] + $row['overdue_tasks'] + $row['tasks_done'] === 0) {
+            if (! $row['member'] && $row['won'] + $row['lost'] + $row['new_leads'] + $row['open'] + $row['overdue_tasks'] + $row['tasks_done'] === 0 && (float) $row['won_value'] <= 0) {
                 continue;
             }
             $rows[] = $row;
@@ -123,7 +125,7 @@ final class SalesTeamReport
         usort($rows, fn (array $a, array $b) => [(float) $b['won_value'], $b['won'], $a['name']] <=> [(float) $a['won_value'], $a['won'], $b['name']]);
 
         $none = $open->get('');
-        $noneWon = $won->get('');
+        $noneWon = ['n' => (int) ($won[''] ?? 0), 'v' => Decimal::of((string) ($money[''] ?? '0'))];
 
         return [
             'from' => $from->toDateString(),
@@ -133,8 +135,8 @@ final class SalesTeamReport
             'unassigned' => [
                 'open' => (int) ($none->n ?? 0),
                 'unattended' => (int) ($none->unattended ?? 0),
-                'won' => (int) ($noneWon->n ?? 0),
-                'won_value' => Decimal::of((string) ($noneWon->v ?? '0')),
+                'won' => $noneWon['n'],
+                'won_value' => $noneWon['v'],
                 'overdue_tasks' => (int) ($overdue[''] ?? 0),
             ],
             'totals' => self::totals($rows, $none, $noneWon, $overdue[''] ?? 0),
@@ -145,13 +147,14 @@ final class SalesTeamReport
      * Lo de todo el equipo, con lo que no tiene dueño: el dinero ganado, la tasa de cierre, lo sin atender y lo vencido.
      *
      * @param  list<array<string, mixed>>  $rows
+     * @param  array{n: int, v: string}  $noneWon
      * @return array<string, mixed>
      */
-    private static function totals(array $rows, ?\stdClass $none, ?\stdClass $noneWon, int|string $noneOverdue): array
+    private static function totals(array $rows, ?\stdClass $none, array $noneWon, int|string $noneOverdue): array
     {
-        $won = (int) ($noneWon->n ?? 0);
+        $won = $noneWon['n'];
         $lost = 0;
-        $value = Decimal::of((string) ($noneWon->v ?? '0'));
+        $value = $noneWon['v'];
         $unattended = (int) ($none->unattended ?? 0);
         $overdue = (int) $noneOverdue;
         $chat = '0.00';

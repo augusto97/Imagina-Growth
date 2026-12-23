@@ -40,7 +40,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_activity_at
  * @property Carbon|null $won_at
  * @property string|null $won_order_id el pedido pagado que lo ganó solo (0.41.0): esa venta cuenta como pedido, no como lead
- * @property array{at: string, left: string, value?: string, order?: string}|null $last_win la venta con la que se había ganado antes de salir de ganado (0.84.0, `PastSale`)
+ * @property bool $won_by_payment lo ganó un pago (0.85.0): en las ventas cuenta cada pago en su fecha, no su valor (`LeadMoney`)
+ * @property array{at: string, left: string, value?: string, order?: string, by_payment?: bool}|null $last_win la venta con la que se había ganado antes de salir de ganado (0.84.0, `PastSale`)
  * @property Carbon|null $offline_conversion_at
  * @property Carbon|null $lost_at
  * @property string|null $lost_reason
@@ -68,7 +69,7 @@ class Lead extends Model
 
     protected $fillable = [
         'workspace_id', 'pipeline_id', 'contact_id', 'site_id', 'stage', 'stage_changed_at', 'service', 'value_ws', 'owner_id', 'source', 'score',
-        'temperature', 'score_reasons', 'brief', 'brief_updated_at', 'qualification', 'qualified_at', 'origin', 'origin_ref', 'first_response_at', 'last_activity_at', 'won_at', 'won_order_id', 'last_win', 'offline_conversion_at',
+        'temperature', 'score_reasons', 'brief', 'brief_updated_at', 'qualification', 'qualified_at', 'origin', 'origin_ref', 'first_response_at', 'last_activity_at', 'won_at', 'won_order_id', 'won_by_payment', 'last_win', 'offline_conversion_at',
         'lost_at', 'lost_reason', 'next_step', 'next_step_at', 'external_crm_id',
     ];
 
@@ -99,6 +100,7 @@ class Lead extends Model
             'first_response_at' => 'datetime',
             'last_activity_at' => 'datetime',
             'won_at' => 'datetime',
+            'won_by_payment' => 'boolean',
             'last_win' => 'array',
             'offline_conversion_at' => 'datetime',
             'lost_at' => 'datetime',

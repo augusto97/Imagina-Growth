@@ -28,6 +28,7 @@ use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Services\Leads\Actions\ChangeLeadStage;
 use App\Domain\Services\Leads\Brief\UpdateLeadBrief;
 use App\Domain\Services\Leads\Models\Lead;
+use App\Domain\Services\Leads\Models\LeadActivity;
 use App\Domain\Services\Leads\Support\HandWonLead;
 use App\Domain\Services\Leads\Support\LeadEvents;
 use App\Domain\Services\Leads\Support\PastSale;
@@ -47,7 +48,8 @@ use Illuminate\Support\Facades\DB;
  * - El enlace queda `paid` con el monto, el medio y la fecha que dio la pasarela.
  * - El lead (el del enlace o, si no tenía, el abierto de esa persona) pasa a la primera etapa ganada de su embudo con lo
  *   pagado por sus enlaces como valor (si ya tenía un valor mayor, se queda ese); un lead ya ganado solo sube su valor.
- *   Así un anticipo y el saldo suman en el mismo lead (`counts_in = lead`). Sin lead abierto, el que el equipo ya había
+ *   Así un anticipo y el saldo suman en el mismo lead (`counts_in = lead`): en las ventas cuenta cada pago en su fecha (0.85.0,
+ *   `won_by_payment`), salvo que el equipo ya lo hubiera ganado a mano, que cuenta con su valor. Sin lead abierto, el que el equipo ya había
  *   ganado a mano por esa venta (`HandWonLead`, 0.76.0). Sin lead, o si el lead lo ganó un pedido,
  *   el cobro cuenta solo en las ventas desde conversaciones (`counts_in = charge`, `MoneyGenerated`). Si el lead había salido de
  *   ganado, este pago es otra venta y la anterior queda en su fecha (`PastSale`, 0.84.0).
@@ -62,8 +64,8 @@ use Illuminate\Support\Facades\DB;
  *   pagado con otro enlace, no cuenta como otra venta.
  * - El del saldo de una cita (0.82.0, `balance_for`) sigue a su anticipo: suma en el mismo lead o cuenta aparte igual que él, y
  *   no le manda otra compra a Meta. Al cliente se le dice cuánto pagó y si queda algo (`BalanceNotifier`). Si esa cita ya no debe nada (o se canceló), no cuenta: hay que devolverlo. Lo que baja
- *   del saldo lo decide la agenda (`BalanceBook`). Lo que se registra en el negocio (`provider = manual`) entra por aquí mismo,
- *   sin mensajes: quien lo registró está con el cliente.
+ *   del saldo lo decide la agenda (`BalanceBook`). Lo que se registra en el negocio (`provider = manual`, también «Anotar un pago» de un
+ *   lead desde la 0.85.0) entra por aquí mismo, sin mensajes: quien lo registró está con el cliente y ya quedó en la auditoría.
  * - El de un paquete de sesiones (0.83.0, `package_purchase_id`) es una venta como cualquier otra, completa y una sola vez: las citas
  *   que se hagan con él no suman. El mensaje al cliente lo manda la agenda cuando lo activa (`ApplyPackagePayment`). Uno que el equipo
  *   registra con una fecha de antes (`registeredLate`) no gana el lead abierto de hoy ni sale a automatizaciones o a Meta.
@@ -109,7 +111,7 @@ final class SettlePaymentLink
                 $owes = $link->balance_for === null || BalanceBook::owes($link->balance_for);
                 $lead = $this->leadFor($link);
                 if ($lead !== null && $link->balance_for === null) {
-                    PastSale::startOver($lead); // si había salido de ganado, este pago es otra venta (0.84.0)
+                    PastSale::startOver($lead, (string) $link->paid_amount); // si había salido de ganado, este pago es otra venta (0.84.0)
                 }
                 $link->lead_id = $lead !== null ? $lead->id : $link->lead_id;
                 $link->counts_in = match (true) {
@@ -136,10 +138,12 @@ final class SettlePaymentLink
         if (! $manual) {
             $this->tell($workspace, $link);
         }
-        $this->audit->handle('payments.link_paid', $link, [
-            'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
-            'currency' => $link->currency, 'counts_in' => $link->counts_in,
-        ], $link->workspace_id, null, null);
+        if (! $manual) {
+            $this->audit->handle('payments.link_paid', $link, [
+                'link' => $link->publicId(), 'provider' => $link->provider, 'kind' => $link->kind, 'amount' => (string) $link->paid_amount,
+                'currency' => $link->currency, 'counts_in' => $link->counts_in,
+            ], $link->workspace_id, null, null);
+        }
         if ($link->registeredLate()) {
             return true;
         }
@@ -193,9 +197,26 @@ final class SettlePaymentLink
         if ($to === null) {
             return;
         }
+        // El equipo lo ganó sin decir de cuánto: esa venta no había sumado nada, y desde aquí cuenta lo que paga (0.85.0).
+        if ($lead->won_at !== null && (float) ($lead->value_ws ?? 0) <= 0) {
+            $lead->won_by_payment = true;
+        }
+        $byHand = RecordLeadPayment::is($link);
+        // Quién lo anotó, si fue a mano (0.85.0).
+        $actor = $byHand && $link->created_by !== null ? $link->created_by : 'system';
+        if ($to === $lead->stage) {
+            // Ya estaba ganado: el pago queda en su historia, que antes solo decía el primero (0.85.0).
+            LeadActivity::log($lead, 'payment', $actor, array_filter([
+                'amount' => (string) $link->paid_amount, 'method' => $link->payment_method !== null ? PaymentTexts::method($link->payment_method) : null, 'concept' => $byHand ? null : $link->concept,
+            ]));
+        }
         // El concepto del anticipo de una cita ya dice «Anticipo · …» (0.82.0).
-        $why = $link->kind === 'deposit' && $link->booking_id === null ? __('Pagó el anticipo «:concept»', ['concept' => $link->concept]) : __('Pagó «:concept»', ['concept' => $link->concept]);
-        $this->stage->handle($workspace, $lead, $to, 'system', 'system', $value, null, null, $why);
+        $why = match (true) {
+            $byHand => __('Pagó :amount (:method)', ['amount' => OrderActions::money((string) $link->paid_amount, $link->currency), 'method' => PaymentTexts::method((string) $link->payment_method)]),
+            $link->kind === 'deposit' && $link->booking_id === null => __('Pagó el anticipo «:concept»', ['concept' => $link->concept]),
+            default => __('Pagó «:concept»', ['concept' => $link->concept]),
+        };
+        $this->stage->handle($workspace, $lead, $to, 'system', $actor, $value, null, null, $why);
     }
 
     /** La línea en el chat, «Recibimos tu pago» al cliente y el aviso al equipo. */
