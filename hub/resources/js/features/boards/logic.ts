@@ -31,6 +31,25 @@ export function chatBoardRows(boards: readonly ChatBoard[], all: boolean): { row
 
 export const DEFAULT_LIMITS: BoardLimits = { boards: 50, columns: 20, label: 40, name: 60, cards: 2000 };
 
+/** Cuántas tarjetas de cada columna se traen y se pintan de entrada, y cuántas más con cada «Ver más» (0.84.0). */
+export const BOARD_TOP = 50;
+
+/** Hasta dónde se abrió cada columna con «Ver más», por su clave; la que no está va con `BOARD_TOP`. */
+export type OpenColumns = Readonly<Record<string, number>>;
+
+/** Lo que se le pide al hub: las primeras de cada columna y más de las que se abrieron; para buscar, todas. */
+export function boardQuery(open: OpenColumns, all: boolean): string {
+    const q = new URLSearchParams({ top: String(all ? DEFAULT_LIMITS.cards : BOARD_TOP) });
+    if (!all) for (const [key, n] of Object.entries(open)) q.set(`more[${key}]`, String(n));
+    return q.toString();
+}
+
+/** Las tarjetas que se pintan de una columna y cuántas quedan detrás de «Ver más». Al buscar, de las que coinciden. */
+export function shownCards(column: BoardColumn, limit: number, searching: boolean): { cards: BoardCard[]; rest: number } {
+    const cards = column.cards.slice(0, limit);
+    return { cards, rest: Math.max(0, (searching ? column.cards.length : column.count) - cards.length) };
+}
+
 let seq = 0;
 function uid(): string {
     seq += 1;

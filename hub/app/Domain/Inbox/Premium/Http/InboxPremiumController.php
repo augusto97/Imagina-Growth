@@ -16,6 +16,8 @@ use App\Domain\Inbox\Premium\UndoConflict;
 use App\Domain\Inbox\Premium\UndoInboxAction;
 use App\Domain\Inbox\Queries\InboxQuery;
 use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Support\AiAvailability;
+use App\Domain\Intelligence\Ai\Support\PanelAi;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -143,7 +145,10 @@ final class InboxPremiumController
             return response()->json(['message' => __('Ya pediste varias versiones en esta hora. Intenta más tarde.')], 429);
         }
 
-        return response()->json($recap->for($this->current->get(), $contact, $regenerate));
+        $workspace = $this->current->get();
+
+        // `ai` (0.84.0): si hay con qué escribirlo, para no ofrecer «Resumir con IA» cuando saldría lo mismo.
+        return response()->json($recap->for($workspace, $contact, $regenerate) + ['ai' => ! app(AiAvailability::class)->blocked($workspace->id)]);
     }
 
     private function chatContact(Request $request, string $conversation): Contact
@@ -171,6 +176,7 @@ final class InboxPremiumController
         return match ($e->reason) {
             'disabled' => __('La IA no está configurada en este espacio de trabajo. Puedes escribirlo a mano.'),
             'budget', 'own_budget' => __('Se alcanzó el tope de gasto en IA de este mes. Puedes seguir a mano.'),
+            'busy' => PanelAi::busy(),
             default => __('La IA no respondió. Intenta de nuevo en unos minutos.'),
         };
     }

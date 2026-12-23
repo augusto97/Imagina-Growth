@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
@@ -17,6 +17,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { type ContactField, useContactFields } from '@/features/contacts/fields';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useQuestionSetActions, useQuestionSets } from './api';
 import { draftCost, draftProblems, fieldsFor, MAX_QUESTIONS, moveQuestion, newQuestion, QUESTION_TYPES, SET_LIMITS, type SetDraft, setDraft, suggestShortcut } from './chatActions';
@@ -67,16 +68,29 @@ export function QuestionSetsCard() {
     };
 
     return (
-        <Card className="igr:flex igr:flex-col">
-            <CardHeader>
-                <CardTitle>{t('chatActions.sets.title')}</CardTitle>
-                <CardDescription>{t('chatActions.sets.help')}</CardDescription>
-            </CardHeader>
-            <CardContent className="igr:flex-1 igr:space-y-2">
-                {sets.isError ? <ErrorState error={sets.error} onRetry={() => void sets.refetch()} /> : null}
-                {sets.isPending ? <Skeleton className="igr:h-24" /> : null}
+        <Card className="igr:overflow-hidden">
+            <CardHeading
+                as="h3"
+                title={t('chatActions.sets.title')}
+                description={t('chatActions.sets.help')}
+                action={
+                    canManage ? (
+                        <Button size="sm" variant="outline" onClick={() => setEditing({ id: null, draft: setDraft() })}>
+                            <Plus aria-hidden />
+                            {t('chatActions.sets.add')}
+                        </Button>
+                    ) : null
+                }
+            />
+            {blockedByError(sets) ? (
+                <div className="igr:px-4 igr:pb-4 igr:sm:px-5 igr:sm:pb-5">
+                    <ErrorState error={sets.error} onRetry={() => void sets.refetch()} />
+                </div>
+            ) : null}
+            {sets.isPending ? <Skeleton className="igr:mx-4 igr:mb-4 igr:h-14 igr:sm:mx-5" /> : null}
+            <div>
                 {canManage && sets.data?.length === 0 ? (
-                    <div className="igr:space-y-2 igr:rounded-lg igr:bg-muted/60 igr:p-3">
+                    <div className="igr:space-y-2 igr:px-4 igr:pb-4 igr:sm:px-5 igr:sm:pb-5">
                         <p className="igr:text-support igr:text-muted-foreground">{t('chatActions.sets.examples')}</p>
                         <div className="igr:flex igr:flex-wrap igr:gap-2">
                             {(Object.keys(EXAMPLES) as (keyof typeof EXAMPLES)[]).map((key) => (
@@ -87,41 +101,33 @@ export function QuestionSetsCard() {
                         </div>
                     </div>
                 ) : null}
-                {(sets.data ?? []).map((set) => (
-                    <div key={set.id} className="igr:flex igr:items-center igr:gap-3 igr:rounded-lg igr:border igr:p-2.5" data-testid="question-set">
-                        <span className="igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-md igr:bg-muted">
-                            <ListChecks className="igr:size-4" aria-hidden />
-                        </span>
-                        <div className="igr:min-w-0 igr:flex-1">
-                            <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:font-medium">
-                                <span className="igr:min-w-0 igr:break-words">{set.name}</span>
-                                {set.active ? null : <Badge variant="secondary">{t('chatActions.sets.off')}</Badge>}
-                            </p>
-                            <p className="igr:text-xs igr:break-words igr:text-muted-foreground">
-                                /{set.shortcut} · {t('chatActions.sets.count', { count: set.questions.length })}
-                            </p>
+                <div className={(sets.data ?? []).length > 0 ? CARD_ROWS : undefined}>
+                    {(sets.data ?? []).map((set) => (
+                        <div key={set.id} className={CARD_ROW} data-testid="question-set">
+                            <ListChecks className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
+                            <div className="igr:min-w-0 igr:flex-1">
+                                <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:font-medium">
+                                    <span className="igr:min-w-0 igr:break-words">{set.name}</span>
+                                    {set.active ? null : <Badge variant="secondary">{t('chatActions.sets.off')}</Badge>}
+                                </p>
+                                <p className="igr:text-caption igr:break-words igr:text-muted-foreground">
+                                    /{set.shortcut} · {t('chatActions.sets.count', { count: set.questions.length })}
+                                </p>
+                            </div>
+                            {canManage ? (
+                                <>
+                                    <Button size="icon" variant="ghost" aria-label={t('chatActions.sets.edit', { name: set.name })} onClick={() => setEditing({ id: set.id, draft: setDraft(set) })}>
+                                        <Pencil aria-hidden />
+                                    </Button>
+                                    <Button size="icon" variant="ghost" aria-label={t('chatActions.sets.remove', { name: set.name })} onClick={() => setDeleting(set)}>
+                                        <Trash2 aria-hidden />
+                                    </Button>
+                                </>
+                            ) : null}
                         </div>
-                        {canManage ? (
-                            <>
-                                <Button size="icon" variant="ghost" aria-label={t('chatActions.sets.edit', { name: set.name })} onClick={() => setEditing({ id: set.id, draft: setDraft(set) })}>
-                                    <Pencil aria-hidden />
-                                </Button>
-                                <Button size="icon" variant="ghost" aria-label={t('chatActions.sets.remove', { name: set.name })} onClick={() => setDeleting(set)}>
-                                    <Trash2 aria-hidden />
-                                </Button>
-                            </>
-                        ) : null}
-                    </div>
-                ))}
-            </CardContent>
-            {canManage ? (
-                <CardFooter>
-                    <Button size="sm" variant="outline" onClick={() => setEditing({ id: null, draft: setDraft() })}>
-                        <Plus aria-hidden />
-                        {t('chatActions.sets.add')}
-                    </Button>
-                </CardFooter>
-            ) : null}
+                    ))}
+                </div>
+            </div>
             {editing ? <SetDialog id={editing.id} initial={editing.draft} onClose={() => setEditing(null)} /> : null}
             <ConfirmDialog
                 open={deleting !== null}
@@ -227,7 +233,7 @@ function SetDialog({ id, initial, onClose }: { id: string | null; initial: SetDr
                                     set({ shortcut: e.target.value.toLowerCase().replace(/^\//, '') });
                                 }}
                             />
-                            {draft.shortcut !== '' ? <p className="igr:text-xs igr:break-all igr:text-muted-foreground">{t('chatActions.sets.shortcutHelp', { shortcut: draft.shortcut })}</p> : null}
+                            {draft.shortcut !== '' ? <p className="igr:text-caption igr:break-all igr:text-muted-foreground">{t('chatActions.sets.shortcutHelp', { shortcut: draft.shortcut })}</p> : null}
                             <FieldError message={problem('shortcut')} />
                         </div>
                     </div>
@@ -267,7 +273,7 @@ function SetDialog({ id, initial, onClose }: { id: string | null; initial: SetDr
                             <Plus aria-hidden />
                             {t('chatActions.sets.addQuestion')}
                         </Button>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('chatActions.sets.safety')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('chatActions.sets.safety')}</p>
                     </div>
                     <Message id="qs-outro" label={t('chatActions.sets.outro')} value={draft.outro} error={refused.outro} onChange={(outro) => set({ outro })} />
                     <Switch size="sm" checked={draft.active} onCheckedChange={(active) => set({ active })} label={t('chatActions.sets.active')} />
@@ -325,7 +331,7 @@ function QuestionRow({
         <fieldset className="igr:space-y-2 igr:rounded-lg igr:border igr:p-2.5" data-testid="question-row">
             <legend className="igr:sr-only">{t('chatActions.sets.questionN', { n })}</legend>
             <div className="igr:flex igr:items-center igr:gap-1">
-                <span className="igr:flex-1 igr:text-xs igr:font-medium igr:text-muted-foreground">{t('chatActions.sets.questionN', { n })}</span>
+                <span className="igr:flex-1 igr:text-caption igr:font-medium igr:text-muted-foreground">{t('chatActions.sets.questionN', { n })}</span>
                 <Button type="button" size="icon" variant="ghost" className="igr:size-7" disabled={index === 0} aria-label={t('chatActions.sets.up', { n })} onClick={() => onMove(-1)}>
                     <ArrowUp aria-hidden />
                 </Button>
@@ -355,7 +361,7 @@ function QuestionRow({
                     <FieldError message={problem('type')} />
                 </div>
                 {q.type === 'email' ? (
-                    <p className="igr:self-end igr:text-xs igr:text-muted-foreground">{t('chatActions.sets.emailHelp')}</p>
+                    <p className="igr:self-end igr:text-caption igr:text-muted-foreground">{t('chatActions.sets.emailHelp')}</p>
                 ) : (
                     <div className="igr:space-y-1">
                         <Label htmlFor={`${id}-field`}>{t('chatActions.sets.field')}</Label>
@@ -383,7 +389,7 @@ function QuestionRow({
                 <div className="igr:space-y-1">
                     <Label htmlFor={`${id}-options`}>{t('chatActions.sets.options')}</Label>
                     <ListInput id={`${id}-options`} placeholder={t('chatActions.sets.optionsPlaceholder')} value={q.options} onValueChange={(options) => onChange({ options })} />
-                    {enumOptions ? <p className="igr:text-xs igr:break-words igr:text-muted-foreground">{t('chatActions.sets.optionsFromField', { list: enumOptions.join(', ') })}</p> : null}
+                    {enumOptions ? <p className="igr:text-caption igr:break-words igr:text-muted-foreground">{t('chatActions.sets.optionsFromField', { list: enumOptions.join(', ') })}</p> : null}
                     <FieldError message={problem('options')} />
                 </div>
             ) : null}

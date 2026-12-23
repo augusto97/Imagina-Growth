@@ -1,7 +1,7 @@
 /*
  * El sonido de la bandeja (0.9.0), generado con Web Audio (sin archivos): dos notas suaves para un mensaje nuevo y tres,
  * más insistentes, para un chat que la IA pasa a una persona. El navegador solo deja sonar después de que la persona
- * tocó la página: `unlockSound` se llama con el primer clic o tecla.
+ * tocó la página: `unlockSound` se llama con el primer clic o tecla. Con la app en varias pestañas suena una (`chimeOnce`).
  */
 
 let context: AudioContext | null = null;
@@ -21,6 +21,38 @@ export function unlockSound(): void {
 }
 
 const NOTES = { message: [880, 1318.5], handoff: [784, 987.8, 1174.7] } as const;
+
+/** Cuánto guarda el turno la pestaña que sonó: a las demás el aviso les llega casi a la vez; si solo consultan, cada 30 s. */
+const TURN_MS = 2_000;
+const POLLING_TURN_MS = 25_000;
+
+const running = (c: AudioContext) => c.state === 'running';
+
+/**
+ * El sonido de un aviso, en una sola pestaña (0.84.0; antes sonaba en cada una a la vez). La primera que puede sonar toma el turno del
+ * negocio y las demás lo encuentran tomado. Una que nadie ha tocado no puede sonar, así que no lo toma. En un navegador sin
+ * `navigator.locks` suena en todas, como antes.
+ */
+export async function chimeOnce(kind: 'message' | 'handoff', workspace: string, polling = false): Promise<void> {
+    const c = audio();
+    if (!c) return;
+    if (!running(c)) {
+        // Si el navegador no la deja sonar, `resume` queda esperando: no se le espera.
+        await Promise.race([c.resume().catch(() => undefined), new Promise((done) => setTimeout(done, 200))]);
+        if (!running(c)) return;
+    }
+    if (!('locks' in navigator)) {
+        playChime(kind);
+        return;
+    }
+    await navigator.locks
+        .request(`igr-chime:${workspace}:${kind}`, { ifAvailable: true }, async (turn) => {
+            if (turn === null) return;
+            playChime(kind);
+            await new Promise((done) => setTimeout(done, polling ? POLLING_TURN_MS : TURN_MS));
+        })
+        .catch(() => undefined);
+}
 
 export function playChime(kind: 'message' | 'handoff'): void {
     const c = audio();

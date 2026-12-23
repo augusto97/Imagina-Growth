@@ -62,7 +62,7 @@ function ctaChat($test, string $channel, string $provider): Conversation
     config(['igr-messaging.imagina_whats.url' => 'https://whats.test']);
     $account = ($test->in)(fn () => ChannelAccount::query()->create(['workspace_id' => $test->ws->id, 'channel' => $channel, 'provider' => $provider, 'display_name' => $channel,
         'status' => 'active', 'external_id' => '99', 'identity' => $channel === 'whatsapp' ? '+573105550000' : '99',
-        'config' => ['access_token' => 'token-de-prueba', 'page_id' => '99', 'ig_user_id' => '99', 'api_key' => 'iw-clave-de-prueba', 'wa_account_id' => '99']]));
+        'config' => ['access_token' => 'token-de-prueba', 'page_access_token' => 'token-de-prueba', 'page_id' => '99', 'ig_user_id' => '99', 'api_key' => 'iw-clave-de-prueba', 'wa_account_id' => '99']]));
     if ($account->channel->isSocial()) {
         ($test->in)(fn () => ContactIdentity::query()->insertOrIgnore(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $test->ws->id, 'contact_id' => $test->contact->id,
             'type' => SocialIdentity::type($account->channel), 'value' => SocialIdentity::value($account, '9009001'), 'first_seen_at' => now(), 'last_seen_at' => now()]));

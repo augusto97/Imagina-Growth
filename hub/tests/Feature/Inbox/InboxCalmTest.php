@@ -34,14 +34,15 @@ function calmChat($test, array $attrs = []): Conversation
 }
 
 it('dice cuál es el siguiente chat que espera a una persona: el que lleva más esperando', function () {
-    calmChat($this, ['awaiting_since' => $this->now->subMinutes(90)]); // espera, pero la IA lo atiende: no cuenta
+    $oldest = calmChat($this, ['awaiting_since' => $this->now->subMinutes(90)]); // nadie le ha respondido: también espera (0.84.0)
+    calmChat($this); // ya le respondieron: no espera
     calmChat($this, ['ai_hold' => 'handoff', 'awaiting_since' => $this->now->subMinutes(5)]);
-    $oldest = calmChat($this, ['ai_hold' => 'review', 'awaiting_since' => $this->now->subMinutes(40)]);
+    calmChat($this, ['ai_hold' => 'review', 'awaiting_since' => $this->now->subMinutes(40)]);
     calmChat($this, ['ai_hold' => 'handoff']); // sin hora de espera: al final
     calmChat($this, ['ai_hold' => 'handoff', 'awaiting_since' => $this->now->subMinutes(120), 'status' => 'pending']); // en espera: no
 
     $res = $this->actingAs($this->owner)->getJson("{$this->api}/conversations")->assertOk();
-    expect($res->json('counts.needs_person'))->toBe(3)->and($res->json('next_waiting'))->toBe($oldest->publicId());
+    expect($res->json('counts.needs_person'))->toBe(4)->and($res->json('next_waiting'))->toBe($oldest->publicId());
 
     // El agente solo ve los suyos: sin ninguno que espere, no hay siguiente.
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent);

@@ -11,6 +11,7 @@ use App\Domain\Inbox\Models\ScheduledInboxMessage;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Support\LaterRefused;
 use App\Domain\Inbox\Support\LaterTimes;
+use App\Domain\Inbox\Support\NotYet;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -71,11 +72,12 @@ final class InboxLaterController
                     'at' => $s->send_at->toIso8601String(),
                     'local' => LaterTimes::local($workspace, CarbonImmutable::parse($s->send_at)),
                     'status' => $s->status,
-                    'waiting' => $s->reason,
+                    'waiting' => $s->reason !== null ? rtrim(NotYet::why($s->reason), '.') : null, // en palabras (0.84.0, C22)
                     'text' => (string) ($payload['text'] ?? ''), // completo: «Editar» parte de aquí (0.78.0)
                     'file' => $upload !== null ? ['name' => (string) ($upload['name'] ?? ''), 'kind' => (string) ($upload['kind'] ?? 'document')] : null,
                     'template' => $templateId !== null ? (string) ($templates[$templateId] ?? '') : null,
                     'keep_ai' => $s->keep_ai,
+                    'cancel_on_reply' => $s->cancel_on_reply,
                     'by' => ['id' => PrefixedId::encode(User::ID_PREFIX, $s->user_id), 'name' => (string) ($users->get($s->user_id)->name ?? '')],
                     'mine' => $s->user_id === $userId,
                 ];
@@ -120,7 +122,7 @@ final class InboxLaterController
         return response()->json(['data' => ['status' => 'cancelled']]);
     }
 
-    /** POST inbox/conversations/{id}/scheduled {preset|at, type, text?, upload_id?, template_id?, variables?, keep_ai?} */
+    /** POST inbox/conversations/{id}/scheduled {preset|at, type, text?, upload_id?, template_id?, variables?, keep_ai?, cancel_on_reply?} */
     public function schedule(Request $request, string $conversation, ScheduledMessages $messages): JsonResponse
     {
         $c = $this->access->find($request, $conversation);
@@ -133,6 +135,7 @@ final class InboxLaterController
             'template_id' => ['required_if:type,template', 'nullable', 'string', 'max:40'],
             'variables' => ['nullable', 'array', 'max:20'],
             'keep_ai' => ['sometimes', 'boolean'],
+            'cancel_on_reply' => ['sometimes', 'boolean'],
         ]);
         $workspace = $this->workspace();
         try {
@@ -148,7 +151,7 @@ final class InboxLaterController
         ]], 201);
     }
 
-    /** PATCH inbox/conversations/{id}/scheduled/{ism_…} {preset|at?, text?}: «Editar» el texto y la hora (0.78.0) */
+    /** PATCH inbox/conversations/{id}/scheduled/{ism_…} {preset|at?, text?, cancel_on_reply?}: «Editar» (0.78.0) */
     public function edit(Request $request, string $conversation, string $scheduled, ScheduledMessages $messages): JsonResponse
     {
         $row = $this->scheduled($request, $conversation, $scheduled);
@@ -156,12 +159,13 @@ final class InboxLaterController
             'preset' => ['nullable', Rule::in(LaterTimes::PRESETS)],
             'at' => ['nullable', 'string', 'max:20'],
             'text' => ['sometimes', 'nullable', 'string', 'max:'.ScheduledMessages::TEXT_MAX],
+            'cancel_on_reply' => ['sometimes', 'boolean'],
         ]);
         $workspace = $this->workspace();
         try {
             $at = isset($data['preset']) || isset($data['at']) ? LaterTimes::resolve($workspace, $data['preset'] ?? null, $data['at'] ?? null) : null;
             $text = array_key_exists('text', $data) ? (string) $data['text'] : null;
-            $row = $messages->edit($workspace, $this->access->find($request, $conversation), $row, InboxAccess::userId($request), $at, $text);
+            $row = $messages->edit($workspace, $this->access->find($request, $conversation), $row, InboxAccess::userId($request), $at, $text, isset($data['cancel_on_reply']) ? (bool) $data['cancel_on_reply'] : null);
         } catch (LaterRefused $e) {
             return $this->refused($e);
         }
@@ -198,7 +202,8 @@ final class InboxLaterController
         }
         $message = match ($result['status']) {
             DispatchResult::QUEUED, DispatchResult::DUPLICATE => null,
-            DispatchResult::DEFERRED => __('Por la hora legal del contacto sale después: :at.', ['at' => $result['until'] !== null ? LaterTimes::words($workspace, CarbonImmutable::parse($result['until'])) : '']),
+            DispatchResult::DEFERRED => NotYet::why($result['reason']).($result['until'] !== null
+                ? ' '.__('Sale solo el :when.', ['when' => rtrim(LaterTimes::words($workspace, CarbonImmutable::parse($result['until'])), '.')]) : ''),
             default => ScheduledMessages::failure($row->refresh()) ?? __('No se pudo enviar.'),
         };
 

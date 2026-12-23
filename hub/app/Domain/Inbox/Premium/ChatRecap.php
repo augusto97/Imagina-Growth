@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Premium;
 
+use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Intelligence\Ai\Data\AiRequest;
 use App\Domain\Intelligence\Ai\Support\NarrativeWriter;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
@@ -105,7 +106,7 @@ final class ChatRecap
     /** @return list<string> las líneas de la conversación, sin correos ni teléfonos */
     public static function transcript(Conversation $conversation): array
     {
-        $rows = Message::query()->where('conversation_id', $conversation->id)->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
+        $rows = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))->orderByDesc('created_at')->orderByDesc('id')->limit(self::HISTORY)->get()->reverse();
         $lines = [];
         foreach ($rows as $m) {
             $text = trim(SharedContent::describe((array) $m->payload));

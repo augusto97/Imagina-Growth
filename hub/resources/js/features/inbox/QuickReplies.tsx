@@ -2,10 +2,12 @@ import { FileText, MapPin, Paperclip, Pencil, Plus, Trash2, X } from 'lucide-rea
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CARD_ROW, CARD_ROWS, CardHeading } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { fieldClass, Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { TOUCH_AROUND } from '@/components/ui/touch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
@@ -46,6 +48,10 @@ export function QuickRepliesCard() {
     const variables = replies.data?.meta?.variables ?? [...DEFAULT_VARIABLES];
     const maxBytes = replies.data?.meta?.max_bytes ?? MAX_UPLOAD_BYTES;
     const [editing, setEditing] = useState<string | null>(null);
+    // El formulario sale al agregar o editar una (0.84.0): siempre abierto, ocupaba media pantalla de Ajustes.
+    const [open, setOpen] = useState(false);
+    // La usa todo el equipo y su archivo no vuelve: borrarla pregunta (0.84.0).
+    const [removing, setRemoving] = useState<QuickReply | null>(null);
     const [form, setForm] = useState(EMPTY);
     const [file, setFile] = useState<File | null>(null);
     const [placeOn, setPlaceOn] = useState(false);
@@ -62,6 +68,7 @@ export function QuickRepliesCard() {
     const canSave = canSaveReply(form, file !== null || current?.attachment != null, placeValue !== null) && !(placeOn && coords === null);
 
     const reset = () => {
+        setOpen(false);
         setEditing(null);
         setForm(EMPTY);
         setFile(null);
@@ -69,6 +76,7 @@ export function QuickRepliesCard() {
         setPlace(NO_PLACE);
     };
     const edit = (r: QuickReply) => {
+        setOpen(true);
         setEditing(r.id);
         setForm({ shortcut: r.shortcut, title: r.title, body: r.body });
         setFile(null);
@@ -114,20 +122,26 @@ export function QuickRepliesCard() {
     };
 
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t('inbox.settings.quickReplies')}</CardTitle>
-                <CardDescription>{t('inbox.settings.quickRepliesHelp')}</CardDescription>
-            </CardHeader>
-            <CardContent className="igr:space-y-3">
-                {list.length === 0 && !replies.isPending ? (
-                    <p className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-xs igr:text-muted-foreground">{t('inbox.settings.quickRepliesIdeas')}</p>
-                ) : null}
-                <ul className="igr:space-y-1.5">
+        <Card className="igr:overflow-hidden">
+            <CardHeading
+                as="h3"
+                title={t('inbox.settings.quickReplies')}
+                description={t(list.length === 0 && !replies.isPending ? 'inbox.settings.quickRepliesIdeas' : 'inbox.settings.quickRepliesHelp')}
+                action={
+                    open ? null : (
+                        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+                            <Plus aria-hidden />
+                            {t('inbox.settings.addReply')}
+                        </Button>
+                    )
+                }
+            />
+            <div>
+                <ul className={list.length > 0 ? CARD_ROWS : undefined}>
                     {list.map((r) => (
-                        <li key={r.id} className="igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border igr:bg-card igr:p-2.5 igr:text-xs">
+                        <li key={r.id} className={cn(CARD_ROW, 'igr:items-start igr:gap-2 igr:text-caption')}>
                             <div className="igr:min-w-0 igr:flex-1">
-                                <p className="igr:font-medium">
+                                <p className="igr:text-support igr:font-medium">
                                     /{r.shortcut} · {r.title}
                                 </p>
                                 {r.body !== '' ? <p className="igr:line-clamp-2 igr:text-muted-foreground">{previewBody(r.body)}</p> : null}
@@ -140,147 +154,162 @@ export function QuickRepliesCard() {
                                 size="icon"
                                 variant="ghost"
                                 aria-label={t('inbox.settings.removeReply', { shortcut: r.shortcut })}
-                                onClick={() =>
-                                    actions.remove.mutate(r.id, {
-                                        onSuccess: () => (editing === r.id ? reset() : undefined),
-                                        onError: fail,
-                                    })
-                                }
+                                onClick={() => setRemoving(r)}
                             >
                                 <Trash2 aria-hidden />
                             </Button>
                         </li>
                     ))}
                 </ul>
-                <form
-                    className="igr:space-y-2 igr:rounded-lg igr:border igr:p-3"
-                    aria-label={t(editing ? 'inbox.quickReplies.editing' : 'inbox.settings.addReply')}
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        if (canSave && !saving) void save();
-                    }}
-                >
-                    {editing ? <p className="igr:text-xs igr:font-medium">{t('inbox.quickReplies.editingNamed', { shortcut: current?.shortcut ?? form.shortcut })}</p> : null}
-                    <div className="igr:grid igr:grid-cols-2 igr:gap-2">
-                        <div className="igr:space-y-1">
-                            <Label htmlFor="qr-shortcut">{t('inbox.settings.shortcut')}</Label>
-                            <Input
-                                id="qr-shortcut"
-                                placeholder={t('inbox.settings.shortcutPlaceholder')}
-                                value={form.shortcut}
-                                onChange={(e) => setForm({ ...form, shortcut: e.target.value.toLowerCase() })}
-                            />
-                        </div>
-                        <div className="igr:space-y-1">
-                            <Label htmlFor="qr-title">{t('inbox.settings.replyTitle')}</Label>
-                            <Input id="qr-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-                        </div>
-                    </div>
-                    <div className="igr:space-y-1">
-                        <Label htmlFor="qr-body">{t('inbox.settings.replyBody')}</Label>
-                        <textarea
-                            id="qr-body"
-                            ref={bodyRef}
-                            rows={3}
-                            className={cn(fieldClass, 'igr:min-h-20 igr:py-2 igr:leading-relaxed')}
-                            value={form.body}
-                            onChange={(e) => setForm({ ...form, body: e.target.value })}
-                        />
-                        <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1" role="group" aria-label={t('inbox.quickReplies.variables')}>
-                            <span className="igr:text-[11px] igr:text-muted-foreground">{t('inbox.quickReplies.variables')}:</span>
-                            {variables.map((v) => (
-                                <button
-                                    key={v}
-                                    type="button"
-                                    className="igr:rounded-full igr:border igr:px-2 igr:py-0.5 igr:text-[11px] igr:hover:bg-muted"
-                                    onClick={() => addVariable(v)}
-                                >
-                                    {t(variableLabelKey(v))}
-                                </button>
-                            ))}
-                        </div>
-                        {usesVariables(form.body) ? (
-                            <p className="igr:rounded-md igr:bg-muted/60 igr:px-2 igr:py-1.5 igr:text-xs" data-testid="qr-preview">
-                                <span className="igr:text-muted-foreground">{t('inbox.quickReplies.preview')}: </span>
-                                {previewBody(form.body)}
-                            </p>
-                        ) : null}
-                    </div>
-                    <div className="igr:space-y-1">
-                        <Label>{t('inbox.quickReplies.file')}</Label>
-                        <input
-                            ref={fileRef}
-                            type="file"
-                            className="igr:hidden"
-                            accept={acceptFor(QUICK_REPLY_KINDS)}
-                            data-testid="qr-file"
-                            onChange={(e) => {
-                                pickFile(e.target.files?.[0]);
-                                e.target.value = '';
-                            }}
-                        />
-                        {file ? (
-                            <FileRow name={file.name} size={file.size} onRemove={() => setFile(null)} removeLabel={t('inbox.composer.removeFile')} />
-                        ) : current?.attachment ? (
-                            <FileRow
-                                name={current.attachment.name}
-                                size={current.attachment.size}
-                                removeLabel={t('inbox.quickReplies.removeFile')}
-                                onRemove={() => actions.detach.mutate(current.id, { onError: fail })}
-                            />
-                        ) : null}
-                        <Button type="button" size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
-                            <Paperclip aria-hidden />
-                            {t(file || current?.attachment ? 'inbox.quickReplies.changeFile' : 'inbox.quickReplies.addFile')}
-                        </Button>
-                        <p className="igr:text-[11px] igr:text-muted-foreground">{t('inbox.quickReplies.fileHelp')}</p>
-                    </div>
-                    <div className="igr:space-y-2">
-                        <Switch checked={placeOn} onCheckedChange={setPlaceOn} label={t('inbox.quickReplies.place')} />
-                        {placeOn ? (
-                            <div className="igr:space-y-2 igr:rounded-md igr:bg-muted/40 igr:p-2">
-                                <div className="igr:space-y-1">
-                                    <Label htmlFor="qr-place-link">{t('inbox.quickReplies.placeLink')}</Label>
-                                    <Input
-                                        id="qr-place-link"
-                                        placeholder="https://www.google.com/maps/@5.0689,-75.5174,17z"
-                                        value={place.link}
-                                        onChange={(e) => setPlace({ ...place, link: e.target.value })}
-                                        aria-invalid={placeInvalid}
-                                    />
-                                    <p className={placeInvalid ? 'igr:text-[11px] igr:text-destructive' : 'igr:text-[11px] igr:text-muted-foreground'}>
-                                        {coords
-                                            ? t('inbox.quickReplies.placeFound', { latitude: coords.lat, longitude: coords.lng })
-                                            : t(placeInvalid ? 'inbox.quickReplies.placeInvalid' : 'inbox.quickReplies.placeLinkHelp')}
-                                    </p>
-                                </div>
-                                <div className="igr:grid igr:grid-cols-2 igr:gap-2">
-                                    <div className="igr:space-y-1">
-                                        <Label htmlFor="qr-place-name">{t('inbox.quickReplies.placeName')}</Label>
-                                        <Input id="qr-place-name" maxLength={200} value={place.name} onChange={(e) => setPlace({ ...place, name: e.target.value })} />
-                                    </div>
-                                    <div className="igr:space-y-1">
-                                        <Label htmlFor="qr-place-address">{t('inbox.quickReplies.placeAddress')}</Label>
-                                        <Input id="qr-place-address" maxLength={200} value={place.address} onChange={(e) => setPlace({ ...place, address: e.target.value })} />
-                                    </div>
-                                </div>
-                                <p className="igr:text-[11px] igr:text-muted-foreground">{t('inbox.quickReplies.placeHelp')}</p>
+                {open ? (
+                    <form
+                        className="igr:space-y-3 igr:border-t igr:bg-muted/40 igr:p-4 igr:sm:p-5"
+                        aria-label={t(editing ? 'inbox.quickReplies.editing' : 'inbox.settings.addReply')}
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (canSave && !saving) void save();
+                        }}
+                    >
+                        {editing ? <p className="igr:text-caption igr:font-medium">{t('inbox.quickReplies.editingNamed', { shortcut: current?.shortcut ?? form.shortcut })}</p> : null}
+                        <div className="igr:grid igr:grid-cols-2 igr:gap-2">
+                            <div className="igr:space-y-1">
+                                <Label htmlFor="qr-shortcut">{t('inbox.settings.shortcut')}</Label>
+                                <Input
+                                    id="qr-shortcut"
+                                    autoFocus
+                                    placeholder={t('inbox.settings.shortcutPlaceholder')}
+                                    value={form.shortcut}
+                                    onChange={(e) => setForm({ ...form, shortcut: e.target.value.toLowerCase() })}
+                                />
                             </div>
-                        ) : null}
-                    </div>
-                    <div className="igr:flex igr:gap-2">
-                        <Button type="submit" size="sm" loading={saving} disabled={!canSave}>
-                            <Plus aria-hidden />
-                            {t(editing ? 'inbox.quickReplies.saveChanges' : 'inbox.settings.addReply')}
-                        </Button>
-                        {editing ? (
-                            <Button type="button" size="sm" variant="ghost" onClick={reset}>
+                            <div className="igr:space-y-1">
+                                <Label htmlFor="qr-title">{t('inbox.settings.replyTitle')}</Label>
+                                <Input id="qr-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+                            </div>
+                        </div>
+                        <div className="igr:space-y-1">
+                            <Label htmlFor="qr-body">{t('inbox.settings.replyBody')}</Label>
+                            <textarea
+                                id="qr-body"
+                                ref={bodyRef}
+                                rows={3}
+                                className={cn(fieldClass, 'igr:min-h-20 igr:py-2 igr:leading-relaxed')}
+                                value={form.body}
+                                onChange={(e) => setForm({ ...form, body: e.target.value })}
+                            />
+                            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1" role="group" aria-label={t('inbox.quickReplies.variables')}>
+                                <span className="igr:text-caption igr:text-muted-foreground">{t('inbox.quickReplies.variables')}:</span>
+                                {variables.map((v) => (
+                                    <button
+                                        key={v}
+                                        type="button"
+                                        className={cn('igr:rounded-full igr:border igr:bg-card igr:px-2 igr:py-0.5 igr:text-caption igr:hover:bg-accent', TOUCH_AROUND)}
+                                        onClick={() => addVariable(v)}
+                                    >
+                                        {t(variableLabelKey(v))}
+                                    </button>
+                                ))}
+                            </div>
+                            {usesVariables(form.body) ? (
+                                <p className="igr:rounded-md igr:bg-muted/60 igr:px-2 igr:py-1.5 igr:text-caption" data-testid="qr-preview">
+                                    <span className="igr:text-muted-foreground">{t('inbox.quickReplies.preview')}: </span>
+                                    {previewBody(form.body)}
+                                </p>
+                            ) : null}
+                        </div>
+                        <div className="igr:space-y-1">
+                            <p className="igr:text-support igr:font-medium">{t('inbox.quickReplies.file')}</p>
+                            <input
+                                ref={fileRef}
+                                type="file"
+                                className="igr:hidden"
+                                accept={acceptFor(QUICK_REPLY_KINDS)}
+                                data-testid="qr-file"
+                                onChange={(e) => {
+                                    pickFile(e.target.files?.[0]);
+                                    e.target.value = '';
+                                }}
+                            />
+                            {file ? (
+                                <FileRow name={file.name} size={file.size} onRemove={() => setFile(null)} removeLabel={t('inbox.composer.removeFile')} />
+                            ) : current?.attachment ? (
+                                <FileRow
+                                    name={current.attachment.name}
+                                    size={current.attachment.size}
+                                    removeLabel={t('inbox.quickReplies.removeFile')}
+                                    onRemove={() => actions.detach.mutate(current.id, { onError: fail })}
+                                />
+                            ) : null}
+                            <Button type="button" size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
+                                <Paperclip aria-hidden />
+                                {t(file || current?.attachment ? 'inbox.quickReplies.changeFile' : 'inbox.quickReplies.addFile')}
+                            </Button>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.quickReplies.fileHelp')}</p>
+                        </div>
+                        <div className="igr:space-y-2">
+                            <Switch checked={placeOn} onCheckedChange={setPlaceOn} label={t('inbox.quickReplies.place')} />
+                            {placeOn ? (
+                                <div className="igr:space-y-2 igr:rounded-md igr:bg-muted/40 igr:p-2">
+                                    <div className="igr:space-y-1">
+                                        <Label htmlFor="qr-place-link">{t('inbox.quickReplies.placeLink')}</Label>
+                                        <Input
+                                            id="qr-place-link"
+                                            placeholder="https://www.google.com/maps/@5.0689,-75.5174,17z"
+                                            value={place.link}
+                                            onChange={(e) => setPlace({ ...place, link: e.target.value })}
+                                            aria-invalid={placeInvalid}
+                                        />
+                                        <p className={placeInvalid ? 'igr:text-caption igr:text-destructive' : 'igr:text-caption igr:text-muted-foreground'}>
+                                            {coords
+                                                ? t('inbox.quickReplies.placeFound', { latitude: coords.lat, longitude: coords.lng })
+                                                : t(placeInvalid ? 'inbox.quickReplies.placeInvalid' : 'inbox.quickReplies.placeLinkHelp')}
+                                        </p>
+                                    </div>
+                                    <div className="igr:grid igr:grid-cols-2 igr:gap-2">
+                                        <div className="igr:space-y-1">
+                                            <Label htmlFor="qr-place-name">{t('inbox.quickReplies.placeName')}</Label>
+                                            <Input id="qr-place-name" maxLength={200} value={place.name} onChange={(e) => setPlace({ ...place, name: e.target.value })} />
+                                        </div>
+                                        <div className="igr:space-y-1">
+                                            <Label htmlFor="qr-place-address">{t('inbox.quickReplies.placeAddress')}</Label>
+                                            <Input id="qr-place-address" maxLength={200} value={place.address} onChange={(e) => setPlace({ ...place, address: e.target.value })} />
+                                        </div>
+                                    </div>
+                                    <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.quickReplies.placeHelp')}</p>
+                                </div>
+                            ) : null}
+                        </div>
+                        <div className="igr:flex igr:justify-end igr:gap-2">
+                            <Button type="button" size="sm" variant="ghost" onClick={reset} disabled={saving}>
                                 {t('inbox.quickReplies.cancel')}
                             </Button>
-                        ) : null}
-                    </div>
-                </form>
-            </CardContent>
+                            <Button type="submit" size="sm" loading={saving} disabled={!canSave}>
+                                {t(editing ? 'inbox.quickReplies.saveChanges' : 'inbox.quickReplies.saveNew')}
+                            </Button>
+                        </div>
+                    </form>
+                ) : null}
+            </div>
+            <ConfirmDialog
+                open={removing !== null}
+                onOpenChange={(next) => (next ? undefined : setRemoving(null))}
+                title={t('inbox.quickReplies.removeTitle', { shortcut: removing?.shortcut ?? '' })}
+                description={t('inbox.quickReplies.removeHelp')}
+                confirmLabel={t('inbox.quickReplies.removeConfirm')}
+                tone="danger"
+                loading={actions.remove.isPending}
+                onConfirm={() => {
+                    if (!removing) return;
+                    actions.remove.mutate(removing.id, {
+                        onSuccess: () => {
+                            if (editing === removing.id) reset();
+                            setRemoving(null);
+                            toast.success(t('inbox.quickReplies.removed'));
+                        },
+                        onError: fail,
+                    });
+                }}
+            />
         </Card>
     );
 }
@@ -288,7 +317,7 @@ export function QuickRepliesCard() {
 function FileRow({ name, size, onRemove, removeLabel }: { name: string; size: number; onRemove: () => void; removeLabel: string }) {
     const { workspace } = useWorkspace();
     return (
-        <div className="igr:flex igr:items-center igr:gap-2 igr:rounded-md igr:border igr:px-2 igr:py-1.5 igr:text-xs">
+        <div className="igr:flex igr:items-center igr:gap-2 igr:rounded-md igr:border igr:px-2 igr:py-1.5 igr:text-caption">
             <FileText className="igr:size-4 igr:text-muted-foreground" aria-hidden />
             <span className="igr:min-w-0 igr:flex-1 igr:truncate">{name}</span>
             <span className="igr:text-muted-foreground">{formatBytes(size, workspace.locale)}</span>
@@ -303,7 +332,7 @@ function FileRow({ name, size, onRemove, removeLabel }: { name: string; size: nu
 export function ReplyExtras({ reply }: { reply: QuickReply }) {
     if (!reply.attachment && !reply.location) return null;
     return (
-        <span className="igr:mt-0.5 igr:flex igr:flex-wrap igr:gap-x-2 igr:text-[11px] igr:text-muted-foreground">
+        <span className="igr:mt-0.5 igr:flex igr:flex-wrap igr:gap-x-2 igr:text-caption igr:text-muted-foreground">
             {reply.attachment ? (
                 <span className="igr:inline-flex igr:items-center igr:gap-1">
                     <Paperclip className="igr:size-3" aria-hidden />
@@ -373,10 +402,10 @@ export function PendingPlace({ place, onRemove }: { place: QuickReplyPlace; onRe
                 <MapPin className="igr:size-5" aria-hidden />
             </span>
             <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:truncate igr:text-xs igr:font-medium">{placeLabel(place)}</p>
-                <p className="igr:text-[11px] igr:text-muted-foreground">{t('inbox.quickReplies.placePending')}</p>
+                <p className="igr:truncate igr:text-support igr:font-medium">{placeLabel(place)}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.quickReplies.placePending')}</p>
             </div>
-            <Button size="icon" variant="ghost" className="igr:size-7" onClick={onRemove} aria-label={t('inbox.quickReplies.removePlace')}>
+            <Button size="icon" variant="ghost" className="igr:size-7 igr:pointer-coarse:size-10" onClick={onRemove} aria-label={t('inbox.quickReplies.removePlace')}>
                 <X aria-hidden />
             </Button>
         </div>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox;
 
+use App\Domain\Inbox\Console\InboxFinishInboundCommand;
 use App\Domain\Inbox\Console\InboxIdleCommand;
 use App\Domain\Inbox\Console\InboxLaterCommand;
 use App\Domain\Inbox\Console\InboxRecoverMediaCommand;
@@ -47,7 +48,7 @@ final class ModuleServiceProvider extends ServiceProvider
         // Acciones del chat (0.79.0): lo que responde la persona mientras corre una.
         Event::listen(InboundMessageReceived::class, ChatTaskInbound::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class]);
+            $this->commands([VapidKeysCommand::class, InboxLaterCommand::class, InboxIdleCommand::class, ExpireChatTasksCommand::class, InboxRecoverMediaCommand::class, InboxFinishInboundCommand::class]);
         }
         // «Recuérdame» y «Enviar más tarde» (0.32.0, C7).
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -58,6 +59,8 @@ final class ModuleServiceProvider extends ServiceProvider
             $schedule->command('igr:inbox:tasks')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
             // Archivos que nunca se bajaron, como los enviados desde la app del celular antes de la 0.79.0 (`RecoverMissingMedia`).
             $schedule->command('igr:inbox:recover-media')->hourlyAt(27)->withoutOverlapping()->onOneServer();
+            // Mensajes que se guardaron y se cortaron antes de quedar en la bandeja (0.84.0, `UnfinishedInbound`).
+            $schedule->command('igr:inbox:finish-inbound')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
         });
     }
 }

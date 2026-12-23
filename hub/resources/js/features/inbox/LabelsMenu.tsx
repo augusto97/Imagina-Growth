@@ -44,8 +44,8 @@ export function LabelsMenu({ c }: { c: ConversationDetail }) {
                     type="button"
                     aria-label={c.labels.length > 0 ? `${t('inbox.chat.labels')}: ${c.labels.map(name).join(', ')}` : t('inbox.chat.labelsPlaceholder')}
                     className={cn(
-                        'igr:flex igr:h-7 igr:max-w-72 igr:min-w-0 igr:items-center igr:gap-1.5 igr:rounded-md igr:px-2 igr:text-xs igr:outline-none igr:hover:bg-accent igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
-                        c.labels.length === 0 && 'igr:text-muted-foreground',
+                        'igr:flex igr:h-6 igr:max-w-72 igr:min-w-0 igr:items-center igr:gap-1 igr:rounded-md igr:px-1.5 igr:text-caption igr:font-medium igr:outline-none igr:hover:bg-accent igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-inset',
+                        c.labels.length === 0 && 'igr:text-muted-foreground igr:hover:text-foreground',
                     )}
                 >
                     <Tag className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />

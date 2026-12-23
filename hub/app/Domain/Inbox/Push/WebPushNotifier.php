@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Push;
 
+use App\Domain\Inbox\Jobs\ResendPush;
 use App\Domain\Inbox\Models\PushSubscription;
+use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Push\PushEndpoint;
 use App\Domain\Messaging\Push\PushHttpClient;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\TeamMembership;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Minishlink\WebPush\Subscription;
 use Minishlink\WebPush\WebPush;
 use Throwable;
@@ -24,9 +29,16 @@ use Throwable;
  * Como en la tienda (`WebPushDriver`, revisión 2026-12): solo se llama a los servicios de push de los navegadores
  * (`PushEndpoint::allowed`) y con llaves válidas; una suscripción guardada antes con otro host o llaves malas se borra
  * sin llamar. El HTTP va por `PushHttpClient` (`SafeHttp`: DNS revisado, sin redirecciones, tiempos cortos).
+ *
+ * **Si el servicio falla un momento (0.84.0)** —429, 5xx o sin red— el aviso se repite en ese navegador a los 15 segundos, al
+ * minuto y a los 5 (`ResendPush`), o cuando el servicio diga. Lo que no se pudo entregar queda en el registro con el servicio y
+ * el código, sin la dirección ni lo que decía.
  */
 final class WebPushNotifier implements PushNotifier
 {
+    /** Más que todos los intentos juntos: para saber si después salió otro aviso con la misma etiqueta. */
+    private const REMEMBER_SECONDS = 3600;
+
     public function __construct(private readonly ?WebPush $client = null) {}
 
     public function notify(string $workspaceId, string $userId, PushMessage $message): int
@@ -38,6 +50,35 @@ final class WebPushNotifier implements PushNotifier
         if ($subs->isEmpty()) {
             return 0;
         }
+        $mark = Str::random(12);
+        if ($message->tag !== null) {
+            Cache::put(self::lastKey($workspaceId, $userId, $message->tag), $mark, self::REMEMBER_SECONDS);
+        }
+
+        return $this->deliver($workspaceId, $userId, $message, $subs, $mark, 0);
+    }
+
+    /**
+     * Otra vez, solo en los navegadores que faltan (`ResendPush`). No sale si después ya le llegó otro del mismo chat, cita o lead,
+     * si el chat ya se leyó o si la persona salió del equipo.
+     *
+     * @param  list<string>  $subscriptions
+     */
+    public function resend(string $workspaceId, string $userId, PushMessage $message, array $subscriptions, string $mark, int $attempt): int
+    {
+        if (! TeamMembership::has($workspaceId, $userId)
+            || ($message->tag !== null && Cache::get(self::lastKey($workspaceId, $userId, $message->tag), $mark) !== $mark)
+            || ($message->unread !== null && ! Conversation::query()->whereKey($message->unread)->where('unread_count', '>', 0)->exists())) {
+            return 0;
+        }
+        $subs = PushSubscription::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('user_id', $userId)->whereKey($subscriptions)->get();
+
+        return $subs->isEmpty() ? 0 : $this->deliver($workspaceId, $userId, $message, $subs, $mark, $attempt);
+    }
+
+    /** @param  Collection<int, PushSubscription>  $subs */
+    private function deliver(string $workspaceId, string $userId, PushMessage $message, Collection $subs, string $mark, int $attempt): int
+    {
         try {
             $push = $this->client ?? self::client();
         } catch (Throwable $e) {
@@ -73,17 +114,42 @@ final class WebPushNotifier implements PushNotifier
             return 0;
         }
         $sent = 0;
+        $again = [];
+        $wait = ResendPush::WAITS[$attempt] ?? null;
         foreach ($push->flush() as $report) {
             $sub = $byEndpoint[$report->getEndpoint()] ?? null;
             if ($report->isSuccess()) {
                 $sent++;
                 $sub?->forceFill(['last_used_at' => now()])->save();
-            } elseif ($report->isSubscriptionExpired()) {
-                $sub?->delete();
+
+                continue;
             }
+            if ($report->isSubscriptionExpired()) {
+                $sub?->delete();
+
+                continue;
+            }
+            $status = $report->getResponse()?->getStatusCode();
+            // Sin respuesta (red), 429 y 5xx se arreglan solos; un 400 o un 403, no.
+            if ($wait !== null && $sub !== null && ($status === null || $status === 429 || $status >= 500)) {
+                $again[] = $sub->id;
+                $asked = (int) $report->getResponse()?->getHeaderLine('Retry-After');
+                $wait = max($wait, min($asked, ResendPush::MAX_WAIT));
+
+                continue;
+            }
+            Log::warning('igr.push.failed', ['service' => (string) parse_url($report->getEndpoint(), PHP_URL_HOST), 'status' => $status, 'tries' => $attempt + 1]);
+        }
+        if ($again !== []) {
+            ResendPush::dispatch($workspaceId, $userId, $again, $message->toArray(), $mark, $attempt + 1)->delay(now()->addSeconds((int) $wait));
         }
 
         return $sent;
+    }
+
+    private static function lastKey(string $workspaceId, string $userId, string $tag): string
+    {
+        return 'ws:'.$workspaceId.':push-last:'.$userId.':'.sha1($tag);
     }
 
     public static function configured(): bool

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -65,7 +65,7 @@ const c = {
     notes: [],
 } as unknown as ConversationDetail;
 
-function renderHeader(panelOpen = false) {
+function renderHeader(panelOpen = false, over: Partial<ConversationDetail> = {}) {
     const onTogglePanel = vi.fn();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     client.setQueryData(['me'], me);
@@ -78,7 +78,7 @@ function renderHeader(panelOpen = false) {
             </MemoryRouter>
         </QueryClientProvider>
     );
-    render(wrap(<ChatHeader c={c} onBack={vi.fn()} onTogglePanel={onTogglePanel} panelOpen={panelOpen} onOpenPrefs={vi.fn()} />));
+    render(wrap(<ChatHeader c={{ ...c, ...over }} onBack={vi.fn()} onTogglePanel={onTogglePanel} panelOpen={panelOpen} onOpenPrefs={vi.fn()} />));
     return onTogglePanel;
 }
 
@@ -89,6 +89,7 @@ beforeEach(async () => {
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
 
 describe('la cabecera del chat', () => {
@@ -100,7 +101,7 @@ describe('la cabecera del chat', () => {
         const [photo, button] = buttons as [HTMLElement, HTMLElement];
         expect(photo).toHaveAttribute('tabindex', '-1');
         // Ninguna clase lo esconde por tamaño de pantalla (antes llevaba `igr:max-md:hidden`).
-        expect(button.className).not.toMatch(/hidden/);
+        expect(button.className).not.toMatch(/(max-|md:|sm:|lg:|^| igr:)hidden/);
         expect(button).toHaveAttribute('aria-pressed', 'false');
         await userEvent.click(button);
         expect(toggle).toHaveBeenCalledTimes(1);
@@ -136,5 +137,41 @@ describe('la cabecera del chat', () => {
         await user.click(screen.getByRole('button', { name: 'Más opciones de este chat' }));
         await user.click(screen.getByRole('menuitem', { name: 'Ocultar relación, etiquetas y notas' }));
         expect(document.getElementById('chat-tools-cnv_1')?.className).toMatch(/igr:max-md:hidden/);
+    });
+
+    it('en el celular el estado se cambia desde «Más», con palabras (arriba era un círculo sin texto, 0.84.0)', async () => {
+        const patch = vi.spyOn(api, 'patch').mockResolvedValue({ ...c, status: 'closed' });
+        const user = userEvent.setup();
+        renderHeader();
+        await user.click(screen.getByRole('button', { name: 'Más opciones de este chat' }));
+        const close = screen.getByRole('menuitem', { name: 'Cerrar el chat' });
+        expect(close.parentElement?.className).toMatch(/igr:md:hidden/);
+        expect(screen.getByRole('menuitem', { name: 'Dejar en espera' })).toBeInTheDocument();
+        // Ya está abierto: eso no se ofrece.
+        expect(screen.queryByRole('menuitem', { name: 'Pasar a abiertas' })).toBeNull();
+        await user.click(close);
+        await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/w/ws_1/inbox/conversations/cnv_1', { status: 'closed' }));
+    });
+
+    it('en el computador el estado se lee sin abrir nada', () => {
+        renderHeader();
+        const status = screen.getByRole('button', { name: /Estado/ });
+        expect(status).toHaveTextContent('Abierta');
+        expect(status.className).toMatch(/igr:max-md:hidden/);
+    });
+
+    it('un chat en espera lo dice junto al canal en el celular', () => {
+        renderHeader(false, { status: 'pending' });
+        const said = screen.getAllByText('En espera').find((el) => el.className.includes('igr:md:hidden'));
+        expect(said).toBeDefined();
+    });
+
+    it('en el celular el nombre es el título de la página', () => {
+        renderHeader();
+        expect(screen.getByRole('heading', { level: 2, name: /Claudia/ })).toBeInTheDocument();
+        cleanup();
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 767px'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+        renderHeader();
+        expect(screen.getByRole('heading', { level: 1, name: /Claudia/ })).toBeInTheDocument();
     });
 });

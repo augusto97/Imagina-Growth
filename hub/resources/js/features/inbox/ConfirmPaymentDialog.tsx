@@ -75,7 +75,7 @@ export function ConfirmPaymentDialog({
                 >
                     {receiptLabel ? (
                         <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:text-muted-foreground">
-                            <ReceiptText className="igr:size-3.5 igr:text-warning" aria-hidden />
+                            <ReceiptText className="igr:size-3.5 igr:text-warning-icon" aria-hidden />
                             {t('inbox.payment.receipt', { detail: receiptLabel })}
                         </p>
                     ) : null}
@@ -133,7 +133,7 @@ export function ConfirmPaymentDialog({
                                         maxLength={PAID_MESSAGE_MAX}
                                         rows={3}
                                     />
-                                    <p className="igr:text-[11.5px] igr:text-muted-foreground">{t('inbox.payment.notifyHelp')}</p>
+                                    <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.payment.notifyHelp')}</p>
                                 </>
                             ) : null}
                         </div>
@@ -168,7 +168,7 @@ export function ReceiptConfirmButton({ conversationId, messageId, direction, lab
             <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:px-1.5 igr:py-0.5 igr:text-[11.5px] igr:font-medium igr:text-primary igr:outline-none igr:hover:bg-primary/10 igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:px-1.5 igr:py-0.5 igr:text-caption igr:font-medium igr:text-primary igr:outline-none igr:hover:bg-primary/10 igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
             >
                 <BadgeCheck className="igr:size-3.5" aria-hidden />
                 {t('inbox.payment.open')}

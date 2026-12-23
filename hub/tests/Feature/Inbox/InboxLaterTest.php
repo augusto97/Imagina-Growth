@@ -261,3 +261,41 @@ it('«Editar» cambia el texto y la hora sin cancelarlo, con las mismas reglas, 
     expect(ilOutbound($this)[0]->payload['text'] ?? null)->toBe('Te escribo a las 4');
     $edit(['text' => 'Tarde'])->assertStatus(409);
 });
+
+it('«Enviar más tarde» se cancela si el cliente escribe antes, cuando así se eligió: no sale, la historia lo dice y lo demás sigue (0.84.0)', function () {
+    $schedule = fn (array $body) => $this->actingAs($this->owner)->postJson("{$this->url}/scheduled", $body + ['type' => 'text'])->assertCreated();
+    $schedule(['at' => '2026-12-10T16:00', 'text' => '¿Pudiste revisar la propuesta?', 'cancel_on_reply' => true]);
+    $schedule(['at' => '2026-12-10T16:00', 'text' => 'Te espero mañana a las 9.']);
+    $this->actingAs($this->owner)->getJson("{$this->url}/later")->assertOk()
+        ->assertJsonPath('data.scheduled.0.cancel_on_reply', true)->assertJsonPath('data.scheduled.1.cancel_on_reply', false);
+
+    ilInbound($this, 'wamid.L2', 'Ya la revisé, me gustó');
+
+    $this->actingAs($this->owner)->getJson("{$this->url}/later")->assertOk()->assertJsonCount(1, 'data.scheduled')->assertJsonPath('data.scheduled.0.text', 'Te espero mañana a las 9.');
+    ($this->in)(function () {
+        $gone = ScheduledInboxMessage::query()->where('cancel_on_reply', true)->sole();
+        expect($gone->status)->toBe('cancelled')->and($gone->reason)->toBe('replied')->and($gone->cancelled_at)->not->toBeNull();
+    });
+    $line = collect($this->actingAs($this->owner)->getJson($this->url)->assertOk()->json('events'))->where('kind', 'scheduled_cancelled');
+    expect($line)->toHaveCount(1)->and($line->first()['data']['user'])->toBe($this->owner->name);
+
+    // Otro mensaje del cliente no lo repite, y a su hora sale solo el que seguía en pie.
+    ilInbound($this, 'wamid.L3', '¿A qué hora era?');
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 16:01:00', 'America/Bogota'));
+    $this->artisan('igr:inbox:later')->assertSuccessful();
+    expect(collect(ilOutbound($this))->map(fn (Message $m) => $m->payload['text'] ?? null)->filter()->values()->all())->toBe(['Te espero mañana a las 9.'])
+        ->and(($this->in)(fn () => ConversationEvent::query()->where('kind', 'scheduled_cancelled')->count()))->toBe(1);
+});
+
+it('«Editar» también prende o apaga «Cancelar si el cliente escribe antes», y lo que ya se está enviando no se cancela (0.84.0)', function () {
+    $id = $this->actingAs($this->owner)->postJson("{$this->url}/scheduled", ['at' => '2026-12-10T16:00', 'type' => 'text', 'text' => 'Te confirmo a las 4'])->json('data.id');
+    $this->actingAs($this->owner)->patchJson("{$this->url}/scheduled/{$id}", ['cancel_on_reply' => true])->assertOk();
+    $row = ($this->in)(fn () => ScheduledInboxMessage::query()->sole());
+    expect($row->cancel_on_reply)->toBeTrue()->and($row->send_at->toIso8601String())->toBe('2026-12-10T21:00:00+00:00')->and($row->payload['text'])->toBe('Te confirmo a las 4');
+
+    // El comando ya lo tomó: sale, aunque el cliente escriba en ese momento.
+    $this->travelTo(CarbonImmutable::parse('2026-12-10 16:00:30', 'America/Bogota'));
+    ($this->in)(fn () => app(ScheduledMessages::class)->claim($row->id));
+    ilInbound($this, 'wamid.L4', 'Hola');
+    expect(($this->in)(fn () => $row->refresh()->status))->toBe('sending');
+});

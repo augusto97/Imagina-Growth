@@ -191,25 +191,25 @@ describe('reenviar con mala señal', () => {
     it('el mismo texto usa el mismo identificador; otro texto, o un rechazo del servidor, uno nuevo', async () => {
         const user = userEvent.setup();
         mount();
-        await user.type(box(), 'Hola, Laura');
+        // Lo que no sale se queda en el chat (`unsent.ts`) y la caja queda libre: aquí se escribe lo mismo otra vez.
+        const sendAgain = async (n: number) => {
+            await user.type(box(), 'Hola, Laura');
+            await user.click(sendButton());
+            await waitFor(() => expect(sent()).toHaveLength(n));
+            await waitFor(() => expect(box()).toHaveProperty('value', ''));
+        };
         failSend = () => new ApiError(0, 'network', '', {}, null);
-        await user.click(sendButton());
-        await waitFor(() => expect(box()).toHaveProperty('value', 'Hola, Laura'));
+        await sendAgain(1);
 
         failSend = () => new ApiError(422, 'denied', 'No se puede', {}, null);
-        await user.click(sendButton());
-        await waitFor(() => expect(sent()).toHaveLength(2));
-        await waitFor(() => expect(box()).toHaveProperty('value', 'Hola, Laura'));
+        await sendAgain(2);
         expect(sent()[1]?.client_id).toBe(sent()[0]?.client_id);
 
         failSend = null;
-        await user.click(sendButton());
-        await waitFor(() => expect(sent()).toHaveLength(3));
+        await sendAgain(3);
         expect(sent()[2]?.client_id).not.toBe(sent()[1]?.client_id);
 
-        await user.type(box(), 'Hola, Laura');
-        await user.click(sendButton());
-        await waitFor(() => expect(sent()).toHaveLength(4));
+        await sendAgain(4);
         // Ya había salido: escribir lo mismo otra vez es otro mensaje.
         expect(sent()[3]?.client_id).not.toBe(sent()[2]?.client_id);
     });
@@ -256,7 +256,7 @@ describe('editar un mensaje programado', () => {
         const user = userEvent.setup();
         const scheduled = {
             id: 'ism_1', type: 'text', at: '2026-12-30T20:00:00Z', local: '2026-12-30T15:00', status: 'scheduled', waiting: null, text: 'Te escribo a las 3', file: null, template: null,
-            keep_ai: false, by: { id: 'usr_1', name: 'Dueño' }, mine: true,
+            keep_ai: false, cancel_on_reply: true, by: { id: 'usr_1', name: 'Dueño' }, mine: true,
         } as const;
         const get = vi.mocked(api.get).getMockImplementation();
         vi.mocked(api.get).mockImplementation((path: string) =>
@@ -267,13 +267,15 @@ describe('editar un mensaje programado', () => {
         mount(c, workspace, <LaterBar c={c} />);
         await user.click(await screen.findByRole('button', { name: 'Editar el mensaje programado' }));
         const dialog = await screen.findByRole('dialog', { name: 'Editar el mensaje programado' });
+        expect(screen.getByText(/no sale si escribe antes/)).toBeTruthy();
+        expect(within(dialog).getByRole('checkbox', { name: 'No enviarlo si el cliente escribe antes' })).toBeChecked();
         const save = within(dialog).getByRole('button', { name: 'Guardar cambios' });
         expect(save).toBeDisabled(); // nada cambió
         await user.type(within(dialog).getByLabelText('Mensaje'), ' en punto');
         await user.click(save);
         await waitFor(() => expect(patch).toHaveBeenCalledWith(`/api/w/ws_1/inbox/conversations/${c.id}/scheduled/ism_1`, { text: 'Te escribo a las 3 en punto' }));
 
-        expect(editBody(scheduled, scheduled.text, { at: '2026-12-30T16:00' })).toEqual({ at: '2026-12-30T16:00' });
+        expect(editBody(scheduled, scheduled.text, { at: '2026-12-30T16:00', cancel_on_reply: true })).toEqual({ at: '2026-12-30T16:00' });
         expect(editBody(scheduled, '  ', { at: '2026-12-30T16:00' })).toBeNull();
     });
 });

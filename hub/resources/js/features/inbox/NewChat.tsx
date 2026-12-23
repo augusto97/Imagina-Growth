@@ -12,6 +12,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useStartChat } from './api';
 import { LoadFailed } from './LoadFailed';
@@ -48,11 +49,12 @@ export function NewChatButton({ accounts, compact = false }: { accounts: InboxAc
     return (
         <>
             {compact ? (
-                <Button size="icon" className="igr:size-8" onClick={() => setOpen(true)} aria-label={t('inbox.newChat.open')} title={t('inbox.newChat.open')}>
+                <Button size="icon" variant="soft" className="igr:size-8 igr:pointer-coarse:size-10" onClick={() => setOpen(true)} aria-label={t('inbox.newChat.open')} title={t('inbox.newChat.open')}>
                     <MessageSquarePlus aria-hidden />
                 </Button>
             ) : (
-                <Button size="sm" onClick={() => setOpen(true)}>
+                // Con borde y no relleno (v5): en la bandeja manda atender; el botón lleno es «Tomar el chat» o «Enviar».
+                <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
                     <MessageSquarePlus aria-hidden />
                     {t('inbox.newChat.open')}
                 </Button>
@@ -132,7 +134,7 @@ function NewChatDialog({ accounts, onClose }: { accounts: InboxAccount[] | undef
                         <ContactResults
                             hits={hits.data}
                             loading={hits.isFetching}
-                            failed={hits.isError}
+                            failed={blockedByError(hits)}
                             onRetry={() => void hits.refetch()}
                             searched={q.trim().length >= 2}
                             disabled={start.isPending}

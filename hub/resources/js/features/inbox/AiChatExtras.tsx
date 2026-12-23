@@ -8,6 +8,7 @@ import { formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { useContactPanel, useConversationActions } from './api';
+import { connectionPath } from './lib';
 import type { ConversationDetail, InboxChannel, SuggestionSource } from './types';
 import { headerCart, noReplyFix, sourcesLine, waitingMinutes } from './understanding';
 
@@ -33,8 +34,8 @@ export function NoReplyNotice({ c, showTake = true }: { c: ConversationDetail; s
     const minutes = waitingMinutes(noReply.since);
     const reason = t(`inbox.noReply.reasons.${noReply.reason}`);
     return (
-        <div className="igr:flex igr:min-h-9 igr:items-center igr:gap-1.5 igr:border-t igr:border-warning/20 igr:bg-warning/8 igr:px-3 igr:py-1 igr:text-xs igr:md:px-4" role="alert">
-            <AlertTriangle className="igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden />
+        <div className="igr:flex igr:min-h-9 igr:items-center igr:gap-1.5 igr:border-t igr:border-warning-line igr:bg-warning-soft igr:px-3 igr:py-1 igr:text-support igr:md:px-4" role="alert">
+            <AlertTriangle className="igr:size-4 igr:shrink-0 igr:text-warning-icon" aria-hidden />
             <div className="igr:min-w-0 igr:flex-1">
                 <p className="igr:truncate">
                     <span className="igr:font-medium igr:text-foreground">{t('inbox.noReply.title')}</span>
@@ -46,14 +47,14 @@ export function NoReplyNotice({ c, showTake = true }: { c: ConversationDetail; s
                 </p>
             </div>
             {fix ? (
-                <Button size="sm" variant="ghost" className="igr:h-7 igr:px-2 igr:text-xs" asChild>
+                <Button size="sm" variant="ghost" className="igr:h-7 igr:px-2 igr:text-caption igr:pointer-coarse:h-10" asChild>
                     <Link to={`/w/${workspace.id}/${FIX_PATH[fix]}`}>{t(`inbox.noReply.fix.${fix}`)}</Link>
                 </Button>
             ) : null}
             {showTake ? (
                 <Button
                     size="sm"
-                    className="igr:h-7 igr:gap-1 igr:px-2.5 igr:text-xs igr:[&_svg]:size-3.5"
+                    className="igr:h-7 igr:gap-1 igr:px-2.5 igr:text-caption igr:pointer-coarse:h-10 igr:[&_svg]:size-3.5"
                     disabled={actions.take.isPending}
                     onClick={() => actions.take.mutate(undefined, { onError: (e) => toast.error(errorMessage(e, t)) })}
                 >
@@ -74,11 +75,11 @@ export function AccountBlockNotice({ block, channel, message }: { block: 'paused
     const { workspace } = useWorkspace();
     const canFix = useCan('manageWorkspace');
     return (
-        <p className="igr:mb-2 igr:rounded-lg igr:bg-warning/10 igr:px-3 igr:py-2 igr:text-xs igr:text-warning" role="status">
+        <p className="igr:mb-2 igr:rounded-lg igr:bg-warning-soft igr:px-3 igr:py-2 igr:text-support igr:text-warning" role="status">
             {/* Con problemas (0.77.0), el motivo lo dice el hub. */}
             {block === 'problem' && message ? message : t(`inbox.account.${block}`)}{' '}
             {block === 'reconnecting' ? null : canFix ? (
-                <Link to={`/w/${workspace.id}/${channel === 'web' ? 'en-el-sitio' : `conexiones?tarjeta=${channel}`}`} className="igr:font-medium igr:underline igr:underline-offset-2">
+                <Link to={connectionPath(workspace.id, channel)} className="igr:font-medium igr:underline igr:underline-offset-2">
                     {t(`inbox.account.fix_${block}`)}
                 </Link>
             ) : (
@@ -96,10 +97,10 @@ export function ActiveInstructions({ c }: { c: ConversationDetail }) {
     const list = c.ai_instructions ?? [];
     if (list.length === 0) return null;
     return (
-        <ul className="igr:border-t igr:border-violet-300/40 igr:bg-violet-50/60 igr:dark:border-violet-400/20 igr:dark:bg-violet-500/8" aria-label={t('inbox.instructions.listLabel')}>
+        <ul className="igr:border-t igr:border-ai-line igr:bg-ai-soft" aria-label={t('inbox.instructions.listLabel')}>
             {list.map((i) => (
-                <li key={i.id} className="igr:flex igr:min-h-8 igr:items-center igr:gap-1.5 igr:px-3 igr:text-xs igr:md:px-4">
-                    <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-violet-600 igr:dark:text-violet-300" aria-hidden />
+                <li key={i.id} className="igr:flex igr:min-h-8 igr:items-center igr:gap-1.5 igr:px-3 igr:text-support igr:md:px-4">
+                    <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-ai-icon" aria-hidden />
                     <p className="igr:min-w-0 igr:flex-1 igr:truncate" title={i.body}>
                         <span className="igr:font-medium igr:text-muted-foreground">{t('inbox.instructions.label')} </span>
                         {i.body}
@@ -109,7 +110,11 @@ export function ActiveInstructions({ c }: { c: ConversationDetail }) {
                         disabled={actions.clearInstruction.isPending}
                         onClick={() =>
                             actions.clearInstruction.mutate(i.id, {
-                                onSuccess: () => toast.success(t('inbox.instructions.removed')),
+                                // Se vuelve a dar igual: es la misma nota para la IA.
+                                onSuccess: () =>
+                                    toast.undo(t('inbox.instructions.removed'), t('common.undo'), () =>
+                                        actions.note.mutate({ body: i.body, for_ai: true }, { onError: (e) => toast.error(errorMessage(e, t)) }),
+                                    ),
                                 onError: (e) => toast.error(errorMessage(e, t)),
                             })
                         }
@@ -136,12 +141,12 @@ export function HeaderCart({ conversationId }: { conversationId: string }) {
         // En la línea de debajo del nombre (0.59.0): sin borde y del alto del texto, para que la cabecera sea una sola línea.
         <span
             className={cn(
-                'igr:inline-flex igr:h-4 igr:max-w-full igr:min-w-0 igr:items-center igr:gap-1 igr:rounded igr:px-1.5 igr:text-[11px] igr:leading-4 igr:font-medium',
-                abandoned ? 'igr:bg-warning/12 igr:text-foreground' : 'igr:bg-muted igr:text-foreground',
+                'igr:inline-flex igr:h-4 igr:max-w-full igr:min-w-0 igr:items-center igr:gap-1 igr:rounded igr:px-1.5 igr:text-caption igr:leading-4 igr:font-medium',
+                abandoned ? 'igr:bg-warning-soft igr:text-foreground' : 'igr:bg-muted igr:text-foreground',
             )}
             title={cart.items.map((i) => `${i.qty} × ${i.name ?? ''}`).join('\n') || undefined}
         >
-            <ShoppingCart className={cn('igr:size-3', abandoned && 'igr:text-warning')} aria-hidden />
+            <ShoppingCart className={cn('igr:size-3', abandoned && 'igr:text-warning-icon')} aria-hidden />
             <span className="igr:truncate">
                 {t(abandoned ? 'inbox.cart.abandoned' : 'inbox.cart.active')} · {t('inbox.panel.cartSummary', { count: cart.items_count, total })}
             </span>
@@ -157,7 +162,7 @@ export function SuggestionSources({ sources }: { sources: SuggestionSource[] | u
     if (!line) return null;
     const names = new Intl.ListFormat(workspace.locale, { type: 'conjunction' }).format(line.more > 0 ? [...line.titles, t('inbox.composer.sourcesMore', { count: line.more })] : line.titles);
     return (
-        <p className="igr:mt-1 igr:text-[11px] igr:text-muted-foreground">
+        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
             {t('inbox.composer.sources')} <span className="igr:font-medium igr:text-foreground/80">{names}</span>
         </p>
     );

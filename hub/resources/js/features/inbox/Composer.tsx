@@ -1,11 +1,12 @@
-import { Bot, ClipboardList, Clock, CreditCard, FileText, Lock, MessageSquareText, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X } from 'lucide-react';
+import { Bot, ClipboardList, Clock, CreditCard, FileText, Lock, MessageSquareText, MoreHorizontal, Package, Paperclip, Pencil, Send, Smile, Sparkles, StickyNote, TicketPercent, X } from 'lucide-react';
 import { type ClipboardEvent, type DragEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useMe } from '@/api/queries';
 import { Button } from '@/components/ui/button';
 import { HelpTip } from '@/components/ui/help-tip';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -16,12 +17,13 @@ import { AccountBlockNotice, SuggestionSources } from './AiChatExtras';
 import { useComposerReview } from './AiReview';
 import { isReviewSuggestion } from './aiReview';
 import { useHorizontalScroll } from '@/hooks/useHorizontalScroll';
+import { blockedByError } from '@/lib/staleQuery';
 import { useConversationActions, useInboxTemplates, useQuickReplies } from './api';
 import { LoadFailed } from './LoadFailed';
 import { QuoteBar, useComposerQuote } from './Bubble';
 import { startSendPerf, useComposerPremium } from './ChatPremium';
 import { ChatActionDialogs, ChatActionsMenu, type OpenAction, useSlashMenu } from './ChatActionsMenu';
-import { useChatActionRequests } from './chatBus';
+import { type ComposerQuote, useChatActionRequests, useComposerText } from './chatBus';
 import { signalTyping } from './chatPresence';
 import { PendingFiles, useComposerFiles } from './ComposerFiles';
 import { insertAt } from './emoji';
@@ -35,9 +37,10 @@ import {
     sellsOnline,
     sendsOnKey,
     settleAttempt,
+    textRoom,
 } from './lib';
 import { LaterDialog } from './Later';
-import { canScheduleDraft, type LaterWhen, refusalOf, templateScheduleBody, useLaterActions } from './later';
+import { canScheduleDraft, type LaterWhen, type NotYet, notYetOf, refusalOf, templateScheduleBody, useLaterActions } from './later';
 import { useChatPrefs } from './prefs';
 import { ImproveMenu, TypingNotice } from './Premium';
 import { PendingPlace, useQuickReplyPicker } from './QuickReplies';
@@ -46,6 +49,7 @@ import { LazyCouponDialog, LazyProductDialog, LazyTemplateDialog } from './LazyS
 import { pickMax, sendsPhotos } from './sellPhotos';
 import type { AiSuggestion, ConversationDetail, SendBody, SendResult } from './types';
 import { INSTRUCTION_MAX, instructionLeft } from './understanding';
+import { dropUnsent, holdUnsent, joinText, putInComposer, tellUnsentElsewhere, unsentReason } from './unsent';
 import { browserVoice, mediaSendPlan, voiceBlocked } from './voiceNote';
 import { useVoiceRecorder, VoiceButton, VoiceRecordingBar } from './VoiceRecorder';
 
@@ -55,7 +59,11 @@ type Dialog = 'template' | 'product' | 'coupon' | null;
 const COMPACT_LABEL = 'igr:sr-only igr:sm:not-sr-only';
 
 /** Una herramienta del editor: solo el ícono, cuadrada (su nombre va en el lector de pantalla y en el tooltip). */
-const TOOL = 'igr:size-8 igr:shrink-0 igr:px-0';
+const TOOL = 'igr:size-8 igr:shrink-0 igr:px-0 igr:pointer-coarse:size-10';
+/** Las que en el celular van en «Más» (0.84.0): a la vista quedan Acciones, Adjuntar, las respuestas rápidas y la IA. */
+const DESKTOP_TOOL = cn(TOOL, 'igr:max-md:hidden');
+/** «Acciones» lleva su nombre y, en un chat angosto, solo el ícono. */
+const ACTIONS = 'igr:shrink-0 igr:gap-1 igr:px-2 igr:text-caption igr:pointer-coarse:h-10 igr:@max-2xl:w-8 igr:@max-2xl:px-0 igr:@max-2xl:pointer-coarse:w-10';
 
 /**
  * Editor (0.9.0): «Responder» al cliente o «Nota interna» para el equipo (el cliente nunca la ve). Responder: texto
@@ -81,6 +89,9 @@ const TOOL = 'igr:size-8 igr:shrink-0 igr:px-0';
  *
  * 0.79.0: «Acciones» (agendar, pedir datos, cobrar…) va primero en la barra y también sale con `/` al principio
  * (`ChatActionsMenu`); con una en curso, el editor avisa que escribir la detiene.
+ *
+ * 0.84.0: un texto que no sale se queda en su chat como «No salió», con «Reintentar», «Editar» y «Quitar» (`unsent.ts`),
+ * aunque ya se haya abierto otro chat; con el dedo los botones miden 40 px y, en el celular, lo menos usado va en «Más».
  */
 export function Composer({
     c,
@@ -99,9 +110,11 @@ export function Composer({
     const actions = useConversationActions(workspace.id, c.id);
     const replies = useQuickReplies(workspace.id);
     const enterSends = useChatPrefs((s) => s.enterSends);
+    const navigate = useNavigate();
+    const phone = useMedia(PHONE_QUERY);
     const [draft] = useState(() => draftFor(c.id));
     const [text, setText] = useState(draft.text);
-    // Lo escrito ahora, para devolver un texto que el servidor rechazó sin pisar lo que se escribió después.
+    // Lo escrito ahora mismo, para sumarle algo sin pisarlo.
     const latestText = useRef(text);
     useEffect(() => {
         latestText.current = text;
@@ -123,6 +136,8 @@ export function Composer({
     // que sale a la misma hora (`laterWhen`).
     const [laterOpen, setLaterOpen] = useState(false);
     const [laterWhen, setLaterWhen] = useState<LaterWhen | null>(null);
+    // La plantilla que se quiso enviar y tiene que esperar (0.84.0, C22): por qué, y la hora para programarla.
+    const [notYet, setNotYet] = useState<NotYet | null>(null);
     const later = useLaterActions(workspace.id, c.id);
     const [sendingFiles, setSendingFiles] = useState(false);
     const [dragging, setDragging] = useState(false);
@@ -154,6 +169,9 @@ export function Composer({
     const voiceBrowser = useMemo(() => browserVoice(), []);
     const instruction = note && forAi && agentOn;
     const left = instruction ? instructionLeft(text) : INSTRUCTION_MAX;
+    // Cuánto le cabe al mensaje en este canal (0.84.0): sale cuando falta poco y, si se pasa, no se envía.
+    const room = note ? null : textRoom(text, c.account);
+    const tooLong = room !== null && room < 0;
     const submitLabel = instruction ? t('inbox.instructions.save') : note ? t('inbox.notes.add') : t('inbox.composer.send');
     // «La IA sigue» solo tiene sentido si la IA está respondiendo sola en este chat.
     const offerKeepAi = agentOn && c.ai_mode === 'auto' && !note;
@@ -247,29 +265,37 @@ export function Composer({
         };
         if (captioned === null && written !== '') {
             clearWritten();
-            void send({ type: 'text', text: written }, sendPlace, () => giveBack(written));
+            void send({ type: 'text', text: written }, sendPlace);
         } else {
             sendPlace();
         }
     };
-    /** El texto que el servidor no aceptó vuelve al editor, sin pisar lo que se escribió después. */
-    const giveBack = (value: string) => {
-        if (latestText.current.trim() === '') setText(value);
-    };
 
-    const send = async (body: Omit<SendBody, 'client_id'>, onDone?: () => void, onFail?: () => void): Promise<boolean> => {
+    const send = async (body: Omit<SendBody, 'client_id'>, onDone?: () => void, onFail?: () => void, quoted: ComposerQuote | null = null): Promise<boolean> => {
         const clientId = clientIdFor(c.id, body);
-        if (body.type === 'text') startSendPerf(clientId);
+        const keep = offerKeepAi && keepAi;
+        const isText = body.type === 'text';
+        if (isText) startSendPerf(clientId);
+        // Lo mismo que no había salido: su burbuja vuelve a estar saliendo.
+        dropUnsent(c.id, clientId);
         try {
             // Con `mutateAsync` cada envío sabe cómo terminó el suyo, aunque salgan varios seguidos (0.78.0).
-            await actions.send.mutateAsync({ ...body, client_id: clientId, ...(offerKeepAi && keepAi ? { keep_ai: true } : {}) });
+            await actions.send.mutateAsync({ ...body, client_id: clientId, ...(keep ? { keep_ai: true } : {}) });
         } catch (e) {
             settleAttempt(c.id, body, clientId, e);
-            const result = isApiError(e) ? (e.body as SendResult | null) : null;
-            toast.error(result?.message ?? errorMessage(e, t));
+            const reason = unsentReason(e, t);
+            // El texto se queda en su chat como «No salió» (0.84.0), aunque ya se haya abierto otro.
+            if (isText) holdUnsent(c.id, { clientId, body, keepAi: keep, quote: quoted, reason, at: new Date().toISOString() });
+            const elsewhere = tellUnsentElsewhere(c.id, { t, name, reason, open: () => void navigate(`/w/${workspace.id}/bandeja/${c.id}`) });
+            const waits = elsewhere ? null : notYetOf(e, body);
+            if (waits) {
+                setNotYet(waits);
+                setDialog((d) => d ?? 'template'); // si se cerró mientras salía, vuelve con el motivo
+            } else if (!elsewhere && !isText) toast.error(reason);
             // El cupón o el pedido ya quedó creado en la tienda (0.78.0): su código o enlace pasa al editor en vez de perderse.
-            if ((body.type === 'coupon' || body.type === 'payment_link') && result?.text) {
-                setText([latestText.current.trimEnd(), result.text].filter((v) => v !== '').join('\n'));
+            const made = isApiError(e) ? (e.body as SendResult | null)?.text : null;
+            if ((body.type === 'coupon' || body.type === 'payment_link') && made) {
+                putInComposer(c.id, made);
                 setDialog(null);
                 toast.info(t(`inbox.composer.kept.${body.type}`));
             }
@@ -310,18 +336,21 @@ export function Composer({
         }
         // Una respuesta de la IA que espera aprobación y se editó: enviarla la aprueba con este texto (0.22.0).
         if (review.submit(value, () => setText(''))) return;
-        // El texto se ve en el chat apenas se envía y el editor queda vacío; si el servidor lo rechaza, vuelve al editor.
+        // El texto se ve en el chat apenas se envía y el editor queda vacío; si no sale, se queda en el chat para reintentarlo.
         setText('');
         const quoted = quote.quote;
         quote.clear();
-        void send({ type: 'text', text: value, ...(quoted ? { reply_to: quoted.id } : {}) }, place ? sendPlace : undefined, () => {
-            giveBack(value);
-            if (quoted) quote.set(quoted);
-        });
+        void send({ type: 'text', text: value, ...(quoted ? { reply_to: quoted.id } : {}) }, place ? sendPlace : undefined, undefined, quoted);
+    };
+    /** Una sugerencia ocupa la caja; si había algo escrito, se puede recuperar (0.84.0). */
+    const placeSuggestion = (value: string) => {
+        const before = latestText.current;
+        setText(value);
+        if (before.trim() !== '' && before.trim() !== value.trim()) toast.undo(t('inbox.composer.suggestedOver'), t('inbox.undo.action'), () => setText(before));
     };
     const suggest = () =>
         actions.suggest.mutate(undefined, {
-            onSuccess: (r) => (r.suggestion ? setText(r.suggestion) : toast.info(t('inbox.composer.noSuggestion'))),
+            onSuccess: (r) => (r.suggestion ? placeSuggestion(r.suggestion) : toast.info(t('inbox.composer.noSuggestion'))),
             onError: (e) => toast.error(errorMessage(e, t)),
         });
     // R, N y ⌘J (también desde ⌘K y los avisos del celular), 0.19.0.
@@ -340,6 +369,17 @@ export function Composer({
         },
     });
     const review = useComposerReview(c, { setText, focus: focusEditor });
+    // Un texto que llega de afuera (el envío de un pedido, lo que no salió, un cupón ya creado) se suma a lo escrito. Una nota
+    // a medias no se toca ni se convierte en respuesta (0.84.0).
+    useComposerText(c.id, (value) => {
+        if ((note && latestText.current.trim() !== '') || (mode !== 'free' && mode !== 'human')) return false;
+        const next = joinText(latestText.current, value);
+        setNote(false);
+        latestText.current = next;
+        setText(next);
+        focusEditor();
+        return true;
+    });
     const pickTemplate = (id: string | null) => {
         setTemplateId(id);
         setDialog('template');
@@ -367,6 +407,37 @@ export function Composer({
         }
     };
 
+    const closeTemplates = () => {
+        setDialog(null);
+        setLaterWhen(null);
+        setNotYet(null);
+    };
+    const scheduleTemplate = (body: Omit<SendBody, 'client_id'>, when: LaterWhen) => {
+        const scheduled = templateScheduleBody(body, when);
+        if (!scheduled) return;
+        later.schedule.mutate(scheduled, {
+            onSuccess: (r) => {
+                toast.success(t('inbox.later.scheduled'), r.message);
+                closeTemplates();
+            },
+            onError: (e) => toast.error(refusalOf(e)?.message ?? errorMessage(e, t)),
+        });
+    };
+    const templateDialog = (
+        <LazyTemplateDialog
+            key={templateId ?? 'todas'}
+            initialId={templateId}
+            account={c.account}
+            conversationId={c.id}
+            open={dialog === 'template'}
+            onOpenChange={(v) => (v ? setDialog('template') : closeTemplates())}
+            notYet={notYet}
+            onSchedule={scheduleTemplate}
+            onSend={(b) => (laterWhen ? scheduleTemplate(b, laterWhen) : void send(b, closeTemplates))}
+            busy={actions.send.isPending || later.schedule.isPending}
+        />
+    );
+
     // Las pestañas en una sola línea, sin cortes (0.25.1): «Solo la ve tu equipo» va en el texto del campo y, en el
     // escritorio, al final de la línea; ya no se parte en dos ni se pega a las pestañas en el celular.
     const tabs = (
@@ -380,10 +451,8 @@ export function Composer({
                     onClick={() => setForAi((v) => !v)}
                     title={t('inbox.instructions.toggleHelp')}
                     className={cn(
-                        'igr:ml-0.5 igr:inline-flex igr:h-7 igr:shrink-0 igr:items-center igr:gap-1 igr:rounded-md igr:px-2 igr:text-xs igr:font-medium igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
-                        forAi
-                            ? 'igr:bg-violet-100 igr:text-violet-900 igr:dark:bg-violet-400/15 igr:dark:text-violet-100'
-                            : 'igr:text-muted-foreground igr:hover:bg-muted/60 igr:hover:text-foreground',
+                        'igr:ml-0.5 igr:inline-flex igr:h-7 igr:shrink-0 igr:items-center igr:gap-1 igr:rounded-md igr:px-2 igr:text-caption igr:font-medium igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-inset igr:pointer-coarse:h-9',
+                        forAi ? 'igr:bg-card igr:text-ai igr:shadow-xs' : 'igr:text-muted-foreground igr:hover:bg-muted/60 igr:hover:text-foreground',
                     )}
                 >
                     <Sparkles className="igr:size-3.5" aria-hidden />
@@ -393,8 +462,8 @@ export function Composer({
             {note ? (
                 <span
                     className={cn(
-                        'igr:ml-auto igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:pr-1.5 igr:pl-2 igr:text-[11px] igr:max-md:hidden',
-                        instruction ? 'igr:text-violet-700 igr:dark:text-violet-300' : 'igr:text-muted-foreground',
+                        'igr:ml-auto igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:pr-1.5 igr:pl-2 igr:text-caption igr:max-md:hidden',
+                        instruction ? 'igr:text-ai' : 'igr:text-muted-foreground',
                     )}
                 >
                     <Lock className="igr:size-3 igr:shrink-0" aria-hidden />
@@ -411,83 +480,93 @@ export function Composer({
                 <div className="igr:-mx-1.5 igr:mb-1.5">{tabs}</div>
                 {/* Ventana cerrada (0.59.0): una sola línea con qué pasa, el porqué en el «?» y las plantillas a un clic; antes,
                     un recuadro de tres renglones que le quitaba unos 150 px a los mensajes. */}
-                <div className="igr:flex igr:min-h-11 igr:items-center igr:gap-2 igr:rounded-xl igr:border igr:border-warning/30 igr:bg-warning/6 igr:py-1.5 igr:pr-1.5 igr:pl-3">
-                    <Clock className="igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden />
-                    <p className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-xs igr:font-medium igr:text-foreground" title={t('inbox.window.closedTitle', { name })}>
+                <div className="igr:flex igr:min-h-11 igr:items-center igr:gap-2 igr:rounded-xl igr:border igr:border-warning-line igr:bg-warning-soft igr:py-1.5 igr:pr-1.5 igr:pl-3">
+                    <Clock className="igr:size-4 igr:shrink-0 igr:text-warning-icon" aria-hidden />
+                    <p className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-support igr:font-medium igr:text-foreground" title={t('inbox.window.closedTitle', { name })}>
                         {t('inbox.window.closedShort')}
                     </p>
                     <HelpTip content={`${t('inbox.window.closedTitle', { name })}. ${t('inbox.window.closedHelp')}`} label={t('inbox.window.explainLabel')} />
-                    {templates.isPending ? <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground">{t('inbox.template.loading')}</span> : null}
+                    {templates.isPending ? <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">{t('inbox.template.loading')}</span> : null}
                     {list.slice(0, 2).map((tpl) => (
-                        <Button key={tpl.id} size="sm" variant="outline" className="igr:h-7 igr:max-w-40 igr:shrink-0 igr:px-2 igr:text-xs igr:@max-2xl:hidden" onClick={() => pickTemplate(tpl.id)} title={tpl.name}>
+                        <Button key={tpl.id} size="sm" variant="outline" className="igr:max-w-40 igr:shrink-0 igr:px-2 igr:text-caption igr:pointer-coarse:h-10 igr:@max-2xl:hidden" onClick={() => pickTemplate(tpl.id)} title={tpl.name}>
                             <FileText aria-hidden className="igr:size-3.5" />
                             <span className="igr:truncate">{tpl.name}</span>
                         </Button>
                     ))}
                     {list.length > 0 ? (
-                        <Button size="sm" className="igr:h-7 igr:shrink-0 igr:px-2.5 igr:text-xs" onClick={() => pickTemplate(null)}>
+                        <Button size="sm" className="igr:shrink-0 igr:px-2.5 igr:text-caption igr:pointer-coarse:h-10" onClick={() => pickTemplate(null)}>
                             <FileText aria-hidden className="igr:size-3.5" />
                             {list.length > 2 ? t('inbox.template.seeAll', { count: list.length }) : t('inbox.template.choose')}
                         </Button>
                     ) : null}
-                    {templates.isError && list.length === 0 ? (
-                        <LoadFailed text={t('inbox.template.failed')} onRetry={() => void templates.refetch()} className="igr:shrink-0 igr:text-xs" />
+                    {blockedByError(templates) ? (
+                        <LoadFailed text={t('inbox.template.failed')} onRetry={() => void templates.refetch()} className="igr:shrink-0 igr:text-caption" />
                     ) : !templates.isPending && list.length === 0 ? (
                         canCreateTemplates(workspace) ? (
-                            <Button asChild size="sm" variant="outline" className="igr:h-7 igr:shrink-0 igr:px-2.5 igr:text-xs" title={t('inbox.template.empty')}>
+                            <Button asChild size="sm" variant="outline" className="igr:shrink-0 igr:px-2.5 igr:text-caption igr:pointer-coarse:h-10" title={t('inbox.template.empty')}>
                                 <Link to={`/w/${workspace.id}/canales/plantillas-whatsapp`}>{t('inbox.template.create')}</Link>
                             </Button>
                         ) : (
-                            <span className="igr:shrink-0 igr:text-xs igr:text-muted-foreground">{t('inbox.template.emptyShort')}</span>
+                            <span className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">{t('inbox.template.emptyShort')}</span>
                         )
                     ) : null}
                     {/* 0.79.0: aquí las acciones salen en gris y dicen qué hacer primero. */}
-                    <ChatActionsMenu c={c} className="igr:h-7 igr:shrink-0 igr:gap-1 igr:px-2 igr:text-xs igr:@max-2xl:w-7 igr:@max-2xl:px-0" onPick={setAction} />
+                    <ChatActionsMenu c={c} className={ACTIONS} onPick={setAction} />
                 </div>
-                <LazyTemplateDialog
-                    key={templateId ?? 'todas'}
-                    initialId={templateId}
-                    account={c.account}
-                    conversationId={c.id}
-                    open={dialog === 'template'}
-                    onOpenChange={(v) => setDialog(v ? 'template' : null)}
-                    onSend={(b) => void send(b, () => setDialog(null))}
-                    busy={actions.send.isPending}
-                />
+                {templateDialog}
                 <ChatActionDialogs c={c} action={action} onChange={setAction} />
             </div>
         );
     }
 
     const canSend =
-        canType && !busy && !recording && !files.uploading && !quick.loading && left >= 0 && (text.trim() !== '' || (!note && (files.files.length > 0 || quick.place !== null)));
+        canType && !busy && !recording && !files.uploading && !quick.loading && left >= 0 && !tooLong && (text.trim() !== '' || (!note && (files.files.length > 0 || quick.place !== null)));
     const voiceBlock = voiceBlocked({ note, open, mediaTypes, busy: busy || files.files.length > 0, browser: voiceBrowser });
     const firstFile = files.files[0];
     // «Enviar más tarde» programa un mensaje: con un archivo ya subido o solo el texto.
-    const canSchedule = files.files.length <= 1 && !files.uploading && firstFile?.status !== 'failed' && canScheduleDraft({ note, canType, text, hasFile: firstFile !== undefined });
+    const canSchedule = !tooLong && files.files.length <= 1 && !files.uploading && firstFile?.status !== 'failed' && canScheduleDraft({ note, canType, text, hasFile: firstFile !== undefined });
+    // En el celular (0.84.0): lo menos usado va con su nombre en «Más», en vez de una fila de íconos que se desliza.
+    const extras: { key: string; icon: typeof Send; label: string; disabled: boolean; run: () => void }[] = [
+        ...(c.channel === 'whatsapp' ? [{ key: 'template', icon: FileText, label: t('inbox.composer.template'), disabled: false, run: () => pickTemplate(null) }] : []),
+        ...(store
+            ? [
+                  { key: 'product', icon: Package, label: t('inbox.composer.product'), disabled: !canType, run: () => setDialog('product') },
+                  { key: 'coupon', icon: TicketPercent, label: t('inbox.composer.coupon'), disabled: !canType, run: () => setDialog('coupon') },
+              ]
+            : []),
+    ];
+    if (extras.length > 0 && canType) extras.push({ key: 'later', icon: Clock, label: t('inbox.later.schedule'), disabled: !canSchedule, run: () => setLaterOpen(true) });
 
     return (
         <div className="igr:border-t igr:bg-card igr:px-3 igr:pt-2 igr:pb-3 igr:md:px-4">
             <TypingNotice conversationId={c.id} me={me} />
             {block && !note ? <AccountBlockNotice block={block} channel={c.channel} message={c.account?.problem?.message} /> : null}
             {help ? (
-                <p className="igr:mb-2 igr:rounded-lg igr:bg-warning/10 igr:px-3 igr:py-2 igr:text-xs igr:text-warning">
+                <p className="igr:mb-2 igr:rounded-lg igr:bg-warning-soft igr:px-3 igr:py-2 igr:text-support igr:text-warning">
                     {t(`inbox.window.${help}`, { until: c.human_agent_until ? formatDate(c.human_agent_until, workspace.locale, workspace.timezone) : '' })}
                 </p>
             ) : null}
             {!note ? review.banner : null}
             {suggestion && open && !note && !isReviewSuggestion(c, suggestion) ? (
-                <div className="igr:mb-2 igr:rounded-xl igr:border igr:border-primary/20 igr:bg-brand-soft/50 igr:p-3">
-                    <p className="igr:mb-1 igr:flex igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-primary">
-                        <Sparkles className="igr:size-3.5" aria-hidden />
+                <div className="igr:mb-2 igr:rounded-xl igr:border igr:border-ai-line igr:bg-ai-soft igr:p-3">
+                    <p className="igr:mb-1 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-ai">
+                        <Sparkles className="igr:size-3.5 igr:text-ai-icon" aria-hidden />
                         {t('inbox.composer.suggestionTitle')}
                         {suggestion.flagged ? <span className="igr:font-normal igr:text-warning">· {t('inbox.composer.suggestionFlagged')}</span> : null}
                     </p>
-                    <p className="igr:text-[13px] igr:leading-5 igr:whitespace-pre-wrap igr:text-foreground">{suggestion.text}</p>
+                    <p className="igr:text-support igr:whitespace-pre-wrap igr:text-foreground">{suggestion.text}</p>
                     <SuggestionSources sources={suggestion.sources} />
                     <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
                         {suggestion.flagged ? null : (
-                            <Button size="sm" loading={actions.send.isPending} onClick={() => void send({ type: 'text', text: suggestion.text }, () => doneWith(suggestion))}>
+                            <Button
+                                size="sm"
+                                className="igr:pointer-coarse:h-10"
+                                onClick={() => {
+                                    // Sale como cualquier texto: si no llega, se queda en el chat para reintentarlo.
+                                    doneWith(suggestion);
+                                    void send({ type: 'text', text: suggestion.text });
+                                }}
+                            >
                                 <Send aria-hidden />
                                 {t('inbox.composer.suggestionSend')}
                             </Button>
@@ -495,15 +574,16 @@ export function Composer({
                         <Button
                             size="sm"
                             variant="outline"
+                            className="igr:pointer-coarse:h-10"
                             onClick={() => {
-                                setText(suggestion.text);
+                                placeSuggestion(suggestion.text);
                                 doneWith(suggestion);
                             }}
                         >
                             <Pencil aria-hidden />
                             {t('inbox.composer.suggestionEdit')}
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => doneWith(suggestion)}>
+                        <Button size="sm" variant="ghost" className="igr:pointer-coarse:h-10" onClick={() => doneWith(suggestion)}>
                             <X aria-hidden />
                             {t('inbox.composer.suggestionDismiss')}
                         </Button>
@@ -512,13 +592,12 @@ export function Composer({
             ) : null}
             <div
                 className={cn(
-                    'igr:relative igr:rounded-xl igr:border igr:transition-shadow igr:focus-within:ring-2',
+                    'igr:relative igr:rounded-xl igr:border igr:shadow-xs igr:transition-[border-color,box-shadow] igr:focus-within:ring-4',
                     instruction
-                        ? 'igr:border-violet-300/50 igr:bg-violet-50/50 igr:focus-within:ring-violet-400/25 igr:dark:border-violet-400/20 igr:dark:bg-violet-400/[0.04]'
+                        ? 'igr:border-ai-line igr:bg-ai-soft igr:focus-within:border-ai-icon igr:focus-within:ring-ai-icon/15'
                         : note
-                          ? // Nota interna: un tinte cálido, sin el borde amarillo grueso de antes (0.25.1).
-                            'igr:border-amber-300/45 igr:bg-amber-50/45 igr:focus-within:ring-amber-400/20 igr:dark:border-amber-300/15 igr:dark:bg-amber-300/[0.04]'
-                          : 'igr:border-input igr:bg-background igr:focus-within:ring-ring/60',
+                          ? 'igr:border-warning-line igr:bg-warning-soft igr:focus-within:border-warning-icon igr:focus-within:ring-warning-icon/15'
+                          : 'igr:border-border igr:bg-card igr:hover:border-input igr:focus-within:border-ring igr:focus-within:ring-ring/15',
                     dragging && 'igr:ring-2 igr:ring-primary',
                 )}
                 onDragOver={(e) => {
@@ -540,7 +619,7 @@ export function Composer({
                 {quote.quote && !note ? <QuoteBar quote={quote.quote} replies={c.account?.replies ?? false} onCancel={quote.clear} /> : null}
                 {!note ? <PendingFiles files={files.files} onRemove={files.remove} /> : null}
                 {quick.place && !note ? <PendingPlace place={quick.place} onRemove={quick.clearPlace} /> : null}
-                {c.task?.status === 'running' && !note ? <p className="igr:px-3 igr:pt-1.5 igr:text-xs igr:text-muted-foreground">{t('chatActions.bar.composer')}</p> : null}
+                {c.task?.status === 'running' && !note ? <p className="igr:px-3 igr:pt-1.5 igr:text-caption igr:text-muted-foreground">{t('chatActions.bar.composer')}</p> : null}
                 {recording ? (
                     <VoiceRecordingBar elapsed={voice.elapsed} levels={voice.levels} preparing={voice.state === 'preparing'} onCancel={voice.cancel} onReview={voice.review} onSend={voice.send} />
                 ) : null}
@@ -553,10 +632,11 @@ export function Composer({
                     rows={1}
                     disabled={!canType}
                     className={cn(
-                        'igr:block igr:max-h-48 igr:min-h-11 igr:w-full igr:resize-none igr:bg-transparent igr:px-3 igr:pt-2 igr:pb-1 igr:text-[13.5px] igr:outline-none igr:[field-sizing:content] igr:disabled:opacity-60',
+                        'igr:block igr:max-h-48 igr:min-h-11 igr:w-full igr:resize-none igr:bg-transparent igr:px-3 igr:pt-2 igr:pb-1 igr:text-body igr:outline-none igr:max-sm:text-base igr:[field-sizing:content] igr:disabled:opacity-60',
                         recording && 'igr:hidden',
                     )}
-                    aria-describedby={instruction ? `inbox-composer-left-${c.id}` : undefined}
+                    aria-describedby={instruction || room !== null ? `inbox-composer-left-${c.id}` : undefined}
+                    aria-invalid={tooLong || undefined}
                     {...slash.field}
                     placeholder={
                         instruction
@@ -566,7 +646,7 @@ export function Composer({
                               : canType
                                 ? firstFile
                                     ? t(files.files.every((f) => f.kind === 'audio') ? 'inbox.voice.afterPlaceholder' : 'inbox.composer.captionPlaceholder')
-                                    : t('inbox.composer.placeholder')
+                                    : t(phone ? 'inbox.composer.placeholderShort' : 'inbox.composer.placeholder')
                                 : t(block && block !== 'problem' ? 'inbox.account.placeholder' : 'inbox.composer.placeholderNone')
                     }
                     value={text}
@@ -581,23 +661,39 @@ export function Composer({
                         } else if (sendsOnKey({ ...e, isComposing: e.nativeEvent.isComposing }, enterSends)) {
                             e.preventDefault();
                             if (canSend) submit();
+                        } else if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+                            // Escape sale de la caja (0.84.0): el foco vuelve a su chat en la lista y J, K y los demás atajos sirven.
+                            e.preventDefault();
+                            e.currentTarget.blur();
+                            document.getElementById(`chat-row-${c.id}`)?.focus();
                         }
                     }}
                 />
+                {/* En su propio renglón: no le quita lugar a las herramientas en el celular. Con un lector de pantalla se oye al
+                    pasarse, no con cada letra. */}
+                {room !== null && !recording ? (
+                    <p id={`inbox-composer-left-${c.id}`} className={cn('igr:px-3 igr:pt-1.5 igr:pb-1 igr:text-right igr:text-caption igr:tabular-nums', tooLong ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground')}>
+                        {tooLong ? t('inbox.composer.over', { count: -room }) : t('inbox.composer.left', { count: room })}
+                    </p>
+                ) : null}
+                <span role="status" className="igr:sr-only">
+                    {tooLong ? t('inbox.composer.tooLong') : ''}
+                </span>
                 {/* Siempre una sola línea (0.37.1 en el celular, 0.59.0 también en el escritorio): las herramientas son íconos
                     con su nombre en el tooltip y, si no caben, se deslizan de lado (con la rueda o arrastrando; el borde se
                     desvanece para que se note que hay más); las acciones («La IA sigue», el reloj, el micrófono y «Enviar»)
                     quedan fijas a la derecha. */}
-                <div className={cn('igr:flex igr:items-center igr:gap-0.5 igr:px-1.5 igr:pb-1.5', recording && 'igr:hidden')}>
+                <div className={cn('igr:flex igr:items-center igr:gap-0.5 igr:px-1.5 igr:pb-1.5 igr:max-md:gap-0 igr:max-md:px-1 igr:max-md:pb-1', recording && 'igr:hidden')}>
                     <div
                         ref={toolsRef}
                         className={cn(
-                            'igr:-my-1 igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-0.5 igr:overflow-x-auto igr:py-1 igr:scrollbar-none',
+                            'igr:-my-1 igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-0.5 igr:overflow-x-auto igr:py-1 igr:scrollbar-none igr:max-md:gap-0',
                             toolsEnd && 'igr:pr-4 igr:[mask-image:linear-gradient(to_right,#000_calc(100%-1.25rem),transparent)]',
                         )}
                     >
-                        {note ? null : <ChatActionsMenu c={c} className="igr:h-8 igr:shrink-0 igr:gap-1 igr:px-2 igr:text-xs igr:@max-2xl:w-8 igr:@max-2xl:px-0" onPick={setAction} />}
-                        <EmojiPicker disabled={!canType} onPick={addEmoji} onClose={focusEditor} />
+                        {note ? null : <ChatActionsMenu c={c} className={ACTIONS} onPick={setAction} />}
+                        {/* En el celular los emojis están en el teclado. */}
+                        <EmojiPicker disabled={!canType} onPick={addEmoji} onClose={focusEditor} className="igr:max-md:hidden" />
                         {!note ? (
                             <>
                                 <input
@@ -624,18 +720,18 @@ export function Composer({
                                 </Button>
                                 <QuickReplyMenu replies={replies.data?.data ?? []} disabled={!canType} className={TOOL} onPick={quick.pick} />
                                 {c.channel === 'whatsapp' ? (
-                                    <Button size="sm" variant="ghost" className={TOOL} onClick={() => pickTemplate(null)} title={t('inbox.composer.template')}>
+                                    <Button size="sm" variant="ghost" className={DESKTOP_TOOL} onClick={() => pickTemplate(null)} title={t('inbox.composer.template')}>
                                         <FileText aria-hidden />
                                         <span className="igr:sr-only">{t('inbox.composer.template')}</span>
                                     </Button>
                                 ) : null}
                                 {store ? (
                                     <>
-                                        <Button size="sm" variant="ghost" className={TOOL} disabled={!canType} onClick={() => setDialog('product')} title={t('inbox.composer.product')}>
+                                        <Button size="sm" variant="ghost" className={DESKTOP_TOOL} disabled={!canType} onClick={() => setDialog('product')} title={t('inbox.composer.product')}>
                                             <Package aria-hidden />
                                             <span className="igr:sr-only">{t('inbox.composer.product')}</span>
                                         </Button>
-                                        <Button size="sm" variant="ghost" className={TOOL} disabled={!canType} onClick={() => setDialog('coupon')} title={t('inbox.composer.coupon')}>
+                                        <Button size="sm" variant="ghost" className={DESKTOP_TOOL} disabled={!canType} onClick={() => setDialog('coupon')} title={t('inbox.composer.coupon')}>
                                             <TicketPercent aria-hidden />
                                             <span className="igr:sr-only">{t('inbox.composer.coupon')}</span>
                                         </Button>
@@ -643,28 +739,47 @@ export function Composer({
                                 ) : null}
                                 {/* Formularios de WhatsApp (0.52.0): agendar, cotizar o calificar dentro del chat (número oficial, ventana abierta). */}
                                 {c.account?.forms ? (
-                                    <Button size="sm" variant="ghost" className={TOOL} disabled={!open} onClick={() => setAction({ key: 'form' })} title={t('inbox.forms.button')}>
+                                    <Button size="sm" variant="ghost" className={DESKTOP_TOOL} disabled={!open} onClick={() => setAction({ key: 'form' })} title={t('inbox.forms.button')}>
                                         <ClipboardList aria-hidden />
                                         <span className="igr:sr-only">{t('inbox.forms.button')}</span>
                                     </Button>
                                 ) : null}
                                 {charges ? (
-                                    <Button size="sm" variant="ghost" className={TOOL} disabled={!canType} onClick={() => setAction({ key: 'charge' })} title={t('payments.card.charge')}>
+                                    <Button size="sm" variant="ghost" className={DESKTOP_TOOL} disabled={!canType} onClick={() => setAction({ key: 'charge' })} title={t('payments.card.charge')}>
                                         <CreditCard aria-hidden />
                                         <span className="igr:sr-only">{t('payments.card.charge')}</span>
                                     </Button>
                                 ) : null}
-                                <Button size="sm" variant="ghost" className={TOOL} disabled={!open} loading={actions.suggest.isPending} onClick={suggest} title={t('inbox.composer.suggest')}>
-                                    <Sparkles aria-hidden className="igr:text-primary" />
+                                {/* En el celular, un solo botón de la IA: sugerir con la caja vacía, mejorar con algo escrito. */}
+                                <Button size="sm" variant="ghost" className={cn(TOOL, text.trim() !== '' && 'igr:max-md:hidden')} disabled={!open} loading={actions.suggest.isPending} onClick={suggest} title={t('inbox.composer.suggest')}>
+                                    <Sparkles aria-hidden className="igr:text-ai-icon" />
                                     <span className="igr:sr-only">{t('inbox.composer.suggest')}</span>
                                 </Button>
-                                <ImproveMenu conversationId={c.id} text={text} onChange={setText} disabled={!canType} />
+                                <ImproveMenu conversationId={c.id} text={text} onChange={setText} disabled={!canType} className={cn('igr:pointer-coarse:size-10', text.trim() === '' && 'igr:max-md:hidden')} />
+                                {extras.length > 0 ? (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button size="sm" variant="ghost" className={cn(TOOL, 'igr:md:hidden')} title={t('inbox.composer.more')}>
+                                                <MoreHorizontal aria-hidden />
+                                                <span className="igr:sr-only">{t('inbox.composer.more')}</span>
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="start" collisionPadding={8}>
+                                            {extras.map(({ key, icon: Icon, label, disabled, run }) => (
+                                                <DropdownMenuItem key={key} disabled={disabled} onSelect={run}>
+                                                    <Icon aria-hidden />
+                                                    {label}
+                                                </DropdownMenuItem>
+                                            ))}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                ) : null}
                             </>
                         ) : null}
                     </div>
                     <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-0.5">
                         {instruction ? (
-                            <span id={`inbox-composer-left-${c.id}`} className={cn('igr:px-1 igr:text-[11px] igr:tabular-nums', left < 0 ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground')} aria-live="polite">
+                            <span id={`inbox-composer-left-${c.id}`} className={cn('igr:px-1 igr:text-caption igr:tabular-nums', left < 0 ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground')} aria-live="polite">
                                 {t('inbox.instructions.left', { count: left })}
                             </span>
                         ) : null}
@@ -675,20 +790,20 @@ export function Composer({
                                 onClick={() => setKeepAi((v) => !v)}
                                 title={t('inbox.composer.keepAiHelp')}
                                 className={cn(
-                                    'igr:inline-flex igr:h-7 igr:items-center igr:gap-1 igr:rounded-full igr:border igr:px-2 igr:text-[11px] igr:font-medium igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
-                                    keepAi ? 'igr:border-primary/40 igr:bg-brand-soft igr:text-primary' : 'igr:border-border igr:text-muted-foreground igr:hover:bg-muted',
+                                    'igr:inline-flex igr:h-8 igr:items-center igr:justify-center igr:gap-1 igr:rounded-full igr:border igr:px-2.5 igr:text-caption igr:font-medium igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:pointer-coarse:h-10 igr:pointer-coarse:min-w-10',
+                                    keepAi ? 'igr:border-ai-line igr:bg-ai-soft igr:text-ai' : 'igr:border-border igr:text-muted-foreground igr:hover:bg-muted',
                                 )}
                             >
                                 <Bot className="igr:size-3.5" aria-hidden />
                                 <span className={COMPACT_LABEL}>{t('inbox.composer.keepAi')}</span>
                             </button>
                         ) : null}
-                        <span className="igr:hidden igr:text-[11px] igr:text-muted-foreground igr:min-[1800px]:inline">{enterSends ? t('inbox.composer.hint') : t('inbox.composer.hintCtrl')}</span>
+                        <span className="igr:hidden igr:text-caption igr:text-muted-foreground igr:min-[1800px]:inline">{enterSends ? t('inbox.composer.hint') : t('inbox.composer.hintCtrl')}</span>
                         {!note && canType ? (
                             <Button
                                 size="icon"
                                 variant="ghost"
-                                className="igr:size-8"
+                                className={cn('igr:size-8 igr:pointer-coarse:size-10', extras.length > 0 && 'igr:max-md:hidden')}
                                 disabled={!canSchedule}
                                 onClick={() => setLaterOpen(true)}
                                 aria-label={t('inbox.later.schedule')}
@@ -701,7 +816,7 @@ export function Composer({
                         <Button
                             size="sm"
                             variant={note ? 'outline' : 'default'}
-                            className="igr:w-8 igr:px-0 igr:sm:w-auto igr:sm:px-3"
+                            className="igr:w-8 igr:px-0 igr:sm:w-auto igr:sm:px-3 igr:pointer-coarse:h-10 igr:max-sm:pointer-coarse:w-10"
                             disabled={!canSend}
                             loading={busy}
                             onClick={submit}
@@ -713,30 +828,7 @@ export function Composer({
                     </div>
                 </div>
             </div>
-            <LazyTemplateDialog
-                key={templateId ?? 'todas'}
-                initialId={templateId}
-                account={c.account}
-                conversationId={c.id}
-                open={dialog === 'template'}
-                onOpenChange={(v) => {
-                    setDialog(v ? 'template' : null);
-                    if (!v) setLaterWhen(null);
-                }}
-                onSend={(b) => {
-                    const scheduled = laterWhen ? templateScheduleBody(b, laterWhen) : null;
-                    if (!scheduled) return void send(b, () => setDialog(null));
-                    later.schedule.mutate(scheduled, {
-                        onSuccess: (r) => {
-                            toast.success(t('inbox.later.scheduled'), r.message);
-                            setLaterWhen(null);
-                            setDialog(null);
-                        },
-                        onError: (e) => toast.error(refusalOf(e)?.message ?? errorMessage(e, t)),
-                    });
-                }}
-                busy={actions.send.isPending || later.schedule.isPending}
-            />
+            {templateDialog}
             {laterOpen ? (
                 <LaterDialog
                     c={c}
@@ -774,10 +866,10 @@ function ModeTab({ active, onClick, icon: Icon, label, tone }: { active: boolean
             aria-selected={active}
             onClick={onClick}
             className={cn(
-                'igr:inline-flex igr:h-7 igr:shrink-0 igr:items-center igr:gap-1.5 igr:rounded-md igr:px-2.5 igr:text-xs igr:font-medium igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                'igr:inline-flex igr:h-7 igr:shrink-0 igr:items-center igr:gap-1.5 igr:rounded-md igr:px-2.5 igr:text-caption igr:font-medium igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-inset igr:pointer-coarse:h-9',
                 active
                     ? tone === 'note'
-                        ? 'igr:bg-amber-100/80 igr:text-amber-900 igr:dark:bg-amber-300/12 igr:dark:text-amber-100'
+                        ? 'igr:bg-card igr:text-warning igr:shadow-xs'
                         : 'igr:bg-muted igr:text-foreground'
                     : 'igr:text-muted-foreground igr:hover:bg-muted/60 igr:hover:text-foreground',
             )}
@@ -791,12 +883,12 @@ function ModeTab({ active, onClick, icon: Icon, label, tone }: { active: boolean
 /** El catálogo pesa: se baja la primera vez que se abre. */
 const EmojiPanel = lazy(() => import('./EmojiPanel').then((m) => ({ default: m.EmojiPanel })));
 
-function EmojiPicker({ disabled, onPick, onClose }: { disabled: boolean; onPick: (emoji: string) => void; onClose: () => void }) {
+function EmojiPicker({ disabled, onPick, onClose, className }: { disabled: boolean; onPick: (emoji: string) => void; onClose: () => void; className?: string }) {
     const { t } = useTranslation();
     return (
         <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild aria-haspopup="dialog">
-                <Button size="icon" variant="ghost" className="igr:size-8" disabled={disabled} aria-label={t('inbox.composer.emoji')}>
+                <Button size="icon" variant="ghost" className={cn('igr:size-8 igr:shrink-0 igr:pointer-coarse:size-10', className)} disabled={disabled} aria-label={t('inbox.composer.emoji')}>
                     <Smile aria-hidden />
                 </Button>
             </DropdownMenuTrigger>

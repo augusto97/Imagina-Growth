@@ -8,6 +8,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Support\ChatPreview;
 use App\Domain\Inbox\Support\InboxAlerts;
+use App\Domain\Inbox\Support\PersonalTalk;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Support\AiNoReply;
 use App\Domain\Messaging\Models\Conversation;
@@ -83,7 +84,8 @@ final class WatchUnansweredChat implements ShouldQueue, WorkspaceAware
             return;
         }
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
-        if ($contact !== null && ! ContactRelationship::alerts($contact->relationship)) {
+        // Con la familia, el equipo o una charla leída como personal (0.84.0) nadie espera a la IA.
+        if (($contact !== null && ! ContactRelationship::alerts($contact->relationship)) || PersonalTalk::inChat($conversation)) {
             return;
         }
         $targets = InboxAlerts::targets($workspace, $conversation->assignee_id, $conversation->team_id);

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { useCommandContext } from '@/components/layout/commandContext';
@@ -318,6 +318,38 @@ describe('el botón «Acciones»', () => {
         expect(screen.queryByRole('dialog')).toBeNull();
         await user.click(screen.getByRole('menuitem', { name: /Pedir datos/ }));
         expect(await screen.findByRole('dialog', { name: 'Pedir datos' })).toBeTruthy();
+    });
+
+    it('sin una pasarela, quien administra va directo a conectarla, con el mouse o con `/` (0.84.0)', async () => {
+        const user = userEvent.setup();
+        actions = chatActions({ actions: [{ key: 'charge', available: false, reason: 'no_payments' }] });
+        const Where = () => <p data-testid="donde">{useLocation().pathname + useLocation().search}</p>;
+        const admin = { ...workspace, abilities: [...workspace.abilities, 'manageWorkspace' as const] };
+        const chat = (
+            <>
+                <Composer c={detail()} />
+                <Where />
+            </>
+        );
+        mount(chat, admin);
+        await user.click(screen.getByRole('button', { name: 'Acciones' }));
+        const item = await screen.findByRole('menuitem', { name: /Cobrar.*Conectar cobros/ });
+        expect(item.getAttribute('aria-disabled')).toBeNull();
+        await user.click(item);
+        expect(screen.getByTestId('donde').textContent).toBe('/w/ws_1/conexiones?tarjeta=cobros');
+        cleanup();
+        mount(chat, admin);
+        await user.type(box(), '/cobrar');
+        await screen.findByRole('option', { name: /Conectar cobros/, selected: true });
+        await user.keyboard('{Enter}');
+        expect(screen.getByTestId('donde').textContent).toBe('/w/ws_1/conexiones?tarjeta=cobros');
+        cleanup();
+        // Quien no puede conectarla lee qué falta y no se le ofrece nada que no puede hacer.
+        mount(chat);
+        await user.clear(box());
+        await user.click(screen.getByRole('button', { name: 'Acciones' }));
+        await screen.findByText('Conecta Mercado Pago o Wompi en Conexiones → Cobros.');
+        expect(screen.queryByText('Conectar cobros')).toBeNull();
     });
 
     it('«Vender un paquete» deja elegir los que se venden por el chat y lo manda por este', async () => {

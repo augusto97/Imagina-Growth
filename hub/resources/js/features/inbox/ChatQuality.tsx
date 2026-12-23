@@ -20,7 +20,7 @@ export function ChatQuality({ c }: { c: ConversationDetail }) {
         <span className="igr:inline-flex igr:max-w-full igr:min-w-0 igr:items-center igr:gap-1.5" title={q.reason ?? undefined}>
             <ScoreBadge score={q.score} reason={q.reason} className="igr:h-6" />
             {q.topic ? <Badge variant="outline">{q.topic.name}</Badge> : null}
-            {q.reason ? <span className="igr:max-w-72 igr:truncate igr:text-muted-foreground igr:max-lg:hidden">{q.reason}</span> : null}
+            {q.reason ? <span className="igr:max-w-72 igr:truncate igr:text-muted-foreground igr:@max-5xl:hidden">{q.reason}</span> : null}
         </span>
     );
 }

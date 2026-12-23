@@ -12,6 +12,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDateTime, formatMoney } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useCalling, useRequestCallPermission } from './api';
 import { useDialer } from './dial';
@@ -72,18 +73,18 @@ export default function CallDialog({ conversationId, name, talking, onClose }: {
                         <Skeleton className="igr:h-5 igr:w-2/3" />
                         <Skeleton className="igr:h-16" />
                     </div>
-                ) : calling.isError || state === undefined ? (
+                ) : blockedByError(calling) || state === undefined ? (
                     <Callout tone="danger">{t('inbox.dial.loadFailed')}</Callout>
                 ) : !state.offered ? (
                     <Callout tone="neutral">{t('inbox.dial.notOffered')}</Callout>
                 ) : (
-                    <div className="igr:space-y-3 igr:text-sm">
+                    <div className="igr:space-y-3 igr:text-body">
                         <ul className="igr:space-y-2">
                             <li className="igr:flex igr:gap-2">
                                 <ShieldCheck className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                                 <span>
                                     {t(permission.key, { ...permission.values, ...(permission.values.when ? { when: when(permission.values.when) } : {}) })}
-                                    {left !== null ? <span className="igr:block igr:text-xs igr:text-warning">{t('inbox.dial.streak', { count: left })}</span> : null}
+                                    {left !== null ? <span className="igr:block igr:text-caption igr:text-warning">{t('inbox.dial.streak', { count: left })}</span> : null}
                                 </span>
                             </li>
                             {state.purpose ? (
@@ -97,7 +98,7 @@ export default function CallDialog({ conversationId, name, talking, onClose }: {
                                     <Clock className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                                     <span>
                                         {t('inbox.dial.cost', { amount: formatMoney(state.cost.per_minute, state.cost.currency, workspace.locale) })}
-                                        <span className="igr:block igr:text-xs igr:text-muted-foreground">
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">
                                             {t(state.cost.verified ? 'inbox.dial.costNote' : 'inbox.dial.costUnverified')}{' '}
                                             {state.cost.source ? (
                                                 <a href={state.cost.source} target="_blank" rel="noopener noreferrer" className="igr:underline">
@@ -109,7 +110,7 @@ export default function CallDialog({ conversationId, name, talking, onClose }: {
                                     </span>
                                 </li>
                             ) : null}
-                            {state.daily ? <li className="igr:pl-6 igr:text-xs igr:text-muted-foreground">{t('inbox.dial.daily', { used: state.daily.used, max: state.daily.max })}</li> : null}
+                            {state.daily ? <li className="igr:pl-6 igr:text-caption igr:text-muted-foreground">{t('inbox.dial.daily', { used: state.daily.used, max: state.daily.max })}</li> : null}
                         </ul>
                         {block !== null && !block.talking && block.message ? (
                             <Callout tone="warning">
@@ -136,7 +137,7 @@ export default function CallDialog({ conversationId, name, talking, onClose }: {
                                                 value={form.text}
                                                 onChange={(e) => setDraft({ ...form, text: e.target.value })}
                                             />
-                                            <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.dial.request.interactiveHelp')}</p>
+                                            <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.dial.request.interactiveHelp')}</p>
                                         </div>
                                     ) : (
                                         <div className="igr:space-y-1">
@@ -148,7 +149,7 @@ export default function CallDialog({ conversationId, name, talking, onClose }: {
                                                     </option>
                                                 ))}
                                             </select>
-                                            <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.dial.request.templateHelp')}</p>
+                                            <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.dial.request.templateHelp')}</p>
                                         </div>
                                     )
                                 ) : (
@@ -157,7 +158,7 @@ export default function CallDialog({ conversationId, name, talking, onClose }: {
                                         {request.until ? ` ${t('inbox.dial.request.nextAt', { when: when(request.until) })}` : ''}
                                     </p>
                                 )}
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.dial.request.limits')}</p>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.dial.request.limits')}</p>
                                 {request.can ? (
                                     <Button size="sm" variant="outline" onClick={send} loading={ask.isPending} disabled={problem !== null}>
                                         {t('inbox.dial.request.send')}
@@ -165,7 +166,7 @@ export default function CallDialog({ conversationId, name, talking, onClose }: {
                                 ) : null}
                             </section>
                         ) : null}
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.dial.privacy')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.dial.privacy')}</p>
                     </div>
                 )}
                 <DialogFooter>

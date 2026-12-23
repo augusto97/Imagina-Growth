@@ -1,4 +1,4 @@
-import { Bell, BellRing, Check, Mail, RotateCcw, Volume2 } from 'lucide-react';
+import { AppWindow, Bell, BellRing, Check, Mail, Play, RotateCcw, Volume2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/cn';
 import { useNoticeCenter } from '@/features/notices/model';
+import { useRadioGroup, type RadioOption } from '@/hooks/useRadioGroup';
 import { BUBBLE_CLASS, BUBBLES, clampFontSize, FONT_SIZE, LINE_HEIGHTS, MESSAGE_SPACINGS, messageTextStyle, SPACING_CLASS, WALLPAPER_CLASS, WALLPAPERS } from './lib';
 import { useChatPrefs } from './prefs';
 import { playChime, unlockSound } from './sound';
@@ -68,35 +69,28 @@ function AlertsPrefs({ onOpenNotices }: { onOpenNotices: () => void }) {
     };
 
     return (
-        <div className="igr:space-y-4">
+        <div className="igr:divide-y">
             <Row
                 icon={Volume2}
                 title={t('inbox.prefs.sound')}
                 help={t('inbox.prefs.soundHelp')}
                 control={<Switch checked={prefs.sound} onCheckedChange={(sound) => prefs.set({ sound })} aria-label={t('inbox.prefs.sound')} />}
             >
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    className="igr:h-7 igr:px-2"
-                    onClick={() => {
-                        unlockSound();
-                        playChime('message');
-                    }}
-                >
-                    {t('inbox.prefs.soundTest')}
-                </Button>
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    className="igr:h-7 igr:px-2"
-                    onClick={() => {
-                        unlockSound();
-                        playChime('handoff');
-                    }}
-                >
-                    {t('inbox.prefs.soundTestHandoff')}
-                </Button>
+                {(['message', 'handoff'] as const).map((kind) => (
+                    <Button
+                        key={kind}
+                        size="sm"
+                        variant="link"
+                        className="igr:h-auto igr:px-0"
+                        onClick={() => {
+                            unlockSound();
+                            playChime(kind);
+                        }}
+                    >
+                        <Play className="igr:size-3!" aria-hidden />
+                        {t(kind === 'message' ? 'inbox.prefs.soundTest' : 'inbox.prefs.soundTestHandoff')}
+                    </Button>
+                ))}
             </Row>
             <Row
                 icon={Bell}
@@ -115,11 +109,11 @@ function AlertsPrefs({ onOpenNotices }: { onOpenNotices: () => void }) {
             <Row
                 icon={BellRing}
                 title={t('inbox.prefs.push')}
-                help={push.available ? t('inbox.prefs.pushHelp') : t('inbox.settings.pushUnavailable')}
+                help={t(push.block === null ? 'inbox.prefs.pushHelp' : `inbox.settings.pushBlock.${push.block}`)}
                 control={
-                    push.active ? (
+                    push.block !== null ? null : push.active ? (
                         <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-end igr:gap-2">
-                            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:font-medium igr:text-success">
+                            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-success">
                                 <Check className="igr:size-3.5" aria-hidden />
                                 {t('inbox.prefs.pushActive')}
                             </span>
@@ -128,27 +122,23 @@ function AlertsPrefs({ onOpenNotices }: { onOpenNotices: () => void }) {
                             </Button>
                         </div>
                     ) : (
-                        <Button size="sm" variant="outline" disabled={!push.available} loading={push.pending} onClick={() => void push.enable()}>
+                        <Button size="sm" variant="outline" disabled={!push.available} loading={push.pending} onClick={push.enable}>
                             {t('inbox.settings.pushEnable')}
                         </Button>
                     )
                 }
             />
             <Row
-                icon={Bell}
+                icon={AppWindow}
                 title={t('inbox.prefs.titleCount')}
                 help={t('inbox.prefs.titleCountHelp')}
                 control={<Switch checked={prefs.titleCount} onCheckedChange={(titleCount) => prefs.set({ titleCount })} aria-label={t('inbox.prefs.titleCount')} />}
             />
-            <div className="igr:flex igr:items-start igr:gap-3 igr:rounded-xl igr:border igr:bg-muted/40 igr:p-3">
-                <Mail className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                <div className="igr:min-w-0 igr:flex-1">
-                    <p className="igr:text-support igr:font-medium">{t('inbox.prefs.moreChannels')}</p>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.prefs.moreChannelsHelp')}</p>
-                </div>
+            <Row icon={Mail} title={t('inbox.prefs.moreChannels')} help={t('inbox.prefs.moreChannelsHelp')}>
                 <Button
                     size="sm"
-                    variant="outline"
+                    variant="link"
+                    className="igr:h-auto igr:px-0"
                     onClick={() => {
                         onOpenNotices();
                         openPreferences();
@@ -156,7 +146,7 @@ function AlertsPrefs({ onOpenNotices }: { onOpenNotices: () => void }) {
                 >
                     {t('inbox.prefs.openMyNotices')}
                 </Button>
-            </div>
+            </Row>
         </div>
     );
 }
@@ -164,22 +154,24 @@ function AlertsPrefs({ onOpenNotices }: { onOpenNotices: () => void }) {
 function LookPrefs() {
     const { t } = useTranslation();
     const prefs = useChatPrefs();
+    const wallpaper = useRadioGroup({ value: prefs.wallpaper, options: WALLPAPERS, onChange: (w) => prefs.set({ wallpaper: w }) });
+    const bubble = useRadioGroup({ value: prefs.bubble, options: BUBBLES, onChange: (b) => prefs.set({ bubble: b }) });
     return (
         <div className="igr:space-y-5">
             <ChatPreview />
             <fieldset className="igr:space-y-2">
                 <legend className="igr:text-support igr:font-medium">{t('inbox.prefs.wallpaper')}</legend>
-                <div className="igr:flex igr:flex-wrap igr:gap-2" role="radiogroup" aria-label={t('inbox.prefs.wallpaper')}>
+                <div className="igr:flex igr:flex-wrap igr:gap-2" {...wallpaper.group} aria-label={t('inbox.prefs.wallpaper')}>
                     {WALLPAPERS.map((w) => (
-                        <Swatch key={w} selected={prefs.wallpaper === w} onSelect={() => prefs.set({ wallpaper: w })} label={t(`inbox.prefs.wallpapers.${w}`)} className={WALLPAPER_CLASS[w]} />
+                        <Swatch key={w} radio={wallpaper.option(w)} label={t(`inbox.prefs.wallpapers.${w}`)} className={WALLPAPER_CLASS[w]} />
                     ))}
                 </div>
             </fieldset>
             <fieldset className="igr:space-y-2">
                 <legend className="igr:text-support igr:font-medium">{t('inbox.prefs.bubble')}</legend>
-                <div className="igr:flex igr:flex-wrap igr:gap-2" role="radiogroup" aria-label={t('inbox.prefs.bubble')}>
+                <div className="igr:flex igr:flex-wrap igr:gap-2" {...bubble.group} aria-label={t('inbox.prefs.bubble')}>
                     {BUBBLES.map((b) => (
-                        <Swatch key={b} selected={prefs.bubble === b} onSelect={() => prefs.set({ bubble: b })} label={t(`inbox.prefs.bubbles.${b}`)} className={BUBBLE_CLASS[b]} />
+                        <Swatch key={b} radio={bubble.option(b)} label={t(`inbox.prefs.bubbles.${b}`)} className={BUBBLE_CLASS[b]} />
                     ))}
                 </div>
             </fieldset>
@@ -231,11 +223,11 @@ function FontSizeControl({ value, onChange }: { value: number; onChange: (value:
                 <label htmlFor="inbox-font-size" className="igr:text-support igr:font-medium">
                     {t('inbox.prefs.fontSize')}
                 </label>
-                <span className="igr:text-xs igr:text-muted-foreground igr:tabular-nums">{t('inbox.prefs.fontSizeValue', { size: value })}</span>
+                <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('inbox.prefs.fontSizeValue', { size: value })}</span>
             </div>
             <div className="igr:flex igr:items-center igr:gap-3">
                 <Button size="icon" variant="outline" className="igr:size-8 igr:shrink-0" onClick={() => set(value - 1)} disabled={value <= FONT_SIZE.min} aria-label={t('inbox.prefs.smaller')}>
-                    <span className="igr:text-xs igr:font-semibold" aria-hidden>
+                    <span className="igr:text-caption igr:font-semibold" aria-hidden>
                         A
                     </span>
                 </Button>
@@ -287,15 +279,13 @@ function ChatPreview() {
     );
 }
 
-function Swatch({ selected, onSelect, label, className }: { selected: boolean; onSelect: () => void; label: string; className: string }) {
+function Swatch({ radio, label, className }: { radio: RadioOption; label: string; className: string }) {
+    const selected = radio['aria-checked'];
     return (
         <button
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={onSelect}
+            {...radio}
             className={cn(
-                'igr:flex igr:flex-col igr:items-center igr:gap-1 igr:rounded-lg igr:p-1 igr:text-[11px] igr:text-muted-foreground igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+                'igr:flex igr:flex-col igr:items-center igr:gap-1 igr:rounded-lg igr:p-1 igr:text-caption igr:text-muted-foreground igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
                 selected && 'igr:text-foreground',
             )}
         >
@@ -321,14 +311,12 @@ function Row({
     children?: ReactNode;
 }) {
     return (
-        <div className="igr:flex igr:items-start igr:gap-3">
-            <span className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-lg igr:bg-muted igr:text-muted-foreground">
-                <Icon className="igr:size-4" aria-hidden />
-            </span>
+        <div className="igr:flex igr:items-start igr:gap-3 igr:py-3.5 igr:first:pt-0 igr:last:pb-0">
+            <Icon className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
             <div className="igr:min-w-0 igr:flex-1">
                 <p className="igr:text-support igr:font-medium">{title}</p>
-                <p className="igr:text-xs igr:text-muted-foreground">{help}</p>
-                {children ? <div className="igr:mt-1 igr:flex igr:flex-wrap igr:gap-1">{children}</div> : null}
+                <p className="igr:text-support igr:text-muted-foreground">{help}</p>
+                {children ? <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:gap-x-4 igr:gap-y-1.5">{children}</div> : null}
             </div>
             {control ? <div className="igr:shrink-0">{control}</div> : null}
         </div>

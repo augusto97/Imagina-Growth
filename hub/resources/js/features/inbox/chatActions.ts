@@ -29,6 +29,8 @@ export interface ActionItem {
     reason: ChatActionBlock | null;
     by: string | null;
     set: { id: string; name: string } | null;
+    /** Lo que falta se arregla en otra pantalla y esta persona puede hacerlo: elegirla la abre (0.84.0). */
+    fix?: string | null;
 }
 
 /**
@@ -90,7 +92,7 @@ export function entryId(entry: SlashEntry): string {
     return entry.type === 'reply' ? `reply:${entry.reply.id}` : `action:${entry.item.set?.id ?? entry.item.key}`;
 }
 
-const canPick = (entry: SlashEntry | undefined): boolean => entry !== undefined && (entry.type === 'reply' || entry.item.available);
+const canPick = (entry: SlashEntry | undefined): boolean => entry !== undefined && (entry.type === 'reply' || entry.item.available || !!entry.item.fix);
 
 /**
  * La que queda resaltada al escribir: la respuesta rápida del negocio con ese atajo exacto (nada de lo que ya usan cambia),

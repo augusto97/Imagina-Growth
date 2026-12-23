@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { wsPath } from '@/api/queries';
 import { inboxKeys } from '@/features/inbox/api';
 import { api } from '@/lib/api';
+import { boardQuery, type OpenColumns } from './logic';
 import type { BoardDetail, BoardsResponse, ChatBoard } from './types';
 
 /* Tableros (0.43.0): las consultas. Lo del chat cuelga de la misma raíz, así mover en un lado refresca el otro. */
@@ -22,13 +24,26 @@ export function useBoards(ws: string) {
 /** Cada cuánto se vuelve a pedir el tablero abierto (0.78.0): dos personas en el mismo tablero ven lo que mueve la otra. */
 export const BOARD_POLL_MS = 20_000;
 
-export function useBoardDetail(ws: string, id: string | null, { live = false }: { live?: boolean } = {}) {
-    return useQuery({
-        queryKey: boardKeys.detail(ws, id ?? ''),
-        enabled: id !== null,
-        queryFn: ({ signal }) => api.get<BoardDetail>(`${wsPath(ws)}/boards/${id ?? ''}`, signal),
-        refetchInterval: live ? BOARD_POLL_MS : false,
+/**
+ * Un tablero con las primeras tarjetas de cada columna (0.84.0): `open` dice cuáles se abrieron con «Ver más» y `all` las trae
+ * todas, para buscar. Si nada cambió, el hub responde sin cuerpo (`ETag`) y el navegador usa lo que ya tenía.
+ */
+export function useBoardDetail(ws: string, id: string, { live, open, all }: { live: boolean; open: OpenColumns; all: boolean }) {
+    const wanted = boardQuery(open, all);
+    const query = useQuery({
+        // Una sola entrada por tablero, sin lo que se pidió: así lo que se mueve se ve al instante en la misma copia.
+        queryKey: boardKeys.detail(ws, id),
+        queryFn: ({ signal }) => api.get<BoardDetail>(`${wsPath(ws)}/boards/${id}?${wanted}`, signal),
+        refetchInterval: live && !all ? BOARD_POLL_MS : false,
     });
+    const { refetch } = query;
+    const asked = useRef(wanted);
+    useEffect(() => {
+        if (asked.current === wanted) return;
+        asked.current = wanted;
+        void refetch();
+    }, [wanted, refetch]);
+    return query;
 }
 
 function useRefresh(ws: string) {

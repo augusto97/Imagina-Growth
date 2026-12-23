@@ -134,7 +134,9 @@ describe('la pantalla de Comentarios', () => {
         expect(within(card).getByText('Luisa Gómez')).toBeTruthy();
         expect(within(card).getByText('¿Tienen el terracota en galón?')).toBeTruthy();
         expect(within(card).getByText('Nuevo color terracota')).toBeTruthy();
-        expect(within(card).getByText('Quedan 7 días para mandarle un mensaje privado.')).toBeTruthy();
+        expect(within(card).getByRole('link', { name: 'Nuevo color terracota' }).getAttribute('href')).toBe('https://facebook.com/p/900');
+        // Con la semana por delante no se repite el plazo en cada comentario (0.84.0).
+        expect(within(card).queryByText(/mandarle un mensaje privado/)).toBeNull();
         expect(get.mock.calls.map((c) => c[0])).toContain('/api/w/ws_1/inbox/comments');
 
         await user.click(within(card).getByRole('button', { name: 'Responder' }));
@@ -159,10 +161,39 @@ describe('la pantalla de Comentarios', () => {
 
         const first = cards[0];
         if (!first) throw new Error('sin tarjeta');
-        await user.click(within(first).getByRole('button', { name: 'Mensaje privado' }));
+        await user.click(within(first).getByRole('button', { name: 'Por privado' }));
+        expect(within(first).getByText(/Quedan 7 días para mandarle un mensaje privado\./)).toBeTruthy();
         await user.type(within(first).getByLabelText('Mensaje privado'), 'Hola Luisa');
         await user.click(within(first).getByRole('button', { name: 'Enviar por privado' }));
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/comments/smc_1/private', { text: 'Hola Luisa' }));
+    });
+
+    it('dice que quedan pocos días para escribirle por privado y cuándo ya no se puede (0.84.0)', async () => {
+        const ago = (days: number) => new Date(Date.now() - days * 86_400_000 + 3_600_000).toISOString();
+        mockGet(page([comment({ commented_at: ago(6) }), comment({ id: 'smc_2', commented_at: ago(9), can_private: false }), comment({ id: 'smc_3', commented_at: ago(3) })]));
+        render(wrap(<CommentsPage />));
+        const [soon, late, calm] = await screen.findAllByTestId('comment-card');
+        if (!soon || !late || !calm) throw new Error('faltan tarjetas');
+        expect(within(soon).getByText('Quedan 2 días para mandarle un mensaje privado.')).toBeTruthy();
+        expect(within(late).getByText('Ya no se puede mandar por privado: pasaron más de 7 días.')).toBeTruthy();
+        expect(within(late).queryByRole('button', { name: 'Por privado' })).toBeNull();
+        expect(within(calm).queryByText(/mensaje privado/)).toBeNull();
+    });
+
+    it('la cuenta de cada comentario y el filtro de cuentas salen solo si hacen falta (0.84.0)', async () => {
+        const fb = { id: 'cha_1', name: 'Pinturas La 14', network: 'facebook' as const, active: true, comments_since: '2026-12-01T00:00:00Z', ai: false };
+        mockGet(page([comment()], [fb]));
+        render(wrap(<CommentsPage />));
+        let card = await screen.findByTestId('comment-card');
+        expect(within(card).queryByText(/en Pinturas La 14/)).toBeNull();
+        expect(screen.queryByRole('combobox', { name: 'Cuenta' })).toBeNull();
+        cleanup();
+
+        mockGet(page([comment()], [fb, { ...fb, id: 'cha_2', name: 'Pinturas Sur' }]));
+        render(wrap(<CommentsPage />));
+        card = await screen.findByTestId('comment-card');
+        expect(within(card).getByText(/en Pinturas La 14/)).toBeTruthy();
+        expect(screen.getByRole('combobox', { name: 'Cuenta' })).toBeTruthy();
     });
 
     it('oculta, marca listo y avisa de las cuentas que faltan por activar', async () => {
@@ -217,7 +248,7 @@ describe('la pantalla de Comentarios', () => {
         expect(within(panel).getByText('Hola, el galón cuesta $89.900.')).toBeTruthy();
         expect(within(panel).getByText('y 1 regla más')).toBeTruthy();
         expect(within(panel).getByText('12 mensajes privados en 30 días · 5 respondieron')).toBeTruthy();
-        expect(within(panel).getByRole('button', { name: 'Editar respuestas' })).toBeTruthy();
+        expect(within(panel).getByRole('button', { name: 'Editar las respuestas de Pinturas La 14' })).toBeTruthy();
     });
 
     it('sin permiso para las conexiones no pide las reglas; sin cuentas muestra el ejemplo y no los filtros', async () => {

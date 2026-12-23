@@ -7,7 +7,7 @@ import type { RoutingAccount, RoutingLimits, RoutingOptions, RoutingRule, TeamRe
 import type { ChatScore } from '@/features/agent/quality';
 import type { Relationship } from '@/features/contacts/relationship';
 import type { LeadQualification } from '@/features/leads/qualification';
-import type { Brief, FormAnswer, Stage, Temperature } from '@/features/leads/types';
+import type { Brief, FormAnswer, PreviousOrder, Stage, Temperature } from '@/features/leads/types';
 import type { CallStats } from './calls/stats';
 import type { OrderActionsOfOrder } from './orderActions';
 import type { ShipmentFacts } from './shipment';
@@ -85,6 +85,8 @@ export interface ConversationSummary {
         /** Si no fue la IA, quién lo escribió (0.81.0): `me` es quien mira la lista; `auto`, una campaña o una automatización. */
         author?: { kind: 'me' | 'user' | 'auto' | 'phone'; name: string | null } | null;
         at: string | null;
+        /** Por qué no salió el último mensaje, en palabras (0.84.0). La fila dice «No salió». */
+        undelivered?: string | null;
     } | null;
     /** Una respuesta de la IA que espera la aprobación de una persona (0.22.0, `aiReview.ts`). */
     ai_review?: AiReview | null;
@@ -239,7 +241,17 @@ export interface ConversationList {
     /** `personal`: chats personales abiertos con mensajes sin leer (no cuentan en las demás). */
     /** `ai_review` (0.22.0): las respuestas de la IA que esperan aprobación. */
     /** `unread_view` (0.59.1): los chats con mensajes sin leer de lo que se ve (vista, estado y filtros): el número de «No leídos». */
-    counts: { mine: number; unassigned: number; unread: number; unread_view?: number; personal?: number; needs_person?: number; ai_review?: number };
+    counts: {
+        mine: number;
+        unassigned: number;
+        unread: number;
+        unread_view?: number;
+        personal?: number;
+        needs_person?: number;
+        ai_review?: number;
+        /** Los que esperan sin dueño porque nadie está «Disponible» (0.84.0); 0 si alguien lo está o no hay qué repartir. */
+        nobody?: number;
+    };
     /** El chat que lleva más esperando a una persona (C8, 0.27.0): «Atender el siguiente». */
     next_waiting?: string | null;
     /** Las cuentas que conversan, para avisar si alguna hay que reconectarla. */
@@ -261,6 +273,18 @@ export interface FilterAvailability {
     personal: boolean;
 }
 
+/** Por qué no salió un mensaje (0.84.0, `DeliveryProblem` del hub). */
+export interface DeliveryProblem {
+    /** En palabras de quien atiende. */
+    text: string;
+    /** Lo que dijo WhatsApp o Meta, para quien da soporte. */
+    detail: string | null;
+    /** Sirve «Volver a enviar» (`useConversationActions().retry`). */
+    retry: boolean;
+    /** Qué hacer cuando no: mandar una plantilla, cambiar el texto o revisar la conexión del canal. */
+    fix: 'template' | 'edit' | 'connection' | null;
+}
+
 export interface ChatMessage {
     id: string;
     direction: 'in' | 'out';
@@ -278,6 +302,8 @@ export interface ChatMessage {
     /** Lo que se mandó con el mensaje; `ready`: el archivo está guardado y se ve en `inbox/attachments/{id}` (0.9.0). */
     attachments: ChatAttachment[];
     failed_reason: string | null;
+    /** No salió (0.84.0): por qué, si sirve volver a enviarlo y, si no, la salida. */
+    problem?: DeliveryProblem | null;
     /** Aplazado (0.10.3): a qué hora sale y por qué (`account_cap`, `provider_cap`, `outside_hours`, `sunday`, `holiday`). */
     deferred_until?: string | null;
     deferred_reason?: string | null;
@@ -541,6 +567,7 @@ export interface ChatEvent {
         // 0.32.0 (C7): alguien programó un mensaje («Enviar más tarde») o un programado no salió.
         | 'scheduled'
         | 'scheduled_failed'
+        | 'scheduled_cancelled'
         // Comentarios al chat (0.32.0, C12): comentó una palabra de las reglas y se le escribió por privado.
         | 'comment_reply'
         // Pedir permiso de promociones (K12): quién preguntó y qué respondió (`answer`: yes|no).
@@ -612,6 +639,8 @@ export interface ChatEvent {
         amount?: string | null;
         /** 0.81.0 (`payment_link` con `short`): lo que se cobraba, cuando llegó menos. */
         expected?: string | null;
+        /** 0.84.0 (`payment_link` con `refunded`): lo que queda cobrado, si devolvieron solo una parte. */
+        left?: string | null;
         currency?: string | null;
         concept?: string | null;
         provider?: string | null;
@@ -667,6 +696,11 @@ export interface ConversationAccount {
     /** Los tipos de archivo que manda el número (WhatsApp oficial e Imagina Whats: imagen, video, documento, audio). */
     media_types?: ('image' | 'video' | 'document' | 'audio')[];
     options_as: 'buttons' | 'numbered';
+    /** Cuánto cabe en un mensaje (0.84.0, `lib.textRoom`); con `text_bytes`, contado en bytes (Instagram). */
+    max_text?: number;
+    text_bytes?: boolean;
+    /** Cuánto cabe en el pie de un archivo: lo que pasa de ahí sale aparte. */
+    max_caption?: number | null;
     /** «Responder a este mensaje» (0.27.0): el número le muestra la cita al cliente (WhatsApp oficial e Imagina Whats). */
     replies?: boolean;
     /** El número tiene las llamadas de WhatsApp activadas (0.36.0): el botón «Llamar» del chat. */
@@ -820,8 +854,12 @@ export interface PanelLead {
     can_open: boolean;
     /** Las etapas de su embudo, para cambiarla desde el chat (0.41.0). */
     stages?: Stage[];
+    value?: string | null;
+    won_at?: string | null;
     /** Pasó a ganado solo, porque pagó un pedido (0.41.0): la venta ya cuenta como pedido, no como lead. */
     won_order?: boolean;
+    /** Salió de ganado y ese pedido sigue siendo una venta: al devolverlo se pregunta si es la misma (0.84.0). */
+    previous_order?: PreviousOrder | null;
 }
 
 export type SendType = 'text' | 'template' | 'product' | 'products' | 'cart_link' | 'payment_link' | 'pending_payment' | 'coupon' | 'media' | 'location';
@@ -882,6 +920,8 @@ export interface SendResult {
     status: 'queued' | 'duplicate' | 'deferred' | 'denied';
     message_id: string | null;
     until: string | null;
+    /** Con `deferred` (0.84.0): esa hora en la del negocio, para «Programar para esa hora»; null si no se puede programar. */
+    until_local?: string | null;
     reason: string | null;
     text: string | null;
     /** `products` (0.27.0): cuántos mensajes salieron. */

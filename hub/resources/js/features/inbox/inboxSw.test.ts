@@ -60,7 +60,7 @@ function client(path: string, answers: boolean, extra: Partial<FakeClient> = {})
         url: ORIGIN + path,
         focus: vi.fn(() => Promise.resolve(null)),
         navigate: vi.fn(() => Promise.resolve(null)),
-        postMessage: vi.fn((_: unknown, ports: MessagePort[]) => {
+        postMessage: vi.fn((_: unknown, ports: MessagePort[] = []) => {
             if (answers) ports[0]?.postMessage('ok');
         }),
         ...extra,
@@ -156,11 +156,28 @@ describe('service worker de los avisos', () => {
         expect(sw.clients.openWindow).toHaveBeenLastCalledWith('/w/ws_1/agenda?cita=ap_1&accion=revisar');
     });
 
+    it('si el navegador cambia la suscripción, avisa a la app abierta; con la app cerrada, pide abrirla (0.84.0)', async () => {
+        const app = client('/w/ws_2/productos', true);
+        windows = [client('/p/reserva', true), app];
+        await fire('pushsubscriptionchange', {});
+        expect(app.postMessage).toHaveBeenCalledWith({ type: 'igr:push-changed' });
+        expect(windows[0]?.postMessage).not.toHaveBeenCalled();
+        expect(shown).toHaveLength(0);
+
+        windows = [];
+        await fire('pushsubscriptionchange', {});
+        expect(shown).toHaveLength(1);
+        expect(shown[0]?.title).toBe('Abre la app para seguir recibiendo avisos');
+        expect(shown[0]?.options.data).toEqual({ url: '/bandeja' });
+        sw.registration.showNotification?.mockRejectedValueOnce(new TypeError('sin permiso'));
+        await fire('pushsubscriptionchange', {});
+    });
+
     it('la versión nueva se instala y toma el control sola', async () => {
         await fire('install', {});
         await fire('activate', {});
         expect(sw.skipWaiting).toHaveBeenCalled();
         expect(sw.clients.claim).toHaveBeenCalled();
-        expect(Object.keys(listeners).sort()).toEqual(['activate', 'install', 'notificationclick', 'push']);
+        expect(Object.keys(listeners).sort()).toEqual(['activate', 'install', 'notificationclick', 'push', 'pushsubscriptionchange']);
     });
 });

@@ -1,7 +1,8 @@
 {
     "comments": {
         "title": "Comentarios",
-        "description": "Los comentarios de tus publicaciones de Instagram, Facebook y LinkedIn en un solo lugar. Respóndelos en público, escríbele por privado a quien comentó, ocúltalos o márcalos como listos.",
+        "description": "Responde en público o por privado lo que comentan en tus publicaciones.",
+        "automate": "Automatizar",
         "forbiddenTitle": "No tienes acceso a los comentarios",
         "forbidden": "Pídele al dueño o a un administrador que te dé acceso a las conversaciones.",
         "statusLabel": "Qué comentarios ver",
@@ -60,7 +61,6 @@
             "removed": "Lo borraron"
         },
         "noText": "(Sin texto: una foto, un sticker o un GIF)",
-        "post": "Publicación",
         "openPost": "Ver publicación",
         "repliedFromNetwork": "Respondido desde {{network}} · {{when}}",
         "repliedBy": "Respondió {{name}} · {{when}}",
@@ -81,7 +81,7 @@
         "sentPrivate": "Mensaje privado enviado. La conversación está en la bandeja.",
         "actions": {
             "reply": "Responder",
-            "private": "Mensaje privado",
+            "private": "Por privado",
             "show": "Mostrar",
             "hide": "Ocultar",
             "done": "Listo",
@@ -99,19 +99,17 @@
         "privateLeft_other": "Quedan {{count}} días para mandarle un mensaje privado.",
         "auto": {
             "title": "Respuestas automáticas",
-            "description": "Cuando alguien comenta una palabra clave, le llega un mensaje privado al instante y la conversación sigue en la bandeja.",
+            "description": "Quien comenta una palabra que elijas, como «precio» o «info», recibe un mensaje privado al instante.",
             "askAdmin": "Las respuestas automáticas las configura el dueño o un administrador en Conexiones.",
             "on": "Encendidas",
             "off": "Apagadas",
             "loadFailed": "No pudimos cargar las respuestas de esta cuenta.",
-            "none": "Todavía no hay palabras clave. Por ejemplo: «precio» o «info», con el mensaje que le llega por privado.",
-            "sends": "manda",
-            "private": "Mensaje privado",
             "more_one": "y {{count}} regla más",
             "more_other": "y {{count}} reglas más",
             "stats_one": "{{n}} mensaje privado en {{days}} días · {{replied}} respondieron",
             "stats_other": "{{n}} mensajes privados en {{days}} días · {{replied}} respondieron",
-            "edit": "Editar respuestas"
+            "edit": "Editar",
+            "editOf": "Editar las respuestas de {{name}}"
         },
         "benefits": {
             "one": "Todos los comentarios de Instagram, Facebook y LinkedIn en un solo lugar, sin abrir cada publicación.",
@@ -129,13 +127,13 @@
         },
         "ai": {
             "title": "La IA en los comentarios",
-            "description": "Lee cada comentario nuevo, entiende qué busca la persona y responde o te deja la respuesta lista para aprobar.",
+            "description": "Responde sola los comentarios nuevos o te deja la respuesta para aprobar.",
             "askAdmin": "La IA en los comentarios la configura el dueño o un administrador.",
             "on": "Encendida",
             "off": "Apagada",
             "loadFailed": "No pudimos cargar los ajustes de la IA de esta cuenta.",
-            "configure": "Configurar la IA",
-            "offHint": "Apagada: los comentarios esperan a que alguien del equipo los responda.",
+            "configure": "Configurar",
+            "configureOf": "Configurar la IA de {{name}}",
             "summary": {
                 "public": {
                     "auto": "Responde sola en público",
@@ -212,11 +210,10 @@
                 "spam": "Ocultar el spam y los insultos",
                 "spamHelp": "Publicidad ajena, enlaces sospechosos u ofensas. Se ocultan en {{network}}, no se borran.",
                 "publicOnly": "{{network}} no deja escribirle por privado a quien comentó ni ocultar comentarios: la IA responde en público.",
-                "instructions": "Indicaciones para la IA (opcional)",
+                "instructions": "Indicaciones para la IA",
                 "instructionsHelp": "Cómo quieres que responda. Los datos que escribas aquí (precios, envíos, horarios) la IA los puede repetir; nada más.",
                 "instructionsExample": "Tutea. Invita a escribir por WhatsApp. El envío es gratis en Manizales.",
                 "always": "Siempre: las quejas pasan al equipo con la respuesta propuesta, la IA no inventa precios ni datos y atiende hasta {{perHour}} comentarios por hora en esta cuenta.",
-                "count": "{{count}}/{{max}}",
                 "save": "Guardar",
                 "saved": "Listo: la IA atiende los comentarios nuevos de esta cuenta.",
                 "savedOff": "La IA ya no atiende los comentarios de esta cuenta.",

@@ -100,11 +100,11 @@ export function BoardEditor({
                         <p className="igr:text-support igr:text-muted-foreground">{t('boards.editor.columnsHelp')}</p>
                         <ol className="igr:space-y-2">
                             {draft.columns.map((col, i) => (
-                                <li key={col.uid} className="igr:flex igr:items-center igr:gap-1.5">
+                                <li key={col.uid} className="igr:flex igr:items-center igr:gap-1.5 igr:max-sm:flex-wrap igr:max-sm:rounded-xl igr:max-sm:border igr:max-sm:p-2.5">
                                     <span aria-hidden className={cn('igr:size-2.5 igr:shrink-0 igr:rounded-full', COLOR_DOT[col.color])} />
                                     <Input
                                         aria-label={t('boards.editor.columnName', { n: i + 1 })}
-                                        className="igr:min-w-0 igr:flex-1"
+                                        className="igr:min-w-0 igr:flex-1 igr:max-sm:basis-[calc(100%-1.5rem)]"
                                         value={col.label}
                                         maxLength={limits.label}
                                         placeholder={t('boards.editor.columnPlaceholder')}
@@ -112,7 +112,7 @@ export function BoardEditor({
                                     />
                                     <Select
                                         aria-label={t('boards.editor.columnColor', { n: i + 1 })}
-                                        className="igr:w-28 igr:shrink-0"
+                                        className="igr:w-28 igr:shrink-0 igr:max-sm:mr-auto"
                                         value={col.color}
                                         onChange={(e) => setDraft(setColumn(draft, i, { color: e.target.value as BoardColor }))}
                                     >

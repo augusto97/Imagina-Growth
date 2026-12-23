@@ -56,12 +56,21 @@ final class BoardController
         return response()->json($this->view->show($board, self::user($request)), 201);
     }
 
-    /** GET boards/{id} */
+    /**
+     * GET boards/{id}?top=50&more[clave]=100: las primeras `top` tarjetas de cada columna y más de las que se abrieron con
+     * «Ver más». Sin `top` van todas. Con el mismo `ETag`, 304 sin cuerpo: el navegador usa lo que ya tiene (0.84.0).
+     */
     public function show(Request $request, string $board): JsonResponse
     {
         Gate::authorize('ws.useInbox');
+        $cards = ['integer', 'min:1', 'max:'.ContactBoardCard::MAX_PER_BOARD];
+        $data = $request->validate(['top' => ['sometimes', ...$cards], 'more' => ['sometimes', 'array', 'max:'.BoardColumns::MAX], 'more.*' => $cards]);
+        $response = response()->json($this->view->show($this->find($request, $board), self::user($request),
+            (int) ($data['top'] ?? ContactBoardCard::MAX_PER_BOARD), array_map('intval', (array) ($data['more'] ?? []))));
+        $response->setEtag(hash('xxh128', (string) $response->getContent()));
+        $response->isNotModified($request);
 
-        return response()->json($this->view->show($this->find($request, $board), self::user($request)));
+        return $response;
     }
 
     /** PUT boards/{id} {name, columns[{key?, label, color?}], shared?, move_to?{clave: clave}} */

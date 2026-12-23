@@ -11,6 +11,7 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
+use App\Domain\Surveys\Support\HdyhauAnswers;
 use App\Support\Dates\CalendarDays;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -151,7 +152,7 @@ final class ContactHighlights
         if ($channel === null) {
             $hdyhau = $contact->getAttribute('hdyhau');
 
-            return is_string($hdyhau) && $hdyhau !== '' ? ['channel' => 'hdyhau:'.$hdyhau, 'campaign' => null] : null;
+            return is_string($hdyhau) && $hdyhau !== '' ? ['channel' => 'hdyhau:'.HdyhauAnswers::text(HdyhauAnswers::labels($contact->workspace_id), $hdyhau), 'campaign' => null] : null;
         }
         $campaign = is_array($touch) && is_string($touch['utm_campaign'] ?? null) ? mb_substr($touch['utm_campaign'], 0, 80) : null;
 

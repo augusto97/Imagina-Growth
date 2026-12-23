@@ -1,7 +1,8 @@
-import { Bot, Check, ChevronDown, CircleDashed, Contact, EyeOff, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, MessageSquare, Mic, Pause, Repeat2, Search, ShoppingBag, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
+import { Bot, Check, ChevronDown, CircleAlert, CircleDashed, Contact, EyeOff, FileText, Hand, Hourglass, ImageIcon, ListFilter, Loader2, MapPin, MessageSquare, Mic, Pause, Repeat2, Search, ShoppingBag, Smile, Sparkles, UserRoundCheck, Users, Video, X } from 'lucide-react';
 import { type Dispatch, memo, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -12,6 +13,7 @@ import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader, SheetTitle } 
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDebounced } from '@/hooks/useDebounced';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
+import { useNow } from '@/hooks/useNow';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
@@ -22,12 +24,13 @@ import { MAYBE_PERSONAL_LABEL, hasLimits, isNonBusiness, useRelationshipTypes } 
 import { ReviewFilterChip, ReviewRowMarker } from './AiReview';
 import { type ConversationListQuery, type ListFilters, useInboxLabels } from './api';
 import { activeFilterCount, filterChoices, INTENT_OPTIONS, type KeptRow, keepOpened, narrowed, narrowedBesidesSearch, offeredViews, showChannelFilter, withKept, withSearch } from './calm';
-import { ChannelIcon } from './ChannelIcon';
+import { ChannelBadge } from './ChannelIcon';
 import { GiveBackBar } from './GiveBackBar';
 import { type RowExtras, RowViewers, SwipeRow } from './ListRowExtras';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
-import { INBOX_CHANNELS, initials, previewAuthor, previewKind, waitingMinutes } from './lib';
+import { INBOX_CHANNELS, previewAuthor, previewKind, waitingMinutes } from './lib';
 import type { ConversationStatus, ConversationSummary, InboxChannel, InboxView } from './types';
+import { useUnsent } from './unsent';
 
 /**
  * «Necesitan a una persona» (0.8.0): los chats que la IA pasó al equipo y nadie tomó. «No son clientes» (`personal`) va
@@ -43,6 +46,18 @@ const VIEWS: InboxView[] = ['all', 'needs_person', 'mine', 'unassigned', 'ai', '
  */
 const MAIN_VIEWS: InboxView[] = ['all', 'needs_person', 'mine'];
 const MORE_VIEWS: InboxView[] = ['unassigned', 'ai', 'personal'];
+
+/** Una vista de la lista: la elegida con el tinte de la marca (v5), las demás en gris. Lo que espera se nota por su número. */
+const viewClass = (active: boolean) =>
+    cn(
+        'igr:flex igr:h-8 igr:pointer-coarse:h-10 igr:shrink-0 igr:items-center igr:gap-1.5 igr:rounded-md igr:px-2.5 igr:text-support igr:font-medium igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
+        active ? 'igr:bg-brand-soft igr:text-brand-soft-foreground' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
+    );
+
+function ViewCount({ count, urgent = false }: { count: number | undefined; urgent?: boolean }) {
+    if (!count) return null;
+    return <span className={cn('igr:text-caption igr:tabular-nums', urgent ? 'igr:font-semibold igr:text-warning' : 'igr:opacity-80')}>{count}</span>;
+}
 
 /** Lo que se ve al entrar: las abiertas de todo el equipo. */
 export const DEFAULT_FILTERS: ListFilters = { view: 'all', status: 'open', q: '', label: '', intent: '', channel: '' };
@@ -225,8 +240,8 @@ export function ConversationListPane({
             <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
             {/* En el escritorio, junto a «No leídos» y «Filtros» (0.59.1), el texto corto; lo que se puede buscar va en el título. */}
             <Input
-                className="igr:pl-8 igr:md:h-8"
-                placeholder={phone ? t('inbox.list.search') : t('inbox.list.searchShort')}
+                className="igr:pl-8 igr:md:h-8 igr:pointer-coarse:h-10"
+                placeholder={t(phone ? 'inbox.list.searchPhone' : 'inbox.list.searchShort')}
                 title={phone ? undefined : t('inbox.list.search')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -244,11 +259,11 @@ export function ConversationListPane({
             onClick={() => set({ unread: unreadOn ? undefined : true })}
             title={t('inbox.list.unreadFilterHelp')}
             aria-label={unreadCount > 0 ? t('inbox.list.unreadFilterCount', { count: unreadCount }) : t('inbox.list.unreadFilter')}
-            className={cn('igr:shrink-0 igr:gap-1.5 igr:px-2.5', unreadOn && 'igr:ring-1 igr:ring-primary/30')}
+            className={cn('igr:shrink-0 igr:gap-1.5 igr:px-2.5 igr:pointer-coarse:h-10', unreadOn && 'igr:ring-1 igr:ring-primary/30')}
         >
             {t('inbox.list.unreadFilter')}
             {unreadCount > 0 ? (
-                <span className="igr:min-w-4.5 igr:rounded-full igr:bg-primary igr:px-1 igr:text-center igr:text-[10px] igr:leading-4.5 igr:font-semibold igr:text-primary-foreground igr:tabular-nums" aria-hidden>
+                <span className="igr:min-w-4.5 igr:rounded-full igr:bg-primary igr:px-1 igr:text-center igr:text-caption igr:leading-4.5 igr:font-semibold igr:text-primary-foreground igr:tabular-nums" aria-hidden>
                     {unreadCount}
                 </span>
             ) : null}
@@ -256,7 +271,7 @@ export function ConversationListPane({
     );
     // Las vistas rompen línea (0.11.0): todas a la vista con sus conteos, sin desplazar de lado (en el escritorio no hay dedo).
     const viewChips = (
-        <div role="tablist" aria-label={t('inbox.list.views')} className="igr:flex igr:flex-wrap igr:gap-1">
+        <div role="group" aria-label={t('inbox.list.views')} className="igr:flex igr:flex-wrap igr:gap-1">
             {views.map((v) => {
                 const count =
                     v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : v === 'needs_person' ? counts?.needs_person : undefined;
@@ -265,18 +280,13 @@ export function ConversationListPane({
                     <button
                         key={v}
                         type="button"
-                        role="tab"
-                        aria-selected={filters.view === v}
+                        aria-pressed={filters.view === v}
                         onClick={() => set({ view: v })}
-                        className={cn(
-                            'igr:flex igr:h-7 igr:shrink-0 igr:items-center igr:gap-1.5 igr:rounded-full igr:px-2.5 igr:text-xs igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
-                            filters.view === v ? 'igr:bg-foreground igr:font-medium igr:text-background' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
-                            urgent && filters.view !== v && 'igr:bg-warning/12 igr:text-foreground',
-                        )}
+                        className={viewClass(filters.view === v)}
                     >
-                        {v === 'needs_person' ? <Hand className={cn('igr:size-3', urgent && filters.view !== v && 'igr:text-warning')} aria-hidden /> : null}
+                        {v === 'needs_person' ? <Hand className={cn('igr:size-3.5', urgent && 'igr:text-warning-icon')} aria-hidden /> : null}
                         {t(`inbox.list.view.${v}`)}
-                        {count ? <span className={cn('igr:tabular-nums', filters.view === v ? 'igr:opacity-80' : 'igr:text-foreground', urgent && 'igr:font-semibold')}>{count}</span> : null}
+                        <ViewCount count={count} urgent={urgent} />
                     </button>
                 );
             })}
@@ -284,18 +294,12 @@ export function ConversationListPane({
     );
     const countOf = (v: InboxView) =>
         v === 'mine' ? counts?.mine : v === 'unassigned' ? counts?.unassigned : v === 'personal' ? counts?.personal : v === 'needs_person' ? counts?.needs_person : undefined;
-    const chipClass = (active: boolean, urgent = false) =>
-        cn(
-            'igr:flex igr:h-7 igr:shrink-0 igr:items-center igr:gap-1 igr:rounded-full igr:px-2.5 igr:text-xs igr:whitespace-nowrap igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring',
-            active ? 'igr:bg-foreground igr:font-medium igr:text-background' : 'igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground',
-            urgent && !active && 'igr:bg-warning/12 igr:text-foreground',
-        );
     const moreActive = MORE_VIEWS.includes(filters.view);
     const moreCount = moreActive ? countOf(filters.view) : undefined;
     // Escritorio (0.59.0): una sola línea con «Todas», «Esperan», «Mías» y «Más» (Sin asignar, Con IA, No son clientes).
     const viewBar = (
         <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-1">
-            <div role="tablist" aria-label={t('inbox.list.views')} className="igr:flex igr:min-w-0 igr:items-center igr:gap-1">
+            <div role="group" aria-label={t('inbox.list.views')} className="igr:flex igr:min-w-0 igr:items-center igr:gap-1">
                 {MAIN_VIEWS.map((v) => {
                     const count = countOf(v);
                     const urgent = v === 'needs_person' && (count ?? 0) > 0;
@@ -304,26 +308,24 @@ export function ConversationListPane({
                         <button
                             key={v}
                             type="button"
-                            role="tab"
-                            aria-selected={active}
+                            aria-pressed={active}
                             onClick={() => set({ view: v })}
-                            title={t(`inbox.list.view.${v}`)}
-                            aria-label={count ? `${t(`inbox.list.view.${v}`)} (${count})` : t(`inbox.list.view.${v}`)}
-                            className={chipClass(active, urgent)}
+                            title={v === 'needs_person' ? t(`inbox.list.view.${v}`) : undefined}
+                            className={viewClass(active)}
                         >
-                            {v === 'needs_person' ? <Hand className={cn('igr:size-3', urgent && !active && 'igr:text-warning')} aria-hidden /> : null}
+                            {v === 'needs_person' ? <Hand className={cn('igr:size-3.5', urgent && 'igr:text-warning-icon')} aria-hidden /> : null}
                             {t(`inbox.list.viewShort.${v}`)}
-                            {count ? <span className={cn('igr:tabular-nums', active ? 'igr:opacity-80' : 'igr:text-foreground', urgent && 'igr:font-semibold')}>{count}</span> : null}
+                            <ViewCount count={count} urgent={urgent} />
                         </button>
                     );
                 })}
             </div>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <button type="button" className={chipClass(moreActive)} aria-label={moreActive ? `${t('inbox.list.moreViews')}: ${t(`inbox.list.view.${filters.view}`)}` : t('inbox.list.moreViews')}>
+                    <button type="button" className={viewClass(moreActive)} aria-label={moreActive ? `${t('inbox.list.moreViews')}: ${t(`inbox.list.view.${filters.view}`)}` : t('inbox.list.moreViews')}>
                         {moreActive ? t(`inbox.list.view.${filters.view}`) : t('inbox.list.moreViewsShort')}
-                        {moreCount ? <span className="igr:tabular-nums igr:opacity-80">{moreCount}</span> : null}
-                        <ChevronDown className="igr:size-3 igr:opacity-70" aria-hidden />
+                        <ViewCount count={moreCount} />
+                        <ChevronDown className="igr:size-3.5 igr:opacity-70" aria-hidden />
                     </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="igr:w-56">
@@ -332,7 +334,7 @@ export function ConversationListPane({
                         return (
                             <DropdownMenuItem key={v} onSelect={() => set({ view: v })}>
                                 <span className="igr:flex-1">{t(`inbox.list.view.${v}`)}</span>
-                                {count ? <span className="igr:text-xs igr:text-muted-foreground igr:tabular-nums">{count}</span> : null}
+                                {count ? <span className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{count}</span> : null}
                                 {filters.view === v ? <Check className="igr:text-primary" aria-hidden /> : null}
                             </DropdownMenuItem>
                         );
@@ -344,7 +346,7 @@ export function ConversationListPane({
     const personalNote = filters.view === 'personal' ? <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.list.personalView')}</p> : null;
     const filterFields = (
         <div className={cn('igr:grid igr:gap-2', phone ? 'igr:grid-cols-1' : 'igr:grid-cols-2')}>
-            <Select value={filters.status} onChange={(e) => set({ status: e.target.value as ConversationStatus | 'all', widened: undefined })} aria-label={t('inbox.list.status')} className="igr:h-8 igr:text-xs">
+            <Select value={filters.status} onChange={(e) => set({ status: e.target.value as ConversationStatus | 'all', widened: undefined })} aria-label={t('inbox.list.status')} className="igr:h-8 igr:pointer-coarse:h-10">
                 {(['open', 'pending', 'closed', 'all'] as const).map((s) => (
                     <option key={s} value={s}>
                         {t(`inbox.status.${s}`)}
@@ -352,7 +354,7 @@ export function ConversationListPane({
                 ))}
             </Select>
             {intentChoices.length > 0 ? (
-                <Select value={filters.intent} onChange={(e) => set({ intent: e.target.value })} aria-label={t('inbox.list.intent')} className="igr:h-8 igr:text-xs">
+                <Select value={filters.intent} onChange={(e) => set({ intent: e.target.value })} aria-label={t('inbox.list.intent')} className="igr:h-8 igr:pointer-coarse:h-10">
                     <option value="">{t('inbox.list.anyIntent')}</option>
                     {intentChoices.map((i) => (
                         <option key={i} value={i}>
@@ -366,7 +368,7 @@ export function ConversationListPane({
                     value={filters.channel}
                     onChange={(e) => set({ channel: e.target.value as InboxChannel | '' })}
                     aria-label={t('inbox.list.channel')}
-                    className="igr:h-8 igr:text-xs"
+                    className="igr:h-8 igr:pointer-coarse:h-10"
                 >
                     <option value="">{t('inbox.list.anyChannel')}</option>
                     {channelChoices.map((ch) => (
@@ -377,7 +379,7 @@ export function ConversationListPane({
                 </Select>
             ) : null}
             {showQuality ? (
-                <Select value={filters.quality ?? ''} onChange={(e) => set({ quality: e.target.value === 'low' ? 'low' : '' })} aria-label={t('inbox.list.quality')} className="igr:h-8 igr:text-xs">
+                <Select value={filters.quality ?? ''} onChange={(e) => set({ quality: e.target.value === 'low' ? 'low' : '' })} aria-label={t('inbox.list.quality')} className="igr:h-8 igr:pointer-coarse:h-10">
                     <option value="">{t('inbox.list.anyQuality')}</option>
                     <option value="low">{t('inbox.list.lowQuality')}</option>
                 </Select>
@@ -387,13 +389,13 @@ export function ConversationListPane({
                 value={filters.sort ?? ''}
                 onChange={(e) => set({ sort: e.target.value === 'waiting' ? 'waiting' : undefined })}
                 aria-label={t('inbox.calm.sort')}
-                className="igr:h-8 igr:text-xs"
+                className="igr:h-8 igr:pointer-coarse:h-10"
             >
                 <option value="">{t('inbox.calm.sortRecent')}</option>
                 <option value="waiting">{t('inbox.calm.sortWaiting')}</option>
             </Select>
             {teams.length > 0 || filters.team ? (
-                <Select value={filters.team ?? ''} onChange={(e) => set({ team: e.target.value || undefined })} aria-label={t('inbox.teams.filter')} className="igr:h-8 igr:text-xs">
+                <Select value={filters.team ?? ''} onChange={(e) => set({ team: e.target.value || undefined })} aria-label={t('inbox.teams.filter')} className="igr:h-8 igr:pointer-coarse:h-10">
                     <option value="">{t('inbox.teams.anyTeam')}</option>
                     {teams.map((tm) => (
                         <option key={tm.id} value={tm.id}>
@@ -403,7 +405,7 @@ export function ConversationListPane({
                 </Select>
             ) : null}
             {agentOptions.length > 1 || filters.ai_agent ? (
-                <Select value={filters.ai_agent ?? ''} onChange={(e) => set({ ai_agent: e.target.value || undefined })} aria-label={t('inbox.agents.filter')} className="igr:h-8 igr:text-xs">
+                <Select value={filters.ai_agent ?? ''} onChange={(e) => set({ ai_agent: e.target.value || undefined })} aria-label={t('inbox.agents.filter')} className="igr:h-8 igr:pointer-coarse:h-10">
                     <option value="">{t('inbox.agents.anyAgent')}</option>
                     {agentOptions.map((a) => (
                         <option key={a.key} value={a.key}>
@@ -420,7 +422,7 @@ export function ConversationListPane({
                 <p className="igr:flex igr:items-center igr:gap-1.5">
                     <Badge variant="brand" className="igr:max-w-full igr:gap-1">
                         <span className="igr:truncate">{filters.topicName ? t('inbox.list.topicNamed', { name: filters.topicName }) : t('inbox.list.topicFilter')}</span>
-                        <button type="button" className="igr:-mr-1 igr:rounded-sm igr:p-0.5 igr:hover:bg-primary/15" onClick={() => set({ topic: undefined, topicName: undefined })} aria-label={t('inbox.list.clearTopic')}>
+                        <button type="button" className="igr:relative igr:-mr-1 igr:rounded-sm igr:p-0.5 igr:outline-none igr:after:absolute igr:after:-inset-2 igr:hover:bg-primary/15 igr:focus-visible:ring-2 igr:focus-visible:ring-ring" onClick={() => set({ topic: undefined, topicName: undefined })} aria-label={t('inbox.list.clearTopic')}>
                             <X className="igr:size-3" aria-hidden />
                         </button>
                     </Badge>
@@ -443,7 +445,7 @@ export function ConversationListPane({
                     {searchField}
                     <Button
                         variant={extra > 0 || filters.view !== 'all' || unreadOn ? 'secondary' : 'outline'}
-                        className="igr:relative igr:h-9 igr:max-w-[45%] igr:shrink-0 igr:gap-1.5 igr:px-2.5"
+                        className="igr:relative igr:h-9 igr:max-w-[45%] igr:shrink-0 igr:gap-1.5 igr:px-2.5 igr:pointer-coarse:h-10"
                         onClick={() => setSheet(true)}
                         aria-haspopup="dialog"
                         aria-label={[
@@ -459,8 +461,8 @@ export function ConversationListPane({
                         <span className="igr:truncate">
                             {unreadOn ? t('inbox.list.viewUnread', { view: t(`inbox.list.view.${filters.view}`) }) : t(`inbox.list.view.${filters.view}`)}
                         </span>
-                        {extra > 0 ? <span className="igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-[10px] igr:font-semibold igr:text-primary-foreground igr:tabular-nums">{extra}</span> : null}
-                        {someoneWaiting ? <span className="igr:absolute igr:-top-0.5 igr:-right-0.5 igr:size-2.5 igr:rounded-full igr:bg-warning igr:ring-2 igr:ring-card" aria-hidden /> : null}
+                        {extra > 0 ? <span className="igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-caption igr:font-semibold igr:text-primary-foreground igr:tabular-nums">{extra}</span> : null}
+                        {someoneWaiting ? <span className="igr:absolute igr:-top-0.5 igr:-right-0.5 igr:size-2.5 igr:rounded-full igr:bg-warning-icon igr:ring-2 igr:ring-card" aria-hidden /> : null}
                     </Button>
                     <Sheet open={sheet} onOpenChange={setSheet}>
                         <SheetContent side="bottom" aria-describedby={undefined}>
@@ -486,14 +488,14 @@ export function ConversationListPane({
                     </Sheet>
                 </div>
             ) : (
-                <div className="igr:flex igr:flex-col igr:gap-2 igr:border-b igr:px-3 igr:pt-2.5 igr:pb-2">
+                <div className="igr:flex igr:flex-col igr:gap-2 igr:border-b igr:px-3 igr:pt-3 igr:pb-2">
                     <div className="igr:flex igr:gap-2">
                         {searchField}
                         {unreadToggle}
                         <Button
                             variant={showFilters || extra > 0 ? 'secondary' : 'outline'}
                             size="icon"
-                            className="igr:relative igr:size-8 igr:shrink-0"
+                            className="igr:relative igr:size-8 igr:shrink-0 igr:pointer-coarse:size-10"
                             onClick={() => setShowFilters((v) => !v)}
                             aria-expanded={showFilters}
                             aria-controls="inbox-filters"
@@ -501,7 +503,7 @@ export function ConversationListPane({
                         >
                             <ListFilter aria-hidden />
                             {extra > 0 ? (
-                                <span className="igr:absolute igr:-top-1 igr:-right-1 igr:flex igr:size-4 igr:items-center igr:justify-center igr:rounded-full igr:bg-primary igr:text-[10px] igr:font-semibold igr:text-primary-foreground igr:tabular-nums">
+                                <span className="igr:absolute igr:-top-1.5 igr:-right-1.5 igr:min-w-4.5 igr:rounded-full igr:bg-primary igr:px-1 igr:text-center igr:text-caption igr:leading-4.5 igr:font-semibold igr:text-primary-foreground igr:tabular-nums">
                                     {extra}
                                 </span>
                             ) : null}
@@ -518,29 +520,16 @@ export function ConversationListPane({
             {eligible.length > 1 || picking ? <GiveBackBar eligible={eligible} picks={picking ? picks : null} onPicks={setPicks} /> : null}
             <div ref={listRef} className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto">
                 {showingStale(list) ? <StaleNotice className="igr:sticky igr:top-0 igr:z-10 igr:bg-card" /> : null}
-                {/* 0.81.0: «Todas» son las vistas, no los estados: se dice que las cerradas no están y cómo verlas. */}
-                {rows.length > 0 && !searching && !unreadOn && (filters.status === 'open' || filters.status === 'all') ? (
-                    <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:border-b igr:bg-muted/30 igr:px-3 igr:py-1 igr:text-caption igr:text-muted-foreground">
-                        {t(filters.status === 'open' ? 'inbox.list.onlyOpen' : 'inbox.list.withClosed')}
-                        <button
-                            type="button"
-                            onClick={() => set({ status: filters.status === 'open' ? 'all' : 'open', widened: undefined })}
-                            className="igr:rounded-sm igr:py-0.5 igr:font-medium igr:text-primary igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-                        >
-                            {t(filters.status === 'open' ? 'inbox.list.seeClosed' : 'inbox.list.seeOpen')}
-                        </button>
-                    </p>
-                ) : null}
                 {blockedByError(list) ? (
                     <div className="igr:p-3">
                         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
                     </div>
                 ) : !list.data ? (
-                    <div className="igr:space-y-1 igr:p-2">
+                    <div className="igr:space-y-0.5 igr:p-2">
                         {Array.from({ length: 7 }, (_, i) => (
-                            <div key={i} className="igr:flex igr:gap-3 igr:p-2">
-                                <Skeleton className="igr:size-9 igr:rounded-full" />
-                                <div className="igr:flex-1 igr:space-y-2">
+                            <div key={i} className="igr:flex igr:gap-3 igr:px-2.5 igr:py-3">
+                                <Skeleton className="igr:size-10 igr:rounded-full" />
+                                <div className="igr:flex-1 igr:space-y-2 igr:pt-1">
                                     <Skeleton className="igr:h-3.5 igr:w-2/3" />
                                     <Skeleton className="igr:h-3 igr:w-full" />
                                 </div>
@@ -559,7 +548,7 @@ export function ConversationListPane({
                         onShowRead={() => set({ unread: undefined })}
                     />
                 ) : (
-                    <ul aria-label={t('inbox.list.title')} className="igr:divide-y">
+                    <ul aria-label={t('inbox.list.title')} className="igr:space-y-0.5 igr:p-2">
                         {rows.map((c) =>
                             picking && eligible.includes(c.id) ? (
                                 <ListItem key={c.id} c={c} selected={false} onSelect={togglePick} extras={NO_EXTRAS} checked={picks.includes(c.id)} showStatus={filters.status === 'all'} />
@@ -571,6 +560,20 @@ export function ConversationListPane({
                 )}
                 {list.data && list.data.data.length > 0 && list.hasNextPage && list.fetchNextPage ? (
                     <LoadMore root={listRef} loading={list.isFetchingNextPage === true} onLoad={list.fetchNextPage} />
+                ) : null}
+                {/* 0.81.0: «Todas» son las vistas, no los estados: se dice que las cerradas no están y cómo verlas. Desde la v5 va
+                    al final, donde se pregunta quien no encontró el chat, y no encima de todos los chats. */}
+                {rows.length > 0 && !searching && !unreadOn && (filters.status === 'open' || filters.status === 'all') ? (
+                    <p className="igr:flex igr:flex-wrap igr:items-center igr:justify-center igr:gap-x-1.5 igr:px-4 igr:pt-2 igr:pb-5 igr:text-center igr:text-caption igr:text-muted-foreground">
+                        {t(filters.status === 'open' ? 'inbox.list.onlyOpen' : 'inbox.list.withClosed')}
+                        <button
+                            type="button"
+                            onClick={() => set({ status: filters.status === 'open' ? 'all' : 'open', widened: undefined })}
+                            className="igr:rounded-sm igr:py-1 igr:font-medium igr:text-primary igr:pointer-coarse:py-3 igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                        >
+                            {t(filters.status === 'open' ? 'inbox.list.seeClosed' : 'inbox.list.seeOpen')}
+                        </button>
+                    </p>
                 ) : null}
             </div>
         </div>
@@ -585,7 +588,7 @@ function LabelFilter({ value, onChange, enabled }: { value: string; onChange: (l
     const options = value !== '' && !labels.includes(value) ? [value, ...labels] : labels;
     if (options.length === 0) return null;
     return (
-        <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('inbox.calm.label')} className="igr:h-8 igr:text-xs">
+        <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('inbox.calm.label')} className="igr:h-8 igr:pointer-coarse:h-10">
             <option value="">{t('inbox.calm.anyLabel')}</option>
             {options.map((l) => (
                 <option key={l} value={l}>
@@ -664,12 +667,17 @@ const ListItem = memo(function ListItem({
 function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSummary; selected: boolean; onSelect: (id: string) => void; checked?: boolean; showStatus: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    // La fila no se vuelve a pintar si el chat no cambia: sin el reloj, «hace 7 minutos» y la espera se congelaban (0.84.0).
+    const now = useNow();
+    // Lo que se quedó en el navegador o lo que WhatsApp o Meta rechazaron después (`preview.undelivered`): nadie lo recibió.
+    const mineFailed = useUnsent(c.id).some((u) => !u.sending);
+    const failed = mineFailed || Boolean(c.preview?.undelivered);
     const unread = c.unread_count > 0;
     const types = useRelationshipTypes(workspace.id).data?.data;
     const personal = isNonBusiness(c.contact?.relationship, types);
     // Un tipo propio que cuenta como cliente pero apaga algo (la IA, el marketing) también se ve en la lista.
     const marked = personal || (c.contact?.relationship !== 'customer' && hasLimits(c.contact?.relationship, types));
-    const waiting = personal ? null : waitingMinutes(c);
+    const waiting = personal ? null : waitingMinutes(c, now);
     const author = previewAuthor(c.preview);
     const handoff = c.ai_hold === 'handoff';
     const badge = showStatus && (c.status === 'closed' || c.status === 'pending') ? c.status : null;
@@ -678,37 +686,35 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
     return (
         <button
             type="button"
+            id={`chat-row-${c.id}`}
             data-conversation={c.id}
             onClick={() => onSelect(c.id)}
             role={checked === undefined ? undefined : 'checkbox'}
             aria-checked={checked}
             aria-current={selected ? 'true' : undefined}
             className={cn(
-                'igr:relative igr:flex igr:w-full igr:gap-2.5 igr:px-3 igr:py-2.5 igr:text-left igr:outline-none igr:transition-colors igr:hover:bg-accent/60 igr:focus-visible:bg-accent',
-                (selected || checked) && 'igr:bg-brand-soft/60 igr:hover:bg-brand-soft/70',
+                'igr:flex igr:w-full igr:gap-3 igr:rounded-lg igr:px-2.5 igr:py-2.5 igr:text-left igr:outline-none igr:transition-colors igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-inset',
+                selected || checked ? 'igr:bg-brand-soft' : 'igr:hover:bg-accent',
             )}
         >
             {checked !== undefined ? (
                 <span
                     aria-hidden
                     className={cn(
-                        'igr:mt-3 igr:flex igr:size-4.5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded igr:border',
+                        'igr:mt-3 igr:-mr-0.5 igr:flex igr:size-4.5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded igr:border',
                         checked ? 'igr:border-primary igr:bg-primary igr:text-primary-foreground' : 'igr:border-input igr:bg-card',
                     )}
                 >
                     {checked ? <Check className="igr:size-3" /> : null}
                 </span>
             ) : null}
-            {selected ? <span aria-hidden className="igr:absolute igr:inset-y-2 igr:left-0 igr:w-0.5 igr:rounded-full igr:bg-primary" /> : null}
-            <span aria-hidden className="igr:relative igr:mt-0.5 igr:flex igr:size-9 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-muted igr:text-xs igr:font-semibold igr:text-muted-foreground">
-                {initials(c.contact?.name)}
-                <span className="igr:absolute igr:-right-0.5 igr:-bottom-0.5 igr:flex igr:size-4 igr:items-center igr:justify-center igr:rounded-full igr:bg-card igr:ring-2 igr:ring-card">
-                    <ChannelIcon channel={c.channel} className="igr:size-3" />
-                </span>
+            <span aria-hidden className="igr:relative igr:mt-px igr:shrink-0 igr:self-start">
+                <Avatar name={c.contact?.name} seed={c.contact?.id ?? c.id} className="igr:size-10 igr:text-support" />
+                <ChannelBadge channel={c.channel} className={selected || checked ? 'igr:ring-brand-soft' : undefined} />
             </span>
             <span className="igr:flex igr:min-w-0 igr:flex-1 igr:flex-col igr:gap-0.5">
                 <span className="igr:flex igr:items-center igr:gap-1.5">
-                    <span className={cn('igr:min-w-0 igr:flex-1 igr:truncate igr:text-[13px] igr:text-foreground', unread ? 'igr:font-semibold' : 'igr:font-medium')}>
+                    <span className={cn('igr:min-w-0 igr:flex-1 igr:truncate igr:text-body igr:leading-5 igr:text-foreground', unread ? 'igr:font-semibold' : 'igr:font-medium')}>
                         {c.contact?.name ?? t('inbox.unknownContact')}
                     </span>
                     {!personal && c.ai_hold === 'team' ? <Pause className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" role="img" aria-label={t('inbox.list.aiPaused')} /> : null}
@@ -716,31 +722,39 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
                     {c.ai_mode !== 'off' && !personal ? (
                         c.ai_mode === 'auto' ? (
                             c.ai_agent ? null : (
-                                <Bot className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('inbox.ai.autoLong')} />
+                                <Bot className="igr:size-3.5 igr:shrink-0 igr:text-ai-icon" role="img" aria-label={t('inbox.ai.autoLong')} />
                             )
                         ) : (
-                            <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-primary" role="img" aria-label={t('inbox.ai.assistLong')} />
+                            <Sparkles className="igr:size-3.5 igr:shrink-0 igr:text-ai-icon" role="img" aria-label={t('inbox.ai.assistLong')} />
                         )
                     ) : null}
                     {c.ai_agent && c.ai_mode !== 'off' && !personal ? (
-                        <span role="img" aria-label={t('inbox.agents.rowLabel', { name: c.ai_agent.name })} title={t('inbox.agents.rowLabel', { name: c.ai_agent.name })} className="igr:shrink-0 igr:text-xs igr:leading-none">
+                        <span role="img" aria-label={t('inbox.agents.rowLabel', { name: c.ai_agent.name })} title={t('inbox.agents.rowLabel', { name: c.ai_agent.name })} className="igr:shrink-0 igr:text-caption igr:leading-none">
                             {c.ai_agent.avatar || '🤖'}
                         </span>
                     ) : null}
                     {personal ? null : <ReviewRowMarker c={c} />}
                     <RowViewers id={c.id} />
-                    <span className={cn('igr:shrink-0 igr:text-[11px] igr:tabular-nums', unread ? 'igr:font-medium igr:text-primary' : 'igr:text-muted-foreground')}>
-                        {formatRelative(c.last_message_at, workspace.locale)}
+                    <span className={cn('igr:shrink-0 igr:text-caption igr:tabular-nums', unread ? 'igr:font-medium igr:text-primary' : 'igr:text-muted-foreground')}>
+                        {formatRelative(c.last_message_at, workspace.locale, now)}
                     </span>
                 </span>
                 <span className="igr:flex igr:items-center igr:gap-1.5">
-                    <span className={cn('igr:min-w-0 igr:flex-1 igr:truncate igr:text-xs', unread ? 'igr:text-foreground' : 'igr:text-muted-foreground')}>
-                        {author ? `${'name' in author ? author.name : t(author.key)}: ` : ''}
-                        <PreviewText preview={c.preview} />
-                    </span>
+                    {failed ? (
+                        // Lo que se escribió aquí y no salió (0.84.0) pesa más que el último mensaje: nadie lo recibió.
+                        <span className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-1 igr:text-support igr:font-medium igr:text-destructive">
+                            <CircleAlert className="igr:size-3.5 igr:shrink-0" aria-hidden />
+                            <span className="igr:truncate">{t(mineFailed || c.preview?.author?.kind === 'me' ? 'inbox.unsent.row' : 'inbox.unsent.rowOther')}</span>
+                        </span>
+                    ) : (
+                        <span className={cn('igr:min-w-0 igr:flex-1 igr:truncate igr:text-support', unread ? 'igr:text-foreground' : 'igr:text-muted-foreground')}>
+                            {author ? `${'name' in author ? author.name : t(author.key)}: ` : ''}
+                            <PreviewText preview={c.preview} />
+                        </span>
+                    )}
                     {unread ? (
                         <span
-                            className="igr:min-w-4.5 igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-center igr:text-[10px] igr:leading-4.5 igr:font-semibold igr:text-primary-foreground igr:tabular-nums"
+                            className="igr:min-w-4.5 igr:rounded-full igr:bg-primary igr:px-1.5 igr:text-center igr:text-caption igr:leading-4.5 igr:font-semibold igr:text-primary-foreground igr:tabular-nums"
                             aria-label={t('inbox.list.unread', { count: c.unread_count })}
                         >
                             {c.unread_count}
@@ -751,22 +765,23 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
                     // Una sola línea (0.59.0): lo que no cabe baja a una segunda línea que queda oculta (alto fijo), en el orden
                     // de importancia: la acción en curso (0.79.0), nota baja, relación, la espera, la intención, las etiquetas y
                     // a quién está asignado.
-                    <span className="igr:mt-1 igr:flex igr:h-[22px] igr:flex-wrap igr:items-center igr:gap-1 igr:overflow-hidden">
+                    <span className="igr:mt-0.5 igr:flex igr:h-[22px] igr:flex-wrap igr:items-center igr:gap-1.5 igr:overflow-hidden">
                         {badge ? <Badge variant="secondary">{t(`inbox.list.rowStatus.${badge}`)}</Badge> : null}
                         {c.task_kind ? <Badge>{t(`chatActions.list.${c.task_kind}`)}</Badge> : null}
                         {lowScore ? <ScoreBadge score={c.quality_score ?? 0} className="igr:h-5" /> : null}
                         {marked ? <RelationshipBadge value={c.contact?.relationship} /> : null}
                         {handoff ? (
-                            <Badge variant="warning" className="igr:gap-1" title={t('inbox.handoff.badge')}>
-                                <Hand className="igr:size-3" aria-hidden />
+                            // Sin recuadro (v5): con varios chats esperando, la lista se llenaba de etiquetas amarillas iguales.
+                            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-warning" title={t('inbox.handoff.badge')}>
+                                <Hand className="igr:size-3.5 igr:text-warning-icon" aria-hidden />
                                 {waiting !== null && waiting >= 1 ? t('inbox.list.handoffWait', { time: waitText(waiting) }) : t('inbox.handoff.badge')}
-                            </Badge>
+                            </span>
                         ) : null}
                         {waiting !== null && waiting >= 1 && (!handoff || c.late) ? (
                             // 0.47.0: la espera que pasó el tiempo máximo de respuesta se ve en rojo y lo dice.
                             <span
                                 className={cn(
-                                    'igr:inline-flex igr:items-center igr:gap-0.5 igr:text-[11px] igr:tabular-nums',
+                                    'igr:inline-flex igr:items-center igr:gap-0.5 igr:text-caption igr:tabular-nums',
                                     c.late ? 'igr:font-medium igr:text-destructive' : waiting >= 15 ? 'igr:font-medium igr:text-warning' : 'igr:text-muted-foreground',
                                 )}
                             >
@@ -786,13 +801,13 @@ function Row({ c, selected, onSelect, checked, showStatus }: { c: ConversationSu
                                 </Badge>
                             ))}
                         {c.assignee?.name ? (
-                            <span className="igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-[11px] igr:text-muted-foreground">
+                            <span className="igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
                                 <UserRoundCheck className="igr:size-3 igr:shrink-0" aria-hidden />
                                 <span className="igr:truncate">{c.assignee.name}</span>
                             </span>
                         ) : c.team ? (
                             // Sin dueño y en un equipo: espera en la cola de ese equipo.
-                            <span className="igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-[11px] igr:text-muted-foreground">
+                            <span className="igr:inline-flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
                                 <Users className="igr:size-3 igr:shrink-0" aria-hidden />
                                 <span className="igr:truncate">{t('inbox.teams.queueOf', { name: c.team.name })}</span>
                             </span>

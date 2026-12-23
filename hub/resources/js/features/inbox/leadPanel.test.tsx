@@ -95,7 +95,7 @@ describe('el lead en el perfil del chat', () => {
         render(wrap(<ContactPanel id="cnv_1" />));
         // Los destacados llegan después del perfil: cuando dicen «Caliente · 72», el recuadro del lead ya no lo repite.
         expect(await screen.findByText('Caliente · 72')).toBeTruthy();
-        await waitFor(() => expect(screen.queryByText('72 · Caliente')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Caliente · 72 de 100')).toBeNull());
         expect(screen.getAllByText(/Propuesta enviada/)).toHaveLength(1);
     });
 
@@ -103,6 +103,6 @@ describe('el lead en el perfil del chat', () => {
         vi.spyOn(api, 'get').mockImplementation(answer([]));
         render(wrap(<ContactPanel id="cnv_1" />));
         expect(await screen.findByText('Propuesta enviada')).toBeTruthy();
-        expect(screen.getByText(/^72 · /)).toBeTruthy();
+        expect(screen.getByText('Caliente · 72 de 100')).toBeTruthy();
     });
 });

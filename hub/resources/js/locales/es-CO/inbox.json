@@ -8,7 +8,7 @@
         "back": "Volver a la lista",
         "chatRegion": "Conversación",
         "cancel": "Cancelar",
-        "unknownContact": "Contacto sin nombre",
+        "unknownContact": "Sin nombre",
         "newChat": {
             "failed": "No pudimos buscar.",
             "open": "Nuevo chat",
@@ -33,7 +33,7 @@
         "calm": {
             "waitingTitle_one": "{{count}} espera a una persona",
             "waitingTitle_other": "{{count}} esperan a una persona",
-            "waitingHelp": "La IA le pasó el chat a tu equipo o tiene una respuesta esperando tu visto bueno. Empieza por quien lleva más tiempo esperando.",
+            "waitingHelp": "Nadie les ha respondido, la IA los pasó a tu equipo o tiene una respuesta esperando tu visto bueno. Empieza por quien lleva más tiempo.",
             "next": "Atender el siguiente",
             "seeWaiting": "Ver todos los que esperan",
             "clearTitle": "Nadie está esperando",
@@ -82,6 +82,7 @@
             "title": "Conversaciones",
             "search": "Buscar por nombre, correo o celular",
             "searchShort": "Buscar",
+            "searchPhone": "Nombre, correo o celular",
             "views": "Vistas",
             "view": {
                 "all": "Todas",
@@ -222,6 +223,14 @@
             "degraded_call_permission": "Sin el pedido de permiso para llamar: este número no recibe llamadas.",
             "fromAi": "Agente con IA",
             "correctAi": "Corregir",
+            "correctAiFull": "Corregir esta respuesta",
+            "replyShort": "Responder",
+            "suggestShort": "Sugerir respuesta",
+            "copyText": "Copiar texto",
+            "textCopied": "Texto copiado",
+            "toEnd": "Ir al final del chat",
+            "newMessages_one": "{{count}} mensaje nuevo",
+            "newMessages_other": "{{count}} mensajes nuevos",
             "fromAuto": "Respuesta automática",
             "you": "Tú",
             "team": "Equipo",
@@ -238,7 +247,16 @@
             "toTest": "Guardar como caso de prueba",
             "messageMenu": "Más opciones del mensaje",
             "saveQuestion": "Guardar como pregunta de un producto",
-            "markUnread": "Marcar como no leído"
+            "markUnread": "Marcar como no leído",
+            "goneTitle": "No encontramos este chat",
+            "goneBody": "Puede que lo atienda otra persona de tu equipo, que se haya borrado o que el enlace ya no sirva.",
+            "goneBack": "Volver a los chats",
+            "statusDo": {
+                "close": "Cerrar el chat",
+                "hold": "Dejar en espera",
+                "open": "Pasar a abiertas"
+            },
+            "skipToEditor": "Ir a la caja de escribir"
         },
         "window": {
             "open": "Puedes responder libremente {{hours}} h {{minutes}} min más",
@@ -261,8 +279,9 @@
             "openShort": "Ventana abierta · {{hours}} h {{minutes}} min",
             "openMinutesShort": "Ventana abierta · {{minutes}} min",
             "closedShort": "Pasaron 24 h: solo puedes escribirle con una plantilla aprobada",
-            "leftShort": "{{hours}} h {{minutes}} min",
-            "leftMinutesShort": "{{minutes}} min"
+            "leftShort": "Quedan {{hours}} h {{minutes}} min",
+            "leftMinutesShort": "Quedan {{minutes}} min",
+            "leftHours": "Quedan {{hours}} h"
         },
         "attachment": {
             "image": "Imagen",
@@ -314,6 +333,20 @@
             "sheet": "Hoja de cálculo",
             "contacts": "Contacto"
         },
+        "unsent": {
+            "network": "Se cortó la conexión. Si alcanzó a salir, no se repite.",
+            "server": "Tuvimos una falla. Prueba otra vez en un momento.",
+            "retry": "Reintentar",
+            "edit": "Editar",
+            "remove": "Quitar",
+            "resend": "Volver a enviar",
+            "connection": "Revisar la conexión",
+            "elsewhere": "No salió tu mensaje para {{name}}",
+            "open": "Abrir chat",
+            "noteFirst": "Primero guarda o borra la nota que estás escribiendo",
+            "row": "No salió tu mensaje",
+            "rowOther": "No salió el mensaje"
+        },
         "delivery": {
             "queued": "En cola",
             "sending": "Enviando",
@@ -332,6 +365,7 @@
                 "holiday": "Hoy es festivo: no salen mensajes comerciales.",
                 "channel_reconnecting": "Meta está reconectando este número. Sale solo cuando vuelva.",
                 "channel_problem": "El número no está enviando. Sale solo cuando se arregle.",
+                "template_problem": "Meta no deja enviar esta plantilla por ahora. Sale sola cuando se pueda.",
                 "channel_restricted": "Meta no deja iniciar conversaciones por ahora. Sale solo cuando quite la restricción.",
                 "channel_unavailable": "El número está desconectado. Sale solo cuando vuelva."
             }
@@ -350,6 +384,14 @@
         "composer": {
             "label": "Mensaje",
             "placeholder": "Escribe tu respuesta… (usa / para acciones y respuestas)",
+            "placeholderShort": "Escribe tu respuesta…",
+            "more": "Más para enviar",
+            "suggestedOver": "La sugerencia reemplazó lo que tenías escrito",
+            "left_one": "Queda {{count}} letra",
+            "left_other": "Quedan {{count}} letras",
+            "over_one": "Sobra {{count}} letra: acórtalo o mándalo en dos mensajes",
+            "over_other": "Sobran {{count}} letras: acórtalo o mándalo en dos mensajes",
+            "tooLong": "El mensaje es más largo de lo que acepta este canal",
             "placeholderClosed": "La ventana está cerrada: envía una plantilla",
             "quickReplies": "Respuestas rápidas",
             "template": "Plantilla",
@@ -454,7 +496,8 @@
             "seeAll": "Ver las {{count}} plantillas",
             "create": "Crear una plantilla",
             "choose": "Elegir plantilla",
-            "emptyShort": "Sin plantillas aprobadas"
+            "emptyShort": "Sin plantillas aprobadas",
+            "scheduleAt": "Programar para esa hora"
         },
         "product": {
             "searching": "Buscando productos…",
@@ -527,7 +570,7 @@
         },
         "coupon": {
             "title": "Enviar un cupón",
-            "description": "Cupón único para este contacto. Máximo 50% de descuento.",
+            "description": "Cupón único para esta persona. Máximo 50 % de descuento.",
             "kind": "Tipo",
             "amount": "Valor",
             "days": "Días de vigencia",
@@ -539,7 +582,7 @@
             }
         },
         "panel": {
-            "title": "Perfil del contacto",
+            "title": "Perfil de la persona",
             "toggle": "Ver perfil",
             "fromAd": "Vino de un anuncio",
             "adWindow": {
@@ -550,6 +593,8 @@
                 "intro": "Estado de tu envío:",
                 "follow": "Síguelo aquí:",
                 "toChat": "Poner en el mensaje",
+                "placed": "Quedó en la caja de escribir del chat",
+                "notNow": "Ahora no se puede poner en el mensaje: guarda la nota que estás escribiendo o espera a que la persona te escriba.",
                 "open": "Ver envío"
             },
             "orders": "Pedidos",
@@ -563,14 +608,10 @@
                 "active": "Activo",
                 "abandoned": "Abandonado"
             },
-            "noCart": "Sin carrito abierto.",
             "lastOrders": "Últimos pedidos",
-            "noOrders": "Todavía no ha comprado.",
             "lastViewed": "Último producto visto",
-            "nothingViewed": "Sin visitas registradas.",
             "segments": "Grupos de clientes",
             "profile": "Ver perfil completo",
-            "lead": "Lead",
             "leadOwner": "Lo atiende {{name}}",
             "openLead": "Abrir el lead",
             "progress": "En qué va",
@@ -578,8 +619,7 @@
                 "help": "¿Le quieres hacer seguimiento hasta que compre? Agrégalo al embudo y muévelo por etapas.",
                 "add": "Agregar al embudo",
                 "added": "Quedó en el embudo.",
-                "stage": "Etapa",
-                "moved": "Ahora está en «{{stage}}»."
+                "stage": "Etapa"
             },
             "memory": {
                 "title": "Lo que recuerda la IA",
@@ -648,7 +688,7 @@
             "aiTurns": "Turnos de la IA",
             "aiReplied_one": "{{count}} respondido",
             "aiReplied_other": "{{count}} respondidos",
-            "handoffRate": "Traspasos a humano",
+            "handoffRate": "Traspasos a una persona",
             "handoffs_one": "{{count}} traspaso",
             "handoffs_other": "{{count}} traspasos",
             "handoffHelp": "Turnos de la IA que terminaron pasando la conversación a una persona.",
@@ -704,6 +744,19 @@
             "lateOff": "Pon un tiempo máximo en Ajustes",
             "lateHelp": "Veces que un cliente esperó más del tiempo máximo de respuesta, contando solo el horario del equipo si así lo pusiste.",
             "lateShort": "Tarde",
+            "serviceEmpty": "Todavía nadie ha calificado la atención. Prende «¿Cómo te atendimos?» al cerrar un chat y un tiempo máximo para responder, y aquí verás qué opinan y cuántas veces esperaron de más.",
+            "serviceSetup": "Ir a los ajustes",
+            "row": {
+                "chats_one": "{{formatted}} chat",
+                "chats_other": "{{formatted}} chats",
+                "messages_one": "{{formatted}} mensaje",
+                "messages_other": "{{formatted}} mensajes",
+                "replies": "responde en {{time}}",
+                "rating": "nota {{score}}",
+                "connected": "{{time}} en línea",
+                "late_one": "{{formatted}} tarde",
+                "late_other": "{{formatted}} tarde"
+            },
             "connected": "Conectado"
         },
         "settings": {
@@ -715,22 +768,30 @@
             "addRule": "Agregar regla",
             "save": "Guardar el reparto",
             "saved": "Ajustes guardados",
+            "unsaved": "Cambios sin guardar",
+            "discard": "Descartar",
             "quickReplies": "Respuestas rápidas",
             "quickRepliesHelp": "Lo que respondes todos los días, guardado una vez: con el nombre de cada cliente, el PDF del catálogo o el QR de pago y la ubicación del local. En el chat, toca el rayo o escribe / y el atajo.",
             "shortcut": "Atajo",
             "replyTitle": "Título",
             "replyBody": "Texto",
             "addReply": "Agregar respuesta",
-            "removeReply": "Quitar /{{shortcut}}",
+            "removeReply": "Borrar /{{shortcut}}",
             "push": "Avisos con la app cerrada",
             "pushHelp": "Recibe un aviso en este navegador o en el celular (instala la bandeja como app) cuando te escriban, te asignen un chat o la IA te lo pase. El sonido, el aviso del sistema y la apariencia del chat están en «Avisos», arriba de la bandeja.",
-            "pushUnavailable": "Las notificaciones push todavía no están configuradas en esta instalación.",
+            "pushBlock": {
+                "install": "En el iPhone y el iPad funcionan desde la app instalada: toca Compartir, luego «Agregar a inicio», y abre la app desde ahí para activarlos.",
+                "update": "Para recibirlos aquí, actualiza tu iPhone o iPad a iOS 16.4 o una versión más nueva.",
+                "browser": "Este navegador no puede recibirlos. Prueba con Chrome, Edge, Firefox o Safari.",
+                "hub": "Todavía no están encendidos: quien administra la plataforma los activa en «Avisos en el celular»."
+            },
             "pushEnable": "Activar notificaciones",
             "pushOn": "Notificaciones activadas",
             "pushDenied": "El navegador no permitió las notificaciones. Actívalas en el candado de la barra de direcciones › Notificaciones y vuelve a intentar.",
+            "pushDeniedApp": "Tu celular tiene bloqueados los avisos de esta app. Actívalos en Ajustes › Notificaciones y vuelve a intentar.",
             "assignmentHelp": "Arma equipos como Ventas o Soporte y decide a quién le llega cada chat: por canal, número, anuncio, horario o lo que pide el cliente.",
             "rulesHelp": "Por ejemplo: las quejas, siempre a la misma persona.",
-            "quickRepliesIdeas": "Ideas para empezar: /horario con tu horario de atención, /precios con tus precios más consultados, /ubicacion con tu dirección y cómo llegar.",
+            "quickRepliesIdeas": "Guarda una vez lo que respondes todos los días: /horario con tu horario, /precios con lo que más te preguntan o /ubicacion con cómo llegar.",
             "shortcutPlaceholder": "horario",
             "pushDisable": "Desactivar",
             "pushOff": "Notificaciones desactivadas en este navegador"
@@ -823,6 +884,8 @@
             "skipped_other": "{{count}} se quedaron como estaban: ya los atiende la IA, están cerrados, esperan tu aprobación o no son clientes."
         },
         "when": {
+            "dayToday": "Hoy",
+            "dayYesterday": "Ayer",
             "today": "a las {{time}}",
             "tomorrow": "mañana a las {{time}}",
             "date": "el {{date}} a las {{time}}"
@@ -965,6 +1028,8 @@
             "paymentConfirmed": "{{name}} confirmó el pago del pedido #{{number}}",
             "scheduled": "{{name}} programó un mensaje para el {{when}}",
             "scheduledFailed": "Un mensaje programado no salió",
+            "scheduledCancelled": "El mensaje que programó {{name}} no salió: el cliente escribió antes",
+            "scheduledCancelledPlain": "Un mensaje programado no salió: el cliente escribió antes",
             "commentReply": "Comentó «{{keyword}}» en una publicación de {{network}} y le escribimos por privado",
             "optinAsked": "{{name}} le pidió permiso de promociones",
             "optinYes": "Aceptó recibir promociones por WhatsApp",
@@ -1058,6 +1123,7 @@
                 "balance": "El cliente pagó los {{amount}} que faltaban de {{concept}} con {{provider}}",
                 "balanceWith": "El cliente pagó los {{amount}} que faltaban de {{concept}} con {{provider}} ({{method}})",
                 "refunded": "Se devolvió el pago de {{amount}} por {{concept}} en {{provider}}: ya no cuenta como venta",
+                "refundedPart": "Se devolvieron {{amount}} de {{concept}} en {{provider}}: quedan cobrados {{left}}",
                 "short": "Llegó un pago por menos: {{amount}} de {{expected}}, por {{concept}} con {{provider}}. No cuenta como pagado."
             },
             "chatForm": {
@@ -1082,7 +1148,9 @@
             "followUpOff": "{{name}} detuvo el seguimiento automático",
             "followUpFinished": "La IA no hará más seguimiento: la conversación ya terminó",
             "followUpStopped": "El seguimiento automático se detuvo",
-            "followUpOn": "{{name}} retomó el seguimiento automático"
+            "followUpOn": "{{name}} retomó el seguimiento automático",
+            "reopened": "{{name}} volvió a abrir el chat",
+            "backToOpen": "{{name}} lo pasó a «Abiertas»"
         },
         "emoji": {
             "search": "Buscar un emoji",
@@ -1113,7 +1181,7 @@
         },
         "rename": {
             "open": "Cambiar el nombre",
-            "title": "Nombre del contacto",
+            "title": "Nombre de la persona",
             "help": "Así lo verás en la bandeja, en su perfil y en los mensajes que usan su nombre.",
             "first": "Nombre",
             "last": "Apellido (opcional)",
@@ -1121,12 +1189,27 @@
             "cancel": "Cancelar",
             "saved": "Nombre guardado"
         },
+        "nobody": {
+            "text_one": "Nadie está disponible y {{count}} chat espera sin asignar.",
+            "text_other": "Nadie está disponible y {{count}} chats esperan sin asignar.",
+            "enable": "Ponerme disponible",
+            "done": "Listo: te llegarán los chats nuevos. Los que ya esperan están en «Sin asignar»."
+        },
+        "pushLost": {
+            "phone": "Este celular ya no recibe avisos.",
+            "browser": "Este navegador ya no recibe avisos con la app cerrada.",
+            "enable": "Activar",
+            "forget": "No los quiero en este navegador"
+        },
         "alerts": {
-            "someone": "Un cliente",
             "newMessage": "Mensaje nuevo",
             "handoffTitle": "La IA te pasó el chat de {{name}}",
+            "handoffAny": "La IA te pasó un chat",
+            "handoffAnyBody": "Está esperando a una persona",
             "openInbox": "Tienes mensajes nuevos en la bandeja",
-            "open": "Abrir el chat",
+            "region": "Mensajes nuevos (tecla {{key}})",
+            "more_one": "y {{count}} chat más",
+            "more_other": "y {{count}} chats más",
             "dismiss": "Cerrar el aviso"
         },
         "prefs": {
@@ -1140,8 +1223,8 @@
             },
             "sound": "Sonido",
             "soundHelp": "Suena cuando te escribe un cliente o la IA te pasa un chat, en cualquier pantalla de la app.",
-            "soundTest": "Probar mensaje",
-            "soundTestHandoff": "Probar «te pasaron un chat»",
+            "soundTest": "Oír el de un mensaje",
+            "soundTestHandoff": "Oír el de «te pasaron un chat»",
             "desktop": "Aviso del sistema",
             "desktopHelp": "Si estás en otra pestaña u otro programa, aparece el aviso de tu computador o celular con el nombre del cliente.",
             "desktopAllow": "Permitir",
@@ -1297,7 +1380,7 @@
                 "provider": "El proveedor de IA falló. Lo intentará con el próximo mensaje.",
                 "unreadable": "No pudo leer lo que mandó el cliente.",
                 "blocked": "Su respuesta no pasó la revisión y no la envió.",
-                "not_customer": "Este contacto está marcado como familia, amigo, equipo o proveedor.",
+                "not_customer": "Esta persona está marcada como familia, amigo, equipo o proveedor.",
                 "team_hours": "Es horario de tu equipo: la IA no responde ahora.",
                 "understanding": "Sigue esperando la transcripción o lo que ve en el archivo.",
                 "window_closed": "Pasaron más de 24 horas: solo se puede escribir con una plantilla.",
@@ -1419,7 +1502,7 @@
         "shortcuts": {
             "title": "Atajos de la bandeja",
             "help": "Funcionan cuando no estás escribiendo. «Sugerir respuesta con IA» (⌘J o Ctrl+J) también sirve mientras escribes.",
-            "gestures": "En el celular: desliza un chat a la derecha para cerrarlo y a la izquierda para asignártelo; mantén presionado un mensaje del cliente para que la IA sugiera la respuesta.",
+            "gestures": "En el celular: desliza un chat a la derecha para cerrarlo y a la izquierda para asignártelo; en un mensaje, deslízalo a la derecha para responderlo o mantenlo presionado para ver sus opciones.",
             "chatCommands": "Chat con {{name}}",
             "actions": {
                 "next": "Siguiente conversación",
@@ -1449,7 +1532,6 @@
             "p95": "Lo más lento",
             "samples_one": "{{count}} medición",
             "samples_other": "{{count}} mediciones",
-            "ok": "Dentro de la meta",
             "over_one": "{{count}} vez pasó la meta",
             "over_other": "{{count}} veces pasó la meta",
             "kinds": {
@@ -1582,6 +1664,7 @@
             "maxDays_other": "Hasta {{count}} días",
             "customLabel": "Fecha y hora (en la hora del negocio)",
             "cancelOnReply": "Quitarlo si el cliente escribe antes",
+            "cancelOnReplySend": "No enviarlo si el cliente escribe antes",
             "note": "Nota para ti (opcional)",
             "notePlaceholder": "Por ejemplo: confirmar la cotización",
             "save": "Recordarme",
@@ -1597,19 +1680,23 @@
             "whatFile": "Archivo: {{name}}",
             "whatFileText": "Archivo: {{name}} · {{text}}",
             "whatTemplate": "Plantilla «{{name}}»",
-            "waiting": "espera el horario legal del contacto",
             "by": "lo programó {{name}}",
             "onReplyBadge": "se quita si escribe",
+            "onReplyBadgeSend": "no sale si escribe antes",
             "sendNow": "Enviar ahora",
             "sentNow": "Mensaje enviado",
             "cancel": "Cancelar el mensaje programado",
             "cancelled": "Se canceló el mensaje programado",
+            "cancelTitle": "¿Cancelar el mensaje programado?",
+            "cancelHelp": "No saldrá el {{when}} y lo que decía no se guarda.",
+            "cancelConfirm": "Sí, cancelarlo",
+            "cancelKeep": "Dejarlo programado",
             "remove": "Quitar el recordatorio",
             "removed": "Se quitó el recordatorio",
             "more": "Ver {{count}} más",
             "edit": "Editar el mensaje programado",
             "editTitle": "Editar el mensaje programado",
-            "editHelp": "Cambia lo que dice o a qué hora sale.",
+            "editHelp": "Cambia lo que dice, a qué hora sale o si se cancela cuando el cliente escribe.",
             "edited": "Mensaje cambiado",
             "text": "Mensaje",
             "textWithFile": "Texto que va con {{name}}"
@@ -1680,7 +1767,12 @@
             "edit": "Editar /{{shortcut}}",
             "editing": "Editar respuesta rápida",
             "editingNamed": "Editando /{{shortcut}}",
+            "removeTitle": "¿Borrar la respuesta /{{shortcut}}?",
+            "removeHelp": "Nadie del equipo la podrá usar. Lo que ya se envió con ella sigue en los chats.",
+            "removeConfirm": "Borrar",
+            "removed": "Se borró la respuesta rápida",
             "saveChanges": "Guardar cambios",
+            "saveNew": "Guardar respuesta",
             "cancel": "Cancelar",
             "saved": "Respuesta rápida guardada",
             "blocked": {
@@ -1901,7 +1993,7 @@
                 "label": "Cerrar los chats que se quedan quietos",
                 "help": "Cuando le respondiste al cliente y él no volvió a escribir. Así la bandeja muestra solo lo que de verdad está abierto.",
                 "remind": "Preguntar «¿Sigues ahí?» antes de cerrar",
-                "remindHelp": "Un recordatorio corto, una sola vez, dentro de las 24 horas en que WhatsApp deja escribir sin plantilla.",
+                "remindHelp": "Un recordatorio corto, una sola vez, de 8:00 a. m. a 8:00 p. m. y dentro de las 24 horas en que WhatsApp deja escribir sin plantilla.",
                 "remindHours": "Recordatorio a las",
                 "closeAfterReminder": "Cerrar si no responde en",
                 "closeAfterLast": "Cerrar a las",
@@ -1919,10 +2011,10 @@
             "cancel": "Cancelar",
             "address": "Cambiar dirección",
             "prepay": "Pagar ya",
-            "blocked": {
-                "site_off": "El sitio de este pedido no está conectado: hazlo en WooCommerce.",
-                "plugin_old": "Actualiza el plugin de tu sitio a la 0.1.16 para hacerlo desde el chat.",
-                "paid": "Ese pedido ya está pagado: cancélalo y devuelve el dinero desde WooCommerce."
+            "paid": "Ya está pagado: para cancelarlo, devuelve el dinero desde WooCommerce.",
+            "siteBlocked": {
+                "site_off": "El sitio de estos pedidos no está conectado: los cambios se hacen en WooCommerce.",
+                "plugin_old": "Para cancelar un pedido o cambiar su dirección desde aquí, actualiza el plugin de tu sitio a la 0.1.16."
             },
             "cancelTitle": "¿Preguntarle al cliente si cancela el pedido #{{number}}?",
             "cancelHelp": "Le llega un mensaje con «Sí, cancelar» y «No». El pedido se cancela en tu tienda solo si toca «Sí» y todavía no ha salido.",

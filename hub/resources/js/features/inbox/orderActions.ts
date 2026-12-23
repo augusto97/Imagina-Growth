@@ -36,30 +36,29 @@ export interface OrderActionsOfOrder {
 
 export const ORDER_ACTION_KINDS: readonly OrderActionKind[] = ['cancel', 'address', 'prepay'];
 
-/** Motivos que esconden el botón (no tiene sentido ofrecerlo) frente a los que lo muestran deshabilitado con su porqué. */
-const HIDDEN: readonly OrderActionBlocked[] = ['status', 'not_cod'];
-
-export interface OrderActionButton {
-    kind: OrderActionKind;
-    /** null: se puede pedir; si no, el motivo para el `title` del botón deshabilitado. */
-    blocked: Exclude<OrderActionBlocked, 'status' | 'not_cod'> | null;
-}
-
 /**
- * Los botones de un pedido en «Últimos pedidos»: ninguno si ya hay una pregunta abierta (se ve la pregunta) o si el
- * pedido ya no se puede cambiar; el pago anticipado solo en la contraentrega.
+ * Los botones de un pedido en «Últimos pedidos»: solo lo que se puede pedir ahora. Ninguno si ya hay una pregunta abierta
+ * (se ve la pregunta). Por qué no se puede lo demás va en palabras, no en botones apagados (v5): `paidNote` y `siteBlock`.
  */
-export function orderActionButtons(order: OrderActionsOfOrder): OrderActionButton[] {
+export function orderActionButtons(order: OrderActionsOfOrder): OrderActionKind[] {
     if (order.open_action) return [];
     const actions = order.actions ?? {};
-    const out: OrderActionButton[] = [];
-    for (const kind of ORDER_ACTION_KINDS) {
-        if (!(kind in actions)) continue;
-        const reason = actions[kind] ?? null;
-        if (reason !== null && HIDDEN.includes(reason)) continue;
-        out.push({ kind, blocked: reason as OrderActionButton['blocked'] });
+    return ORDER_ACTION_KINDS.filter((kind) => kind in actions && (actions[kind] ?? null) === null);
+}
+
+/** ¿Hay que decir que ese pedido no se cancela desde aquí porque ya está pagado? */
+export function paidNote(order: OrderActionsOfOrder): boolean {
+    return !order.open_action && order.actions?.cancel === 'paid';
+}
+
+/** Lo que falta en el sitio para cambiar pedidos desde el chat: se dice una vez, no en cada pedido. */
+export function siteBlock(orders: readonly OrderActionsOfOrder[]): 'site_off' | 'plugin_old' | null {
+    for (const order of orders) {
+        for (const reason of Object.values(order.actions ?? {})) {
+            if (reason === 'site_off' || reason === 'plugin_old') return reason;
+        }
     }
-    return out;
+    return null;
 }
 
 /** La clave del texto de la pregunta abierta: `inbox.orderActions.open.cancel_asked`, `…prepay_link_sent`. */

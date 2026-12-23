@@ -287,6 +287,52 @@ it('el cierre por inactividad respeta lo que el equipo dejó para después: «En
     expect($run())->toBe('open:1');
 });
 
+it('«¿Sigues ahí?» sale de día en la hora de la persona, nunca de madrugada, y con los valores de fábrica a las 4 horas (0.84.0)', function () {
+    expect(ServiceLevel::normalize(['idle' => ['enabled' => true]])['idle'])->toBe(['enabled' => true, 'remind' => true, 'remind_hours' => 4, 'close_hours' => 12, 'text' => null]);
+    // A qué hora sale (en la zona dada) si el equipo contesta en `$answered` y el comando corre cada 30 minutos.
+    $sentAt = function (string $answered, string $until, string $zone = 'America/Bogota'): ?string {
+        $this->travelTo(CarbonImmutable::parse($answered, 'America/Bogota')->subMinutes(5));
+        attSays($this, 'Hola, ¿hacen envíos a Cali?');
+        $this->travelTo(CarbonImmutable::parse($answered, 'America/Bogota'));
+        attReply($this, $this->owner, 'Sí, llegamos en 2 días.');
+        $before = count(attSent($this, 'auto:idle:'));
+        for ($t = CarbonImmutable::parse($answered, 'America/Bogota'); $t->lessThan(CarbonImmutable::parse($until, 'America/Bogota')); $t = $t->addMinutes(30)) {
+            $this->travelTo($t);
+            $this->artisan('igr:inbox:idle')->assertSuccessful();
+            if (count(attSent($this, 'auto:idle:')) > $before) {
+                return $t->setTimezone($zone)->format('D H:i');
+            }
+        }
+
+        return null;
+    };
+
+    // Con el valor de antes (12 horas), lo contestado a las 15:30 preguntaba a las 3:30 a. m.
+    attService($this, ['idle' => ['enabled' => true, 'remind_hours' => 12]]);
+    expect($sentAt('2026-11-18 15:30:00', '2026-11-19 12:00:00'))->toBe('Thu 08:00');
+
+    attService($this, ['idle' => ['enabled' => true]]);
+    expect($sentAt('2026-11-20 10:00:00', '2026-11-20 23:00:00'))->toBe('Fri 14:00')
+        ->and($sentAt('2026-11-23 18:30:00', '2026-11-24 12:00:00'))->toBe('Tue 08:00');
+
+    // Alguien que está en España: a las 14:00 de Bogotá allá ya son las 20:00.
+    ($this->in)(fn () => $this->contact->fresh()->forceFill(['country' => 'ES', 'timezone' => 'Europe/Madrid'])->save());
+    expect($sentAt('2026-11-25 10:00:00', '2026-11-26 12:00:00', 'Europe/Madrid'))->toBe('Thu 08:00');
+});
+
+it('si al amanecer ya no se le puede escribir, no pregunta y el chat se cierra igual', function () {
+    attService($this, ['idle' => ['enabled' => true, 'remind' => true, 'remind_hours' => 12, 'close_hours' => 2]]);
+    attSays($this, 'Hola'); // miércoles 10:00: la ventana de WhatsApp se cierra el jueves a las 10:00
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 22:30:00', 'America/Bogota'));
+    attReply($this, $this->owner);
+    $this->travelTo(CarbonImmutable::parse('2026-11-19 10:31:00', 'America/Bogota'));
+    $this->artisan('igr:inbox:idle')->assertSuccessful();
+    expect(attSent($this, 'auto:idle:'))->toBe([])->and(attChat($this)->status)->toBe('open');
+    $this->travelTo(CarbonImmutable::parse('2026-11-19 12:32:00', 'America/Bogota'));
+    $this->artisan('igr:inbox:idle')->assertSuccessful();
+    expect(attChat($this)->status)->toBe('closed')->and(attSent($this, 'auto:idle:'))->toBe([]);
+});
+
 it('si el cliente vuelve a escribir después del recordatorio, el chat no se cierra', function () {
     attService($this, ['idle' => ['enabled' => true, 'remind' => true, 'remind_hours' => 1, 'close_hours' => 1, 'text' => '¿Te ayudo con algo más?']]);
     attSays($this, 'Hola');

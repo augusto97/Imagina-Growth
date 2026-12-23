@@ -7,8 +7,10 @@ namespace App\Domain\Inbox\Http;
 use App\Domain\Inbox\Actions\ConfirmChatPayment;
 use App\Domain\Inbox\Premium\InboxAccess;
 use App\Domain\Inbox\Support\ChatPaymentRefused;
+use App\Domain\Inbox\Support\NotYet;
 use App\Domain\Messaging\Data\DispatchResult;
 use App\Domain\Messaging\Models\ChannelAccount;
+use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -44,7 +46,7 @@ final class ChatPaymentController
         if ($notice !== null) {
             $notice['message'] = match ($notice['status']) {
                 DispatchResult::QUEUED, DispatchResult::DUPLICATE => null,
-                DispatchResult::DEFERRED => __('El aviso al cliente sale cuando su horario lo permita (:at).', ['at' => (string) $notice['until']]),
+                DispatchResult::DEFERRED => __('El aviso al cliente todavía no sale.').' '.NotYet::message(app(CurrentWorkspace::class)->get(), $notice['reason'], $notice['until']),
                 default => $notice['reason'] === 'invalid'
                     ? __('No se pudo armar el aviso al cliente.')
                     : InboxController::denied((string) $notice['reason'], ChannelAccount::query()->find($c->channel_account_id)?->channel),

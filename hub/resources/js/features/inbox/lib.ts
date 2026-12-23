@@ -3,6 +3,7 @@ import { itemVisible, navContext } from '@/components/layout/nav';
 import { conceptOf } from '@/features/payments/payments';
 import { formatMoney, parseApiDate } from '@/lib/format';
 import { dateTimeFormat, numberFormat } from '@/lib/intlCache';
+import { recall, remember } from '@/lib/tabMemory';
 import type { Workspace } from '@/api/types';
 import { actionEventLine, reviewEventLine } from './aiReview';
 import { chatFormLine } from './chatForms';
@@ -66,6 +67,42 @@ export function accountBlock(account: Pick<ConversationAccount, 'status' | 'prob
     const status = account?.status ?? 'active';
     if (status === 'active') return account?.problem && (!account.problem.templates_only || withTemplate) ? 'problem' : null;
     return status === 'paused' || status === 'reconnecting' ? status : 'off';
+}
+
+/** Dónde se arregla la conexión de un canal. */
+export function connectionPath(workspaceId: string, channel: InboxChannel): string {
+    return `/w/${workspaceId}/${channel === 'web' ? 'en-el-sitio' : `conexiones?tarjeta=${channel}`}`;
+}
+
+/** Desde qué parte del tope del canal sale el contador del editor. */
+const NEAR_LIMIT = 0.8;
+
+/** Los bytes de una letra (o un emoji) en UTF-8. */
+function utf8Bytes(letter: string): number {
+    const code = letter.codePointAt(0) ?? 0;
+    return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+}
+
+/**
+ * Cuánto le cabe todavía a un texto en un mensaje de ese canal (0.84.0): las letras que quedan o, en negativo, las que sobran.
+ * Null mientras quepa de sobra (menos del 80 %) o si el canal no tiene tope. Instagram cuenta bytes (una letra con tilde pesa
+ * dos y un emoji, cuatro): lo que sobra se dice igual en letras, las que hay que quitar.
+ */
+export function textRoom(text: string, account: Pick<ConversationAccount, 'max_text' | 'text_bytes'> | null | undefined): number | null {
+    const max = account?.max_text ?? 0;
+    const bytes = account?.text_bytes === true;
+    const value = text.trim();
+    // Un texto corto no se cuenta: cada unidad de JavaScript pesa como mucho 3 bytes.
+    if (max <= 0 || value.length * (bytes ? 3 : 1) < max * NEAR_LIMIT) return null;
+    const letters = Array.from(value);
+    let used = 0;
+    let fits = 0;
+    for (const letter of letters) {
+        used += bytes ? utf8Bytes(letter) : 1;
+        if (used <= max) fits += 1;
+    }
+    if (used > max) return fits - letters.length;
+    return used < max * NEAR_LIMIT ? null : max - used;
 }
 
 /** «23 h 05 min», «12 min», «menos de 1 min». */
@@ -150,19 +187,27 @@ export interface Draft {
 }
 
 /*
- * Borradores del editor por conversación, en memoria (no se guardan en el navegador: pueden tener datos personales).
- * En el celular, volver a la lista desmonta el chat: al regresar a la conversación el texto sigue ahí, en el mismo modo
- * (0.75.0): una nota interna a medias se abría como respuesta y podía salirle al cliente.
+ * Borradores del editor por conversación. En el celular, volver a la lista desmonta el chat: al regresar a la conversación
+ * el texto sigue ahí, en el mismo modo (0.75.0): una nota interna a medias se abría como respuesta y podía salirle al cliente.
+ * Desde la 0.84.0 también sobreviven a una recarga y a que venza la sesión: solo en esa pestaña y solo para quien los
+ * escribió, porque pueden tener datos personales (`lib/tabMemory.ts`). Los 30 últimos.
  */
-const drafts = new Map<string, Draft>();
+const DRAFTS = 'chat-drafts';
+const MAX_DRAFTS = 30;
+
+const savedDrafts = () => (recall(DRAFTS) ?? {}) as Partial<Record<string, Draft>>;
 
 export function draftFor(conversationId: string): Draft {
-    return drafts.get(conversationId) ?? { text: '', mode: 'customer' };
+    return savedDrafts()[conversationId] ?? { text: '', mode: 'customer' };
 }
 
 export function keepDraft(conversationId: string, text: string, mode: DraftMode): void {
-    if (text.trim() === '') drafts.delete(conversationId);
-    else drafts.set(conversationId, { text, mode });
+    const { [conversationId]: old, ...others } = savedDrafts();
+    if (text.trim() === '') {
+        if (old) remember(DRAFTS, others);
+    } else if (old?.text !== text || old.mode !== mode) {
+        remember(DRAFTS, Object.fromEntries([...Object.entries(others), [conversationId, { text, mode }]].slice(-MAX_DRAFTS)));
+    }
 }
 
 /** Clave de base64url a Uint8Array (llave pública VAPID para pushManager.subscribe). */
@@ -205,6 +250,22 @@ export function chatTime(iso: string | null, locale: string, timeZone?: string):
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
     return dateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(d);
+}
+
+/**
+ * El día de un tramo del chat (0.84.0): «Hoy», «Ayer», «lunes» en la última semana y «21 de diciembre» antes (con el año si
+ * es otro). Una fecha completa obliga a hacer la cuenta.
+ */
+export function chatDay(iso: string | null, locale: string, timeZone: string | undefined, now: Date, t: TFunction): string {
+    const day = dayKey(iso, timeZone);
+    if (iso === null || day === '') return '';
+    const ago = (days: number) => dayKey(new Date(now.getTime() - days * 86_400_000).toISOString(), timeZone);
+    if (day === ago(0)) return t('inbox.when.dayToday');
+    if (day === ago(1)) return t('inbox.when.dayYesterday');
+    const date = new Date(iso);
+    if (day > ago(7) && day < ago(0)) return dateTimeFormat(locale, { weekday: 'long', timeZone }).format(date);
+    const sameYear = day.slice(0, 4) === ago(0).slice(0, 4);
+    return dateTimeFormat(locale, { day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }), timeZone }).format(date);
 }
 
 /**
@@ -314,9 +375,10 @@ export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; valu
     if (e.data.status === 'short') {
         return { key: 'inbox.timeline.charge.short', values: { amount, expected: formatMoney(e.data.expected ?? '0', e.data.currency ?? 'COP'), concept: e.data.concept ?? '', provider: e.data.provider ?? '' } };
     }
-    // Devuelto, anulado o con contracargo (0.69.9): la venta se cae.
+    // Devuelto, anulado o con contracargo (0.69.9): la venta se cae. Con `left` (0.84.0) devolvieron solo una parte y el resto sigue contando.
     if (e.data.status === 'refunded') {
-        return { key: 'inbox.timeline.charge.refunded', values: { amount, concept: e.data.concept ?? '', provider: e.data.provider ?? '' } };
+        const values = { amount, concept: e.data.concept ?? '', provider: e.data.provider ?? '' };
+        return e.data.left ? { key: 'inbox.timeline.charge.refundedPart', values: { ...values, left: formatMoney(e.data.left, e.data.currency ?? 'COP') } } : { key: 'inbox.timeline.charge.refunded', values };
     }
     const kind = e.data.kind === 'deposit' || e.data.kind === 'balance' ? e.data.kind : 'paid';
     const key = `inbox.timeline.charge.${kind}${e.data.method ? 'With' : ''}`;
@@ -387,6 +449,10 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             if (e.data.to === 'pending') return { key: 'inbox.timeline.pending', values: { name: who } };
             // 0.81.0: el recordatorio de alguien del equipo lo devolvió a «Abiertas».
             if (e.data.to === 'open' && e.data.reason === 'reminder') return { key: 'inbox.timeline.reopenedReminder', values: {} };
+            // 0.84.0: sin esto, cerrar, «Deshacer» y cerrar otra vez decía «cerró el chat» dos veces seguidas.
+            if (e.data.to === 'open' && e.actor.kind === 'user' && e.data.from) {
+                return { key: e.data.from === 'closed' ? 'inbox.timeline.reopened' : 'inbox.timeline.backToOpen', values: { name: who } };
+            }
             return null;
         // Ordenar el chat (0.24.0): solo llegan las de la IA.
         case 'label':
@@ -449,6 +515,9 @@ export function eventLine(e: ChatEvent): { key: string; values: Record<string, s
             return e.data.send_at ? { key: 'inbox.timeline.scheduled', values: { name: who, when: e.data.send_at } } : null;
         case 'scheduled_failed':
             return { key: 'inbox.timeline.scheduledFailed', values: {} };
+        // No salió porque el cliente escribió antes y así se había pedido (0.84.0); `user` es quien lo programó.
+        case 'scheduled_cancelled':
+            return e.data.user ? { key: 'inbox.timeline.scheduledCancelled', values: { name: e.data.user } } : { key: 'inbox.timeline.scheduledCancelledPlain', values: {} };
         // Acciones propias y revisor (0.22.0, aiReview.ts).
         case 'action':
             return actionEventLine(e);
@@ -604,6 +673,13 @@ export function timeline(
         .map((item, index) => ({ item, index, time: item.at ? new Date(item.at).getTime() : 0 }))
         .sort((a, b) => a.time - b.time || a.index - b.index)
         .map((x) => x.item);
+}
+
+/** Cuántos mensajes del cliente llegaron después de ese momento: lo nuevo mientras se leía más arriba (0.84.0). */
+export function arrivedAfter(messages: readonly Pick<ChatMessage, 'direction' | 'at'>[], since: string): number {
+    const from = since === '' ? Number.NaN : new Date(since).getTime();
+    if (Number.isNaN(from)) return 0;
+    return messages.filter((m) => m.direction === 'in' && m.at !== null && new Date(m.at).getTime() > from).length;
 }
 
 /** Minutos que lleva el cliente esperando a una persona (null si no espera o si la IA lo está atendiendo). */
@@ -952,6 +1028,36 @@ export function mergeListPages(data: { pages: readonly ConversationList[] }): Co
         data: rows,
         next_before: last?.next_before ?? null,
     };
+}
+
+/** Las páginas de la lista como las guarda TanStack. */
+export interface ListPages {
+    pages: ConversationList[];
+    pageParams: unknown[];
+}
+
+/**
+ * La lista con su primera página recién pedida, sin volver a pedir las demás (0.84.0). Un mensaje nuevo sube su chat a la
+ * primera página y empuja a otros: los que ya no caben pasan a la siguiente. `changed` son los chats que cambiaron.
+ *
+ * null cuando con la primera página no alcanza y hay que pedirlas todas: cambió un chat de más abajo (se cerró, lo tomó
+ * alguien) o entraron tantos que ya no se sabe si falta alguno en el medio.
+ */
+export function withFirstPage(list: ListPages, fresh: ConversationList, changed: ReadonlySet<string>): ListPages | null {
+    const [first, second, ...rest] = list.pages;
+    if (!first || !second) return null;
+    if (fresh.next_before === null) return { pages: [fresh], pageParams: list.pageParams.slice(0, 1) };
+    const tail = fresh.data[fresh.data.length - 1];
+    const before = new Map(first.data.map((c) => [c.id, c.last_message_at]));
+    // Uno que no se ha movido asegura que lo que subió está todo en la página nueva.
+    if (!tail || !fresh.data.some((c) => before.has(c.id) && before.get(c.id) === c.last_message_at)) return null;
+    const here = new Set(fresh.data.map((c) => c.id));
+    const order = (c: ConversationSummary) => `${c.last_message_at ?? ''}|${c.id}`;
+    // Lo que falta y es más nuevo que el último de la página ya no va en esta lista (se cerró, es de otra persona).
+    const pushed = first.data.filter((c) => !here.has(c.id) && order(c) < order(tail));
+    const next = { ...second, data: [...pushed, ...second.data] };
+    if ([next, ...rest].some((page) => page.data.some((c) => changed.has(c.id) && !here.has(c.id)))) return null;
+    return { pages: [fresh, next, ...rest], pageParams: list.pageParams };
 }
 
 /** Lo que se cargó con «Ver mensajes anteriores» en un chat abierto (E2). */

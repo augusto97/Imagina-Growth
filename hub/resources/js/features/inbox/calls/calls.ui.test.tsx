@@ -136,6 +136,25 @@ describe('llamadas de WhatsApp en la bandeja', () => {
         expect(track.stop).toHaveBeenCalled();
     });
 
+    it('el lector de pantalla dice los cambios de la llamada, no el reloj de cada segundo (0.84.0)', async () => {
+        vi.spyOn(api, 'post').mockImplementation((url: string) => {
+            list = [];
+            return Promise.resolve({ data: { ...ringing, status: url.endsWith('/answer') ? 'answered' : 'completed', mine: true, answered_at: new Date().toISOString(), duration_seconds: 12 } });
+        });
+        renderHost();
+        await screen.findByRole('alertdialog', { name: 'Laura Gómez' });
+        fireEvent.click(screen.getByRole('button', { name: 'Contestar' }));
+        const spoken = () => [...document.querySelectorAll('[aria-live], [role="status"]')].map((e) => e.textContent).filter((x) => x !== '');
+        await waitFor(() => expect(spoken()).toEqual(['En llamada con Laura Gómez']));
+        const clock = screen.getByText(/^0:0\d$/);
+        expect(clock.closest('[aria-live], [role="status"]')).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Silenciar' }));
+        expect(spoken()).toEqual(['En llamada con Laura Gómez', 'tu micrófono está silenciado']);
+        fireEvent.click(screen.getByRole('button', { name: 'Colgar' }));
+        await waitFor(() => expect(spoken()).toEqual(['Llamada con Laura Gómez terminada', 'Duró 0:12']));
+    });
+
     it('rechazar avisa al hub; si otra persona ya contestó lo dice en palabras', async () => {
         const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { ...ringing, status: 'rejected' } });
         renderHost();

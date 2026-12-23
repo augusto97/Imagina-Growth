@@ -15,6 +15,7 @@ import {
     Heart,
     ListChecks,
     MailOpen,
+    MessageCircleOff,
     MoreHorizontal,
     Palette,
     PanelRight,
@@ -39,9 +40,10 @@ import { Callout } from '@/components/ui/callout';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { HelpTip } from '@/components/ui/help-tip';
 import { Tooltip } from '@/components/ui/tooltip';
-import { ErrorState, StaleNotice } from '@/components/ui/misc';
+import { EmptyState, ErrorState, StaleNotice } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { usePageVisible } from '@/hooks/usePageVisible';
+import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
@@ -57,7 +59,7 @@ import { AiReviewCard } from './AiReview';
 import { BlockedBar, useBlockDialog } from './Blocking';
 import { CallButton } from './calls/CallButton';
 import { inboxAgentLabel, inboxAgentOptions } from './aiAgents';
-import { inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
+import { chatIsGone, inboxKeys, useConversation, useConversationActions, useInboxAgents } from './api';
 import { ChannelBadge } from './ChannelIcon';
 import { ChatAdCard } from './ChatAd';
 import { ChatMessages } from './ChatMessages';
@@ -69,7 +71,7 @@ import { HoldCard } from './HoldCard';
 import { LaterBar, useRemindDialog } from './Later';
 import { LabelsMenu } from './LabelsMenu';
 import { LazyPrefsDialog } from './LazyPrefsDialog';
-import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, sellsOnline, windowLeft } from './lib';
+import { accountBlock, type AiChatState, aiChatState, aiKeepsAfterHandoff, chatWhen, composerMode, formatLeft, handoffReasonKey, sellsOnline, WALLPAPER_CLASS, windowLeft } from './lib';
 import { ChatRecapCard, ChatViewers, MenuKbd } from './Premium';
 import { ariaShortcut, shortcutOf, shortcutText } from './shortcuts';
 import { isGone, teamAvailability, useInboxTeams, usePassToTeam } from './routing';
@@ -131,6 +133,26 @@ export const ChatPane = memo(function ChatPane({
     }, [unread, visible, markRead]);
 
     if (blockedByError(query)) {
+        // El chat pasó a otra persona, se borró o el enlace es viejo: no es una falla ni hay nada que reintentar.
+        if (chatIsGone(query.error)) {
+            return (
+                <div className="igr:flex igr:h-full igr:items-center igr:justify-center igr:p-6">
+                    <EmptyState
+                        size="compact"
+                        bordered={false}
+                        icon={MessageCircleOff}
+                        title={t('inbox.chat.goneTitle')}
+                        description={t('inbox.chat.goneBody')}
+                        action={
+                            <Button variant="outline" onClick={onBack}>
+                                <ArrowLeft aria-hidden />
+                                {t('inbox.chat.goneBack')}
+                            </Button>
+                        }
+                    />
+                </div>
+            );
+        }
         return (
             <div className="igr:p-4">
                 <ErrorState error={query.error} onRetry={() => void query.refetch()} />
@@ -140,16 +162,17 @@ export const ChatPane = memo(function ChatPane({
     if (!query.data) {
         return (
             <div className="igr:flex igr:h-full igr:flex-col">
-                <div className="igr:flex igr:items-center igr:gap-3 igr:border-b igr:px-4 igr:py-3">
+                <div className="igr:flex igr:h-15 igr:items-center igr:gap-3 igr:border-b igr:px-4">
                     <Skeleton className="igr:size-9 igr:rounded-full" />
                     <div className="igr:flex-1 igr:space-y-2">
                         <Skeleton className="igr:h-3.5 igr:w-40" />
                         <Skeleton className="igr:h-3 igr:w-56" />
                     </div>
                 </div>
-                <div className="igr:flex-1 igr:space-y-3 igr:p-4">
-                    <Skeleton className="igr:h-14 igr:w-2/3" />
-                    <Skeleton className="igr:ml-auto igr:h-14 igr:w-1/2" />
+                <div className={cn('igr:flex-1 igr:space-y-4 igr:p-5', WALLPAPER_CLASS.plain)}>
+                    <Skeleton className="igr:h-14 igr:w-1/2 igr:rounded-2xl" />
+                    <Skeleton className="igr:ml-auto igr:h-20 igr:w-3/5 igr:rounded-2xl" />
+                    <Skeleton className="igr:h-10 igr:w-2/5 igr:rounded-2xl" />
                 </div>
             </div>
         );
@@ -193,12 +216,12 @@ export const ChatPane = memo(function ChatPane({
 });
 
 /**
- * La cabecera del chat en una sola línea de 56 px (0.59.0): avatar y nombre (los dos abren el perfil), el lápiz para
- * cambiar el nombre y, debajo, la ventana de 24 h y el carrito en pocas palabras; a la derecha, las acciones como íconos
- * con su nombre en un tooltip y, al final, el botón del perfil (también en el celular, 0.63.1). Las
- * etiquetas cortas (a quién está asignado, el estado) solo salen cuando el chat tiene ancho (consultas de contenedor:
- * el ancho del chat cambia con la barra lateral y el perfil, no con la pantalla), así nada se parte en dos renglones y
- * el nombre nunca se pierde. Debajo, una franja delgada con la relación, las etiquetas y la calidad.
+ * La cabecera del chat en una sola franja de 60 px (0.59.0; una sola desde la v5): avatar y nombre (los dos abren el
+ * perfil), el lápiz para cambiar el nombre y, debajo, cuánto queda de la ventana de 24 h, el carrito, la relación, las
+ * etiquetas y la nota; a la derecha, las acciones como íconos con su nombre en un tooltip y, al final, el botón del
+ * perfil (también en el celular, 0.63.1). Las etiquetas cortas (a quién está asignado, el estado) solo salen cuando el
+ * chat tiene ancho (consultas de contenedor: el ancho del chat cambia con la barra lateral y el perfil, no con la
+ * pantalla), así nada se parte en dos renglones y el nombre nunca se pierde.
  */
 export function ChatHeader({
     c,
@@ -227,11 +250,15 @@ export function ChatHeader({
     // «Llamar» (0.36.0): con las llamadas de WhatsApp de la plataforma, el permiso «Contestar llamadas» y el número del chat.
     const canCall = useCan('answerCalls') && workspace.calls?.enabled === true;
     const panelLabel = t(panelOpen ? 'inbox.panel.hide' : 'inbox.panel.toggle');
+    // En el celular el chat ocupa la pantalla entera: el nombre es el título de la página (0.84.0).
+    const Title = useMedia(PHONE_QUERY) ? 'h1' : 'h2';
 
     return (
-        <div className="igr:border-b igr:bg-card">
-            <div className="igr:flex igr:h-14 igr:items-center igr:gap-2 igr:px-2 igr:md:px-3">
-                <Button size="icon" variant="ghost" className="igr:size-8 igr:shrink-0 igr:md:hidden" onClick={onBack} aria-label={t('inbox.back')}>
+        // Una cuadrícula y no dos franjas (v5): con ancho, la relación, las etiquetas y la nota van debajo del nombre, al
+        // lado de la ventana de 24 h; sin ancho, en su propia línea (y en el celular, plegadas detrás de «Más»).
+        <div className="igr:grid igr:min-h-15 igr:shrink-0 igr:grid-cols-[auto_minmax(0,1fr)_auto] igr:items-center igr:gap-x-2 igr:border-b igr:bg-card igr:px-2 igr:py-2 igr:md:gap-x-3 igr:md:px-4 igr:@2xl:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
+            <div className="igr:row-span-2 igr:flex igr:items-center igr:gap-1">
+                <Button size="icon" variant="ghost" className="igr:size-8 igr:shrink-0 igr:pointer-coarse:size-10 igr:md:hidden" onClick={onBack} aria-label={t('inbox.back')}>
                     <ArrowLeft aria-hidden />
                 </Button>
                 <button
@@ -241,62 +268,76 @@ export function ChatHeader({
                     aria-label={panelLabel}
                     tabIndex={-1}
                 >
-                    <Avatar name={c.contact?.name} seed={c.contact?.id} />
+                    <Avatar name={c.contact?.name} seed={c.contact?.id} className="igr:size-10 igr:text-support" />
                     <ChannelBadge channel={c.channel} />
                 </button>
-                <div className="igr:group igr:min-w-[6.5rem] igr:flex-1 igr:basis-0">
-                    <h2 className="igr:flex igr:min-w-0 igr:items-center igr:gap-0.5 igr:text-[14px] igr:leading-5 igr:font-semibold igr:tracking-tight">
-                        {/* Tocar el nombre también abre el perfil, como en WhatsApp (el botón de la derecha es el camino con teclado). */}
-                        <button type="button" onClick={onTogglePanel} tabIndex={-1} className="igr:min-w-0 igr:truncate igr:text-left igr:outline-none">
-                            {c.contact?.name ?? t('inbox.unknownContact')}
-                        </button>
-                        {c.contact ? (
-                            <RenameContact
-                                conversationId={c.id}
-                                name={c.contact.name}
-                                className="igr:size-6 igr:shrink-0 igr:opacity-0 igr:group-hover:opacity-100 igr:focus-visible:opacity-100 igr:pointer-coarse:opacity-60"
-                            />
-                        ) : null}
-                    </h2>
-                    <div className="igr:flex igr:h-4 igr:min-w-0 igr:items-center igr:gap-x-2 igr:overflow-hidden">
-                        <WindowLine c={c} />
-                        {sellsOnline(workspace) ? (
-                            <span className="igr:min-w-0 igr:max-@lg:hidden">
-                                <HeaderCart conversationId={c.id} />
-                            </span>
-                        ) : null}
-                    </div>
-                </div>
-                <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-0.5">
-                    <ChatViewers conversationId={c.id} me={me} />
-                    {canCall && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
-                    <AssigneeMenu c={c} onGone={onBack} />
-                    <StatusMenu value={c.status} onChange={undoable.setStatus} />
-                    <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} onLeave={onBack} tools={{ shown: tools, toggle: () => setTools((v) => !v) }} ai={ai} />
-                    {/* El perfil siempre tiene su botón, también en el celular (0.63.1: en la 0.59.0 se quitó y el perfil quedó
-                        escondido detrás de la foto). Para no quitarle espacio al nombre, «Relación, etiquetas y notas» pasó al
-                        menú «Más» en el celular. */}
-                    <Tooltip content={panelLabel} side="bottom">
-                        <Button size="icon" variant={panelOpen ? 'secondary' : 'ghost'} className="igr:size-8" onClick={onTogglePanel} aria-label={panelLabel} aria-pressed={panelOpen}>
-                            <PanelRight aria-hidden />
-                        </Button>
-                    </Tooltip>
-                </div>
             </div>
-            <div id={`chat-tools-${c.id}`} className={cn('igr:-mt-1 igr:flex igr:h-8 igr:min-w-0 igr:items-center igr:gap-1 igr:overflow-hidden igr:px-2 igr:pb-1 igr:text-xs igr:md:px-3', !tools && 'igr:max-md:hidden')}>
+            <div className="igr:group igr:min-w-0 igr:self-end igr:@2xl:col-span-2">
+                <Title className="igr:flex igr:min-w-0 igr:items-center igr:gap-0.5 igr:text-body igr:leading-6 igr:font-semibold igr:tracking-tight">
+                    {/* Tocar el nombre también abre el perfil, como en WhatsApp (el botón de la derecha es el camino con teclado). */}
+                    <button type="button" onClick={onTogglePanel} tabIndex={-1} className="igr:min-w-0 igr:truncate igr:text-left igr:outline-none">
+                        {c.contact?.name ?? t('inbox.unknownContact')}
+                    </button>
+                    {/* En el celular el nombre se cambia desde el perfil: aquí le quitaba sitio al nombre. */}
+                    {c.contact ? (
+                        <RenameContact
+                            conversationId={c.id}
+                            name={c.contact.name}
+                            className="igr:size-6 igr:shrink-0 igr:text-muted-foreground igr:opacity-0 igr:max-md:hidden igr:group-hover:opacity-100 igr:focus-visible:opacity-100 igr:pointer-coarse:opacity-60"
+                        />
+                    ) : null}
+                </Title>
+            </div>
+            <div className="igr:col-start-2 igr:row-start-2 igr:flex igr:h-5 igr:min-w-0 igr:items-center igr:gap-x-2 igr:self-start igr:overflow-hidden igr:@2xl:h-6">
+                {/* En el celular el estado se cambia desde «Más»; si está en espera, se dice aquí. */}
+                {c.status === 'pending' ? (
+                    <span className="igr:flex igr:shrink-0 igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-foreground igr:md:hidden">
+                        <Clock className="igr:size-3.5 igr:text-warning-icon" aria-hidden />
+                        {t('inbox.chat.statusValue.pending')}
+                    </span>
+                ) : null}
+                <WindowLine c={c} />
+                {sellsOnline(workspace) ? (
+                    <span className="igr:min-w-0">
+                        <HeaderCart conversationId={c.id} />
+                    </span>
+                ) : null}
+            </div>
+            <div
+                id={`chat-tools-${c.id}`}
+                className={cn(
+                    'igr:col-span-full igr:row-start-3 igr:-mx-1.5 igr:flex igr:h-7 igr:min-w-0 igr:items-center igr:gap-1 igr:overflow-hidden igr:text-caption igr:@2xl:col-span-1 igr:@2xl:col-start-3 igr:@2xl:row-start-2 igr:@2xl:h-6 igr:@2xl:self-start',
+                    !tools && 'igr:max-md:hidden',
+                )}
+            >
                 {c.contact ? (
                     <RelationshipMenu
                         contactId={c.contact.id}
                         value={c.contact.relationship}
                         hasOpenLead={Boolean(panel?.lead)}
                         align="start"
-                        className="igr:h-7 igr:shrink-0 igr:border-transparent igr:bg-transparent igr:px-2 igr:text-xs igr:shadow-none igr:hover:border-transparent igr:hover:bg-accent"
+                        className="igr:h-6 igr:shrink-0 igr:gap-1 igr:border-transparent igr:bg-transparent igr:px-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground igr:shadow-none igr:hover:border-transparent igr:hover:bg-accent igr:hover:text-foreground igr:[&_svg]:size-3.5"
                     />
                 ) : null}
-                <div className="igr:min-w-0 igr:flex-1">
-                    <LabelsMenu c={c} />
-                </div>
-                <ChatQuality c={c} />
+                <LabelsMenu c={c} />
+                <span className="igr:ml-auto igr:min-w-0 igr:shrink-0 igr:@2xl:ml-1">
+                    <ChatQuality c={c} />
+                </span>
+            </div>
+            <div className="igr:col-start-3 igr:row-span-2 igr:row-start-1 igr:flex igr:shrink-0 igr:items-center igr:gap-0.5 igr:@2xl:col-start-4">
+                <ChatViewers conversationId={c.id} me={me} />
+                {canCall && c.account?.calls === true ? <CallButton conversationId={c.id} name={c.contact?.name ?? null} /> : null}
+                <AssigneeMenu c={c} onGone={onBack} />
+                <StatusMenu value={c.status} onChange={undoable.setStatus} />
+                <ChatMoreMenu c={c} onOpenPrefs={onOpenPrefs} onLeave={onBack} onStatus={undoable.setStatus} tools={{ shown: tools, toggle: () => setTools((v) => !v) }} ai={ai} />
+                {/* El perfil siempre tiene su botón, también en el celular (0.63.1: en la 0.59.0 se quitó y el perfil quedó
+                    escondido detrás de la foto). Para no quitarle espacio al nombre, «Relación, etiquetas y notas» pasó al
+                    menú «Más» en el celular. */}
+                <Tooltip content={panelLabel} side="bottom">
+                    <Button size="icon" variant={panelOpen ? 'secondary' : 'ghost'} className="igr:size-8 igr:pointer-coarse:size-10" onClick={onTogglePanel} aria-label={panelLabel} aria-pressed={panelOpen}>
+                        <PanelRight aria-hidden />
+                    </Button>
+                </Tooltip>
             </div>
         </div>
     );
@@ -306,12 +347,14 @@ export function ChatHeader({
  * «Más» del chat (0.27.0, C8): lo que no se usa en cada mensaje sale de la cabecera. «Apariencia del chat» y, para quien
  * administra la bandeja, mejorar a la IA con este chat: «Convertir en procedimiento» (0.17.0: la IA redacta, sin datos
  * del cliente, cómo se resolvió; queda en «Por revisar» y no se usa hasta que lo apruebes) y «Guardar como caso de
- * prueba» (0.18.0). En el celular es el único «Más» del chat (0.81.0): también trae lo de la barra de la IA.
+ * prueba» (0.18.0). En el celular es el único «Más» del chat (0.81.0): también trae lo de la barra de la IA y, desde la
+ * 0.84.0, cerrar el chat o dejarlo en espera, con su nombre (arriba era un círculo sin texto).
  */
 export function ChatMoreMenu({
     c,
     onOpenPrefs,
     onLeave,
+    onStatus,
     tools,
     ai = false,
 }: {
@@ -319,6 +362,8 @@ export function ChatMoreMenu({
     onOpenPrefs: () => void;
     /** Volver a la lista. */
     onLeave?: () => void;
+    /** Cambiar el estado, con «Deshacer» (celular). */
+    onStatus?: (status: ConversationStatus) => void;
     tools?: { shown: boolean; toggle: () => void };
     ai?: boolean;
 }) {
@@ -336,11 +381,22 @@ export function ChatMoreMenu({
         <>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button size="icon" variant="ghost" className="igr:size-8" aria-label={t('inbox.calm.moreChat')} title={t('inbox.calm.moreChat')}>
+                    <Button size="icon" variant="ghost" className="igr:size-8 igr:pointer-coarse:size-10" aria-label={t('inbox.calm.moreChat')} title={t('inbox.calm.moreChat')}>
                         <MoreHorizontal aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="igr:w-72">
+                    {onStatus ? (
+                        <div className="igr:md:hidden">
+                            {STATUS_ACTIONS.filter((a) => a.to !== c.status).map(({ to, key, Icon }) => (
+                                <DropdownMenuItem key={to} onSelect={() => onStatus(to)}>
+                                    <Icon aria-hidden />
+                                    {t(key)}
+                                </DropdownMenuItem>
+                            ))}
+                            <DropdownMenuSeparator />
+                        </div>
+                    ) : null}
                     {tools ? (
                         // Celular: la franja de la relación, las etiquetas y la calidad va plegada; desde la 0.63.1 se abre aquí.
                         <DropdownMenuItem onSelect={tools.toggle} className="igr:md:hidden" aria-controls={`chat-tools-${c.id}`}>
@@ -393,7 +449,7 @@ export function ChatMoreMenu({
                                 <ListChecks className="igr:mt-0.5" aria-hidden />
                                 <span>
                                     <span className="igr:block igr:font-medium">{t('inbox.chat.toProcedure')}</span>
-                                    <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('inbox.calm.procedureHelp')}</span>
+                                    <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('inbox.calm.procedureHelp')}</span>
                                 </span>
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -407,7 +463,7 @@ export function ChatMoreMenu({
                                 <FlaskConical className="igr:mt-0.5" aria-hidden />
                                 <span>
                                     <span className="igr:block igr:font-medium">{t('inbox.chat.toTest')}</span>
-                                    <span className="igr:block igr:text-xs igr:text-muted-foreground">{t('inbox.calm.testHelp')}</span>
+                                    <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('inbox.calm.testHelp')}</span>
                                 </span>
                             </DropdownMenuItem>
                         </>
@@ -470,11 +526,11 @@ function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void
                 <Button
                     size="sm"
                     variant="ghost"
-                    className="igr:h-8 igr:max-w-40 igr:gap-1 igr:px-1.5 igr:text-foreground igr:@2xl:gap-1.5 igr:@2xl:px-2"
+                    className="igr:h-8 igr:max-w-40 igr:gap-1 igr:px-1.5 igr:text-foreground igr:pointer-coarse:h-10 igr:pointer-coarse:min-w-10 igr:@2xl:gap-1.5 igr:@2xl:px-2"
                     aria-label={`${t('inbox.chat.assignee')}: ${who}`}
                     title={`${t('inbox.chat.assignee')}: ${who}`}
                 >
-                    {c.assignee ? <Avatar name={c.assignee.name} seed={c.assignee.id} size="sm" className="igr:size-5 igr:text-[9px]" /> : queue ? <Users aria-hidden /> : <UserRound aria-hidden />}
+                    {c.assignee ? <Avatar name={c.assignee.name} seed={c.assignee.id} size="xs" /> : queue ? <Users aria-hidden /> : <UserRound aria-hidden />}
                     <span className="igr:truncate igr:@max-2xl:sr-only">{who}</span>
                     <ChevronDown className="igr:size-3.5 igr:opacity-60 igr:@max-md:hidden" aria-hidden />
                 </Button>
@@ -493,9 +549,9 @@ function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void
                           .filter((a) => a.id !== me)
                           .map((a) => (
                               <DropdownMenuItem key={a.id} onSelect={() => assign(a.id, a.name)}>
-                                  <Avatar name={a.name} seed={a.id} size="sm" className="igr:size-5 igr:text-[9px]" />
+                                  <Avatar name={a.name} seed={a.id} size="xs" />
                                   <span className="igr:flex-1 igr:truncate">{a.name}</span>
-                                  {a.online ? <span className="igr:size-2 igr:rounded-full igr:bg-success" title={t('inbox.available')} aria-label={t('inbox.available')} /> : null}
+                                  {a.online ? <span className="igr:size-2 igr:rounded-full igr:bg-success-icon" title={t('inbox.available')} aria-label={t('inbox.available')} /> : null}
                                   {c.assignee?.id === a.id ? <Check className="igr:text-primary" aria-hidden /> : null}
                               </DropdownMenuItem>
                           ))
@@ -508,7 +564,7 @@ function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void
                             <DropdownMenuItem key={tm.id} disabled={pass.isPending} onSelect={() => (c.team?.id === tm.id ? undefined : toTeam(tm.id, tm.name))}>
                                 <Users aria-hidden />
                                 <span className="igr:flex-1 igr:truncate">{tm.name}</span>
-                                <span className="igr:text-xs igr:text-muted-foreground">{t('inbox.teams.onlineShort', { count: teamAvailability(tm).online })}</span>
+                                <span className="igr:text-caption igr:text-muted-foreground">{t('inbox.teams.onlineShort', { count: teamAvailability(tm).online })}</span>
                                 {c.team?.id === tm.id ? <Check className="igr:text-primary" aria-hidden /> : null}
                             </DropdownMenuItem>
                         ))}
@@ -536,7 +592,17 @@ function AssigneeMenu({ c, onGone }: { c: ConversationDetail; onGone: () => void
 
 const STATUS_ICON = { open: Circle, pending: Clock, closed: CheckCircle2 } as const;
 
-/** El estado del chat: abierta, en espera o cerrada (al cerrarla se mide cuánto tardó en resolverse). */
+/** Lo que se hace con el estado, en palabras (el menú «Más» del celular). Cerrar va primero: es lo que más se usa. */
+const STATUS_ACTIONS = [
+    { to: 'closed', key: 'inbox.chat.statusDo.close', Icon: CheckCircle2 },
+    { to: 'pending', key: 'inbox.chat.statusDo.hold', Icon: Clock },
+    { to: 'open', key: 'inbox.chat.statusDo.open', Icon: Circle },
+] as const;
+
+/**
+ * El estado del chat: abierta, en espera o cerrada (al cerrarla se mide cuánto tardó en resolverse). Siempre con su nombre;
+ * en el celular va en «Más» (`STATUS_ACTIONS`), que le deja el sitio al nombre de la persona.
+ */
 function StatusMenu({ value, onChange }: { value: ConversationStatus; onChange: (status: ConversationStatus) => void }) {
     const { t } = useTranslation();
     const Icon = STATUS_ICON[value];
@@ -546,12 +612,12 @@ function StatusMenu({ value, onChange }: { value: ConversationStatus; onChange: 
                 <Button
                     size="sm"
                     variant={value === 'closed' ? 'secondary' : 'ghost'}
-                    className="igr:h-8 igr:gap-1 igr:px-1.5 igr:text-foreground igr:@xl:gap-1.5 igr:@xl:px-2"
+                    className="igr:h-8 igr:gap-1.5 igr:px-2 igr:text-foreground igr:max-md:hidden igr:pointer-coarse:h-10"
                     aria-label={`${t('inbox.chat.status')}: ${t(`inbox.chat.statusValue.${value}`)}`}
                     title={`${t('inbox.chat.status')}: ${t(`inbox.chat.statusValue.${value}`)}`}
                 >
-                    <Icon className={cn(value === 'closed' && 'igr:text-success', value === 'pending' && 'igr:text-warning')} aria-hidden />
-                    <span className="igr:@max-xl:sr-only">{t(`inbox.chat.statusValue.${value}`)}</span>
+                    <Icon className={cn(value === 'closed' && 'igr:text-success-icon', value === 'pending' && 'igr:text-warning-icon')} aria-hidden />
+                    <span>{t(`inbox.chat.statusValue.${value}`)}</span>
                     <ChevronDown className="igr:size-3.5 igr:opacity-60 igr:@max-md:hidden" aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
@@ -563,7 +629,7 @@ function StatusMenu({ value, onChange }: { value: ConversationStatus; onChange: 
                             <ItemIcon className="igr:mt-0.5" aria-hidden />
                             <span className="igr:flex-1">
                                 <span className="igr:block igr:font-medium">{t(`inbox.chat.statusValue.${s}`)}</span>
-                                <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`inbox.chat.statusHelp.${s}`)}</span>
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`inbox.chat.statusHelp.${s}`)}</span>
                             </span>
                             {value === s ? <Check className="igr:mt-0.5 igr:text-primary" aria-hidden /> : s === 'open' ? null : <MenuKbd keys={shortcutOf(s === 'closed' ? 'close' : 'pending')} />}
                         </DropdownMenuItem>
@@ -652,16 +718,20 @@ function MaybePersonalBanner({ c }: { c: ConversationDetail }) {
 /** Un fragmento como frase: con la primera letra en mayúscula. */
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-const BAR_TONE: Record<Exclude<AiChatState, 'agent_off' | 'closed'>, { strip: string; icon: string; Icon: typeof Bot }> = {
-    handoff: { strip: 'igr:bg-warning/8', icon: 'igr:text-warning', Icon: Hand },
-    team: { strip: 'igr:bg-muted/50', icon: 'igr:text-muted-foreground', Icon: Pause },
-    auto: { strip: 'igr:bg-brand-soft/50', icon: 'igr:text-primary', Icon: Bot },
-    assist: { strip: 'igr:bg-brand-soft/30', icon: 'igr:text-primary', Icon: Sparkles },
-    off: { strip: '', icon: 'igr:text-muted-foreground', Icon: BotOff },
+/**
+ * El color de la franja va solo en su ícono (v5): el ámbar es de lo que pide a una persona y el violeta, de la IA. Con el
+ * fondo pintado, cada chat atendido por la IA parecía un aviso.
+ */
+const BAR_TONE: Record<Exclude<AiChatState, 'agent_off' | 'closed'>, { icon: string; Icon: typeof Bot }> = {
+    handoff: { icon: 'igr:text-warning-icon', Icon: Hand },
+    team: { icon: 'igr:text-muted-foreground', Icon: Pause },
+    auto: { icon: 'igr:text-ai-icon', Icon: Bot },
+    assist: { icon: 'igr:text-ai-icon', Icon: Sparkles },
+    off: { icon: 'igr:text-muted-foreground', Icon: BotOff },
 };
 
-/** Los botones de la barra de la IA: bajos, para que la barra sea una sola línea delgada (0.25.1). */
-const BAR_BUTTON = 'igr:h-7 igr:shrink-0 igr:gap-1 igr:px-2.5 igr:text-xs igr:[&_svg]:size-3.5';
+/** Los botones de la barra de la IA: bajos, para que la barra sea una sola línea delgada (0.25.1); con el dedo, de 40 px. */
+const BAR_BUTTON = 'igr:h-7 igr:shrink-0 igr:gap-1 igr:px-2.5 igr:text-caption igr:pointer-coarse:h-10 igr:pointer-coarse:text-support igr:[&_svg]:size-3.5';
 
 /** Cómo atiende la IA este chat y sus ajustes: en «Más» de su barra y, en el celular, en «Más» del chat (0.81.0). */
 function AiModeItems({ c, autoClassName }: { c: ConversationDetail; autoClassName?: string }) {
@@ -678,7 +748,7 @@ function AiModeItems({ c, autoClassName }: { c: ConversationDetail; autoClassNam
                         {m === 'auto' ? <Bot className="igr:mt-0.5" aria-hidden /> : m === 'assist' ? <Sparkles className="igr:mt-0.5" aria-hidden /> : <BotOff className="igr:mt-0.5" aria-hidden />}
                         <span>
                             <span className="igr:block igr:font-medium">{m === 'auto' && (state === 'handoff' || state === 'team') ? t('inbox.aiBar.giveBack') : t(`inbox.aiBar.mode.${m}`)}</span>
-                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`inbox.aiBar.modeHelp.${m}`)}</span>
+                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`inbox.aiBar.modeHelp.${m}`)}</span>
                         </span>
                     </DropdownMenuItem>
                 ))}
@@ -719,9 +789,9 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
     if (state === 'closed') {
         // Un chat cerrado no lo atiende nadie (0.81.0): se dice eso y cómo se vuelve a abrir, no «La IA atiende este chat».
         return (
-            <div className="igr:border-b igr:bg-muted/40">
-                <div className="igr:flex igr:min-h-9 igr:items-center igr:gap-1.5 igr:px-3 igr:py-1 igr:text-xs igr:md:px-4" role="status">
-                    <CheckCircle2 className="igr:size-4 igr:shrink-0 igr:text-success" aria-hidden />
+            <div className="igr:border-b igr:bg-muted/50">
+                <div className="igr:flex igr:min-h-10 igr:items-center igr:gap-2 igr:px-3 igr:py-1 igr:text-support igr:md:px-4" role="status">
+                    <CheckCircle2 className="igr:size-4 igr:shrink-0 igr:text-success-icon" aria-hidden />
                     <p className="igr:min-w-0 igr:flex-1">
                         <span className="igr:font-medium igr:text-foreground">{t('inbox.aiBar.closed')}</span>
                         <span className="igr:text-muted-foreground"> · {t('inbox.aiBar.closedHelp')}</span>
@@ -736,8 +806,8 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
     }
     if (state === 'agent_off') {
         return (
-            <p className="igr:flex igr:min-h-9 igr:items-center igr:gap-1.5 igr:border-b igr:px-3 igr:py-1 igr:text-xs igr:text-muted-foreground igr:md:px-4">
-                <BotOff className="igr:size-3.5" aria-hidden />
+            <p className="igr:flex igr:min-h-10 igr:items-center igr:gap-2 igr:border-b igr:px-3 igr:py-1 igr:text-support igr:text-muted-foreground igr:md:px-4">
+                <BotOff className="igr:size-4 igr:shrink-0" aria-hidden />
                 {t('inbox.aiBar.agentOff')}
                 <Link to={`/w/${workspace.id}/bandeja/agente`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
                     {t('inbox.aiBar.turnOn')}
@@ -815,15 +885,15 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
         ) : null;
 
     return (
-        <div className={cn('igr:border-b', tone.strip)}>
-            <div className="igr:flex igr:min-h-9 igr:items-center igr:gap-1.5 igr:px-3 igr:py-1 igr:md:px-4" role="status">
+        <div className="igr:border-b">
+            <div className="igr:flex igr:min-h-10 igr:items-center igr:gap-2 igr:px-3 igr:py-1 igr:md:px-4" role="status">
                 <tone.Icon className={cn('igr:size-4 igr:shrink-0', tone.icon)} aria-hidden />
                 <button
                     type="button"
                     onClick={() => setOpen((v) => !v)}
                     aria-expanded={open}
                     aria-controls={detailsId}
-                    className="igr:flex igr:min-w-24 igr:flex-1 igr:items-center igr:gap-1 igr:rounded-md igr:py-1 igr:text-left igr:text-xs igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                    className="igr:flex igr:min-w-24 igr:flex-1 igr:items-center igr:gap-1 igr:rounded-md igr:py-1 igr:text-left igr:text-support igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                 >
                     <span className="igr:min-w-0 igr:truncate">
                         <span className="igr:font-medium igr:text-foreground">{line}</span>
@@ -866,11 +936,11 @@ export function AiBar({ c, agentOn, aiAgents }: { c: ConversationDetail; agentOn
                 </DropdownMenu>
             </div>
             {open ? (
-                <div id={detailsId} className="igr:space-y-1.5 igr:px-3 igr:pb-2 igr:pl-[2.125rem] igr:text-xs igr:md:pr-4 igr:md:pl-[2.375rem]">
+                <div id={detailsId} className="igr:space-y-1.5 igr:px-3 igr:pb-2.5 igr:pl-9 igr:text-support igr:md:pr-4 igr:md:pl-10">
                     <p className="igr:text-pretty igr:text-muted-foreground">{detail}</p>
                     {c.ai_agent ? <AgentSwitch c={c} aiAgents={aiAgents} /> : null}
                     {summary ? (
-                        <p className="igr:rounded-lg igr:bg-card igr:px-2.5 igr:py-1.5 igr:leading-relaxed igr:text-foreground">
+                        <p className="igr:rounded-lg igr:bg-card igr:px-3 igr:py-2 igr:text-pretty igr:text-foreground">
                             <span className="igr:font-medium igr:text-muted-foreground">{t('inbox.aiBar.summary')}: </span>
                             {summary}
                         </p>
@@ -904,7 +974,7 @@ export function AgentSwitch({ c, aiAgents }: { c: ConversationDetail; aiAgents?:
             onError: (e) => toast.error(errorMessage(e, t)),
         });
     if (options.length === 0) {
-        return <p className="igr:mt-0.5 igr:text-xs igr:text-muted-foreground">{t('inbox.agents.attends', { name: label })}</p>;
+        return <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground">{t('inbox.agents.attends', { name: label })}</p>;
     }
     return (
         <DropdownMenu>
@@ -913,7 +983,7 @@ export function AgentSwitch({ c, aiAgents }: { c: ConversationDetail; aiAgents?:
                     type="button"
                     disabled={actions.changeAgent.isPending}
                     aria-label={t('inbox.agents.attendsChange', { name: label })}
-                    className="igr:mt-0.5 igr:inline-flex igr:max-w-full igr:items-center igr:gap-1 igr:rounded-md igr:text-xs igr:font-medium igr:text-foreground igr:outline-none igr:hover:text-primary igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:opacity-60"
+                    className="igr:mt-0.5 igr:inline-flex igr:max-w-full igr:items-center igr:gap-1 igr:rounded-md igr:text-caption igr:font-medium igr:text-foreground igr:outline-none igr:hover:text-primary igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:opacity-60"
                 >
                     <span className="igr:truncate">{t('inbox.agents.attends', { name: label })}</span>
                     <ChevronDown className="igr:size-3 igr:shrink-0" aria-hidden />
@@ -927,7 +997,7 @@ export function AgentSwitch({ c, aiAgents }: { c: ConversationDetail; aiAgents?:
                     </DropdownMenuItem>
                 ))}
                 <DropdownMenuSeparator />
-                <p className="igr:px-2 igr:py-1 igr:text-xs igr:text-muted-foreground">{t('inbox.agents.changeHelp')}</p>
+                <p className="igr:px-2 igr:py-1 igr:text-caption igr:text-muted-foreground">{t('inbox.agents.changeHelp')}</p>
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -950,8 +1020,8 @@ function WindowLine({ c }: { c: ConversationDetail }) {
     const block = accountBlock(c.account);
     if (block) {
         return (
-            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-xs igr:text-warning">
-                <Clock className="igr:size-3 igr:shrink-0" aria-hidden />
+            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-caption igr:text-warning">
+                <Clock className="igr:size-3.5 igr:shrink-0" aria-hidden />
                 <span className="igr:truncate">{t(`inbox.account.short_${block}`)}</span>
             </p>
         );
@@ -961,7 +1031,7 @@ function WindowLine({ c }: { c: ConversationDetail }) {
     if (c.no_window || c.channel === 'web') {
         const web = c.channel === 'web';
         return (
-            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-xs igr:text-muted-foreground">
+            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
                 <span className="igr:truncate">{[t(`inbox.channel.${c.channel}`), c.account?.name].filter(Boolean).join(' · ')}</span>
                 <HelpTip content={t(web ? 'inbox.window.noWindowHelp_web' : 'inbox.window.noWindowHelp')} label={t(web ? 'inbox.window.explainLabel_web' : 'inbox.window.explainLabel')} />
             </p>
@@ -972,8 +1042,8 @@ function WindowLine({ c }: { c: ConversationDetail }) {
     if (left <= 0) {
         const mode = composerMode(c, now);
         return (
-            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-xs igr:text-warning">
-                <Clock className="igr:size-3 igr:shrink-0" aria-hidden />
+            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-caption igr:text-warning">
+                <Clock className="igr:size-3.5 igr:shrink-0" aria-hidden />
                 <span className="igr:truncate">
                     {mode === 'human'
                         ? t('inbox.window.humanAgent', { until: c.human_agent_until ? formatDate(c.human_agent_until, workspace.locale, workspace.timezone) : '' })
@@ -985,12 +1055,13 @@ function WindowLine({ c }: { c: ConversationDetail }) {
     }
     const { hours, minutes } = formatLeft(left);
     return (
-        <p className={cn('igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-xs', hours < 2 ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
-            <Clock className="igr:size-3 igr:shrink-0" aria-hidden />
-            {/* En una columna angosta (el celular) queda solo el tiempo: el reloj y el «?» dicen que es la ventana. */}
-            <span className="igr:truncate igr:@max-md:sr-only">{hours > 0 ? t('inbox.window.openShort', { hours, minutes }) : t('inbox.window.openMinutesShort', { minutes })}</span>
-            <span className="igr:truncate igr:@md:hidden" aria-hidden>
-                {hours > 0 ? t('inbox.window.leftShort', { hours, minutes }) : t('inbox.window.leftMinutesShort', { minutes })}
+        <p className={cn('igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:text-caption', hours < 2 ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
+            <Clock className="igr:size-3.5 igr:shrink-0" aria-hidden />
+            {/* A la vista, cuánto queda en palabras cortas (v5: antes, «22 h 37 min» sin decir de qué); los minutos solo
+                importan cuando ya falta poco. El lector de pantalla oye la frase completa. */}
+            <span className="igr:sr-only">{hours > 0 ? t('inbox.window.openShort', { hours, minutes }) : t('inbox.window.openMinutesShort', { minutes })}</span>
+            <span className="igr:truncate" aria-hidden>
+                {hours >= 2 ? t('inbox.window.leftHours', { hours }) : hours > 0 ? t('inbox.window.leftShort', { hours, minutes }) : t('inbox.window.leftMinutesShort', { minutes })}
             </span>
             {help}
         </p>

@@ -108,8 +108,8 @@ it('los números de la pestaña y el vistazo del aviso, con los permisos del cha
     alertsInbound($this, 'Buenas, ¿cuánto cuesta el envío?')->assertOk();
     $c = alertsChat($this);
 
-    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/badge")->assertOk()->assertExactJson(['unread' => 1, 'needs_person' => 0]);
-    $this->actingAs($this->agent)->getJson("{$this->api}/inbox/badge")->assertOk()->assertExactJson(['unread' => 0, 'needs_person' => 0]);
+    $this->actingAs($this->owner)->getJson("{$this->api}/inbox/badge")->assertOk()->assertExactJson(['unread' => 1, 'needs_person' => 0, 'waiting' => 1]);
+    $this->actingAs($this->agent)->getJson("{$this->api}/inbox/badge")->assertOk()->assertExactJson(['unread' => 0, 'needs_person' => 0, 'waiting' => 0]);
 
     $peek = $this->actingAs($this->owner)->getJson("{$this->api}/inbox/conversations/{$c->publicId()}/peek")->assertOk();
     expect($peek->json())->toMatchArray(['id' => $c->publicId(), 'name' => 'Ana', 'channel' => 'whatsapp', 'preview' => 'Buenas, ¿cuánto cuesta el envío?', 'type' => 'text', 'assignee' => null]);

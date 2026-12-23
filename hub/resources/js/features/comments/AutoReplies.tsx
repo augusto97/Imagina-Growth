@@ -1,14 +1,14 @@
-import { ArrowRight, CircleAlert, Lock, Settings2, Zap } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CARD_ROWS, CardHeading } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { formatNumber } from '@/lib/format';
 import type { ChannelAccount } from '@/features/channels/api';
 import { useCommentReplies } from '@/features/channels/commentReplies';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { formatNumber } from '@/lib/format';
 import type { CommentAccount } from './api';
 import { META_NETWORKS, postExcerpt, replyAccount, visibleRules } from './logic';
 import { NetworkIcon } from './NetworkIcon';
@@ -17,10 +17,10 @@ import { NetworkIcon } from './NetworkIcon';
 const CommentRepliesDialog = lazy(() => import('@/features/channels/dialogs/CommentRepliesDialog'));
 
 /**
- * «Respuestas automáticas» al lado de los comentarios (0.61.0): por cada cuenta, si están encendidas, sus palabras clave
- * con el mensaje privado que mandan, cuántos mensajes salieron y respondieron en los últimos días y «Editar» con el
- * diálogo de Conexiones. Solo para quien puede cambiar las conexiones (el hub pide `manageWorkspace`). Son de Meta: una
- * página de LinkedIn no tiene mensaje privado, así que sin cuentas de Facebook o Instagram no se muestra (0.66.0).
+ * «Respuestas automáticas» al lado de los comentarios (0.61.0): una fila por cuenta con sus palabras clave y el mensaje
+ * privado que mandan, cuántos salieron y respondieron en los últimos días y «Editar» con el diálogo de Conexiones. Solo para
+ * quien puede cambiar las conexiones (el hub pide `manageWorkspace`). Son de Meta: una página de LinkedIn no tiene mensaje
+ * privado, así que sin cuentas de Facebook o Instagram no se muestra (0.66.0).
  */
 export function AutoReplies({ accounts }: { accounts: CommentAccount[] }) {
     const { t } = useTranslation();
@@ -30,25 +30,21 @@ export function AutoReplies({ accounts }: { accounts: CommentAccount[] }) {
     if (active.length === 0) return null;
 
     return (
-        <section aria-labelledby="comments-auto" className="igr:space-y-3">
-            <div>
-                <h2 id="comments-auto" className="igr:flex igr:items-center igr:gap-1.5 igr:text-section igr:font-semibold">
-                    <Zap className="igr:size-4 igr:text-primary" aria-hidden />
-                    {t('comments.auto.title')}
-                </h2>
-                <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('comments.auto.description')}</p>
-            </div>
-            {!canManage ? (
-                <p className="igr:rounded-xl igr:bg-muted/60 igr:p-3.5 igr:text-support igr:text-muted-foreground">{t('comments.auto.askAdmin')}</p>
-            ) : (
-                active.map((a) => <AccountRules key={a.id} account={a} onEdit={() => setEditing(a)} />)
-            )}
+        <Card className="igr:overflow-hidden">
+            <CardHeading title={t('comments.auto.title')} description={t(canManage ? 'comments.auto.description' : 'comments.auto.askAdmin')} />
+            {canManage ? (
+                <ul className={CARD_ROWS}>
+                    {active.map((a) => (
+                        <AccountRules key={a.id} account={a} onEdit={() => setEditing(a)} />
+                    ))}
+                </ul>
+            ) : null}
             {editing ? (
                 <Suspense fallback={null}>
                     <CommentRepliesDialog account={replyAccount(editing) as ChannelAccount} onClose={() => setEditing(null)} />
                 </Suspense>
             ) : null}
-        </section>
+        </Card>
     );
 }
 
@@ -60,39 +56,36 @@ function AccountRules({ account, onEdit }: { account: CommentAccount; onEdit: ()
     const { shown, more } = visibleRules(data?.rules);
 
     return (
-        <Card className="igr:space-y-3 igr:p-4" data-testid="auto-replies">
+        <li className="igr:space-y-2.5 igr:px-4 igr:py-3 igr:sm:px-5" data-testid="auto-replies">
             <div className="igr:flex igr:items-center igr:gap-2">
                 <NetworkIcon network={account.network} />
-                <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:font-medium">{account.name}</span>
-                {data ? <Badge variant={data.enabled ? 'success' : 'secondary'}>{t(data.enabled ? 'comments.auto.on' : 'comments.auto.off')}</Badge> : null}
+                <span className="igr:min-w-0 igr:flex-1 igr:truncate igr:text-support igr:font-medium">{account.name}</span>
+                {query.isPending ? <Skeleton className="igr:h-4 igr:w-14" /> : null}
+                {data?.enabled ? <Badge variant="success">{t('comments.auto.on')}</Badge> : null}
+                {data && !data.enabled ? <span className="igr:text-caption igr:text-muted-foreground">{t('comments.auto.off')}</span> : null}
+                <Button size="sm" variant="ghost" className="igr:-mr-2 igr:text-primary" onClick={onEdit} aria-label={t('comments.auto.editOf', { name: account.name })}>
+                    {t('comments.auto.edit')}
+                </Button>
             </div>
-            {query.isPending ? (
-                <Skeleton className="igr:h-16 igr:rounded-lg" />
-            ) : !data ? (
-                <p className="igr:text-caption igr:text-muted-foreground">{t('comments.auto.loadFailed')}</p>
-            ) : shown.length === 0 ? (
-                <p className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5 igr:text-caption igr:text-muted-foreground">{t('comments.auto.none')}</p>
-            ) : (
-                <ul className="igr:space-y-2">
+            {!query.isPending && !data ? <p className="igr:text-caption igr:text-muted-foreground">{t('comments.auto.loadFailed')}</p> : null}
+            {shown.length > 0 ? (
+                <ul className="igr:space-y-2.5">
                     {shown.map((rule, i) => (
-                        <li key={i} className="igr:space-y-1.5 igr:rounded-lg igr:bg-muted/60 igr:p-2.5">
+                        <li key={i} className="igr:space-y-1">
                             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1">
                                 {rule.keywords.slice(0, 4).map((k) => (
-                                    <span key={k} className="igr:rounded-full igr:border igr:bg-card igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium">
+                                    <span key={k} className="igr:rounded-full igr:bg-secondary igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium">
                                         {k}
                                     </span>
                                 ))}
                                 {rule.keywords.length > 4 ? <span className="igr:text-caption igr:text-muted-foreground">+{rule.keywords.length - 4}</span> : null}
-                                <ArrowRight className="igr:size-3.5 igr:text-muted-foreground" aria-label={t('comments.auto.sends')} />
-                                <Lock className="igr:size-3 igr:text-muted-foreground" aria-hidden />
-                                <span className="igr:text-caption igr:text-muted-foreground">{t('comments.auto.private')}</span>
                             </div>
-                            <p className="igr:rounded-lg igr:rounded-tl-sm igr:bg-card igr:px-2.5 igr:py-1.5 igr:text-caption igr:leading-snug igr:shadow-xs">{postExcerpt(rule.message, 120)}</p>
+                            <p className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{postExcerpt(rule.message, 120)}</p>
                         </li>
                     ))}
                     {more > 0 ? <li className="igr:text-caption igr:text-muted-foreground">{t('comments.auto.more', { count: more })}</li> : null}
                 </ul>
-            )}
+            ) : null}
             {data && data.stats.sent > 0 ? (
                 <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                     {t('comments.auto.stats', { count: data.stats.sent, n: formatNumber(data.stats.sent, workspace.locale), days: data.stats.days, replied: formatNumber(data.stats.replied, workspace.locale) })}
@@ -104,10 +97,6 @@ function AccountRules({ account, onEdit }: { account: CommentAccount; onEdit: ()
                     {data.last_error.message}
                 </p>
             ) : null}
-            <Button size="sm" variant="soft" onClick={onEdit}>
-                <Settings2 />
-                {t('comments.auto.edit')}
-            </Button>
-        </Card>
+        </li>
     );
 }

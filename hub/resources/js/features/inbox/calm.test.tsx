@@ -230,7 +230,7 @@ describe('la lista en el celular', () => {
         const button = screen.getByRole('button', { name: 'Vista y filtros: Todas. Hay chats que esperan a una persona' });
         await userEvent.click(button);
         const sheet = await screen.findByRole('dialog', { name: 'Vista y filtros' });
-        await userEvent.click(within(sheet).getByRole('tab', { name: /Necesitan a una persona/ }));
+        await userEvent.click(within(sheet).getByRole('button', { name: /Necesitan a una persona/ }));
         await waitFor(() => expect(last.view).toBe('needs_person'));
         await userEvent.selectOptions(within(sheet).getByRole('combobox', { name: 'Orden' }), 'Quién lleva más esperando');
         await waitFor(() => expect(last.sort).toBe('waiting'));

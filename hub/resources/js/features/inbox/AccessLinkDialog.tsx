@@ -46,7 +46,7 @@ export function AccessLinkDialog({ c, open, onOpenChange }: { c: ConversationDet
                     <div className="igr:space-y-3">
                         <Callout tone="warning">{t('chatActions.link.copy')}</Callout>
                         <div className="igr:flex igr:items-center igr:gap-2">
-                            <Input readOnly value={toCopy} aria-label={t('chatActions.link.label')} className="igr:font-mono igr:text-xs" />
+                            <Input readOnly value={toCopy} aria-label={t('chatActions.link.label')} className="igr:font-mono igr:text-caption" />
                             <CopyButton value={toCopy} label={t('chatActions.link.copyButton')} />
                         </div>
                     </div>

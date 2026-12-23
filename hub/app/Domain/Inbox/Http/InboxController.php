@@ -15,6 +15,7 @@ use App\Domain\Identity\IdentityResolver;
 use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Actions\BlockChat;
 use App\Domain\Inbox\Actions\InboxPresence;
+use App\Domain\Inbox\Actions\RetryInboxMessage;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Actions\StartConversation;
 use App\Domain\Inbox\Actions\UpdateConversation;
@@ -27,11 +28,14 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ChatTaken;
 use App\Domain\Inbox\Support\InboxCursor;
 use App\Domain\Inbox\Support\MetricsCsv;
+use App\Domain\Inbox\Support\NotYet;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Models\ContactMemory;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentMemory;
+use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
+use App\Domain\Intelligence\Ai\Support\AiFailureMessage;
 use App\Domain\Loyalty\Models\LoyaltyProgram;
 use App\Domain\Loyalty\Support\InStore;
 use App\Domain\Messaging\Data\DispatchResult;
@@ -326,9 +330,38 @@ final class InboxController
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
+        return $this->sent($c, $result);
+    }
+
+    /** POST inbox/conversations/{id}/messages/{message}/retry: «Volver a enviar» uno que no salió (0.84.0, `RetryInboxMessage`). */
+    public function retry(Request $request, string $conversation, string $message, RetryInboxMessage $retry): JsonResponse
+    {
+        $c = $this->find($request, $conversation);
+        $id = PrefixedId::decode(Message::ID_PREFIX, $message);
+        $row = $id !== null ? Message::query()->where('conversation_id', $c->id)->where('direction', 'out')->find($id) : null;
+        abort_if($row === null, 404);
+        try {
+            $result = $retry->handle($c, $row, $this->userId($request));
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return $this->sent($c, $result);
+    }
+
+    /**
+     * Lo que responde el panel a un envío: salió, no por ahora (con el motivo, desde cuándo y esa hora para programarlo) o no, con
+     * el motivo en palabras.
+     *
+     * @param  array{status: string, message_id: string|null, until: string|null, reason: string|null, ...}  $result
+     */
+    private function sent(Conversation $c, array $result): JsonResponse
+    {
         return match ($result['status']) {
             DispatchResult::QUEUED, DispatchResult::DUPLICATE => response()->json($result, $result['status'] === DispatchResult::QUEUED ? 201 : 200),
-            DispatchResult::DEFERRED => response()->json($result + ['message' => __('Por la hora legal del contacto, el mensaje no se puede enviar ahora. Intenta después de :at.', ['at' => (string) $result['until']])], 409),
+            DispatchResult::DEFERRED => response()->json($result + [
+                'message' => NotYet::message($this->current->get(), $result['reason'], $result['until']), 'until_local' => NotYet::at($this->current->get(), $result['until']),
+            ], 409),
             default => response()->json($result + ['message' => self::denied((string) $result['reason'], ChannelAccount::query()->find($c->channel_account_id)?->channel)], 422),
         };
     }
@@ -572,7 +605,14 @@ final class InboxController
         $messageId = is_string($data['message_id'] ?? null) ? PrefixedId::decode(Message::ID_PREFIX, $data['message_id']) : null;
         $message = $messageId !== null ? Message::query()->where('conversation_id', $c->id)->where('direction', 'in')->find($messageId) : null;
         abort_if(is_string($data['message_id'] ?? null) && $message === null, 404);
-        $suggestion = $agent->suggest($c, $message);
+        try {
+            $suggestion = $agent->suggest($c, $message);
+        } catch (AiUnavailable $e) {
+            $admin = (bool) ($request->user()?->getAttributes()['is_platform_admin'] ?? false);
+            $why = AiFailureMessage::for($e->reason, $e->errorCode, $e->detail, 'sales_agent', $admin, $c->workspace_id);
+
+            return response()->json(['message' => $why['message'], 'reason' => $e->reason, 'fix' => $why['fix']], 503);
+        }
         $turn = $suggestion !== null ? AgentTurn::query()->where('conversation_id', $c->id)->where('status', 'suggested')->where('is_test', false)->latest('id')->first() : null;
 
         return response()->json(['suggestion' => $suggestion, 'sources' => InboxQuery::sources($turn?->validation)]);
@@ -808,7 +848,7 @@ final class InboxController
         }
         if ($channel === Channel::Web) {
             return match ($reason) {
-                'web_chat_service_only' => __('Por el chat de la web solo se responde a quien escribió: no salen campañas, flujos ni avisos.'),
+                'web_chat_service_only' => __('Por el chat de la web solo se responde a quien escribió: no salen campañas, automatizaciones ni avisos.'),
                 'channel_unavailable' => __('El chat de la web de este sitio está en pausa: recibes los mensajes, pero no se envía nada.'),
                 'no_address' => __('Este visitante no ha escrito por el chat de la web.'),
                 default => self::denied($reason),
@@ -839,7 +879,24 @@ final class InboxController
             'no_address' => __('El contacto no tiene un número válido.'),
             'template_error' => __('La plantilla no se pudo armar: revisa sus variables.'),
             'template_other_number' => __('Esa plantilla no está aprobada en el número de este chat: elige otra.'),
-            default => __('No se pudo enviar el mensaje (:reason).', ['reason' => $reason]),
+            // 0.84.0 (C22): antes estos llegaban con el código entre paréntesis.
+            'billing_suspended' => __('Los mensajes comerciales están en pausa por un pago pendiente de la cuenta. Se arregla en Plan y facturación.'),
+            'workspace_closed' => __('Este negocio está cerrado: ya no envía mensajes.'),
+            'not_customer' => __('Marcaste a esta persona como familia, equipo o proveedor, y no recibe promociones. Usa una plantilla de utilidad o cambia «¿Quién es?» en su perfil.'),
+            'open_complaint' => __('Esta persona tiene una queja sin resolver y no recibe promociones. Resuélvela en el chat o usa una plantilla de utilidad.'),
+            'plan_no_platform_email' => __('Tu plan no incluye el envío de correos por la plataforma: conecta el correo de tu negocio en Conexiones.'),
+            'no_account' => __('Este chat no tiene un canal conectado: conéctalo en Conexiones.'),
+            'duplicate' => __('Este mensaje ya se está enviando: espera un momento antes de repetirlo.'),
+            'channel_reconnecting', 'channel_problem', 'channel_restricted', 'template_problem' => NotYet::why($reason),
+            default => self::otherReason($reason),
         };
+    }
+
+    /** Un motivo sin frase propia: su etiqueta de siempre o, si es nuevo, una frase general. Nunca el código (0.84.0, C22). */
+    private static function otherReason(string $reason): string
+    {
+        $label = PolicyDecision::label($reason);
+
+        return $label !== $reason ? $label.'.' : __('No se pudo enviar el mensaje. Inténtalo de nuevo y, si sigue igual, revisa el canal en Conexiones.');
     }
 }

@@ -2,15 +2,15 @@ import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEv
 
 /*
  * Gestos del celular en la bandeja (0.19.0, competencia-experiencia.md §3 #24): deslizar una fila de la lista a la
- * derecha la cierra y a la izquierda te la asigna (las dos con «Deshacer»), y mantener presionado un mensaje del cliente
- * pide una sugerencia a la IA. Solo con el dedo: con mouse no pasa nada (los clics siguen como siempre).
+ * derecha la cierra y a la izquierda te la asigna (las dos con «Deshacer»); en el chat, los de un mensaje (abajo). Solo
+ * con el dedo: con mouse no pasa nada (los clics siguen como siempre).
  */
 
 /** Lo que hay que mover el dedo de lado para que cuente. */
 export const SWIPE_COMMIT_PX = 88;
 /** Lo que hay que mover de lado antes de empezar a mostrar el gesto (para no estorbar el desplazamiento vertical). */
 export const SWIPE_START_PX = 12;
-/** Lo que se mantiene presionado para la sugerencia. */
+/** Lo que se mantiene presionado un mensaje para abrir sus opciones. */
 export const LONG_PRESS_MS = 550;
 /** Si el dedo se mueve más que esto, no es mantener presionado. */
 export const LONG_PRESS_SLOP_PX = 10;
@@ -102,44 +102,114 @@ export function useSwipe(allowed: { close: boolean; assignMe: boolean }, onSwipe
     };
 }
 
-/** El atributo que marca lo que se puede mantener presionado (su valor es el ID que recibe `onLongPress`). */
-export const LONG_PRESS_ATTR = 'data-long-press';
-
-/**
- * Mantener presionado (solo con el dedo), delegado: los manejadores van en el contenedor y cada elemento lleva
- * `data-long-press="<id>"` (así no hace falta un gancho por mensaje).
+/*
+ * Los gestos de un mensaje (0.84.0), los mismos de WhatsApp: mantenerlo presionado abre sus opciones y deslizarlo a la
+ * derecha lo cita para responder. Delegados: los manejadores van en el contenedor del chat y cada fila lleva
+ * `data-message="<id>"`, así no hace falta un gancho por mensaje ni volver a pintar el chat mientras se mueve el dedo.
  */
-export function useLongPress(onLongPress: (id: string) => void, enabled: boolean) {
-    const timer = useRef<number | null>(null);
-    const origin = useRef<{ x: number; y: number } | null>(null);
-    const cancel = () => {
-        if (timer.current !== null) window.clearTimeout(timer.current);
-        timer.current = null;
-        origin.current = null;
+
+/** El atributo que marca la fila de un mensaje (su valor es el ID que reciben los gestos). */
+export const MESSAGE_ATTR = 'data-message';
+/** Lo que hay que deslizar un mensaje a la derecha para responderlo. */
+export const REPLY_COMMIT_PX = 56;
+
+/** Cuánto se corre el mensaje con el dedo: solo a la derecha y con resistencia pasado el umbral. */
+export function replyOffset(dx: number): number {
+    if (dx <= 0) return 0;
+    if (dx <= REPLY_COMMIT_PX) return dx;
+    return Math.min(REPLY_COMMIT_PX + (dx - REPLY_COMMIT_PX) * 0.25, REPLY_COMMIT_PX * 1.4);
+}
+
+interface Hold {
+    id: string;
+    row: HTMLElement;
+    pointer: number;
+    x: number;
+    y: number;
+    timer: number | null;
+    swiping: boolean;
+}
+
+/** La fila sigue al dedo con dos variables de CSS: cuánto se corre y qué tanto se ve la flecha de responder. */
+function pull(row: HTMLElement, px: number): void {
+    row.style.setProperty('--igr-pull', `${px}px`);
+    row.style.setProperty('--igr-pull-mark', String(Math.min(1, px / REPLY_COMMIT_PX)));
+}
+
+export function useMessageGestures({ onHold, onReply }: { onHold: (id: string) => void; onReply: (id: string) => void }) {
+    const current = useRef<Hold | null>(null);
+    // Mantener presionado ya abrió las opciones: el toque que sigue al soltar no abre un enlace ni una foto.
+    const held = useRef(false);
+    const stopTimer = () => {
+        const h = current.current;
+        if (h && h.timer !== null) window.clearTimeout(h.timer);
+        if (h) h.timer = null;
     };
-    if (!enabled) return {};
+    const end = () => {
+        stopTimer();
+        const h = current.current;
+        if (h?.swiping) {
+            h.row.removeAttribute('data-pulling');
+            pull(h.row, 0);
+        }
+        current.current = null;
+    };
     return {
         onPointerDown: (e: ReactPointerEvent) => {
+            held.current = false;
             if (e.pointerType !== 'touch' || !(e.target instanceof Element)) return;
-            const id = e.target.closest(`[${LONG_PRESS_ATTR}]`)?.getAttribute(LONG_PRESS_ATTR);
-            if (!id) return;
-            cancel();
-            origin.current = { x: e.clientX, y: e.clientY };
-            timer.current = window.setTimeout(() => {
-                timer.current = null;
+            // El control de un audio o un video se arrastra de lado: ahí no hay gestos.
+            if (e.target.closest('audio, video')) return;
+            const row = e.target.closest<HTMLElement>(`[${MESSAGE_ATTR}]`);
+            const id = row?.getAttribute(MESSAGE_ATTR);
+            if (!row || !id) return;
+            end();
+            const timer = window.setTimeout(() => {
+                if (current.current) current.current.timer = null;
+                held.current = true;
                 if ('vibrate' in navigator) navigator.vibrate(15);
-                onLongPress(id);
+                onHold(id);
             }, LONG_PRESS_MS);
+            current.current = { id, row, pointer: e.pointerId, x: e.clientX, y: e.clientY, timer, swiping: false };
         },
         onPointerMove: (e: ReactPointerEvent) => {
-            const o = origin.current;
-            if (o && Math.hypot(e.clientX - o.x, e.clientY - o.y) > LONG_PRESS_SLOP_PX) cancel();
+            const h = current.current;
+            if (!h || h.pointer !== e.pointerId || held.current) return;
+            const dx = e.clientX - h.x;
+            const dy = e.clientY - h.y;
+            if (Math.hypot(dx, dy) > LONG_PRESS_SLOP_PX) stopTimer();
+            if (!h.swiping) {
+                if (Math.abs(dy) > SWIPE_START_PX && !isHorizontal(dx, dy)) {
+                    // Se está desplazando el chat: el gesto se suelta.
+                    end();
+                    return;
+                }
+                if (dx <= 0 || !isHorizontal(dx, dy)) return;
+                h.swiping = true;
+                h.row.setAttribute('data-pulling', '');
+            }
+            pull(h.row, replyOffset(dx));
         },
-        onPointerUp: cancel,
-        onPointerCancel: cancel,
+        onPointerUp: (e: ReactPointerEvent) => {
+            const h = current.current;
+            if (!h || h.pointer !== e.pointerId) return;
+            const reply = h.swiping && e.clientX - h.x >= REPLY_COMMIT_PX;
+            end();
+            if (reply) {
+                if ('vibrate' in navigator) navigator.vibrate(10);
+                onReply(h.id);
+            }
+        },
+        onPointerCancel: end,
         onContextMenu: (e: ReactMouseEvent) => {
-            // En el celular, mantener presionado abre el menú del sistema: aquí lo reemplaza la sugerencia.
-            if (origin.current !== null) e.preventDefault();
+            // En el celular, mantener presionado abre el menú del sistema: aquí lo reemplazan las opciones del mensaje.
+            if (current.current !== null || held.current) e.preventDefault();
+        },
+        onClickCapture: (e: ReactMouseEvent) => {
+            if (!held.current) return;
+            held.current = false;
+            e.preventDefault();
+            e.stopPropagation();
         },
     };
 }

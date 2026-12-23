@@ -17,8 +17,8 @@ use Carbon\CarbonInterface;
  *   disponible (`WatchResponseTime`).
  * - `rating`: «¿Cómo te atendimos?» por WhatsApp, Messenger o Instagram al cerrar un chat (`ChatRating`).
  * - `idle`: el cierre por inactividad (`CloseIdleChats`): con `remind`, «¿Sigues ahí?» a las `remind_hours` de nuestro
- *   último mensaje (de `REMIND_MIN` a `REMIND_MAX`: dentro de la ventana de 24 horas) y el cierre a las `close_hours` del
- *   recordatorio (o de nuestro último mensaje si no hay recordatorio).
+ *   último mensaje (de `REMIND_MIN` a `REMIND_MAX`: dentro de la ventana de 24 horas; siempre de día en la hora de la
+ *   persona) y el cierre a las `close_hours` del recordatorio (o de nuestro último mensaje si no hay recordatorio).
  */
 final class ServiceLevel
 {
@@ -42,7 +42,7 @@ final class ServiceLevel
     public const DEFAULTS = [
         'response' => ['enabled' => false, 'minutes' => 15, 'hours_only' => true, 'reassign' => false],
         'rating' => ['enabled' => false],
-        'idle' => ['enabled' => false, 'remind' => true, 'remind_hours' => 12, 'close_hours' => 12, 'text' => null],
+        'idle' => ['enabled' => false, 'remind' => true, 'remind_hours' => 4, 'close_hours' => 12, 'text' => null],
     ];
 
     /**

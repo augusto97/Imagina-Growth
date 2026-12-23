@@ -118,7 +118,7 @@ function QuestionsForm({ c, data, name, initialSet, onClose }: { c: Conversation
                                 <span className="igr:min-w-0 igr:flex-1 igr:break-words">
                                     {q.text}
                                     {q.known !== undefined || q.optional ? (
-                                        <span className="igr:block igr:text-xs igr:text-muted-foreground">
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">
                                             {q.known !== undefined ? t('chatActions.questions.known', { value: q.known }) : t('chatActions.questions.optional')}
                                         </span>
                                     ) : null}
@@ -127,7 +127,7 @@ function QuestionsForm({ c, data, name, initialSet, onClose }: { c: Conversation
                         </li>
                     ))}
                 </ul>
-                {asked.length === 0 ? <p className="igr:text-xs igr:text-warning">{t('chatActions.questions.keepOne')}</p> : null}
+                {asked.length === 0 ? <p className="igr:text-caption igr:text-warning">{t('chatActions.questions.keepOne')}</p> : null}
             </Step>
             <AfterStep ai={data.ai} value={after} onChange={setAfter} />
             {asked.length > 0 ? <FirstMessage text={preview} /> : null}

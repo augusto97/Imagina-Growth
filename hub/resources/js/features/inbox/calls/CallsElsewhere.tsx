@@ -49,14 +49,14 @@ export default function CallsElsewhere() {
         <div
             role="alertdialog"
             aria-labelledby={`igr-call-${call.id}`}
-            className="igr:fixed igr:inset-x-3 igr:top-[calc(0.75rem+env(safe-area-inset-top))] igr:z-[60] igr:flex igr:items-center igr:gap-3 igr:rounded-2xl igr:border igr:border-success/40 igr:bg-popover igr:p-3.5 igr:shadow-xl igr:ring-1 igr:ring-black/5 igr-enter igr:sm:left-auto igr:sm:w-[24rem]"
+            className="igr:fixed igr:inset-x-3 igr:top-[calc(0.75rem+env(safe-area-inset-top))] igr:z-[60] igr:flex igr:items-center igr:gap-3 igr:rounded-2xl igr:border igr:border-success-line igr:bg-popover igr:p-3.5 igr:shadow-xl igr:ring-1 igr:ring-black/5 igr-enter igr:sm:left-auto igr:sm:w-[24rem]"
         >
-            <PhoneIncoming className="igr:size-5 igr:shrink-0 igr:text-success igr:motion-safe:animate-pulse" aria-hidden />
+            <PhoneIncoming className="igr:size-5 igr:shrink-0 igr:text-success-icon igr:motion-safe:animate-pulse" aria-hidden />
             <div className="igr:min-w-0 igr:flex-1">
                 <p id={`igr-call-${call.id}`} className="igr:truncate igr:text-support igr:font-semibold">
                     {name}
                 </p>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.calls.incoming')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.calls.incoming')}</p>
             </div>
             <Button size="icon" variant="ghost" onClick={() => setSilenced(call.id)} disabled={silenced === call.id} aria-label={t('inbox.calls.silence')} title={t('inbox.calls.silence')}>
                 <VolumeX aria-hidden />

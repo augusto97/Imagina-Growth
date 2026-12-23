@@ -1,4 +1,4 @@
-import { Ban, Eye } from 'lucide-react';
+import { Ban } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useBlockChat, useBlockedPeople, useInboxSettings, useSaveReadReceipts } from './api';
 import type { ConversationDetail } from './types';
@@ -59,16 +60,17 @@ export function BlockedBar({ c, blocked }: { c: ConversationDetail; blocked: Non
     const { unblock } = useBlockChat(workspace.id, c.id);
     return (
         <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2 igr:border-t igr:bg-muted/40 igr:px-3 igr:py-3 igr:md:px-4" role="status">
-            <Ban className="igr:size-4 igr:shrink-0 igr:text-destructive" aria-hidden />
-            <p className="igr:min-w-48 igr:flex-1 igr:text-sm">
+            <Ban className="igr:size-4 igr:shrink-0 igr:text-destructive-icon" aria-hidden />
+            <p className="igr:min-w-48 igr:flex-1 igr:text-support">
                 <span className="igr:block igr:font-medium">{t('inbox.block.title')}</span>
-                <span className="igr:block igr:text-xs igr:text-muted-foreground">
+                <span className="igr:block igr:text-caption igr:text-muted-foreground">
                     {t(`inbox.block.scope.${blocked.scope}`, { channel: t(`inbox.channel.${c.channel}`, { defaultValue: c.channel }) })}
                 </span>
             </p>
             <Button
                 size="sm"
                 variant="outline"
+                className="igr:pointer-coarse:h-10"
                 loading={unblock.isPending}
                 onClick={() => unblock.mutate(undefined, { onSuccess: () => toast.success(t('inbox.block.undone')), onError: (e) => toast.error(errorMessage(e, t)) })}
             >
@@ -89,10 +91,7 @@ export function ChatPrivacyCard() {
     return (
         <Card>
             <CardHeader>
-                <CardTitle className="igr:flex igr:items-center igr:gap-2">
-                    <Eye className="igr:size-4" aria-hidden />
-                    {t('inbox.privacy.title')}
-                </CardTitle>
+                <CardTitle>{t('inbox.privacy.title')}</CardTitle>
                 <CardDescription>{t('inbox.privacy.help')}</CardDescription>
             </CardHeader>
             <CardContent className="igr:space-y-5">
@@ -106,15 +105,15 @@ export function ChatPrivacyCard() {
                     />
                 ) : null}
                 <div className="igr:space-y-2">
-                    <h3 className="igr:text-sm igr:font-medium">{t('inbox.privacy.blocked')}</h3>
-                    {people.isError ? (
+                    <h4 className="igr:text-support igr:font-medium">{t('inbox.privacy.blocked')}</h4>
+                    {blockedByError(people) ? (
                         <ErrorState error={people.error} onRetry={() => void people.refetch()} />
                     ) : people.isPending ? (
                         <Skeleton className="igr:h-10" />
                     ) : people.data.length === 0 ? (
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.privacy.none')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.privacy.none')}</p>
                     ) : (
-                        <ul className="igr:max-h-72 igr:divide-y igr:overflow-y-auto igr:rounded-lg igr:border">
+                        <ul className="igr:-mx-3 igr:max-h-72 igr:divide-y igr:overflow-y-auto">
                             {people.data.map((p) => (
                                 <BlockedRow key={p.id} id={p.id} name={p.name} where={[p.account ?? t(`inbox.channel.${p.channel}`), p.at ? formatDate(p.at, workspace.locale, workspace.timezone) : null, p.by].filter(Boolean).join(' · ')} />
                             ))}
@@ -133,10 +132,10 @@ function BlockedRow({ id, name, where }: { id: string; name: string; where: stri
     return (
         <li className="igr:flex igr:items-center igr:gap-2 igr:px-3 igr:py-2">
             <div className="igr:min-w-0 igr:flex-1">
-                <Link to={`/w/${workspace.id}/bandeja/${id}`} className="igr:block igr:truncate igr:text-sm igr:font-medium igr:underline-offset-4 igr:hover:underline">
+                <Link to={`/w/${workspace.id}/bandeja/${id}`} className="igr:block igr:truncate igr:text-support igr:font-medium igr:underline-offset-4 igr:hover:underline">
                     {name}
                 </Link>
-                <p className="igr:truncate igr:text-xs igr:text-muted-foreground">{where}</p>
+                <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{where}</p>
             </div>
             <Button
                 size="sm"

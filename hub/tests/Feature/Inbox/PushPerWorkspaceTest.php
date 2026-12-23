@@ -36,6 +36,15 @@ it('el mismo navegador recibe los avisos de cada negocio donde se activan, y se 
     expect(($this->active)($this->ws))->toBeFalse()->and(($this->active)($this->other))->toBeTrue();
 });
 
+it('dice con qué llave avisa el hub ahora, también a un navegador que ya no tiene suscripción (0.84.0)', function () {
+    config(['services.webpush.public_key' => 'BLlaveDeAhora']);
+    $check = fn (array $body) => $this->actingAs($this->owner)->postJson(($this->url)($this->ws).'/check', $body);
+    $check(['endpoint' => null])->assertOk()->assertExactJson(['active' => false, 'key' => 'BLlaveDeAhora']);
+    $check([])->assertUnprocessable();
+    $this->postJson(($this->url)($this->ws), $this->sub)->assertCreated();
+    $check(['endpoint' => $this->sub['endpoint']])->assertOk()->assertExactJson(['active' => true, 'key' => 'BLlaveDeAhora']);
+});
+
 it('en un computador compartido, quien los activa después deja sin avisos a quien lo usaba antes', function () {
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
     $this->actingAs($this->owner)->postJson(($this->url)($this->ws), $this->sub)->assertCreated();

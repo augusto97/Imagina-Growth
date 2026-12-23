@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { PHONE_QUERY } from '@/hooks/useMedia';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
@@ -33,7 +34,7 @@ const DEFAULT_TEXT = '¿Sigues ahí? Si necesitas algo más, escríbenos por aqu
 const service: ServiceLevelData = {
     response: { enabled: false, minutes: 15, hours_only: true, reassign: false },
     rating: { enabled: false },
-    idle: { enabled: false, remind: true, remind_hours: 12, close_hours: 12, text: null },
+    idle: { enabled: false, remind: true, remind_hours: 4, close_hours: 12, text: null },
     default_idle_text: DEFAULT_TEXT,
     limits: { minutes: [1, 1440], remind_hours: [1, 23], close_hours: [1, 168], text: 300 },
 };
@@ -116,8 +117,12 @@ describe('el recuadro «Tiempo de respuesta, encuesta y cierre»', () => {
         vi.spyOn(api, 'get').mockResolvedValue(settings);
         const put = vi.spyOn(api, 'put').mockResolvedValue({ service });
         wrap(<ServiceLevelCard />);
-        const save = await screen.findByRole('button', { name: 'Guardar la atención' });
-        expect(save.hasAttribute('disabled')).toBe(true);
+        fireEvent.click(await screen.findByRole('switch', { name: /Tiempo máximo para responder/ }));
+        // «Guardar» sale al cambiar algo y «Descartar» lo deja como estaba (0.84.0).
+        expect(screen.getByText('Cambios sin guardar')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+        expect(screen.queryByRole('button', { name: 'Guardar la atención' })).toBeNull();
+        expect(screen.queryByLabelText('Un cliente no debe esperar más de')).toBeNull();
 
         fireEvent.click(screen.getByRole('switch', { name: /Tiempo máximo para responder/ }));
         fireEvent.change(screen.getByLabelText('Un cliente no debe esperar más de'), { target: { value: '30' } });
@@ -127,13 +132,13 @@ describe('el recuadro «Tiempo de respuesta, encuesta y cierre»', () => {
         expect(screen.getByLabelText<HTMLTextAreaElement>('Texto del recordatorio').value).toBe(DEFAULT_TEXT);
         fireEvent.change(screen.getByLabelText('Cerrar si no responde en'), { target: { value: '24' } });
 
-        fireEvent.click(save);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar la atención' }));
         await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
         expect(put.mock.calls[0]?.[0]).toBe('/api/w/ws_1/inbox/service');
         expect(put.mock.calls[0]?.[1]).toEqual({
             response: { enabled: true, minutes: 30, hours_only: true, reassign: true },
             rating: { enabled: true },
-            idle: { enabled: true, remind: true, remind_hours: 12, close_hours: 24, text: null },
+            idle: { enabled: true, remind: true, remind_hours: 4, close_hours: 24, text: null },
         });
     });
 
@@ -196,6 +201,27 @@ describe('Métricas con la atención', () => {
         expect(screen.getByText('Primera respuesta de la IA')).toBeTruthy();
         expect(screen.getByText('12 s')).toBeTruthy();
         expect(screen.getByRole('columnheader', { name: /Primera respuesta/ })).toBeTruthy();
+    });
+
+    it('sin calificaciones ni tiempo máximo dice cómo empezar, no tres tarjetas vacías (0.84.0)', async () => {
+        const nobody = { count: 0, avg: null, good_pct: null };
+        vi.spyOn(api, 'get').mockImplementation((url: string) =>
+            Promise.resolve(url.includes('/inbox/metrics') ? { ...metrics, rating: { ...nobody, ai: nobody }, service: { enabled: false, minutes: 15, late: 0 } } : {}),
+        );
+        wrap(<MetricsTab />);
+        expect(await screen.findByText(/Todavía nadie ha calificado la atención/)).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Ir a los ajustes' }).getAttribute('href')).toContain('tab=ajustes');
+        expect(screen.queryByText('Sin calificaciones todavía')).toBeNull();
+    });
+
+    it('en el celular, por persona va en filas y no en una tabla que se desliza (0.84.0)', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === PHONE_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
+        vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/inbox/metrics') ? metrics : {}));
+        wrap(<MetricsTab />);
+        expect(await screen.findByText(/5 chats · 20 mensajes · responde en 3 min · nota 4,3 · 3 h 20 min en línea/)).toBeTruthy();
+        expect(screen.getByText(/2 tarde/)).toBeTruthy();
+        expect(screen.queryByRole('table')).toBeNull();
+        vi.unstubAllGlobals();
     });
 
     it('sin tiempo máximo lo dice y no muestra la columna', async () => {

@@ -9,9 +9,10 @@ import { chatPieces } from '@/features/agent/chatText';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
-import { QuoteBar, ReplyButton, useComposerQuote } from './Bubble';
+import { QuoteBar, useComposerQuote } from './Bubble';
 import { quoteAuthor, quoteKind, quotePreview, safeHref, toComposerQuote, visibleCards } from './bubble';
 import { ChatMessages } from './ChatMessages';
+import { ReplyButton } from './MessageActions';
 import type { ChatMessage, ConversationDetail } from './types';
 
 /* El chat como lo ve el cliente (0.27.0, C2): formato de WhatsApp, enlaces seguros, tarjetas, la cita arriba de la

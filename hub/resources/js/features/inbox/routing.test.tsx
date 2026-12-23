@@ -202,6 +202,12 @@ describe('equipos y reparto en Ajustes de la bandeja', () => {
         renderCards();
         expect(await screen.findByText('Regla 1')).toBeTruthy();
         expect(screen.getByText('Viene de un anuncio')).toBeTruthy();
+        // Sin cambios no sale «Guardar»; un tope mal escrito también es un cambio sin guardar (0.84.0).
+        expect(screen.queryByRole('button', { name: 'Guardar el reparto' })).toBeNull();
+        fireEvent.change(screen.getByLabelText('Tope de chats abiertos por persona'), { target: { value: 'x' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+        expect(screen.getByLabelText('Tope de chats abiertos por persona')).toHaveProperty('value', '');
+        expect(screen.queryByText('Cambios sin guardar')).toBeNull();
 
         fireEvent.click(screen.getByRole('button', { name: 'Agregar regla' }));
         expect(screen.getByText('Regla 2')).toBeTruthy();

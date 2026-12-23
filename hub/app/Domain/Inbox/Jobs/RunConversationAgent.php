@@ -8,14 +8,14 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Actions\UpdateConversation;
 use App\Domain\Inbox\Contracts\ConversationAgent;
-use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Inbox\Support\PersonalTalk;
+use App\Domain\Inbox\Support\TeamStepsIn;
 use App\Domain\Inbox\Understanding\MediaUnderstanding;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\SalesAgent;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentAttention;
 use App\Domain\Intelligence\Ai\Agent\Support\InterruptedTurns;
 use App\Domain\Intelligence\Ai\Support\AiDeadline;
-use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -25,7 +25,6 @@ use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
 use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -65,14 +64,20 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     /** Espera la hora de cierre (0.78.0, `atClosing`). Con valor aquí y no en el constructor: los trabajos ya encolados no lo traen. */
     public bool $atClosing = false;
 
-    /** Lo que puede esperar a la IA, contando la espera del candado: menos que `timeout`, para alcanzar a pasar el chat. */
+    /** Lo que puede esperar a la IA: menos que `timeout`, para alcanzar a pasar el chat. */
     private const AI_SECONDS = 130;
+
+    /** Con otra respuesta de este chat en curso, en cuántos segundos vuelve a mirar. */
+    private const BUSY_SECONDS = 3;
+
+    /** Cuántas veces vuelve a mirar (cada `igr-ai.media.poll_seconds`) si un mensaje que suena a familia ya se leyó con contexto. */
+    private const UNREAD_POLLS = 3;
 
     /** El motivo del traspaso cuando se acaban los intentos. */
     public const GAVE_UP = 'ai_failed';
 
-    /** Turnos que no atendieron el mensaje: pasó a otro agente, se cayó a mitad o la IA no estaba. */
-    private const NOT_ATTENDED = [InterruptedTurns::REASON, SalesAgent::UNAVAILABLE];
+    /** Turnos que no atendieron el mensaje: se cayó a mitad, la IA no estaba o el equipo se encargó antes de que saliera. */
+    private const NOT_ATTENDED = [InterruptedTurns::REASON, SalesAgent::UNAVAILABLE, TeamStepsIn::REASON];
 
     public function __construct(public string $workspaceIdValue, public string $conversationId, public string $messageId, public int $waited = 0)
     {
@@ -103,12 +108,25 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
 
     public function handle(ConversationAgent $agent): void
     {
-        try {
-            AiDeadline::within(self::AI_SECONDS, fn () => Cache::lock('igr-agent:conversation:'.$this->conversationId, 170)->block(30, fn () => $this->run($agent)));
-        } catch (LockTimeoutException) {
+        $lock = Cache::lock('igr-agent:conversation:'.$this->conversationId, 170);
+        if (! $lock->get()) {
             // Otra respuesta de este chat está en curso: se vuelve a mirar en unos segundos, con un trabajo nuevo para que
-            // esperar no gaste los intentos (una respuesta puede tardar más que los tres juntos).
-            self::dispatch($this->workspaceIdValue, $this->conversationId, $this->messageId, $this->waited)->delay(15);
+            // esperar no gaste los intentos (una respuesta puede tardar más que los tres juntos). El proceso no se queda
+            // esperando (0.84.0): con uno o dos, un cliente que escribe seguido dejaba a los demás sin respuesta.
+            $again = new self($this->workspaceIdValue, $this->conversationId, $this->messageId, $this->waited);
+            $again->atClosing = $this->atClosing;
+            dispatch($again)->delay(self::BUSY_SECONDS);
+
+            return;
+        }
+        try {
+            $next = AiDeadline::within(self::AI_SECONDS, fn () => $this->run($agent));
+        } finally {
+            $lock->release();
+        }
+        // Lo que vuelve a la cola se encola ya sin el candado: con la cola en el mismo proceso se esperaría a sí mismo.
+        if ($next instanceof self) {
+            dispatch($next);
         }
     }
 
@@ -134,51 +152,60 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
         });
     }
 
-    private function run(ConversationAgent $agent): void
+    /** Atiende el último mensaje del chat, o devuelve el trabajo que vuelve a mirarlo más tarde. */
+    private function run(ConversationAgent $agent): ?self
     {
         $conversation = Conversation::query()->find($this->conversationId);
-        // Si alguien apagó la IA o bloqueó el chat (0.80.0) mientras esperaba en la cola, no responde.
-        if ($conversation === null || $conversation->ai_mode === 'off' || $conversation->isBlocked()) {
-            return;
+        // Si alguien apagó la IA, bloqueó el chat (0.80.0) o lo cerró (0.84.0) mientras esperaba en la cola, no responde.
+        if ($conversation === null || $conversation->ai_mode === 'off' || $conversation->status === 'closed' || $conversation->isBlocked()) {
+            return null;
         }
-        // Familia, amigos, equipo o proveedor (lote 0.4.2), un tipo propio sin la IA (0.11.0) o el mensaje ya se leyó como
-        // charla personal: el agente de ventas no responde ni sugiere.
-        if ($conversation->intent === 'personal' || ! ContactRelationship::contactAiReplies(Contact::query()->find($conversation->contact_id))) {
-            return;
+        // Familia, amigos, equipo o proveedor (lote 0.4.2), un tipo propio sin la IA (0.11.0) o el mensaje ya se leyó, con
+        // seguridad, como charla personal: el agente de ventas no responde ni sugiere.
+        if (PersonalTalk::inChat($conversation) || ! ContactRelationship::contactAiReplies(Contact::query()->find($conversation->contact_id))) {
+            return null;
         }
         $latest = $this->latest($conversation);
         // Un intento anterior se cayó a mitad (0.77.0): si su respuesta alcanzó a salir, se cierra; si no, se vuelve a responder.
         if ($latest === null || InterruptedTurns::settle($conversation, $latest) || self::answered($conversation, $latest) || $this->attended($latest)) {
-            return;
+            return null;
         }
         if ($this->atClosing && ! $this->closed($conversation, $latest)) {
-            return;
+            return null;
         }
         // La persona sigue escribiendo: el trabajo de su último mensaje lo responde todo junto.
         $quiet = max(0, (int) config('igr-ai.agent.debounce_seconds', 5));
         if ($latest->id !== $this->messageId && $quiet > 0 && $latest->created_at !== null && $latest->created_at->greaterThan(now()->subSeconds($quiet))) {
-            return;
+            return null;
         }
         // Con el número en pausa o desconectado la IA no atiende. Si Meta lo está reconectando (0.75.0), espera a que vuelva: una
         // respuesta escrita ahora saldría tarde y sin ver lo que el cliente siga escribiendo.
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         if ($account !== null && ! $account->isActive()) {
-            if ($account->acceptsSends() && $latest->id === $this->messageId) {
-                self::dispatch($this->workspaceIdValue, $conversation->id, $latest->id)->delay(now()->addMinutes((int) config('igr-messaging.meta.reconnect.retry_minutes', 5)));
-            }
-
-            return;
+            return $account->acceptsSends() && $latest->id === $this->messageId
+                ? (new self($this->workspaceIdValue, $conversation->id, $latest->id))->delay(now()->addMinutes((int) config('igr-messaging.meta.reconnect.retry_minutes', 5)))
+                : null;
         }
         // Escucha y ve (0.16.0): una nota de voz, una foto o un PDF del cliente se sigue entendiendo: vuelve a mirar en unos
         // segundos, hasta `igr-ai.media.wait_seconds`; después responde con lo que haya (y, si no entendió nada, aplica
         // `handoff_rules.unreadable_media`).
         $poll = max(1, (int) config('igr-ai.media.poll_seconds', 5));
+        // Suena a familia y todavía no se lee con su contexto (0.84.0): espera un momento; si nadie lo leyó, responde.
+        if ($this->waited < self::UNREAD_POLLS && $latest->id === $this->messageId && PersonalTalk::unread($conversation)) {
+            return $this->lookAgain($conversation, $latest, $poll);
+        }
         if ($this->waited < (int) ceil(max(0, (int) config('igr-ai.media.wait_seconds', 60)) / $poll) && MediaUnderstanding::waitingIn($conversation, $latest)) {
-            self::dispatch($this->workspaceIdValue, $conversation->id, $latest->id, $this->waited + 1)->delay($poll);
-
-            return;
+            return $this->lookAgain($conversation, $latest, $poll);
         }
         $agent->onInbound($conversation, $latest);
+
+        return null;
+    }
+
+    /** El mismo chat dentro de unos segundos, con una vuelta más en la cuenta. */
+    private function lookAgain(Conversation $conversation, Message $latest, int $seconds): self
+    {
+        return (new self($this->workspaceIdValue, $conversation->id, $latest->id, $this->waited + 1))->delay($seconds);
     }
 
     /** ¿Ya le toca a la IA lo que esperaba el cierre? No, si llegó otro mensaje, el equipo cerró el chat o el horario cambió. */
@@ -219,18 +246,13 @@ final class RunConversationAgent implements ShouldQueue, WorkspaceAware
     }
 
     /**
-     * Alguien ya respondió este mensaje: una persona escribió después (desde la bandeja o el celular) o la IA respondió
-     * este mensaje o uno más nuevo. «Después» por el ULID, que ordena en el tiempo con milisegundos (la hora del registro
-     * solo tiene segundos). Lo que la IA envió para un mensaje anterior no cuenta (0.12.0): se armó antes de que este
-     * llegara y no lo contesta. Tampoco el «en un momento te respondemos» de cuando la IA no estaba (0.77.0).
+     * Alguien ya respondió este mensaje: una persona escribió después (`TeamStepsIn`) o la IA respondió este mensaje o uno más
+     * nuevo. Lo que la IA envió para un mensaje anterior no cuenta (0.12.0): se armó antes de que este llegara y no lo
+     * contesta. Tampoco el «en un momento te respondemos» de cuando la IA no estaba (0.77.0).
      */
     public static function answered(Conversation $conversation, Message $inbound): bool
     {
-        $person = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')
-            ->whereIn('source_type', ['inbox', ...BusinessAppMessages::SOURCES])->where('id', '>', $inbound->id)
-            ->where(fn ($q) => $q->whereNull('idempotency_key')->orWhere(fn ($q) => $q->where('idempotency_key', 'not like', 'agent:%')->where('idempotency_key', 'not like', AutoReply::KEY_PREFIX.'%')))->exists();
-
-        return $person || DB::table('ai_agent_turns')->where('conversation_id', $conversation->id)->where('inbound_message_id', '>=', $inbound->id)
+        return TeamStepsIn::wrote($conversation->id, $inbound->id) || DB::table('ai_agent_turns')->where('conversation_id', $conversation->id)->where('inbound_message_id', '>=', $inbound->id)
             ->whereNotNull('reply_message_id')->where(fn ($q) => $q->whereNull('handoff_reason')->orWhere('handoff_reason', '!=', SalesAgent::UNAVAILABLE))->exists();
     }
 }

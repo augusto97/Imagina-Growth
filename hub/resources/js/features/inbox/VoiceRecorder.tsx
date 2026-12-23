@@ -204,7 +204,7 @@ export function VoiceButton({ blocked, starting, onStart }: { blocked: VoiceBloc
     if (blocked === 'note') return null;
     const help = blocked ? t(`inbox.voice.blocked.${blocked}`) : t('inbox.voice.recordHelp');
     return (
-        <Button size="icon" variant="ghost" className="igr:size-8" disabled={blocked !== null} loading={starting} onClick={onStart} aria-label={t('inbox.voice.record')} title={help}>
+        <Button size="icon" variant="ghost" className="igr:size-8 igr:pointer-coarse:size-10" disabled={blocked !== null} loading={starting} onClick={onStart} aria-label={t('inbox.voice.record')} title={help}>
             <Mic aria-hidden />
         </Button>
     );
@@ -230,11 +230,11 @@ export function VoiceRecordingBar({
     const bars = [...Array.from({ length: Math.max(0, VOICE_BARS - levels.length) }, () => 0), ...levels];
     return (
         <div className="igr:flex igr:min-h-11 igr:items-center igr:gap-2 igr:px-1.5 igr:py-1.5" role="group" aria-label={t('inbox.voice.recording')}>
-            <Button size="icon" variant="ghost" className="igr:size-8 igr:text-muted-foreground" onClick={onCancel} disabled={preparing} aria-label={t('inbox.voice.cancel')} title={t('inbox.voice.cancelHelp')}>
+            <Button size="icon" variant="ghost" className="igr:size-8 igr:text-muted-foreground igr:pointer-coarse:size-10" onClick={onCancel} disabled={preparing} aria-label={t('inbox.voice.cancel')} title={t('inbox.voice.cancelHelp')}>
                 <Trash2 aria-hidden />
             </Button>
-            <span className={preparing ? 'igr:size-2.5 igr:rounded-full igr:bg-muted-foreground' : 'igr:size-2.5 igr:animate-pulse igr:rounded-full igr:bg-destructive'} aria-hidden />
-            <span className="igr:text-sm igr:font-medium igr:tabular-nums" aria-live="off">
+            <span className={preparing ? 'igr:size-2.5 igr:rounded-full igr:bg-muted-foreground' : 'igr:size-2.5 igr:animate-pulse igr:rounded-full igr:bg-destructive-icon'} aria-hidden />
+            <span className="igr:text-support igr:font-medium igr:tabular-nums" aria-live="off">
                 {voiceClock(elapsed)}
             </span>
             <span className="igr:sr-only" aria-live="polite">
@@ -245,12 +245,12 @@ export function VoiceRecordingBar({
                     <span key={i} className="igr:w-[3px] igr:shrink-0 igr:rounded-full igr:bg-primary/70" style={{ height: `${Math.max(12, Math.round(level * 100))}%` }} />
                 ))}
             </div>
-            <span className="igr:hidden igr:text-[11px] igr:text-muted-foreground igr:sm:inline">{t('inbox.voice.max', { clock: voiceClock(VOICE_MAX_SECONDS * 1000) })}</span>
-            <Button size="sm" variant="outline" onClick={onReview} disabled={preparing} title={t('inbox.voice.reviewHelp')}>
+            <span className="igr:hidden igr:text-caption igr:text-muted-foreground igr:sm:inline">{t('inbox.voice.max', { clock: voiceClock(VOICE_MAX_SECONDS * 1000) })}</span>
+            <Button size="sm" variant="outline" className="igr:pointer-coarse:h-10" onClick={onReview} disabled={preparing} title={t('inbox.voice.reviewHelp')}>
                 <Square aria-hidden />
                 <span className="igr:sr-only igr:sm:not-sr-only">{t('inbox.voice.review')}</span>
             </Button>
-            <Button size="sm" onClick={onSend} loading={preparing}>
+            <Button size="sm" className="igr:pointer-coarse:h-10" onClick={onSend} loading={preparing}>
                 <Send aria-hidden />
                 {t('inbox.voice.send')}
             </Button>

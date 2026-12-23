@@ -1,8 +1,9 @@
-import { ChevronDown, Image as ImageIcon, Minus, Package, Plus, Search } from 'lucide-react';
+import { ChevronDown, Clock, Image as ImageIcon, Minus, Package, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Callout } from '@/components/ui/callout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,11 +13,13 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
 import { useDirectPayment, useInboxProducts, useInboxTemplates, useProductOptions } from './api';
+import type { LaterWhen, NotYet } from './later';
 import { LoadFailed } from './LoadFailed';
 import { ShippingStep } from './ShippingStep';
 import { cartPayload, changeLine, directItems, lineKey, productQty, type SellCart } from './sellCart';
 import { MAX_PHOTOS, productsBody, togglePick } from './sellPhotos';
 import { TemplateAsTextNote } from '@/features/channels/CapabilityNotes';
+import { blockedByError } from '@/lib/staleQuery';
 import type { ConversationAccount, InboxProduct, InboxProductOption, SendBody } from './types';
 
 interface DialogProps {
@@ -26,7 +29,10 @@ interface DialogProps {
     busy: boolean;
 }
 
-/** Plantilla aprobada de WhatsApp (sirve fuera de la ventana de 24 h), con las variables que llena el agente. */
+/**
+ * Plantilla aprobada de WhatsApp (sirve fuera de la ventana de 24 h), con las variables que llena el agente. Con `notYet` (0.84.0)
+ * la que se intentó enviar tiene que esperar: se queda abierta con el motivo y «Programar para esa hora».
+ */
 export function TemplateDialog({
     open,
     onOpenChange,
@@ -35,7 +41,15 @@ export function TemplateDialog({
     initialId,
     account,
     conversationId,
-}: DialogProps & { initialId?: string | null; account?: ConversationAccount | null; conversationId?: string }) {
+    notYet,
+    onSchedule,
+}: DialogProps & {
+    initialId?: string | null;
+    account?: ConversationAccount | null;
+    conversationId?: string;
+    notYet?: NotYet | null;
+    onSchedule?: (body: Omit<SendBody, 'client_id'>, when: LaterWhen) => void;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const templates = useInboxTemplates(workspace.id, open, conversationId);
@@ -52,6 +66,7 @@ export function TemplateDialog({
             ...a,
             [selected.id]: { ...(a[selected.id] ?? {}), [name]: value },
         }));
+    const waits = notYet && selected && notYet.template === selected.id ? notYet : null;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -61,11 +76,11 @@ export function TemplateDialog({
                     <DialogDescription>{t('inbox.template.description')}</DialogDescription>
                 </DialogHeader>
                 {/* Un número sin plantillas de Meta (no oficial): la plantilla sale como texto, sin botones. */}
-                {account ? <TemplateAsTextNote caps={account} name={account.name} /> : null}
-                {templates.isError && list.length === 0 ? (
+                {account ? <TemplateAsTextNote caps={account} name={account.name} className="igr:mb-4" /> : null}
+                {blockedByError(templates) ? (
                     <LoadFailed text={t('inbox.template.failed')} onRetry={() => void templates.refetch()} />
                 ) : list.length === 0 ? (
-                    <p className="igr:text-sm igr:text-muted-foreground">{templates.isPending ? t('inbox.template.loading') : t('inbox.template.empty')}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">{templates.isPending ? t('inbox.template.loading') : t('inbox.template.empty')}</p>
                 ) : (
                     <div className="igr:space-y-3">
                         <div className="igr:space-y-1">
@@ -86,23 +101,27 @@ export function TemplateDialog({
                         ))}
                     </div>
                 )}
+                {waits ? (
+                    <Callout tone="warning" icon={Clock} className="igr:mt-3">
+                        {waits.message}
+                    </Callout>
+                ) : null}
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
                         {t('inbox.cancel')}
                     </Button>
+                    {/* Si tiene que esperar, enviarla ahora daría lo mismo: el botón la deja programada. */}
                     <Button
                         disabled={!selected}
                         loading={busy}
-                        onClick={() =>
-                            selected &&
-                            onSend({
-                                type: 'template',
-                                template_id: selected.id,
-                                variables: vars,
-                            })
-                        }
+                        onClick={() => {
+                            if (!selected) return;
+                            const body = { type: 'template' as const, template_id: selected.id, variables: vars };
+                            if (waits && onSchedule) onSchedule(body, { at: waits.at });
+                            else onSend(body);
+                        }}
                     >
-                        {t('inbox.composer.send')}
+                        {t(waits && onSchedule ? 'inbox.template.scheduleAt' : 'inbox.composer.send')}
                     </Button>
                 </DialogFooter>
             </DialogContent>
@@ -178,7 +197,7 @@ export function ProductDialog({
                     />
                 </div>
                 {/* 0.81.0: si no cargó, se dice y se puede reintentar; antes la lista se quedaba vacía. */}
-                {products.isError ? <LoadFailed text={t('inbox.product.failed')} onRetry={() => void products.refetch()} className="igr:shrink-0" /> : null}
+                {blockedByError(products) ? <LoadFailed text={t('inbox.product.failed')} onRetry={() => void products.refetch()} className="igr:shrink-0" /> : null}
                 {products.isPending || products.isPlaceholderData ? (
                     <p role="status" className="igr:shrink-0 igr:text-support igr:text-muted-foreground">
                         {t('inbox.product.searching')}
@@ -200,10 +219,10 @@ export function ProductDialog({
                                 />
                                 <ProductThumb src={p.image} />
                                 <div className="igr:min-w-0 igr:flex-1 igr:basis-[calc(100%-3.25rem)] igr:sm:basis-0">
-                                    <p className="igr:line-clamp-2 igr:text-[13px] igr:leading-snug igr:font-medium" title={p.name}>
+                                    <p className="igr:line-clamp-2 igr:text-support igr:font-medium" title={p.name}>
                                         {p.name}
                                     </p>
-                                    <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-xs igr:text-muted-foreground igr:tabular-nums">
+                                    <p className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                                         {p.price !== null ? formatMoney(p.price, p.currency ?? workspace.currency, workspace.locale) : '—'}
                                         {!p.in_stock ? <Badge variant="warning">{t('inbox.product.outOfStock')}</Badge> : null}
                                     </p>
@@ -212,7 +231,7 @@ export function ProductDialog({
                                     <Button
                                         size="sm"
                                         variant="ghost"
-                                        className="igr:h-8 igr:px-2.5 igr:text-xs igr:max-sm:mr-auto igr:max-sm:-ml-2.5"
+                                        className="igr:h-8 igr:px-2.5 igr:text-caption igr:max-sm:mr-auto igr:max-sm:-ml-2.5"
                                         loading={busy}
                                         onClick={() => sendProducts([p.id])}
                                     >
@@ -222,7 +241,7 @@ export function ProductDialog({
                                         <Button
                                             size="sm"
                                             variant={choosing === p.id ? 'secondary' : 'soft'}
-                                            className="igr:h-8 igr:px-2.5 igr:text-xs"
+                                            className="igr:h-8 igr:px-2.5 igr:text-caption"
                                             aria-expanded={choosing === p.id}
                                             onClick={() => setChoosing((x) => (x === p.id ? null : p.id))}
                                             disabled={!p.in_stock}
@@ -248,27 +267,27 @@ export function ProductDialog({
                         </li>
                     ))}
                     {products.data && products.data.data.length === 0 ? (
-                        <li className="igr:p-3 igr:text-center igr:text-xs igr:text-muted-foreground">{t('inbox.product.none')}</li>
+                        <li className="igr:p-3 igr:text-center igr:text-caption igr:text-muted-foreground">{t('inbox.product.none')}</li>
                     ) : null}
                 </ul>
                 {picked.length > 0 ? (
                     <div className="igr:flex igr:shrink-0 igr:flex-wrap igr:items-center igr:gap-2 igr:rounded-lg igr:bg-muted/60 igr:px-2.5 igr:py-2" role="group" aria-label={t('inbox.sellPhotos.group')}>
                         <ImageIcon className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                        <div className="igr:min-w-0 igr:flex-1 igr:text-xs">
+                        <div className="igr:min-w-0 igr:flex-1 igr:text-caption">
                             <p className="igr:font-medium">
                                 {t('inbox.sellPhotos.picked', { count: picked.length })} · {t('inbox.sellPhotos.max', { count: max })}
                             </p>
                             <p className="igr:text-muted-foreground">{max > MAX_PHOTOS && picked.length > 1 ? t('inbox.sellPhotos.hintCarousel') : photos ? t('inbox.sellPhotos.hintPhotos') : t('inbox.sellPhotos.hintText')}</p>
                         </div>
-                        <Button size="sm" variant="ghost" className="igr:h-8 igr:text-xs" onClick={() => setPicked([])}>
+                        <Button size="sm" variant="ghost" className="igr:h-8 igr:text-caption" onClick={() => setPicked([])}>
                             {t('inbox.sellPhotos.clear')}
                         </Button>
-                        <Button size="sm" className="igr:h-8 igr:text-xs" loading={busy} onClick={() => sendProducts(picked)}>
+                        <Button size="sm" className="igr:h-8 igr:text-caption" loading={busy} onClick={() => sendProducts(picked)}>
                             {photos ? t('inbox.sellPhotos.send', { count: picked.length }) : t('inbox.sellPhotos.sendText', { count: picked.length })}
                         </Button>
                     </div>
                 ) : null}
-                <p className="igr:shrink-0 igr:text-xs igr:text-muted-foreground">
+                <p className="igr:shrink-0 igr:text-caption igr:text-muted-foreground">
                     {lines.length === 0
                         ? t('inbox.product.cartEmpty')
                         : t('inbox.product.cartCount', {
@@ -320,7 +339,7 @@ function QtyControls({ name, qty, onLess, onMore, canAdd }: { name: string; qty:
             <Button size="icon" variant="ghost" className="igr:size-7" aria-label={t('inbox.product.less', { name })} onClick={onLess} disabled={qty === 0}>
                 <Minus aria-hidden />
             </Button>
-            <span className="igr:w-5 igr:text-center igr:text-xs igr:font-medium igr:tabular-nums">{qty}</span>
+            <span className="igr:w-5 igr:text-center igr:text-caption igr:font-medium igr:tabular-nums">{qty}</span>
             <Button
                 size="icon"
                 variant="ghost"
@@ -354,18 +373,18 @@ function ProductOptions({
     const list = options.data?.data ?? [];
     return (
         <div className="igr:mt-2 igr:space-y-1 igr:border-t igr:pt-2" role="group" aria-label={t('inbox.product.optionsOf', { name: product.name })}>
-            {options.isPending ? <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.product.optionsLoading')}</p> : null}
-            {options.isError ? (
-                <p className="igr:text-xs igr:text-destructive" role="alert">
+            {options.isPending ? <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.product.optionsLoading')}</p> : null}
+            {blockedByError(options) ? (
+                <p className="igr:text-caption igr:text-destructive" role="alert">
                     {options.error instanceof Error && options.error.message !== '' ? options.error.message : t('inbox.product.optionsError')}
                 </p>
             ) : null}
-            {options.isSuccess && list.length === 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.product.noOptions')}</p> : null}
+            {options.isSuccess && list.length === 0 ? <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.product.noOptions')}</p> : null}
             {list.map((o) => (
                 <div key={o.id} className="igr:flex igr:items-center igr:gap-2 igr:sm:pl-[3.25rem]">
                     <div className="igr:min-w-0 igr:flex-1">
-                        <p className="igr:truncate igr:text-xs igr:font-medium">{o.label}</p>
-                        <p className="igr:text-xs igr:text-muted-foreground">
+                        <p className="igr:truncate igr:text-caption igr:font-medium">{o.label}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">
                             {o.price !== null ? formatMoney(o.price, product.currency ?? workspace.currency, workspace.locale) : '—'}
                             {!o.in_stock ? (
                                 <Badge variant="warning" className="igr:ml-1.5">
@@ -401,8 +420,9 @@ export function CouponDialog({ open, onOpenChange, onSend, busy }: DialogProps) 
                     <DialogTitle>{t('inbox.coupon.title')}</DialogTitle>
                     <DialogDescription>{t('inbox.coupon.description')}</DialogDescription>
                 </DialogHeader>
-                <div className="igr:grid igr:grid-cols-3 igr:gap-2">
-                    <div className="igr:space-y-1">
+                {/* En el celular el tipo va solo en su línea: en un tercio se leía «Por…». */}
+                <div className="igr:grid igr:grid-cols-2 igr:gap-3 igr:sm:grid-cols-3">
+                    <div className="igr:col-span-2 igr:space-y-1.5 igr:sm:col-span-1">
                         <Label htmlFor="inbox-coupon-kind">{t('inbox.coupon.kind')}</Label>
                         <Select
                             id="inbox-coupon-kind"
@@ -421,11 +441,11 @@ export function CouponDialog({ open, onOpenChange, onSend, busy }: DialogProps) 
                             ))}
                         </Select>
                     </div>
-                    <div className="igr:space-y-1">
+                    <div className="igr:space-y-1.5">
                         <Label htmlFor="inbox-coupon-amount">{t('inbox.coupon.amount')}</Label>
                         <MoneyInput id="inbox-coupon-amount" currency={workspace.currency} locale={workspace.locale} percent={kind !== 'fixed_cart'} disabled={kind === 'free_shipping'} value={amount} onValueChange={setAmount} />
                     </div>
-                    <div className="igr:space-y-1">
+                    <div className="igr:space-y-1.5">
                         <Label htmlFor="inbox-coupon-days">{t('inbox.coupon.days')}</Label>
                         <Input id="inbox-coupon-days" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} />
                     </div>

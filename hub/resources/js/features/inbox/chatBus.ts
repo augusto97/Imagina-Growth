@@ -34,21 +34,24 @@ export function useComposerCommands(conversation: string, handler: (command: Com
 }
 
 /*
- * Un texto para el editor del chat (0.22.0): «Editar» en la respuesta que espera aprobación lo pasa al editor; al
- * enviarlo, cuenta como aprobada con cambios (`AiReview.tsx`).
+ * Un texto para el editor del chat: los datos de un envío, un mensaje que no salió y se corrige. Se suma a lo escrito, nunca
+ * lo reemplaza.
  */
-const textListeners = new Map<string, (text: string) => void>();
+const textListeners = new Map<string, (text: string) => unknown>();
 
-/** Pone un texto en el editor de ese chat. false si no hay editor montado. */
+/** Pone un texto en el editor de ese chat. false si no hay editor montado o si ahora no lo puede recibir. */
 export function sendTextToComposer(conversation: string, text: string): boolean {
     const listener = textListeners.get(conversation);
-    if (!listener) return false;
-    listener(text);
-    return true;
+    return listener !== undefined && listener(text) !== false;
 }
 
-/** El editor recibe los textos que le mandan mientras está montado. */
-export function useComposerText(conversation: string, handler: (text: string) => void): void {
+/** ¿El editor de ese chat está montado? */
+export function isComposerOpen(conversation: string): boolean {
+    return textListeners.has(conversation);
+}
+
+/** El editor recibe los textos que le mandan mientras está montado; devuelve false si ahora no puede. */
+export function useComposerText(conversation: string, handler: (text: string) => unknown): void {
     const ref = useRef(handler);
     useEffect(() => {
         ref.current = handler;
@@ -58,6 +61,36 @@ export function useComposerText(conversation: string, handler: (text: string) =>
         textListeners.set(conversation, listener);
         return () => {
             if (textListeners.get(conversation) === listener) textListeners.delete(conversation);
+        };
+    }, [conversation]);
+}
+
+/*
+ * «Editar» en la respuesta que espera aprobación (0.22.0): la pasa al editor y, al enviarla, cuenta como aprobada con cambios
+ * (`AiReview.tsx`). Va por su propio canal desde la 0.84.0: con el de arriba, los datos de un envío no llegaban al editor o
+ * se tomaban como esa respuesta ya corregida.
+ */
+const reviewListeners = new Map<string, (text: string) => void>();
+
+/** Pasa la respuesta que espera aprobación al editor de ese chat. false si no hay editor montado. */
+export function sendReviewToComposer(conversation: string, text: string): boolean {
+    const listener = reviewListeners.get(conversation);
+    if (!listener) return false;
+    listener(text);
+    return true;
+}
+
+/** El editor recibe la respuesta que se va a corregir mientras está montado. */
+export function useReviewText(conversation: string, handler: (text: string) => void): void {
+    const ref = useRef(handler);
+    useEffect(() => {
+        ref.current = handler;
+    });
+    useEffect(() => {
+        const listener = (text: string) => ref.current(text);
+        reviewListeners.set(conversation, listener);
+        return () => {
+            if (reviewListeners.get(conversation) === listener) reviewListeners.delete(conversation);
         };
     }, [conversation]);
 }

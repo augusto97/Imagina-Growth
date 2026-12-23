@@ -1,12 +1,14 @@
 import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, Link2, ListChecks, type LucideIcon, Ticket } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { LazySellDialogs } from '@/features/packages/LazyPackages';
 import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
+import { blockedByError } from '@/lib/staleQuery';
 import { useChatActions } from './api';
 import { type ActionItem, actionItems, actionQuery, blockKey, entryId, firstPick, matchActions, nextPick, setItems, slashEntries } from './chatActions';
 import { LazyChatFormDialog } from './LazyChatFormDialog';
@@ -36,12 +38,16 @@ export interface OpenAction {
 export function useActionItems(c: ConversationDetail, enabled: boolean) {
     const { workspace } = useWorkspace();
     const query = useChatActions(workspace.id, c.id, enabled);
-    const items = actionItems(query.data, { charges: workspace.connections?.payments === true, forms: c.account?.forms === true, task: c.task });
+    const canConnect = useCan('manageWorkspace');
+    const items = actionItems(query.data, { charges: workspace.connections?.payments === true, forms: c.account?.forms === true, task: c.task }).map((item) => ({
+        ...item,
+        fix: item.reason === 'no_payments' && canConnect ? `/w/${workspace.id}/conexiones?tarjeta=cobros` : null,
+    }));
     return {
         items,
         sets: setItems(query.data?.question_sets ?? [], items),
         loading: query.isLoading && query.failureCount === 0,
-        failed: query.isError && !query.data,
+        failed: blockedByError(query),
         retry: () => void query.refetch(),
     };
 }
@@ -56,9 +62,10 @@ function ActionText({ item }: { item: ActionItem }) {
             <span className="igr:min-w-0 igr:flex-1">
                 <span className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
                     <span className={cn('igr:min-w-0 igr:font-medium igr:break-words', !item.available && 'igr:text-muted-foreground')}>{item.set?.name ?? t(`chatActions.names.${item.key}`)}</span>
-                    <span className="igr:max-w-[45%] igr:shrink-0 igr:truncate igr:text-[11px] igr:text-muted-foreground">/{item.command}</span>
+                    <span className="igr:max-w-[45%] igr:shrink-0 igr:truncate igr:text-caption igr:text-muted-foreground">/{item.command}</span>
                 </span>
-                <span className="igr:block igr:text-xs igr:text-pretty igr:text-muted-foreground">{item.available ? t(`chatActions.help.${item.key}`) : t(blockKey(item), { name: item.by ?? '' })}</span>
+                <span className="igr:block igr:text-caption igr:text-pretty igr:text-muted-foreground">{item.available ? t(`chatActions.help.${item.key}`) : t(blockKey(item), { name: item.by ?? '' })}</span>
+                {item.fix ? <span className="igr:block igr:text-caption igr:font-medium igr:text-primary">{t('command.connectCharges')}</span> : null}
             </span>
         </span>
     );
@@ -68,6 +75,7 @@ function ActionText({ item }: { item: ActionItem }) {
 export function ChatActionsMenu({ c, className, onPick }: { c: ConversationDetail; className?: string; onPick: (action: OpenAction) => void }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
+    const navigate = useNavigate();
     const { items, failed, retry } = useActionItems(c, open);
     return (
         <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -86,7 +94,7 @@ export function ChatActionsMenu({ c, className, onPick }: { c: ConversationDetai
                             retry();
                         }}
                     >
-                        <span className="igr:text-xs igr:text-muted-foreground">
+                        <span className="igr:text-caption igr:text-muted-foreground">
                             {t('chatActions.loadError')} <span className="igr:font-medium igr:text-primary">{t('common.retry')}</span>
                         </span>
                     </DropdownMenuItem>
@@ -95,9 +103,9 @@ export function ChatActionsMenu({ c, className, onPick }: { c: ConversationDetai
                     // En gris pero con foco: así el teclado y el lector de pantalla también llegan al porqué.
                     <DropdownMenuItem
                         key={item.key}
-                        aria-disabled={!item.available || undefined}
+                        aria-disabled={(!item.available && !item.fix) || undefined}
                         className="igr:py-2"
-                        onSelect={(e) => (item.available ? onPick({ key: item.key }) : e.preventDefault())}
+                        onSelect={(e) => (item.available ? onPick({ key: item.key }) : item.fix ? void navigate(item.fix) : e.preventDefault())}
                     >
                         <ActionText item={item} />
                     </DropdownMenuItem>
@@ -120,6 +128,7 @@ export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, o
     const { t } = useTranslation();
     const [moved, setMoved] = useState<{ text: string; to: string } | null>(null);
     const [closed, setClosed] = useState<string | null>(null);
+    const navigate = useNavigate();
     const start = note ? null : actionQuery(text);
     const query = note ? null : quickReplyQuery(text);
     const { items, sets, loading } = useActionItems(c, start !== null);
@@ -134,6 +143,7 @@ export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, o
         const entry = entries[at];
         if (entry?.type === 'reply') onReply(entry.reply);
         else if (entry?.item.available) onAction({ key: entry.item.key, set: entry.item.set?.id ?? null });
+        else if (entry?.item.fix) void navigate(entry.item.fix);
     };
 
     /** Las flechas, Enter, Tab y Escape con la lista abierta. true: la tecla ya hizo lo suyo. */
@@ -154,7 +164,7 @@ export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, o
             <button
                 type="button"
                 tabIndex={-1}
-                className={cn('igr:block igr:w-full igr:px-3 igr:py-2 igr:text-left igr:text-xs', at === highlight && 'igr:bg-accent', disabled && 'igr:cursor-default')}
+                className={cn('igr:block igr:w-full igr:px-3 igr:py-2 igr:text-left igr:text-caption', at === highlight && 'igr:bg-accent', disabled && 'igr:cursor-default')}
                 onMouseDown={(e) => {
                     e.preventDefault();
                     pick(at);
@@ -165,7 +175,7 @@ export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, o
         </li>
     );
     const rows = entries.map((entry, at) => ({ entry, at }));
-    const actions = rows.flatMap(({ entry, at }) => (entry.type === 'action' ? [option(at, !entry.item.available, <ActionText item={entry.item} />)] : []));
+    const actions = rows.flatMap(({ entry, at }) => (entry.type === 'action' ? [option(at, !entry.item.available && !entry.item.fix, <ActionText item={entry.item} />)] : []));
     const quick = rows.flatMap(({ entry, at }) =>
         entry.type === 'reply'
             ? [
@@ -184,7 +194,7 @@ export function useSlashMenu(c: ConversationDetail, { id, text, note, replies, o
     const group = (name: string, list: ReactNode[]) =>
         list.length > 0 ? (
             <ul role="group" aria-labelledby={`${id}-${name}`}>
-                <li role="presentation" id={`${id}-${name}`} className="igr:px-3 igr:pt-2 igr:pb-0.5 igr:text-[11px] igr:font-medium igr:text-muted-foreground">
+                <li role="presentation" id={`${id}-${name}`} className="igr:px-3 igr:pt-2 igr:pb-0.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
                     {t(name === 'actions' ? 'chatActions.button' : 'chatActions.slash.replies')}
                 </li>
                 {list}

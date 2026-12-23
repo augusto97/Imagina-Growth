@@ -42,11 +42,28 @@ final class BoardView
         return array_values($boards->map(fn (ContactBoard $b): array => $this->summary($b, $userId, $counts[$b->id] ?? []))->all());
     }
 
-    /** @return array<string, mixed> */
-    public function show(ContactBoard $board, string $userId): array
+    /**
+     * El tablero con las primeras `$top` tarjetas de cada columna (`$more`: las de las que se abrieron con «Ver más») y cuántas
+     * hay de verdad en cada una (0.84.0, C29): se vuelve a pedir cada 20 segundos y con 2.000 personas eran 731 KB cada vez.
+     *
+     * @param  array<string, int>  $more  por la clave de la columna
+     * @return array<string, mixed>
+     */
+    public function show(ContactBoard $board, string $userId, int $top = ContactBoardCard::MAX_PER_BOARD, array $more = []): array
     {
-        $cards = self::visibleCards(ContactBoardCard::query()->where('board_id', $board->id))
-            ->orderBy('position')->orderBy('id')->limit(ContactBoardCard::MAX_PER_BOARD)->get();
+        $placed = self::visibleCards(ContactBoardCard::query()->where('board_id', $board->id))->select('contact_board_cards.*')
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY column_key ORDER BY position, id) AS place, COUNT(*) OVER (PARTITION BY column_key) AS in_column');
+        $cards = ContactBoardCard::query()->fromSub($placed, 'contact_board_cards')
+            ->where(function (Builder $q) use ($top, $more): void {
+                $q->where('place', '<=', $top);
+                foreach ($more as $column => $n) {
+                    $q->orWhere(fn (Builder $w) => $w->where('column_key', (string) $column)->where('place', '<=', $n));
+                }
+            })->orderBy('position')->orderBy('id')->get();
+        $counts = [];
+        foreach ($cards as $card) {
+            $counts[$card->column_key] = (int) $card->getAttribute('in_column');
+        }
         $contactIds = array_values(array_unique(array_map(fn (ContactBoardCard $c) => $c->contact_id, $cards->all())));
         $contacts = $contactIds === [] ? collect() : Contact::query()->whereIn('id', $contactIds)->get(['id', 'first_name', 'last_name', 'phone'])->keyBy('id');
         $chats = $this->latestChats($contactIds, $userId);
@@ -77,7 +94,7 @@ final class BoardView
                 'moved_by' => $card->moved_by !== null ? ($names[$card->moved_by] ?? null) : null,
             ];
         }
-        $summary = $this->summary($board, $userId, array_map('count', $byColumn));
+        $summary = $this->summary($board, $userId, $counts);
         $summary['columns'] = array_map(fn (array $c): array => $c + ['cards' => $byColumn[$c['key']] ?? []], $summary['columns']);
 
         return $summary;

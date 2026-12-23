@@ -20,7 +20,7 @@ import { eventLine } from './lib';
 import { MetricsTab } from './MetricsTab';
 import { lastDays, metricsExportUrl, metricsQuery, rangeProblem } from './metricsPeriod';
 import { NewChatButton } from './NewChat';
-import { OrderActionsRow } from './OrderActions';
+import { OrderActionsNote } from './OrderActions';
 import { ProductDialog } from './SellDialogs';
 import type { ChatEvent, ConversationDetail, ConversationSummary } from './types';
 
@@ -242,10 +242,9 @@ describe('lo que no carga se dice y se puede reintentar', () => {
     });
 });
 
-it('los botones apagados de un pedido dicen por qué, a la vista', () => {
-    mount(<OrderActionsRow conversationId="cnv_1" order={{ id: 'ord_1', number: '1043', actions: { cancel: 'plugin_old', address: 'plugin_old', prepay: 'plugin_old' } }} />);
-    expect(screen.getByText('Actualiza el plugin de tu sitio a la 0.1.16 para hacerlo desde el chat.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveAccessibleDescription(/Actualiza el plugin/);
+it('por qué no se puede cambiar un pedido se lee a la vista, no solo al pasar el cursor', () => {
+    mount(<OrderActionsNote orders={[{ actions: { cancel: 'plugin_old', address: 'plugin_old', prepay: 'plugin_old' } }]} />);
+    expect(screen.getByText('Para cancelar un pedido o cambiar su dirección desde aquí, actualiza el plugin de tu sitio a la 0.1.16.')).toBeVisible();
 });
 
 describe('métricas con fechas propias', () => {

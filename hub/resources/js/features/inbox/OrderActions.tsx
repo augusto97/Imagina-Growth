@@ -3,19 +3,22 @@ import { type ChangeEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ErrorState } from '@/components/ui/misc';
+import { ErrorState, FieldError } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime, formatMoney, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
+import { SettingsFooter } from './SettingsFooter';
 import {
     type AddressDraft,
     type DiscountType,
@@ -33,6 +36,8 @@ import {
     orderActionButtons,
     ordersBody,
     ordersChanged,
+    paidNote,
+    siteBlock,
     useOrdersSettings,
     useRequestOrderAction,
     useSaveOrdersSettings,
@@ -58,7 +63,7 @@ export function OrderActionsRow({ conversationId, order }: { conversationId: str
         return (
             <div className="igr:flex igr:items-start igr:justify-between igr:gap-2 igr:rounded-md igr:bg-muted/60 igr:px-2 igr:py-1.5 igr:text-support">
                 <span className="igr:flex igr:min-w-0 igr:items-start igr:gap-1.5">
-                    <Clock3 className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+                    <Clock3 className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
                     <span>
                         {t(openActionKey(pending))}
                         <span className="igr:block igr:text-muted-foreground">
@@ -71,7 +76,7 @@ export function OrderActionsRow({ conversationId, order }: { conversationId: str
                     <Button
                         size="sm"
                         variant="ghost"
-                        className="igr:h-6 igr:shrink-0 igr:px-2"
+                        className="igr:-my-1 igr:-mr-1 igr:h-7 igr:shrink-0 igr:px-2 igr:pointer-coarse:h-10"
                         loading={withdraw.isPending}
                         onClick={() =>
                             withdraw.mutate(pending.id, {
@@ -88,51 +93,35 @@ export function OrderActionsRow({ conversationId, order }: { conversationId: str
     }
 
     const buttons = orderActionButtons(order);
-    if (buttons.length === 0) return null;
-    // El porqué de cada botón apagado, a la vista (0.81.0): en el celular el título del botón no se puede ver.
-    const reasons = [...new Set(buttons.flatMap((b) => (b.blocked === null ? [] : [b.blocked])))];
-    const reasonId = (reason: string) => `order-blocked-${order.id}-${reason}`;
+    const paid = paidNote(order);
+    if (buttons.length === 0 && !paid) return null;
     return (
         <>
-            <div className="igr:flex igr:flex-wrap igr:gap-1">
-                {buttons.map((b) => {
-                    const Icon = ICONS[b.kind];
-                    return (
-                        <Button
-                            key={b.kind}
-                            size="sm"
-                            variant="outline"
-                            className="igr:h-7 igr:px-2"
-                            disabled={b.blocked !== null}
-                            aria-describedby={b.blocked !== null ? reasonId(b.blocked) : undefined}
-                            title={b.blocked !== null ? t(`inbox.orderActions.blocked.${b.blocked}`) : undefined}
-                            onClick={() => setOpen(b.kind)}
-                        >
-                            <Icon aria-hidden />
-                            {t(`inbox.orderActions.${b.kind}`)}
-                        </Button>
-                    );
-                })}
-            </div>
-            {reasons.map((reason) => (
-                <p key={reason} id={reasonId(reason)} className="igr:text-caption igr:text-muted-foreground">
-                    {/* Con otros botones que sí se pueden, se dice de cuál se habla. */}
-                    {buttons.some((b) => b.blocked === null) || reasons.length > 1 ? (
-                        <span className="igr:font-medium">
-                            {buttons
-                                .filter((b) => b.blocked === reason)
-                                .map((b) => t(`inbox.orderActions.${b.kind}`))
-                                .join(', ')}
-                            {': '}
-                        </span>
-                    ) : null}
-                    {t(`inbox.orderActions.blocked.${reason}`)}
-                </p>
-            ))}
+            {buttons.length > 0 ? (
+                <div className="igr:flex igr:flex-wrap igr:gap-1.5">
+                    {buttons.map((kind) => {
+                        const Icon = ICONS[kind];
+                        return (
+                            <Button key={kind} size="sm" variant="outline" className="igr:pointer-coarse:h-10" onClick={() => setOpen(kind)}>
+                                <Icon aria-hidden />
+                                {t(`inbox.orderActions.${kind}`)}
+                            </Button>
+                        );
+                    })}
+                </div>
+            ) : null}
+            {paid ? <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.orderActions.paid')}</p> : null}
             {open === 'address' ? <AddressDialog conversationId={conversationId} orderId={order.id} number={number} onClose={() => setOpen(null)} /> : null}
             {open === 'cancel' || open === 'prepay' ? <AskDialog conversationId={conversationId} orderId={order.id} number={number} kind={open} onClose={() => setOpen(null)} /> : null}
         </>
     );
+}
+
+/** Lo que falta en el sitio para cambiar los pedidos desde el chat, una sola vez al final de la lista. */
+export function OrderActionsNote({ orders }: { orders: readonly OrderActionsOfOrder[] }) {
+    const { t } = useTranslation();
+    const reason = siteBlock(orders);
+    return reason === null ? null : <p className="igr:mt-3 igr:text-caption igr:text-muted-foreground">{t(`inbox.orderActions.siteBlocked.${reason}`)}</p>;
 }
 
 /** Cancelar o pagar ya: una confirmación que dice qué le llega al cliente (y el descuento del pago anticipado). */
@@ -256,7 +245,7 @@ function discountText(type: DiscountType, value: string, currency: string, local
 export function OrdersCard() {
     const { workspace } = useWorkspace();
     const data = useOrdersSettings(workspace.id);
-    if (data.isError) return <ErrorState error={data.error} onRetry={() => void data.refetch()} />;
+    if (blockedByError(data)) return <ErrorState error={data.error} onRetry={() => void data.refetch()} />;
     if (data.isPending) return <Skeleton className="igr:h-48" />;
     return <OrdersForm key={JSON.stringify(data.data.settings)} data={data.data} />;
 }
@@ -272,14 +261,15 @@ function OrdersForm({ data }: { data: OrdersData }) {
     const s = data.stats;
     const currency = s.prepay.currency ?? workspace.currency;
     const money = (v: string) => formatMoney(v, currency, workspace.locale);
+    const used = s.cancel.asked + s.address.asked + s.prepay.offered > 0;
 
     return (
-        <Card className="igr:flex igr:flex-col">
+        <Card className="igr:overflow-hidden">
             <CardHeader>
                 <CardTitle>{t('inbox.orderActions.settings.title')}</CardTitle>
                 <CardDescription>{t('inbox.orderActions.settings.help')}</CardDescription>
             </CardHeader>
-            <CardContent className="igr:flex-1 igr:space-y-5">
+            <CardContent className="igr:space-y-5">
                 {data.plugin.old_sites.length > 0 ? (
                     <Callout tone="warning">
                         {t('inbox.orderActions.settings.oldPlugin', { version: data.plugin.version, sites: data.plugin.old_sites.map((site) => site.name).join(', ') })}
@@ -300,92 +290,82 @@ function OrdersForm({ data }: { data: OrdersData }) {
                         label={t('inbox.orderActions.settings.prepay')}
                         description={t('inbox.orderActions.settings.prepayHelp')}
                     />
-                    <div className="igr:grid igr:gap-3 igr:pl-1 igr:sm:grid-cols-2">
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="orders-discount-type">{t('inbox.orderActions.settings.discountType')}</Label>
-                            <Select id="orders-discount-type" value={draft.prepay.discount_type} disabled={!canManage} onChange={(e) => setPrepay({ discount_type: e.target.value as DiscountType })}>
-                                {(['percent', 'fixed', 'none'] as const).map((type) => (
-                                    <option key={type} value={type}>
-                                        {t(`inbox.orderActions.settings.discountTypes.${type}`)}
-                                    </option>
-                                ))}
-                            </Select>
-                        </div>
-                        {draft.prepay.discount_type !== 'none' ? (
+                    {draft.prepay.enabled ? (
+                        <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2 igr:sm:pl-14">
                             <div className="igr:space-y-1.5">
-                                <Label htmlFor="orders-discount-value">{t('inbox.orderActions.settings.discountValue')}</Label>
-                                <MoneyInput
-                                    id="orders-discount-value"
-                                    currency={workspace.currency}
-                                    locale={workspace.locale}
-                                    percent={draft.prepay.discount_type === 'percent'}
-                                    value={draft.prepay.discount_value === '0' ? '' : draft.prepay.discount_value}
-                                    disabled={!canManage}
-                                    aria-invalid={error !== null}
-                                    onValueChange={(v) => setPrepay({ discount_value: v })}
-                                />
-                                {error ? (
-                                    <p className="igr:text-support igr:text-destructive">
-                                        {t(error === 'max' ? 'inbox.orderActions.settings.discountMax' : 'inbox.orderActions.settings.discountRequired', { max: data.limits.percent_max })}
-                                    </p>
-                                ) : draft.prepay.discount_type === 'percent' ? (
-                                    <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.orderActions.settings.discountPercentHelp', { max: data.limits.percent_max })}</p>
-                                ) : null}
+                                <Label htmlFor="orders-discount-type">{t('inbox.orderActions.settings.discountType')}</Label>
+                                <Select id="orders-discount-type" value={draft.prepay.discount_type} disabled={!canManage} onChange={(e) => setPrepay({ discount_type: e.target.value as DiscountType })}>
+                                    {(['percent', 'fixed', 'none'] as const).map((type) => (
+                                        <option key={type} value={type}>
+                                            {t(`inbox.orderActions.settings.discountTypes.${type}`)}
+                                        </option>
+                                    ))}
+                                </Select>
                             </div>
-                        ) : null}
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="orders-hours">{t('inbox.orderActions.settings.hours')}</Label>
-                            <Select id="orders-hours" value={String(draft.prepay.hours)} disabled={!canManage} onChange={(e) => setPrepay({ hours: Number(e.target.value) })}>
-                                {hoursOptions(draft.prepay.hours).map((h) => (
-                                    <option key={h} value={h}>
-                                        {t('inbox.orderActions.settings.hoursValue', { count: h })}
-                                    </option>
-                                ))}
-                            </Select>
+                            {draft.prepay.discount_type !== 'none' ? (
+                                <div className="igr:space-y-1.5">
+                                    <Label htmlFor="orders-discount-value">{t('inbox.orderActions.settings.discountValue')}</Label>
+                                    <MoneyInput
+                                        id="orders-discount-value"
+                                        currency={workspace.currency}
+                                        locale={workspace.locale}
+                                        percent={draft.prepay.discount_type === 'percent'}
+                                        value={draft.prepay.discount_value === '0' ? '' : draft.prepay.discount_value}
+                                        disabled={!canManage}
+                                        aria-invalid={error !== null}
+                                        onValueChange={(v) => setPrepay({ discount_value: v })}
+                                    />
+                                    {error ? (
+                                        <FieldError htmlFor="orders-discount-value" message={t(error === 'max' ? 'inbox.orderActions.settings.discountMax' : 'inbox.orderActions.settings.discountRequired', { max: data.limits.percent_max })} />
+                                    ) : draft.prepay.discount_type === 'percent' ? (
+                                        <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.orderActions.settings.discountPercentHelp', { max: data.limits.percent_max })}</p>
+                                    ) : null}
+                                </div>
+                            ) : null}
+                            <div className="igr:space-y-1.5">
+                                <Label htmlFor="orders-hours">{t('inbox.orderActions.settings.hours')}</Label>
+                                <Select id="orders-hours" value={String(draft.prepay.hours)} disabled={!canManage} onChange={(e) => setPrepay({ hours: Number(e.target.value) })}>
+                                    {hoursOptions(draft.prepay.hours).map((h) => (
+                                        <option key={h} value={h}>
+                                            {t('inbox.orderActions.settings.hoursValue', { count: h })}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </div>
                         </div>
-                    </div>
-                </div>
-                <div className="igr:space-y-1.5">
-                    <p className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('inbox.orderActions.settings.stats', { days: s.days })}</p>
-                    <dl className="igr:grid igr:gap-2 igr:text-support igr:sm:grid-cols-3">
-                        <Stat label={t('inbox.orderActions.settings.statCancel')} value={t('inbox.orderActions.settings.statOf', { done: s.cancel.done, asked: s.cancel.asked })} />
-                        <Stat label={t('inbox.orderActions.settings.statAddress')} value={t('inbox.orderActions.settings.statOf', { done: s.address.done, asked: s.address.asked })} />
-                        <Stat label={t('inbox.orderActions.settings.statPrepay')} value={t('inbox.orderActions.settings.statOf', { done: s.prepay.paid, asked: s.prepay.offered })} />
-                    </dl>
-                    {s.prepay.paid > 0 ? (
-                        <p className="igr:text-xs igr:text-muted-foreground">
-                            {t('inbox.orderActions.settings.statPaidTotal', { total: money(s.prepay.paid_total) })}
-                            {Number(s.prepay.discount_total) > 0 ? ` · ${t('inbox.orderActions.settings.statDiscount', { total: money(s.prepay.discount_total) })}` : ''}
-                        </p>
                     ) : null}
                 </div>
+                {/* Sin nada en el mes no hay cifras: tres «0 de 0» no dicen nada. */}
+                {used ? (
+                    <div className="igr:space-y-1.5">
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.orderActions.settings.stats', { days: s.days })}</p>
+                        <FigureStrip>
+                            <FigureItem label={t('inbox.orderActions.settings.statCancel')} value={t('inbox.orderActions.settings.statOf', { done: s.cancel.done, asked: s.cancel.asked })} />
+                            <FigureItem label={t('inbox.orderActions.settings.statAddress')} value={t('inbox.orderActions.settings.statOf', { done: s.address.done, asked: s.address.asked })} />
+                            <FigureItem label={t('inbox.orderActions.settings.statPrepay')} value={t('inbox.orderActions.settings.statOf', { done: s.prepay.paid, asked: s.prepay.offered })} />
+                        </FigureStrip>
+                        {s.prepay.paid > 0 ? (
+                            <p className="igr:text-caption igr:text-muted-foreground">
+                                {t('inbox.orderActions.settings.statPaidTotal', { total: money(s.prepay.paid_total) })}
+                                {Number(s.prepay.discount_total) > 0 ? ` · ${t('inbox.orderActions.settings.statDiscount', { total: money(s.prepay.discount_total) })}` : ''}
+                            </p>
+                        ) : null}
+                    </div>
+                ) : null}
             </CardContent>
-            {canManage ? (
-                <CardFooter className="igr:justify-end">
-                    <Button
-                        size="sm"
-                        loading={save.isPending}
-                        disabled={!ordersChanged(draft, data.settings) || error !== null}
-                        onClick={() =>
-                            save.mutate(ordersBody(draft), {
-                                onSuccess: () => toast.success(t('inbox.orderActions.settings.saved')),
-                                onError: (e) => toast.error(errorMessage(e, t)),
-                            })
-                        }
-                    >
-                        {t('inbox.orderActions.settings.save')}
-                    </Button>
-                </CardFooter>
-            ) : null}
+            <SettingsFooter
+                changed={canManage && ordersChanged(draft, data.settings)}
+                blocked={error !== null}
+                saving={save.isPending}
+                label={t('inbox.orderActions.settings.save')}
+                onDiscard={() => setDraft({ prepay: { ...data.settings.prepay }, cod_cancel: data.settings.cod_cancel })}
+                onSave={() =>
+                    save.mutate(ordersBody(draft), {
+                        onSuccess: () => toast.success(t('inbox.orderActions.settings.saved')),
+                        onError: (e) => toast.error(errorMessage(e, t)),
+                    })
+                }
+            />
         </Card>
-    );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-    return (
-        <div className="igr:rounded-md igr:border igr:border-border igr:px-2.5 igr:py-1.5">
-            <dt className="igr:text-xs igr:text-muted-foreground">{label}</dt>
-            <dd className="igr:font-medium igr:tabular-nums">{value}</dd>
-        </div>
     );
 }

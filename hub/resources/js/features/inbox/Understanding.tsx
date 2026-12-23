@@ -46,15 +46,15 @@ function TranscriptBlock({ view, m, conversationId }: { view: NonNullable<Unders
     const preview = transcriptPreview(view.text);
     const long = preview !== view.text;
     return (
-        <div className="igr:rounded-lg igr:bg-muted/70 igr:px-2.5 igr:py-1.5 igr:text-[12.5px] igr:leading-5 igr:dark:bg-white/5">
+        <div className="igr:rounded-lg igr:bg-muted/70 igr:px-2.5 igr:py-1.5 igr:text-support igr:dark:bg-white/5">
             <button
                 type="button"
                 onClick={() => setOpen((v) => !v)}
                 aria-expanded={open}
                 disabled={!long}
-                className="igr:flex igr:w-full igr:items-center igr:gap-1.5 igr:rounded-sm igr:text-left igr:text-[11px] igr:font-medium igr:text-muted-foreground igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                className="igr:flex igr:w-full igr:items-center igr:gap-1.5 igr:rounded-sm igr:text-left igr:text-caption igr:font-medium igr:text-muted-foreground igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
             >
-                <AudioLines className="igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
+                <AudioLines className="igr:size-3.5 igr:shrink-0 igr:text-ai-icon" aria-hidden />
                 <span className="igr:flex-1">
                     {t('inbox.understanding.transcript')}
                     {duration ? <span className="igr:font-normal igr:tabular-nums"> · {duration}</span> : null}
@@ -78,10 +78,10 @@ function VisionBlock({ view, m, conversationId }: { view: NonNullable<Understand
         <div className="igr:space-y-1">
             {receipt ? (
                 <p
-                    className="igr:inline-flex igr:max-w-full igr:flex-wrap igr:items-center igr:gap-1 igr:rounded-full igr:border igr:border-warning/40 igr:bg-warning/10 igr:px-2 igr:py-0.5 igr:text-[11.5px] igr:font-medium igr:text-foreground"
+                    className="igr:inline-flex igr:max-w-full igr:flex-wrap igr:items-center igr:gap-1 igr:rounded-full igr:border igr:border-warning-line igr:bg-warning-soft igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium igr:text-foreground"
                     title={[receipt.bank, receipt.reference].filter(Boolean).join(' · ') || undefined}
                 >
-                    <ReceiptText className="igr:size-3.5 igr:text-warning" aria-hidden />
+                    <ReceiptText className="igr:size-3.5 igr:text-warning-icon" aria-hidden />
                     {t('inbox.understanding.receipt')}
                     {receipt.amount ? <span className="igr:tabular-nums">· {receipt.amount}</span> : null}
                     <span className="igr:font-normal igr:text-muted-foreground">· {t('inbox.understanding.unverified')}</span>
@@ -95,8 +95,8 @@ function VisionBlock({ view, m, conversationId }: { view: NonNullable<Understand
                     label={[receipt.amount, receipt.bank].filter(Boolean).join(' · ') || null}
                 />
             ) : null}
-            <p className="igr:flex igr:items-start igr:gap-1.5 igr:rounded-lg igr:bg-muted/70 igr:px-2.5 igr:py-1.5 igr:text-[12.5px] igr:leading-5 igr:dark:bg-white/5">
-                <Eye className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
+            <p className="igr:flex igr:items-start igr:gap-1.5 igr:rounded-lg igr:bg-muted/70 igr:px-2.5 igr:py-1.5 igr:text-support igr:dark:bg-white/5">
+                <Eye className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-ai-icon" aria-hidden />
                 <span className="igr:min-w-0 igr:break-words">
                     <span className="igr:font-medium igr:text-muted-foreground">{t('inbox.understanding.aiSees')} </span>
                     {view.text}
@@ -108,7 +108,7 @@ function VisionBlock({ view, m, conversationId }: { view: NonNullable<Understand
 
 function Working({ label }: { label: string }) {
     return (
-        <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-[11.5px] igr:text-muted-foreground" role="status">
+        <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground" role="status">
             <Loader2 className="igr:size-3.5 igr:animate-spin igr:motion-reduce:animate-none" aria-hidden />
             {label}
         </p>
@@ -121,7 +121,7 @@ function Failed({ label, retry, m, conversationId }: { label: string; retry: str
     const actions = useConversationActions(workspace.id, conversationId);
     const target = retryTarget(m);
     return (
-        <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-[11.5px] igr:text-muted-foreground">
+        <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
             <span className="igr:inline-flex igr:items-center igr:gap-1">
                 <AlertCircle className="igr:size-3.5 igr:shrink-0" aria-hidden />
                 {label}
@@ -150,16 +150,16 @@ export function SellBadge({ sell }: { sell: SellInfo }) {
     const step = sellStep(sell);
     const paid = sell.status === 'paid';
     return (
-        <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:rounded-lg igr:bg-black/5 igr:px-2 igr:py-1 igr:text-[11px] igr:dark:bg-white/10">
+        <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:rounded-lg igr:bg-black/5 igr:px-2 igr:py-1 igr:text-caption igr:dark:bg-white/10">
             <span className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium">
-                {paid ? <CheckCircle2 className="igr:size-3.5 igr:text-success" aria-hidden /> : <Link2 className="igr:size-3.5" aria-hidden />}
+                {paid ? <CheckCircle2 className="igr:size-3.5 igr:text-success-icon" aria-hidden /> : <Link2 className="igr:size-3.5" aria-hidden />}
                 {t(`inbox.sell.kind.${sell.kind}`)}
             </span>
             <ol className="igr:flex igr:items-center igr:gap-1" aria-label={t('inbox.sell.progress', { status: t(`inbox.sell.status.${sell.status}`) })}>
                 {(['sent', 'opened', 'paid'] as const).map((s, i) => (
                     <li key={s} className={cn('igr:inline-flex igr:items-center igr:gap-1', i > step && 'igr:opacity-45')} aria-current={i === step ? 'step' : undefined}>
                         {i > 0 ? <span className="igr:h-px igr:w-2.5 igr:bg-current igr:opacity-40" aria-hidden /> : null}
-                        <span className={cn('igr:size-1.5 igr:rounded-full igr:bg-current', i === step && paid && 'igr:bg-success')} aria-hidden />
+                        <span className={cn('igr:size-1.5 igr:rounded-full igr:bg-current', i === step && paid && 'igr:bg-success-icon')} aria-hidden />
                         <span className={cn(i === step && 'igr:font-medium')}>{t(`inbox.sell.status.${s}`)}</span>
                     </li>
                 ))}

@@ -30,8 +30,8 @@ export function FollowUpBar({ c }: { c: ConversationDetail }) {
     const stop = next.state !== 'stopped';
 
     return (
-        <div className="igr:flex igr:items-center igr:gap-2 igr:border-t igr:bg-muted/30 igr:px-3 igr:py-1 igr:text-xs igr:md:px-4" aria-label={t('inbox.followUp.barLabel')} role="group">
-            <Repeat className={cn('igr:size-3.5 igr:shrink-0', next.state === 'next' ? 'igr:text-primary' : 'igr:text-muted-foreground')} aria-hidden />
+        <div className="igr:flex igr:items-center igr:gap-2 igr:border-t igr:bg-muted/30 igr:px-3 igr:py-1 igr:text-support igr:md:px-4" aria-label={t('inbox.followUp.barLabel')} role="group">
+            <Repeat className={cn('igr:size-3.5 igr:shrink-0', next.state === 'next' ? 'igr:text-ai-icon' : 'igr:text-muted-foreground')} aria-hidden />
             <span className="igr:min-w-0 igr:flex-1">
                 <span className={next.state === 'next' ? 'igr:font-medium' : 'igr:text-muted-foreground'}>{text}</span>
                 {next.paid ? <span className="igr:text-muted-foreground"> · {t('inbox.followUp.paid')}</span> : null}
@@ -39,7 +39,7 @@ export function FollowUpBar({ c }: { c: ConversationDetail }) {
             <Button
                 size="sm"
                 variant="ghost"
-                className="igr:h-7 igr:shrink-0 igr:px-2"
+                className="igr:h-7 igr:shrink-0 igr:px-2 igr:pointer-coarse:h-10"
                 disabled={save.isPending}
                 onClick={() =>
                     save.mutate(!stop, {

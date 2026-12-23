@@ -106,7 +106,10 @@ describe('el cuadro de emojis', () => {
         const onPick = vi.fn();
         render(<EmojiPanel onPick={onPick} />);
         await user.click(screen.getByRole('button', { name: 'Tono de piel' }));
+        // El foco pasa a los tonos y, al elegir, vuelve a su botón: con el teclado no se pierde el lugar.
+        await waitFor(() => expect(screen.getByRole('radio', { name: 'Sin tono' })).toHaveFocus());
         await user.click(screen.getByRole('radio', { name: 'Medio' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Tono de piel' })).toHaveFocus());
         fireEvent.click(within(screen.getByRole('region', { name: 'Personas y manos' })).getByRole('button', { name: 'pulgar hacia arriba' }));
         expect(onPick).toHaveBeenCalledWith('👍🏽');
         expect(savedTone()).toBe(3);

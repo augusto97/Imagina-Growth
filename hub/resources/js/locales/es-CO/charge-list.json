@@ -5,6 +5,7 @@
         "forbiddenTitle": "Tu rol no ve los cobros",
         "forbidden": "Pídele a quien administra la cuenta que te deje usar la bandeja.",
         "search": "Buscar por persona, por lo que cobraste o por valor",
+        "searchShort": "Persona, concepto o valor",
         "period": "Periodo",
         "periods": {
             "30": "Últimos 30 días",
@@ -16,15 +17,26 @@
         "states": {
             "pending": "Pendientes",
             "review": "Por revisar",
+            "refund_due": "Por devolver",
             "paid": "Pagados",
             "expired": "Vencidos",
             "refunded": "Devueltos",
             "cancelled": "Anulados",
             "all": "Todos"
         },
+        "stage": {
+            "pending": "Pendiente",
+            "review": "Por revisar",
+            "refund_due": "Por devolver",
+            "paid": "Pagado",
+            "expired": "Vencido",
+            "refunded": "Devuelto",
+            "cancelled": "Anulado"
+        },
         "totals": {
             "pending": "Falta por cobrar:",
             "review": "En estos cobros:",
+            "refund_due": "Falta por devolver:",
             "paid": "Ya pagaron:",
             "expired": "Se vencieron sin pago:",
             "refunded": "Se devolvieron:",
@@ -33,6 +45,7 @@
         "empty": {
             "pending": "No tienes cobros pendientes",
             "review": "No hay nada por revisar",
+            "refund_due": "No hay nada por devolver",
             "paid": "No hay pagos en este periodo",
             "expired": "No se venció ningún cobro en este periodo",
             "refunded": "No se devolvió ningún pago en este periodo",
@@ -42,7 +55,8 @@
         "noResults": "Ningún cobro coincide con lo que buscas",
         "never": {
             "title": "Todavía no has cobrado por enlace",
-            "description": "Abre un chat y toca «Cobrar»: la persona recibe el enlace, paga y aquí ves si ya entró.",
+            "description": "Elige a quién le cobras y cuánto: la persona recibe el enlace, paga y aquí ves si ya entró.",
+            "descriptionOff": "Conecta tu cuenta de pagos y cobra con un enlace: la persona paga y aquí ves si ya entró.",
             "connect": "Conectar una pasarela"
         },
         "noContact": "Sin nombre",
@@ -53,6 +67,12 @@
             "extra": "Pagó {{extra}} de más por su cita. Devuélveselos en {{provider}}.",
             "extraHere": "Pagó {{extra}} de más por su cita en el negocio. Devuélveselos."
         },
+        "refundDue": {
+            "numbered": "Se canceló su cita: devuélvele {{amount}} en {{provider}} (pago {{number}}) y márcalo en la cita.",
+            "gateway": "Se canceló su cita: devuélvele {{amount}} en {{provider}} y márcalo en la cita.",
+            "here": "Se canceló su cita: devuélvele {{amount}} y márcalo en la cita."
+        },
+        "refundedPart": "Se devolvieron {{amount}} de {{total}}.",
         "balanceRefunded": "Se devolvió el saldo. Si la cita sigue, ese valor vuelve a quedar por cobrar.",
         "sentBy": {
             "user": "Lo mandó {{name}} el {{when}}",
@@ -99,6 +119,7 @@
         "cancelBooking": "{{name}} ya no podrá pagar «{{concept}}» con este enlace y la hora que tenía apartada queda libre.",
         "export": "Descargar",
         "exporting": "Preparando el archivo…",
-        "more": "Ver más"
+        "more": "Ver más",
+        "actions": "Más acciones"
     }
 }

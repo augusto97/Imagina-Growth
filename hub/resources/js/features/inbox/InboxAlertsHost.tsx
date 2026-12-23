@@ -1,28 +1,21 @@
-import { Hand, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
-import { Avatar } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
 import { fetchNoticePreferences, noticeKeys } from '@/features/notices/api';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
-import { cn } from '@/lib/cn';
 import { usePrivateChannel, useRealtimeBack, useRealtimeConnected } from '@/lib/realtime';
-import { createEventBatcher, fetchPeek, inboxKeys, useInboxBadge } from './api';
-import { ChannelBadge } from './ChannelIcon';
+import { type AlertCard, AlertCards, alertText } from './AlertCards';
+import { createEventBatcher, fetchPeek, inboxKeys, refreshLive, useInboxBadge } from './api';
 import { alertFor, conversationInPath, type InboxRealtimeEvent, titleWithCount } from './lib';
 import { useChatPrefs } from './prefs';
 import { clearChatNotices, showChatNotice } from './pwa';
-import { playChime, unlockSound } from './sound';
-import type { InboxBadge, InboxPeek } from './types';
+import { chimeOnce, unlockSound } from './sound';
+import type { InboxBadge } from './types';
 import { pushStateQuery } from './usePush';
 
-interface Card {
-    key: number;
-    kind: 'message' | 'handoff';
-    peek: InboxPeek | null;
-}
+/** Los que se guardan para contar «y 2 chats más»: uno por chat. */
+const MAX_CARDS = 20;
 
 /**
  * Los avisos de la bandeja con la app abierta, en cualquier pantalla (0.9.0): cuando llega un mensaje a un chat tuyo (o
@@ -42,7 +35,7 @@ export function InboxAlertsHost() {
     const queryClient = useQueryClient();
     const realtime = useRealtimeConnected();
     const badge = useInboxBadge(workspace.id, true, realtime ? 120_000 : 30_000);
-    const [cards, setCards] = useState<Card[]>([]);
+    const [cards, setCards] = useState<AlertCard[]>([]);
     const seq = useRef(0);
     const viewing = conversationInPath(location.pathname);
     const viewingRef = useRef(viewing);
@@ -91,11 +84,9 @@ export function InboxAlertsHost() {
     const notify = useCallback(
         async (kind: 'message' | 'handoff', conversation: string | null) => {
             const p = prefsRef.current;
-            if (p.sound) playChime(kind);
+            if (p.sound) void chimeOnce(kind, workspace.id, conversation === null);
             const peek = conversation ? await fetchPeek(workspace.id, conversation).catch(() => null) : null;
-            const name = peek?.name ?? t('inbox.alerts.someone');
-            const body = peek?.preview ?? (peek?.type && peek.type !== 'text' ? t(`inbox.attachment.${peek.type}`, { defaultValue: t('inbox.alerts.newMessage') }) : t('inbox.alerts.newMessage'));
-            const title = kind === 'handoff' ? t('inbox.alerts.handoffTitle', { name }) : name;
+            const { title, body } = alertText(t, kind, peek);
             const background = document.visibilityState !== 'visible' || !document.hasFocus();
             if (background && p.desktop && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
                 // «Mostrar el mensaje en el aviso» (0.77.0) vale también aquí: si no se pudo consultar, sale sin el texto.
@@ -121,10 +112,9 @@ export function InboxAlertsHost() {
                 }
             }
             const key = ++seq.current;
-            setCards((list) => [...list.filter((c) => c.peek?.id === undefined || c.peek.id !== peek?.id), { key, kind, peek }].slice(-3));
-            window.setTimeout(() => dismiss(key), kind === 'handoff' ? 15_000 : 8_000);
+            setCards((list) => [...list.filter((c) => c.peek?.id !== peek?.id), { key, kind, peek }].slice(-MAX_CARDS));
         },
-        [workspace.id, queryClient, t, open, dismiss],
+        [workspace.id, queryClient, t, open],
     );
 
     // El chat que se está viendo no deja avisos en la pantalla del celular (0.77.0): al abrirlo y al volver a la app.
@@ -143,7 +133,7 @@ export function InboxAlertsHost() {
     const badgeBatch = useMemo(
         () =>
             createEventBatcher((batch) => {
-                if (batch.lists) void queryClient.invalidateQueries({ queryKey: inboxKeys.badge(workspace.id) });
+                if (batch.lists) void refreshLive(queryClient, inboxKeys.badge(workspace.id));
             }),
         [queryClient, workspace.id],
     );
@@ -184,54 +174,18 @@ export function InboxAlertsHost() {
         void badge.refetch().then((r) => announce(before, r.data ?? null));
     });
 
-    if (cards.length === 0) return null;
+    // Al abrir el chat por otro lado (la lista, un atajo), su aviso ya no dice nada nuevo.
+    const waiting = cards.filter((c) => c.peek === null || c.peek.id !== viewing);
     return (
-        <div className="igr:pointer-events-none igr:fixed igr:right-3 igr:bottom-[calc(0.75rem+env(safe-area-inset-bottom))] igr:z-50 igr:flex igr:w-[min(22rem,calc(100vw-1.5rem))] igr:flex-col igr:gap-2" role="status" aria-live="polite">
-            {cards.map((card) => (
-                <div
-                    key={card.key}
-                    className={cn(
-                        'igr:pointer-events-auto igr:flex igr:items-start igr:gap-3 igr:rounded-2xl igr:border igr:bg-popover igr:p-3 igr:shadow-xl igr:ring-1 igr:ring-black/5 igr-enter',
-                        card.kind === 'handoff' && 'igr:border-warning/40',
-                    )}
-                >
-                    <span className="igr:relative igr:shrink-0">
-                        {card.kind === 'handoff' ? (
-                            <span className="igr:flex igr:size-9 igr:items-center igr:justify-center igr:rounded-full igr:bg-warning/15 igr:text-warning">
-                                <Hand className="igr:size-4" aria-hidden />
-                            </span>
-                        ) : (
-                            <Avatar name={card.peek?.name ?? '?'} seed={card.peek?.id} />
-                        )}
-                        {card.peek ? <ChannelBadge channel={card.peek.channel} /> : null}
-                    </span>
-                    <div className="igr:min-w-0 igr:flex-1">
-                        <p className="igr:truncate igr:text-support igr:font-semibold">
-                            {card.kind === 'handoff' ? t('inbox.alerts.handoffTitle', { name: card.peek?.name ?? t('inbox.alerts.someone') }) : (card.peek?.name ?? t('inbox.alerts.newMessage'))}
-                        </p>
-                        <p className="igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">
-                            {card.peek?.preview ?? (card.peek?.type && card.peek.type !== 'text' ? t(`inbox.attachment.${card.peek.type}`, { defaultValue: '' }) : t('inbox.alerts.openInbox'))}
-                        </p>
-                        <div className="igr:mt-2 igr:flex igr:gap-1.5">
-                            <Button
-                                size="sm"
-                                variant={card.kind === 'handoff' ? 'default' : 'outline'}
-                                className="igr:h-7"
-                                onClick={() => {
-                                    dismiss(card.key);
-                                    if (card.peek) open(card.peek.id);
-                                    else void navigate(`/w/${workspace.id}/bandeja`);
-                                }}
-                            >
-                                {t('inbox.alerts.open')}
-                            </Button>
-                        </div>
-                    </div>
-                    <Button size="icon" variant="ghost" className="igr:-mt-1 igr:-mr-1 igr:size-7" onClick={() => dismiss(card.key)} aria-label={t('inbox.alerts.dismiss')}>
-                        <X aria-hidden />
-                    </Button>
-                </div>
-            ))}
-        </div>
+        <AlertCards
+            cards={waiting}
+            chatOpen={viewing !== null}
+            onOpen={(card) => {
+                dismiss(card.key);
+                if (card.peek) open(card.peek.id);
+                else void navigate(`/w/${workspace.id}/bandeja`);
+            }}
+            onDismiss={dismiss}
+        />
     );
 }

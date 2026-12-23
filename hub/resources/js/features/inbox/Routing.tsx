@@ -4,18 +4,20 @@ import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CARD_ROW, CARD_ROWS, CardContent, CardDescription, CardHeader, CardHeading, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Checkbox, Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ErrorState } from '@/components/ui/misc';
+import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import { useInboxAgents, useInboxSettings, useSaveInboxSettings } from './api';
+import { SettingsFooter } from './SettingsFooter';
 import {
     CONDITION_KEYS,
     type ConditionKey,
@@ -66,35 +68,45 @@ export function TeamsCard() {
     const max = teams.data?.max ?? 20;
 
     return (
-        <Card className="igr:flex igr:flex-col">
-            <CardHeader>
-                <CardTitle>{t('inbox.teams.title')}</CardTitle>
-                <CardDescription>{t('inbox.teams.help')}</CardDescription>
-            </CardHeader>
-            <CardContent className="igr:flex-1 igr:space-y-2">
-                {teams.isError ? <ErrorState error={teams.error} onRetry={() => void teams.refetch()} /> : null}
-                {teams.isPending ? <Skeleton className="igr:h-24" /> : null}
-                {teams.isSuccess && list.length === 0 ? <p className="igr:text-support igr:text-muted-foreground">{t('inbox.teams.empty')}</p> : null}
+        <Card className="igr:overflow-hidden">
+            <CardHeading
+                as="h3"
+                title={t('inbox.teams.title')}
+                description={t(teams.isSuccess && list.length === 0 ? 'inbox.teams.empty' : 'inbox.teams.help')}
+                action={
+                    canManage ? (
+                        <Button size="sm" variant="outline" disabled={list.length >= max} onClick={() => setEditing('new')}>
+                            <Plus aria-hidden />
+                            {t('inbox.teams.add')}
+                        </Button>
+                    ) : null
+                }
+            />
+            {blockedByError(teams) ? (
+                <div className="igr:px-4 igr:pb-4 igr:sm:px-5 igr:sm:pb-5">
+                    <ErrorState error={teams.error} onRetry={() => void teams.refetch()} />
+                </div>
+            ) : null}
+            {teams.isPending ? <Skeleton className="igr:mx-4 igr:mb-4 igr:h-14 igr:sm:mx-5" /> : null}
+            <div className={list.length > 0 ? CARD_ROWS : undefined}>
                 {list.map((team) => {
                     const { online, total } = teamAvailability(team);
                     return (
-                        <div key={team.id} className="igr:flex igr:items-center igr:gap-3 igr:rounded-lg igr:border igr:p-2.5" data-testid="team-row">
-                            <span className="igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-md igr:bg-muted">
-                                <Users className="igr:size-4" aria-hidden />
-                            </span>
+                        <div key={team.id} className={CARD_ROW} data-testid="team-row">
+                            <Users className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                             <div className="igr:min-w-0 igr:flex-1">
                                 <p className="igr:flex igr:items-center igr:gap-1.5 igr:font-medium">
                                     <span className="igr:truncate">{team.name}</span>
                                     {team.mine ? <Badge variant="secondary">{t('inbox.teams.mine')}</Badge> : null}
                                     {team.waiting > 0 ? <Badge variant="warning">{t('inbox.teams.waiting', { count: team.waiting })}</Badge> : null}
                                 </p>
-                                <p className="igr:truncate igr:text-xs igr:text-muted-foreground">
+                                <p className="igr:truncate igr:text-caption igr:text-muted-foreground">
                                     {total === 0 ? t('inbox.teams.noMembers') : t('inbox.teams.available', { online, count: total })} · {t(`inbox.routing.method.${team.method}`)}
                                 </p>
                             </div>
                             <div className="igr:hidden igr:-space-x-1.5 igr:sm:flex">
                                 {team.members.slice(0, 4).map((m) => (
-                                    <Avatar key={m.id} name={m.name} seed={m.id} size="sm" className="igr:size-6 igr:text-[9px] igr:ring-2 igr:ring-background" />
+                                    <Avatar key={m.id} name={m.name} seed={m.id} size="xs" className="igr:size-6 igr:ring-2 igr:ring-background" />
                                 ))}
                             </div>
                             {canManage ? (
@@ -110,15 +122,7 @@ export function TeamsCard() {
                         </div>
                     );
                 })}
-            </CardContent>
-            {canManage ? (
-                <CardFooter>
-                    <Button size="sm" variant="outline" disabled={list.length >= max} onClick={() => setEditing('new')}>
-                        <Plus aria-hidden />
-                        {t('inbox.teams.add')}
-                    </Button>
-                </CardFooter>
-            ) : null}
+            </div>
             {editing !== null ? (
                 <TeamDialog team={editing === 'new' ? undefined : editing} teams={list} agents={agents.data?.data ?? []} onClose={() => setEditing(null)} />
             ) : null}
@@ -171,18 +175,18 @@ function TeamDialog({ team, teams, agents, onClose }: { team?: InboxTeam; teams:
                             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                             onBlur={() => setTouched(true)}
                         />
-                        {touched && problem ? <p className="igr:text-xs igr:text-destructive">{t(`inbox.teams.problem.${problem}`)}</p> : null}
+                        <FieldError htmlFor="team-name" message={touched && problem ? t(`inbox.teams.problem.${problem}`) : undefined} />
                     </div>
                     <fieldset className="igr:space-y-1.5">
                         <legend className="igr:text-support igr:font-medium">{t('inbox.teams.members')}</legend>
-                        {agents.length === 0 ? <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.teams.noAgents')}</p> : null}
+                        {agents.length === 0 ? <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.teams.noAgents')}</p> : null}
                         <div className="igr:max-h-56 igr:space-y-1 igr:overflow-y-auto">
                             {agents.map((a) => (
                                 <label key={a.id} className="igr:flex igr:cursor-pointer igr:items-center igr:gap-2 igr:rounded-md igr:px-1.5 igr:py-1 igr:hover:bg-accent">
                                     <Checkbox checked={draft.members.includes(a.id)} onChange={() => setDraft({ ...draft, members: toggleMember(draft.members, a.id) })} />
-                                    <Avatar name={a.name} seed={a.id} size="sm" className="igr:size-5 igr:text-[9px]" />
+                                    <Avatar name={a.name} seed={a.id} size="xs" />
                                     <span className="igr:flex-1 igr:truncate">{a.name}</span>
-                                    {a.online ? <span className="igr:size-2 igr:rounded-full igr:bg-success" title={t('inbox.available')} aria-label={t('inbox.available')} /> : null}
+                                    {a.online ? <span className="igr:size-2 igr:rounded-full igr:bg-success-icon" title={t('inbox.available')} aria-label={t('inbox.available')} /> : null}
                                 </label>
                             ))}
                         </div>
@@ -196,7 +200,7 @@ function TeamDialog({ team, teams, agents, onClose }: { team?: InboxTeam; teams:
                                 </option>
                             ))}
                         </Select>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t(`inbox.routing.methodHelp.${draft.method}`)}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t(`inbox.routing.methodHelp.${draft.method}`)}</p>
                     </div>
                 </div>
                 <DialogFooter>
@@ -231,9 +235,11 @@ function TeamDialog({ team, teams, agents, onClose }: { team?: InboxTeam; teams:
 export function RoutingCard() {
     const { workspace } = useWorkspace();
     const settings = useInboxSettings(workspace.id);
-    if (settings.isError) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
+    if (blockedByError(settings)) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
     if (settings.isPending) return <Skeleton className="igr:h-48" />;
-    return <RoutingForm settings={settings.data} />;
+    const { auto_assign, rules, routing } = settings.data;
+    // La clave reinicia el borrador cuando cambia lo guardado (por ejemplo, después de guardar).
+    return <RoutingForm key={JSON.stringify({ auto_assign, rules, routing })} settings={settings.data} />;
 }
 
 function RoutingForm({ settings }: { settings: InboxSettings }) {
@@ -243,8 +249,10 @@ function RoutingForm({ settings }: { settings: InboxSettings }) {
     const agents = useInboxAgents(workspace.id);
     const teams = useInboxTeams(workspace.id);
     const save = useSaveInboxSettings(workspace.id);
-    const [draft, setDraft] = useState<RoutingDraft>({ auto_assign: settings.auto_assign, rules: settings.rules, routing: settings.routing });
-    const [maxText, setMaxText] = useState(settings.routing.max_open === null ? '' : String(settings.routing.max_open));
+    const saved: RoutingDraft = { auto_assign: settings.auto_assign, rules: settings.rules, routing: settings.routing };
+    const savedMax = settings.routing.max_open === null ? '' : String(settings.routing.max_open);
+    const [draft, setDraft] = useState<RoutingDraft>(saved);
+    const [maxText, setMaxText] = useState(savedMax);
     const limits = settings.routing_limits;
     const people = agents.data?.data ?? [];
     const teamList = teams.data?.data ?? [];
@@ -257,12 +265,12 @@ function RoutingForm({ settings }: { settings: InboxSettings }) {
     const setRouting = (patch: Partial<RoutingDraft['routing']>) => setDraft({ ...draft, routing: { ...draft.routing, ...patch } });
 
     return (
-        <Card className="igr:flex igr:flex-col igr:lg:col-span-2">
+        <Card className="igr:overflow-hidden igr:lg:col-span-2">
             <CardHeader>
                 <CardTitle>{t('inbox.settings.assignment')}</CardTitle>
                 <CardDescription>{t('inbox.settings.assignmentHelp')}</CardDescription>
             </CardHeader>
-            <CardContent className="igr:flex-1 igr:space-y-5">
+            <CardContent className="igr:space-y-5">
                 <Switch
                     checked={draft.auto_assign}
                     disabled={!canManage}
@@ -274,7 +282,7 @@ function RoutingForm({ settings }: { settings: InboxSettings }) {
                     <p id="routing-rules" className="igr:text-support igr:font-medium">
                         {t('inbox.settings.rules')}
                     </p>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.routing.rulesHelp')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.routing.rulesHelp')}</p>
                     {draft.rules.map((rule, i) => (
                         <RuleRow
                             key={i}
@@ -314,7 +322,7 @@ function RoutingForm({ settings }: { settings: InboxSettings }) {
                                 </option>
                             ))}
                         </Select>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t(`inbox.routing.methodHelp.${draft.routing.method}`)}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t(`inbox.routing.methodHelp.${draft.routing.method}`)}</p>
                     </div>
                     <div className="igr:space-y-1.5">
                         <Label htmlFor="routing-max">{t('inbox.routing.maxOpen')}</Label>
@@ -330,7 +338,7 @@ function RoutingForm({ settings }: { settings: InboxSettings }) {
                                 if (v !== 'invalid') setRouting({ max_open: v });
                             }}
                         />
-                        <p className={max === 'invalid' ? 'igr:text-xs igr:text-destructive' : 'igr:text-xs igr:text-muted-foreground'}>
+                        <p className={max === 'invalid' ? 'igr:text-caption igr:text-destructive' : 'igr:text-caption igr:text-muted-foreground'}>
                             {max === 'invalid' ? t('inbox.routing.maxOpenInvalid', { max: limits.max_open }) : t('inbox.routing.maxOpenHelp')}
                         </p>
                     </div>
@@ -350,23 +358,22 @@ function RoutingForm({ settings }: { settings: InboxSettings }) {
                     />
                 </section>
             </CardContent>
-            {canManage ? (
-                <CardFooter className="igr:justify-end">
-                    <Button
-                        size="sm"
-                        loading={save.isPending}
-                        disabled={blocked}
-                        onClick={() =>
-                            save.mutate(routingBody(draft), {
-                                onSuccess: () => toast.success(t('inbox.settings.saved')),
-                                onError: (e) => toast.error(errorMessage(e, t)),
-                            })
-                        }
-                    >
-                        {t('inbox.settings.save')}
-                    </Button>
-                </CardFooter>
-            ) : null}
+            <SettingsFooter
+                changed={canManage && (JSON.stringify(routingBody(draft)) !== JSON.stringify(routingBody(saved)) || maxText.trim() !== savedMax)}
+                blocked={blocked}
+                saving={save.isPending}
+                label={t('inbox.settings.save')}
+                onDiscard={() => {
+                    setDraft(saved);
+                    setMaxText(savedMax);
+                }}
+                onSave={() =>
+                    save.mutate(routingBody(draft), {
+                        onSuccess: () => toast.success(t('inbox.settings.saved')),
+                        onError: (e) => toast.error(errorMessage(e, t)),
+                    })
+                }
+            />
         </Card>
     );
 }
@@ -404,9 +411,9 @@ function RuleRow({
     const setWhen = (patch: RoutingRule['when']) => onChange({ ...rule, when: { ...rule.when, ...patch } });
 
     return (
-        <div className="igr:space-y-2 igr:rounded-lg igr:border igr:p-2.5" data-testid="routing-rule">
+        <div className="igr:space-y-2 igr:rounded-lg igr:bg-muted/60 igr:p-3" data-testid="routing-rule">
             <div className="igr:flex igr:items-center igr:gap-1">
-                <span className="igr:text-xs igr:font-medium igr:text-muted-foreground">{t('inbox.routing.ruleN', { n: index + 1 })}</span>
+                <span className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('inbox.routing.ruleN', { n: index + 1 })}</span>
                 <span className="igr:flex-1" />
                 {!disabled ? (
                     <>
@@ -422,11 +429,11 @@ function RuleRow({
                     </>
                 ) : null}
             </div>
-            <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.routing.when')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.routing.when')}</p>
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                 {used.map((key) => (
-                    <span key={key} className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:bg-muted igr:py-0.5 igr:pr-0.5 igr:pl-2">
-                        <span className="igr:text-xs">{t(`inbox.routing.condition.${key}`)}</span>
+                    <span key={key} className="igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:bg-card igr:py-0.5 igr:pr-0.5 igr:pl-2">
+                        <span className="igr:text-caption">{t(`inbox.routing.condition.${key}`)}</span>
                         <ConditionValue condKey={key} rule={rule} accounts={accounts} labelMax={labelMax} disabled={disabled} onChange={setWhen} />
                         {!disabled ? (
                             <Button size="icon" variant="ghost" className="igr:size-6" aria-label={t('inbox.routing.removeCondition')} onClick={() => onChange({ ...rule, when: withoutCondition(rule.when, key) })}>
@@ -438,7 +445,7 @@ function RuleRow({
                 {!disabled && next !== null ? (
                     <Select
                         aria-label={t('inbox.routing.addCondition')}
-                        className="igr:h-7 igr:w-auto igr:text-xs"
+                        className="igr:h-7 igr:w-auto igr:text-caption"
                         value=""
                         onChange={(e) => {
                             const key = CONDITION_KEYS.find((k) => k === e.target.value);
@@ -457,7 +464,7 @@ function RuleRow({
                 ) : null}
             </div>
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                <span className="igr:text-xs igr:text-muted-foreground">{t('inbox.routing.goesTo')}</span>
+                <span className="igr:text-caption igr:text-muted-foreground">{t('inbox.routing.goesTo')}</span>
                 <Select aria-label={t('inbox.routing.goesTo')} className="igr:h-8 igr:w-auto igr:min-w-44" disabled={disabled} value={targetValue(rule.to)} onChange={(e) => onChange({ ...rule, to: parseTarget(e.target.value) })}>
                     {teams.length > 0 ? (
                         <optgroup label={t('inbox.routing.teamsGroup')}>
@@ -477,7 +484,7 @@ function RuleRow({
                     </optgroup>
                 </Select>
             </div>
-            {problem ? <p className="igr:text-xs igr:text-destructive">{t(`inbox.routing.problem.${problem}`)}</p> : null}
+            {problem ? <p className="igr:text-caption igr:text-destructive">{t(`inbox.routing.problem.${problem}`)}</p> : null}
         </div>
     );
 }
@@ -499,7 +506,7 @@ function ConditionValue({
 }) {
     const { t } = useTranslation();
     const label = t(`inbox.routing.condition.${condKey}`);
-    const cls = 'igr:h-6 igr:w-auto igr:border-0 igr:bg-background igr:py-0 igr:text-xs';
+    const cls = 'igr:h-6 igr:w-auto igr:border-0 igr:bg-background igr:py-0 igr:text-caption';
     switch (condKey) {
         case 'channel':
             return (

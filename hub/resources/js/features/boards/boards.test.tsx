@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { PHONE_QUERY } from '@/hooks/useMedia';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
+import { useToasts } from '@/stores/toast';
 import { eventLine } from '@/features/inbox/lib';
 import type { ChatEvent } from '@/features/inbox/types';
 import { BOARD_POLL_MS } from './api';
@@ -220,7 +222,7 @@ describe('la pantalla de Tableros', () => {
         render(wrap(<BoardsPage />));
 
         expect(await screen.findByRole('list', { name: 'Columnas: Por contactar, Le envié precios, Esperando pago, Pagó' })).toBeTruthy();
-        await user.click(screen.getByRole('button', { name: 'Usar la plantilla Ventas' }));
+        await user.click(screen.getByRole('button', { name: 'Usar esta plantilla: Ventas' }));
         expect(screen.getByLabelText<HTMLInputElement>('Nombre del tablero').value).toBe('Ventas');
         await user.click(screen.getByRole('button', { name: 'Crear tablero' }));
 
@@ -256,6 +258,77 @@ describe('la pantalla de Tableros', () => {
         await user.click(screen.getByRole('button', { name: 'Opciones de Luis' }));
         await user.click(screen.getByRole('menuitem', { name: 'Pagó' }));
         await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/boards/brd_1/cards/b', { column: 'pago' }));
+    });
+
+    describe('un tablero con muchas personas (0.84.0, C29)', () => {
+        // 120 por contactar y 1 en «Le envié precios»; el hub manda solo las que se le piden.
+        const people = Array.from({ length: 120 }, (_, i) => card(`p${i + 1}`, `Persona ${i + 1}`));
+        const big = (url: string): BoardDetail => {
+            const q = new URL(url, 'https://x.test').searchParams;
+            const n = Number(q.get('more[porcontactar]') ?? q.get('top'));
+            return { ...summary, total: 121, columns: [{ ...porContactar, count: 120, cards: people.slice(0, n) }, { ...precios, cards: [card('c', 'Zoila')] }, { ...pago, cards: [] }] };
+        };
+        let asked: string[] = [];
+        beforeEach(() => {
+            asked = [];
+            vi.spyOn(api, 'get').mockImplementation((url: string) => {
+                if (url.endsWith('/boards')) return Promise.resolve({ data: [{ ...summary, total: 121 }], limits, colors: [], can_manage_all: false });
+                asked.push(new URL(url, 'https://x.test').search);
+                return Promise.resolve(big(url));
+            });
+        });
+
+        it('trae y pinta las primeras 50 de cada columna, con cuántas hay, y «Ver más» trae las que siguen de esa', async () => {
+            const user = userEvent.setup();
+            render(wrap(<BoardsPage />));
+            const column = await screen.findByRole('region', { name: 'Por contactar' });
+            expect(asked).toEqual(['?top=50']);
+            expect(within(column).getAllByRole('link')).toHaveLength(50);
+            expect(within(column).getByText('120')).toBeTruthy();
+            expect(within(screen.getByRole('region', { name: 'Le envié precios' })).queryByRole('button', { name: /Ver/ })).toBeNull();
+
+            await user.click(within(column).getByRole('button', { name: 'Ver 50 más' }));
+            await waitFor(() => expect(within(column).getAllByRole('link')).toHaveLength(100));
+            expect(asked.at(-1)).toBe('?top=50&more%5Bporcontactar%5D=100');
+            await user.click(within(column).getByRole('button', { name: 'Ver 20 más' }));
+            await waitFor(() => expect(within(column).getAllByRole('link')).toHaveLength(120));
+            expect(within(column).queryByRole('button', { name: /Ver/ })).toBeNull();
+        });
+
+        it('buscar mira a todas las personas, no solo a las que se ven', async () => {
+            const user = userEvent.setup();
+            render(wrap(<BoardsPage />));
+            await screen.findByRole('region', { name: 'Por contactar' });
+            await user.type(screen.getByRole('searchbox', { name: 'Buscar en el tablero' }), 'persona 118');
+            expect(await screen.findByRole('link', { name: 'Persona 118' })).toBeTruthy();
+            expect(asked.at(-1)).toBe('?top=2000');
+            expect(within(screen.getByRole('region', { name: 'Le envié precios' })).getByText('Nadie con ese nombre en esta columna.')).toBeTruthy();
+        });
+
+        it('soltar al final de lo que se ve la deja ahí, y se sigue viendo', async () => {
+            const put = vi.spyOn(api, 'put').mockResolvedValue({});
+            render(wrap(<BoardsPage />));
+            const column = await screen.findByRole('region', { name: 'Por contactar' });
+            const item = screen.getByRole('link', { name: 'Zoila' }).closest('li') as HTMLElement;
+            const dataTransfer = { setData: vi.fn(), effectAllowed: '' };
+            fireEvent.dragStart(item, { dataTransfer });
+            fireEvent.dragOver(column, { dataTransfer });
+            fireEvent.drop(column, { dataTransfer });
+            await waitFor(() => expect(put).toHaveBeenCalledWith('/api/w/ws_1/boards/brd_1/cards/c', { column: 'porcontactar', index: 50 }));
+            await waitFor(() => expect(asked.at(-1)).toBe('?top=50&more%5Bporcontactar%5D=51'));
+        });
+    });
+
+    it('en el celular cada columna se nombra una vez y se elige arriba', async () => {
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === PHONE_QUERY, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.endsWith('/boards') ? { data: [summary], limits, colors: [], can_manage_all: false } : detail));
+        render(wrap(<BoardsPage />));
+        expect(await screen.findByRole('link', { name: 'Ana Gómez' })).toBeTruthy();
+        expect(screen.getAllByText('Por contactar')).toHaveLength(1);
+        await user.click(screen.getByRole('button', { name: /^Pagó/ }));
+        expect(screen.getByText(/Nadie en esta columna\. Agrega a alguien/)).toBeTruthy();
+        vi.unstubAllGlobals();
     });
 
     it('lo que mueve otra persona se ve solo mientras el tablero está abierto (0.78.0)', async () => {
@@ -306,25 +379,39 @@ describe('el desplegable del chat', () => {
         { id: 'brd_2', name: 'Postventa', columns: [{ key: 'llamar', label: 'Llamar', color: 'red' }], card: null },
     ];
 
-    it('un desplegable por tablero: mueve de columna, agrega y quita', async () => {
+    it('un menú por tablero: mueve de columna, agrega, quita y se puede deshacer', async () => {
         const user = userEvent.setup();
+        const url = '/api/w/ws_1/inbox/conversations/cnv_9/boards/';
         vi.spyOn(api, 'get').mockResolvedValue({ data: boards });
         const post = vi.spyOn(api, 'post').mockResolvedValue({ data: boards });
         render(wrap(<ChatBoards conversationId="cnv_9" />));
 
-        const seguimiento = await screen.findByLabelText<HTMLSelectElement>('Seguimiento');
-        expect(seguimiento.value).toBe('precios');
-        expect(within(seguimiento).getByRole('option', { name: 'Quitar del tablero' })).toBeTruthy();
-        const postventa = screen.getByLabelText<HTMLSelectElement>('Postventa');
-        expect(postventa.value).toBe('');
-        expect(within(postventa).getByRole('option', { name: 'Fuera del tablero' })).toBeTruthy();
+        const seguimiento = await screen.findByLabelText('Seguimiento');
+        expect(seguimiento).toHaveTextContent('Le envié precios');
+        const postventa = screen.getByLabelText('Postventa');
+        expect(postventa).toHaveTextContent('Fuera del tablero');
 
-        await user.selectOptions(seguimiento, 'pago');
-        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/conversations/cnv_9/boards/brd_1', { column: 'pago' }));
-        await user.selectOptions(postventa, 'llamar');
-        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/conversations/cnv_9/boards/brd_2', { column: 'llamar' }));
-        await user.selectOptions(seguimiento, '');
-        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/conversations/cnv_9/boards/brd_1', { column: null }));
+        await user.click(seguimiento);
+        // La suya marcada; quitarlo va aparte, al final.
+        expect((await screen.findAllByRole('menuitemradio')).map((o) => [o.textContent, o.getAttribute('aria-checked')])).toEqual([
+            ['Por contactar', 'false'],
+            ['Le envié precios', 'true'],
+            ['Pagó', 'false'],
+            ['Quitar del tablero', 'false'],
+        ]);
+        await user.click(screen.getByRole('menuitemradio', { name: 'Pagó' }));
+        await waitFor(() => expect(post).toHaveBeenLastCalledWith(`${url}brd_1`, { column: 'pago' }));
+        const moved = useToasts.getState().toasts.at(-1);
+        expect(moved?.title).toBe('Pasó a Pagó en Seguimiento');
+        moved?.action?.onClick();
+        await waitFor(() => expect(post).toHaveBeenLastCalledWith(`${url}brd_1`, { column: 'precios' }));
+
+        await user.click(postventa);
+        await user.click(await screen.findByRole('menuitemradio', { name: 'Llamar' }));
+        await waitFor(() => expect(post).toHaveBeenLastCalledWith(`${url}brd_2`, { column: 'llamar' }));
+        await user.click(seguimiento);
+        await user.click(await screen.findByRole('menuitemradio', { name: 'Quitar del tablero' }));
+        await waitFor(() => expect(post).toHaveBeenLastCalledWith(`${url}brd_1`, { column: null }));
     });
 
     it('con más de tres, primero los suyos y el resto detrás de «Ver más» (0.80.0)', async () => {
@@ -337,7 +424,7 @@ describe('el desplegable del chat', () => {
         expect(await screen.findByLabelText('Extra 4')).toBeTruthy();
         expect(screen.queryByLabelText('Extra 3')).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Ver 1 tablero más' }));
-        expect(screen.getAllByRole('combobox').map((s) => s.id)).toEqual(['chat-board-brd_x1', 'chat-board-brd_x2', 'chat-board-brd_x3', 'chat-board-brd_x4']);
+        expect(screen.getAllByRole('button', { name: /^Extra/ }).map((s) => s.id)).toEqual(['chat-board-brd_x1', 'chat-board-brd_x2', 'chat-board-brd_x3', 'chat-board-brd_x4']);
         await user.click(screen.getByRole('button', { name: 'Ver menos' }));
         expect(screen.queryByLabelText('Extra 3')).toBeNull();
     });

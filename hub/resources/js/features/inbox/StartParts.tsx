@@ -4,6 +4,7 @@ import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { blockedByError } from '@/lib/staleQuery';
 import { useChatActions } from './api';
 import { actionItems, blockKey, shortName } from './chatActions';
 import type { ChatActions, ChatTaskKind, ConversationDetail, StartChatTask } from './types';
@@ -47,7 +48,7 @@ export function FirstMessage({ text }: { text: string | null | undefined }) {
     if (!text) return null;
     return (
         <div className="igr:rounded-xl igr:bg-muted/60 igr:p-3" data-testid="first-message">
-            <p className="igr:text-xs igr:text-muted-foreground">{t('chatActions.start.preview')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('chatActions.start.preview')}</p>
             <p className="igr:mt-1 igr:text-support igr:break-words igr:whitespace-pre-wrap">{text}</p>
         </div>
     );
@@ -70,7 +71,7 @@ export function StartGate({ c, kind, children }: { c: ConversationDetail; kind: 
             </div>
         );
     }
-    if (!query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+    if (blockedByError(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     const item = actionItems(query.data, { charges: false, forms: false, task: c.task }).find((i) => i.key === kind);
     if (!item?.available) return <Callout tone="warning">{t(blockKey({ reason: item?.reason ?? 'unsupported', by: item?.by ?? null }), { name: item?.by ?? '' })}</Callout>;
     return <>{children(query.data, shortName(c.contact?.name) ?? t('chatActions.somePerson'))}</>;

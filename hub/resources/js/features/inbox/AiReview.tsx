@@ -9,7 +9,7 @@ import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
 import { AI_REVIEW_ID, dueLabel, reviewText, topicLabel } from './aiReview';
 import { useAiReviewActions } from './aiReviewApi';
-import { sendTextToComposer, useComposerText } from './chatBus';
+import { sendReviewToComposer, useReviewText } from './chatBus';
 import type { AiReview, ConversationDetail, ConversationSummary } from './types';
 
 /*
@@ -57,14 +57,14 @@ export function AiReviewCard({ c }: { c: ConversationDetail }) {
     const discard = () => actions.discard.mutate(undefined, { onSuccess: () => toast.success(t('inbox.review.discarded')), onError: fail });
     const regenerate = () => actions.regenerate.mutate(undefined, { onSuccess: () => toast.info(t('inbox.review.regenerating')), onError: fail });
     const edit = () => {
-        if (text !== null && !sendTextToComposer(c.id, text)) toast.error(t('inbox.review.noComposer'));
+        if (text !== null && !sendReviewToComposer(c.id, text)) toast.error(t('inbox.review.noComposer'));
     };
 
     return (
         <section id={AI_REVIEW_ID} tabIndex={-1} aria-label={t('inbox.review.regionLabel')} className="igr:border-t igr:bg-card igr:px-3 igr:pt-3 igr:outline-none igr:md:px-4">
-            <div className="igr:rounded-xl igr:border igr:border-warning/35 igr:bg-warning/8 igr:p-3">
-                <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-0.5 igr:text-xs igr:font-medium igr:text-foreground">
-                    <ShieldCheck className="igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+            <div className="igr:rounded-xl igr:border igr:border-warning-line igr:bg-warning-soft igr:p-3">
+                <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-0.5 igr:text-caption igr:font-medium igr:text-foreground">
+                    <ShieldCheck className="igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
                     <span>{t('inbox.review.title')}</span>
                     <span aria-hidden>·</span>
                     <span>{topic}</span>
@@ -76,13 +76,13 @@ export function AiReviewCard({ c }: { c: ConversationDetail }) {
                     ) : null}
                 </p>
                 {text !== null ? (
-                    <p className="igr:mt-1.5 igr:max-h-40 igr:overflow-y-auto igr:text-[13px] igr:leading-5 igr:break-words igr:whitespace-pre-wrap igr:text-foreground">{text}</p>
+                    <p className="igr:mt-1.5 igr:max-h-40 igr:overflow-y-auto igr:text-support igr:break-words igr:whitespace-pre-wrap igr:text-foreground">{text}</p>
                 ) : (
-                    <p className="igr:mt-1.5 igr:text-xs igr:text-muted-foreground">{t('inbox.review.noText')}</p>
+                    <p className="igr:mt-1.5 igr:text-caption igr:text-muted-foreground">{t('inbox.review.noText')}</p>
                 )}
                 {review.stale ? (
-                    <p role="status" className="igr:mt-2 igr:flex igr:items-start igr:gap-1.5 igr:rounded-lg igr:bg-card/80 igr:px-2.5 igr:py-1.5 igr:text-xs igr:text-foreground">
-                        <ShieldAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+                    <p role="status" className="igr:mt-2 igr:flex igr:items-start igr:gap-1.5 igr:rounded-lg igr:bg-card/80 igr:px-2.5 igr:py-1.5 igr:text-support igr:text-foreground">
+                        <ShieldAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
                         <span>
                             <span className="igr:font-medium">{t('inbox.review.staleTitle')}</span> {t('inbox.review.staleBody')}
                         </span>
@@ -90,20 +90,20 @@ export function AiReviewCard({ c }: { c: ConversationDetail }) {
                 ) : null}
                 <div className="igr:mt-2 igr:flex igr:flex-wrap igr:gap-1.5">
                     {review.stale ? (
-                        <Button size="sm" loading={actions.regenerate.isPending} disabled={busy} onClick={regenerate}>
+                        <Button size="sm" className="igr:pointer-coarse:h-10" loading={actions.regenerate.isPending} disabled={busy} onClick={regenerate}>
                             <RefreshCw aria-hidden />
                             {t('inbox.review.regenerate')}
                         </Button>
                     ) : null}
-                    <Button size="sm" variant={review.stale ? 'outline' : 'default'} loading={actions.approve.isPending} disabled={busy || text === null} onClick={approve}>
+                    <Button size="sm" className="igr:pointer-coarse:h-10" variant={review.stale ? 'outline' : 'default'} loading={actions.approve.isPending} disabled={busy || text === null} onClick={approve}>
                         <Send aria-hidden />
                         {t('inbox.review.approve')}
                     </Button>
-                    <Button size="sm" variant="outline" disabled={busy || text === null} onClick={edit}>
+                    <Button size="sm" className="igr:pointer-coarse:h-10" variant="outline" disabled={busy || text === null} onClick={edit}>
                         <Pencil aria-hidden />
                         {t('inbox.review.edit')}
                     </Button>
-                    <Button size="sm" variant="ghost" loading={actions.discard.isPending} disabled={busy} onClick={discard}>
+                    <Button size="sm" className="igr:pointer-coarse:h-10" variant="ghost" loading={actions.discard.isPending} disabled={busy} onClick={discard}>
                         <X aria-hidden />
                         {t('inbox.review.discard')}
                     </Button>
@@ -123,7 +123,7 @@ export function useComposerReview(c: ConversationDetail, editor: { setText: (tex
     const actions = useAiReviewActions(workspace.id, c.id);
     const turn = c.ai_review?.turn ?? null;
     const [editing, setEditing] = useState<string | null>(null);
-    useComposerText(c.id, (text) => {
+    useReviewText(c.id, (text) => {
         if (turn === null) return;
         editor.setText(text);
         editor.focus();
@@ -147,15 +147,15 @@ export function useComposerReview(c: ConversationDetail, editor: { setText: (tex
     };
 
     const banner = active ? (
-        <div role="status" className="igr:mb-2 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:rounded-lg igr:bg-warning/10 igr:px-3 igr:py-2 igr:text-xs igr:text-foreground">
-            <Pencil className="igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+        <div role="status" className="igr:mb-2 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:rounded-lg igr:bg-warning-soft igr:px-3 igr:py-2 igr:text-support igr:text-foreground">
+            <Pencil className="igr:size-3.5 igr:shrink-0 igr:text-warning-icon" aria-hidden />
             <span className="igr:min-w-0 igr:flex-1">
                 <span className="igr:font-medium">{t('inbox.review.editingTitle')}</span> {t('inbox.review.editingBody')}
             </span>
             <Button
                 size="sm"
                 variant="ghost"
-                className="igr:h-7"
+                className="igr:h-7 igr:pointer-coarse:h-10"
                 onClick={() => {
                     // El texto se queda en el editor y sale como un mensaje aparte; la tarjeta sigue esperando.
                     setEditing(null);
@@ -174,7 +174,7 @@ export function useComposerReview(c: ConversationDetail, editor: { setText: (tex
 export function ReviewRowMarker({ c }: { c: Pick<ConversationSummary, 'ai_review'> }) {
     const { t } = useTranslation();
     if (!c.ai_review) return null;
-    return <ShieldAlert className="igr:size-3.5 igr:shrink-0 igr:text-warning" role="img" aria-label={t('inbox.review.rowMarker')} />;
+    return <ShieldAlert className="igr:size-3.5 igr:shrink-0 igr:text-warning-icon" role="img" aria-label={t('inbox.review.rowMarker')} />;
 }
 
 /** El filtro «Esperan tu aprobación»: se ve si hay alguna esperando (o si ya está puesto). */
@@ -183,7 +183,7 @@ export function ReviewFilterChip({ active, count, onChange }: { active: boolean;
     if (!active && count === 0) return null;
     return (
         <div>
-            <Chip pressed={active} icon={ShieldAlert} count={count > 0 ? count : undefined} onClick={() => onChange(!active)} className={cn(!active && 'igr:border-warning/40')}>
+            <Chip pressed={active} icon={ShieldAlert} count={count > 0 ? count : undefined} onClick={() => onChange(!active)} className={cn(!active && 'igr:border-warning-line')}>
                 {t('inbox.review.filter')}
             </Chip>
         </div>

@@ -461,7 +461,7 @@ function IncomingCard(props: {
         <div
             role="alertdialog"
             aria-labelledby={titleId}
-            className="igr:fixed igr:inset-x-3 igr:top-[calc(0.75rem+env(safe-area-inset-top))] igr:z-[60] igr:rounded-2xl igr:border igr:border-success/40 igr:bg-popover igr:p-3.5 igr:shadow-xl igr:ring-1 igr:ring-black/5 igr-enter igr:sm:left-auto igr:sm:w-[22rem]"
+            className="igr:fixed igr:inset-x-3 igr:top-[calc(0.75rem+env(safe-area-inset-top))] igr:z-[60] igr:rounded-2xl igr:border igr:border-success-line igr:bg-popover igr:p-3.5 igr:shadow-xl igr:ring-1 igr:ring-black/5 igr-enter igr:sm:left-auto igr:sm:w-[22rem]"
         >
             <div className="igr:flex igr:items-start igr:gap-3">
                 <span className="igr:relative igr:shrink-0">
@@ -471,12 +471,12 @@ function IncomingCard(props: {
                     </span>
                 </span>
                 <div className="igr:min-w-0 igr:flex-1">
-                    <p className="igr:text-[11px] igr:font-medium igr:tracking-wide igr:text-success igr:uppercase">{t('inbox.calls.incoming')}</p>
+                    <p className="igr:text-caption igr:font-medium igr:text-success">{t('inbox.calls.incoming')}</p>
                     <p id={titleId} className="igr:truncate igr:text-support igr:font-semibold">
                         {call.contact.name}
                     </p>
-                    {call.last_message ? <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">{t('inbox.calls.lastMessage', { text: call.last_message.text })}</p> : null}
-                    <p className="igr:mt-0.5 igr:text-[11px] igr:text-muted-foreground igr:tabular-nums">
+                    {call.last_message ? <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{t('inbox.calls.lastMessage', { text: call.last_message.text })}</p> : null}
+                    <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
                         {call.channel ? `${t('inbox.calls.via', { channel: call.channel.name })} · ` : ''}
                         {t('inbox.calls.left', { seconds: left })}
                     </p>
@@ -488,15 +488,15 @@ function IncomingCard(props: {
                 ) : null}
             </div>
             {props.problem !== null ? (
-                <p role="alert" className="igr:mt-2.5 igr:rounded-lg igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">
+                <p role="alert" className="igr:mt-2.5 igr:rounded-lg igr:bg-destructive-soft igr:p-2 igr:text-caption igr:text-destructive">
                     {problemText(t, props.problem.problem, props.problem.message)}
                 </p>
             ) : !supported ? (
-                <p className="igr:mt-2.5 igr:rounded-lg igr:bg-warning/12 igr:p-2 igr:text-xs igr:text-foreground">{t('inbox.calls.problem.unsupported')}</p>
+                <p className="igr:mt-2.5 igr:rounded-lg igr:bg-warning-soft igr:p-2 igr:text-caption igr:text-foreground">{t('inbox.calls.problem.unsupported')}</p>
             ) : props.talking ? (
-                <p className="igr:mt-2.5 igr:text-xs igr:text-muted-foreground">{t('inbox.calls.busyNote')}</p>
+                <p className="igr:mt-2.5 igr:text-caption igr:text-muted-foreground">{t('inbox.calls.busyNote')}</p>
             ) : props.micNote || mic ? (
-                <p className="igr:mt-2.5 igr:rounded-lg igr:bg-muted igr:p-2 igr:text-xs igr:text-muted-foreground">{t('inbox.calls.micNote')}</p>
+                <p className="igr:mt-2.5 igr:rounded-lg igr:bg-muted igr:p-2 igr:text-caption igr:text-muted-foreground">{t('inbox.calls.micNote')}</p>
             ) : null}
             <div className="igr:mt-3 igr:grid igr:grid-cols-2 igr:gap-2">
                 <Button variant="destructive" onClick={props.onReject} loading={props.busy} disabled={props.connecting}>
@@ -508,7 +508,7 @@ function IncomingCard(props: {
                     {props.connecting ? t('inbox.calls.connecting') : t('inbox.calls.answer')}
                 </Button>
             </div>
-            {props.others > 0 ? <p className="igr:mt-2 igr:text-center igr:text-[11px] igr:text-muted-foreground">{t('inbox.calls.others', { count: props.others })}</p> : null}
+            {props.others > 0 ? <p className="igr:mt-2 igr:text-center igr:text-caption igr:text-muted-foreground">{t('inbox.calls.others', { count: props.others })}</p> : null}
         </div>
     );
 }
@@ -518,22 +518,40 @@ function CallBar({ call, onMute, onHangup, onOpenChat }: { call: ActiveCall; onM
     const { t } = useTranslation();
     const live = call.phase === 'live';
     const now = useNow(live);
-    const elapsed = live && call.since !== null ? formatElapsed(secondsSince(call.since, now)) : null;
+    const elapsed = live && call.since !== null && !call.audioLost && !call.orphan ? formatElapsed(secondsSince(call.since, now)) : null;
     const ended = call.phase === 'ended';
+    // Lo que cambia y hay que decir. El reloj va aparte: un lector de pantalla lo diría cada segundo encima de la voz del cliente.
+    const note = ended
+        ? call.seconds !== null
+            ? t('inbox.calls.lasted', { time: formatElapsed(call.seconds) })
+            : t('inbox.calls.endedShort')
+        : call.orphan
+          ? t('inbox.calls.orphan')
+          : call.phase === 'dialing'
+            ? t('inbox.calls.ringingThem')
+            : call.outbound && call.phase === 'connecting'
+              ? t('inbox.calls.preparing')
+              : call.audioLost
+                ? t('inbox.calls.audioLost')
+                : call.muted
+                  ? t('inbox.calls.muted')
+                  : elapsed === null
+                    ? t('inbox.calls.connecting')
+                    : '';
     return (
         <div
             role="region"
             aria-label={t('inbox.calls.region')}
             className={cn(
                 'igr:mx-3 igr:mt-2 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-2 igr:rounded-xl igr:border igr:px-3 igr:py-2 igr:md:mx-0 igr:md:mt-0 igr:md:mb-3',
-                ended ? 'igr:bg-muted' : 'igr:border-success/40 igr:bg-success/8',
+                ended ? 'igr:bg-muted' : 'igr:border-success-line igr:bg-success-soft',
             )}
         >
             <span className={cn('igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full', ended ? 'igr:bg-card igr:text-muted-foreground' : 'igr:bg-success igr:text-success-foreground')}>
                 {ended ? <PhoneOff className="igr:size-4" aria-hidden /> : <Phone className="igr:size-4" aria-hidden />}
             </span>
             <div className="igr:min-w-0 igr:flex-1">
-                <p className="igr:truncate igr:text-support igr:font-semibold">
+                <p role="status" className="igr:truncate igr:text-support igr:font-semibold">
                     {ended
                         ? call.outbound && call.since === null
                             ? t('inbox.calls.noAnswer', { name: call.name })
@@ -544,22 +562,10 @@ function CallBar({ call, onMute, onHangup, onOpenChat }: { call: ActiveCall; onM
                             ? t('inbox.calls.connectingWith', { name: call.name })
                             : t('inbox.calls.with', { name: call.name })}
                 </p>
-                <p className="igr:text-xs igr:text-muted-foreground igr:tabular-nums" aria-live="polite">
-                    {ended
-                        ? call.seconds !== null
-                            ? t('inbox.calls.lasted', { time: formatElapsed(call.seconds) })
-                            : t('inbox.calls.endedShort')
-                        : call.orphan
-                          ? t('inbox.calls.orphan')
-                          : call.phase === 'dialing'
-                            ? t('inbox.calls.ringingThem')
-                            : call.outbound && call.phase === 'connecting'
-                              ? t('inbox.calls.preparing')
-                              : call.audioLost
-                                ? t('inbox.calls.audioLost')
-                                : call.muted
-                                  ? `${elapsed ?? ''} · ${t('inbox.calls.muted')}`
-                                  : (elapsed ?? t('inbox.calls.connecting'))}
+                <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                    {elapsed !== null ? <span>{elapsed}</span> : null}
+                    {elapsed !== null && note !== '' ? ' · ' : null}
+                    <span aria-live="polite">{note}</span>
                 </p>
             </div>
             {!ended ? (
@@ -590,9 +596,9 @@ function CallBar({ call, onMute, onHangup, onOpenChat }: { call: ActiveCall; onM
 function ProblemBar({ call, onClose }: { call: ActiveCall; onClose: () => void }) {
     const { t } = useTranslation();
     return (
-        <div role="alert" className="igr:mx-3 igr:mt-2 igr:flex igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:border-destructive/30 igr:bg-destructive/8 igr:px-3 igr:py-2 igr:md:mx-0 igr:md:mt-0 igr:md:mb-3">
-            <PhoneOff className="igr:size-4 igr:shrink-0 igr:text-destructive" aria-hidden />
-            <p className="igr:min-w-0 igr:flex-1 igr:text-xs">
+        <div role="alert" className="igr:mx-3 igr:mt-2 igr:flex igr:items-center igr:gap-3 igr:rounded-xl igr:border igr:border-destructive-line igr:bg-destructive-soft igr:px-3 igr:py-2 igr:md:mx-0 igr:md:mt-0 igr:md:mb-3">
+            <PhoneOff className="igr:size-4 igr:shrink-0 igr:text-destructive-icon" aria-hidden />
+            <p className="igr:min-w-0 igr:flex-1 igr:text-caption">
                 <span className="igr:font-semibold">{call.name}</span> · {problemText(t, call.problem, call.message)}
             </p>
             <Button size="icon" variant="ghost" className="igr:size-7" onClick={onClose} aria-label={t('inbox.calls.dismiss')}>

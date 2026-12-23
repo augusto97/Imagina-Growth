@@ -1,9 +1,9 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { hashKey, keepPreviousData, type QueryClient, type QueryKey, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
-import { api } from '@/lib/api';
-import { pollInterval } from '@/lib/realtime';
-import { useState } from 'react';
-import { addHistoryPage, type ChatHistory, eventTouchesList, mergeListPages, optimisticMessage, withOptimistic } from './lib';
+import { api, isApiError } from '@/lib/api';
+import { isRealtimeConnected, usePollInterval } from '@/lib/realtime';
+import { useEffect, useState } from 'react';
+import { addHistoryPage, type ChatHistory, eventTouchesList, type ListPages, mergeListPages, optimisticMessage, withFirstPage, withOptimistic } from './lib';
 import type { StartChatBody } from './newChat';
 import type { AutoReplyBody } from './autoReply';
 import type { ConfirmPaymentBody, ConfirmPaymentResult } from './chatPayment';
@@ -98,6 +98,8 @@ export const inboxKeys = {
     labels: (ws: string) => ['ws', ws, 'inbox', 'labels'] as const,
     // Debajo del chat: lo que cambia en él (llegó un mensaje, terminó una acción) también cambia qué se puede hacer.
     chatActions: (ws: string, id: string) => ['ws', ws, 'inbox', 'conversation', id, 'actions'] as const,
+    /** Lo programado y los recordatorios del chat. */
+    later: (ws: string, id: string) => ['ws', ws, 'inbox', 'later', id] as const,
     questionSets: (ws: string) => ['ws', ws, 'inbox', 'question-sets'] as const,
     blocked: (ws: string) => ['ws', ws, 'inbox', 'blocked'] as const,
 };
@@ -181,11 +183,20 @@ export interface ConversationListQuery {
 }
 
 /**
- * La lista por páginas (E1, 0.26.1): la siguiente se pide con el `next_before` de la última. Al volver a pedir la lista
- * (cada pocos segundos o con un evento en tiempo real) TanStack pide de nuevo todas las páginas cargadas, cada una con el
- * cursor de la anterior recién traída, y `mergeListPages` las junta sin repetir chats; los conteos son los de la primera.
+ * La lista por páginas (E1, 0.26.1): la siguiente se pide con el `next_before` de la última. En la vuelta de respaldo TanStack
+ * pide de nuevo todas las páginas cargadas, cada una con el cursor de la anterior recién traída, y `mergeListPages` las junta
+ * sin repetir chats; los conteos son los de la primera. Con un aviso en vivo, y sin tiempo real cada 5 s, solo se pide la
+ * primera (0.84.0, `applyInboxBatch`): con 25 páginas cargadas eran 26 peticiones por mensaje.
  */
 export function useConversations(ws: string, f: ListFilters) {
+    const qc = useQueryClient();
+    useEffect(() => {
+        const timer = setInterval(() => {
+            if (!isRealtimeConnected() && document.visibilityState === 'visible' && pagedLists(qc, ws).length > 0) applyInboxBatch(qc, ws, { ...emptyBatch(), lists: true });
+        }, POLL_MS);
+        return () => clearInterval(timer);
+    }, [qc, ws]);
+    const every = usePollInterval(POLL_MS);
     return useInfiniteQuery({
         queryKey: inboxKeys.list(ws, f),
         queryFn: ({ signal, pageParam }) => api.get<ConversationList>(`${wsPath(ws)}/inbox/conversations${listQuery(f, pageParam)}`, signal),
@@ -193,16 +204,17 @@ export function useConversations(ws: string, f: ListFilters) {
         getNextPageParam: (last) => last.next_before ?? undefined,
         select: mergeListPages,
         placeholderData: keepPreviousData,
-        refetchInterval: () => pollInterval(POLL_MS),
+        refetchInterval: (query) => ((query.state.data?.pages.length ?? 0) > 1 ? 60_000 : every),
     });
 }
 
 export function useConversation(ws: string, id: string | undefined) {
+    const every = usePollInterval(POLL_MS);
     return useQuery({
         queryKey: inboxKeys.detail(ws, id ?? ''),
         queryFn: ({ signal }) => api.get<ConversationDetail>(`${wsPath(ws)}/inbox/conversations/${id ?? ''}`, signal),
         enabled: id !== undefined,
-        refetchInterval: () => pollInterval(POLL_MS),
+        refetchInterval: every,
     });
 }
 
@@ -244,6 +256,27 @@ export function useConversationSnapshot(ws: string, id: string) {
         queryFn: ({ signal }) => api.get<ConversationDetail>(`${wsPath(ws)}/inbox/conversations/${id}`, signal),
         staleTime: Number.POSITIVE_INFINITY,
     });
+}
+
+/** Respuestas que dicen «este chat ya no está para ti»: sin permiso, no existe o se borró. */
+const GONE = [403, 404, 410];
+
+export function chatIsGone(error: unknown): boolean {
+    return isApiError(error) && GONE.includes(error.status);
+}
+
+/**
+ * ¿El chat abierto ya no está para esta persona? (0.84.0) Lee lo que ya pidió el chat, sin pedir nada, y solo vuelve a pintar si eso
+ * cambia: el chat dice qué pasó y la columna del perfil no se abre para repetir el mismo error.
+ */
+export function useChatGone(ws: string, id: string | undefined): boolean {
+    const { error } = useQuery({
+        queryKey: inboxKeys.detail(ws, id ?? ''),
+        queryFn: ({ signal }) => api.get<ConversationDetail>(`${wsPath(ws)}/inbox/conversations/${id ?? ''}`, signal),
+        enabled: false,
+        notifyOnChangeProps: ['error'],
+    });
+    return id !== undefined && chatIsGone(error);
 }
 
 /** La IA olvida un dato de lo que recuerda de la persona (`index`) o todo (0.12.0). */
@@ -319,7 +352,7 @@ export function useContactPanel(ws: string, id: string | undefined) {
  * un mensaje (`delivery`, 0.10.3) solo pide de nuevo ese chat. Desde la 0.42.0 un evento con conversación pide de nuevo
  * solo ese chat (antes, todos los chats guardados); sin conversación, todos.
  */
-export function invalidateConversations(qc: ReturnType<typeof useQueryClient>, ws: string, event?: { conversation?: string | null; reason?: string | null }): void {
+export function invalidateConversations(qc: QueryClient, ws: string, event?: { conversation?: string | null; reason?: string | null }): void {
     const batch = emptyBatch();
     addToBatch(batch, event ?? {});
     applyInboxBatch(qc, ws, batch);
@@ -330,6 +363,8 @@ export interface InboxEventBatch {
     lists: boolean;
     allChats: boolean;
     chats: Set<string>;
+    /** Los chats en los que cambió lo programado: alguien lo puso, salió o se canceló porque el cliente escribió (0.84.0). */
+    later?: Set<string>;
 }
 
 /** Ventana del freno de los eventos en tiempo real: el primero sale enseguida y los de la ventana, juntos al final. */
@@ -346,17 +381,111 @@ function addToBatch(batch: InboxEventBatch, event: { conversation?: string | nul
         return;
     }
     batch.chats.add(event.conversation);
+    if (event.reason === 'scheduled' || event.reason === 'reminder') (batch.later ??= new Set()).add(event.conversation);
     if (eventTouchesList(event.reason)) batch.lists = true;
 }
 
-/** Pide de nuevo lo que dice el lote: las listas (las páginas cargadas de la que se ve) y los chats que cambiaron. */
-export function applyInboxBatch(qc: ReturnType<typeof useQueryClient>, ws: string, batch: InboxEventBatch): void {
-    if (batch.lists) void qc.invalidateQueries({ queryKey: inboxKeys.lists(ws) });
-    if (batch.allChats) {
-        void qc.invalidateQueries({ queryKey: inboxKeys.details(ws) });
+/** Una petición que tarda más que esto ya no va a llegar (se cortó la red): se suelta para poder pedir otra. */
+const STUCK_MS = 20_000;
+
+/** En lo que cambió: no se sabe qué (volvió la conexión), hay que pedirlo todo. */
+const ANYTHING = '*';
+
+/** Lo que se está pidiendo por un aviso en vivo y lo que cambió desde que salió esa petición (null: nada). */
+const refreshing = new WeakMap<QueryClient, Map<string, { again: Set<string> | null }>>();
+
+/**
+ * Pide de nuevo algo de la bandeja por un aviso en vivo, sin cancelar lo que viene en camino (0.84.0). Con mensajes entrando
+ * uno tras otro, cada aviso cancelaba la petición del anterior y la lista se quedaba quieta justo cuando más chats llegaban.
+ * Los avisos que llegan mientras tanto se juntan y al terminar se pide una vez más.
+ */
+export async function refreshLive(
+    qc: QueryClient,
+    queryKey: QueryKey,
+    changed: Iterable<string> = [],
+    run: (changed: ReadonlySet<string>) => Promise<unknown> = () => refetchLive(qc, queryKey),
+): Promise<void> {
+    const running = refreshing.get(qc) ?? new Map<string, { again: Set<string> | null }>();
+    refreshing.set(qc, running);
+    const id = hashKey(queryKey);
+    const current = running.get(id);
+    if (current) {
+        current.again = new Set([...(current.again ?? []), ...changed]);
         return;
     }
-    batch.chats.forEach((id) => void qc.invalidateQueries({ queryKey: inboxKeys.detail(ws, id) }));
+    const own: { again: Set<string> | null } = { again: new Set(changed) };
+    running.set(id, own);
+    try {
+        while (own.again !== null) {
+            const batch: ReadonlySet<string> = own.again;
+            own.again = null;
+            await run(batch);
+        }
+    } finally {
+        running.delete(id);
+    }
+}
+
+async function refetchLive(qc: QueryClient, queryKey: QueryKey): Promise<void> {
+    const ask = async () => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const stuck = new Promise<boolean>((resolve) => {
+            timer = setTimeout(() => resolve(true), STUCK_MS);
+        });
+        const late = await Promise.race([qc.invalidateQueries({ queryKey }, { cancelRefetch: false }).then(() => false), stuck]);
+        clearTimeout(timer);
+        if (late) await qc.cancelQueries({ queryKey });
+    };
+    // Si ya venía una de antes (la consulta de cada rato), pudo salir antes del cambio: al terminar se pide otra.
+    const older = qc.isFetching({ queryKey }) > 0;
+    await ask();
+    if (older) await ask();
+}
+
+/** Las listas a la vista con más de una página cargada. */
+function pagedLists(qc: QueryClient, ws: string) {
+    return qc
+        .getQueryCache()
+        .findAll({ queryKey: inboxKeys.lists(ws), type: 'active' })
+        .filter((q) => ((q.state.data as Partial<ListPages> | undefined)?.pages?.length ?? 0) > 1);
+}
+
+/** Las listas a la vista. Con varias páginas cargadas se pide solo la primera y, si no alcanza (`withFirstPage`), todas. */
+async function refreshLists(qc: QueryClient, ws: string, changed: ReadonlySet<string>): Promise<void> {
+    const lists = inboxKeys.lists(ws);
+    const paged = changed.has(ANYTHING) ? [] : pagedLists(qc, ws);
+    if (paged.length > 0 && !(await Promise.all(paged.map((q) => refreshFirstPage(qc, ws, q.queryKey, changed)))).includes(false)) {
+        // Las que no se ven (otro filtro) quedan por pedir para cuando se abran.
+        void qc.invalidateQueries({ queryKey: lists, type: 'inactive', refetchType: 'none' });
+        return;
+    }
+    await refetchLive(qc, lists);
+}
+
+async function refreshFirstPage(qc: QueryClient, ws: string, queryKey: QueryKey, changed: ReadonlySet<string>): Promise<boolean> {
+    const filters = queryKey[4] as ListFilters;
+    // Estas no van en el orden del último mensaje.
+    if (filters.sort === 'waiting' || filters.view === 'needs_person') return false;
+    const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(STUCK_MS) : undefined;
+    const fresh = await api.get<ConversationList>(`${wsPath(ws)}/inbox/conversations${listQuery(filters)}`, signal).catch(() => null);
+    const busy = () => qc.getQueryState(queryKey)?.fetchStatus === 'fetching';
+    // «Ver más» en camino: al llegar dejaría la primera página de antes. Se espera un momento.
+    for (let i = 0; busy() && i < 50; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    const list = qc.getQueryData<ListPages>(queryKey);
+    const next = fresh && list && !busy() ? withFirstPage(list, fresh, changed) : null;
+    if (next !== null) qc.setQueryData<ListPages>(queryKey, next);
+    return next !== null;
+}
+
+/** Pide de nuevo lo que dice el lote: las listas a la vista y los chats que cambiaron. */
+export function applyInboxBatch(qc: QueryClient, ws: string, batch: InboxEventBatch): void {
+    if (batch.lists) void refreshLive(qc, inboxKeys.lists(ws), batch.allChats ? [ANYTHING] : batch.chats, (changed) => refreshLists(qc, ws, changed));
+    if (batch.allChats) {
+        void refreshLive(qc, inboxKeys.details(ws));
+        return;
+    }
+    batch.chats.forEach((id) => void refreshLive(qc, inboxKeys.detail(ws, id)));
+    batch.later?.forEach((id) => void refreshLive(qc, inboxKeys.later(ws, id)));
 }
 
 /**
@@ -444,6 +573,14 @@ export function useConversationActions(ws: string, id: string) {
             onError: (_e, _body, context) => {
                 if (context?.tmp) qc.setQueryData<ConversationDetail>(inboxKeys.detail(ws, id), (old) => (old ? withOptimistic(old, null, context.tmp) : old));
             },
+            onSettled: () => {
+                chat();
+                lists();
+            },
+        }),
+        /** «Volver a enviar» un mensaje que no salió (0.84.0): es el mismo mensaje, que baja al final del chat. */
+        retry: useMutation({
+            mutationFn: (messageId: string) => api.post<SendResult>(`${base}/messages/${messageId}/retry`),
             onSettled: () => {
                 chat();
                 lists();

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,7 @@ import segmentTexts from '@/locales/es-CO/segments.json';
 import type { OneByOneItem, OneByOneResponse } from '@/features/segments/oneByOne';
 import type { LostSalesSummary } from './api';
 import { LostSalesPage } from './LostSalesPage';
-import { DEFAULT_DAYS, LOST_CAUSES, causeBreakdown, causeChips, estimateShare, hasRecoveries, lostSource, parseCause, parseDays } from './logic';
+import { DEFAULT_DAYS, LOST_CAUSES, causeBreakdown, estimateShare, hasRecoveries, lostSource, parseCause, parseDays } from './logic';
 
 /*
  * «Ventas que se quedaron en los chats» (0.50.0, modulos.md M11): la lógica de la URL y de la fuente de la lista, los
@@ -36,25 +36,15 @@ describe('lógica', () => {
         expect(lostSource(7, 'no_reply')).toBe('lost_sales:7:no_reply');
     });
 
-    it('ordena las causas por chats y luego por valor, sin las vacías', () => {
-        const chips = causeChips([
-            { cause: 'went_quiet', chats: 1, value: '90000.00' },
-            { cause: 'no_reply', chats: 2, value: '50000.00' },
-            { cause: 'complaint', chats: 0, value: '0.00' },
-            { cause: 'cart_sent', chats: 1, value: '120000.00' },
-        ]);
-        expect(chips.map((c) => c.cause)).toEqual(['no_reply', 'cart_sent', 'went_quiet']);
-    });
-
-    it('reparte el valor entre las causas (o los chats si nada tiene valor) y suma 1', () => {
+    it('reparte el valor entre las causas (o los chats si nada tiene valor), la que más pesa primero y sin las vacías', () => {
         const items = causeBreakdown([
             { cause: 'no_reply', chats: 2, value: '50000.00' },
             { cause: 'cart_sent', chats: 1, value: '150000.00' },
             { cause: 'complaint', chats: 0, value: '0.00' },
         ]);
         expect(items.map((c) => [c.cause, c.share])).toEqual([
-            ['no_reply', 0.25],
             ['cart_sent', 0.75],
+            ['no_reply', 0.25],
         ]);
         const noValue = causeBreakdown([
             { cause: 'went_quiet', chats: 3, value: '0.00' },
@@ -78,7 +68,7 @@ describe('lógica', () => {
         for (const cause of LOST_CAUSES) {
             expect(causes[cause], cause).toBeTruthy();
         }
-        expect(lostTexts.lostSales.title).toBe('Ventas que se quedaron');
+        expect(lostTexts.lostSales.title).toBe('Ventas sin cerrar');
     });
 });
 
@@ -115,6 +105,8 @@ const summary: LostSalesSummary = {
     average_order_value: '200000.00',
     quiet_hours: 24,
     recovery_days: 7,
+    list_max: 500,
+    capped: false,
     ranges: [7, 30, 90],
     causes: [...LOST_CAUSES],
 };
@@ -140,7 +132,7 @@ const list: OneByOneResponse = {
     page: 1,
     per_page: 25,
     pages: 1,
-    source: { key: 'lost_sales:30', label: 'Ventas que se quedaron en los chats' },
+    source: { key: 'lost_sales:30', label: 'Ventas sin cerrar' },
 };
 
 function Where() {
@@ -201,6 +193,14 @@ describe('pantalla', () => {
         expect(lines[1]?.textContent).toContain('(pedido promedio)');
     });
 
+    it('dice cuando hay más chats de los que caben en la lista o de los que se alcanzan a revisar', async () => {
+        vi.spyOn(api, 'get').mockImplementation((path: string) =>
+            Promise.resolve(path.includes('/inbox/lost-sales') ? { data: { ...summary, chats: 812, capped: true } } : list),
+        );
+        renderPage();
+        expect(await screen.findByText(/son un mínimo\. La lista de abajo trae los 500 de más valor\./)).toBeTruthy();
+    });
+
     it('sin ventas que se quedaron enseña cómo se verá una persona, marcada «Ejemplo»', async () => {
         vi.spyOn(api, 'get').mockImplementation((path: string) =>
             Promise.resolve(path.includes('/inbox/lost-sales') ? { data: { ...summary, chats: 0, value: '0.00', estimated: 0, by_cause: [] } } : { ...list, items: [], total: 0 }),
@@ -211,6 +211,25 @@ describe('pantalla', () => {
         expect(screen.getByText('Marcela Ríos')).toBeTruthy();
         expect(screen.getByText('Ejemplo')).toBeTruthy();
         expect(screen.queryByRole('heading', { name: 'Por qué se quedaron' })).toBeNull();
+        // Sin cifras en cero (0.84.0): queda la buena noticia y qué chats entran aquí.
+        await waitFor(() => expect(screen.queryByText('Lo que se quedó en los chats')).toBeNull());
+        expect(screen.queryByText('Recuperado')).toBeNull();
+        expect(screen.getByText(/Entra un chat cuando el cliente escribió con intención de compra/)).toBeTruthy();
+    });
+
+    it('si no se quedó nada pero ya recuperaste ventas, la cifra de lo recuperado sigue ahí', async () => {
+        vi.spyOn(api, 'get').mockImplementation((path: string) =>
+            Promise.resolve(
+                path.includes('/inbox/lost-sales')
+                    ? { data: { ...summary, chats: 0, value: '0.00', estimated: 0, by_cause: [], recovered: { sent: 3, chats: 1, revenue: '180000.00' } } }
+                    : { ...list, items: [], total: 0 },
+            ),
+        );
+        renderPage();
+
+        expect(await screen.findByText('3 mensajes enviados · 1 persona compró en los 7 días siguientes.')).toBeTruthy();
+        expect(screen.getByText(/180[.\s]?000/)).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: 'Por qué se quedaron' })).toBeNull();
     });
 
     it('filtra por causa y cambia el periodo en la URL', async () => {
@@ -220,9 +239,17 @@ describe('pantalla', () => {
         renderPage();
         const user = userEvent.setup();
 
-        await user.click(await screen.findByRole('button', { name: /No pagó el pedido/ }));
+        // Las causas salen una sola vez y son el filtro de la lista (0.84.0).
+        const unpaid = await screen.findByRole('button', { name: /No pagó el pedido/ });
+        expect(unpaid.getAttribute('aria-pressed')).toBe('false');
+        await user.click(unpaid);
         expect(screen.getByTestId('where').textContent).toContain('causa=unpaid_order');
+        expect(screen.getByRole('button', { name: /No pagó el pedido/ }).getAttribute('aria-pressed')).toBe('true');
         expect(get).toHaveBeenCalledWith(expect.stringContaining('source=lost_sales%3A30%3Aunpaid_order'), expect.anything());
+
+        await user.click(screen.getByRole('button', { name: 'Ver todas' }));
+        expect(screen.getByTestId('where').textContent).not.toContain('causa=');
+        expect(screen.queryByRole('button', { name: 'Ver todas' })).toBeNull();
 
         await user.click(screen.getByRole('radio', { name: '7 días' }));
         expect(screen.getByTestId('where').textContent).toContain('dias=7');
@@ -232,7 +259,7 @@ describe('pantalla', () => {
     it('quien no ve a todos los clientes no ve las ventas de los demás', () => {
         const get = vi.spyOn(api, 'get');
         renderPage(ws(['useInbox']));
-        expect(screen.getByText('Ventas que se quedaron')).toBeTruthy();
+        expect(screen.getByText('Ventas sin cerrar')).toBeTruthy();
         expect(get).not.toHaveBeenCalled();
     });
 });

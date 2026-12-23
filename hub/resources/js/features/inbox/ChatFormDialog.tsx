@@ -62,7 +62,7 @@ export function ChatFormDialog({ open, onOpenChange, conversationId }: ChatFormD
                         onChange={setKind}
                         options={FORM_KINDS.map((k) => ({ value: k, label: t(`inbox.forms.kinds.${k}`) }))}
                     />
-                    <p className="igr:text-sm igr:text-muted-foreground">{t(`inbox.forms.help.${kind}`)}</p>
+                    <p className="igr:text-support igr:text-muted-foreground">{t(`inbox.forms.help.${kind}`)}</p>
                     {option?.reason ? (
                         <Callout tone="info">{t(`inbox.forms.reason.${option.reason}.${kind}`)}</Callout>
                     ) : option ? (

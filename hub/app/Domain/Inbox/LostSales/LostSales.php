@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\LostSales;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
 use App\Domain\Inbox\Support\ChatPayments;
+use App\Domain\Inbox\Support\PersonalTalk;
 use App\Domain\Intelligence\Ai\Features\Classifiers\ClassifyInboundMessage;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\Decimal;
@@ -26,7 +27,8 @@ use Illuminate\Support\Facades\DB;
  *   perdió; un mensaje nuestro sin respuesta, como el de recuperarla, no la saca de la lista).
  * - No compró: ningún pedido pagado (sin cancelados, fallidos ni reembolsados) ni lead ganado desde la señal (con
  *   `SLACK_HOURS` antes, por si pagó y siguió preguntando). Se cruza con los pedidos reales, no con la atribución.
- * - Fuera: personas fusionadas, relaciones sin marketing (familia, equipo, proveedores) y chats personales.
+ * - Fuera: personas fusionadas, relaciones sin marketing (familia, equipo, proveedores) y chats leídos con seguridad como
+ *   personales (`PersonalTalk`), salvo que el equipo haya dicho que es cliente.
  *
  * El valor, en este orden (`value_source`): el pedido sin pagar, el carrito, el lead abierto o, si no hay nada, el
  * valor promedio de un pedido de los últimos `AOV_DAYS` (`average`; null si la tienda no tiene ventas). La causa, la
@@ -64,23 +66,39 @@ final class LostSales
     /** Desde esta confianza, la intención de compra del clasificador es una señal. */
     public const PURCHASE_CONFIDENCE = 0.6;
 
-    /** Cuántas personas como máximo (las de más valor primero). */
+    /** Cuántas personas trae la lista (las de más valor primero). El informe las cuenta todas (0.84.0). */
     public const MAX = 500;
 
-    /** Cuántos chats candidatos como máximo por señal (los más recientes). */
-    private const CANDIDATES = 3000;
+    /** Cuántos chats se revisan por señal (los más recientes); si hay más, el informe lo dice (`capped`). */
+    private const CANDIDATES = 5_000;
 
     private const NOT_SALES = ['cancelled', 'failed', 'refunded'];
 
     /**
-     * Las personas con una venta que se quedó, de más a menos valor (sin valor al final).
+     * La lista: las `MAX` personas de más valor (sin valor al final), todas o de una causa.
      *
      * @return list<array{contact_id: string, conversation_id: string, signal_at: string, signals: list<string>, cause: string,
      *     value: string|null, value_source: string|null, order_id: string|null, order_number: string|null, pay_url: bool, last_message_at: string|null}>
      */
-    public function rows(Workspace $workspace, int $days = self::DAYS, ?CarbonImmutable $now = null): array
+    public function rows(Workspace $workspace, int $days = self::DAYS, ?CarbonImmutable $now = null, ?string $cause = null): array
     {
-        $now ??= CarbonImmutable::now();
+        $rows = $this->all($workspace, $days, $now ?? CarbonImmutable::now())['rows'];
+        if ($cause !== null) {
+            $rows = array_values(array_filter($rows, fn (array $row) => $row['cause'] === $cause));
+        }
+
+        return array_slice($rows, 0, self::MAX);
+    }
+
+    /**
+     * Todas las personas con una venta que se quedó, de más a menos valor. `capped`: alguna señal tiene más chats de los que se
+     * revisan (`CANDIDATES`).
+     *
+     * @return array{rows: list<array{contact_id: string, conversation_id: string, signal_at: string, signals: list<string>, cause: string,
+     *     value: string|null, value_source: string|null, order_id: string|null, order_number: string|null, pay_url: bool, last_message_at: string|null}>, capped: bool}
+     */
+    private function all(Workspace $workspace, int $days, CarbonImmutable $now): array
+    {
         $from = $now->subDays(self::days($days));
         $quiet = $now->subHours(self::QUIET_HOURS);
         $ws = $workspace->id;
@@ -96,21 +114,24 @@ final class LostSales
             ];
         };
 
-        foreach (DB::table('conversations')->where('workspace_id', $ws)->whereBetween('purchase_intent_at', [$from, $quiet])
-            ->orderByDesc('purchase_intent_at')->limit(self::CANDIDATES)->get(['id', 'purchase_intent_at']) as $row) {
+        $intents = DB::table('conversations')->where('workspace_id', $ws)->whereBetween('purchase_intent_at', [$from, $quiet])
+            ->orderByDesc('purchase_intent_at')->limit(self::CANDIDATES)->get(['id', 'purchase_intent_at']);
+        foreach ($intents as $row) {
             $add((string) $row->id, $row->purchase_intent_at, 'intent');
         }
-        foreach (DB::table('ai_agent_turns')->where('workspace_id', $ws)->whereNotNull('cart_id')->where('is_test', false)
+        $agentCarts = DB::table('ai_agent_turns')->where('workspace_id', $ws)->whereNotNull('cart_id')->where('is_test', false)
             ->whereBetween('created_at', [$from, $quiet])->groupBy('conversation_id')
-            ->selectRaw('conversation_id, MAX(created_at) AS at')->orderByDesc('at')->limit(self::CANDIDATES)->get() as $row) {
+            ->selectRaw('conversation_id, MAX(created_at) AS at')->orderByDesc('at')->limit(self::CANDIDATES)->get();
+        foreach ($agentCarts as $row) {
             $add((string) $row->conversation_id, $row->at, 'cart');
         }
         // Un pedido sin pagar de alguien que escribía por el chat: la señal es el pedido.
         $unpaid = DB::table('orders')->where('workspace_id', $ws)->where('is_paid', false)->where('is_cod', false)->whereIn('status', ChatPayments::STATUSES)
             ->whereNotNull('contact_id')->whereBetween('created_at', [$from, $quiet])->groupBy('contact_id')
             ->selectRaw('contact_id, MAX(created_at) AS at')->orderByDesc('at')->limit(self::CANDIDATES)->pluck('at', 'contact_id')->all();
-        if ($unpaid !== []) {
-            $chats = DB::table('conversations')->where('workspace_id', $ws)->whereIn('contact_id', array_keys($unpaid))
+        $capped = max(count($intents), count($agentCarts), count($unpaid)) >= self::CANDIDATES;
+        foreach (array_chunk(array_keys($unpaid), 1000) as $chunk) {
+            $chats = DB::table('conversations')->where('workspace_id', $ws)->whereIn('contact_id', $chunk)
                 ->where('last_inbound_at', '>=', $from->subDays(self::CHAT_DAYS))->orderBy('last_message_at')
                 ->get(['id', 'contact_id', 'last_inbound_at']);
             foreach ($chats as $chat) {
@@ -120,21 +141,26 @@ final class LostSales
                 }
             }
         }
+        $none = ['rows' => [], 'capped' => $capped];
         if ($signals === []) {
-            return [];
+            return $none;
         }
 
         // Los chats: que estén quietos y no sean personales; una fila por persona (la señal más reciente).
         $byContact = [];
         foreach (array_chunk(array_keys($signals), 1000) as $chunk) {
-            foreach (DB::table('conversations')->where('workspace_id', $ws)->whereIn('id', $chunk)
-                ->get(['id', 'contact_id', 'last_inbound_at', 'last_message_at', 'awaiting_since', 'intent', 'labels', 'first_response_seconds']) as $chat) {
+            $chats = DB::table('conversations')->where('workspace_id', $ws)->whereIn('id', $chunk)
+                ->get(['id', 'contact_id', 'last_inbound_at', 'last_message_at', 'awaiting_since', 'intent', 'intent_confidence', 'labels', 'first_response_seconds']);
+            $personal = $chats->filter(self::personal(...))->pluck('contact_id', 'id')->all();
+            // «No, es cliente» del equipo manda sobre lo que se leyó.
+            $personal = $personal === [] ? [] : array_diff($personal, Contact::query()->whereIn('id', array_unique($personal))
+                ->where('relationship', ContactRelationship::CUSTOMER)->pluck('id')->all());
+            foreach ($chats as $chat) {
                 // Si el cliente sigue escribiendo, la venta no se ha perdido (un mensaje nuestro sin respuesta no cuenta).
                 if ($chat->last_inbound_at !== null && CarbonImmutable::parse((string) $chat->last_inbound_at)->greaterThan($quiet)) {
                     continue;
                 }
-                $labels = is_string($chat->labels) ? (array) json_decode($chat->labels, true) : [];
-                if ($chat->intent === 'personal' || in_array(ClassifyInboundMessage::PERSONAL_LABEL, $labels, true)) {
+                if (isset($personal[$chat->id])) {
                     continue;
                 }
                 $signal = $signals[(string) $chat->id];
@@ -151,7 +177,7 @@ final class LostSales
             }
         }
         if ($byContact === []) {
-            return [];
+            return $none;
         }
 
         // Las personas: sin fusionar y con una relación de negocio.
@@ -165,7 +191,7 @@ final class LostSales
         }
         $byContact = array_intersect_key($byContact, $alive);
         if ($byContact === []) {
-            return [];
+            return $none;
         }
         $contactIds = array_keys($byContact);
         $slack = $from->subHours(self::SLACK_HOURS);
@@ -181,25 +207,27 @@ final class LostSales
             }
         }
         if ($byContact === []) {
-            return [];
+            return $none;
         }
-        $contactIds = array_keys($byContact);
 
         // El valor: el pedido sin pagar, el carrito, el lead abierto o el valor promedio de un pedido.
         $orders = [];
-        foreach (DB::table('orders')->where('workspace_id', $ws)->whereIn('contact_id', $contactIds)->where('is_paid', false)->where('is_cod', false)
-            ->whereIn('status', ChatPayments::STATUSES)->where('created_at', '>=', $from)->orderBy('created_at')
-            ->get(['id', 'contact_id', 'number', 'external_id', 'total_ws', 'pay_url']) as $order) {
-            $orders[(string) $order->contact_id] = $order;
-        }
         $carts = [];
-        foreach (DB::table('carts')->where('workspace_id', $ws)->whereIn('contact_id', $contactIds)->whereIn('status', ['active', 'abandoned', 'expired'])
-            ->where('last_activity_at', '>=', $from)->where('subtotal_ws', '>', 0)->orderBy('last_activity_at')
-            ->get(['contact_id', 'subtotal_ws', 'last_activity_at']) as $cart) {
-            $carts[(string) $cart->contact_id] = $cart;
+        $leads = [];
+        foreach (array_chunk(array_keys($byContact), 1000) as $chunk) {
+            foreach (DB::table('orders')->where('workspace_id', $ws)->whereIn('contact_id', $chunk)->where('is_paid', false)->where('is_cod', false)
+                ->whereIn('status', ChatPayments::STATUSES)->where('created_at', '>=', $from)->orderBy('created_at')
+                ->get(['id', 'contact_id', 'number', 'external_id', 'total_ws', 'pay_url']) as $order) {
+                $orders[(string) $order->contact_id] = $order;
+            }
+            foreach (DB::table('carts')->where('workspace_id', $ws)->whereIn('contact_id', $chunk)->whereIn('status', ['active', 'abandoned', 'expired'])
+                ->where('last_activity_at', '>=', $from)->where('subtotal_ws', '>', 0)->orderBy('last_activity_at')
+                ->get(['contact_id', 'subtotal_ws', 'last_activity_at']) as $cart) {
+                $carts[(string) $cart->contact_id] = $cart;
+            }
+            $leads += DB::table('leads')->where('workspace_id', $ws)->whereIn('contact_id', $chunk)->whereNull('won_at')->whereNull('lost_at')
+                ->where('value_ws', '>', 0)->orderBy('created_at')->pluck('value_ws', 'contact_id')->all();
         }
-        $leads = DB::table('leads')->where('workspace_id', $ws)->whereIn('contact_id', $contactIds)->whereNull('won_at')->whereNull('lost_at')
-            ->where('value_ws', '>', 0)->orderBy('created_at')->pluck('value_ws', 'contact_id')->all();
         $average = null;
 
         $rows = [];
@@ -235,20 +263,29 @@ final class LostSales
         }
         usort($rows, fn (array $a, array $b) => [(float) ($b['value'] ?? -1), $b['signal_at'], $a['contact_id']] <=> [(float) ($a['value'] ?? -1), $a['signal_at'], $b['contact_id']]);
 
-        return array_slice($rows, 0, self::MAX);
+        return ['rows' => $rows, 'capped' => $capped];
+    }
+
+    /** ¿Lo que guarda el chat dice con seguridad que es una charla personal? */
+    private static function personal(\stdClass $chat): bool
+    {
+        $labels = is_string($chat->labels) ? (array) json_decode($chat->labels, true) : [];
+
+        return PersonalTalk::read($chat->intent, $chat->intent_confidence) || in_array(ClassifyInboundMessage::PERSONAL_LABEL, $labels, true);
     }
 
     /**
-     * El informe: cuántas, cuánto valían y por qué, y lo que se recuperó con un mensaje en el periodo.
+     * El informe: cuántas, cuánto valían y por qué, y lo que se recuperó con un mensaje en el periodo. Las cuenta todas; la lista
+     * trae hasta `list_max`.
      *
      * @return array{days: int, currency: string, chats: int, value: string, estimated: int, by_cause: list<array{cause: string, chats: int, value: string}>,
-     *     recovered: array{sent: int, chats: int, revenue: string}, average_order_value: string|null, quiet_hours: int, recovery_days: int}
+     *     recovered: array{sent: int, chats: int, revenue: string}, average_order_value: string|null, quiet_hours: int, recovery_days: int, list_max: int, capped: bool}
      */
     public function summary(Workspace $workspace, int $days = self::DAYS, ?CarbonImmutable $now = null): array
     {
         $now ??= CarbonImmutable::now();
         $days = self::days($days);
-        $rows = $this->rows($workspace, $days, $now);
+        ['rows' => $rows, 'capped' => $capped] = $this->all($workspace, $days, $now);
         $chatsBy = array_fill_keys(self::CAUSES, 0);
         $valueBy = array_fill_keys(self::CAUSES, '0.00');
         $total = '0.00';
@@ -282,6 +319,8 @@ final class LostSales
             'average_order_value' => ($aov = $this->averageOrder($workspace->id, $now)) !== '' ? $aov : null,
             'quiet_hours' => self::QUIET_HOURS,
             'recovery_days' => self::RECOVERY_DAYS,
+            'list_max' => self::MAX,
+            'capped' => $capped,
         ];
     }
 

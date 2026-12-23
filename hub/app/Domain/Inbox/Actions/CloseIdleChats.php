@@ -10,6 +10,8 @@ use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
 use App\Domain\Inbox\Support\ServiceLevel;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpPlan;
+use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpSchedule;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentConfig;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentFollowUp;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
@@ -21,6 +23,7 @@ use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Throwable;
 
@@ -29,7 +32,8 @@ use Throwable;
  * cliente (`awaiting_since` vacío) y el cliente no volvió a escribir.
  *
  * 1. Con `remind`, a las `remind_hours` de nuestro último mensaje sale «¿Sigues ahí?» (el texto propio o el de fábrica)
- *    con la clave `auto:idle:{chat}:{último saliente}`: el despachador nunca lo manda dos veces. `idle_reminded_at` queda
+ *    con la clave `auto:idle:{chat}:{último saliente}`: el despachador nunca lo manda dos veces. Siempre de día en la hora
+ *    de la persona (0.84.0, `FollowUpSchedule::daytime`): si le toca de noche, sale a las 8:00. `idle_reminded_at` queda
  *    con la hora aunque el despachador no pueda mandarlo (fuera de la ventana de 24 horas, por ejemplo): así no se
  *    reintenta y el cierre sigue su curso.
  * 2. A las `close_hours` del recordatorio (o de nuestro último mensaje, sin recordatorio) el chat se cierra con el actor
@@ -79,21 +83,22 @@ final class CloseIdleChats
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('inbox_reminders as r')->whereColumn('r.conversation_id', 'conversations.id')->where('r.workspace_id', $workspace->id)
                 ->where(fn ($q) => $q->where('r.status', 'pending')->orWhere(fn ($q) => $q->where('r.status', 'done')->where('r.fired_at', '>', $now->copy()->subHours($first)))))
             ->orderBy('last_outbound_at')->limit($limit)->get();
-        $relations = Contact::query()->whereIn('id', $candidates->pluck('contact_id')->unique()->all())->pluck('relationship', 'id');
+        $contacts = Contact::query()->whereIn('id', $candidates->pluck('contact_id')->unique()->all())->get(['id', 'relationship', 'country', 'timezone'])->keyBy('id');
 
         $agent = AgentConfig::published($workspace->id);
         $follows = AgentFollowUp::enabled($agent);
 
         foreach ($candidates as $conversation) {
             $channel = $accounts->get($conversation->channel_account_id);
-            if ($channel === null || ! ContactRelationship::alerts($relations[$conversation->contact_id] ?? null)) {
+            $contact = $contacts->get($conversation->contact_id);
+            if ($channel === null || ! ContactRelationship::alerts($contact?->getAttribute('relationship'))) {
                 continue;
             }
             try {
                 if ($follows && AgentFollowUp::pending($workspace, $agent, $conversation, $now)) {
                     continue;
                 }
-                $step = $this->step($workspace, $conversation, $idle, $channel, $now);
+                $step = $this->step($workspace, $conversation, $contact, $idle, $channel, CarbonImmutable::instance($now));
                 if ($step !== null) {
                     $counts[$step]++;
                 }
@@ -109,7 +114,7 @@ final class CloseIdleChats
      * @param  array{remind: bool, remind_hours: int, close_hours: int, text: string|null}  $idle
      * @return 'reminded'|'closed'|null
      */
-    private function step(Workspace $workspace, Conversation $conversation, array $idle, Channel $channel, CarbonInterface $now): ?string
+    private function step(Workspace $workspace, Conversation $conversation, ?Contact $contact, array $idle, Channel $channel, CarbonImmutable $now): ?string
     {
         $lastOut = $conversation->last_outbound_at;
         if ($lastOut === null) {
@@ -121,7 +126,10 @@ final class CloseIdleChats
         $reminded = $remindedAt !== null && ($lastIn === null || $remindedAt->greaterThanOrEqualTo($lastIn));
 
         if ($idle['remind'] && ! $reminded) {
-            if ($lastOut->greaterThan($now->copy()->subHours($idle['remind_hours']))) {
+            // Con 12 horas, lo contestado a las 15:30 preguntaba a las 3:30 de la mañana.
+            $tz = FollowUpPlan::timezone($workspace, $contact);
+            $due = FollowUpSchedule::daytime(CarbonImmutable::instance($lastOut)->addHours($idle['remind_hours']), $tz);
+            if ($now->lessThan($due) || ! FollowUpSchedule::daytime($now, $tz)->equalTo($now)) {
                 return null;
             }
             $this->remind($workspace, $conversation, $idle, $channel, $lastOut);
@@ -129,7 +137,7 @@ final class CloseIdleChats
             return 'reminded';
         }
         $reference = $reminded && $remindedAt->greaterThan($lastOut) ? $remindedAt : $lastOut;
-        if ($reference->greaterThan($now->copy()->subHours($idle['close_hours']))) {
+        if ($reference->greaterThan($now->subHours($idle['close_hours']))) {
             return null;
         }
         $this->update->status($conversation, 'closed', 'system', ['reason' => 'idle']);

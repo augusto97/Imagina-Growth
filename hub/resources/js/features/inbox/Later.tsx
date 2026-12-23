@@ -3,9 +3,11 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Checkbox, Input, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TOUCH_LINE } from '@/components/ui/touch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
@@ -19,6 +21,7 @@ import {
     laterRows,
     type LaterPresetKey,
     type LaterRefusal,
+    type LaterReminder,
     type LaterScheduled,
     type LaterWhen,
     REMINDER_NOTE_MAX,
@@ -46,24 +49,33 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
     const actions = useLaterActions(workspace.id, c.id);
     const [all, setAll] = useState(false);
     const [editing, setEditing] = useState<LaterScheduled | null>(null);
+    const [dropping, setDropping] = useState<LaterScheduled | null>(null);
     const data = later.data;
     if (!data || !hasLater(data)) return null;
     const when = (iso: string) => formatDateTime(iso, workspace.locale, workspace.timezone);
     const fail = (e: unknown) => toast.error(refusalOf(e)?.message ?? errorMessage(e, t));
+    // Un recordatorio es corto y solo de quien lo puso: se quita de una vez y se puede volver a poner (0.84.0).
+    const forget = (r: LaterReminder) =>
+        actions.forget.mutate(r.id, {
+            onSuccess: () =>
+                toast.undo(t('inbox.later.removed'), t('common.undo'), () => actions.remind.mutate(reminderBody({ at: r.local }, r.cancel_on_reply, r.note ?? ''), { onError: fail })),
+            onError: fail,
+        });
 
     return (
-        <div className="igr:space-y-0.5 igr:border-t igr:bg-muted/30 igr:px-3 igr:py-1 igr:md:px-4" aria-label={t('inbox.later.barLabel')}>
+        <div role="group" className="igr:space-y-0.5 igr:border-t igr:bg-muted/30 igr:px-3 igr:py-1 igr:md:px-4" aria-label={t('inbox.later.barLabel')}>
             {/* Hasta dos filas a la vista (0.59.0): con más, «Ver N más» las despliega y el chat no pierde alto. */}
             {[
                 ...data.scheduled.map((s) => {
                     const what = scheduledWhat(s);
                     return (
-                        <div key={s.id} className="igr:flex igr:items-center igr:gap-2 igr:text-xs">
-                            <Clock className="igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
+                        <div key={s.id} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
+                            <Clock className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                             <span className="igr:min-w-0 igr:flex-1 igr:truncate">
                                 <span className="igr:font-medium">{t(s.status === 'sending' ? 'inbox.later.sending' : 'inbox.later.scheduledAt', { when: when(s.at) })}</span>
                                 <span className="igr:text-muted-foreground"> · {t(what.key, what.values)}</span>
-                                {s.waiting ? <span className="igr:text-muted-foreground"> · {t('inbox.later.waiting')}</span> : null}
+                                {s.waiting ? <span className="igr:text-muted-foreground"> · {s.waiting}</span> : null}
+                                {s.cancel_on_reply ? <span className="igr:text-muted-foreground"> · {t('inbox.later.onReplyBadgeSend')}</span> : null}
                                 {!s.mine && s.by.name ? <span className="igr:text-muted-foreground"> · {t('inbox.later.by', { name: s.by.name })}</span> : null}
                             </span>
                             {s.status === 'scheduled' ? (
@@ -71,7 +83,7 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                                     <Button
                                         size="sm"
                                         variant="ghost"
-                                        className="igr:h-7 igr:shrink-0 igr:px-2"
+                                        className="igr:h-7 igr:shrink-0 igr:px-2 igr:pointer-coarse:h-10"
                                         title={t('inbox.later.sendNow')}
                                         disabled={actions.sendNow.isPending}
                                         onClick={() =>
@@ -84,17 +96,16 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                                         <Send aria-hidden />
                                         <span className="igr:@max-xl:sr-only">{t('inbox.later.sendNow')}</span>
                                     </Button>
-                                    <Button size="icon" variant="ghost" className="igr:size-7" aria-label={t('inbox.later.edit')} title={t('inbox.later.edit')} onClick={() => setEditing(s)}>
+                                    <Button size="icon" variant="ghost" className="igr:size-7 igr:pointer-coarse:size-10" aria-label={t('inbox.later.edit')} title={t('inbox.later.edit')} onClick={() => setEditing(s)}>
                                         <Pencil aria-hidden />
                                     </Button>
                                     <Button
                                         size="icon"
                                         variant="ghost"
-                                        className="igr:size-7"
+                                        className="igr:size-7 igr:pointer-coarse:size-10"
                                         aria-label={t('inbox.later.cancel')}
                                         title={t('inbox.later.cancel')}
-                                        disabled={actions.cancel.isPending}
-                                        onClick={() => actions.cancel.mutate(s.id, { onSuccess: () => toast.success(t('inbox.later.cancelled')), onError: fail })}
+                                        onClick={() => setDropping(s)}
                                     >
                                         <X aria-hidden />
                                     </Button>
@@ -104,8 +115,8 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                     );
                 }),
                 ...data.reminders.map((r) => (
-                    <div key={r.id} className="igr:flex igr:items-center igr:gap-2 igr:text-xs">
-                        <Bell className="igr:size-3.5 igr:shrink-0 igr:text-warning" aria-hidden />
+                    <div key={r.id} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
+                        <Bell className="igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                         <span className="igr:min-w-0 igr:flex-1 igr:truncate">
                             <span className="igr:font-medium">{t('inbox.later.remindAt', { when: when(r.at) })}</span>
                             {r.note ? <span className="igr:text-muted-foreground"> · {r.note}</span> : null}
@@ -114,11 +125,11 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                         <Button
                             size="icon"
                             variant="ghost"
-                            className="igr:size-7"
+                            className="igr:size-7 igr:pointer-coarse:size-10"
                             aria-label={t('inbox.later.remove')}
                             title={t('inbox.later.remove')}
                             disabled={actions.forget.isPending}
-                            onClick={() => actions.forget.mutate(r.id, { onSuccess: () => toast.success(t('inbox.later.removed')), onError: fail })}
+                            onClick={() => forget(r)}
                         >
                             <X aria-hidden />
                         </Button>
@@ -126,11 +137,37 @@ export function LaterBar({ c }: { c: ConversationDetail }) {
                 )),
             ].filter((_, i, rows) => all || rows.length <= LATER_ROWS || i < LATER_ROWS - 1)}
             {!all && laterRows(data) > LATER_ROWS ? (
-                <button type="button" className="igr:h-6 igr:text-xs igr:font-medium igr:text-primary igr:hover:underline" onClick={() => setAll(true)}>
+                <button type="button" className="igr:h-7 igr:rounded-sm igr:text-caption igr:font-medium igr:text-primary igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:pointer-coarse:h-10" onClick={() => setAll(true)}>
                     {t('inbox.later.more', { count: laterRows(data) - (LATER_ROWS - 1) })}
                 </button>
             ) : null}
             {editing ? <LaterDialog c={c} mode="edit" editing={editing} onClose={() => setEditing(null)} /> : null}
+            {/* Lo que decía no vuelve: cancelarlo pregunta (0.84.0). «Cancelar» a secas aquí diría dos cosas. */}
+            <ConfirmDialog
+                open={dropping !== null}
+                onOpenChange={(next) => (next ? undefined : setDropping(null))}
+                title={t('inbox.later.cancelTitle')}
+                description={dropping ? t('inbox.later.cancelHelp', { when: when(dropping.at) }) : undefined}
+                confirmLabel={t('inbox.later.cancelConfirm')}
+                cancelLabel={t('inbox.later.cancelKeep')}
+                tone="danger"
+                loading={actions.cancel.isPending}
+                onConfirm={() => {
+                    if (!dropping) return;
+                    actions.cancel.mutate(dropping.id, {
+                        onSuccess: () => {
+                            setDropping(null);
+                            toast.success(t('inbox.later.cancelled'));
+                        },
+                        onError: (e) => {
+                            setDropping(null);
+                            fail(e);
+                        },
+                    });
+                }}
+            >
+                {dropping ? <p className="igr:line-clamp-4 igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-support igr:break-words">{t(scheduledWhat(dropping).key, scheduledWhat(dropping).values)}</p> : null}
+            </ConfirmDialog>
         </div>
     );
 }
@@ -168,13 +205,15 @@ export function LaterDialog({
     const [choice, setChoice] = useState<LaterPresetKey | 'custom'>(editing ? 'custom' : 'in_1h');
     const [custom, setCustom] = useState(editing?.local ?? '');
     const [text, setText] = useState(editing?.text ?? '');
-    const [cancelOnReply, setCancelOnReply] = useState(true);
+    // Un recordatorio se quita de entrada si el cliente escribe; un mensaje programado, solo si se pide (0.84.0).
+    const [cancelOnReply, setCancelOnReply] = useState(mode === 'remind' || (editing?.cancel_on_reply ?? false));
     const [note, setNote] = useState('');
     const [refusal, setRefusal] = useState<LaterRefusal | null>(null);
     const data = later.data;
     const timeZone = data?.timezone ?? workspace.timezone;
     const range = customRange(new Date(), timeZone, data?.max_days ?? 30);
-    const when = whenBody(choice, custom);
+    const picked = whenBody(choice, custom);
+    const when = picked && mode !== 'remind' && cancelOnReply ? { ...picked, cancel_on_reply: true } : picked;
     const body = mode === 'schedule' && draft && when ? scheduleBody(draft, when) : null;
     const changes = editing && when ? editBody(editing, text, when) : null;
     const pending = actions.remind.isPending || actions.schedule.isPending || actions.edit.isPending;
@@ -253,13 +292,13 @@ export function LaterDialog({
                                 return (
                                     <ChoiceButton key={key} active={choice === key} onClick={() => setChoice(key)}>
                                         <span className="igr:block igr:font-medium">{t(`inbox.later.presets.${key}`)}</span>
-                                        {preset ? <span className="igr:block igr:text-[11px] igr:text-muted-foreground">{formatDateTime(preset.at, workspace.locale, timeZone)}</span> : null}
+                                        {preset ? <span className="igr:block igr:text-caption igr:text-muted-foreground">{formatDateTime(preset.at, workspace.locale, timeZone)}</span> : null}
                                     </ChoiceButton>
                                 );
                             })}
                             <ChoiceButton active={choice === 'custom'} onClick={() => setChoice('custom')}>
                                 <span className="igr:block igr:font-medium">{t('inbox.later.presets.custom')}</span>
-                                <span className="igr:block igr:text-[11px] igr:text-muted-foreground">{t('inbox.later.maxDays', { count: data?.max_days ?? 30 })}</span>
+                                <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('inbox.later.maxDays', { count: data?.max_days ?? 30 })}</span>
                             </ChoiceButton>
                         </div>
                         {choice === 'custom' ? (
@@ -269,17 +308,15 @@ export function LaterDialog({
                             </div>
                         ) : null}
                     </fieldset>
+                    <label className={cn('igr:flex igr:items-center igr:gap-2 igr:text-support', TOUCH_LINE)}>
+                        <Checkbox checked={cancelOnReply} onChange={(e) => setCancelOnReply(e.target.checked)} />
+                        {t(mode === 'remind' ? 'inbox.later.cancelOnReply' : 'inbox.later.cancelOnReplySend')}
+                    </label>
                     {mode === 'remind' ? (
-                        <>
-                            <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
-                                <Checkbox checked={cancelOnReply} onChange={(e) => setCancelOnReply(e.target.checked)} />
-                                {t('inbox.later.cancelOnReply')}
-                            </label>
-                            <div className="igr:space-y-1">
-                                <Label htmlFor={`later-note-${c.id}`}>{t('inbox.later.note')}</Label>
-                                <Input id={`later-note-${c.id}`} value={note} maxLength={REMINDER_NOTE_MAX} placeholder={t('inbox.later.notePlaceholder')} onChange={(e) => setNote(e.target.value)} />
-                            </div>
-                        </>
+                        <div className="igr:space-y-1">
+                            <Label htmlFor={`later-note-${c.id}`}>{t('inbox.later.note')}</Label>
+                            <Input id={`later-note-${c.id}`} value={note} maxLength={REMINDER_NOTE_MAX} placeholder={t('inbox.later.notePlaceholder')} onChange={(e) => setNote(e.target.value)} />
+                        </div>
                     ) : null}
                     {refusal ? (
                         <Callout tone="warning">

@@ -38,7 +38,7 @@ export function SwipeRow({ c, extras, children }: { c: ConversationSummary; extr
     };
     return (
         <div
-            className="igr:relative igr:overflow-hidden igr:touch-pan-y"
+            className="igr:relative igr:touch-pan-y igr:overflow-hidden igr:rounded-lg"
             onPointerEnter={(e) => (e.pointerType === 'mouse' ? prefetch() : undefined)}
             onPointerLeave={cancel}
             onFocus={() => extras.onPrefetch?.(c.id)}
@@ -48,13 +48,13 @@ export function SwipeRow({ c, extras, children }: { c: ConversationSummary; extr
                 <div
                     aria-hidden
                     className={cn(
-                        'igr:absolute igr:inset-0 igr:flex igr:items-center igr:px-5 igr:text-xs igr:font-medium igr:text-white igr:transition-colors',
-                        swipe.direction === 'close' ? 'igr:justify-start' : 'igr:justify-end',
-                        swipe.direction === 'close' ? (swipe.armed ? 'igr:bg-success' : 'igr:bg-success/70') : swipe.armed ? 'igr:bg-primary' : 'igr:bg-primary/70',
+                        'igr:absolute igr:inset-0 igr:flex igr:items-center igr:px-5 igr:text-support igr:font-medium',
+                        swipe.direction === 'close' ? 'igr:justify-start igr:bg-emerald-700 igr:text-white' : 'igr:justify-end igr:bg-primary igr:text-primary-foreground',
                     )}
                 >
-                    <span className="igr:flex igr:items-center igr:gap-1.5">
-                        {swipe.direction === 'close' ? <CheckCircle2 className="igr:size-4" /> : <UserCheck className="igr:size-4" />}
+                    {/* Pasado el punto en que ya cuenta, el ícono crece: se sabe sin soltar el dedo. */}
+                    <span className="igr:flex igr:items-center igr:gap-2 igr:[&_svg]:size-4.5 igr:[&_svg]:transition-transform igr:motion-reduce:[&_svg]:transition-none">
+                        {swipe.direction === 'close' ? <CheckCircle2 className={cn(swipe.armed && 'igr:scale-125')} /> : <UserCheck className={cn(swipe.armed && 'igr:scale-125')} />}
                         {swipe.direction === 'close' ? t('inbox.gestures.close') : t('inbox.gestures.assignMe')}
                     </span>
                 </div>

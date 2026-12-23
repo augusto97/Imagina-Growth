@@ -60,15 +60,15 @@ describe('respuesta automática en Ajustes de la bandeja', () => {
         const put = vi.spyOn(api, 'put').mockResolvedValue({ auto_reply: settings.auto_reply });
         renderCard();
         expect(await screen.findByText('¡Hola! Gracias por escribirnos. Te respondemos en unos 30 minutos.')).toBeTruthy();
-        const save = screen.getByRole('button', { name: 'Guardar la respuesta automática' });
-        expect(save.hasAttribute('disabled')).toBe(true);
+        // Sin cambios no hay nada que guardar (0.84.0).
+        expect(screen.queryByRole('button', { name: 'Guardar la respuesta automática' })).toBeNull();
 
         fireEvent.click(screen.getByRole('switch', { name: /Ausencia fuera de horario/ }));
         expect(screen.getByText('¡Hola! En este momento estamos fuera de horario: te respondemos mañana a las 8:00 a. m.')).toBeTruthy();
         fireEvent.change(screen.getByLabelText('Tiempo de respuesta esperado'), { target: { value: '120' } });
         expect(screen.getByText('¡Hola! Gracias por escribirnos. Te respondemos en unas 2 horas.')).toBeTruthy();
 
-        fireEvent.click(save);
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar la respuesta automática' }));
         await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
         expect(put.mock.calls[0]?.[0]).toBe('/api/w/ws_1/inbox/auto-reply');
         expect(put.mock.calls[0]?.[1]).toEqual({ welcome: { enabled: true, text: null }, away: { enabled: true, text: null }, reply_minutes: 120 });

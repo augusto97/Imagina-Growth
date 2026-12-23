@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $type text | media | template
  * @property array<string, mixed> $payload
  * @property bool $keep_ai
+ * @property bool $cancel_on_reply no sale si el cliente escribe antes (0.84.0)
  * @property string $status scheduled | sending | sent | failed | cancelled
  * @property CarbonInterface|null $locked_until
  * @property int $attempts
@@ -38,12 +39,12 @@ class ScheduledInboxMessage extends Model
 
     protected $table = 'inbox_scheduled_messages';
 
-    protected $fillable = ['workspace_id', 'conversation_id', 'user_id', 'send_at', 'type', 'payload', 'keep_ai', 'status', 'locked_until', 'attempts', 'message_id', 'reason', 'sent_at', 'cancelled_at'];
+    protected $fillable = ['workspace_id', 'conversation_id', 'user_id', 'send_at', 'type', 'payload', 'keep_ai', 'cancel_on_reply', 'status', 'locked_until', 'attempts', 'message_id', 'reason', 'sent_at', 'cancelled_at'];
 
     protected function casts(): array
     {
         return [
-            'send_at' => 'datetime', 'payload' => 'encrypted:array', 'keep_ai' => 'boolean', 'locked_until' => 'datetime',
+            'send_at' => 'datetime', 'payload' => 'encrypted:array', 'keep_ai' => 'boolean', 'cancel_on_reply' => 'boolean', 'locked_until' => 'datetime',
             'attempts' => 'integer', 'sent_at' => 'datetime', 'cancelled_at' => 'datetime',
         ];
     }

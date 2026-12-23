@@ -104,7 +104,7 @@ final class InboxTeamController
             $ws->forceFill(['settings' => $settings])->save();
             $model->delete();
         });
-        $audit->handle('inbox.team_deleted', null, ['name' => $model->name], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
+        $audit->handle('inbox.team_deleted', $model, ['name' => $model->name], $ws->id, null, (string) $request->user()?->getAuthIdentifier());
 
         return response()->json(['ok' => true]);
     }

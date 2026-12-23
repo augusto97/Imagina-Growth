@@ -44,13 +44,24 @@ export async function clearChatNotices(chat: string): Promise<void> {
     notices?.forEach((n) => n.close());
 }
 
-/** Pide permiso y suscribe este navegador a Web Push con la llave pública VAPID del hub. */
+/** ¿La suscripción es de esta llave? Con otra (el hub cambió la suya) no le llega ningún aviso. Si no se sabe, sí. */
+export function signedWith(sub: PushSubscription, publicKey: Uint8Array): boolean {
+    const own = (sub as { options?: PushSubscriptionOptions }).options?.applicationServerKey;
+    if (!own) return true;
+    const bytes = new Uint8Array(own);
+    return bytes.length === publicKey.length && bytes.every((b, i) => b === publicKey[i]);
+}
+
+/** Suscribe este navegador a Web Push con la llave pública VAPID del hub, pidiendo permiso si falta; null si no lo dan. */
 export async function subscribePush(publicKey: Uint8Array): Promise<PushSubscriptionJSON | null> {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') return null;
-    const registration = await navigator.serviceWorker.ready;
-    const sub = await registration.pushManager.subscribe({
+    if (Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted') return null;
+    if ((await registration()) === undefined) installPwa();
+    const worker = await navigator.serviceWorker.ready;
+    // El navegador no deja suscribirse con otra llave mientras quede la de antes.
+    const old = await worker.pushManager.getSubscription();
+    if (old !== null && !signedWith(old, publicKey)) await old.unsubscribe();
+    const sub = await worker.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: publicKey as BufferSource,
     });

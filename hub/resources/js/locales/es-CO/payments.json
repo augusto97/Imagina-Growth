@@ -18,6 +18,10 @@
         },
         "charge": {
             "title": "Cobrar",
+            "new": "Nuevo cobro",
+            "newDescription": "Crea un enlace de pago y mándalo o compártelo. Cuando la persona paga, te llega un aviso.",
+            "who": "¿A quién le cobras?",
+            "noChat": "No tiene un chat contigo: copia o comparte el enlace.",
             "description": "Crea un enlace de pago y mándalo por el chat. Cuando la persona paga, te llega un aviso.",
             "descriptionWith": "Crea un enlace de {{provider}} y mándalo por el chat. Cuando la persona paga, te llega un aviso.",
             "kind": "¿Qué cobras?",
@@ -47,6 +51,7 @@
             "copy": "Copiar enlace",
             "done": "Listo",
             "problems": {
+                "who": "Elige a quién le cobras.",
                 "concept": "Escribe qué cobras (hasta 120 letras).",
                 "amount": "Escribe un monto mayor que cero, como 150.000."
             }
@@ -62,6 +67,10 @@
             "here": "Pagado en el negocio",
             "cancel": "Anular",
             "cancelled": "Enlace anulado",
+            "paidMeanwhile": "Lo acaban de pagar: no se anuló",
+            "cancelTitle": "¿Anular este cobro?",
+            "cancelBody": "Ya no se podrá pagar «{{concept}}» con este enlace.",
+            "cancelHolds": "Ya no se podrá pagar «{{concept}}» con este enlace y la hora que tenía apartada queda libre.",
             "until": "Vence el {{when}}",
             "all": "Ver todos los cobros"
         },
@@ -101,7 +110,7 @@
                     "Copia el «Access Token» (empieza por APP_USR-) y pégalo aquí. No hay que configurar nada más."
                 ],
                 "token": "Access Token",
-                "secret": "Clave secreta de webhooks (opcional)",
+                "secret": "Clave secreta de webhooks",
                 "secretHint": "Está en tu aplicación de Mercado Pago Developers, en «Webhooks» → «Configurar notificaciones». Con ella solo entran los avisos firmados por Mercado Pago.",
                 "signed": "Los avisos de Mercado Pago se revisan con tu clave secreta de webhooks.",
                 "unsigned": "Para que solo entren los avisos firmados por Mercado Pago, toca «Cambiar llaves» y pega la clave secreta de webhooks."

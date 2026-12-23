@@ -277,14 +277,20 @@ final class InboxSettingsController
         return response()->json(['id' => $sub->publicId()], 201);
     }
 
-    /** POST inbox/push/subscriptions/check {endpoint}: ¿este navegador recibe los avisos de este negocio? (0.78.0) */
+    /**
+     * POST inbox/push/subscriptions/check {endpoint}: ¿este navegador recibe los avisos de este negocio? (0.78.0) `key` es la llave
+     * con la que avisa el hub ahora (0.84.0): una suscripción hecha con otra ya no recibe ninguno. Sin suscripción, `endpoint: null`.
+     */
     public function subscribed(Request $request): JsonResponse
     {
         Gate::authorize('ws.useInbox');
-        $data = $request->validate(['endpoint' => ['required', 'string', 'max:1000']]);
+        $endpoint = $request->validate(['endpoint' => ['present', 'nullable', 'string', 'max:1000']])['endpoint'];
 
-        return response()->json(['active' => PushSubscription::query()->where('user_id', (string) $request->user()?->getAuthIdentifier())
-            ->where('endpoint_hash', hash('sha256', (string) $data['endpoint']))->exists()]);
+        return response()->json([
+            'active' => $endpoint !== null && PushSubscription::query()->where('user_id', (string) $request->user()?->getAuthIdentifier())
+                ->where('endpoint_hash', hash('sha256', (string) $endpoint))->exists(),
+            'key' => config('services.webpush.public_key'),
+        ]);
     }
 
     /** DELETE inbox/push/subscriptions {endpoint}: solo en este negocio */

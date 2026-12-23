@@ -20,7 +20,7 @@ export function GiveBackBar({ eligible, picks, onPicks }: { eligible: string[]; 
     if (picks === null) {
         return (
             <div className="igr:border-b igr:px-3 igr:py-1.5">
-                <Button size="sm" variant="ghost" className="igr:h-8 igr:px-2 igr:text-xs" onClick={() => onPicks([])}>
+                <Button size="sm" variant="ghost" className="igr:px-2 igr:text-caption igr:pointer-coarse:h-10" onClick={() => onPicks([])}>
                     <Bot aria-hidden />
                     {t('inbox.giveBack.offer')}
                 </Button>
@@ -40,16 +40,16 @@ export function GiveBackBar({ eligible, picks, onPicks }: { eligible: string[]; 
             onError: (e) => toast.error(t('inbox.giveBack.none'), isApiError(e) ? e.message : undefined),
         });
     return (
-        <div role="group" aria-label={t('inbox.giveBack.offer')} className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:border-b igr:bg-brand-soft/40 igr:px-3 igr:py-2">
+        <div role="group" aria-label={t('inbox.giveBack.offer')} className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5 igr:border-b igr:bg-muted/50 igr:px-3 igr:py-2">
             <p className="igr:basis-full igr:text-caption igr:text-muted-foreground">{t('inbox.giveBack.pick')}</p>
-            <Button size="sm" disabled={chosen.length === 0} loading={giveBack.isPending} onClick={submit}>
+            <Button size="sm" className="igr:pointer-coarse:h-10" disabled={chosen.length === 0} loading={giveBack.isPending} onClick={submit}>
                 <Bot aria-hidden />
                 {chosen.length > 0 ? t('inbox.giveBack.submit', { count: chosen.length }) : t('inbox.aiBar.giveBack')}
             </Button>
-            <Button size="sm" variant="ghost" disabled={giveBack.isPending} onClick={() => onPicks(all ? [] : eligible)}>
+            <Button size="sm" variant="ghost" className="igr:pointer-coarse:h-10" disabled={giveBack.isPending} onClick={() => onPicks(all ? [] : eligible)}>
                 {t(all ? 'inbox.giveBack.clear' : 'inbox.giveBack.all')}
             </Button>
-            <Button size="sm" variant="ghost" disabled={giveBack.isPending} onClick={() => onPicks(null)}>
+            <Button size="sm" variant="ghost" className="igr:pointer-coarse:h-10" disabled={giveBack.isPending} onClick={() => onPicks(null)}>
                 {t('inbox.giveBack.cancel')}
             </Button>
         </div>

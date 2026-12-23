@@ -50,7 +50,7 @@ export function CalmCenter({
             <span
                 className={cn(
                     'igr:relative igr:mb-2 igr:flex igr:size-14 igr:items-center igr:justify-center igr:rounded-2xl igr:shadow-sm igr:ring-1',
-                    waiting ? 'igr:bg-warning/12 igr:text-warning igr:ring-warning/20' : 'igr:bg-card igr:text-primary igr:ring-border',
+                    waiting ? 'igr:bg-warning-soft igr:text-warning igr:ring-warning-line' : 'igr:bg-card igr:text-primary igr:ring-border',
                 )}
             >
                 <Icon className="igr:size-6" aria-hidden />
@@ -107,7 +107,7 @@ function ShortcutHints({ onShortcuts }: { onShortcuts: () => void }) {
         </span>
     );
     return (
-        <div className="igr:absolute igr:inset-x-0 igr:bottom-5 igr:flex igr:flex-wrap igr:items-center igr:justify-center igr:gap-x-4 igr:gap-y-1.5 igr:px-6 igr:text-xs igr:text-muted-foreground igr:pointer-coarse:hidden">
+        <div className="igr:absolute igr:inset-x-0 igr:bottom-5 igr:flex igr:flex-wrap igr:items-center igr:justify-center igr:gap-x-4 igr:gap-y-1.5 igr:px-6 igr:text-caption igr:text-muted-foreground igr:pointer-coarse:hidden">
             {hint(['J', 'K'], t('inbox.calm.move'))}
             {hint(['R'], t('inbox.shortcuts.actions.reply'))}
             {hint(['N'], t('inbox.calm.noteShort'))}

@@ -1,24 +1,27 @@
 import { CreditCard, ExternalLink, Package, Reply, ShoppingBag, ShoppingCart, X } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chatPieces } from '@/features/agent/chatText';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
 import { attachmentUrl } from './api';
-import { quoteAuthor, quoteKind, quotePreview, safeHref, toComposerQuote, visibleCards } from './bubble';
-import { type ComposerQuote, sendQuoteToComposer, useComposerQuoteListener } from './chatBus';
-import type { CatalogOrder, ChatCard, ChatMessage, ChatQuoted } from './types';
+import { quoteAuthor, quoteKind, quotePreview, safeHref, visibleCards } from './bubble';
+import { type ComposerQuote, useComposerQuoteListener } from './chatBus';
+import type { CatalogOrder, ChatCard, ChatQuoted } from './types';
 
 /*
  * El chat como lo ve el cliente (0.27.0, revisión de módulos C2): el texto con el formato de WhatsApp, los enlaces que
  * se tocan, las tarjetas de producto, carrito o pago y la cita arriba de la burbuja, y «Responder a este mensaje».
  */
 
-/** El texto con el formato de WhatsApp (*negrita*, _cursiva_, ~tachado~, ```mono```) y enlaces http(s), sin HTML. */
-export function BubbleText({ text }: { text: string }) {
+/**
+ * El texto con el formato de WhatsApp (*negrita*, _cursiva_, ~tachado~, ```mono```) y enlaces http(s), sin HTML. `meta` (la
+ * hora y si lo leyó) va al final del último renglón si cabe y, si no, en uno propio: un «Sí» ocupa un renglón, no dos.
+ */
+export function BubbleText({ text, meta }: { text: string; meta?: ReactNode }) {
     return (
-        <p className="igr:whitespace-pre-wrap igr:break-words">
+        <p className="igr:flow-root igr:whitespace-pre-wrap igr:break-words">
             {chatPieces(text).map((p, i) => {
                 switch (p.kind) {
                     case 'bold':
@@ -47,6 +50,7 @@ export function BubbleText({ text }: { text: string }) {
                         return <span key={i}>{p.text}</span>;
                 }
             })}
+            {meta ? <span className="igr:float-right igr:ml-2.5">{meta}</span> : null}
         </p>
     );
 }
@@ -73,10 +77,10 @@ export function QuotedBlock({ quoted, onOpen }: { quoted: ChatQuoted; onOpen: (i
     const body = (
         <>
             <span className="igr:min-w-0 igr:flex-1">
-                <span className="igr:block igr:text-[11px] igr:font-semibold">
+                <span className="igr:block igr:text-caption igr:font-medium">
                     {t(who === 'unknown' ? 'inbox.bubble.quotedUnknown' : who === 'customer' ? 'inbox.bubble.quotedCustomer' : 'inbox.bubble.quotedYou')}
                 </span>
-                <span className={cn('igr:text-[12px] igr:break-words igr:opacity-80', gone ? 'igr:block igr:italic' : 'igr:line-clamp-2')}>{preview}</span>
+                <span className={cn('igr-bubble-meta igr:text-caption igr:break-words', gone ? 'igr:block igr:italic' : 'igr:line-clamp-2')}>{preview}</span>
             </span>
             {quoted.image ? (
                 <img src={attachmentUrl(workspace.id, quoted.image)} alt="" loading="lazy" className="igr:size-10 igr:shrink-0 igr:rounded-md igr:object-cover" />
@@ -137,9 +141,9 @@ function ProductCard({ card }: { card: Extract<ChatCard, { kind: 'product' }> })
             )}
             <span className="igr:min-w-0">
                 <span className="igr:line-clamp-2 igr:font-medium igr:break-words">{card.title}</span>
-                <span className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-1.5 igr:text-[12px] igr:tabular-nums">
+                <span className="igr:mt-0.5 igr:flex igr:flex-wrap igr:items-baseline igr:gap-x-1.5 igr:text-caption igr:tabular-nums">
                     <span className="igr:font-semibold">{formatMoney(card.price, currency, workspace.locale)}</span>
-                    {card.regular_price ? <s className="igr:opacity-60">{formatMoney(card.regular_price, currency, workspace.locale)}</s> : null}
+                    {card.regular_price ? <s className="igr-bubble-meta">{formatMoney(card.regular_price, currency, workspace.locale)}</s> : null}
                     {card.out_of_stock ? <span className="igr:font-medium igr:text-destructive">{t('inbox.bubble.outOfStock')}</span> : null}
                 </span>
             </span>
@@ -154,17 +158,17 @@ export function OrderCard({ order }: { order: CatalogOrder }) {
     const count = order.items.reduce((sum, i) => sum + i.qty, 0);
     return (
         <div className="igr:mb-1 igr:min-w-60 igr:rounded-xl igr:bg-black/5 igr:p-2.5 igr:dark:bg-white/5" role="group" aria-label={t('inbox.order.title')}>
-            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-[12px] igr:font-semibold">
+            <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-semibold">
                 <ShoppingBag className="igr:size-3.5" aria-hidden />
                 {t('inbox.order.title')}
-                {order.more ? null : <span className="igr:font-normal igr:opacity-75">· {t('inbox.order.units', { count })}</span>}
+                {order.more ? null : <span className="igr-bubble-meta igr:font-normal">· {t('inbox.order.units', { count })}</span>}
             </p>
             <ul className="igr:mt-1.5 igr:space-y-1.5">
                 {order.items.map((item, i) => (
                     <OrderItem key={`${item.id}-${i}`} item={item} locale={workspace.locale} />
                 ))}
             </ul>
-            {order.more ? <p className="igr:mt-1.5 igr:text-[12px] igr:opacity-75">{t('inbox.order.more', { count: order.more })}</p> : null}
+            {order.more ? <p className="igr-bubble-meta igr:mt-1.5 igr:text-caption">{t('inbox.order.more', { count: order.more })}</p> : null}
             {order.total && order.currency ? (
                 <p className="igr:mt-2 igr:flex igr:justify-between igr:gap-3 igr:border-t igr:border-black/10 igr:pt-1.5 igr:font-semibold igr:tabular-nums igr:dark:border-white/15">
                     <span>{t('inbox.order.total')}</span>
@@ -183,12 +187,12 @@ function OrderItem({ item, locale }: { item: CatalogOrder['items'][number]; loca
             {item.image && !broken ? (
                 <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="igr:size-9 igr:shrink-0 igr:rounded-md igr:bg-card igr:object-cover" />
             ) : null}
-            <span className="igr:min-w-0 igr:flex-1 igr:text-[13px]">
+            <span className="igr:min-w-0 igr:flex-1 igr:text-support">
                 <span className="igr:line-clamp-2 igr:break-words">
                     <span className="igr:font-medium igr:tabular-nums">{item.qty} ×</span> {item.name ?? t('inbox.order.code', { code: item.id })}
                 </span>
                 {item.price && item.currency ? (
-                    <span className="igr:block igr:text-[12px] igr:tabular-nums igr:opacity-75">
+                    <span className="igr-bubble-meta igr:block igr:text-caption igr:tabular-nums">
                         {formatMoney(item.price, item.currency, locale)}
                         {item.qty > 1 ? ` ${t('inbox.order.each')}` : ''}
                     </span>
@@ -210,29 +214,11 @@ function LinkCard({ card }: { card: Extract<ChatCard, { kind: 'cart' | 'payment'
         >
             <Icon className="igr:size-4 igr:shrink-0" aria-hidden />
             <span className="igr:flex-1 igr:font-medium">{t(card.kind === 'cart' ? 'inbox.bubble.cartCard' : 'inbox.bubble.paymentCard')}</span>
-            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-[12px] igr:underline igr:underline-offset-2">
+            <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:underline igr:underline-offset-2">
                 {t('inbox.bubble.openLink')}
                 <ExternalLink className="igr:size-3" aria-hidden />
             </span>
         </a>
-    );
-}
-
-/** «Responder a este mensaje» junto a la burbuja: cita el mensaje en el editor (si el editor está a la vista). */
-export function ReplyButton({ m, conversationId }: { m: ChatMessage; conversationId: string }) {
-    const { t } = useTranslation();
-    const quote = toComposerQuote(m);
-    if (quote === null) return null;
-    return (
-        <button
-            type="button"
-            onClick={() => sendQuoteToComposer(conversationId, quote)}
-            className="igr:flex igr:size-7 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:border igr:bg-card igr:text-muted-foreground igr:opacity-0 igr:shadow-xs igr:outline-none igr:transition-opacity igr:group-hover:opacity-100 igr:hover:text-foreground igr:focus-visible:opacity-100 igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:pointer-coarse:opacity-70"
-            aria-label={t('inbox.bubble.reply')}
-            title={t('inbox.bubble.reply')}
-        >
-            <Reply className="igr:size-3.5" aria-hidden />
-        </button>
     );
 }
 
@@ -245,7 +231,6 @@ export function useComposerQuote(conversationId: string, onQuote?: () => void) {
     });
     return {
         quote,
-        set: setQuote,
         clear: () => setQuote(null),
         /** Lo que se suma al envío. */
         body: (): { reply_to?: string } => (quote ? { reply_to: quote.id } : {}),
@@ -259,7 +244,7 @@ export function QuoteBar({ quote, replies, onCancel }: { quote: ComposerQuote; r
     return (
         <div className="igr:mx-2 igr:mt-2 igr:flex igr:items-start igr:gap-2 igr:rounded-lg igr:border-l-[3px] igr:border-primary igr:bg-muted/60 igr:px-2.5 igr:py-1.5">
             <Reply className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-primary" aria-hidden />
-            <div className="igr:min-w-0 igr:flex-1 igr:text-xs">
+            <div className="igr:min-w-0 igr:flex-1 igr:text-caption">
                 <p className="igr:font-medium">
                     {t('inbox.bubble.replyingTo')} · {t(quote.direction === 'in' ? 'inbox.bubble.quotedCustomer' : 'inbox.bubble.quotedYou')}
                 </p>
@@ -269,7 +254,7 @@ export function QuoteBar({ quote, replies, onCancel }: { quote: ComposerQuote; r
             <button
                 type="button"
                 onClick={onCancel}
-                className="igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:text-muted-foreground igr:outline-none igr:hover:bg-accent igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                className="igr:relative igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:text-muted-foreground igr:outline-none igr:after:absolute igr:after:-inset-2 igr:hover:bg-accent igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                 aria-label={t('inbox.bubble.cancelReply')}
                 title={t('inbox.bubble.cancelReply')}
             >

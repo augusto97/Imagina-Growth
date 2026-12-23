@@ -3,6 +3,7 @@ import { type KeyboardEvent, memo, type MouseEvent, useDeferredValue, useEffect,
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/input';
 import { useMedia } from '@/hooks/useMedia';
+import { useRadioGroup } from '@/hooks/useRadioGroup';
 import { cn } from '@/lib/cn';
 import { CATALOG, type Emoji, EMOJI_GROUPS, type EmojiGroup, missingVersions, named, recentEmojis, rememberEmoji, SALES_EMOJIS, savedTone, saveTone, searchEmojis, TONES, withTone } from './emojiCatalog';
 
@@ -41,6 +42,21 @@ export function EmojiPanel({ onPick }: { onPick: (emoji: string) => void }) {
     const deferred = useDeferredValue(query);
     const [tone, setTone] = useState(savedTone);
     const [tones, setTones] = useState(false);
+    // Los tonos y su botón se turnan el mismo lugar: el foco va del uno al otro en vez de perderse (0.84.0).
+    const toneSpot = useRef<HTMLDivElement>(null);
+    const focusTone = () => window.requestAnimationFrame(() => toneSpot.current?.querySelector<HTMLElement>('[aria-checked="true"], [data-tone-button]')?.focus());
+    // Elegir cierra los tonos: la flecha solo mueve el foco.
+    const toneGroup = useRadioGroup({
+        value: tone,
+        options: TONES.map((_, i) => i),
+        follow: false,
+        onChange: (i) => {
+            setTone(i);
+            saveTone(i);
+            setTones(false);
+            focusTone();
+        },
+    });
     const [hint, setHint] = useState<{ char: string; name: string } | null>(null);
     const scroller = useRef<HTMLDivElement>(null);
     const searchRef = useRef<HTMLInputElement>(null);
@@ -172,22 +188,15 @@ export function EmojiPanel({ onPick }: { onPick: (emoji: string) => void }) {
                     <p className="igr:px-2 igr:py-8 igr:text-center igr:text-support igr:text-muted-foreground">{t('inbox.emoji.none')}</p>
                 )}
             </div>
-            <div className="igr:mt-1 igr:flex igr:h-9 igr:items-center igr:justify-between igr:gap-2 igr:border-t igr:pt-1">
+            <div ref={toneSpot} className="igr:mt-1 igr:flex igr:h-9 igr:items-center igr:justify-between igr:gap-2 igr:border-t igr:pt-1">
                 {tones ? (
-                    <div role="radiogroup" aria-label={t('inbox.emoji.tone')} className="igr:flex igr:gap-0.5">
+                    <div {...toneGroup.group} aria-label={t('inbox.emoji.tone')} className="igr:flex igr:gap-0.5">
                         {TONES.map((modifier, i) => (
                             <button
                                 key={modifier}
-                                type="button"
-                                role="radio"
-                                aria-checked={tone === i}
+                                {...toneGroup.option(i)}
                                 aria-label={t(`inbox.emoji.tones.${TONE_NAMES[i] ?? 'none'}`)}
                                 title={t(`inbox.emoji.tones.${TONE_NAMES[i] ?? 'none'}`)}
-                                onClick={() => {
-                                    setTone(i);
-                                    saveTone(i);
-                                    setTones(false);
-                                }}
                                 className={cn('igr:flex igr:size-8 igr:items-center igr:justify-center igr:rounded-md igr:text-lg igr:outline-none igr:hover:bg-accent igr:focus-visible:ring-2 igr:focus-visible:ring-ring', tone === i && 'igr:bg-accent')}
                             >
                                 {`✋${modifier}`}
@@ -206,7 +215,11 @@ export function EmojiPanel({ onPick }: { onPick: (emoji: string) => void }) {
                         </p>
                         <button
                             type="button"
-                            onClick={() => setTones(true)}
+                            data-tone-button
+                            onClick={() => {
+                                setTones(true);
+                                focusTone();
+                            }}
                             title={t('inbox.emoji.tone')}
                             aria-label={t('inbox.emoji.tone')}
                             className="igr:flex igr:size-8 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md igr:text-lg igr:outline-none igr:hover:bg-accent igr:focus-visible:ring-2 igr:focus-visible:ring-ring"

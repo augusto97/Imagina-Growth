@@ -20,6 +20,7 @@ import {
     previewAuthor,
     quickReplyQuery,
     sellsOnline,
+    textRoom,
     timeline,
     waitingMinutes,
     windowLeft,
@@ -161,6 +162,27 @@ describe('borradores del editor (celular: volver a la lista no pierde lo escrito
     });
 });
 
+describe('cuánto cabe en un mensaje del canal (0.84.0)', () => {
+    it('calla mientras sobra espacio y cuenta desde el 80 %', () => {
+        expect(textRoom('a'.repeat(79), { max_text: 100 })).toBeNull();
+        expect(textRoom('a'.repeat(80), { max_text: 100 })).toBe(20);
+        expect(textRoom('a'.repeat(100), { max_text: 100 })).toBe(0);
+        expect(textRoom('a'.repeat(103), { max_text: 100 })).toBe(-3);
+        // Los espacios de los lados no se envían, y un emoji es una letra.
+        expect(textRoom(`  ${'a'.repeat(99)}😀  `, { max_text: 100 })).toBe(0);
+        expect(textRoom('a'.repeat(5000), {})).toBeNull();
+        expect(textRoom('a'.repeat(5000), null)).toBeNull();
+    });
+
+    it('en Instagram el tope es en bytes: dice cuántas letras hay que quitar', () => {
+        const instagram = { max_text: 10, text_bytes: true };
+        expect(textRoom('ñandú roj', instagram)).toBe(-1);
+        expect(textRoom('ñandú ro', instagram)).toBe(0);
+        expect(textRoom('hola 😀😀', instagram)).toBe(-1);
+        expect(textRoom('hola mía', instagram)).toBe(1);
+    });
+});
+
 describe('la IA en el chat (0.8.0)', () => {
     const event = (over: Partial<ChatEvent>): ChatEvent => ({ id: 1, kind: 'handoff', at: '2026-11-18T15:00:00Z', actor: { kind: 'ai', name: null }, data: {}, ...over });
 
@@ -204,6 +226,12 @@ describe('la IA en el chat (0.8.0)', () => {
         expect(eventLine(event({ kind: 'assigned', actor: { kind: 'system', name: null }, data: { user: 'Pedro' } }))).toEqual({ key: 'inbox.timeline.assigned', values: { name: 'Pedro' } });
         expect(eventLine(event({ kind: 'status', actor: { kind: 'user', name: 'Laura' }, data: { to: 'closed' } }))?.key).toBe('inbox.timeline.closed');
         expect(eventLine(event({ kind: 'status', data: { to: 'open' } }))).toBeNull();
+        // 0.84.0: volver a abrirlo también se cuenta; sin eso, «cerró el chat» salía dos veces seguidas.
+        const laura = { kind: 'user', name: 'Laura' } as const;
+        expect(eventLine(event({ kind: 'status', actor: laura, data: { from: 'closed', to: 'open' } }))).toEqual({ key: 'inbox.timeline.reopened', values: { name: 'Laura' } });
+        expect(eventLine(event({ kind: 'status', actor: laura, data: { from: 'pending', to: 'open' } }))?.key).toBe('inbox.timeline.backToOpen');
+        // Si se abrió porque el cliente escribió, su mensaje ya lo dice.
+        expect(eventLine(event({ kind: 'status', actor: { kind: 'system', name: null }, data: { from: 'closed', to: 'open' } }))).toBeNull();
         // El agente avisó al equipo y siguió atendiendo (0.14.0).
         expect(eventLine(event({ kind: 'team_notified', actor: { kind: 'ai', name: null }, data: { what: 'sale' } }))?.key).toBe('inbox.timeline.notified_sale');
         expect(eventLine(event({ kind: 'team_notified', actor: { kind: 'ai', name: null }, data: { what: 'order_details' } }))?.key).toBe('inbox.timeline.notified_order_details');

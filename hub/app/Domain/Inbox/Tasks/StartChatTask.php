@@ -14,6 +14,7 @@ use App\Domain\Inbox\Models\ChatQuestionSet;
 use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
+use App\Domain\Inbox\Support\DeliveryProblem;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentTurn;
 use App\Domain\Intelligence\Ai\Agent\Support\AiServiceMessage;
@@ -110,6 +111,11 @@ final class StartChatTask
             if (! $result->sent()) {
                 $channel = ChannelAccount::query()->find($conversation->channel_account_id)?->channel;
                 throw new ChatTaskBlocked(InboxController::denied((string) $result->reason, $channel instanceof Channel ? $channel : null));
+            }
+            // El proveedor la rechazó al instante: `Undelivered` ya la terminó y dejó la nota; quien la inició lo ve aquí mismo.
+            if ($task->refresh()->status !== 'running') {
+                $message = Message::query()->findOrFail($result->messageId);
+                throw new ChatTaskBlocked(DeliveryProblem::of($message, ChannelAccount::query()->find($message->channel_account_id))['text']);
             }
         } catch (Throwable $e) {
             $this->undo($task, $conversation);

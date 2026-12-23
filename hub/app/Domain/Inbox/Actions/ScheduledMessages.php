@@ -23,6 +23,7 @@ use App\Domain\Notices\Data\TeamNotice;
 use App\Domain\Notices\Jobs\DeliverTeamNotice;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
 use App\Support\Pii\Pii;
@@ -49,6 +50,7 @@ use Throwable;
  *   condicionado (`scheduled` → `sending` con un alquiler de `LEASE_MINUTES`) y la clave del despachador es siempre
  *   `inbox:{conversación}:sched-{id}`: si el proceso muere a mitad, el siguiente intento recibe `duplicate` y lo da por
  *   enviado. `MAX_ATTEMPTS` intentos.
+ * - **Si el cliente escribe antes** (`cancel_on_reply`, 0.84.0, desde `OnInboundMessage`): no sale y la historia del chat lo dice.
  * - Si no sale (negado, la plantilla o el archivo ya no están), queda `failed` con el motivo y quien lo programó recibe
  *   el aviso `conversation.scheduled_failed`.
  */
@@ -69,7 +71,7 @@ final class ScheduledMessages
     ) {}
 
     /**
-     * @param  array<string, mixed>  $input  type (text|media|template), text, upload_id, template_id, variables, keep_ai
+     * @param  array<string, mixed>  $input  type (text|media|template), text, upload_id, template_id, variables, keep_ai, cancel_on_reply
      */
     public function schedule(Workspace $workspace, Conversation $conversation, string $userId, CarbonImmutable $at, array $input): ScheduledInboxMessage
     {
@@ -119,7 +121,8 @@ final class ScheduledMessages
 
         $scheduled = ScheduledInboxMessage::query()->create([
             'workspace_id' => $conversation->workspace_id, 'conversation_id' => $conversation->id, 'user_id' => $userId,
-            'send_at' => $at, 'type' => $type, 'payload' => $payload, 'keep_ai' => (bool) ($input['keep_ai'] ?? false), 'status' => 'scheduled',
+            'send_at' => $at, 'type' => $type, 'payload' => $payload, 'keep_ai' => (bool) ($input['keep_ai'] ?? false),
+            'cancel_on_reply' => (bool) ($input['cancel_on_reply'] ?? false), 'status' => 'scheduled',
         ]);
         if (isset($payload['upload']['id'])) {
             // El archivo ya no espera en el editor: queda con el mensaje programado.
@@ -133,12 +136,12 @@ final class ScheduledMessages
     }
 
     /**
-     * «Editar» (0.78.0): cambia el texto y la hora sin cancelarlo y volverlo a escribir. Sigue saliendo a nombre de quien lo
-     * programó. Con la fila tomada: si el comando ya lo está enviando, no se toca.
+     * «Editar» (0.78.0): cambia el texto, la hora y si se cancela cuando el cliente escribe antes, sin volverlo a escribir. Sigue
+     * saliendo a nombre de quien lo programó. Con la fila tomada: si el comando ya lo está enviando, no se toca.
      */
-    public function edit(Workspace $workspace, Conversation $conversation, ScheduledInboxMessage $scheduled, string $userId, ?CarbonImmutable $at, ?string $text): ScheduledInboxMessage
+    public function edit(Workspace $workspace, Conversation $conversation, ScheduledInboxMessage $scheduled, string $userId, ?CarbonImmutable $at, ?string $text, ?bool $cancelOnReply = null): ScheduledInboxMessage
     {
-        $fresh = DB::transaction(function () use ($workspace, $conversation, $scheduled, $at, $text): ScheduledInboxMessage {
+        $fresh = DB::transaction(function () use ($workspace, $conversation, $scheduled, $at, $text, $cancelOnReply): ScheduledInboxMessage {
             $row = ScheduledInboxMessage::query()->whereKey($scheduled->id)->lockForUpdate()->first();
             if ($row === null || $row->status !== 'scheduled') {
                 throw new LaterRefused('gone', __('Ese mensaje ya salió o se está enviando.'), 409);
@@ -158,6 +161,9 @@ final class ScheduledMessages
                 // Una hora nueva: lo que se había corrido por el horario legal ya no aplica.
                 $row->forceFill(['send_at' => $at, 'reason' => null]);
             }
+            if ($cancelOnReply !== null) {
+                $row->cancel_on_reply = $cancelOnReply;
+            }
             $row->save();
 
             return $row;
@@ -175,12 +181,32 @@ final class ScheduledMessages
         if ($done === 0) {
             throw new LaterRefused('gone', __('Ese mensaje ya salió o se está enviando.'), 409);
         }
-        $this->discardFile($workspace, $scheduled);
+        self::discardFile($scheduled);
         $this->audit->handle('inbox.message_unscheduled', $scheduled, ['conversation_id' => $scheduled->conversation_id], $workspace->id, null, $userId);
         $conversation = Conversation::query()->find($scheduled->conversation_id);
         if ($conversation !== null) {
             event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
         }
+    }
+
+    /**
+     * El cliente escribió antes de la hora: los que así se pidieron no salen. El que el comando ya tomó, sí. Devuelve cuántos.
+     */
+    public static function cancelOnReply(Conversation $conversation): int
+    {
+        $done = 0;
+        foreach (ScheduledInboxMessage::query()->where('conversation_id', $conversation->id)->where('status', 'scheduled')->where('cancel_on_reply', true)->get() as $row) {
+            $mine = ScheduledInboxMessage::query()->whereKey($row->id)->where('status', 'scheduled')
+                ->update(['status' => 'cancelled', 'reason' => 'replied', 'cancelled_at' => now(), 'updated_at' => now()]);
+            if ($mine === 0) {
+                continue;
+            }
+            self::discardFile($row);
+            ConversationEvent::record($row->workspace_id, $conversation->id, 'scheduled_cancelled', 'system', ['id' => $row->publicId(), 'user' => PrefixedId::encode(User::ID_PREFIX, $row->user_id)]);
+            $done++;
+        }
+
+        return $done;
     }
 
     /**
@@ -320,7 +346,7 @@ final class ScheduledMessages
             'status' => 'failed', 'locked_until' => null, 'reason' => $reason,
             'payload' => [...(array) $scheduled->payload, 'error' => mb_substr($words, 0, 500)],
         ])->save();
-        $this->discardFile($workspace, $scheduled);
+        self::discardFile($scheduled);
         ConversationEvent::record($workspace->id, $conversation->id, 'scheduled_failed', 'system', ['id' => $scheduled->publicId(), 'reason' => $reason]);
         event(new InboxUpdated($workspace->id, $conversation->publicId(), 'scheduled', $conversation->assignee_id));
         DeliverTeamNotice::for($workspace, new TeamNotice(
@@ -378,10 +404,10 @@ final class ScheduledMessages
     }
 
     /** El archivo de un mensaje que ya no va a salir se borra (solo los que el equipo subió para enviar). */
-    private function discardFile(Workspace $workspace, ScheduledInboxMessage $scheduled): void
+    private static function discardFile(ScheduledInboxMessage $scheduled): void
     {
         $path = ((array) $scheduled->payload)['upload']['path'] ?? null;
-        if (is_string($path) && str_starts_with($path, 'inbox/'.$workspace->id.'/out/')) {
+        if (is_string($path) && str_starts_with($path, 'inbox/'.$scheduled->workspace_id.'/out/')) {
             Storage::disk(InboxMedia::DISK)->delete($path);
         }
     }

@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState } from '@/components/ui/misc';
@@ -10,9 +9,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { errorMessage } from '@/features/contacts/errors';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useInboxSettings, useSaveService } from './api';
 import { waitWords } from './autoReply';
+import { SettingsFooter } from './SettingsFooter';
 import { CLOSE_HOURS, REMIND_HOURS, RESPONSE_MINUTES, serviceBody, serviceChanged, serviceDraft, withValue } from './serviceLevel';
 import type { ServiceLevelData, ServiceSettings } from './types';
 
@@ -24,7 +25,7 @@ import type { ServiceLevelData, ServiceSettings } from './types';
 export function ServiceLevelCard() {
     const { workspace } = useWorkspace();
     const settings = useInboxSettings(workspace.id);
-    if (settings.isError) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
+    if (blockedByError(settings)) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
     if (settings.isPending) return <Skeleton className="igr:h-48" />;
     if (!settings.data.service) return null;
     // La clave reinicia el borrador cuando cambia lo guardado (por ejemplo, después de guardar).
@@ -41,16 +42,16 @@ function ServiceLevelForm({ saved }: { saved: ServiceLevelData }) {
     const hours = (count: number) => t('inbox.service.hours', { count });
 
     return (
-        <Card className="igr:flex igr:flex-col">
+        <Card className="igr:overflow-hidden">
             <CardHeader>
                 <CardTitle>{t('inbox.service.title')}</CardTitle>
                 <CardDescription>{t('inbox.service.help')}</CardDescription>
             </CardHeader>
-            <CardContent className="igr:flex-1 igr:space-y-5">
+            <CardContent className="igr:space-y-5">
                 <div className="igr:space-y-2">
                     <Switch checked={draft.response.enabled} onCheckedChange={(v) => setResponse({ enabled: v })} label={t('inbox.service.response.label')} description={t('inbox.service.response.help')} />
                     {draft.response.enabled ? (
-                        <div className="igr:space-y-3 igr:pl-1">
+                        <div className="igr:space-y-3 igr:sm:pl-14">
                             <div className="igr:space-y-1.5">
                                 <Label htmlFor="service-minutes">{t('inbox.service.response.minutes')}</Label>
                                 <Select id="service-minutes" value={String(draft.response.minutes)} onChange={(e) => setResponse({ minutes: Number(e.target.value) })}>
@@ -63,7 +64,7 @@ function ServiceLevelForm({ saved }: { saved: ServiceLevelData }) {
                             </div>
                             <Switch checked={draft.response.hours_only} onCheckedChange={(v) => setResponse({ hours_only: v })} label={t('inbox.service.response.hoursOnly')} description={t('inbox.service.response.hoursOnlyHelp')} />
                             <Switch checked={draft.response.reassign} onCheckedChange={(v) => setResponse({ reassign: v })} label={t('inbox.service.response.reassign')} description={t('inbox.service.response.reassignHelp')} />
-                            <p className="igr:text-xs igr:text-muted-foreground">
+                            <p className="igr:text-caption igr:text-muted-foreground">
                                 {t('inbox.service.response.where')}{' '}
                                 <Link to={`/w/${workspace.id}/ajustes#horario`} className="igr:font-medium igr:text-primary igr:underline-offset-4 igr:hover:underline">
                                     {t('inbox.service.response.teamHours')}
@@ -78,7 +79,7 @@ function ServiceLevelForm({ saved }: { saved: ServiceLevelData }) {
                 <div className="igr:space-y-2">
                     <Switch checked={draft.idle.enabled} onCheckedChange={(v) => setIdle({ enabled: v })} label={t('inbox.service.idle.label')} description={t('inbox.service.idle.help')} />
                     {draft.idle.enabled ? (
-                        <div className="igr:space-y-3 igr:pl-1">
+                        <div className="igr:space-y-3 igr:sm:pl-14">
                             <Switch checked={draft.idle.remind} onCheckedChange={(v) => setIdle({ remind: v })} label={t('inbox.service.idle.remind')} description={t('inbox.service.idle.remindHelp')} />
                             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                                 {draft.idle.remind ? (
@@ -117,26 +118,23 @@ function ServiceLevelForm({ saved }: { saved: ServiceLevelData }) {
                                     />
                                 </div>
                             ) : null}
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.service.idle.note')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.service.idle.note')}</p>
                         </div>
                     ) : null}
                 </div>
             </CardContent>
-            <CardFooter className="igr:justify-end">
-                <Button
-                    size="sm"
-                    loading={save.isPending}
-                    disabled={!serviceChanged(draft, saved)}
-                    onClick={() =>
-                        save.mutate(serviceBody(draft, saved.default_idle_text), {
-                            onSuccess: () => toast.success(t('inbox.service.saved')),
-                            onError: (e) => toast.error(errorMessage(e, t)),
-                        })
-                    }
-                >
-                    {t('inbox.service.save')}
-                </Button>
-            </CardFooter>
+            <SettingsFooter
+                changed={serviceChanged(draft, saved)}
+                saving={save.isPending}
+                label={t('inbox.service.save')}
+                onDiscard={() => setDraft(serviceDraft(saved))}
+                onSave={() =>
+                    save.mutate(serviceBody(draft, saved.default_idle_text), {
+                        onSuccess: () => toast.success(t('inbox.service.saved')),
+                        onError: (e) => toast.error(errorMessage(e, t)),
+                    })
+                }
+            />
         </Card>
     );
 }

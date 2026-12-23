@@ -129,7 +129,7 @@ export function ShippingStep({
                 ) : null}
                 {rates.length > 0 ? (
                     <fieldset className="igr:space-y-2">
-                        <legend className="igr:mb-1 igr:text-sm igr:font-medium">{t('inbox.product.shipping.rates')}</legend>
+                        <legend className="igr:mb-1 igr:text-support igr:font-medium">{t('inbox.product.shipping.rates')}</legend>
                         {rates.map((r) => (
                             <ChoiceCard
                                 key={r.id}

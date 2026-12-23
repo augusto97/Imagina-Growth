@@ -82,6 +82,9 @@ export function privateState(comment: { network?: CommentNetwork; private: unkno
     return comment.can_private ? 'available' : 'expired';
 }
 
+/** Desde cuántos días antes de que se cierre el plazo se dice en el comentario que quedan pocos (0.84.0). */
+export const PRIVATE_SOON = 2;
+
 /** Cuántos días quedan para escribirle por privado (redondeado hacia arriba; 0 si ya pasó). */
 export function privateDaysLeft(commentedAt: string, days: number, now: Date = new Date()): number {
     const end = new Date(commentedAt).getTime() + days * 86_400_000;
@@ -118,12 +121,6 @@ export function postExcerpt(text: string | null | undefined, max = 90): string |
     const clean = text.replace(/\s+/g, ' ').trim();
     if (clean === '') return null;
     return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
-}
-
-/** La inicial de quien comentó para su avatar («Luisa Gómez» → «L»; sin nombre, «?»). */
-export function initialOf(name: string | null | undefined): string {
-    const clean = (name ?? '').replace(/^@/, '').trim();
-    return clean === '' ? '?' : (clean[0] ?? '?').toLocaleUpperCase('es');
 }
 
 /**

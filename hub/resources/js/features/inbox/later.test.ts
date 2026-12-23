@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { eventLine } from './lib';
-import { canScheduleDraft, customRange, hasLater, isLocalDateTime, laterRows, refusalOf, reminderBody, scheduleBody, scheduledWhat, templateScheduleBody, whenBody, zonedLocal } from './later';
+import { canScheduleDraft, customRange, editBody, hasLater, isLocalDateTime, laterRows, refusalOf, reminderBody, scheduleBody, scheduledWhat, templateScheduleBody, whenBody, zonedLocal } from './later';
 import type { ChatEvent } from './types';
 
 describe('«Recuérdame» y «Enviar más tarde» (0.32.0, C7)', () => {
@@ -71,5 +71,20 @@ describe('«Recuérdame» y «Enviar más tarde» (0.32.0, C7)', () => {
         expect(eventLine(base)).toEqual({ key: 'inbox.timeline.scheduled', values: { name: 'Laura', when: '2026-12-11T14:00:00Z' } });
         expect(eventLine({ ...base, data: {} })).toBeNull();
         expect(eventLine({ ...base, kind: 'scheduled_failed', actor: { kind: 'system', name: null }, data: { reason: 'window_closed' } })).toEqual({ key: 'inbox.timeline.scheduledFailed', values: {} });
+        // 0.84.0: el cliente escribió antes y no salió; dice de quién era.
+        const replied: ChatEvent = { ...base, kind: 'scheduled_cancelled', actor: { kind: 'system', name: null }, data: { user: 'Laura' } };
+        expect(eventLine(replied)).toEqual({ key: 'inbox.timeline.scheduledCancelled', values: { name: 'Laura' } });
+        expect(eventLine({ ...replied, data: {} })).toEqual({ key: 'inbox.timeline.scheduledCancelledPlain', values: {} });
+    });
+
+    it('«No enviarlo si el cliente escribe antes» va con el texto, el archivo o la plantilla, y se cambia al editar (0.84.0)', () => {
+        const when = { at: '2026-12-11T09:00', cancel_on_reply: true };
+        expect(scheduleBody({ text: '¿Lo revisaste?', uploadId: null, keepAi: false }, when)).toEqual({ ...when, type: 'text', text: '¿Lo revisaste?' });
+        expect(templateScheduleBody({ type: 'template', template_id: 'tpl_1' }, when)).toEqual({ ...when, type: 'template', template_id: 'tpl_1', variables: {} });
+
+        const s = { type: 'text' as const, text: '¿Lo revisaste?', local: '2026-12-11T09:00', cancel_on_reply: true };
+        expect(editBody(s, s.text, when)).toBeNull(); // nada cambió
+        expect(editBody(s, s.text, { at: s.local })).toEqual({ cancel_on_reply: false });
+        expect(editBody({ ...s, cancel_on_reply: false }, 'Otra cosa', when)).toEqual({ text: 'Otra cosa', cancel_on_reply: true });
     });
 });

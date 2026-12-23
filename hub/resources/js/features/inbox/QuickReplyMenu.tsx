@@ -65,7 +65,7 @@ export function QuickReplyMenu({ replies, disabled, className, onPick }: { repli
                     </div>
                 ) : null}
                 {replies.length === 0 || found.length === 0 ? (
-                    <p className="igr:px-2 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{t(replies.length === 0 ? 'inbox.composer.noQuickReplies' : 'inbox.composer.noQuickReplyFound')}</p>
+                    <p className="igr:px-2 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t(replies.length === 0 ? 'inbox.composer.noQuickReplies' : 'inbox.composer.noQuickReplyFound')}</p>
                 ) : (
                     <div ref={listRef} className="igr:max-h-[min(20rem,45vh)] igr:overflow-y-auto igr:overscroll-contain">
                         {found.map((r) => (
@@ -77,10 +77,10 @@ export function QuickReplyMenu({ replies, disabled, className, onPick }: { repli
                                 onPointerLeave={(e) => e.preventDefault()}
                                 className="igr:flex-col igr:items-start igr:gap-0.5 igr:hover:bg-accent"
                             >
-                                <span className="igr:text-xs igr:font-medium">
+                                <span className="igr:text-caption igr:font-medium">
                                     /{r.shortcut} · {r.title}
                                 </span>
-                                <span className="igr:line-clamp-2 igr:text-xs igr:text-muted-foreground">{r.body}</span>
+                                <span className="igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">{r.body}</span>
                                 <ReplyExtras reply={r} />
                             </DropdownMenuItem>
                         ))}

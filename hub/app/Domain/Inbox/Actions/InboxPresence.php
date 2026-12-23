@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Actions;
 
+use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\RedisKey;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -36,6 +37,26 @@ final class InboxPresence
     public function isOnline(string $workspaceId, string $userId): bool
     {
         return Cache::has(RedisKey::for($workspaceId, 'inbox:online:'.$userId));
+    }
+
+    /** @param list<string> $userIds */
+    public function anyOnline(string $workspaceId, array $userIds): bool
+    {
+        return array_filter(Cache::many(array_map(fn (string $u) => RedisKey::for($workspaceId, 'inbox:online:'.$u), $userIds))) !== [];
+    }
+
+    /**
+     * Nadie de quienes atienden está «Disponible» y el reparto está prendido (0.84.0): lo que llega se queda sin dueño y se
+     * le dice a quien puede remediarlo. Si atiende una sola persona no hay nada que repartir.
+     */
+    public function nobodyFor(Workspace $workspace, string $viewerId): bool
+    {
+        if ($workspace->setting('inbox.auto_assign', true) === false) {
+            return false;
+        }
+        $agents = AssignConversation::agents($workspace->id);
+
+        return count($agents) > 1 && in_array($viewerId, $agents, true) && ! $this->anyOnline($workspace->id, $agents);
     }
 
     private function track(string $workspaceId, string $userId, bool $available): void

@@ -24,9 +24,9 @@ export function ChatAdCard({ ad }: { ad: ChatAd }) {
                     <Megaphone className="igr:size-4" />
                 </span>
             )}
-            <div className="igr:min-w-0 igr:flex-1 igr:text-xs">
+            <div className="igr:min-w-0 igr:flex-1 igr:text-caption">
                 <p className="igr:text-muted-foreground">{t(ad.video ? 'inbox.ad.fromVideo' : 'inbox.ad.from', { date: formatDate(ad.at, workspace.locale, workspace.timezone) })}</p>
-                {ad.title ? <p className="igr:truncate igr:text-sm igr:font-medium">{ad.title}</p> : null}
+                {ad.title ? <p className="igr:truncate igr:text-support igr:font-medium">{ad.title}</p> : null}
                 {ad.body ? <p className="igr:truncate igr:text-muted-foreground igr:max-md:hidden" title={ad.body}>{ad.body}</p> : null}
             </div>
             {href ? (
@@ -34,7 +34,7 @@ export function ChatAdCard({ ad }: { ad: ChatAd }) {
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
-                    className="igr:inline-flex igr:min-h-8 igr:shrink-0 igr:items-center igr:gap-1 igr:rounded-md igr:px-1.5 igr:text-xs igr:font-medium igr:text-primary igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                    className="igr:inline-flex igr:min-h-8 igr:shrink-0 igr:items-center igr:gap-1 igr:rounded-md igr:px-1.5 igr:text-caption igr:font-medium igr:text-primary igr:pointer-coarse:min-h-10 igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                 >
                     {t('inbox.ad.open')}
                     <ExternalLink className="igr:size-3" aria-hidden />

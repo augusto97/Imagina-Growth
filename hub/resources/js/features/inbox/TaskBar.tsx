@@ -39,7 +39,7 @@ export function TaskBar({ c, task }: { c: ConversationDetail; task: ChatTask }) 
     ];
     const id = `task-bar-${c.id}`;
     return (
-        <div className="igr:border-b igr:bg-brand-soft/50" data-testid="task-bar">
+        <div className="igr:border-b igr:bg-muted/40" data-testid="task-bar">
             <div className="igr:flex igr:min-h-9 igr:items-center igr:gap-1.5 igr:px-3 igr:py-1 igr:md:px-4" role="status">
                 <Icon className="igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden />
                 <button
@@ -47,7 +47,7 @@ export function TaskBar({ c, task }: { c: ConversationDetail; task: ChatTask }) 
                     onClick={() => setOpen((v) => !v)}
                     aria-expanded={open}
                     aria-controls={id}
-                    className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-1 igr:rounded-md igr:py-1 igr:text-left igr:text-xs igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                    className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-1 igr:rounded-md igr:py-1 igr:text-left igr:text-support igr:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                 >
                     <span className="igr:flex igr:min-w-0 igr:flex-wrap igr:gap-x-1">
                         <span className="igr:max-w-full igr:font-medium igr:break-words igr:text-foreground">
@@ -65,7 +65,7 @@ export function TaskBar({ c, task }: { c: ConversationDetail; task: ChatTask }) 
                 <Button
                     size="sm"
                     variant="outline"
-                    className="igr:h-7 igr:shrink-0 igr:gap-1 igr:px-2.5 igr:text-xs igr:[&_svg]:size-3"
+                    className="igr:h-7 igr:shrink-0 igr:gap-1 igr:px-2.5 igr:text-caption igr:pointer-coarse:h-10 igr:[&_svg]:size-3"
                     loading={stop.isPending}
                     onClick={() => stop.mutate(task.id, { onSuccess: () => toast.success(t('chatActions.bar.stopped')), onError: (e) => toast.error(errorMessage(e, t)) })}
                 >
@@ -74,7 +74,7 @@ export function TaskBar({ c, task }: { c: ConversationDetail; task: ChatTask }) 
                 </Button>
             </div>
             {open ? (
-                <div id={id} className="igr:space-y-0.5 igr:px-3 igr:pb-2 igr:pl-[2.125rem] igr:text-xs igr:md:pr-4 igr:md:pl-[2.375rem]">
+                <div id={id} className="igr:space-y-0.5 igr:px-3 igr:pb-2 igr:pl-[2.125rem] igr:text-caption igr:md:pr-4 igr:md:pl-[2.375rem]">
                     {task.name ? <p className="igr:font-medium igr:break-words">{task.name}</p> : null}
                     {/* Sin punto final: varias terminan en «p. m.». */}
                     {details.map((line) => (line ? <p key={line} className="igr:text-pretty igr:break-words igr:text-muted-foreground">{line}</p> : null))}

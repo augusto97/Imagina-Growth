@@ -27,7 +27,7 @@ export function InStorePurchase({ conversationId, info }: { conversationId: stri
 
     return (
         <section data-testid="in-store">
-            <Button size="sm" variant="outline" className="igr:w-full" onClick={() => setOpen(true)}>
+            <Button size="sm" variant="outline" className="igr:w-full igr:pointer-coarse:h-10" onClick={() => setOpen(true)}>
                 <Store aria-hidden />
                 {t('inbox.inStore.open')}
             </Button>
@@ -91,7 +91,7 @@ function InStoreDialog({ conversationId, info, onClose }: { conversationId: stri
                             aria-invalid={problem !== null}
                             aria-describedby={`in-store-max-${conversationId}`}
                         />
-                        <p id={`in-store-max-${conversationId}`} className="igr:text-[11.5px] igr:text-muted-foreground">
+                        <p id={`in-store-max-${conversationId}`} className="igr:text-caption igr:text-muted-foreground">
                             {problem !== null ? t(`inbox.inStore.problem.${problem}`, { max }) : t('inbox.inStore.max', { max })}
                         </p>
                     </div>
@@ -106,7 +106,7 @@ function InStoreDialog({ conversationId, info, onClose }: { conversationId: stri
                             placeholder={t('inbox.inStore.notePlaceholder')}
                         />
                     </div>
-                    <p className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-sm" data-testid="in-store-preview" aria-live="polite">
+                    <p className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2 igr:text-support" data-testid="in-store-preview" aria-live="polite">
                         <span className="igr:font-semibold igr:tabular-nums">
                             {t('inbox.inStore.preview', { points: formatNumber(points, workspace.locale), currency: unitOf(info, points) })}
                         </span>

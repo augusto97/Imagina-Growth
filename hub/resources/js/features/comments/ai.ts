@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { parseKeywords } from '@/features/channels/commentReplies';
 import { api } from '@/lib/api';
@@ -57,12 +57,19 @@ export const commentAiKeys = {
     one: (ws: string, account: string) => ['ws', ws, 'comment-ai', account] as const,
 };
 
+const commentAiQuery = (ws: string, account: string | null, enabled = true) => ({
+    queryKey: commentAiKeys.one(ws, account ?? '-'),
+    enabled: enabled && account !== null,
+    queryFn: ({ signal }: { signal: AbortSignal }) => api.get<{ data: CommentAiData }>(`${wsPath(ws)}/channels/${account}/comment-ai`, signal),
+});
+
 export function useCommentAi(ws: string, account: string | null) {
-    return useQuery({
-        queryKey: commentAiKeys.one(ws, account ?? '-'),
-        enabled: account !== null,
-        queryFn: ({ signal }) => api.get<{ data: CommentAiData }>(`${wsPath(ws)}/channels/${account}/comment-ai`, signal),
-    });
+    return useQuery(commentAiQuery(ws, account));
+}
+
+/** Los ajustes de varias cuentas a la vez, en el mismo orden. */
+export function useCommentAis(ws: string, accounts: string[], enabled: boolean) {
+    return useQueries({ queries: accounts.map((id) => commentAiQuery(ws, id, enabled)) });
 }
 
 export function useSaveCommentAi(ws: string, account: string) {

@@ -6,6 +6,7 @@ namespace App\Domain\Inbox\Data;
 
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Support\ContactRelationship;
+use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Intelligence\Ai\Support\PiiScrubber;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -33,7 +34,7 @@ final class ClassificationContext
     {
         $lines = [];
         if ($conversation !== null) {
-            $messages = Message::query()->where('conversation_id', $conversation->id)
+            $messages = Undelivered::said(Message::query()->where('conversation_id', $conversation->id))
                 ->when($exceptMessageId !== null, fn ($q) => $q->where('id', '!=', $exceptMessageId))
                 ->latest('created_at')->latest('id')->limit(self::LINES)->get(['direction', 'payload'])->reverse();
             foreach ($messages as $m) {

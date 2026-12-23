@@ -12,7 +12,14 @@ import { ChatMessages } from './ChatMessages';
 import type { ChatMessage, ConversationDetail } from './types';
 
 /* «Guardar como pregunta de un producto» (0.56.0): el menú de un mensaje de texto del cliente en una tienda con reseñas
- * abre el diálogo con la pregunta y la respuesta que le siguió. */
+ * abre el diálogo con la pregunta y la respuesta que le siguió. Desde la 0.84.0 todos los mensajes tienen menú. */
+
+/** El menú de un mensaje, por su ID. */
+function menuOf(id: string): HTMLElement {
+    const row = document.querySelector<HTMLElement>(`[data-message="${id}"]`);
+    if (row === null) throw new Error(`No está el mensaje ${id}`);
+    return within(row).getByRole('button', { name: 'Más opciones del mensaje' });
+}
 
 const store = {
     id: 'ws_1', name: 'Pinturas del Eje', slug: 'eje', account_id: 'acc_1', country: 'CO', timezone: 'America/Bogota', currency: 'COP', locale: 'es-CO',
@@ -62,21 +69,26 @@ describe('guardar como pregunta de un producto', () => {
     it('abre el diálogo con el mensaje del cliente y la respuesta que le siguió', async () => {
         const user = userEvent.setup();
         render(wrap(<ChatMessages c={chat} />, store));
-        // Solo el mensaje del cliente trae el menú.
-        const menus = screen.getAllByRole('button', { name: 'Más opciones del mensaje' });
-        expect(menus).toHaveLength(1);
-        await user.click(menus[0] as HTMLElement);
+        // La respuesta del equipo no se guarda como pregunta.
+        await user.click(menuOf('msg_2'));
+        await screen.findByRole('menuitem', { name: 'Copiar texto' });
+        expect(screen.queryByRole('menuitem', { name: 'Guardar como pregunta de un producto' })).toBeNull();
+        await user.keyboard('{Escape}');
+        await user.click(menuOf('msg_1'));
         await user.click(await screen.findByRole('menuitem', { name: 'Guardar como pregunta de un producto' }));
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).getByLabelText<HTMLTextAreaElement>('Pregunta').value).toBe('¿El vinilo sirve para exteriores?');
         expect(within(dialog).getByLabelText<HTMLTextAreaElement>('Respuesta').value).toBe('Sí, resiste lluvia y sol.');
     });
 
-    it('no aparece sin el módulo de reseñas ni en un negocio que no vende en línea', () => {
-        render(wrap(<ChatMessages c={chat} />, { ...store, modules: ['inbox'] } as unknown as Workspace));
-        expect(screen.queryByRole('button', { name: 'Más opciones del mensaje' })).toBeNull();
-        cleanup();
-        render(wrap(<ChatMessages c={chat} />, { ...store, capabilities: { store: false, services: true } }));
-        expect(screen.queryByRole('button', { name: 'Más opciones del mensaje' })).toBeNull();
+    it('no aparece sin el módulo de reseñas ni en un negocio que no vende en línea', async () => {
+        const user = userEvent.setup();
+        for (const workspace of [{ ...store, modules: ['inbox'] } as unknown as Workspace, { ...store, capabilities: { store: false, services: true } }]) {
+            render(wrap(<ChatMessages c={chat} />, workspace));
+            await user.click(menuOf('msg_1'));
+            await screen.findByRole('menuitem', { name: 'Copiar texto' });
+            expect(screen.queryByRole('menuitem', { name: 'Guardar como pregunta de un producto' })).toBeNull();
+            cleanup();
+        }
     });
 });

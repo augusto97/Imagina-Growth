@@ -95,7 +95,7 @@ export function BoardTemplates({ onPick, onBlank }: { onPick: (draft: BoardDraft
             <ol aria-label={t('ui.howItWorks')} className="igr:grid igr:gap-2 igr:sm:grid-cols-3">
                 {[t('boards.empty.step1'), t('boards.empty.step2'), t('boards.empty.step3')].map((step, i) => (
                     <li key={i} className="igr:flex igr:gap-2.5 igr:rounded-lg igr:border igr:bg-card igr:p-3 igr:text-support">
-                        <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-[11px] igr:font-semibold igr:text-brand-soft-foreground igr:tabular-nums">
+                        <span className="igr:flex igr:size-5 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-full igr:bg-brand-soft igr:text-caption igr:font-semibold igr:text-brand-soft-foreground igr:tabular-nums">
                             {i + 1}
                         </span>
                         <span className="igr:min-w-0 igr:text-muted-foreground">{step}</span>

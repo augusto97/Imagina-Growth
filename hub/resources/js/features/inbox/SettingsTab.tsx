@@ -1,8 +1,12 @@
 import { BellRing, Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardHeading } from '@/components/ui/card';
+import { ErrorState } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { blockedByError } from '@/lib/staleQuery';
+import { useInboxSettings } from './api';
 import { AutoReplyCard } from './AutoReply';
 import { ChatPrivacyCard } from './Blocking';
 import { QuestionSetsCard } from './QuestionSets';
@@ -20,17 +24,28 @@ import { usePush } from './usePush';
  */
 export function SettingsTab() {
     const { workspace } = useWorkspace();
+    const settings = useInboxSettings(workspace.id);
+    // Tres tarjetas salen de la misma respuesta: si no llegó, se dice una vez (0.84.0).
+    if (blockedByError(settings)) return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
     return (
-        <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
-            <RoutingCard />
-            <TeamsCard />
-            <AutoReplyCard />
-            <ServiceLevelCard />
-            {sellsOnline(workspace) ? <OrdersCard /> : null}
-            <QuickRepliesCard />
-            <QuestionSetsCard />
-            <ChatPrivacyCard />
-            <PushCard />
+        <div className="igr:space-y-4">
+            <StaleLine query={settings} />
+            {/* Dos columnas sueltas (0.84.0): en filas, la tarjeta corta quedaba con un hueco del alto de su vecina. */}
+            <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-2">
+                <RoutingCard />
+                <div className="igr:min-w-0 igr:space-y-4">
+                    <TeamsCard />
+                    <AutoReplyCard />
+                    <ServiceLevelCard />
+                    <PushCard />
+                </div>
+                <div className="igr:min-w-0 igr:space-y-4">
+                    <QuickRepliesCard />
+                    <QuestionSetsCard />
+                    {sellsOnline(workspace) ? <OrdersCard /> : null}
+                    <ChatPrivacyCard />
+                </div>
+            </div>
         </div>
     );
 }
@@ -39,29 +54,32 @@ function PushCard() {
     const { t } = useTranslation();
     const push = usePush();
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t('inbox.settings.push')}</CardTitle>
-                <CardDescription>{push.available ? t('inbox.settings.pushHelp') : t('inbox.settings.pushUnavailable')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-                {push.active ? (
-                    <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-3">
-                        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-support igr:font-medium igr:text-success">
+        <Card className="igr:overflow-hidden">
+            <CardHeading
+                as="h3"
+                title={t('inbox.settings.push')}
+                description={t(push.block === null ? 'inbox.settings.pushHelp' : `inbox.settings.pushBlock.${push.block}`)}
+                action={
+                    push.block !== null ? null : push.active ? (
+                        <Button size="sm" variant="ghost" loading={push.pending} onClick={push.disable}>
+                            {t('inbox.settings.pushDisable')}
+                        </Button>
+                    ) : (
+                        <Button size="sm" variant="outline" disabled={!push.available} loading={push.pending} onClick={push.enable}>
+                            <BellRing aria-hidden />
+                            {t('inbox.settings.pushEnable')}
+                        </Button>
+                    )
+                }
+                help={
+                    push.block === null && push.active ? (
+                        <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:whitespace-nowrap igr:text-success">
                             <Check className="igr:size-3.5" aria-hidden />
                             {t('inbox.prefs.pushActive')}
                         </span>
-                        <Button size="sm" variant="outline" loading={push.pending} onClick={push.disable}>
-                            {t('inbox.settings.pushDisable')}
-                        </Button>
-                    </div>
-                ) : (
-                    <Button size="sm" variant="outline" disabled={!push.available} loading={push.pending} onClick={() => void push.enable()}>
-                        <BellRing aria-hidden />
-                        {t('inbox.settings.pushEnable')}
-                    </Button>
-                )}
-            </CardContent>
+                    ) : null
+                }
+            />
         </Card>
     );
 }

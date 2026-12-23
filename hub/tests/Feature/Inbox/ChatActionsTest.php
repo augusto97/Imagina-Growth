@@ -8,6 +8,7 @@ use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Inbox\Actions\SendInboxMessage;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ChatTask;
+use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Inbox\Tasks\AdvanceChatTask;
 use App\Domain\Inbox\Tasks\ChatTaskBlocked;
@@ -377,4 +378,39 @@ it('dos personas la inician a la vez: la segunda sabe quién fue', function () {
         expect(ChatTask::query()->count())->toBe(1);
     });
     expect(ctaSent($this))->toHaveCount(1);
+});
+
+it('si la primera pregunta no sale, la acción termina, la IA vuelve a como estaba y quien la inició se entera (0.84.0)', function () {
+    ($this->in)(fn () => $this->chat->forceFill(['awaiting_since' => now()->subMinutes(10)])->save());
+    // Meta la recibe y después avisa que no la entregó: la acción ya corría.
+    $task = ctaStart($this, input: ['service' => $this->web->publicId(), 'after' => 'team']);
+    expect($this->chat->fresh())->ai_hold->toBe('task')->awaiting_since->toBeNull();
+    ($this->in)(function () {
+        $message = Message::query()->where('direction', 'out')->where('conversation_id', $this->chat->id)->firstOrFail();
+        $message->forceFill(['status' => 'failed', 'error_code' => '131026', 'failed_reason' => '(#131026) Message undeliverable'])->save();
+        ChatPulse::delivery($message);
+        ChatPulse::delivery($message);
+    });
+
+    expect(ctaTask($this))->id->toBe($task->id)->status->toBe('failed')->end_reason->toBe('send_failed')
+        ->and($this->chat->fresh()->ai_hold)->not->toBe('task')
+        ->and($this->chat->fresh()->awaiting_since?->toIso8601String())->toBe(now()->subMinutes(10)->toIso8601String())
+        ->and(array_column(ctaNotices($this), 'title'))->toBe(['No salió el mensaje para Ana'])
+        ->and(implode(' ', ctaNotes($this)))->toContain('No salió el mensaje para Ana');
+
+    // Y a las dos horas no dice que la persona no respondió.
+    $this->travel(125)->minutes();
+    $this->artisan('igr:inbox:tasks')->assertSuccessful();
+    expect(ctaTask($this)->end_reason)->toBe('send_failed')->and(ctaNotices($this))->toHaveCount(1);
+});
+
+it('si Meta la rechaza al instante, quien inicia la acción lo ve ahí mismo y el chat queda como estaba (0.84.0)', function () {
+    Http::swap(new Factory);
+    Http::fake(['graph.test/*' => fn (HttpRequest $r) => Http::response(['error' => ['message' => '(#131026) Message undeliverable', 'code' => 131026]], 400)]);
+
+    expect(fn () => ctaStart($this, input: ['service' => $this->web->publicId(), 'after' => 'team']))->toThrow(ChatTaskBlocked::class, 'WhatsApp no pudo entregarlo');
+
+    expect(ctaTask($this))->status->toBe('failed')->end_reason->toBe('send_failed')->active_conversation_id->toBeNull()
+        ->and($this->chat->fresh()->ai_hold)->not->toBe('task')
+        ->and(array_column(ctaEvents($this), 'status'))->toBe(['failed']);
 });

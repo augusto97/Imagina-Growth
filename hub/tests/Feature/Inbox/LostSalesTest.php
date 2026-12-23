@@ -163,6 +163,46 @@ it('el informe dice cuántas, cuánto valían y por qué, con cuántas valen el 
     $this->actingAs($this->owner)->getJson($this->api.'/inbox/lost-sales')->assertOk()->assertJsonPath('data.chats', 0)->assertJsonPath('data.value', '0.00');
 });
 
+it('con más de 500, el informe las suma todas; la lista trae las 500 de más valor, también por causa', function () {
+    $now = CarbonImmutable::now();
+    [$contacts, $chats, $leads] = [[], [], []];
+    for ($i = 0; $i < 620; $i++) {
+        // 540 que nadie respondió, de 100.000; 80 que dejaron de escribir, de 10.000: por valor quedan al final.
+        $waiting = $i < 540;
+        $contact = strtoupper((string) Str::ulid());
+        $at = $now->subDays(3)->subMinutes($i);
+        $contacts[] = ['id' => $contact, 'workspace_id' => $this->ws->id, 'lifecycle_stage' => 'lead', 'first_seen_at' => $at, 'last_seen_at' => $at, 'created_at' => $at, 'updated_at' => $at];
+        $chats[] = ['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $contact, 'channel_account_id' => $this->wa->id, 'status' => 'open',
+            'purchase_intent_at' => $at, 'last_inbound_at' => $at, 'last_message_at' => $at, 'awaiting_since' => $waiting ? $at : null, 'created_at' => $at, 'updated_at' => $at];
+        $leads[] = ['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $contact, 'stage' => 'new', 'origin' => 'whatsapp',
+            'value_ws' => $waiting ? 100000 : 10000, 'created_at' => $at, 'updated_at' => $at];
+    }
+    foreach (['contacts' => $contacts, 'conversations' => $chats, 'leads' => $leads] as $table => $rows) {
+        foreach (array_chunk($rows, 200) as $chunk) {
+            DB::table($table)->insert($chunk);
+        }
+    }
+
+    $data = $this->actingAs($this->owner)->getJson($this->api.'/inbox/lost-sales?days=30')->assertOk()->json('data');
+    expect($data['chats'])->toBe(620)->and($data['value'])->toBe('54800000.00')->and($data['list_max'])->toBe(500)->and($data['capped'])->toBeFalse()
+        ->and(collect($data['by_cause'])->pluck('chats', 'cause')->all())->toBe(['no_reply' => 540, 'went_quiet' => 80]);
+
+    $total = fn (string $source) => $this->getJson($this->api.'/one-by-one?source='.$source)->assertOk()->json('total');
+    expect($total('lost_sales:30'))->toBe(500)->and($total('lost_sales:30:went_quiet'))->toBe(80);
+});
+
+it('un chat leído como personal con poca seguridad, o de alguien que el equipo marcó como cliente, sí cuenta', function () {
+    $chat = fn (string $email, array $cols, ?string $relationship = null) => tap($this->flowContact($email, '+5730055502'.random_int(10, 99)), function (Contact $c) use ($cols, $relationship) {
+        lssChat($this, $c, $cols + ['purchase_intent_at' => now()->subDays(2), 'intent' => 'personal']);
+        DB::table('contacts')->where('id', $c->id)->update(['relationship' => $relationship]);
+    });
+    $doubt = $chat('duda@tienda.co', ['intent_confidence' => 0.5]);
+    $customer = $chat('cliente@tienda.co', ['intent_confidence' => 0.95, 'labels' => [ClassifyInboundMessage::PERSONAL_LABEL]], 'customer');
+    $chat('seguro@tienda.co', ['intent_confidence' => 0.95]);
+
+    expect(array_keys(lssList($this)))->toEqualCanonicalizing([$doubt->publicId(), $customer->publicId()]);
+});
+
 it('el mensaje sugerido sigue la causa y lleva el enlace de pago del pedido al final', function () {
     $w = lssWorld($this);
     $ai = FakeAiGateway::install();

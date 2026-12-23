@@ -17,7 +17,7 @@ import type { ConversationDetail } from './types';
 
 const LazyPlaceHoldDialog = lazyDialog(() => import('./PlaceHoldDialog').then((m) => m.PlaceHoldDialog));
 
-const HOLD_BUTTON = 'igr:h-7 igr:px-2.5 igr:text-xs';
+const HOLD_BUTTON = 'igr:px-2.5 igr:text-caption igr:pointer-coarse:h-10';
 
 /**
  * La hora apartada de esta persona (0.79.0, acciones-chat-citas-pago.md §4.6), la haya apartado una acción o el agente:
@@ -40,10 +40,10 @@ export function HoldCard({ c, hold }: { c: ConversationDetail; hold: BookingHold
     const until = payUntil(hold, workspace.locale, workspace.timezone);
     const Icon = paid ? CircleAlert : CalendarClock;
     return (
-        <div className={cn('igr:border-b igr:px-3 igr:py-2 igr:md:px-4', paid ? 'igr:bg-warning/8' : 'igr:bg-muted/40')} data-testid="hold-card">
+        <div className={cn('igr:border-b igr:px-3 igr:py-2 igr:md:px-4', paid ? 'igr:bg-warning-soft' : 'igr:bg-muted/40')} data-testid="hold-card">
             <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1.5">
-                <div className="igr:flex igr:min-w-0 igr:flex-1 igr:basis-60 igr:items-start igr:gap-1.5 igr:text-xs">
-                    <Icon className={cn('igr:mt-px igr:size-4 igr:shrink-0', paid ? 'igr:text-warning' : 'igr:text-primary')} aria-hidden />
+                <div className="igr:flex igr:min-w-0 igr:flex-1 igr:basis-60 igr:items-start igr:gap-1.5 igr:text-support">
+                    <Icon className={cn('igr:mt-px igr:size-4 igr:shrink-0', paid ? 'igr:text-warning-icon' : 'igr:text-primary')} aria-hidden />
                     <p className="igr:min-w-0 igr:text-pretty igr:break-words">
                         <span className="igr:font-medium">
                             {paid ? t('chatActions.hold.unplaced', { amount }) : t('chatActions.hold.held', { when: longWhen(hold.starts_at, workspace.locale, workspace.timezone) })}

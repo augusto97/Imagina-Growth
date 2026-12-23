@@ -1,12 +1,12 @@
-import { Check, Eye, Keyboard, Mic, PenLine, Sparkles, UserPlus, Wand2, X } from 'lucide-react';
+import { Check, Eye, Keyboard, Mic, PenLine, Sparkles, Wand2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Kbd } from '@/components/ui/kbd';
+import { SideSection } from '@/components/ui/side-section';
 import { isMacPlatform } from '@/components/layout/Sidebar';
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -27,7 +27,19 @@ import { INBOX_SHORTCUTS } from './shortcuts';
 const MAX_IMPROVE = 4096;
 
 /** «Mejorar»: más cercano, más corto o corregido, en su lugar y con «Deshacer». No cambia precios, fechas ni enlaces. */
-export function ImproveMenu({ conversationId, text, onChange, disabled }: { conversationId: string; text: string; onChange: (value: string) => void; disabled?: boolean }) {
+export function ImproveMenu({
+    conversationId,
+    text,
+    onChange,
+    disabled,
+    className,
+}: {
+    conversationId: string;
+    text: string;
+    onChange: (value: string) => void;
+    disabled?: boolean;
+    className?: string;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const improve = useImprove(workspace.id, conversationId);
@@ -51,12 +63,12 @@ export function ImproveMenu({ conversationId, text, onChange, disabled }: { conv
                 <Button
                     size="sm"
                     variant="ghost"
-                    className="igr:size-8 igr:shrink-0 igr:px-0"
+                    className={cn('igr:size-8 igr:shrink-0 igr:px-0', className)}
                     disabled={disabled || value === '' || value.length > MAX_IMPROVE}
                     loading={improve.isPending}
                     title={value === '' ? t('inbox.improve.empty') : t('inbox.improve.help')}
                 >
-                    <Wand2 aria-hidden className="igr:text-primary" />
+                    <Wand2 aria-hidden className="igr:text-ai-icon" />
                     <span className="igr:sr-only">{t('inbox.improve.button')}</span>
                 </Button>
             </DropdownMenuTrigger>
@@ -67,11 +79,11 @@ export function ImproveMenu({ conversationId, text, onChange, disabled }: { conv
                         <PenLine className="igr:mt-0.5" aria-hidden />
                         <span>
                             <span className="igr:block igr:font-medium">{t(`inbox.improve.modes.${mode}`)}</span>
-                            <span className="igr:block igr:text-xs igr:text-muted-foreground">{t(`inbox.improve.modesHelp.${mode}`)}</span>
+                            <span className="igr:block igr:text-caption igr:text-muted-foreground">{t(`inbox.improve.modesHelp.${mode}`)}</span>
                         </span>
                     </DropdownMenuItem>
                 ))}
-                <p className="igr:px-2 igr:pt-1 igr:pb-1.5 igr:text-[11px] igr:text-muted-foreground">{t('inbox.improve.keeps')}</p>
+                <p className="igr:px-2 igr:pt-1 igr:pb-1.5 igr:text-caption igr:text-muted-foreground">{t('inbox.improve.keeps')}</p>
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -101,9 +113,9 @@ export function ChatRecapCard({ conversationId }: { conversationId: string }) {
     };
     return (
         <div className="igr:border-b igr:px-3 igr:py-1 igr:md:px-4 igr:md:py-2">
-            <div className="igr:relative igr:rounded-xl igr:border igr:border-primary/15 igr:bg-brand-soft/40 igr:px-3 igr:py-1.5 igr:pr-9 igr:text-xs igr:md:py-2" role="note" aria-label={t('inbox.recap.title')}>
-                <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:font-medium igr:text-primary">
-                    <Sparkles className="igr:size-3.5" aria-hidden />
+            <div className="igr:relative igr:rounded-xl igr:bg-ai-soft igr:px-3 igr:py-1.5 igr:pr-10 igr:text-support igr:md:py-2" role="note" aria-label={t('inbox.recap.title')}>
+                <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:text-caption igr:font-medium igr:text-ai">
+                    <Sparkles className="igr:size-3.5 igr:text-ai-icon" aria-hidden />
                     {t('inbox.recap.title')}
                     <span className="igr:font-normal igr:text-muted-foreground">
                         · {data.reason === 'resumed' ? t('inbox.recap.resumed', { count: data.quiet_hours ?? 0 }) : t('inbox.recap.long', { count: data.messages })}
@@ -113,7 +125,7 @@ export function ChatRecapCard({ conversationId }: { conversationId: string }) {
                             type="button"
                             onClick={() => setOpen((v) => !v)}
                             aria-expanded={open}
-                            className="igr:rounded-sm igr:underline-offset-4 igr:outline-none igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                            className="igr:relative igr:rounded-sm igr:underline-offset-4 igr:outline-none igr:after:absolute igr:after:-inset-x-2 igr:after:-inset-y-3 igr:hover:underline igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                         >
                             {t(open ? 'inbox.recap.hide' : 'inbox.recap.show')}
                         </button>
@@ -134,7 +146,7 @@ export function ChatRecapCard({ conversationId }: { conversationId: string }) {
                 <button
                     type="button"
                     onClick={close}
-                    className="igr:absolute igr:top-1.5 igr:right-1.5 igr:rounded-md igr:p-1 igr:text-muted-foreground igr:outline-none igr:hover:bg-card igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
+                    className="igr:absolute igr:top-1.5 igr:right-1.5 igr:rounded-md igr:p-1 igr:text-muted-foreground igr:outline-none igr:after:absolute igr:after:-inset-2 igr:hover:bg-card igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
                     aria-label={t('inbox.recap.close')}
                 >
                     <X className="igr:size-3.5" aria-hidden />
@@ -156,10 +168,10 @@ export function ViewersStack({ members, className }: { members: readonly Presenc
             <Eye className="igr:size-3 igr:text-muted-foreground" aria-hidden />
             <span className="igr:flex igr:-space-x-1.5">
                 {members.slice(0, 3).map((m) => (
-                    <Avatar key={m.id} name={m.name} seed={m.id} size="sm" className="igr:size-5 igr:text-[9px] igr:ring-2 igr:ring-card" />
+                    <Avatar key={m.id} name={m.name} seed={m.id} size="xs" className="igr:ring-2 igr:ring-card" />
                 ))}
             </span>
-            {members.length > 3 ? <span className="igr:text-[10px] igr:text-muted-foreground">+{members.length - 3}</span> : null}
+            {members.length > 3 ? <span className="igr:text-caption igr:text-muted-foreground">+{members.length - 3}</span> : null}
         </span>
     );
 }
@@ -185,8 +197,8 @@ export function TypingNotice({ conversationId, me }: { conversationId: string; m
     return (
         <p
             className={cn(
-                'igr:mb-2 igr:flex igr:items-center igr:gap-1.5 igr:rounded-lg igr:px-3 igr:py-1.5 igr:text-xs',
-                typing ? 'igr:bg-warning/10 igr:text-warning' : 'igr:bg-muted/60 igr:text-muted-foreground',
+                'igr:mb-2 igr:flex igr:items-center igr:gap-1.5 igr:rounded-lg igr:px-3 igr:py-1.5 igr:text-caption',
+                typing ? 'igr:bg-warning-soft igr:text-warning' : 'igr:bg-muted/60 igr:text-muted-foreground',
             )}
             role="status"
         >
@@ -225,39 +237,35 @@ export function ContactSuggestions({ conversationId }: { conversationId: string 
         );
     const dismiss = (s: ContactSuggestion) => actions.dismiss.mutate({ field: s.field, value: s.value }, { onError: (e) => toast.error(errorMessage(e, t)) });
     return (
-        <section aria-labelledby={`suggestions-${conversationId}`} className="igr:rounded-xl igr:border igr:border-primary/20 igr:bg-brand-soft/30 igr:p-3">
-            <h3 id={`suggestions-${conversationId}`} className="igr:flex igr:items-center igr:gap-1.5 igr:text-[11px] igr:font-semibold igr:tracking-wide igr:text-primary igr:uppercase">
-                <UserPlus className="igr:size-3.5" aria-hidden />
-                {t('inbox.suggestions.title')}
-            </h3>
-            <p className="igr:mt-0.5 igr:text-[11px] igr:text-muted-foreground">{t('inbox.suggestions.help')}</p>
-            <ul className="igr:mt-2 igr:space-y-2">
+        <SideSection title={t('inbox.suggestions.title')} titleId={`suggestions-${conversationId}`}>
+            <p className="igr:-mt-1 igr:text-caption igr:text-muted-foreground">{t('inbox.suggestions.help')}</p>
+            <ul className="igr:mt-1 igr:divide-y">
                 {list.map((s) => (
-                    <li key={`${s.field}:${s.value}`} className="igr:rounded-lg igr:bg-card igr:p-2 igr:shadow-xs">
-                        <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
-                            <span className="igr:text-[11px] igr:text-muted-foreground">{t(`inbox.suggestions.fields.${s.field}`)}</span>
+                    <li key={`${s.field}:${s.value}`} className="igr:py-2.5 igr:last:pb-0">
+                        <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
+                            <span className="igr:text-caption igr:text-muted-foreground">{t(`inbox.suggestions.fields.${s.field}`)}</span>
                             {s.source === 'voice' ? (
-                                <Badge variant="secondary" className="igr:gap-1 igr:text-[10px]">
+                                <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
                                     <Mic className="igr:size-3" aria-hidden />
                                     {t('inbox.suggestions.voice')}
-                                </Badge>
+                                </span>
                             ) : null}
                         </div>
                         <p className="igr:font-medium igr:break-words">{s.value}</p>
-                        {s.quote ? <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-[11px] igr:text-muted-foreground igr:italic">«{s.quote}»</p> : null}
-                        <div className="igr:mt-1.5 igr:flex igr:gap-1.5">
-                            <Button size="sm" className="igr:h-7 igr:text-xs" disabled={busy} onClick={() => save(s)}>
+                        {s.quote ? <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-caption igr:text-muted-foreground">«{s.quote}»</p> : null}
+                        <div className="igr:mt-2 igr:flex igr:gap-1.5">
+                            <Button size="sm" variant="soft" className="igr:pointer-coarse:h-10" disabled={busy} onClick={() => save(s)}>
                                 <Check aria-hidden />
                                 {t('inbox.suggestions.save')}
                             </Button>
-                            <Button size="sm" variant="ghost" className="igr:h-7 igr:text-xs" disabled={busy} onClick={() => dismiss(s)}>
+                            <Button size="sm" variant="ghost" className="igr:pointer-coarse:h-10" disabled={busy} onClick={() => dismiss(s)}>
                                 {t('inbox.suggestions.dismiss')}
                             </Button>
                         </div>
                     </li>
                 ))}
             </ul>
-        </section>
+        </SideSection>
     );
 }
 
@@ -287,7 +295,7 @@ export function ShortcutSheet({ open, onOpenChange }: { open: boolean; onOpenCha
                         </div>
                     ))}
                 </dl>
-                <p className="igr:text-xs igr:text-muted-foreground">{t('inbox.shortcuts.gestures')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('inbox.shortcuts.gestures')}</p>
             </DialogContent>
         </Dialog>
     );

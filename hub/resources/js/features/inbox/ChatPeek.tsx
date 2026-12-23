@@ -9,6 +9,7 @@ import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { canOpenChat, lineText, peekState, type ChatLine, type ContactChat } from './chatPeek';
 import { chatWithContactPath } from './newChat';
 
@@ -105,6 +106,6 @@ export function ContactChatPeek({ contactId, ns }: { contactId: string; ns: Peek
             </div>
         );
     }
-    if (chat.isError) return <p className="igr:text-support igr:text-muted-foreground">{t(`${ns}.error`)}</p>;
+    if (blockedByError(chat)) return <p className="igr:text-support igr:text-muted-foreground">{t(`${ns}.error`)}</p>;
     return <ChatPeek chat={chat.data} contactId={contactId} ns={ns} />;
 }

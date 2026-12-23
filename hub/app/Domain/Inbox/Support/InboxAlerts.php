@@ -68,6 +68,7 @@ final class InboxAlerts
                 ring: Cache::add('ws:'.$workspace->id.':inbox-push:'.$conversation->id.':'.$userId, 1, self::RING_SECONDS),
                 // Botones del aviso (0.19.0): «Tomar» (te lo asigna y pausa la IA) y «Responder»; los hace la bandeja al abrir.
                 actions: [['action' => 'take', 'title' => __('Tomar')], ['action' => 'reply', 'title' => __('Responder')]],
+                unread: $conversation->id,
             ));
         }
 

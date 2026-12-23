@@ -2,6 +2,7 @@ import { AlertCircle, FileText, Loader2, Mic, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { TOUCH_AROUND } from '@/components/ui/touch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
@@ -157,7 +158,7 @@ export function PendingFiles({ files, onRemove }: { files: ComposerFile[]; onRem
                 {files.map((f) => (
                     <li key={f.key} className="igr:relative igr:w-20 igr:shrink-0">
                         <Thumb file={f} className={cn('igr:h-16 igr:w-20', f.status === 'failed' && 'igr:ring-2 igr:ring-destructive')} />
-                        <p className="igr:mt-0.5 igr:truncate igr:text-[11px]" title={f.name}>
+                        <p className="igr:mt-0.5 igr:truncate igr:text-caption" title={f.name}>
                             {f.name}
                         </p>
                         <FileStatus file={f} />
@@ -166,14 +167,18 @@ export function PendingFiles({ files, onRemove }: { files: ComposerFile[]; onRem
                             onClick={() => onRemove(f.key)}
                             disabled={f.status === 'sending'}
                             aria-label={t('inbox.composer.removeFileNamed', { name: f.name })}
-                            className="igr:absolute igr:-top-1.5 igr:-right-1.5 igr:flex igr:size-6 igr:items-center igr:justify-center igr:rounded-full igr:border igr:bg-card igr:text-muted-foreground igr:shadow-sm igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:opacity-50"
+                            // Con el dedo crece y se toca 10 px a la redonda: quitar el archivo que no era, sin abrir el de al lado.
+                            className={cn(
+                                TOUCH_AROUND,
+                                'igr:absolute igr:-top-1.5 igr:-right-1.5 igr:flex igr:size-6 igr:items-center igr:justify-center igr:rounded-full igr:border igr:bg-card igr:text-muted-foreground igr:shadow-sm igr:outline-none igr:hover:text-foreground igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:disabled:opacity-50 igr:pointer-coarse:size-8',
+                            )}
                         >
                             <X className="igr:size-3.5" aria-hidden />
                         </button>
                     </li>
                 ))}
             </ul>
-            <p className="igr:mt-1 igr:text-[11px] igr:text-muted-foreground">{t('inbox.composer.filesOrder')}</p>
+            <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">{t('inbox.composer.filesOrder')}</p>
         </div>
     );
 }
@@ -194,7 +199,7 @@ function FileStatus({ file }: { file: ComposerFile }) {
     if (file.status === 'ready') return null;
     const failed = file.status === 'failed';
     return (
-        <p className={cn('igr:flex igr:items-center igr:gap-1 igr:text-[11px]', failed ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground')}>
+        <p className={cn('igr:flex igr:items-center igr:gap-1 igr:text-caption', failed ? 'igr:font-medium igr:text-destructive' : 'igr:text-muted-foreground')}>
             {failed ? <AlertCircle className="igr:size-3 igr:shrink-0" aria-hidden /> : file.status === 'waiting' ? null : <Loader2 className="igr:size-3 igr:shrink-0 igr:animate-spin" aria-hidden />}
             {t(`inbox.composer.fileStatus.${file.status}`)}
         </p>
@@ -213,14 +218,14 @@ function PendingFile({ file, onRemove }: { file: ComposerFile; onRemove: () => v
                 {file.kind === 'audio' && file.preview ? (
                     <audio controls preload="metadata" src={file.preview} className="igr:h-9 igr:w-full igr:max-w-80" aria-label={label} />
                 ) : (
-                    <p className="igr:truncate igr:text-xs igr:font-medium">{file.name}</p>
+                    <p className="igr:truncate igr:text-support igr:font-medium">{file.name}</p>
                 )}
-                <p className="igr:text-[11px] igr:text-muted-foreground">
+                <p className="igr:text-caption igr:text-muted-foreground">
                     {label} · {formatBytes(file.size, workspace.locale)}
                 </p>
                 <FileStatus file={file} />
             </div>
-            <Button size="icon" variant="ghost" className="igr:size-7" onClick={onRemove} disabled={file.status === 'sending'} aria-label={t('inbox.composer.removeFile')}>
+            <Button size="icon" variant="ghost" className="igr:size-7 igr:pointer-coarse:size-10" onClick={onRemove} disabled={file.status === 'sending'} aria-label={t('inbox.composer.removeFile')}>
                 <X aria-hidden />
             </Button>
         </div>

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api, isApiError } from '@/lib/api';
 import { inboxKeys } from './api';
-import type { SendBody } from './types';
+import type { SendBody, SendResult } from './types';
 
 /**
  * «Recuérdame» y «Enviar más tarde» (0.32.0, revisión de módulos C7): tipos, consultas y la lógica pura. El hub decide
@@ -39,12 +39,14 @@ export interface LaterScheduled {
     at: string;
     local: string;
     status: 'scheduled' | 'sending';
-    /** Por qué se corrió la hora (p. ej. el horario legal del contacto), o null. */
+    /** Por qué se corrió la hora, en palabras («Los domingos no salen mensajes comerciales»), o null. */
     waiting: string | null;
     text: string;
     file: { name: string; kind: string } | null;
     template: string | null;
     keep_ai: boolean;
+    /** No sale si el cliente escribe antes (0.84.0). */
+    cancel_on_reply: boolean;
     by: { id: string; name: string };
     mine: boolean;
 }
@@ -58,7 +60,8 @@ export interface LaterData {
     scheduled: LaterScheduled[];
 }
 
-export type LaterWhen = { preset: LaterPresetKey } | { at: string };
+/** La hora elegida y, en un mensaje programado, si no sale cuando el cliente escribe antes (0.84.0). */
+export type LaterWhen = ({ preset: LaterPresetKey } | { at: string }) & { cancel_on_reply?: boolean };
 
 /** `when` (hora pasada o lejana), `window` (a esa hora la ventana estará cerrada), `limit`, `invalid` o `gone`. */
 export interface LaterRefusal {
@@ -100,15 +103,21 @@ export function templateScheduleBody(body: Omit<SendBody, 'client_id'>, when: La
 }
 
 /**
- * Lo que cambió al editar uno programado (0.78.0): la hora solo si eligieron otra, y el texto solo si es distinto (una
- * plantilla no lleva). null si no cambió nada o si el mensaje quedaría vacío.
+ * Lo que cambió al editar uno programado (0.78.0): la hora solo si eligieron otra, el texto solo si es distinto (una
+ * plantilla no lleva) y si se cancela cuando el cliente escribe antes. null si no cambió nada o si el mensaje quedaría vacío.
  */
-export function editBody(s: Pick<LaterScheduled, 'type' | 'text' | 'local'>, text: string, when: LaterWhen): Partial<{ preset: LaterPresetKey; at: string; text: string }> | null {
+export function editBody(
+    s: Pick<LaterScheduled, 'type' | 'text' | 'local' | 'cancel_on_reply'>,
+    text: string,
+    when: LaterWhen,
+): Partial<{ preset: LaterPresetKey; at: string; text: string; cancel_on_reply: boolean }> | null {
     const clean = text.trim();
     if (s.type === 'text' && clean === '') return null;
+    const { cancel_on_reply: cancel = false, ...time } = when;
     const body = {
-        ...('at' in when && when.at === s.local ? {} : when),
+        ...('at' in time && time.at === s.local ? {} : time),
         ...(s.type !== 'template' && clean !== s.text ? { text: clean } : {}),
+        ...(cancel !== s.cancel_on_reply ? { cancel_on_reply: cancel } : {}),
     };
     return Object.keys(body).length > 0 ? body : null;
 }
@@ -124,6 +133,20 @@ export function refusalOf(error: unknown): LaterRefusal | null {
     const body = error.body as Partial<LaterRefusal>;
     if (typeof body.reason !== 'string') return null;
     return { message: typeof body.message === 'string' ? body.message : error.message, reason: body.reason, offer_template: body.offer_template === true };
+}
+
+/** Una plantilla que todavía no puede salir (0.84.0, C22): por qué y desde cuándo, y esa hora para dejarla programada. */
+export interface NotYet {
+    template: string;
+    message: string;
+    at: string;
+}
+
+/** Lo que respondió el hub a una plantilla que tiene que esperar; null si no salió por otra razón. */
+export function notYetOf(error: unknown, body: Pick<SendBody, 'type' | 'template_id'>): NotYet | null {
+    if (body.type !== 'template' || !body.template_id || !isApiError(error) || typeof error.body !== 'object' || error.body === null) return null;
+    const { status, until_local: at } = error.body as Partial<SendResult>;
+    return status === 'deferred' && typeof at === 'string' && isLocalDateTime(at) ? { template: body.template_id, message: error.message, at } : null;
 }
 
 /** `YYYY-MM-DDTHH:mm` de un instante en una zona horaria (el mínimo del campo de fecha, en la hora del negocio). */
@@ -160,11 +183,9 @@ export function canScheduleDraft(o: { note: boolean; canType: boolean; text: str
     return !o.note && o.canType && (o.hasFile || o.text.trim() !== '');
 }
 
-export const laterKey = (ws: string, id: string) => ['ws', ws, 'inbox', 'later', id] as const;
-
 export function useLater(ws: string, id: string, enabled = true) {
     return useQuery({
-        queryKey: laterKey(ws, id),
+        queryKey: inboxKeys.later(ws, id),
         queryFn: ({ signal }) => api.get<{ data: LaterData }>(`${wsPath(ws)}/inbox/conversations/${id}/later`, signal).then((r) => r.data),
         enabled,
         staleTime: 30_000,
@@ -177,7 +198,7 @@ export function useLaterActions(ws: string, id: string) {
     const qc = useQueryClient();
     const base = `${wsPath(ws)}/inbox/conversations/${id}`;
     const settle = () => {
-        void qc.invalidateQueries({ queryKey: laterKey(ws, id) });
+        void qc.invalidateQueries({ queryKey: inboxKeys.later(ws, id) });
         void qc.invalidateQueries({ queryKey: inboxKeys.detail(ws, id) });
     };
     return {

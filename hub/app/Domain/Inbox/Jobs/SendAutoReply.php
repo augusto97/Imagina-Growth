@@ -7,6 +7,7 @@ namespace App\Domain\Inbox\Jobs;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\AutoReply;
+use App\Domain\Inbox\Support\PersonalTalk;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentSettings;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
 use App\Domain\Messaging\Data\OutboundMessage;
@@ -62,7 +63,8 @@ final class SendAutoReply implements ShouldQueue, WorkspaceAware
             return;
         }
         $answered = Message::query()->where('conversation_id', $conversation->id)->where('direction', 'out')->where('id', '>', $this->messageId)->exists();
-        if ($answered) {
+        // Al leerlo con su contexto resultó ser una charla personal (0.84.0): la bienvenida del negocio sobra.
+        if ($answered || PersonalTalk::inChat($conversation)) {
             return;
         }
         $text = AutoReply::text($workspace, AgentSettings::current($workspace->id), $this->kind);

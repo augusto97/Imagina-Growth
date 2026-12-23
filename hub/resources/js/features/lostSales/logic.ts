@@ -30,11 +30,6 @@ export function lostSource(days: LostDays, cause: LostCause | null): string {
     return `lost_sales:${String(days)}${cause ? `:${cause}` : ''}`;
 }
 
-/** El orden de las causas en los chips: las que más chats tienen primero, sin las vacías. */
-export function causeChips(byCause: readonly { cause: LostCause; chats: number; value: string }[]): { cause: LostCause; chats: number; value: string }[] {
-    return byCause.filter((c) => c.chats > 0).sort((a, b) => b.chats - a.chats || Number(b.value) - Number(a.value));
-}
-
 /** ¿Hay algo que mostrar en «Lo que recuperaste»? */
 export function hasRecoveries(recovered: { sent: number }): boolean {
     return recovered.sent > 0;
@@ -47,15 +42,14 @@ export function estimateShare(chats: number, estimated: number): 'all' | 'some' 
 }
 
 /**
- * El reparto de «Por qué se quedaron» (0.61.0): cada causa con su parte del valor (o de los chats, si nada tiene valor),
- * en el orden de los chips. `share` va de 0 a 1 y entre todas suman 1.
+ * El reparto de «Por qué se quedaron» (0.61.0): cada causa que tiene chats con su parte del valor (o de los chats, si nada
+ * tiene valor). `share` va de 0 a 1 y entre todas suman 1. La que más pesa va primero, como sus barras (0.84.0).
  */
 export function causeBreakdown(byCause: readonly { cause: LostCause; chats: number; value: string }[]): { cause: LostCause; chats: number; value: string; share: number }[] {
-    const items = causeChips(byCause);
-    const totalValue = items.reduce((sum, c) => sum + Math.max(0, Number(c.value) || 0), 0);
+    const items = byCause.filter((c) => c.chats > 0).map((c) => ({ ...c, amount: Math.max(0, Number(c.value) || 0) }));
+    const totalValue = items.reduce((sum, c) => sum + c.amount, 0);
     const totalChats = items.reduce((sum, c) => sum + c.chats, 0);
-    return items.map((c) => ({
-        ...c,
-        share: totalValue > 0 ? Math.max(0, Number(c.value) || 0) / totalValue : totalChats > 0 ? c.chats / totalChats : 0,
-    }));
+    return items
+        .map(({ amount, ...c }) => ({ ...c, share: totalValue > 0 ? amount / totalValue : c.chats / totalChats }))
+        .sort((a, b) => b.share - a.share || b.chats - a.chats);
 }

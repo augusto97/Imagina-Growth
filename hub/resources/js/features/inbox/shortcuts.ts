@@ -1,8 +1,12 @@
 import { useEffect, useRef } from 'react';
+import { goPending, isTypingTarget, modalOpen, overlayOpen } from '@/hooks/useShortcuts';
+
+export { isTypingTarget };
 
 /*
  * Atajos de la bandeja (0.19.0, competencia-experiencia.md §3 #17). Una letra sola nunca se dispara mientras se escribe
- * (en el editor, el buscador o cualquier campo); ⌘J / Ctrl+J sí, porque no escribe nada.
+ * (en el editor, el buscador o cualquier campo); ⌘J / Ctrl+J sí, porque no escribe nada. Tampoco la que sigue a una «g»
+ * (0.84.0): esa es de la navegación (`useShortcuts`), y «g e» cerraba el chat en lugar de abrir Equipo.
  */
 
 export type InboxShortcut = 'next' | 'previous' | 'assignMe' | 'take' | 'giveBack' | 'note' | 'reply' | 'close' | 'pending' | 'suggest' | 'help';
@@ -48,18 +52,6 @@ export interface KeyLike {
     shiftKey: boolean;
 }
 
-/** ¿El foco está en algo donde se escribe? */
-export function isTypingTarget(target: EventTarget | null): boolean {
-    if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
-    if (target.isContentEditable) return true;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
-        // Una casilla o un interruptor no escriben.
-        return !(target instanceof HTMLInputElement && ['checkbox', 'radio', 'button', 'submit', 'range'].includes(target.type));
-    }
-    const role = target.getAttribute('role');
-    return role === 'textbox' || role === 'combobox' || role === 'searchbox';
-}
-
 /** La acción de una tecla, o null. */
 export function inboxShortcutFor(e: KeyLike, typing: boolean): InboxShortcut | null {
     const mod = e.metaKey || e.ctrlKey;
@@ -95,7 +87,8 @@ export type ShortcutHandlers = Partial<Record<InboxShortcut, () => void>>;
 
 /**
  * Escucha los atajos mientras la bandeja está a la vista. Solo actúa con lo que se le pasa: sin `suggest` (la IA no
- * puede sugerir en este chat), ⌘J sigue abriendo «Pregúntale a la IA». No actúa con un diálogo o un menú abiertos.
+ * puede sugerir en este chat), ⌘J sigue abriendo «Pregúntale a la IA». No actúa con un diálogo, un menú o una lista
+ * abiertos, ni con la letra que sigue a una «g».
  */
 export function useInboxShortcuts(handlers: ShortcutHandlers, enabled = true): void {
     const ref = useRef(handlers);
@@ -108,8 +101,9 @@ export function useInboxShortcuts(handlers: ShortcutHandlers, enabled = true): v
             if (event.defaultPrevented || event.isComposing || event.repeat) return;
             const action = inboxShortcutFor(event, isTypingTarget(event.target));
             if (action === null) return;
-            // Con un diálogo o un menú abiertos, las teclas son de ellos.
-            if (document.querySelector('[role="dialog"][data-state="open"], [role="menu"][data-state="open"], [role="alertdialog"]')) return;
+            // Con un diálogo o un menú abiertos, las teclas son de ellos; una letra sola tampoco actúa con una lista abierta
+            // ni después de una «g».
+            if (action === 'suggest' ? modalOpen() : goPending() || overlayOpen()) return;
             const run = ref.current[action];
             if (!run) return;
             event.preventDefault();

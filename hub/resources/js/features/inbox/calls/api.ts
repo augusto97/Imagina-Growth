@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import { pollInterval } from '@/lib/realtime';
+import { usePollInterval } from '@/lib/realtime';
 import type { InboxCall } from './calls';
 import type { CallingState, PlacedCall } from './outbound';
 
@@ -18,12 +18,12 @@ export const callKeys = {
  * 4 s, porque una llamada suena solo unos 45 s.
  */
 export function useCalls(ws: string, enabled: boolean) {
+    const every = usePollInterval(4_000, 30_000);
     return useQuery({
         queryKey: callKeys.list(ws),
         queryFn: ({ signal }) => api.get<{ data: InboxCall[] }>(`${wsPath(ws)}/inbox/calls`, signal),
         enabled,
-        // Función: se lee en cada vuelta, así al conectar (o caer) Reverb cambia el ritmo sin volver a montar.
-        refetchInterval: () => pollInterval(4_000, 30_000),
+        refetchInterval: every,
         refetchIntervalInBackground: true,
         retry: false,
     });

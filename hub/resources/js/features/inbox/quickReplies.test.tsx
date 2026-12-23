@@ -110,6 +110,9 @@ describe('respuestas rápidas en Ajustes de la bandeja', () => {
         render(<QuickRepliesCard />, { wrapper });
 
         expect(await screen.findByText('catalogo.pdf')).toBeTruthy();
+        // El formulario sale al agregar o editar una (0.84.0).
+        expect(screen.queryByLabelText('Atajo')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar respuesta' }));
         fireEvent.change(screen.getByLabelText('Atajo'), { target: { value: 'local' } });
         fireEvent.change(screen.getByLabelText('Texto'), { target: { value: 'Hola' } });
         fireEvent.click(screen.getByRole('button', { name: 'Nombre' }));
@@ -117,7 +120,7 @@ describe('respuestas rápidas en Ajustes de la bandeja', () => {
         expect(screen.getByTestId('qr-preview').textContent).toContain('Hola Laura');
 
         fireEvent.click(screen.getByRole('switch', { name: /ubicación del local/ }));
-        const save = screen.getByRole('button', { name: 'Agregar respuesta' });
+        const save = screen.getByRole('button', { name: 'Guardar respuesta' });
         expect(save.hasAttribute('disabled')).toBe(true);
         fireEvent.change(screen.getByLabelText('Enlace de Google Maps o coordenadas'), { target: { value: 'https://maps.app.goo.gl/x' } });
         expect(screen.getByText(/No encontramos el punto/)).toBeTruthy();
@@ -135,7 +138,8 @@ describe('respuestas rápidas en Ajustes de la bandeja', () => {
         vi.spyOn(api, 'get').mockResolvedValue({ data: [], meta: { variables: ['contacto.nombre'], max_bytes: 16 * 1024 * 1024 } });
         const post = vi.spyOn(api, 'post').mockResolvedValue(catalog);
         render(<QuickRepliesCard />, { wrapper });
-        await screen.findByText(/Lo que respondes todos los días/);
+        await screen.findByText(/Guarda una vez lo que respondes todos los días/);
+        fireEvent.click(screen.getByRole('button', { name: 'Agregar respuesta' }));
 
         fireEvent.change(screen.getByLabelText('Atajo'), { target: { value: 'catalogo' } });
         const html = new File(['<html></html>'], 'x.html', { type: 'text/html' });
@@ -145,7 +149,7 @@ describe('respuestas rápidas en Ajustes de la bandeja', () => {
         fireEvent.change(screen.getByTestId('qr-file'), { target: { files: [pdf] } });
         expect(screen.getByText('catalogo.pdf')).toBeTruthy();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Agregar respuesta' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar respuesta' }));
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
         const form = post.mock.calls[0]?.[1] as FormData;
         expect(form).toBeInstanceOf(FormData);

@@ -32,15 +32,13 @@ export function CallsMetrics({ stats }: { stats: CallStats }) {
                     <StatGrid>
                         <StatCard
                             icon={PhoneOutgoing}
-                            tone="emerald"
                             label={t('inbox.metrics.calls.made')}
                             value={n(stats.outbound.made)}
                             hint={t('inbox.metrics.calls.answered', { count: stats.outbound.answered, formatted: n(stats.outbound.answered) })}
                         />
-                        <StatCard icon={Phone} tone="indigo" label={t('inbox.metrics.calls.madeTalk')} value={formatDuration(stats.outbound.talk_seconds)} />
+                        <StatCard icon={Phone} label={t('inbox.metrics.calls.madeTalk')} value={formatDuration(stats.outbound.talk_seconds)} />
                         <StatCard
                             icon={Coins}
-                            tone="amber"
                             label={t('inbox.metrics.calls.cost')}
                             value={stats.outbound.cost !== null ? formatMoney(stats.outbound.cost, stats.outbound.currency, workspace.locale) : '—'}
                             hint={stats.outbound.estimated ? t('inbox.metrics.calls.costEstimated') : t('inbox.metrics.calls.costReal')}
@@ -54,19 +52,25 @@ export function CallsMetrics({ stats }: { stats: CallStats }) {
             {hasCalls(stats) ? (
                 <>
                     <StatGrid>
-                        <StatCard icon={PhoneIncoming} tone="emerald" label={t('inbox.metrics.calls.received')} value={n(stats.received)} hint={t('inbox.metrics.calls.answered', { count: stats.answered, formatted: n(stats.answered) })} />
+                        <StatCard icon={PhoneIncoming} label={t('inbox.metrics.calls.received')} value={n(stats.received)} hint={t('inbox.metrics.calls.answered', { count: stats.answered, formatted: n(stats.answered) })} />
                         <StatCard
                             icon={PhoneMissed}
-                            tone={missedTone(stats) === 'warn' ? 'amber' : 'sky'}
                             label={t('inbox.metrics.calls.missed')}
                             value={n(stats.missed)}
-                            hint={stats.missed_rate !== null ? t('inbox.metrics.calls.missedRate', { rate: formatPercent(stats.missed_rate, workspace.locale, 0) }) : t('inbox.metrics.noData')}
+                            hint={
+                                stats.missed_rate !== null ? (
+                                    <span className={missedTone(stats) === 'warn' ? 'igr:text-warning' : undefined}>
+                                        {t('inbox.metrics.calls.missedRate', { rate: formatPercent(stats.missed_rate, workspace.locale, 0) })}
+                                    </span>
+                                ) : (
+                                    t('inbox.metrics.noData')
+                                )
+                            }
                             help={t('inbox.metrics.calls.missedHelp')}
                         />
-                        <StatCard icon={Clock} tone="violet" label={t('inbox.metrics.calls.answerTime')} value={formatDuration(stats.answer_seconds)} help={t('inbox.metrics.calls.answerTimeHelp')} />
+                        <StatCard icon={Clock} label={t('inbox.metrics.calls.answerTime')} value={formatDuration(stats.answer_seconds)} help={t('inbox.metrics.calls.answerTimeHelp')} />
                         <StatCard
                             icon={Phone}
-                            tone="indigo"
                             label={t('inbox.metrics.calls.duration')}
                             value={formatDuration(stats.duration_seconds)}
                             hint={t('inbox.metrics.calls.talk', { time: formatDuration(stats.talk_seconds) })}

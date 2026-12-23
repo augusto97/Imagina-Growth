@@ -126,7 +126,8 @@ describe('«Disponible» en toda la app', () => {
             throw new TypeError('Illegal constructor');
         }
         vi.stubGlobal('Notification', Object.assign(Blocked, { permission: 'granted' }));
-        Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: () => Promise.resolve({ showNotification, getNotifications: () => Promise.resolve([]) }) } });
+        const registration = { showNotification, getNotifications: () => Promise.resolve([]), pushManager: { getSubscription: () => Promise.resolve(null) } };
+        Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: () => Promise.resolve(registration), addEventListener: vi.fn(), removeEventListener: vi.fn() } });
         setAvailable('ws_1', true);
         show('hidden');
         mount(<InboxHost />);

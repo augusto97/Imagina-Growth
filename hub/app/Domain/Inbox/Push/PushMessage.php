@@ -10,6 +10,7 @@ namespace App\Domain\Inbox\Push;
  *
  * - `tag`: los avisos con la misma etiqueta se reemplazan (uno por chat, cita o lead).
  * - `ring`: si suena o vibra. En falso, el aviso se actualiza sin hacer ruido.
+ * - `unread`: el chat (`conversations.id`) del que avisa: si hubo que repetirlo más tarde y alguien ya lo leyó, no sale (0.84.0).
  *
  * El contenido viaja cifrado de extremo a extremo (RFC 8291): el servicio de push de Google, Apple o Mozilla solo ve el
  * tamaño. Nunca se registra (docs/avisos.md §2).
@@ -44,7 +45,24 @@ final class PushMessage
         public readonly ?string $tag = null,
         public readonly bool $ring = true,
         public readonly array $actions = [],
+        public readonly ?string $unread = null,
     ) {}
+
+    /** @return array<string, mixed> para repetirlo desde la cola (`ResendPush`, cifrado) */
+    public function toArray(): array
+    {
+        return get_object_vars($this);
+    }
+
+    /** @param array<string, mixed> $a */
+    public static function fromArray(array $a): self
+    {
+        $text = fn (string $key): ?string => is_string($a[$key] ?? null) ? $a[$key] : null;
+
+        return new self((string) $text('title'), (string) $text('url'), $text('body'), $text('tag'), ($a['ring'] ?? true) === true,
+            array_values(array_filter(array_map(fn ($b) => is_array($b) && isset($b['action'], $b['title'])
+                ? ['action' => (string) $b['action'], 'title' => (string) $b['title']] : null, (array) ($a['actions'] ?? [])))), $text('unread'));
+    }
 
     /**
      * El contenido que se cifra. Nunca vacío: un push sin datos deja al celular sin nada que decir.

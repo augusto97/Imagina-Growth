@@ -252,7 +252,7 @@ it('los destacados de una tienda y su resumen de 3 líneas son los mismos en el 
 
     $this->ai->replyJson(['quien' => 'Laura compró 3 veces por $450.000.', 'ahora' => 'Su último pedido fue hace 20 días.', 'siguiente' => 'Recomiéndale algo nuevo.']);
     $recap = $this->actingAs($this->owner)->getJson("{$this->chat}/contact-recap")->assertOk()->json();
-    expect($recap['lines'])->toHaveCount(3)->and($recap['source'])->toBe('ai')->and($recap['kind'])->toBe('store')
+    expect($recap['lines'])->toHaveCount(3)->and($recap['source'])->toBe('ai')->and($recap['kind'])->toBe('store')->and($recap['ai'])->toBeTrue()
         ->and($this->actingAs($this->owner)->getJson("{$this->api}/contacts/{$this->contact->publicId()}/recap")->json('lines'))->toBe($recap['lines'])
         ->and($this->ai->requests)->toHaveCount(1);
 
@@ -286,7 +286,7 @@ it('los destacados de servicios muestran el lead, la próxima cita y el último 
     // Sin IA, tres líneas con los mismos hechos.
     $this->ai->enabled = false;
     $recap = $this->actingAs($this->owner)->getJson("{$this->api}/contacts/{$this->contact->publicId()}/recap")->assertOk()->json();
-    expect($recap['source'])->toBe('fallback')->and($recap['lines'])->toHaveCount(3)->and($recap['lines'][0])->toContain('Diseño de sonrisa');
+    expect($recap['source'])->toBe('fallback')->and($recap['lines'])->toHaveCount(3)->and($recap['lines'][0])->toContain('Diseño de sonrisa')->and($recap['ai'])->toBeFalse();
 });
 
 it('los destacados de un contacto de otro espacio de trabajo no se ven', function () {

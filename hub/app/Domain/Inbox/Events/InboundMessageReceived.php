@@ -28,6 +28,8 @@ final class InboundMessageReceived implements ShouldDispatchAfterCommit
         public readonly string $contactId,
         public readonly bool $optedOutByKeyword,
         public readonly ?InboundHints $hints = null,
+        /** El reintento de un aviso que se cortó a mitad (0.84.0): la bandeja no cuenta otra vez lo que ya contó (`OnInboundMessage`). */
+        public readonly bool $again = false,
     ) {}
 
     /**

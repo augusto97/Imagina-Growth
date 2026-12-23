@@ -7,7 +7,7 @@ export function LoadFailed({ text, onRetry, className }: { text: string; onRetry
     const { t } = useTranslation();
     return (
         <p role="alert" className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-0.5 igr:text-support igr:text-muted-foreground', className)}>
-            <CircleAlert className="igr:size-4 igr:shrink-0 igr:text-destructive" aria-hidden />
+            <CircleAlert className="igr:size-4 igr:shrink-0 igr:text-destructive-icon" aria-hidden />
             {text}
             <button
                 type="button"

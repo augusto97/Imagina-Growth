@@ -19,6 +19,7 @@ use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Inbox\Support\ProductPhotos;
 use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Inbox\Support\ResponseClock;
+use App\Domain\Inbox\Support\Undelivered;
 use App\Domain\Intelligence\Ai\Agent\Support\AgentLessons;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Contracts\MessageDispatcher;
@@ -75,6 +76,8 @@ use RuntimeException;
  *   la 0.32.0, Messenger, Instagram sin audio y el chat de la web con fotos y PDF); el proveedor lo baja de una URL
  *   pública firmada y queda en `message_attachments` para verlo en el chat.
  *
+ * Un texto que no cabe en un mensaje del canal, o en el pie del archivo, sale en varios seguidos (0.84.0, `SendTextParts`).
+ *
  * El enviado queda en la conversación (`conversation_id`), con su autor en
  * `conversation_events` (para las métricas por agente) y, si es la primera
  * respuesta del ciclo, su tiempo.
@@ -91,6 +94,7 @@ final class SendInboxMessage
         private readonly UpdateConversation $update,
         private readonly DriverRegistry $drivers,
         private readonly SendPolicy $policy,
+        private readonly SendTextParts $parts,
     ) {}
 
     /**
@@ -112,9 +116,15 @@ final class SendInboxMessage
         if ($type === 'products') {
             return $this->products($conversation, $account, $channel, $input, $actor, $key);
         }
+        $human = ! in_array($actor, ['ai', 'system', self::API], true);
         $existing = Message::query()->where('idempotency_key', $key)->first();
         if ($existing !== null) {
-            return ['status' => DispatchResult::DUPLICATE, 'message_id' => $existing->publicId(), 'until' => null, 'reason' => null, 'text' => null];
+            // Si aquel envío se cortó a la mitad, faltan las partes que no cupieron en el primero (0.84.0).
+            $missing = in_array($type, ['text', 'media'], true)
+                ? $this->parts->split($account, (string) ($input['text'] ?? ''), $type === 'media' ? (string) (((array) $existing->payload)['media']['type'] ?? 'document') : null)[1] : [];
+            $stopped = $this->parts->handle($conversation, $existing->id, $missing, $actor, $human);
+
+            return ['status' => $stopped->status ?? DispatchResult::DUPLICATE, 'message_id' => $existing->publicId(), 'until' => $stopped?->until?->toIso8601String(), 'reason' => $stopped?->reason, 'text' => null];
         }
         // Un cupón o un pedido con su enlace quedan creados en la tienda aunque el mensaje no salga: primero se mira si puede
         // salir (0.78.0).
@@ -146,8 +156,10 @@ final class SendInboxMessage
         if ($templateId === null && ($text === null || $text === '') && $upload === null) {
             throw new InvalidArgumentException(__('Escribe el mensaje.'));
         }
+        $more = [];
         if ($templateId === null) {
-            $context = ['text' => (string) $text];
+            [$first, $more] = in_array($type, ['call_permission', 'form'], true) ? [(string) $text, []] : $this->parts->split($account, (string) $text, $upload['kind'] ?? null);
+            $context = ['text' => $first];
             if ($type === 'location') {
                 $context['location'] = self::place($input);
             }
@@ -180,15 +192,16 @@ final class SendInboxMessage
             idempotencyKey: $key,
             channelAccountId: $conversation->channel_account_id,
             // Una persona del equipo (no la IA, el sistema ni la API): habilita HUMAN_AGENT en Messenger e Instagram hasta 7 días.
-            humanAgent: ! in_array($actor, ['ai', 'system', self::API], true),
+            humanAgent: $human,
         ));
 
+        $stopped = null;
         if ($result->sent() && $result->messageId !== null) {
             if ($upload !== null) {
                 MessageAttachment::query()->create([
                     'workspace_id' => $conversation->workspace_id, 'message_id' => $result->messageId, 'kind' => $upload['kind'],
                     'mime' => $upload['mime'], 'size' => $upload['size'], 'disk_path' => $upload['path'],
-                    'caption' => $text !== null && $text !== '' ? $text : null, 'created_at' => now(),
+                    'caption' => ($context['text'] ?? '') !== '' ? $context['text'] : null, 'created_at' => now(),
                 ]);
                 InboxMedia::forget($conversation->workspace_id, $conversation->id, $upload['id']);
             }
@@ -204,13 +217,14 @@ final class SendInboxMessage
                 self::markSell($result->messageId, $sell);
             }
             $this->record($conversation, $result->messageId, $type, $actor, ! empty($input['keep_ai']));
+            $stopped = $this->parts->handle($conversation, $result->messageId, $more, $actor, $human);
         }
 
         return [
-            'status' => $result->status,
+            'status' => ($stopped ?? $result)->status,
             'message_id' => $result->messageId !== null ? PrefixedId::encode(Message::ID_PREFIX, $result->messageId) : null,
-            'until' => $result->until?->toIso8601String(),
-            'reason' => $result->reason,
+            'until' => ($stopped ?? $result)->until?->toIso8601String(),
+            'reason' => ($stopped ?? $result)->reason,
             'text' => $text,
         ];
     }
@@ -313,6 +327,7 @@ final class SendInboxMessage
                 // Las fotos siguientes: en el chat y en la historia, sin repetir la pausa de la IA ni los avisos.
                 Message::query()->whereKey($result->messageId)->update(['conversation_id' => $conversation->id]);
                 ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', $actor, ['message' => PrefixedId::encode(Message::ID_PREFIX, $result->messageId), 'type' => 'products']);
+                Undelivered::check($result->messageId);
             }
         }
         if ($first === null) {
@@ -354,6 +369,7 @@ final class SendInboxMessage
         // a una persona (0.76.0, `ResponseClock`).
         $reopened = ResponseClock::reopen($conversation, $now);
         $first = ResponseClock::person($conversation, $actor, $now);
+        $waited = Undelivered::waited($conversation->awaiting_since);
         $conversation->forceFill([
             'last_outbound_at' => $now,
             'last_message_at' => $now,
@@ -367,7 +383,7 @@ final class SendInboxMessage
         if ($reopened) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'opened', 'system');
         }
-        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', $actor, ['message' => PrefixedId::encode(Message::ID_PREFIX, $messageId), 'type' => $type]);
+        ConversationEvent::record($conversation->workspace_id, $conversation->id, 'message', $actor, ['message' => PrefixedId::encode(Message::ID_PREFIX, $messageId), 'type' => $type] + $waited);
         if ($first !== null) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'first_response', $actor, $first);
         }
@@ -378,6 +394,7 @@ final class SendInboxMessage
             $keepAi ? $this->update->endTaskByTeam($conversation, $actor) : $this->update->pauseForTeam($conversation, $actor);
             AgentLessons::queueFromTeamReply($conversation);
         }
+        Undelivered::check($messageId); // pudo fallar antes de llegar aquí (0.84.0)
         event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'outbound', $conversation->assignee_id));
     }
 
@@ -902,7 +919,7 @@ final class SendInboxMessage
             }
         }
 
-        return Site::query()->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first()
+        return Site::query()->mainSite()->first()
             ?? throw new InvalidArgumentException(__('No hay una tienda conectada.'));
     }
 

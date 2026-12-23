@@ -8,7 +8,7 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import i18n from '@/lib/i18n';
 import { eventLine } from './lib';
-import { OrderActionsRow, OrdersCard } from './OrderActions';
+import { OrderActionsNote, OrderActionsRow, OrdersCard } from './OrderActions';
 import {
     type OrdersData,
     type OrdersSettings,
@@ -19,6 +19,8 @@ import {
     hoursOptions,
     openActionKey,
     orderActionButtons,
+    paidNote,
+    siteBlock,
     ordersBody,
     ordersChanged,
     prepayRate,
@@ -77,19 +79,23 @@ function wrap(node: React.ReactNode) {
 }
 
 describe('la lógica de los pedidos desde el chat', () => {
-    it('los botones: se esconden si ya no se puede cambiar, se deshabilitan con su porqué y desaparecen con una pregunta abierta', () => {
-        expect(orderActionButtons({ actions: { cancel: null, address: null, prepay: null } }).map((b) => b.kind)).toEqual(['cancel', 'address', 'prepay']);
-        expect(orderActionButtons({ actions: { cancel: null, address: null } }).map((b) => b.kind)).toEqual(['cancel', 'address']);
+    it('los botones: solo lo que se puede pedir ahora, y ninguno con una pregunta abierta', () => {
+        expect(orderActionButtons({ actions: { cancel: null, address: null, prepay: null } })).toEqual(['cancel', 'address', 'prepay']);
+        expect(orderActionButtons({ actions: { cancel: null, address: null } })).toEqual(['cancel', 'address']);
         expect(orderActionButtons({ actions: { cancel: 'status', address: 'status', prepay: 'status' } })).toEqual([]);
-        expect(orderActionButtons({ actions: { cancel: 'paid', address: null, prepay: 'paid' } })).toEqual([
-            { kind: 'cancel', blocked: 'paid' },
-            { kind: 'address', blocked: null },
-            { kind: 'prepay', blocked: 'paid' },
-        ]);
-        expect(orderActionButtons({ actions: { cancel: 'plugin_old', address: 'plugin_old' } })[0]).toEqual({ kind: 'cancel', blocked: 'plugin_old' });
+        expect(orderActionButtons({ actions: { cancel: 'paid', address: null, prepay: 'paid' } })).toEqual(['address']);
+        expect(orderActionButtons({ actions: { cancel: 'plugin_old', address: 'plugin_old' } })).toEqual([]);
         const open = { id: 'oac_1', kind: 'cancel', status: 'asked', requested_by: 'team', discount: null, currency: null, expires_at: null, created_at: null } as const;
         expect(orderActionButtons({ actions: { cancel: null }, open_action: open })).toEqual([]);
         expect(orderActionButtons({})).toEqual([]);
+    });
+
+    it('por qué no se puede: lo del pedido en el pedido, lo del sitio una sola vez (0.84.0)', () => {
+        expect(paidNote({ actions: { cancel: 'paid', address: null } })).toBe(true);
+        expect(paidNote({ actions: { cancel: null, prepay: 'paid' } })).toBe(false);
+        expect(siteBlock([{ actions: { cancel: 'status' } }, { actions: { cancel: 'plugin_old', address: 'plugin_old' } }])).toBe('plugin_old');
+        expect(siteBlock([{ actions: { cancel: 'site_off' } }])).toBe('site_off');
+        expect(siteBlock([{ actions: { cancel: 'status', address: 'status' } }, {}])).toBeNull();
     });
 
     it('la pregunta abierta: su texto y si se puede retirar', () => {
@@ -209,11 +215,23 @@ describe('«Últimos pedidos» en el perfil', () => {
         await waitFor(() => expect(del).toHaveBeenCalledWith('/api/w/ws_1/inbox/conversations/cnv_1/order-actions/oac_1'));
     });
 
-    it('un plugin viejo deja el botón deshabilitado con el motivo', () => {
-        wrap(<OrderActionsRow conversationId="cnv_1" order={{ ...order, actions: { cancel: 'plugin_old', address: 'plugin_old' } }} />);
-        const button = screen.getByRole('button', { name: 'Cancelar' });
-        expect(button.hasAttribute('disabled')).toBe(true);
-        expect(button.getAttribute('title')).toBe('Actualiza el plugin de tu sitio a la 0.1.16 para hacerlo desde el chat.');
+    it('un plugin viejo no llena cada pedido de botones apagados: lo dice una vez al final (0.84.0)', () => {
+        const old = { ...order, actions: { cancel: 'plugin_old', address: 'plugin_old' } } as const;
+        wrap(
+            <>
+                <OrderActionsRow conversationId="cnv_1" order={old} />
+                <OrderActionsRow conversationId="cnv_1" order={{ ...old, id: 'ord_2' }} />
+                <OrderActionsNote orders={[old, { ...old }]} />
+            </>,
+        );
+        expect(screen.queryAllByRole('button')).toHaveLength(0);
+        expect(screen.getAllByText(/actualiza el plugin de tu sitio a la 0\.1\.16/)).toHaveLength(1);
+    });
+
+    it('un pedido pagado dice por qué no se cancela desde aquí, y deja cambiar la dirección', () => {
+        wrap(<OrderActionsRow conversationId="cnv_1" order={{ ...order, actions: { cancel: 'paid', address: null, prepay: 'not_cod' } }} />);
+        expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Cambiar dirección']);
+        expect(screen.getByText(/para cancelarlo, devuelve el dinero desde WooCommerce/)).toBeTruthy();
     });
 });
 
@@ -222,12 +240,14 @@ describe('Ajustes → «Pedidos desde el chat»', () => {
         vi.spyOn(api, 'get').mockResolvedValue({ data });
         const put = vi.spyOn(api, 'put').mockResolvedValue({ data });
         wrap(<OrdersCard />);
-        const save = await screen.findByRole('button', { name: 'Guardar' });
-        expect(save.hasAttribute('disabled')).toBe(true);
-        expect(screen.getByText('3 de 4')).toBeTruthy();
+        expect(await screen.findByText('3 de 4')).toBeTruthy();
         expect(screen.getByText('5 de 10')).toBeTruthy();
+        // El descuento y el plazo salen al prenderlo, y «Guardar» con el primer cambio (0.84.0).
+        expect(screen.queryByLabelText('Valor del descuento')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull();
 
         fireEvent.click(screen.getByRole('switch', { name: /Ofrecer pagar ya al confirmar la contraentrega/ }));
+        const save = screen.getByRole('button', { name: 'Guardar' });
         fireEvent.change(screen.getByLabelText('Valor del descuento'), { target: { value: '40' } });
         expect(screen.getByText('El descuento puede ser hasta del 30 %.')).toBeTruthy();
         expect(save.hasAttribute('disabled')).toBe(true);

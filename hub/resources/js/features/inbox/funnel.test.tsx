@@ -1,16 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import i18n from '@/lib/i18n';
+import { useToasts } from '@/stores/toast';
 import { businessOf } from '@/features/contacts/business';
 import { BRIEF_KEYS, type Brief, type Stage } from '@/features/leads/types';
 import { ContactPanel } from './ContactPanel';
-import { canChangeStage, stageMove, stageOptions } from './funnel';
+import { canChangeStage, stageOptions } from './funnel';
 import type { ContactPanelData, PanelLead } from './types';
 
 /* El embudo para todos (0.41.0): «Agregar al embudo» desde el chat y la etapa ahí mismo, también en una tienda. */
@@ -108,6 +110,7 @@ function answer(data: ContactPanelData) {
 
 beforeEach(async () => {
     await i18n.changeLanguage('es-CO');
+    useToasts.setState({ toasts: [] });
 });
 
 afterEach(() => {
@@ -116,14 +119,6 @@ afterEach(() => {
 });
 
 describe('la lógica del embudo en el chat', () => {
-    it('elegir una etapa abierta cambia enseguida; ganado y perdido preguntan; la misma no hace nada', () => {
-        expect(stageMove(lead, 'contacted')).toEqual({ kind: 'none' });
-        expect(stageMove(lead, 'qualified')).toEqual({ kind: 'direct', stage: STAGES[2] });
-        expect(stageMove(lead, 'won')).toEqual({ kind: 'ask', stage: STAGES[4] });
-        expect(stageMove(lead, 'lost')).toEqual({ kind: 'ask', stage: STAGES[5] });
-        expect(stageMove(lead, 'nope')).toEqual({ kind: 'none' });
-    });
-
     it('solo se cambia la etapa con permiso para abrir el lead y con etapas', () => {
         expect(canChangeStage(lead)).toBe(true);
         expect(canChangeStage({ ...lead, can_open: false })).toBe(false);
@@ -156,31 +151,57 @@ describe('el embudo en el perfil del chat', () => {
         expect(screen.queryByRole('button', { name: /Agregar al embudo/ })).toBeNull();
     });
 
-    it('con lead, la etapa se cambia desde el chat: una abierta enseguida', async () => {
-        vi.spyOn(api, 'get').mockImplementation(answer(panel({ lead })));
-        const post = vi.spyOn(api, 'post').mockResolvedValue({});
+    it('con lead, la etapa se cambia desde el chat: nada se mueve hasta elegir, el perfil se pone al día y se puede deshacer', async () => {
+        const user = userEvent.setup();
+        const get = vi.spyOn(api, 'get').mockImplementation(answer(panel({ lead })));
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ stage: 'contacted' });
+        const asked = () => get.mock.calls.filter(([path]) => path.endsWith('/panel')).length;
         render(wrap(<ContactPanel id="cnv_1" />));
-        const select = await screen.findByLabelText('Etapa');
-        expect((select as HTMLSelectElement).value).toBe('contacted');
-        fireEvent.change(select, { target: { value: 'offer' } });
+        const field = await screen.findByLabelText('Etapa');
+        expect(field).toHaveTextContent('Conversando');
+        const before = asked();
+        field.focus();
+        await user.keyboard('{Enter}');
+        await screen.findByRole('menuitemradio', { name: 'Conversando' });
+        await user.keyboard('{ArrowDown}{ArrowDown}');
+        expect(post).not.toHaveBeenCalled();
+        await user.keyboard('{Enter}');
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-        expect(post.mock.calls[0]?.[0]).toBe('/api/w/ws_1/leads/ld_1/stage');
-        expect(post.mock.calls[0]?.[1]).toEqual({ stage: 'offer', value: undefined, lost_reason: undefined });
+        expect(post.mock.calls[0]).toEqual(['/api/w/ws_1/leads/ld_1/stage', { stage: 'qualified', value: undefined, lost_reason: undefined }]);
+        await waitFor(() => expect(asked()).toBeGreaterThan(before));
+        const [note] = useToasts.getState().toasts;
+        expect(note).toMatchObject({ title: 'Ahora está en «Interesado»', action: { label: 'Deshacer' } });
+        note?.action?.onClick();
+        await waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/w/ws_1/leads/ld_1/stage/undo'));
+        await waitFor(() => expect(useToasts.getState().toasts.at(-1)?.title).toBe('Volvió a «Conversando»'));
     });
 
     it('«Compró» pide el valor antes de mover', async () => {
+        const user = userEvent.setup();
         vi.spyOn(api, 'get').mockImplementation(answer(panel({ lead })));
         const post = vi.spyOn(api, 'post').mockResolvedValue({});
         render(wrap(<ContactPanel id="cnv_1" />));
-        fireEvent.change(await screen.findByLabelText('Etapa'), { target: { value: 'won' } });
+        await user.click(await screen.findByLabelText('Etapa'));
+        await user.click(await screen.findByRole('menuitemradio', { name: 'Compró' }));
         expect(post).not.toHaveBeenCalled();
         const value = await screen.findByLabelText(i18n.t('leads.move.value'));
         // «180.000» son ciento ochenta mil: el hub recibe el monto normalizado (0.75.0).
         fireEvent.change(value, { target: { value: '180.000' } });
         expect(screen.getByTestId('money-note').textContent).toMatch(/180\.000/);
-        fireEvent.click(screen.getByRole('button', { name: i18n.t('leads.move.markWon') }));
+        await user.click(screen.getByRole('button', { name: i18n.t('leads.move.markWon') }));
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
         expect(post.mock.calls[0]?.[1]).toEqual({ stage: 'won', value: '180000', lost_reason: undefined });
+    });
+
+    it('si acaba de comprar mientras se atiende, no lo saca de «Compró» sin preguntar', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(api, 'get').mockImplementation(answer(panel({ lead })));
+        vi.spyOn(api, 'post').mockRejectedValue(new ApiError(422, 'validation', 'x', { leave_won: 'Este lead ya está en «Compró»' }));
+        render(wrap(<ContactPanel id="cnv_1" />));
+        await user.click(await screen.findByLabelText('Etapa'));
+        await user.click(await screen.findByRole('menuitemradio', { name: 'Le enviaste la oferta' }));
+        expect(await screen.findByRole('dialog', { name: '¿Sacarlo de «Compró»?' })).toBeInTheDocument();
+        expect(useToasts.getState().toasts).toHaveLength(0);
     });
 
     it('la etapa y los tableros van juntos, arriba de todo lo demás del perfil (0.80.0)', async () => {

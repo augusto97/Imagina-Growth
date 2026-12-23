@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Inbox\Contracts;
 
+use App\Domain\Intelligence\Ai\Exceptions\AiUnavailable;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
 
@@ -25,6 +26,8 @@ interface ConversationAgent
     /**
      * Una respuesta sugerida para el último mensaje de la persona (o para `$message`, uno suyo en particular, 0.16.0), o
      * null si no hay qué sugerir.
+     *
+     * @throws AiUnavailable si la IA no respondió (0.84.0): quien la pidió lee el motivo
      */
     public function suggest(Conversation $conversation, ?Message $message = null): ?string;
 }

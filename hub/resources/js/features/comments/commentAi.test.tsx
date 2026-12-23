@@ -172,9 +172,12 @@ describe('la IA en los comentarios: pantalla', () => {
         expect(screen.getByRole('radio', { name: 'Para revisar (1)' })).toBeTruthy();
 
         const sends = within(box).getAllByRole('button', { name: 'Enviar' });
-        expect(sends).toHaveLength(2);
-        // El público espera al privado.
-        expect((sends[1] as HTMLButtonElement).disabled).toBe(true);
+        // El público espera al privado: todavía no se puede enviar, pero sí cambiar.
+        expect(sends).toHaveLength(1);
+        expect(within(box).getAllByRole('button', { name: 'Editar' })).toHaveLength(2);
+        // Lo que la IA ya dejó escrito no se ofrece otra vez abajo (0.84.0).
+        expect(screen.queryByRole('button', { name: 'Responder' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Por privado' })).toBeNull();
         await user.click(sends[0] as HTMLButtonElement);
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/inbox/comments/smc_1/private', { text: 'Hola Luisa, el galón terracota cuesta $89.900.' }));
 
@@ -242,6 +245,17 @@ describe('la IA en los comentarios: pantalla', () => {
         expect(within(card).getByText('Oculta el spam y los insultos')).toBeTruthy();
         expect(within(card).getByText(/12 en público · 4 por privado · 3 ocultos/)).toBeTruthy();
         expect(within(card).getByText(/2 para revisar/)).toBeTruthy();
+    });
+
+    it('si la IA no está disponible lo dice una vez, aunque haya varias cuentas (0.84.0)', async () => {
+        const base = page([comment()]);
+        const [first] = base.meta.accounts;
+        if (!first) throw new Error('sin cuenta');
+        base.meta.accounts = [first, { ...first, id: 'cha_2', name: '@pinturas', network: 'instagram' }];
+        mockGet(base, aiData({ enabled: true, public: 'auto' }, { ai_unavailable: 'budget' }));
+        render(wrap(<CommentsPage />));
+        expect(await screen.findAllByText('Ya se usó el cupo de IA del mes: los comentarios esperan al equipo hasta el próximo mes.')).toHaveLength(1);
+        expect(screen.getAllByTestId('ai-card')).toHaveLength(2);
     });
 
     it('sin permiso para las conexiones no pide los ajustes de la IA', async () => {
