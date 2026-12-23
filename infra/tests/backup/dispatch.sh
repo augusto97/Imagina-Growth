@@ -58,7 +58,10 @@ if [ -n "${FAKE_RCLONE_ERR:-}" ]; then
 fi
 map() { case $1 in growth-backup:*) echo "$FAKE_REMOTE/crypt/${1#growth-backup:}" ;; growth-install:*|growth-storagebox:*) echo "$FAKE_REMOTE/sftp/${1#*:}" ;; *) echo "$FAKE_REMOTE/other/${1#*:}" ;; esac; }
 case ${args[0]} in
-  listremotes) cat "$FAKE_STATE/remotes" 2>/dev/null; true ;;
+  # Como el de verdad, en varias escrituras: con «grep -q» detrás y pipefail, la segunda fallaba al azar (0.84.0).
+  listremotes) if [ -f "$FAKE_STATE/remotes" ]; then cat "$FAKE_STATE/remotes"; sleep 0.02; echo "zz-destino:" || exit 1; fi ;;
+  # config show REMOTO: la sección de su configuración sin la contraseña (la de --config o, a mano, $FAKE_STATE/rclone.conf).
+  config) awk -v s="[${args[2]}]" '/^\[/ { on = ($0 == s) } on && NF { sub(/^password = .*/, "password = *** ENCRYPTED ***"); print; n++ } END { exit n ? 0 : 1 }' "${cfg:-$FAKE_STATE/rclone.conf}" ;;
   mkdir) mkdir -p "$(map "${args[1]}")" ;;
   rcat) p=$(map "${args[1]}"); mkdir -p "$(dirname "$p")"; cat >"$p" ;;
   deletefile) rm -f "$(map "${args[1]}")" ;;
@@ -206,6 +209,7 @@ check "rclone siempre con su configuración 0600" '! grep "^config-mode" "$CALLS
 check "encendió los horarios de las copias" 'called "systemctl enable --now growth-backup-mariadb.timer growth-backup-clickhouse.timer growth-backup-verify.timer"'
 check "estado 0644 y de root (dueño del proceso)" '[ "$(mode "$STATE/backup-status.json")" = 644 ] && [ -O "$STATE/backup-status.json" ]'
 check "estado: destino y pedido bien" '[ "$(st .managed)" = true ] && [ "$(st .destination.host)" = u123456.your-storagebox.de ] && [ "$(st .destination.port)" = 23 ] && [ "$(st .destination.auth)" = key ] && [ "$(st .last_request.state)" = succeeded ] && [ "$(st .last_request.id)" = bkp_A1b2C3d4e5 ]'
+check "estado: las copias van cifradas con la frase (0.84.0)" '[ "$(st .encrypted)" = true ]'
 check "estado: la prueba funcionó y dice el espacio libre" '[ "$(st .last_test.ok)" = true ] && [ "$(st .last_test.free_bytes)" = 1099511626776 ]'
 check "estado: de los secretos y heartbeats solo si están" '[ "$(st .secrets.encryption)" = true ] && [ "$(st .secrets.password)" = false ] && [ "$(st .heartbeats.mariadb)" = true ] && [ "$(st .heartbeats.clickhouse)" = false ] && [ "$(st .timers_enabled)" = true ]'
 check "estado: la llave pública y las huellas (nunca la privada)" '[ "$(st ".ssh_key.public | startswith(\"ssh-ed25519 \")")" = true ] && [ "$(st .ssh_key.fingerprint)" != null ] && [ "$(st .host_key.fingerprint)" != null ]'
@@ -441,6 +445,14 @@ check "y no lanza copias" '[ "$(st .last_request.code)" = not_configured ] && ! 
 printf 'storagebox:\nstoragebox-crypt:\n' >"$FAKE_STATE/remotes"
 "$DISPATCH" >/dev/null 2>&1
 check "con el remoto en rclone: configurada a mano, sin destino del panel" '[ "$(st .configured)" = true ] && [ "$(st .managed)" = false ] && [ "$(st .manual_remote)" = storagebox-crypt:growth ] && [ "$(st .destination)" = null ]'
+# ¿Va cifrado? (0.84.0): de eso depende que las llaves de los datos viajen con las copias.
+check "a mano y sin poder comprobar el cifrado: dice que no va cifrado" '[ "$(st .encrypted)" = false ]'
+printf '[storagebox-crypt]\ntype = crypt\nremote = storagebox:copias\npassword = OBSx\n' >"$FAKE_STATE/rclone.conf"
+dispatch >/dev/null
+check "a mano sobre un remoto crypt: va cifrado" '[ "$(st .encrypted)" = true ] && no_secrets_in "$STATE/backup-status.json"'
+printf '[storagebox-crypt]\ntype = sftp\nhost = caja.test\n' >"$FAKE_STATE/rclone.conf"
+dispatch >/dev/null
+check "a mano sobre un remoto sin cifrar: no" '[ "$(st .encrypted)" = false ]'
 request '{"id":"bkp_M1a2n3u4","action":"test","requested_by":"usr_1"}'
 dispatch >/dev/null
 check "la prueba usa ese remoto tal cual, con la configuración de rclone de root" 'called "rclone mkdir storagebox-crypt:growth" && ! grep -q "^config-mode" "$CALLS" && [ "$(st .last_test.ok)" = true ]'

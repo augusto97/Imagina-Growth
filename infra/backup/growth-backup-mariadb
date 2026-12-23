@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Copia diaria de MariaDB (docs/despliegue.md §6): mariadb-backup --backup y --prepare, comprimida con
 # zstd, más los binlogs cerrados (para recuperar a un punto en el tiempo), subida con rclone al remoto
-# cifrado del destino (Storage Box, S3 o Google Drive). Después, los archivos de la app (shared/storage/app, 0.10.1). Avisa al heartbeat de
-# Better Stack si termina bien y a /fail si falla.
+# cifrado del destino (Storage Box, S3 o Google Drive). Con ella van las llaves que abren sus datos, solo si el destino está
+# cifrado (config/<copia>.tar.zst, 0.84.0), y después los archivos de la app (shared/storage/app, 0.10.1). Avisa al
+# heartbeat de Better Stack si termina bien y a /fail si falla.
 #
 # Corre como root desde growth-backup-mariadb.service (03:15 UTC). Se conecta a MariaDB por el socket
 # de unix como root: no hay contraseñas en archivos.
@@ -22,10 +23,12 @@ DB=$(appenv DB_DATABASE igr)
 BASE=$GROWTH_BACKUP_DIR/mariadb
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 WORK=$BASE/$STAMP
+KEYS_FILE=""
 
 # Al salir con error (cualquier paso, también los de validación): borra lo que quedó a medias y avisa a /fail.
 finish() {
     local code=$1
+    [ -z "$KEYS_FILE" ] || rm -f "$KEYS_FILE"
     [ "$code" -eq 0 ] && return 0
     log "La copia de MariaDB falló (código $code)."
     rm -rf "$WORK" "$BASE/$STAMP.tar.zst.partial"
@@ -96,12 +99,34 @@ job_step upload
 rclone_job copy "$BASE" "$REMOTE/mariadb" --include "$STAMP.tar.zst" --include "$STAMP.manifest.json" --include "binlogs/**"
 log "Subida a $REMOTE/mariadb."
 
+# Las llaves que abren esta copia (0.84.0): sin APP_KEY e IGR_BLIND_INDEX_KEY, los correos, teléfonos, nombres y claves de
+# la base se restauran pero no se pueden leer. Van con la misma fecha de la copia (un servidor reinstalado tiene otras y no
+# las debe pisar) y solo a un destino cifrado con la frase. Si fallan, lo demás se sigue copiando y la tarea falla al final.
+job_step keys
+if remote_encrypted "$REMOTE"; then
+    KEYS_FILE=$(mktemp)
+    if keys_pack "$KEYS_FILE" "$STAMP" && rclone_job copyto "$KEYS_FILE" "$REMOTE/config/$STAMP.tar.zst"; then
+        JOB_KEYS=saved
+        log "Llaves de los datos guardadas en $REMOTE/config."
+    else
+        JOB_KEYS=failed
+        log "No se pudieron guardar las llaves de los datos en $REMOTE/config." >&2
+    fi
+    rm -f "$KEYS_FILE"
+    KEYS_FILE=""
+else
+    JOB_KEYS=not_encrypted
+    log "El destino no va cifrado: las llaves de los datos no se suben. Guárdalas aparte (Plataforma → Copias de seguridad dice cómo)."
+fi
+
 # Retención: local, unos días (para restaurar rápido); en el remoto, GROWTH_BACKUP_KEEP_DAYS.
 job_step cleanup
 prune_local "$BASE" '*.tar.zst' $((LOCAL_DAYS * 1440))
 prune_local "$BASE" '*.manifest.json' $((LOCAL_DAYS * 1440))
 prune_local "$BASE/binlogs" '*' $((LOCAL_DAYS * 1440))
 rclone_job delete "$REMOTE/mariadb" --min-age "${KEEP_DAYS}d" --include '*.tar.zst' --include '*.manifest.json' --include 'binlogs/**'
+# Las llaves viven lo mismo que las copias; si las de hoy no quedaron, no se borra ninguna.
+if [ "$JOB_KEYS" = saved ]; then rclone_job delete "$REMOTE/config" --min-age "${KEEP_DAYS}d" --include '*.tar.zst'; fi
 
 # Archivos de la app (0.10.1): fotos y documentos de la bandeja, fotos de reseñas, imágenes de las landing, documentos
 # de «Lo que sabe», PDF de reportes y facturas y logos. Van después de la base, la misma noche que los registros que
@@ -125,6 +150,11 @@ if [ -d "$GROWTH_FILES_DIR" ]; then
     log "Archivos de la app al día en $REMOTE/files/current ($FILES archivos)."
 else
     log "Sin archivos de la app: no existe $GROWTH_FILES_DIR."
+fi
+
+if [ "$JOB_KEYS" = failed ]; then
+    load_destination
+    die_code keys_failed "La base y los archivos se copiaron, pero no se pudieron guardar en $(dest_label) las llaves que abren los datos. Sin ellas, esa copia no se puede leer en otro servidor."
 fi
 
 job_status succeeded "" "" "$STAMP.tar.zst" "$SIZE"

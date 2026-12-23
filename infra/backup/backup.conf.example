@@ -9,6 +9,8 @@
 # más una carpeta. El panel pone growth-backup:growth y GROWTH_RCLONE_CONFIG=/etc/growth/backup-rclone.conf (con el
 # destino en GROWTH_BACKUP_TYPE y GROWTH_BACKUP_SFTP_*, GROWTH_BACKUP_S3_* o GROWTH_BACKUP_DRIVE_PATH). A mano: ver infra/backup/README.md para crearlo con `rclone config` (p. ej.
 # storagebox-crypt:growth). Vacío: las copias fallan con «sin destino» hasta configurarlo.
+# Con un remoto cifrado (crypt), cada copia lleva también las llaves que abren los datos (carpeta config/). Con uno sin cifrar no
+# se suben: guarda APP_KEY e IGR_BLIND_INDEX_KEY de /opt/growth/shared/.env en tu gestor de contraseñas (0.84.0).
 GROWTH_BACKUP_REMOTE=
 
 # Días que se conservan las copias en el remoto (las completas de ClickHouse, 7 días más).

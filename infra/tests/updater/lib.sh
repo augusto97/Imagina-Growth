@@ -77,7 +77,7 @@ make_release() {
         chmod 0755 "$src/$trap"
     done
     # La configuración del sistema de la versión (bin/growth-system): la falsa solo anota que la llamaron.
-    printf '#!/usr/bin/env bash\necho "growth-system $*" >>"$FAKE/calls.log"\necho "Sistema al día (prueba %s)."\n' "$v" >"$src/bin/growth-system"
+    printf '#!/usr/bin/env bash\necho "growth-system $* · %s con $(readlink "$GROWTH_ROOT/current")" >>"$FAKE/calls.log"\necho "Sistema al día (prueba %s)."\n' "$v" "$v" >"$src/bin/growth-system"
     chmod 0755 "$src/bin/growth-system"
     printf '[Unit]\nDescription=growth-app %s\n' "$v" >"$src/systemd/growth-app.service"
     printf '[Unit]\nDescription=growth.target\n' >"$src/systemd/growth.target"

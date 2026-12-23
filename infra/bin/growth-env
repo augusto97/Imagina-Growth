@@ -14,6 +14,9 @@
  *                                                     faltan, sale con código 3 y la actualización se detiene
  *   growth-env derive ETIQUETA [archivo]              imprime una clave derivada de APP_KEY para esa etiqueta
  *   growth-env check [archivo]                        avisa si Laravel no podría leer el archivo (código 4)
+ *   growth-env check-data [archivo] < filas           ¿las llaves de ese .env abren esos datos? (0.84.0, la prueba semanal
+ *                                                     de las copias): una palabra (ok, empty, app_key o blind_index),
+ *                                                     código 5 si no los abren. Nunca imprime un dato ni una llave
  *
  * El archivo por defecto es $GROWTH_ENV_FILE o /opt/growth/shared/.env. No depende de Laravel: corre antes
  * de que la versión arranque. El lector sigue las reglas de dotenv (comillas, `export`, comentarios,
@@ -199,6 +202,82 @@ function growth_env_write(string $file, string $content): void
     }
 }
 
+/** Una llave como la escribe Laravel: con «base64:» o tal cual. */
+function growth_env_key(string $value): string
+{
+    return str_starts_with($value, 'base64:') ? (string) base64_decode(substr($value, 7), true) : $value;
+}
+
+/**
+ * Abre un dato cifrado como lo hace la app (`Crypt`, AES-256-CBC con su firma), o null si ninguna llave es la suya.
+ *
+ * @param  list<string>  $keys
+ */
+function growth_env_decrypt(string $payload, array $keys): ?string
+{
+    $data = json_decode((string) base64_decode($payload, true), true);
+    if (! is_array($data) || ! is_string($data['iv'] ?? null) || ! is_string($data['value'] ?? null) || ! is_string($data['mac'] ?? null)) {
+        return null;
+    }
+    foreach ($keys as $key) {
+        if (! hash_equals(hash_hmac('sha256', $data['iv'].$data['value'], $key), $data['mac'])) {
+            continue;
+        }
+        $plain = openssl_decrypt($data['value'], 'aes-256-cbc', $key, 0, (string) base64_decode($data['iv'], true));
+        if ($plain !== false) {
+            return $plain;
+        }
+    }
+
+    return null;
+}
+
+/** El índice ciego con el que la app busca un correo o un teléfono (`App\Support\Pii\BlindIndex`). */
+function growth_env_blind_index(string $master, string $workspace, string $purpose, string $value): string
+{
+    $value = $purpose === 'email' ? (function_exists('mb_strtolower') ? mb_strtolower(trim($value)) : strtolower(trim($value))) : $value;
+
+    return hash_hmac('sha256', $purpose.':'.$value, hash_hkdf('sha256', $master, 32, 'igr-blind-index', $workspace));
+}
+
+/**
+ * ¿Las llaves abren estas filas? Cada una es «tipo ⇥ espacio ⇥ dato cifrado ⇥ índice» (tipo: email, phone o secret, que no
+ * tiene índice). Basta una que abra y una que coincida: una fila vieja o rara no debe dar una falsa alarma.
+ *
+ * @param  array<string, string>  $env
+ */
+function growth_env_check_data(array $env, string $rows): string
+{
+    $keys = array_values(array_filter(array_map(growth_env_key(...), [$env['APP_KEY'] ?? '', ...explode(',', $env['APP_PREVIOUS_KEYS'] ?? '')]), fn (string $k): bool => $k !== ''));
+    $master = growth_env_key($env['IGR_BLIND_INDEX_KEY'] ?? '');
+    $seen = $opened = $indexable = $indexed = 0;
+    foreach (preg_split('/\r?\n/', $rows) ?: [] as $row) {
+        $cols = explode("\t", $row);
+        if (count($cols) < 3 || $cols[2] === '' || $cols[2] === 'NULL') {
+            continue;
+        }
+        $seen++;
+        $plain = growth_env_decrypt($cols[2], $keys);
+        if ($plain === null) {
+            continue;
+        }
+        $opened++;
+        $index = $cols[3] ?? '';
+        if (! in_array($cols[0], ['email', 'phone'], true) || $index === '' || $index === 'NULL') {
+            continue;
+        }
+        $indexable++;
+        $indexed += $master !== '' && hash_equals($index, growth_env_blind_index($master, $cols[1], $cols[0], $plain)) ? 1 : 0;
+    }
+
+    return match (true) {
+        $seen === 0 => 'empty',
+        $opened === 0 => 'app_key',
+        $indexable > 0 && $indexed === 0 => 'blind_index',
+        default => 'ok',
+    };
+}
+
 /** @param list<string> $argv */
 function growth_env_main(array $argv): int
 {
@@ -243,6 +322,13 @@ function growth_env_main(array $argv): int
             }
 
             return $errors === [] ? 0 : 4;
+
+        case 'check-data':
+            [$values] = growth_env_parse(growth_env_read($argv[2] ?? $default));
+            $result = growth_env_check_data($values, (string) stream_get_contents(STDIN));
+            fwrite(STDOUT, $result);
+
+            return in_array($result, ['ok', 'empty'], true) ? 0 : 5;
 
         case 'repair':
             $args = array_values(array_filter(array_slice($argv, 2), fn ($a) => $a !== '--install'));
@@ -303,7 +389,7 @@ function growth_env_main(array $argv): int
             return 0;
     }
 
-    fwrite(STDERR, "Uso: growth-env get KEY [archivo] | list [archivo] | derive ETIQUETA [archivo] | check [archivo] | repair release.json [archivo] [--install]\n");
+    fwrite(STDERR, "Uso: growth-env get KEY [archivo] | list [archivo] | derive ETIQUETA [archivo] | check [archivo] | check-data [archivo] < filas | repair release.json [archivo] [--install]\n");
 
     return 2;
 }

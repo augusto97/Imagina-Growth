@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Backups\Http;
 
 use App\Domain\Backups\Drive\DriveAuthorization;
+use App\Domain\Backups\Support\BackupHealth;
 use App\Domain\Backups\Support\BackupRules;
 use App\Domain\Backups\Support\BackupSchedule;
 use App\Domain\Backups\Support\BackupState;
@@ -31,6 +32,7 @@ final class BackupController
     public function __construct(
         private readonly BackupState $state,
         private readonly BackupSchedule $schedule,
+        private readonly BackupHealth $health,
     ) {}
 
     /** GET /api/platform/backups */
@@ -363,6 +365,8 @@ final class BackupController
             'last_request' => $this->pick($status['last_request'] ?? null, ['id', 'action', 'requested_by', 'state', 'code', 'message', 'started_at', 'finished_at']),
             'last_test' => $this->lastTest($status['last_test'] ?? null),
             'jobs' => $jobs,
+            // ¿Viajan las llaves que abren los datos y se comprobó que la copia se puede leer? (0.84.0). Nunca trae una llave.
+            'keys' => $this->health->keys(),
             'schedule' => $this->schedule->next(),
             'pending' => $this->state->pending(),
             'busy' => $this->state->busy(),

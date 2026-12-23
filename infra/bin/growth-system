@@ -8,8 +8,13 @@
 #   growth-system apply --update    desde growth-update, después de activar la versión y antes de reiniciar
 #   growth-system apply --hook      desde growth-system.service antes de growth-app (así llega también con un
 #                                   actualizador anterior, que copia las unidades nuevas y reinicia growth-app)
+#   growth-system carry-assets <v>  deja en la versión <v> los archivos compilados del panel de las otras versiones
+#                                   instaladas; lo corre growth-update antes de activar <v> (0.84.0)
 #   growth-system status            imprime el perfil y lo que aplicaría, sin cambiar nada
 #   El tope por IP en 80/443 (nftables, growth-edge.service) se apaga con GROWTH_EDGE_LIMITS=0 en updater.conf.
+#   growth-system reload-env        después de cambiar el .env a mano o de restaurarlo de una copia: aplica lo que sale de
+#                                   él (contraseñas de Redis y ClickHouse), rearma la caché de configuración y reinicia
+#                                   los servicios (infra/backup/RESTAURACION.md, 0.84.0)
 #   growth-system harden-ssh        SSH solo con llave (escribe /etc/ssh/sshd_config.d/10-growth.conf) si root o alguien
 #                                   del grupo sudo ya entra con llave; revisa con `sshd -t` antes de recargar (F11)
 #   growth-system cloudflare-only on|aop|off
@@ -70,9 +75,10 @@ CMD=${1:-}
 MODE=${2:-}
 case "$CMD $MODE" in
     "apply --install" | "apply --update" | "apply --hook" | "status ") ;;
-    "cloudflare-only on" | "cloudflare-only aop" | "cloudflare-only off" | "harden-ssh ") ;;
+    "carry-assets "*) [[ $MODE =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Uso: growth-system carry-assets X.Y.Z" >&2; exit 2; } ;;
+    "cloudflare-only on" | "cloudflare-only aop" | "cloudflare-only off" | "harden-ssh " | "reload-env ") ;;
     *)
-        echo "Uso: growth-system apply --install|--update|--hook  ·  growth-system status  ·  growth-system cloudflare-only on|aop|off  ·  growth-system harden-ssh" >&2
+        echo "Uso: growth-system apply --install|--update|--hook  ·  growth-system status  ·  growth-system reload-env  ·  growth-system carry-assets X.Y.Z  ·  growth-system cloudflare-only on|aop|off  ·  growth-system harden-ssh" >&2
         exit 2
         ;;
 esac
@@ -93,6 +99,34 @@ conf_set() { # conf_set <variable> <valor>
     [[ -f $ETC_DIR/updater.conf ]] && sed -i "/^$1=/d" "$ETC_DIR/updater.conf"
     printf '%s=%s\n' "$1" "$2" >>"$ETC_DIR/updater.conf"
 }
+
+# ── Archivos compilados del panel (0.84.0) ───────────────────────────────────────────
+# Llevan una huella en el nombre y cada versión trae los suyos. Al actualizar, quien ya tenía el panel abierto, o lo abre
+# mientras growth-app sigue con la versión anterior, pide los de la anterior: sin ellos ve la pantalla en blanco. Aquí se
+# suman a la versión que va a quedar activa los de las otras que siguen instaladas (enlaces duros: no ocupan más disco).
+# Solo los propios de cada una: lo que trajo de otras queda anotado en .carried-assets y no se vuelve a llevar.
+carry_assets() { # carry_assets <versión>
+    local rel=$GROWTH_ROOT/releases dir list from src names
+    dir=$rel/$1/hub/public/build/assets
+    list=$rel/$1/.carried-assets
+    [[ -d $dir && ! -L $dir ]] || return 0
+    for from in "$rel"/*; do
+        src=$from/hub/public/build/assets
+        [[ ${from##*/} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && ${from##*/} != "$1" && -d $src && ! -L $from && ! -L $src ]] || continue
+        names=$(find "$src" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | grep -E '^[A-Za-z0-9._-]+$' \
+            | grep -vxFf "$([[ -f $from/.carried-assets ]] && echo "$from/.carried-assets" || echo /dev/null)" \
+            | while IFS= read -r f; do [[ -e $dir/$f ]] || printf '%s\n' "$f"; done)
+        [[ -n $names ]] || continue
+        printf '%s\n' "$names" >>"$list"
+        (cd "$src" && { xargs -r -d '\n' cp -pl -t "$dir" -- <<<"$names" || xargs -r -d '\n' cp -pn -t "$dir" -- <<<"$names"; }) 2>/dev/null \
+            || warn "No se pudieron conservar los archivos del panel de la versión ${from##*/}."
+    done
+    return 0
+}
+if [[ $CMD == carry-assets ]]; then
+    carry_assets "$MODE"
+    exit 0
+fi
 
 # ── SSH solo con llave (F11, a pedido) ────────────────────────────────────────────────
 # Nunca deja a nadie afuera: solo si root o alguien del grupo sudo ya tiene una llave en authorized_keys, y la
@@ -126,6 +160,19 @@ if [[ $CMD == harden-ssh ]]; then
     rm -f "$ssh_conf.growth.bak"
     "$SYSTEMCTL" reload ssh.service >/dev/null 2>&1 || "$SYSTEMCTL" reload sshd.service >/dev/null 2>&1 || true
     echo "SSH solo con llave (sin contraseñas, 3 intentos por conexión). La sesión abierta sigue; prueba entrar desde otra terminal antes de cerrarla."
+    exit 0
+fi
+
+# ── Volver a leer el .env (0.84.0) ──────────────────────────────────────────────────
+# Lo que se restaura de una copia o se cambia a mano no llega solo a los servicios: Redis y ClickHouse tienen su propia
+# configuración y la app lee la caché de configuración, no el .env.
+if [[ $CMD == reload-env ]]; then
+    [[ $(id -u) -eq 0 || -n ${GROWTH_SYSTEM_ROOT:-} ]] || { echo "Corre growth-system como root." >&2; exit 1; }
+    [[ -f $ENV_FILE && ! -L $ENV_FILE ]] || { echo "No existe $ENV_FILE: nada que aplicar." >&2; exit 1; }
+    GROWTH_SYSTEM_FORCE=1 GROWTH_SYSTEM_REBUILD=1 bash "$0" apply --update || exit 1
+    # «restart» también lo arranca si estaba detenido, como al terminar una restauración.
+    "$SYSTEMCTL" restart growth.target || { echo "Los servicios no arrancaron. Mira por qué con: systemctl status growth-app" >&2; exit 1; }
+    echo "Listo: los servicios corren con lo que dice $ENV_FILE."
     exit 0
 fi
 
@@ -280,6 +327,9 @@ shared_lockdown() {
     chmod 1775 "$sh/state" 2>/dev/null || true
 }
 shared_lockdown
+
+# El actualizador que ya está en los servidores no conoce «carry-assets»: activa la versión y enseguida llama a esto.
+[[ $CMD == apply && $MODE == --update ]] && carry_assets "$(basename "$(readlink "$GROWTH_ROOT/current" 2>/dev/null)" 2>/dev/null)"
 
 # ── Pedidos de actualización huérfanos ───────────────────────────────────────────────
 
@@ -542,7 +592,8 @@ if [[ -n $REDIS_PASS && -d $ROOT/config/redis ]]; then
             -e "s/__SESSIONS_MAXMEMORY__/${SESSIONS_MB}mb/" \
             "$ROOT/config/redis/redis-$inst.conf" | put "$REDIS_CONF_DIR/redis-$inst.conf" 0640 "root:$REDIS_GROUP"; then
             note "Redis ($inst): configuración"
-            if [[ $MODE == --install ]]; then
+            # Con reload-env puede haber cambiado la contraseña, que en caliente no se cambia: se reinicia.
+            if [[ $MODE == --install || ${GROWTH_SYSTEM_REBUILD:-0} == 1 ]]; then
                 REDIS_RESTART+=("redis-server@$inst.service")
             elif [[ $CMD != status ]] && active "redis-server@$inst.service"; then
                 # En caliente lo que cambia con el perfil y los permisos; lo demás, en el próximo arranque de Redis.
@@ -913,7 +964,7 @@ rebuild_config_cache() {
     chmod -R u+rwX,go+rX,go-w "$cache"
 }
 
-if ((ENV_CHANGED)) && [[ $CMD != status && $MODE != --install ]]; then
+if ((ENV_CHANGED || ${GROWTH_SYSTEM_REBUILD:-0})) && [[ $CMD != status && $MODE != --install ]]; then
     rebuild_config_cache
     # Con --update el actualizador reinicia todo enseguida; con --hook, lo que ya arrancó con el perfil viejo.
     if [[ $MODE == --hook ]] && active growth.target; then

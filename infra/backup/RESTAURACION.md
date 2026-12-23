@@ -13,6 +13,7 @@ Con el panel, los comandos de rclone de abajo van con `RCLONE_CONFIG=/etc/growth
 <remoto>/mariadb/<AAAAMMDDTHHMMSSZ>.tar.zst          copia física preparada (mariadb-backup)
 <remoto>/mariadb/<AAAAMMDDTHHMMSSZ>.manifest.json    conteos de antes y después de la copia
 <remoto>/mariadb/binlogs/mariadb-bin.NNNNNN          binlogs cerrados (punto en el tiempo)
+<remoto>/config/<AAAAMMDDTHHMMSSZ>.tar.zst           las llaves de los datos y la configuración de esa copia (0.84.0)
 <remoto>/clickhouse/full-AAAAMMDD.zip                copia completa (domingos)
 <remoto>/clickhouse/incr-AAAAMMDD.zip                incremental sobre la última completa
 <remoto>/clickhouse/*.manifest.json
@@ -43,15 +44,45 @@ Con el panel, los comandos de rclone de abajo van con `RCLONE_CONFIG=/etc/growth
   Y encima el cifrado, con `growth-storagebox:<carpeta>`, `growth-s3:<bucket>/<carpeta>` o `growth-drive:<carpeta>`:
   `rclone config create growth-backup crypt remote=<lo de arriba> filename_encryption=standard
   directory_name_encryption=true password=<frase de cifrado> --obscure`.
-- **Desastre real:** el servidor nuevo instalado con `install.sh` y el `.env` original
-  (`/opt/growth/shared/.env`) restaurado desde el gestor de contraseñas: **`APP_KEY` e `IGR_BLIND_INDEX_KEY`
-  tienen que ser los mismos**, si no los datos cifrados y las búsquedas por correo o teléfono no funcionan.
+- **Desastre real:** el servidor nuevo instalado con `install.sh`, el mismo remoto (con el panel o a mano, como arriba) y las
+  **llaves de la copia** (paso 1.1). Lo único que tienes que traer de afuera es la **frase de cifrado**.
 
-Antes de restaurar, detén la app para que nada escriba:
+Antes de restaurar, detén la app para que nada escriba. Los trabajos que estén a la mitad (una importación, por ejemplo)
+terminan solos aunque el servicio ya esté detenido (0.84.0): espera a que no quede ninguno.
 
 ```bash
 systemctl stop growth.target
+while pgrep -u growth -f 'horizon:work' >/dev/null; do sleep 2; done   # si no quieres esperar: pkill -9 -u growth -f horizon:work
 ```
+
+### 1.1 Las llaves de los datos
+
+`APP_KEY` abre los nombres, correos y teléfonos, e `IGR_BLIND_INDEX_KEY` los busca: **tienen que ser las de la copia**, no las que
+creó `install.sh` en el servidor nuevo. Desde la 0.84.0 viajan con cada copia si el destino va cifrado:
+
+```bash
+STAMP=20261122T031500Z                                     # la misma copia de MariaDB que vas a restaurar
+install -d -m 0700 /root/llaves && cd /root/llaves
+rclone copy "<remoto>/config" . --include "$STAMP.tar.zst"
+tar -I zstd -xf "$STAMP.tar.zst"                           # queda $STAMP/env, $STAMP/etc-growth/ y $STAMP/oauth-*.key
+cp -p /opt/growth/shared/.env /root/llaves/env.instalador  # por si hay que volver
+install -o root -g growth -m 0640 "$STAMP/env" /opt/growth/shared/.env
+# Las llaves del conector MCP (si están): así no hay que volver a conectar los asistentes de cada cliente.
+for k in private public; do
+  [ -f "$STAMP/oauth-$k.key" ] && install -o growth -g growth -m 0600 "$STAMP/oauth-$k.key" /opt/growth/shared/storage/oauth-$k.key
+done
+```
+
+- Va **el `.env` completo**, no solo las dos llaves: la copia de MariaDB trae también los usuarios de la base con sus
+  contraseñas de antes, y son las que están en ese `.env`. Las de Redis y ClickHouse se ponen al día en el paso 4.
+- `$STAMP/etc-growth/` es la configuración de `/etc/growth` de aquel día (destino de las copias, actualizador). En el servidor
+  nuevo ya hay una: úsala solo para consultar o copiar lo que falte.
+- Si la dirección del panel va a ser otra (un simulacro), cambia `APP_URL` y las demás direcciones en el `.env`.
+- Al terminar, borra `/root/llaves`: ahí quedan las llaves en claro.
+- **¿No hay carpeta `config/`?** La copia es de antes de la 0.84.0 o el destino no iba cifrado: pon `APP_KEY` e
+  `IGR_BLIND_INDEX_KEY` desde el gestor de contraseñas en el `.env` del servidor nuevo, y conserva lo demás. En ese caso, después
+  del paso 2 vuelve a darle a la app su usuario de MariaDB con la contraseña de este `.env` (`DB_PASSWORD`):
+  `mariadb -e "ALTER USER 'igr'@'localhost' IDENTIFIED BY '…'; ALTER USER 'igr'@'127.0.0.1' IDENTIFIED BY '…'"`.
 
 ## 2. MariaDB
 
@@ -122,9 +153,14 @@ los sitios guardaba esos eventos en su outbox, se pueden volver a pedir con una 
 ## 4. Volver a levantar y verificar
 
 ```bash
-systemctl start growth.target
+# Redis y ClickHouse con las contraseñas del .env restaurado, la caché de configuración y los servicios (0.84.0).
+/opt/growth/current/bin/growth-system reload-env
 curl -fsS http://127.0.0.1:8080/health/ready        # status ok y la versión
 ```
+
+En el panel abre un cliente: si se ven su nombre, correo y teléfono, las llaves son las correctas. Si salen vacíos o la pantalla
+falla, el `.env` no es el de esa copia: repite el paso 1.1 con la carpeta `config/` de la misma fecha.
+
 
 - `growth-php /opt/growth/current/hub/artisan migrate:status`: sin migraciones pendientes inesperadas.
 - `growth-php /opt/growth/current/hub/artisan igr:clickhouse:migrate`: «ClickHouse ya está al día».

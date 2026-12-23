@@ -39,11 +39,14 @@ setup() {
     export GROWTH_STATE_DIR=$TMPROOT/state
     # Los archivos de la app (shared/storage/app): no existen salvo que la prueba los cree.
     export GROWTH_FILES_DIR=$TMPROOT/files
+    # Lo que viaja con las llaves (0.84.0): /etc/growth y las llaves de OAuth de shared/storage. PHP de esta máquina.
+    export GROWTH_ETC=$TMPROOT/etc GROWTH_STORAGE_DIR=$TMPROOT/storage PHP=${GROWTH_TEST_PHP:-php}
     unset FAKE_FAIL FAKE_RCLONE_ERR FAKE_BINLOGS FAKE_RESTORED_COUNT_contacts FAKE_CH_RESTORED_EVENTS GROWTH_BACKUP_DOW FAKE_CURL_EXIT RCLONE_CONFIG
+    unset FAKE_REMOTE_TYPE FAKE_NO_DATA FAKE_ALIAS_TO FAKE_ENC_ROWS FAKE_ENC_USERS
     make_fakes
     export PATH="$FAKEBIN:$ORIG_PATH"
     : >"$CALLS"
-    mkdir -p "$FAKE_REMOTE/growth" "$FAKE_DATADIR" "$GROWTH_BACKUP_DIR" "$TMPROOT/tmp" "$GROWTH_STATE_DIR"
+    mkdir -p "$FAKE_REMOTE/growth" "$FAKE_DATADIR" "$GROWTH_BACKUP_DIR" "$TMPROOT/tmp" "$GROWTH_STATE_DIR" "$GROWTH_ETC/backup-ssh" "$GROWTH_STORAGE_DIR"
     export TMPDIR=$TMPROOT/tmp
     for n in 1 2 3; do echo "binlog $n" >"$FAKE_DATADIR/mariadb-bin.00000$n"; done
     cat >"$GROWTH_BACKUP_CONF" <<'CONF'
@@ -61,7 +64,32 @@ DB_DATABASE=igr
 CLICKHOUSE_DATABASE=igr
 CLICKHOUSE_USERNAME=igr
 CLICKHOUSE_PASSWORD="s3cr&t<\"x>"
+APP_KEY=base64:TExBVkVERUxBQVBQREVQUlVFQkExMjM0NTY3ODkwMTI=
+IGR_BLIND_INDEX_KEY=base64:SU5ESUNFQ0lFR09ERVBSVUVCQTEyMzQ1Njc4OTAxMjM=
 ENV
+}
+
+# Una fila cifrada como las guarda la app (Crypt::encryptString y App\Support\Pii\BlindIndex), con las llaves del .env de la prueba.
+#   enc_row TIPO ESPACIO VALOR [APP_KEY] [IGR_BLIND_INDEX_KEY]
+enc_row() {
+    "$PHP" -r '
+        [, $kind, $ws, $value, $app, $index] = $argv;
+        $key = base64_decode(substr($app, 7)); $iv = random_bytes(16);
+        $enc = openssl_encrypt($value, "aes-256-cbc", $key, 0, $iv); $iv64 = base64_encode($iv);
+        $payload = base64_encode(json_encode(["iv" => $iv64, "value" => $enc, "mac" => hash_hmac("sha256", $iv64.$enc, $key), "tag" => ""]));
+        $wk = hash_hkdf("sha256", base64_decode(substr($index, 7)), 32, "igr-blind-index", $ws);
+        $norm = $kind === "email" ? strtolower(trim($value)) : $value;
+        echo $kind, "\t", $ws, "\t", $payload, "\t", $kind === "secret" ? "NULL" : hash_hmac("sha256", $kind.":".$norm, $wk), "\n";
+    ' "$1" "$2" "$3" "${4:-$(dotenv_get "$GROWTH_ENV_FILE" APP_KEY)}" "${5:-$(dotenv_get "$GROWTH_ENV_FILE" IGR_BLIND_INDEX_KEY)}"
+}
+# Ni las llaves, ni un dato del cliente, ni una clave de /etc/growth en estos archivos.
+no_keys_in() {
+    local f
+    for f in "$@"; do
+        [ -e "$f" ] || continue
+        if grep -qF -e "TExBVkVERUxB" -e "SU5ESUNFQ0lF" -e "PRIVATE KEY" -e "ana@cliente.test" -e "+573001234567" "$f"; then return 1; fi
+    done
+    return 0
 }
 
 teardown() {
@@ -296,6 +324,104 @@ check "remota de 10 días: se queda" '[ -e "$FAKE_REMOTE/growth/mariadb/20251201
 check "un archivo ajeno del remoto no se toca" '[ -e "$FAKE_REMOTE/growth/mariadb/notas.txt" ]'
 teardown
 
+# ── Las llaves (0.84.0) ────────────────────────────────────────────────────────
+# Sin APP_KEY e IGR_BLIND_INDEX_KEY, una copia se restaura pero sus datos no se pueden leer: viajan con ella, solo si el
+# destino va cifrado con la frase.
+etc_growth() {
+    printf 'GROWTH_UPDATE_REPO=acme/growth\n' >"$GROWTH_ETC/updater.conf"
+    printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\nfalsa\n' >"$GROWTH_ETC/backup-ssh/id_ed25519"
+    chmod 0600 "$GROWTH_ETC/backup-ssh/id_ed25519"
+    printf 'llave privada de oauth\n' >"$GROWTH_STORAGE_DIR/oauth-private.key"
+    printf 'llave publica de oauth\n' >"$GROWTH_STORAGE_DIR/oauth-public.key"
+    echo "ajeno" >"$TMPROOT/ajeno"
+    ln -s "$TMPROOT/ajeno" "$GROWTH_ETC/enlace"
+}
+J=""
+setup "Las llaves viajan con la copia si el destino va cifrado con la frase"
+J=$GROWTH_STATE_DIR/backup-job-mariadb.json
+etc_growth
+# Unas llaves viejas (vencidas) y otras de hace unos días.
+mkdir -p "$FAKE_REMOTE/growth/config"
+touch -d '40 days ago' "$FAKE_REMOTE/growth/config/20251101T031500Z.tar.zst"
+touch -d '10 days ago' "$FAKE_REMOTE/growth/config/20251201T031500Z.tar.zst"
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+code=$?
+NAME=$(find "$FAKE_REMOTE/growth/mariadb" -maxdepth 1 -name '*.tar.zst' -printf '%f\n' | head -n 1)
+STAMP=${NAME%.tar.zst}
+K=$FAKE_REMOTE/growth/config/$NAME
+check "termina bien" '[ $code -eq 0 ]'
+check "quedan junto a su copia, con la misma fecha" '[ -n "$STAMP" ] && [ -f "$K" ]'
+mkdir -p "$TMPROOT/abierto" && tar -C "$TMPROOT/abierto" -I zstd -xpf "$K" 2>/dev/null
+O=$TMPROOT/abierto/$STAMP
+check "traen el .env completo" 'cmp -s "$O/env" "$GROWTH_ENV_FILE"'
+check "y la configuración de /etc/growth con sus permisos" '[ "$(cat "$O/etc-growth/updater.conf")" = "GROWTH_UPDATE_REPO=acme/growth" ] && [ "$(stat -c %a "$O/etc-growth/backup-ssh/id_ed25519")" = 600 ]'
+check "y las llaves de OAuth (sin ellas, las apps conectadas tendrían que entrar otra vez)" '[ -s "$O/oauth-private.key" ] && [ -s "$O/oauth-public.key" ]'
+check "sin seguir enlaces a otros archivos" '[ ! -e "$O/etc-growth/enlace" ] || { [ -L "$O/etc-growth/enlace" ] && ! grep -rqs ajeno "$O" --exclude=enlace; }'
+check "van después de la base y antes de los archivos de la app" '[ "$(grep -n "^rclone copyto .*remote:growth/config/" "$CALLS" | head -n1 | cut -d: -f1)" -gt "$(grep -n "^rclone copy " "$CALLS" | head -n1 | cut -d: -f1)" ]'
+check "el panel sabe que quedaron" '[ "$(jq -r .keys.state "$J")" = saved ] && [ "$(jq -r .last_success.keys.state "$J")" = saved ]'
+check "ninguna llave en los registros, en los comandos ni en el estado" 'no_keys_in "$TMPROOT/out.log" "$CALLS" "$J"'
+check "sin restos en la carpeta temporal ni en las copias locales" '[ -z "$(ls -A "$TMPDIR")" ] && [ -z "$(find "$GROWTH_BACKUP_DIR" -name "*env*" -o -name "*key*")" ]'
+check "las vencidas se borran como las copias, las recientes se quedan" '[ ! -e "$FAKE_REMOTE/growth/config/20251101T031500Z.tar.zst" ] && [ -e "$FAKE_REMOTE/growth/config/20251201T031500Z.tar.zst" ]'
+# Una corrida que falla después no borra lo que ya se sabía.
+export FAKE_FAIL=mariadb-backup
+"$BACKUP/growth-backup-mariadb" >/dev/null 2>&1
+check "si la siguiente copia falla, se sigue sabiendo que la última trae las llaves" '[ "$(jq -r .state "$J")" = failed ] && [ "$(jq -r .last_success.keys.state "$J")" = saved ]'
+teardown
+
+plain() { # plain NOMBRE: la copia sale bien, pero sin las llaves, y lo dice
+    J=$GROWTH_STATE_DIR/backup-job-mariadb.json
+    "$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+    code=$?
+    check "$1: la copia sale bien" '[ $code -eq 0 ] && [ "$(jq -r .state "$J")" = succeeded ]'
+    check "$1: las llaves no salen del servidor" '[ -z "$(find "$TMPROOT/remote" "$TMPROOT/disco" -path "*config*" 2>/dev/null)" ] && ! called "/config"'
+    check "$1: lo dice en el registro y al panel" 'grep -q "no va cifrado" "$TMPROOT/out.log" && [ "$(jq -r .keys.state "$J")" = not_encrypted ] && no_keys_in "$TMPROOT/out.log" "$CALLS" "$J"'
+}
+setup "Si el destino no va cifrado, las llaves no se suben"
+etc_growth
+export FAKE_REMOTE_TYPE=sftp
+plain "SFTP sin cifrar"
+teardown
+setup "Un remoto que solo cifra los nombres tampoco sirve"
+etc_growth
+export FAKE_NO_DATA=1
+plain "crypt sin cifrar el contenido"
+teardown
+setup "Una carpeta de este servidor tampoco"
+etc_growth
+mkdir -p "$TMPROOT/disco"
+sed -i "s#^GROWTH_BACKUP_REMOTE=.*#GROWTH_BACKUP_REMOTE=$TMPROOT/disco/growth#" "$GROWTH_BACKUP_CONF"
+plain "carpeta local"
+teardown
+setup "Un alias se sigue hasta el remoto de verdad"
+export FAKE_REMOTE_TYPE=alias FAKE_ALIAS_TO=cifrado:growth
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+check "alias de uno cifrado: se guardan" '[ "$(jq -r .keys.state "$GROWTH_STATE_DIR/backup-job-mariadb.json")" = saved ]'
+rm -rf "$FAKE_REMOTE/growth/config"
+export FAKE_ALIAS_TO=caja:growth
+: >"$CALLS"
+plain "alias de uno sin cifrar"
+export FAKE_ALIAS_TO=remote:growth
+: >"$CALLS"
+plain "alias que se apunta a sí mismo"
+teardown
+
+setup "Si las llaves no se pueden subir, la copia lo dice y avisa a /fail, sin dejar de copiar lo demás"
+J=$GROWTH_STATE_DIR/backup-job-mariadb.json
+mkdir -p "$GROWTH_FILES_DIR/private/inbox" && echo foto >"$GROWTH_FILES_DIR/private/inbox/f.jpg"
+export FAKE_FAIL=rclone-copyto
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+code=$?
+check "termina con error" '[ $code -ne 0 ] && called "/MARIADB/fail"'
+check "la base y los archivos sí quedaron" '[ -n "$(find "$FAKE_REMOTE/growth/mariadb" -maxdepth 1 -name "*.tar.zst")" ] && [ -f "$FAKE_REMOTE/growth/files/current/private/inbox/f.jpg" ]'
+check "el panel dice qué faltó" '[ "$(jq -r .code "$J")" = keys_failed ] && jq -r .message "$J" | grep -q "llaves" && [ "$(jq -r .keys.state "$J")" = failed ]'
+check "sin restos" '[ -z "$(ls -A "$TMPDIR")" ]'
+unset FAKE_FAIL
+sed -i '/^APP_KEY/d' "$GROWTH_ENV_FILE"
+"$BACKUP/growth-backup-mariadb" >"$TMPROOT/out.log" 2>&1
+code=$?
+check "un .env sin APP_KEY no cuenta como guardado" '[ $code -ne 0 ] && [ "$(jq -r .code "$J")" = keys_failed ]'
+teardown
+
 # ── ClickHouse ─────────────────────────────────────────────────────────────────
 setup "ClickHouse: completa si no hay ninguna, incremental sobre la última completa"
 export GROWTH_BACKUP_DOW=3
@@ -376,6 +502,60 @@ check "no queda la instancia temporal corriendo" '! pgrep -f "growth-fake-mariad
 check "no queda el datadir temporal ni lo bajado" '[ ! -e "$GROWTH_BACKUP_DIR/restore-check" ] && [ -z "$(find "$GROWTH_BACKUP_DIR/clickhouse" -type f)" ]'
 check "avisa al heartbeat" 'called "curl https://uptime.example/api/v1/heartbeat/VERIFY" && ! called "/VERIFY/fail"'
 check "deja el resultado para el panel" '[ "$(jq -r .state "$GROWTH_STATE_DIR/backup-job-verify.json")" = succeeded ] && jq -r .name "$GROWTH_STATE_DIR/backup-job-verify.json" | grep -q "incr-"'
+teardown
+
+setup "La prueba semanal abre un dato cifrado con las llaves de esa copia"
+export GROWTH_BACKUP_DOW=3 FAKE_ENC_ROWS=$TMPROOT/filas.tsv FAKE_ENC_USERS=$TMPROOT/usuarios.tsv
+V=$GROWTH_STATE_DIR/backup-job-verify.json
+etc_growth
+{ enc_row email 01MAGNEGOCIO Ana@Cliente.test; enc_row phone 01MAGNEGOCIO +573001234567; } >"$FAKE_ENC_ROWS"
+"$BACKUP/growth-backup-mariadb" >/dev/null 2>&1
+"$BACKUP/growth-backup-clickhouse" >/dev/null 2>&1
+KEYS=$(find "$FAKE_REMOTE/growth/config" -name '*.tar.zst' | head -n 1)
+cp "$KEYS" "$TMPROOT/llaves-buenas.tar.zst"
+# El servidor ya tiene otras llaves: la prueba usa las de la copia, no las suyas.
+cp "$GROWTH_ENV_FILE" "$TMPROOT/env-bueno"
+sed -i 's/^APP_KEY=.*/APP_KEY=base64:b3RyYWxsYXZlb3RyYWxsYXZlb3RyYWxsYXZlb3RyYTE=/' "$GROWTH_ENV_FILE"
+: >"$CALLS"
+verify() { "$BACKUP/growth-backup-verify" >"$TMPROOT/out.log" 2>&1; echo $?; }
+code=$(verify)
+check "termina bien y lo dice" '[ "$code" = 0 ] && grep -q "Esta copia se puede leer" "$TMPROOT/out.log"'
+check "el panel lo ve con la fecha" '[ "$(jq -r .keys.state "$V")" = readable ] && [ "$(jq -r .last_success.keys.state "$V")" = readable ] && [ "$(jq -r .last_success.finished_at "$V")" != null ]'
+check "ni una llave ni un dato en los registros, los comandos o el estado" 'no_keys_in "$TMPROOT/out.log" "$CALLS" "$V"'
+check "sin restos de las llaves" '[ -z "$(ls -A "$TMPDIR")" ] && [ ! -e "$GROWTH_BACKUP_DIR/restore-check" ]'
+
+# Otras llaves en la copia (alguien las cambió): la copia se restaura, pero no se puede leer.
+swap() { # swap VARIABLE VALOR: arma las llaves de la copia con otra
+    local w=$TMPROOT/cambio
+    rm -rf "$w" && mkdir -p "$w" && tar -C "$w" -I zstd -xpf "$TMPROOT/llaves-buenas.tar.zst"
+    sed -i "s#^$1=.*#$1=$2#" "$w"/*/env
+    tar -C "$w" -I zstd -cf "$KEYS" "$(ls "$w")"
+}
+swap APP_KEY base64:b3RyYWxsYXZlb3RyYWxsYXZlb3RyYWxsYXZlb3RyYTE=
+code=$(verify)
+check "con otra APP_KEY falla, avisa a /fail y lo explica" '[ "$code" != 0 ] && called "/VERIFY/fail" && [ "$(jq -r .code "$V")" = keys_mismatch ] && jq -r .message "$V" | grep -q "no abren los datos"'
+check "y se conserva cuándo se pudo leer por última vez" '[ "$(jq -r .keys.state "$V")" = mismatch ] && [ "$(jq -r .last_success.keys.state "$V")" = readable ]'
+swap IGR_BLIND_INDEX_KEY base64:b3RyYWxsYXZlb3RyYWxsYXZlb3RyYWxsYXZlb3RyYTE=
+code=$(verify)
+check "con otra IGR_BLIND_INDEX_KEY también (no se encontraría a nadie por su correo o teléfono)" '[ "$code" != 0 ] && [ "$(jq -r .code "$V")" = keys_mismatch ] && jq -r .message "$V" | grep -q "buscar"'
+
+# Una tienda nueva, sin contactos: se abre el secreto de los dos pasos de una persona del equipo.
+cp "$TMPROOT/llaves-buenas.tar.zst" "$KEYS"
+: >"$FAKE_ENC_ROWS"
+enc_row secret "" secreto-de-dos-pasos "$(dotenv_get "$TMPROOT/env-bueno" APP_KEY)" >"$FAKE_ENC_USERS"
+code=$(verify)
+check "sin contactos, basta con otro dato cifrado" '[ "$code" = 0 ] && [ "$(jq -r .keys.state "$V")" = readable ]'
+: >"$FAKE_ENC_USERS"
+code=$(verify)
+check "sin ningún dato cifrado no afirma que se puede leer" '[ "$code" = 0 ] && [ "$(jq -r .keys.state "$V")" = no_data ] && ! grep -q "se puede leer" "$TMPROOT/out.log"'
+
+# La primera semana, la copia puede ser de antes de la actualización: todavía no trae las llaves.
+rm -f "$KEYS"
+code=$(verify)
+check "una copia de antes, sin llaves: la prueba sigue bien y lo dice" '[ "$code" = 0 ] && [ "$(jq -r .keys.state "$V")" = missing ]'
+export FAKE_REMOTE_TYPE=sftp
+code=$(verify)
+check "un destino sin cifrar: igual, y dice por qué" '[ "$code" = 0 ] && [ "$(jq -r .keys.state "$V")" = not_encrypted ]'
 teardown
 
 setup "Restauración: un conteo distinto falla, avisa a /fail y limpia igual"

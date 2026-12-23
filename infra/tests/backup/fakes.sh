@@ -37,6 +37,11 @@ case $q in
     [ "${FAKE_BINLOGS:-1}" = "1" ] || exit 1
     printf 'mariadb-bin.000001\t100\nmariadb-bin.000002\t200\nmariadb-bin.000003\t300\n' ;;
   "SELECT @@datadir") echo "$FAKE_DATADIR/" ;;
+  # Datos cifrados de la copia restaurada (0.84.0): los correos y teléfonos de FAKE_ENC_ROWS y, si no hay, el secreto de FAKE_ENC_USERS.
+  *"email_bidx"* | *"phone_bidx"*)
+    kind=email; [[ $q == *phone_bidx* ]] && kind=phone
+    if [ $restored = 1 ] && [ -f "${FAKE_ENC_ROWS:-}" ]; then grep "^$kind	" "$FAKE_ENC_ROWS" || true; fi ;;
+  *"two_factor_secret"*) if [ $restored = 1 ] && [ -f "${FAKE_ENC_USERS:-}" ]; then cat "$FAKE_ENC_USERS"; fi ;;
   *"table_schema = 'igr' AND table_name = '"*)
     t=${q##*table_name = \'}; t=${t%\'*}
     case " ${FAKE_KEY_TABLES:-workspaces users contacts orders} " in *" $t "*) echo 1 ;; *) echo 0 ;; esac ;;
@@ -114,7 +119,7 @@ SH
 echo "rclone $*" >>"$CALLS"
 map() { case $1 in remote:*) echo "$FAKE_REMOTE/${1#remote:}" ;; *) echo "$1" ;; esac; }
 cmd=$1; shift
-args=(); includes=(); excludes=(); minage=""; backupdir=""; dirsonly=0
+args=(); includes=(); excludes=(); minage=""; backupdir=""; dirsonly=0; filesonly=0
 while [ $# -gt 0 ]; do
   case $1 in
     --include) includes+=("$2"); shift ;;
@@ -122,6 +127,7 @@ while [ $# -gt 0 ]; do
     --min-age) minage=$2; shift ;;
     --backup-dir) backupdir=$2; shift ;;
     --dirs-only) dirsonly=1 ;;
+    --files-only) filesonly=1 ;;
     --*) ;;
     *) args+=("$1") ;;
   esac
@@ -133,7 +139,21 @@ excluded() { local f=$1 p; for p in "${excludes[@]}"; do p=${p#/}; p=${p%/\*\*};
 matches() { local f=$1 p; [ ${#includes[@]} -eq 0 ] && return 0; for p in "${includes[@]}"; do
   if [[ $p == */\*\* ]]; then [[ $f == "${p%/\*\*}"/* ]] && return 0; else [[ $f == $p ]] && return 0; fi; done; return 1; }
 case $cmd in
-  listremotes) echo "remote:" ;;
+  # Como el de verdad: varios remotos en varias escrituras (con «grep -q» detrás y pipefail, la segunda fallaba al azar).
+  listremotes) echo "remote:"; sleep 0.02; echo "zz-destino:" || exit 1 ;;
+  config)
+    # config show REMOTO: cifrado (crypt) salvo que FAKE_REMOTE_TYPE diga otra cosa; FAKE_NO_DATA=1: solo cifra los nombres.
+    [ "${args[0]:-}" = show ] || exit 1
+    case ${args[1]:-} in
+      remote) echo "[remote]"; echo "type = ${FAKE_REMOTE_TYPE:-crypt}"
+        case ${FAKE_REMOTE_TYPE:-crypt} in
+          crypt) echo "remote = caja:growth"; echo "password = *** ENCRYPTED ***"; [ -z "${FAKE_NO_DATA:-}" ] || echo "no_data_encryption = true" ;;
+          alias) echo "remote = ${FAKE_ALIAS_TO:-cifrado:growth}" ;;
+        esac ;;
+      cifrado) printf '[cifrado]\ntype = crypt\nremote = caja:growth\npassword = *** ENCRYPTED ***\n' ;;
+      caja) printf '[caja]\ntype = sftp\nhost = caja.test\n' ;;
+      *) echo "Couldn't find type of fs" >&2; exit 1 ;;
+    esac ;;
   copy)
     src=$(map "${args[0]}"); dst=$(map "${args[1]}"); mkdir -p "$dst"
     (cd "$src" && find . -type f | sed 's|^\./||') | while IFS= read -r f; do
@@ -143,7 +163,10 @@ case $cmd in
     src=$(map "${args[0]}"); dst=$(map "${args[1]}"); mkdir -p "$(dirname "$dst")"; cp -p "$src" "$dst" ;;
   lsf)
     dir=$(map "${args[0]}"); [ -d "$dir" ] || exit 0
-    if [ $dirsonly = 1 ]; then (cd "$dir" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\./||; s|$|/|'); exit 0; fi
+    dirs() { (cd "$dir" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\./||; s|$|/|'); }
+    if [ $dirsonly = 1 ]; then dirs; exit 0; fi
+    # Como el de verdad: --include filtra los archivos, pero las carpetas salen igual.
+    [ $filesonly = 1 ] || dirs
     (cd "$dir" && find . -maxdepth 1 -type f | sed 's|^\./||') | while IFS= read -r f; do if matches "$f"; then echo "$f"; fi; done ;;
   sync)
     # Réplica: copia lo nuevo o cambiado; lo que sobra en el destino (y lo que se reemplaza) va a --backup-dir.

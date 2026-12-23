@@ -4,9 +4,9 @@ Contrato: `docs/despliegue.md` §6. Todo corre con systemd en el servidor, sin D
 
 | Tarea | Unidad | Cuándo | Qué hace |
 |---|---|---|---|
-| Copia de MariaDB | `growth-backup-mariadb.timer` | 03:15 UTC | `mariadb-backup --backup` y `--prepare`, comprimida con zstd, más los binlogs cerrados (recuperar a un punto en el tiempo); manifiesto con conteos; sube con rclone. Después, los archivos de la app (`shared/storage/app`: fotos y documentos de la bandeja, reseñas, landing, «Lo que sabe», PDF, logos) a `files/current`, solo lo nuevo o cambiado; lo borrado o reemplazado queda en `files/deleted/<copia>` los días de conservación |
+| Copia de MariaDB | `growth-backup-mariadb.timer` | 03:15 UTC | `mariadb-backup --backup` y `--prepare`, comprimida con zstd, más los binlogs cerrados (recuperar a un punto en el tiempo); manifiesto con conteos; sube con rclone. Después, los archivos de la app (`shared/storage/app`: fotos y documentos de la bandeja, reseñas, landing, «Lo que sabe», PDF, logos) a `files/current`, solo lo nuevo o cambiado; lo borrado o reemplazado queda en `files/deleted/<copia>` los días de conservación. Con un destino cifrado sube también, en `config/<copia>.tar.zst`, las **llaves que abren los datos** (0.84.0) |
 | Copia de ClickHouse | `growth-backup-clickhouse.timer` | 03:45 UTC | `BACKUP DATABASE` nativo: completa los domingos (o si no hay ninguna), incremental sobre la última completa los demás días; manifiesto; sube con rclone |
-| Prueba de restauración | `growth-backup-verify.timer` | domingos 05:00 UTC | baja la última copia, la restaura en una instancia temporal de MariaDB (127.0.0.1:3307) y en la base temporal `growth_restore_check` de ClickHouse, compara con el manifiesto y borra todo |
+| Prueba de restauración | `growth-backup-verify.timer` | domingos 05:00 UTC | baja la última copia, la restaura en una instancia temporal de MariaDB (127.0.0.1:3307) y en la base temporal `growth_restore_check` de ClickHouse, compara con el manifiesto, abre un dato cifrado con las llaves de esa copia (0.84.0) y borra todo |
 | Vigilancia | `growth-monitor.timer` | cada minuto | `growth:monitor --ping`: salud, atraso de los streams de Redis, Horizon y colas; avisa a Better Stack solo de lo que está bien |
 
 Los scripts (`growth-backup-mariadb`, `growth-backup-clickhouse`, `growth-backup-verify`, el despachador del
@@ -18,6 +18,21 @@ en `/var/lib/growth-backups/{mariadb,clickhouse}` antes de subirse.
 Cada copia avisa a su heartbeat de Better Stack al terminar bien y a `<url>/fail` si falla (también por un error
 de configuración). Sin URL, no avisa. Además deja su resultado para el panel en
 `/opt/growth/shared/state/backup-job-<tarea>.json` (estado, fecha, copia, tamaño y, si falló, el motivo; sin secretos).
+
+## Las llaves de los datos (0.84.0)
+
+Los nombres, correos y teléfonos van cifrados en la base con `APP_KEY`, y se buscan con `IGR_BLIND_INDEX_KEY`. Las dos están solo en
+`/opt/growth/shared/.env`: sin ellas una copia se restaura, pero nadie la puede leer. Por eso, cada noche:
+
+- **Destino cifrado** (el del panel, o cualquier remoto `crypt` hecho a mano): sube `config/<copia>.tar.zst` con el `.env` completo,
+  la configuración de `/etc/growth` y las llaves del conector MCP, cifrado con la frase como el resto. Se conserva los mismos
+  días que la copia de la base. Lo único que hay que guardar fuera del servidor es la **frase de cifrado**.
+- **Destino sin cifrar** (un remoto puesto a mano que no es `crypt`): no se suben, y el panel lo dice con los pasos. Guárdalas tú:
+  `sudo grep -E '^(APP_KEY|IGR_BLIND_INDEX_KEY)=' /opt/growth/shared/.env` y pega las dos líneas en el gestor de contraseñas.
+
+La prueba de los domingos baja la copia y sus llaves, y abre un correo o un teléfono cifrado: si puede, el panel dice «Esta copia
+se puede leer» con la fecha; si no, avisa por correo a quien administra la plataforma. Las llaves nunca salen en un registro, en
+el estado que lee el panel ni en una línea de comandos.
 
 ## Configurar desde el panel (recomendado, sin consola)
 

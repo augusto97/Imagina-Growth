@@ -121,17 +121,23 @@ rclone_without() {
 # rclone) o none. La plantilla de backup.conf de las versiones anteriores traía un remoto de ejemplo
 # (storagebox-crypt:growth) que en un servidor sin configurar no existe: eso no cuenta como configurado.
 destination_state() {
-    local remote cfg args=()
+    local remote
     remote=$(bconf GROWTH_BACKUP_REMOTE)
     if [[ -z $remote ]]; then
         echo none
     elif [[ $remote == "$PANEL_REMOTE" && -f $RCLONE_CONF && -n $(bconf GROWTH_BACKUP_SFTP_HOST)$(bconf GROWTH_BACKUP_S3_BUCKET)$(bconf GROWTH_BACKUP_DRIVE_PATH) ]]; then
         echo managed
+    elif [[ $remote == *:* ]] && remote_exists "$remote" "$(own_rclone_config)"; then
+        echo manual
     else
-        cfg=$(bconf GROWTH_RCLONE_CONFIG)
-        [[ $cfg == /* && -f $cfg ]] && args=(--config "$cfg")
-        if "$RCLONE" "${args[@]}" listremotes 2>/dev/null | grep -qxF -- "${remote%%:*}:"; then echo manual; else echo none; fi
+        echo none
     fi
+}
+# La configuración de rclone que dice backup.conf, si existe; vacío: rclone usa la suya.
+own_rclone_config() {
+    local cfg
+    cfg=$(bconf GROWTH_RCLONE_CONFIG)
+    if [[ $cfg == /* && -f $cfg ]]; then printf '%s' "$cfg"; fi
 }
 fingerprint() { "$SSH_KEYGEN" -lf "$1" 2>/dev/null | awk 'NR == 1 {print $2}' || true; }
 
@@ -146,7 +152,7 @@ timers_enabled() {
 # El estado para el panel: lo que dice backup.conf (sin secretos: de los secretos, solo si están), la llave
 # pública, la huella del servidor y el último pedido y la última prueba. Temporal + rename en la carpeta sticky.
 publish_status() {
-    local remote keep key_id managed=false configured=false pub="" keyfp="" hostfp="" tmp dest
+    local remote keep key_id managed=false configured=false encrypted=null pub="" keyfp="" hostfp="" tmp dest
     [[ -d $GROWTH_STATE_DIR ]] || return 0
     remote=$(bconf GROWTH_BACKUP_REMOTE)
     load_destination
@@ -154,6 +160,10 @@ publish_status() {
     dest=$(destination_state)
     [[ $dest != none ]] && configured=true
     [[ $dest == managed ]] && managed=true
+    # ¿Van cifradas con la frase? Solo así viajan también las llaves de los datos (0.84.0).
+    if [[ $dest != none ]]; then
+        if remote_encrypted "$remote" "$(own_rclone_config)"; then encrypted=true; else encrypted=false; fi
+    fi
     [[ $DEST_PORT =~ ^[0-9]{1,5}$ ]] || DEST_PORT=""
     [[ $keep =~ ^[0-9]{1,4}$ ]] || keep=""
     if [[ -f $KEY.pub ]]; then
@@ -165,7 +175,7 @@ publish_status() {
     key_id=$(rclone_get "$S3_REMOTE" access_key_id)
     ((${#key_id} >= 12)) && key_id=${key_id: -4} || key_id=""
     tmp=$(mktemp "$GROWTH_STATE_DIR/.tmp.XXXXXX")
-    jq -n --arg at "$(now)" --argjson configured "$configured" --argjson managed "$managed" --arg remote "$remote" \
+    jq -n --arg at "$(now)" --argjson configured "$configured" --argjson managed "$managed" --argjson encrypted "$encrypted" --arg remote "$remote" \
         --arg type "$DEST_TYPE" --arg host "$DEST_HOST" --arg port "$DEST_PORT" --arg user "$DEST_USER" --arg path "$DEST_PATH" \
         --arg auth "$DEST_AUTH" --arg provider "$DEST_PROVIDER" --arg bucket "$DEST_BUCKET" --arg region "$DEST_REGION" \
         --arg endpoint "$DEST_ENDPOINT" --arg key_id "$key_id" --arg keep "$keep" \
@@ -181,7 +191,7 @@ publish_status() {
         --argjson key_created "$(istate '.key_created_at // null')" --argjson drive "$(istate '.drive // null')" '
         def nn: if . == "" then null else . end;
         ($keep | nn | if . == null then null else tonumber end) as $days
-        | {version: 1, updated_at: $at, configured: $configured, managed: $managed,
+        | {version: 1, updated_at: $at, configured: $configured, managed: $managed, encrypted: $encrypted,
          manual_remote: (if $configured and ($managed | not) then $remote else null end),
          destination: (if $managed | not then null
             elif $type == "s3" then {type: $type, provider: $provider, bucket: $bucket, path: $path, region: ($region | nn),

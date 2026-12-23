@@ -105,19 +105,31 @@
 	}
 }
 
-# Panel, API y SPA (growth-app). Si el proceso se está reiniciando, Caddy reintenta hasta 15 s en vez de fallar.
+# Panel, API y SPA (growth-app). Si se está reiniciando o se cayó, lo atienden las réplicas de ingesta, que corren el
+# mismo código; vuelve a growth-app a los 10 s (0.84.0). Si no hay ninguna, Caddy reintenta hasta 15 s en vez de fallar.
+# La conexión abierta del chat de la web es de growth-app y de nadie más: los avisos viven en la memoria de ese proceso.
 # X-Forwarded-For lleva solo la IP ya resuelta del visitante: la app confía únicamente en Caddy (127.0.0.1).
 # Cuerpos de hasta 25 MB (PHP acepta 21 MB) y el primer MB se recibe entero antes de pasarlo a PHP: un formulario que
 # llega byte a byte no ocupa un hilo de PHP (F3).
 (app) {
-	request_body {
-		max_size 25MB
+	@live path /.well-known/mercure
+	handle @live {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
-	reverse_proxy 127.0.0.1:8080 {
-		header_up X-Forwarded-For {client_ip}
-		request_buffers 1MB
-		lb_try_duration 15s
-		lb_try_interval 250ms
+	handle {
+		request_body {
+			max_size 25MB
+		}
+		reverse_proxy 127.0.0.1:8080 127.0.0.1:8081 127.0.0.1:8082 {
+			header_up X-Forwarded-For {client_ip}
+			request_buffers 1MB
+			lb_policy first
+			lb_try_duration 15s
+			lb_try_interval 250ms
+			fail_duration 10s
+		}
 	}
 }
 
@@ -151,14 +163,18 @@
 	}
 }
 
-# A las réplicas de ingesta van /v1 (eventos) y lo liviano de /p (widgets, avisos, puntos); las páginas públicas
-# (landing, reservas, citas, cotizador, doble opt-in) van al panel: una lluvia sobre ellas no deja a la ingesta sin
-# hilos (B8).
+# A las réplicas de ingesta van /v1 (eventos), lo liviano de /p (widgets, avisos, puntos, el chat de la web) y los avisos
+# de los proveedores (/webhooks: WhatsApp, Messenger, correo, SMS…), que se anotan y siguen por la cola: no hacen fila
+# detrás de quien está en el panel esperando a la IA (0.84.0). Al panel van las páginas públicas (landing, reservas, citas,
+# cotizador, doble opt-in), para que una lluvia sobre ellas no deje a la ingesta sin hilos (B8), y lo que puede esperar a
+# otro sistema: lo que crea un cupón en la tienda (enviar un formulario, canjear puntos o saldo, el código de un afiliado)
+# y los avisos de pago, que se confirman con la pasarela (0.84.0).
 (routes) {
 	import reverb
 	@ingest {
-		path /v1/* /p/*
+		path /v1/* /p/* /webhooks/*
 		not path_regexp ^/p/(?:[a-z0-9][a-z0-9-]{1,78}[a-z0-9](?:/gracias|/i/[^/]+)?|[^/]+/(?:reservar|cita|cotizar|confirmar)(?:/.*)?|_google/.*)$
+		not path /p/*/widgets/*/submit /p/*/me/redeem /p/*/affiliate/code /v1/s/wallet/redeem /webhooks/pagos/* /webhooks/cobros/*
 	}
 	handle @ingest {
 		import ingest

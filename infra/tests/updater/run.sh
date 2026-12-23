@@ -8,7 +8,9 @@ set -uo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-EXPECTED_RESTARTS="growth-ingest-api@1.service growth-ingest-api@2.service growth-ingest@1.service growth-ingest@2.service growth-ingest@3.service growth-ingest@4.service growth-horizon.service growth-scheduler.service growth-reverb.service growth-ml.service growth-app.service"
+# El panel, apenas las colas tienen el código nuevo (0.84.0): lo que el panel nuevo mande a la cola nunca lo toma un proceso con
+# el código viejo, y nadie espera a las tareas programadas, el tiempo real ni las predicciones.
+EXPECTED_RESTARTS="growth-ingest-api@1.service growth-ingest-api@2.service growth-ingest@1.service growth-ingest@2.service growth-ingest@3.service growth-ingest@4.service growth-horizon.service growth-app.service growth-scheduler.service growth-reverb.service growth-ml.service"
 
 test_update_ok() {
     setup_world "actualiza bien"
@@ -59,6 +61,8 @@ test_update_ok() {
     assert_contains "$(cat "$GROWTH_LIB_DIR/backup/growth-backup-dispatch")" "0.2.0" "despachador de las copias del panel instalado (también si no estaba)"
     assert_eq "$(stat -c %a "$GROWTH_LIB_DIR/bin/growth-update")" 755 "modo 0755"
     assert_eq "$(find "$GROWTH_LIB_DIR" -name '.inst.*' | wc -l)" 0 "sin temporales en la carpeta de scripts"
+    # Los archivos compilados de la versión anterior pasan a la nueva antes de activarla (0.84.0): nadie ve la pantalla en blanco.
+    assert_contains "$c" "growth-system carry-assets 0.2.0 · 0.2.0 con releases/0.1.0" "trae los archivos del panel antes del cambio"
     assert_contains "$c" "mariadb-dump igr" "copia de MariaDB"
     assert_contains "$c" "systemctl daemon-reload" "unidades nuevas"
     assert_exists "$SYSTEMD_UNIT_DIR/growth-backup.path" "una unidad nueva de la versión (las copias del panel) se copia"
@@ -103,6 +107,8 @@ test_health_fails_rollback() {
     assert_eq "$(status '.steps[] | select(.key == "health") | .status')" failed "paso health"
     assert_eq "$(status '.steps[] | select(.key == "rollback") | .status')" "done" "paso rollback"
     assert_eq "$(restarts)" "$EXPECTED_RESTARTS $EXPECTED_RESTARTS" "reinició dos veces en el mismo orden"
+    # Quien alcanzó a abrir la versión nueva también encuentra sus archivos después de volver.
+    assert_contains "$(calls)" "growth-system carry-assets 0.1.0 · 0.2.0 con releases/0.2.0" "lleva los archivos de la nueva antes de volver"
     assert_contains "$(status .error)" "health-check" "mensaje"
     assert_contains "$(cat "$SYSTEMD_UNIT_DIR/growth-app.service")" "growth-app 0.1.0" "volvieron las unidades de la anterior"
     lib_is_original && ok || bad "después de volver atrás quedan los scripts de root anteriores"

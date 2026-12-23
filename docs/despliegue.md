@@ -11,10 +11,10 @@ Todo escucha en `127.0.0.1` salvo Caddy. El firewall (ufw) solo abre SSH, `80/tc
 
 | Servicio (systemd) | Qué corre | Puerto |
 |---|---|---|
-| `growth-app` | FrankenPHP (`frankenphp run` con `config/frankenphp/Caddyfile`, admin apagado): panel, API, SPA, webhooks, páginas públicas. Los archivos del build (`/build/assets/*`, con hash en el nombre) salen con `Cache-Control: public, max-age=31536000, immutable` solo si existen (docs/rendimiento.md §4) | 8080 |
-| `growth-ingest-api@1`, `@2` | FrankenPHP: ingesta `/v1/*` y lo liviano de `/p/*` (widgets, avisos, puntos; las páginas públicas de `/p/` —landing, reservas, citas, cotizador, doble opt-in— van a `growth-app` desde la 0.67.0) (dos réplicas detrás de Caddy, que las balancea con chequeo en `/up` para no sacarlas si ClickHouse va lento) | 8081, 8082 (`8080 + instancia`) |
+| `growth-app` | FrankenPHP (`frankenphp run` con `config/frankenphp/Caddyfile`, admin apagado): panel, API, SPA, páginas públicas y lo que puede esperar a otro sistema (0.84.0, §7). Los archivos del build (`/build/assets/*`, con hash en el nombre) salen con `Cache-Control: public, max-age=31536000, immutable` solo si existen (docs/rendimiento.md §4) | 8080 |
+| `growth-ingest-api@1`, `@2` | FrankenPHP: ingesta `/v1/*`, los avisos de los proveedores `/webhooks/*` (0.84.0) y lo liviano de `/p/*` (widgets, avisos, puntos, el chat de la web; las páginas públicas de `/p/` —landing, reservas, citas, cotizador, doble opt-in— van a `growth-app` desde la 0.67.0). Atienden también el panel mientras `growth-app` se reinicia (0.84.0) (dos réplicas detrás de Caddy, que las balancea con chequeo en `/up` para no sacarlas si ClickHouse va lento) | 8081, 8082 (`8080 + instancia`) |
 | `growth-ingest@1` … `@4` | `artisan igr:ingest:work --shard=<instancia − 1>` | — |
-| `growth-horizon` | `artisan horizon` | — |
+| `growth-horizon` | `artisan horizon`. Al reiniciarlo, los trabajos en curso terminan solos y las colas vuelven en segundos (0.84.0, §5) | — |
 | `growth-reverb` | `artisan reverb:start` | 8085 |
 | `growth-scheduler` | `artisan schedule:work` | — |
 | `growth-edge` | `nft -f /etc/growth/edge.nft` (oneshot, 0.67.0): el tope por IP en 80/443 para lo que no llega de Cloudflare (§7) | — |
@@ -240,21 +240,43 @@ install.sh                  el instalador
       pequeño el kernel puede reiniciarlos por falta de memoria a mitad de la actualización. Por lo mismo, en el
       perfil pequeño el ML se detiene desde la extracción hasta el reinicio (y vuelve a arrancar si algo falla), y
       la copia de MariaDB se comprime con un solo hilo;
-   8. **cambio** atómico del symlink (`ln -s` a un temporal y `mv -T`); instala las unidades de `systemd/` si
-      cambiaron (`daemon-reload`); aplica la **configuración del sistema** de la versión (`bin/growth-system apply
-      --update`, más abajo) y **reinicia sin cortes**: `growth-ingest-api@1`, espera su health-check,
-      luego `@2`; `growth-ingest@1..4` de a uno (SIGTERM: terminan el lote); `growth-horizon` (SIGTERM: termina
-      los trabajos); `growth-scheduler`, `growth-reverb`, `growth-ml` y `growth-app` (Caddy reintenta
-      mientras reinicia, `lb_try_duration`);
-   9. **health-check** (§4) hasta `GROWTH_HEALTH_TIMEOUT` segundos (120). Si falla: vuelve el symlink a la
-      versión anterior y reinicia otra vez en el mismo orden. Las migraciones no se revierten (son compatibles);
-      la copia queda para restaurar a mano;
+   8. **cambio:** primero deja en la versión nueva los archivos compilados del panel de las que siguen instaladas
+      (`growth-system carry-assets <v>`, 0.84.0; abajo); cambia el symlink de forma atómica (`ln -s` a un temporal y
+      `mv -T`); instala las unidades de `systemd/` si cambiaron (`daemon-reload`); aplica la **configuración del
+      sistema** de la versión (`bin/growth-system apply --update`, más abajo) y **reinicia sin cortes**:
+      `growth-ingest-api@1`, espera su health-check, luego `@2`; `growth-ingest@1..4` de a uno (SIGTERM: terminan el
+      lote); `growth-horizon`; enseguida `growth-app` (así lo que el panel nuevo mande a la cola nunca lo toma un
+      proceso con el código viejo); y `growth-scheduler`, `growth-reverb` y `growth-ml`;
+   9. **health-check** (§4) hasta `GROWTH_HEALTH_TIMEOUT` segundos (120). Si falla: lleva a la versión anterior los
+      archivos del panel de la nueva, vuelve el symlink y reinicia otra vez en el mismo orden. Las migraciones no se
+      revierten (son compatibles); la copia queda para restaurar a mano;
    10. **scripts de root:** con el health-check bien, instala los `bin/growth-update*`, `bin/growth-env` y
        `backup/*` de la versión nueva en `/usr/local/lib/growth/` (atómico). Si volvió atrás, deja los anteriores;
    11. **limpieza:** deja 3 versiones (nunca borra `current` ni la anterior), 5 copias previas y borra
        `*.partial` y descargas viejas.
    Si falla en cualquier paso antes del cambio, borra el zip y la carpeta a medio extraer y deja `current` como
    estaba.
+
+   **Quien está usando el panel no nota la actualización** (0.84.0):
+   - *Los archivos del panel.* Cada versión trae los suyos, con una huella en el nombre. Entre el cambio y el reinicio de
+     `growth-app` el servidor entrega todavía la página anterior, y una pestaña abierta pide los suyos durante días: sin
+     ellos se veía la pantalla en blanco. `carry-assets` los suma a la versión nueva con enlaces duros (no ocupan más
+     disco), solo los propios de cada versión instalada (los que trajo quedan en `.carried-assets` y no se vuelven a llevar,
+     así no se acumulan). El actualizador de antes de la 0.84.0 no lo conoce: ahí lo hace `apply --update`, apenas cambia
+     el symlink.
+   - *Las colas.* Al reiniciar, Horizon sale enseguida y cada trabajo en curso termina con el código con que empezó, en su
+     proceso, mientras el Horizon nuevo ya atiende (`KillMode=process` y `fast_termination`, que la unidad pide con
+     `GROWTH_HORIZON_FAST_STOP=1`: van juntas; si una actualización vuelve a una versión con la unidad anterior, Horizon
+     espera como antes, `App\Support\Queue\HorizonFastStop`). Antes esperaba al trabajo más largo, hasta 10 minutos, y
+     después lo cortaba. Medido con Horizon real y un trabajo de 30 segundos en `analytics`: un mensaje del chat pasó de
+     esperar 37 s a 8 s (31 s a 6 s en el perfil pequeño), casi todo lo que tarda Horizon en arrancar.
+   - *Una pestaña abierta se entera* y ofrece «Hay una versión nueva · Actualizar», sin recargarse sola (`/api/me` dice la
+     versión publicada; `app/AppNotice.tsx`). Si es tan vieja que ya no está un archivo suyo, se recarga una vez, yendo a donde
+     la persona iba, salvo que tenga algo sin guardar. Sin conexión no se recarga nada: la pantalla se queda, el aviso «Sin
+     conexión» lo dice y lo que faltaba se abre solo cuando vuelve (`lib/deployRecovery.ts`, `lib/connection.ts`). Lo que se
+     estaba escribiendo en un chat sobrevive a la recarga y a que venza la sesión (`lib/tabMemory.ts`).
+   - *Los trabajos largos* (importar personas, declarar el permiso del historial, predicciones, gasto de anuncios y
+     audiencias) se retoman donde iban si el servidor se reinicia o se queda sin memoria; con un error no se repiten.
 5. **Estado:** el script escribe `shared/state/update-status.json` en cada paso y agrega una línea a
    `shared/state/update-history.jsonl` al terminar, siempre con un temporal + rename y como archivos de root
    (legibles por el panel). `shared/state` es `root:growth 1775` (sticky): el panel deja sus pedidos, pero no
@@ -302,12 +324,21 @@ la última; 409 si ya hay un pedido o una actualización en curso).
   cambiado; lo que la app borró o reemplazó pasa a `files/deleted/<copia>` y se borra del todo a los
   `GROWTH_BACKUP_KEEP_DAYS` días (por la fecha de la copia), como las copias de la base. Si falla, la copia queda
   fallida con el código `files_failed` (la base ya se subió). Restauración: `infra/backup/RESTAURACION.md` §2.
+- **Las llaves de los datos viajan con la copia** (0.84.0, paso `keys`, antes de los archivos): sin `APP_KEY` e `IGR_BLIND_INDEX_KEY` una
+  copia se restaura, pero nadie puede leer los nombres, correos ni teléfonos. Cada noche sube `config/<copia>.tar.zst` con
+  `shared/.env`, `/etc/growth` y las llaves del conector MCP, **solo si el destino va cifrado con la frase** (`remote_encrypted`:
+  el remoto, o el que envuelve, es de tipo `crypt`, con contraseña y sin `no_data_encryption`). Si no lo está, no se suben y el
+  panel dice cómo guardarlas a mano. Si no se pueden subir, la copia queda fallida con `keys_failed`, con la base y los archivos
+  ya a salvo. Las llaves nunca salen en un registro, en el estado ni en una línea de comandos. A quien ya tiene copias
+  configuradas le llega con la actualización: la primera noche después de instalarla.
 - `growth-backup-clickhouse.timer` (03:45 UTC): `BACKUP DATABASE … TO Disk('backups', …)` nativo, completa los
   domingos e incremental los demás días, subida con `rclone`. Su unidad va después de la de MariaDB
   (`After=growth-backup-mariadb.service`): si la de MariaDB sigue corriendo, espera; «copia ahora» las corre en orden.
 - `growth-backup-verify.timer` (domingos 05:00 UTC): restaura la última copia de MariaDB en una instancia
   temporal (otro datadir y puerto) y la de ClickHouse en una base temporal (`RESTORE … AS growth_restore_check`),
-  compara conteos y borra todo al terminar.
+  compara conteos y borra todo al terminar. Además **abre un dato cifrado** de esa copia con las llaves que viajaron con ella
+  (`growth-env check-data`: un correo o un teléfono y su índice) y anota «Esta copia se puede leer»; si las llaves no abren los
+  datos, termina en `keys_mismatch`, el panel lo dice y sale un correo a quien administra la plataforma (0.84.0).
 - Los scripts de copias corren como root desde `/usr/local/lib/growth/backup/` y leen `/etc/growth/backup.conf` y
   `shared/.env` con un lector dotenv propio en bash (`growth-backup-lib.sh`), no con `source` ni con código de la
   versión. Para ClickHouse usan el usuario del `.env` (o `CLICKHOUSE_BACKUP_USER/PASSWORD` si existe), con
@@ -319,15 +350,33 @@ la última; 409 si ya hay un pedido o una actualización en curso).
   (y a `/fail` si fallan). Los heartbeats de las copias los guarda el panel en `/etc/growth/backup.conf` (§6.1); los
   de `growth:monitor` (salud, streams y colas) y sus umbrales, en Plataforma → Ajustes → Monitoreo (§9; de respaldo,
   `shared/.env`). Nunca en el repo.
-  Además (0.77.0), escribe a quienes administran la plataforma cuando no hay una copia buena en 48 horas, Horizon
-  lleva 5 minutos detenido o las colas llevan 15 atrasadas: un correo por problema y otro al resolverse, con un punto
-  rojo en Plataforma → Instalación mientras dura. El correo sale directo, sin pasar por las colas.
+  Además (0.77.0), escribe a quienes administran la plataforma cuando algo falla y no se arregla solo: un correo por problema,
+  con qué hacer y un enlace a la pestaña donde se ve, y otro al resolverse. Mientras dura, hay un punto rojo en Plataforma →
+  Instalación. El correo sale directo, sin pasar por las colas. Avisa de:
+
+  | Qué | Cuándo |
+  |---|---|
+  | Copias de seguridad | sin una buena en 48 horas, o que no se podría leer |
+  | Horizon | 5 minutos detenido o en pausa |
+  | Colas | 15 minutos atrasadas |
+  | Tareas programadas (0.84.0) | 2 minutos sin correr: no salen campañas, recordatorios ni cobros |
+  | MariaDB (0.84.0) | 5 minutos sin responder. Con la base caída, el estado y los correos de quienes administran salen de la caché de Redis (cifrados) |
+  | ClickHouse (0.84.0) | 5 minutos sin responder: los resultados no cargan |
+  | Datos de los sitios (0.84.0) | 15 minutos tarde, o la memoria de las colas casi llena |
+  | Una tarea que falla en cada vuelta (0.84.0) | tres seguidas en diez minutos o más, o dos si corre pocas veces al día. Dice cuál, en qué negocio y desde cuándo (`platform_task_failures`); si aparece otra, vuelve a avisar como mucho cada 6 horas |
+
+  Los minutos se cambian en `config/igr-monitor.php` (`alert_after_minutes`).
+- **«Por resolver»** (0.84.0), arriba de Plataforma → Instalación: todo lo que falla ahora, lo del servidor primero y después lo de
+  cada cliente (un canal que no envía, una conexión vencida, una clave de IA que no sirve), con el motivo, desde cuándo y «Ver el
+  cliente». Sin números, correos ni nombres de personas. Si no hay nada, no aparece. Quien administra la plataforma la abre
+  en `https://<dominio>/plataforma?pestana=doctor` aunque no tenga un negocio propio.
 - **Better Stack:** monitores de uptime sobre `https://<dominio>/health/ready` y `/health` (ingesta), y seis
   heartbeats: salud, streams y colas (cada minuto), copia de MariaDB y de ClickHouse (diarias) y verificación
   (semanal). Pasos en `infra/backup/README.md`.
 
-**Avisos (0.77.0 y 0.79.0):** con el destino guardado, la última copia buena de hace más de 48 horas sale en rojo en Plataforma →
-Instalación y manda un correo. Sin destino no es una falla: aparece ahí como «Configura las copias de seguridad», sin punto rojo ni
+**Avisos (0.77.0, 0.79.0 y 0.84.0):** con el destino guardado, la última copia buena de hace más de 48 horas sale en rojo en Plataforma →
+Instalación y manda un correo, igual que una copia que no se podría leer (`unreadable`). Un destino sin cifrar sale en ámbar: a
+esas copias les faltan las llaves. Sin destino no es una falla: aparece ahí como «Configura las copias de seguridad», sin punto rojo ni
 correo.
 
 ### 6.1 Copias desde el panel (Plataforma → Copias de seguridad, F18)
@@ -357,7 +406,8 @@ dice. Al cambiar de destino, las copias anteriores se quedan donde estaban y la 
 
 Las copias van **cifradas** antes de salir, sea cual sea el destino, con una
 frase de cifrado que el dueño escribe (o genera en el navegador) y guarda en su gestor de contraseñas: sin ella las
-copias no se pueden leer. Además: días a conservar y los tres heartbeats de Better Stack de las copias.
+copias no se pueden leer. Con ellas viajan las llaves de los datos (§6): esa frase es lo único que hace falta guardar fuera del
+servidor. Además: días a conservar y los tres heartbeats de Better Stack de las copias.
 
 **Puente app → root:**
 
@@ -420,7 +470,7 @@ copias no se pueden leer. Además: días a conservar y los tres heartbeats de Be
    `backup-status.json` (sin secretos: de cada uno solo si está):
 
    ```json
-   {"version": 1, "updated_at": "…", "configured": true, "managed": true, "manual_remote": null,
+   {"version": 1, "updated_at": "…", "configured": true, "managed": true, "encrypted": true, "manual_remote": null,
     "destination": {"type": "sftp", "host": "…", "port": 23, "user": "…", "path": "…", "auth": "key", "keep_days": 30},
     "secrets": {"password": false, "encryption": true, "s3": false}, "drive": null,
     "heartbeats": {"mariadb": true, "clickhouse": false, "verify": false},
@@ -436,8 +486,13 @@ copias no se pueden leer. Además: días a conservar y los tres heartbeats de Be
    El panel le agrega `project`: el número del proyecto de Google Cloud, que es el comienzo del ID de cliente, para abrir
    la consola en ese proyecto (0.81.0).
 
+   `encrypted` dice si el destino va cifrado con la frase (`null` sin destino): de eso depende que viajen las llaves (0.84.0).
+
    y cada copia deja `backup-job-{mariadb,clickhouse,verify}.json`: `state` (`queued | running | succeeded |
-   failed`), fechas, `name`, `size_bytes`, `code` y `message` si falló, y `last_success` (la última buena). Los
+   failed`), fechas, `name`, `size_bytes`, `code` y `message` si falló, y `last_success` (la última buena). En las de MariaDB y la
+   prueba, `keys.state` dice qué pasó con las llaves (`saved | failed | not_encrypted`, y `readable | missing | not_encrypted |
+   no_data | unknown | mismatch`), y con eso el panel arma `keys` (`BackupHealth::keys`): «Con esta copia se recupera todo» y «Esta copia se
+   puede leer: probada el…», o «Faltan las llaves: guárdalas así». Los
    códigos (`auth_failed`, `connection_refused`, `timeout`, `host_not_found`, `host_key_changed`, `upload_failed`,
    `verify_mismatch`, `missing_tool`, y los de cada destino: `s3_key_invalid`, `s3_secret_invalid`, `bucket_not_found`,
    `region_wrong`, `drive_reconnect`, `drive_api_off`, `daily_limit`…) los explica el panel en palabras y con el nombre del
@@ -455,8 +510,8 @@ instalación nueva. Si la unidad todavía no existe, el panel dice que el servid
 
 Una configuración hecha a mano (remoto en `/root/.config/rclone/rclone.conf`) sigue funcionando: el panel la muestra,
 la prueba y lanza copias con ella; guardar un destino en el panel la reemplaza. Para restaurar en otro servidor hacen
-falta el mismo destino con su carpeta y la frase de cifrado, y con Google Drive también la misma app de Google
-(`infra/backup/RESTAURACION.md`).
+falta el mismo destino con su carpeta y la frase de cifrado (las llaves de los datos vienen adentro de la copia, 0.84.0), y con
+Google Drive también la misma app de Google (`infra/backup/RESTAURACION.md`).
 
 ## 7. Instalación (`install.sh`)
 
@@ -495,7 +550,25 @@ Es idempotente: solo escribe lo que cambió y aplica en caliente lo que se puede
 reinicia solo si cambió su configuración, y si no vuelve a responder en ~90 s se restaura la configuración anterior,
 se reinicia otra vez y no se sella (la próxima corrida lo reintenta). Nunca hace fallar la actualización: si algo no se puede aplicar, lo avisa
 y sigue. `growth-system status` muestra el perfil sin cambiar nada. Ampliar o reducir el servidor se ajusta solo en
-la próxima actualización (o al reiniciar `growth-app`).
+la próxima actualización (o al reiniciar `growth-app`). Después de cambiar el `.env` a mano o de restaurarlo de una copia,
+`sudo /opt/growth/current/bin/growth-system reload-env` aplica lo que sale de él (contraseñas de Redis y ClickHouse), rearma la
+caché de configuración y reinicia los servicios (0.84.0).
+
+**Qué proceso atiende cada cosa (0.84.0; números en docs/rendimiento.md §10).** Una petición que espera a otro sistema (la
+IA, la tienda de un cliente, una pasarela) ocupa un hilo de PHP todo ese rato. Para que nadie haga fila detrás de ella:
+- *Los avisos y los eventos van aparte.* `/webhooks/*` (WhatsApp, Messenger, correo, SMS, formularios de anuncios…), `/v1/*` y
+  lo liviano de `/p/*` van a las dos réplicas de ingesta. Al panel van las páginas públicas y lo que puede esperar: lo que
+  crea un cupón en la tienda (`/p/*/widgets/*/submit`, `/p/*/me/redeem`, `/p/*/affiliate/code`, `/v1/s/wallet/redeem`) y los
+  avisos de pago (`/webhooks/pagos/*`, `/webhooks/cobros/*`), que se confirman con la pasarela. Una dirección pública nueva
+  que espere a otro sistema se agrega a esa lista en `infra/caddy/Caddyfile`; lo cuida
+  `hub/tests/Unit/Config/EdgeRoutingTest.php`.
+- *Hilos de más cuando hacen falta.* Cada proceso arranca con sus hilos de siempre (2 en un servidor pequeño, el doble de los
+  núcleos en los demás) y, mientras haya fila y procesador libre, suma hasta cuatro veces esos (entre 16 y 64,
+  `GROWTH_PHP_MAX_THREADS`); se apagan solos. Cada uno ocupa unos 5 MB. Si la FrankenPHP instalada no lo entiende (antes de
+  la 1.5), arranca sin ellos.
+- *El panel no se corta al reiniciar.* Mientras `growth-app` no está, lo atienden las réplicas, que corren el mismo código; el
+  borde vuelve a él a los 10 s. Y `growth-app` sale en 15 s como mucho (`grace_period`): antes, una sola conexión abierta del
+  chat de la web lo dejaba 30 s cerrado y el panel respondía 502.
 
 **Caddyfile al día sin consola (lote 4).** `growth-system` vuelve a escribir `/etc/caddy/Caddyfile` con la plantilla
 de la versión (`caddy/Caddyfile`; el dominio sale de `APP_URL` y el correo de Let's Encrypt del Caddyfile actual)
@@ -620,6 +693,8 @@ Desde ahí, todo lo demás se hace en el panel (§9), sin consola ni archivos:
 - **Plataforma → Ajustes:** correo, Amazon SES, las apps de Meta, Google y TikTok, la IA, registro y seguridad, avisos
   push, facturación, monitoreo, retención y la fuente de las tasas de cambio; también los demás administradores, los
   festivos y las tarifas de WhatsApp.
+- **`https://<dominio>/plataforma`** abre este panel (0.84.0): dentro de un negocio propio, con el menú de siempre, o solo, para
+  quien administra la plataforma y no tiene uno. Es la dirección de los correos que le llegan.
 - **Plataforma → Instalación** dice qué falta y lleva a la sección que lo arregla (lo mismo que `growth-php artisan
   igr:doctor`, que sale con código 1 si hay errores; `--json` para scripts).
 - **«Preparar ahora»** (Ajustes → Amazon SES) deja listo el SES de la plataforma en el momento (lo hace solo cada
@@ -749,7 +824,8 @@ En un servidor instalado antes de la 0.72.0, si va a haber más de ~800 pestaña
 Si el proveedor no puede ampliarlo: instalar el nuevo con `install.sh` y el `.env` original (la misma `APP_KEY` y la misma
 `IGR_BLIND_INDEX_KEY`), restaurar la última copia (`infra/backup/RESTAURACION.md`) y apuntar el DNS al nuevo. Para no perder
 nada de lo que llega durante la mudanza: baja el TTL del DNS el día antes, para la app del viejo (`systemctl stop
-growth.target`), haz la última copia, restaura y cambia el DNS. Los sitios y Meta reintentan lo de esos minutos.
+growth.target` y espera a que terminen los trabajos en curso: `infra/backup/RESTAURACION.md` §1), haz la última copia,
+restaura y cambia el DNS. Los sitios y Meta reintentan lo de esos minutos.
 
 ### 10.3 Separar la base de datos (desde unos 1.000 negocios)
 La app ya lee del `.env` dónde están MariaDB (`DB_HOST`), ClickHouse (`CLICKHOUSE_URL`) y cada Redis (`REDIS_*_HOST`), y no

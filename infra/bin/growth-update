@@ -216,11 +216,19 @@ rolling_restart() { # rolling_restart <versión esperada>; código 1 si una rép
     for i in $INGEST_WORKERS; do
         "$SYSTEMCTL" restart "growth-ingest@$i.service" # SIGTERM: el worker termina su lote
     done
-    "$SYSTEMCTL" restart growth-horizon.service          # SIGTERM: Horizon termina los trabajos en curso
+    # Las colas vuelven en segundos: los trabajos en curso terminan solos, con el código con que empezaron (0.84.0). El panel
+    # va justo después: así lo que mande a la cola nunca lo toma un proceso con el código viejo.
+    "$SYSTEMCTL" restart growth-horizon.service
+    "$SYSTEMCTL" restart growth-app.service              # Caddy reintenta mientras arranca
     "$SYSTEMCTL" restart growth-scheduler.service
     "$SYSTEMCTL" restart growth-reverb.service
     "$SYSTEMCTL" restart growth-ml.service
-    "$SYSTEMCTL" restart growth-app.service              # Caddy reintenta mientras arranca
+}
+
+carry_assets() { # carry_assets <versión que va a quedar activa>: que encuentre también los archivos del panel de las otras (0.84.0)
+    [[ $MODE == update && -x $SYSTEM_TOOL ]] || return 0
+    GROWTH_ROOT="$GROWTH_ROOT" "$SYSTEM_TOOL" carry-assets "$1" >/dev/null 2>&1 \
+        || log "No se pudieron conservar los archivos del panel: quien lo tenga abierto verá el aviso de versión nueva."
 }
 
 all_healthy() { # all_healthy <versión> <segundos>
@@ -358,6 +366,7 @@ rollback() { # rollback <mensaje>: después del cambio, vuelve a la versión ant
         exit 1
     fi
     step_set rollback running
+    carry_assets "$FROM"
     switch_to "$FROM"
     install_units "$GROWTH_ROOT/releases/$FROM/systemd"
     rolling_restart "$FROM" || log "La versión $FROM tampoco respondió en la réplica de ingesta; sigo con el resto."
@@ -597,12 +606,13 @@ done_step
 
 # 8. Cambio atómico del symlink y reinicio sin cortes.
 begin switch
+SYSTEM_TOOL=${GROWTH_SYSTEM_TOOL:-$NEW_DIR/bin/growth-system}
+carry_assets "$VERSION"
 PHASE=after
 switch_to "$VERSION"
 install_units "$NEW_DIR/systemd"
 # Configuración del servidor de esta versión (memoria de Redis, MariaDB y ClickHouse, prioridades, perfil de
 # procesos): así una actualización desde el panel nunca pide correr nada por consola. Nunca falla la actualización.
-SYSTEM_TOOL=${GROWTH_SYSTEM_TOOL:-$NEW_DIR/bin/growth-system}
 SYSTEM_OUT=""
 if [[ -x $SYSTEM_TOOL ]]; then
     SYSTEM_OUT=$(GROWTH_ROOT="$GROWTH_ROOT" GROWTH_ETC="$GROWTH_ETC" SYSTEMD_UNIT_DIR="$SYSTEMD_UNIT_DIR" SYSTEMCTL="$SYSTEMCTL" \

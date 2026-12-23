@@ -3,6 +3,11 @@
 # Los hilos de PHP salen del perfil que dejó install.sh en el .env (IGR_WORKERS_PROFILE): en servidores
 # pequeños, 2 por proceso; si no, el doble de CPU, como FrankenPHP por defecto. GROWTH_PHP_THREADS manda si
 # viene en el entorno.
+#
+# Una petición que espera a otro sistema (la IA, la tienda de un cliente, una pasarela de pago) ocupa su hilo sin usar el
+# procesador: con dos de esas en un servidor pequeño, todo lo demás hacía fila. Por eso, mientras haya peticiones en fila,
+# FrankenPHP suma hilos hasta GROWTH_PHP_MAX_THREADS (cuatro veces los de siempre, entre 16 y 64) si el procesador tiene
+# aire, y los apaga cuando pasan unos segundos sin uso. Cada hilo de más ocupa unos 5 MB (0.84.0, docs/rendimiento.md §10).
 set -euo pipefail
 port=${1:?falta el puerto}
 [[ $port =~ ^80[0-9][0-9]$ ]] || { echo "Puerto inválido: $port" >&2; exit 2; }
@@ -20,7 +25,14 @@ if [ -z "${GROWTH_PHP_THREADS:-}" ]; then
         GROWTH_PHP_THREADS=$(($(nproc 2>/dev/null || echo 2) * 2))
     fi
 fi
-export GROWTH_PHP_THREADS
+[[ $GROWTH_PHP_THREADS =~ ^[1-9][0-9]{0,3}$ ]] || GROWTH_PHP_THREADS=2
+if [[ ! ${GROWTH_PHP_MAX_THREADS:-} =~ ^[1-9][0-9]{0,3}$ ]]; then
+    GROWTH_PHP_MAX_THREADS=$((GROWTH_PHP_THREADS * 4))
+    ((GROWTH_PHP_MAX_THREADS >= 16)) || GROWTH_PHP_MAX_THREADS=16
+    ((GROWTH_PHP_MAX_THREADS <= 64)) || GROWTH_PHP_MAX_THREADS=64
+fi
+((GROWTH_PHP_MAX_THREADS >= GROWTH_PHP_THREADS)) || GROWTH_PHP_MAX_THREADS=$GROWTH_PHP_THREADS
+export GROWTH_PHP_THREADS GROWTH_PHP_MAX_THREADS
 # Lo que esta FrankenPHP entiende: con una opción que no conoce no arrancaría, así que se prueba antes.
 FRANKENPHP=${FRANKENPHP:-/usr/bin/frankenphp}
 understands() { # understands <Caddyfile>
@@ -31,18 +43,19 @@ understands() { # understands <Caddyfile>
     rm -f "$probe"
     return $rc
 }
-# Espera máxima por un hilo libre (0.67.0, F3): desde la 1.5.
-GROWTH_PHP_MAX_WAIT=""
-if understands '{
+option() { # option <línea>: la imprime si esta FrankenPHP la entiende dentro de su bloque
+    if understands "{
 	admin off
 	frankenphp {
 		num_threads 1
-		max_wait_time 15s
+		$1
 	}
-}'; then
-    GROWTH_PHP_MAX_WAIT="max_wait_time 15s"
-fi
-export GROWTH_PHP_MAX_WAIT
+}"; then printf '%s' "$1"; fi
+}
+# Espera máxima por un hilo libre (0.67.0, F3) e hilos de más (0.84.0): desde la 1.5.
+GROWTH_PHP_MAX_WAIT=$(option "max_wait_time 15s")
+GROWTH_PHP_MAX=$(option "max_threads $GROWTH_PHP_MAX_THREADS")
+export GROWTH_PHP_MAX_WAIT GROWTH_PHP_MAX
 # La conexión abierta del chat de la web (0.72.0, docs/diseno/chat-web.md §9): el hub Mercure que trae FrankenPHP, solo en
 # growth-app (los avisos viven en la memoria de un proceso). La clave sale de APP_KEY, como en la app. Si esta versión no
 # lo trae o falta la clave, el bloque queda vacío, la dirección responde 404 y el chat sigue por consultas.

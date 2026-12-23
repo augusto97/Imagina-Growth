@@ -487,30 +487,51 @@ eq "$(stat -c %a "$GROWTH_ROOT/shared")" 755 "shared/ sin escritura para la app"
 rm -rf "$W"
 
 # 8. bin/growth-web: la espera máxima por un hilo de PHP solo si la FrankenPHP instalada la entiende (F3).
-world "growth-web y max_wait_time"
+world "growth-web: espera por un hilo, hilos de más y la conexión del chat"
 printf 'APP_KEY=base64:prueba=\n' >"$W/env-web"
 cat >"$W/fake/frankenphp" <<'EOF'
 #!/usr/bin/env bash
 if [[ $1 == adapt ]]; then
     [[ -e $FAKE/fp-vieja ]] && exit 1
-    grep -q 'max_wait_time 15s' "$3" || [[ $GROWTH_LIVE_BLOCK == live_on && -n $GROWTH_LIVE_KEY ]]
+    [[ -e $FAKE/fp-sin-hilos ]] && grep -q 'max_threads' "$3" && exit 1
+    grep -qE 'max_wait_time 15s|max_threads [0-9]+$' "$3" || [[ $GROWTH_LIVE_BLOCK == live_on && -n $GROWTH_LIVE_KEY ]]
     exit $?
 fi
 echo "frankenphp $1 espera=[$GROWTH_PHP_MAX_WAIT] hilos=$GROWTH_PHP_THREADS puerto=$GROWTH_PORT vivo=$GROWTH_LIVE_BLOCK clave=$GROWTH_LIVE_KEY" >>"$FAKE/calls.log"
+echo "más=[$GROWTH_PHP_MAX] tope=$GROWTH_PHP_MAX_THREADS" >>"$FAKE/calls.log"
 EOF
 chmod 0755 "$W/fake/frankenphp"
-web() { GROWTH_ENV_FILE="$W/env-web" FRANKENPHP="$W/fake/frankenphp" GROWTH_PHP_THREADS=2 "$REPO/infra/bin/growth-web" "$1" >/dev/null 2>&1; }
+web() { GROWTH_ENV_FILE="$W/env-web" FRANKENPHP="$W/fake/frankenphp" GROWTH_PHP_THREADS=${HILOS-2} "$REPO/infra/bin/growth-web" "$1" >/dev/null 2>&1; }
 live_key=$(php -r 'echo hash_hmac("sha256", "igr-live", "base64:prueba=");')
 web 8080
 has "$FAKE/calls.log" "frankenphp run espera=[max_wait_time 15s] hilos=2 puerto=8080 vivo=live_on clave=$live_key" "con una FrankenPHP que lo entiende, y la conexión del chat con la clave de la app"
 : >"$FAKE/calls.log"
 web 8081
 has "$FAKE/calls.log" "puerto=8081 vivo=live_off clave=" "la conexión del chat solo en growth-app"
+# Hilos de más mientras otros esperan a la IA o a una tienda (0.84.0): cuatro veces los de siempre, entre 16 y 64.
+has "$FAKE/calls.log" "más=[max_threads 16] tope=16" "hasta 16 en un servidor pequeño"
+for t in "6 24" "8 32" "40 64" "90 90" "x 16"; do
+    : >"$FAKE/calls.log"
+    HILOS=${t% *} web 8080
+    has "$FAKE/calls.log" "tope=${t#* }" "con ${t% *} hilos, hasta ${t#* }"
+done
+: >"$FAKE/calls.log"
+GROWTH_PHP_MAX_THREADS=5 web 8080
+has "$FAKE/calls.log" "más=[max_threads 5] tope=5" "el del entorno manda"
+touch "$FAKE/fp-sin-hilos"
+: >"$FAKE/calls.log"
+web 8080
+has "$FAKE/calls.log" "espera=[max_wait_time 15s]" "si no entiende los hilos de más, arranca con lo demás"
+has "$FAKE/calls.log" "más=[] tope=16" "sin esa línea"
+rm -f "$FAKE/fp-sin-hilos"
 touch "$FAKE/fp-vieja"
 : >"$FAKE/calls.log"
 web 8080
 has "$FAKE/calls.log" "frankenphp run espera=[] hilos=2 puerto=8080 vivo=live_off" "con una vieja arranca sin las opciones"
+has "$FAKE/calls.log" "más=[]" "ni hilos de más"
 has "$REPO/infra/config/frankenphp/Caddyfile" '{$GROWTH_PHP_MAX_WAIT}' "la plantilla la toma del entorno"
+has "$REPO/infra/config/frankenphp/Caddyfile" '{$GROWTH_PHP_MAX}' "los hilos de más también"
+has "$REPO/infra/config/frankenphp/Caddyfile" 'grace_period 15s' "un chat de la web abierto no detiene el reinicio"
 has "$REPO/infra/config/frankenphp/Caddyfile" "respond @stray_php 404" "solo se ejecuta index.php"
 rm -rf "$W"
 
@@ -599,6 +620,66 @@ rm -rf "$W"
 T="plantilla"
 for m in __DOMAIN__ __EMAIL_LINE__ __TRUSTED_PROXIES__ __CLOUDFLARE_ONLY__; do has "$REPO/infra/caddy/Caddyfile" "$m" "marcador $m"; done
 [[ $(find "$REPO/infra/caddy/history" -name '*.Caddyfile' | wc -l) -ge 2 ]] && ok || bad "plantillas anteriores en caddy/history"
+
+# Archivos compilados del panel (0.84.0): quien tiene abierta la versión anterior los sigue encontrando después de actualizar.
+world "archivos compilados de la versión anterior"
+build() { # build <versión> <archivo…>: una versión con su panel compilado
+    local v=$1 f
+    shift
+    mkdir -p "$GROWTH_ROOT/releases/$v/hub/public/build/assets"
+    echo "{\"v\":\"$v\"}" >"$GROWTH_ROOT/releases/$v/hub/public/build/manifest.json"
+    for f in "$@"; do echo "$f de $v" >"$GROWTH_ROOT/releases/$v/hub/public/build/assets/$f"; done
+}
+assets() { find "$GROWTH_ROOT/releases/$1/hub/public/build/assets" -mindepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' '; }
+build 0.82.0 app-82.js comun-X.js
+build 0.83.0 app-83.js perfil-83.css comun-X.js
+build 0.84.0 app-84.js comun-X.js
+mkdir -p "$GROWTH_ROOT/releases/0.81.0/hub" "$GROWTH_ROOT/releases/0.85.0.partial/hub/public/build/assets"
+echo a-medias >"$GROWTH_ROOT/releases/0.85.0.partial/hub/public/build/assets/app-85.js"
+ln -s /etc/passwd "$GROWTH_ROOT/releases/0.83.0/hub/public/build/assets/enlace.js"
+echo x >"$GROWTH_ROOT/releases/0.83.0/hub/public/build/assets/raro nombre.js"
+eq "$(run carry-assets 0.84.0)" 0 "código de salida"
+eq "$(assets 0.84.0)" "app-82.js app-83.js app-84.js comun-X.js perfil-83.css " "los de las versiones anteriores, sin enlaces ni nombres raros ni versiones a medias"
+eq "$(cat "$GROWTH_ROOT/releases/0.84.0/hub/public/build/assets/comun-X.js")" "comun-X.js de 0.84.0" "los suyos no se pisan"
+eq "$(cat "$GROWTH_ROOT/releases/0.84.0/hub/public/build/manifest.json")" '{"v":"0.84.0"}' "su manifiesto queda igual"
+eq "$(stat -c %i "$GROWTH_ROOT/releases/0.84.0/hub/public/build/assets/app-83.js")" "$(stat -c %i "$GROWTH_ROOT/releases/0.83.0/hub/public/build/assets/app-83.js")" "el mismo archivo en disco: no ocupa el doble"
+eq "$(run carry-assets 0.84.0)" 0 "se puede repetir"
+eq "$(sort "$GROWTH_ROOT/releases/0.84.0/.carried-assets" | tr '\n' ' ')" "app-82.js app-83.js perfil-83.css " "anota lo que trajo, una vez"
+# La siguiente solo toma los propios de cada versión que sigue instalada: no se acumulan para siempre.
+rm -rf "$GROWTH_ROOT/releases/0.82.0" "$GROWTH_ROOT/releases/0.83.0"
+build 0.85.0 app-85.js comun-X.js
+eq "$(run carry-assets 0.85.0)" 0 "la siguiente versión"
+eq "$(assets 0.85.0)" "app-84.js app-85.js comun-X.js " "sin los que la anterior había traído"
+# Lo que no se entiende no hace nada.
+for v in ../x 0.84 "" 9.9.9; do eq "$(run carry-assets "$v")" "$([[ $v == 9.9.9 ]] && echo 0 || echo 2)" "carry-assets «$v»"; done
+# El actualizador que ya está instalado en los servidores no conoce «carry-assets»: lo hace «apply --update».
+world "archivos compilados con un actualizador anterior"
+build 0.83.0 app-83.js
+build 0.84.0 app-84.js
+ln -sfn releases/0.84.0 "$GROWTH_ROOT/current"
+eq "$(GROWTH_MEMORY_MB=8000 run apply --update)" 0 "código de salida"
+eq "$(assets 0.84.0)" "app-83.js app-84.js " "trae los de la versión anterior"
+
+# «reload-env» (0.84.0): después de restaurar el .env de una copia o de cambiarlo a mano (infra/backup/RESTAURACION.md).
+world "reload-env"
+mkdir -p "$GROWTH_ROOT/releases/0.84.0/hub/bootstrap/cache"
+: >"$GROWTH_ROOT/releases/0.84.0/hub/artisan"
+ln -s "$GROWTH_ROOT/releases/0.84.0" "$GROWTH_ROOT/current"
+eq "$(GROWTH_MEMORY_MB=8000 run apply --update)" 0 "la actualización de antes"
+sed -i 's/^REDIS_PASSWORD=.*/REDIS_PASSWORD=claveDeLaCopia0123456789/' "$GROWTH_ROOT/shared/.env"
+: >"$FAKE/calls.log"
+eq "$(GROWTH_MEMORY_MB=8000 run reload-env)" 0 "código de salida"
+has "$GROWTH_REDIS_CONF_DIR/redis-queue.conf" "claveDeLaCopia0123456789" "Redis con la contraseña del .env"
+has "$FAKE/calls.log" "systemctl restart redis-server@queue.service" "Redis se reinicia: con la contraseña de antes la app no entraría"
+has "$FAKE/calls.log" "artisan config:cache" "rearma la caché de configuración aunque ninguna variable cambiara aquí"
+has "$FAKE/calls.log" "systemctl restart growth.target" "y levanta los servicios (también si estaban detenidos)"
+eq "$(tail -n1 "$FAKE/calls.log")" "systemctl restart growth.target" "al final de todo"
+hasnt "$W/out.log" "claveDeLaCopia0123456789" "sin mostrar contraseñas"
+rm -f "$GROWTH_ROOT/shared/.env"
+: >"$FAKE/calls.log"
+eq "$(GROWTH_MEMORY_MB=8000 run reload-env)" 1 "sin .env no toca nada"
+hasnt "$FAKE/calls.log" "restart" "ni reinicia"
+rm -rf "$W"
 
 printf '\ngrowth-system: %d comprobaciones bien, %d mal.\n' "$PASS" "$FAILS"
 ((FAILS == 0))

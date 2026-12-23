@@ -19,6 +19,10 @@ GROWTH_STATE_DIR=${GROWTH_STATE_DIR:-/opt/growth/shared/state}
 # Los archivos de la app (fotos y documentos de la bandeja, fotos de reseñas, imágenes de las landing, documentos de
 # «Lo que sabe», PDF de reportes y facturas, logos): los sube growth-backup-mariadb después de la base (0.10.1).
 GROWTH_FILES_DIR=${GROWTH_FILES_DIR:-/opt/growth/shared/storage/app}
+# Lo que viaja con las llaves de los datos (keys_pack, 0.84.0): la configuración de los programas de root y, de
+# shared/storage, las llaves con las que se firman los permisos de las apps conectadas (OAuth).
+GROWTH_ETC=${GROWTH_ETC:-/etc/growth}
+GROWTH_STORAGE_DIR=${GROWTH_STORAGE_DIR:-/opt/growth/shared/storage}
 
 # Valor de KEY en un archivo dotenv, o vacío si no está. Admite `export KEY=…`, espacios alrededor del
 # `=`, comentarios, comillas dobles (con \" \\ \n \t y varias líneas), comillas simples literales y
@@ -169,11 +173,76 @@ require() {
 
 # ¿El remoto de rclone (la parte antes de «:») existe en su configuración? La plantilla de backup.conf de las
 # versiones anteriores traía uno de ejemplo que en un servidor sin configurar no existe: así el panel dice «sin
-# destino» y no «no se pudo subir». Una ruta local (sin «:») no se revisa.
-#   remote_exists REMOTO
+# destino» y no «no se pudo subir». Una ruta local (sin «:») no se revisa. La lista se lee entera antes de buscar: con
+# pipefail, «rclone listremotes | grep -q» fallaba al azar (grep termina en la primera línea y rclone recibe SIGPIPE al
+# escribir la segunda), y esa noche la copia terminaba en «sin destino» (0.84.0).
+#   remote_exists REMOTO [CONFIGURACIÓN DE RCLONE]
 remote_exists() {
+    local list args=()
     case $1 in *:*) ;; *) return 0 ;; esac
-    rclone listremotes 2>/dev/null | grep -qxF -- "${1%%:*}:"
+    [ -z "${2:-}" ] || args=(--config "$2")
+    list=$("${RCLONE:-rclone}" "${args[@]}" listremotes 2>/dev/null) || true
+    grep -qxF -- "${1%%:*}:" <<<"$list"
+}
+
+# ¿Lo que se guarda en ese remoto queda cifrado con la frase? (0.84.0). Solo si es un remoto `crypt` de rclone que también
+# cifra el contenido (`no_data_encryption` solo cifra los nombres); un alias u otro remoto que envuelve a uno se sigue hasta
+# el final. Una carpeta local, un remoto que no existe o lo que no se entiende cuenta como sin cifrar. `rclone config show`
+# nunca muestra la contraseña.
+#   remote_encrypted REMOTO [CONFIGURACIÓN DE RCLONE]
+remote_encrypted() {
+    local remote=$1 name info type i args=()
+    [ -z "${2:-}" ] || args=(--config "$2")
+    for i in 1 2 3 4 5; do
+        case $remote in :* | /*) return 1 ;; *:*) ;; *) return 1 ;; esac
+        name=${remote%%:*}
+        case $name in *[,/]*) return 1 ;; esac
+        info=$("${RCLONE:-rclone}" "${args[@]}" config show "$name" 2>/dev/null) || return 1
+        type=$(remote_field "$info" type)
+        case $type in
+            crypt)
+                [ -n "$(remote_field "$info" password)" ] && [ "$(remote_field "$info" no_data_encryption)" != true ]
+                return
+                ;;
+            alias | chunker | compress | hasher | cache) remote=$(remote_field "$info" remote) ;;
+            *) return 1 ;;
+        esac
+    done
+    return 1
+}
+# Un valor de lo que imprime `rclone config show`: remote_field TEXTO CLAVE
+remote_field() {
+    printf '%s\n' "$1" | sed -n "s/^$2 *= *//p" | head -n 1
+}
+
+# Las llaves de los datos en un archivo, para que una copia se pueda leer en otro servidor (0.84.0): el .env de la app
+# (APP_KEY e IGR_BLIND_INDEX_KEY, y las contraseñas de las bases que trae la copia), la configuración de /etc/growth y las
+# llaves de OAuth. Nunca se imprime nada de adentro y solo sale hacia un destino cifrado (remote_encrypted).
+#   keys_pack ARCHIVO COPIA        código 1 si falta una llave o no se pudo armar
+keys_pack() {
+    local out=$1 stamp=$2 dir f
+    [ -n "$(appenv APP_KEY)" ] && [ -n "$(appenv IGR_BLIND_INDEX_KEY)" ] && [ ! -L "$GROWTH_ENV_FILE" ] || return 1
+    dir=$(mktemp -d) || return 1
+    if (
+        umask 077
+        mkdir "$dir/$stamp" && cat "$GROWTH_ENV_FILE" >"$dir/$stamp/env" || exit 1
+        # Con sus permisos y sin seguir enlaces: solo carpetas y archivos comunes.
+        if [ -d "$GROWTH_ETC" ]; then
+            cp -a "$GROWTH_ETC" "$dir/$stamp/etc-growth" || exit 1
+            find "$dir/$stamp/etc-growth" ! -type f ! -type d -delete || exit 1
+        fi
+        for f in oauth-private.key oauth-public.key; do
+            if [ -f "$GROWTH_STORAGE_DIR/$f" ] && [ ! -L "$GROWTH_STORAGE_DIR/$f" ]; then
+                cat "$GROWTH_STORAGE_DIR/$f" >"$dir/$stamp/$f" || exit 1
+            fi
+        done
+        tar -C "$dir" -I 'zstd -3 -q' -cf "$out" "$stamp"
+    ); then
+        rm -rf "$dir"
+        return 0
+    fi
+    rm -rf "$dir" "$out"
+    return 1
 }
 
 # Quita de una carpeta local los archivos (no carpetas) que coinciden con PATRÓN y tienen más de N minutos.
@@ -457,6 +526,9 @@ JOB_STARTED=""
 JOB_STEP=""
 JOB_CODE=""
 JOB_ERROR=""
+# Qué pasó con las llaves de los datos (0.84.0): saved, not_encrypted o failed en la copia de MariaDB; readable, missing,
+# not_encrypted, no_data, unknown o mismatch en la prueba de restauración. Vacío: esa tarea no las toca.
+JOB_KEYS=""
 # El error del último rclone que falló, para decirle al panel por qué (0.80.0). Lo crea job_begin y se borra al terminar.
 RCLONE_ERR=""
 
@@ -476,13 +548,15 @@ job_status() {
     [[ $size =~ ^[0-9]+$ ]] || size=""
     tmp=$(mktemp "$GROWTH_STATE_DIR/.tmp.XXXXXX" 2>/dev/null) || return 0
     if jq -n --arg job "$JOB_KIND" --arg state "$state" --arg code "$code" --arg msg "$message" --arg name "$name" \
-        --arg size "$size" --arg started "$JOB_STARTED" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson prev "$prev" '
+        --arg size "$size" --arg started "$JOB_STARTED" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson prev "$prev" \
+        --arg keys "$JOB_KEYS" '
         def nn: if . == "" then null else . end;
         ($size | if . == "" then null else tonumber end) as $bytes
+        | (if $keys == "" then null else {state: $keys} end) as $k
         | {job: $job, state: $state, started_at: ($started | nn),
            finished_at: (if $state == "succeeded" or $state == "failed" then $at else null end),
-           name: ($name | nn), size_bytes: $bytes, code: ($code | nn), message: ($msg | nn),
-           last_success: (if $state == "succeeded" then {finished_at: $at, name: ($name | nn), size_bytes: $bytes} else $prev end)}' \
+           name: ($name | nn), size_bytes: $bytes, code: ($code | nn), message: ($msg | nn), keys: $k,
+           last_success: (if $state == "succeeded" then {finished_at: $at, name: ($name | nn), size_bytes: $bytes, keys: $k} else $prev end)}' \
         >"$tmp" 2>/dev/null && chmod 0644 "$tmp" && mv -fT "$tmp" "$file" 2>/dev/null; then
         return 0
     fi
@@ -514,7 +588,7 @@ rclone_job() {
 }
 
 # Paso en curso: si un comando falla (set -e), el panel dice en qué paso.
-#   job_step PASO        PASO: dump | compress | upload | cleanup | files | download | restore
+#   job_step PASO        PASO: dump | compress | upload | keys | cleanup | files | download | restore
 job_step() {
     JOB_STEP=$1
 }
@@ -546,6 +620,7 @@ job_failed() {
             dump) message="No se pudo sacar la copia de la base de datos." ;;
             compress) message="No se pudo comprimir la copia (¿falta espacio en el disco del servidor?)." ;;
             upload) message="No se pudo subir la copia a $label." ;;
+            keys) message="No se pudo comprobar si las llaves abren los datos de la copia." ;;
             files) message="La base se copió, pero no se pudieron subir los archivos de la app (fotos, documentos) a $label." ;;
             cleanup) message="La copia se subió, pero no se pudieron borrar las copias viejas de $label." ;;
             download) message="No se pudo bajar la copia de $label." ;;

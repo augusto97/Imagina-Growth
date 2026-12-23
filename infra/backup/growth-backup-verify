@@ -3,7 +3,8 @@
 #
 # - MariaDB: baja la última copia del remoto (o usa la local), la levanta en una instancia temporal de
 #   mariadbd (otro datadir, 127.0.0.1:3307, su propio socket) y compara la cantidad de tablas y los conteos
-#   de las tablas clave con el manifiesto (tienen que quedar entre el antes y el después de la copia).
+#   de las tablas clave con el manifiesto (tienen que quedar entre el antes y el después de la copia). Después abre un dato
+#   cifrado con las llaves que viajaron con esa misma copia (0.84.0): restaurar no basta si nadie puede leer los datos.
 # - ClickHouse: restaura la última copia en la base temporal growth_restore_check (RESTORE … AS …) y
 #   compara la cantidad de tablas y de eventos con su manifiesto.
 #
@@ -37,6 +38,10 @@ MDB=$GROWTH_BACKUP_DIR/mariadb
 CDB=$GROWTH_BACKUP_DIR/clickhouse
 RC=$GROWTH_BACKUP_DIR/restore-check
 SOCK=$RC/mariadbd.sock
+PHP=${PHP:-/usr/local/bin/growth-php}
+# growth-env, instalado junto a estos scripts (/usr/local/lib/growth/bin): abre los datos de prueba con las llaves.
+ENV_TOOL=${GROWTH_ENV_TOOL:-$(dirname "$(readlink -f "$0")")/../bin/growth-env}
+KEYS_DIR=""
 MPID=""
 CFG=""
 CH_TOUCHED=0
@@ -59,6 +64,7 @@ finish() {
         "$CLIENT" --config-file "$CFG" --query "DROP DATABASE IF EXISTS \`$CH_TARGET\` SYNC" >/dev/null 2>&1 || true
     fi
     for i in "${DOWNLOADED[@]}"; do rm -f "$i"; done
+    [ -z "$KEYS_DIR" ] || rm -rf "$KEYS_DIR"
     rm -rf "$RC"
     [ -n "$CFG" ] && rm -f "$CFG"
     if [ "$code" -ne 0 ]; then
@@ -109,7 +115,9 @@ chmod 0700 "$RC"
 # ── MariaDB ────────────────────────────────────────────────────────────────────
 job_step download
 if [ "$FROM_REMOTE" = "1" ]; then
-    ARCHIVE=$(rclone_job lsf "$REMOTE/mariadb" --include '*.tar.zst' | sort | tail -n 1)
+    # Solo archivos: sin --files-only, rclone también lista la carpeta binlogs/, que ordenada queda de última y la prueba
+    # intentaba bajarla como si fuera la copia (0.84.0).
+    ARCHIVE=$(rclone_job lsf "$REMOTE/mariadb" --files-only --include '*.tar.zst' | sort | tail -n 1)
     [ -n "$ARCHIVE" ] || die_code no_backups "no hay copias de MariaDB en el remoto"
     rclone_job copyto "$REMOTE/mariadb/$ARCHIVE" "$RC/$ARCHIVE"
     rclone_job copyto "$REMOTE/mariadb/${ARCHIVE%.tar.zst}.manifest.json" "$RC/${ARCHIVE%.tar.zst}.manifest.json"
@@ -162,6 +170,61 @@ for key in $(manifest_keys "$MANIFEST"); do
     fi
     check_count MariaDB "$MANIFEST" "$key" "$n"
 done
+
+# ¿Las llaves que viajaron con esta copia abren sus datos? (0.84.0). Se usan las de la copia, nunca las del servidor: en un
+# desastre son las únicas que quedan. Deja en JOB_KEYS lo que pasó; el dato que abre y las llaves nunca se imprimen.
+KEYS_RESULT=""
+encrypted_rows() {
+    # Correos y teléfonos con su índice de búsqueda; en una base sin contactos, el secreto de los dos pasos de alguien del equipo.
+    msql "SELECT 'email', workspace_id, email, email_bidx FROM \`$DB\`.contacts WHERE email IS NOT NULL AND email_bidx IS NOT NULL ORDER BY id DESC LIMIT 20" 2>/dev/null || true
+    msql "SELECT 'phone', workspace_id, phone, phone_bidx FROM \`$DB\`.contacts WHERE phone IS NOT NULL AND phone_bidx IS NOT NULL ORDER BY id DESC LIMIT 20" 2>/dev/null || true
+    msql "SELECT 'secret', '', two_factor_secret, NULL FROM \`$DB\`.users WHERE two_factor_secret IS NOT NULL LIMIT 5" 2>/dev/null || true
+}
+check_keys() {
+    local stamp=${ARCHIVE%.tar.zst} found
+    JOB_KEYS=missing
+    if [ -z "$REMOTE" ] || ! remote_encrypted "$REMOTE"; then
+        JOB_KEYS=not_encrypted
+        log "Las llaves de los datos no viajan con la copia: el destino no va cifrado."
+        return 0
+    fi
+    found=$(rclone lsf "$REMOTE/config" --files-only --include "$stamp.tar.zst" 2>/dev/null || true)
+    if [ -z "$found" ]; then
+        log "Esta copia todavía no trae las llaves de los datos: van desde la siguiente."
+        return 0
+    fi
+    KEYS_DIR=$(mktemp -d)
+    rclone_job copyto "$REMOTE/config/$stamp.tar.zst" "$KEYS_DIR/llaves.tar.zst"
+    tar -C "$KEYS_DIR" -I zstd --no-same-owner -xf "$KEYS_DIR/llaves.tar.zst" "$stamp/env"
+    if [ ! -f "$ENV_TOOL" ] || ! command -v "$PHP" >/dev/null 2>&1; then
+        JOB_KEYS=unknown
+        log "No se pudo comprobar si las llaves abren los datos: falta $ENV_TOOL o PHP." >&2
+        return 0
+    fi
+    KEYS_RESULT=$(encrypted_rows | "$PHP" "$ENV_TOOL" check-data "$KEYS_DIR/$stamp/env" 2>/dev/null) || true
+    case $KEYS_RESULT in
+        ok)
+            JOB_KEYS=readable
+            log "Llaves: abren los datos de $ARCHIVE. Esta copia se puede leer ✓"
+            ;;
+        empty)
+            JOB_KEYS=no_data
+            log "Llaves: guardadas con la copia; todavía no hay datos cifrados para probarlas."
+            ;;
+        app_key | blind_index) JOB_KEYS=mismatch ;;
+        *)
+            JOB_KEYS=unknown
+            log "No se pudo comprobar si las llaves abren los datos." >&2
+            ;;
+    esac
+}
+job_step keys
+check_keys
+if [ -n "$KEYS_DIR" ]; then
+    rm -rf "$KEYS_DIR"
+    KEYS_DIR=""
+fi
+
 mariadb-admin --socket="$SOCK" shutdown >/dev/null 2>&1 || true
 for _ in $(seq 1 60); do
     kill -0 "$MPID" 2>/dev/null || break
@@ -184,7 +247,7 @@ fetch_ch() {
 }
 job_step download
 if [ "$FROM_REMOTE" = "1" ]; then
-    LATEST=$(rclone_job lsf "$REMOTE/clickhouse" --include '*.zip' | newest)
+    LATEST=$(rclone_job lsf "$REMOTE/clickhouse" --files-only --include '*.zip' | newest)
 else
     LATEST=$(find "$CDB" -maxdepth 1 -type f -name '*.zip' -printf '%f\n' | newest)
 fi
@@ -219,6 +282,12 @@ if [ "${#FAILURES[@]}" -gt 0 ]; then
     JOB_ERROR=${JOB_ERROR%; }
     log "ERROR: la restauración no coincide con lo que se copió" >&2
     exit 1
+fi
+if [ "$JOB_KEYS" = mismatch ]; then
+    if [ "$KEYS_RESULT" = blind_index ]; then
+        die_code keys_mismatch "La copia se restauró, pero con las llaves guardadas no se podría buscar a nadie por su correo o teléfono: IGR_BLIND_INDEX_KEY no es la de esos datos."
+    fi
+    die_code keys_mismatch "La copia se restauró, pero las llaves guardadas con ella no abren los datos cifrados (correos, teléfonos y claves): APP_KEY no es la de esos datos."
 fi
 job_status succeeded "" "" "$ARCHIVE · $LATEST"
 heartbeat "$HEARTBEAT"

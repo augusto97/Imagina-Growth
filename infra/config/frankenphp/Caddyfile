@@ -4,9 +4,14 @@
 	admin off
 	auto_https off
 	persist_config off
+	# Al reiniciar, lo que está en curso tiene 15 s para terminar (0.84.0). Sin tope, una sola conexión abierta del chat de la
+	# web lo dejaba 30 s cerrado, hasta que systemd lo cortaba. Mientras tanto Caddy manda lo nuevo a las réplicas.
+	grace_period 15s
 	frankenphp {
 		# Hilos de PHP del proceso (bin/growth-web: 2 en servidores pequeños, el doble de CPU si no).
 		num_threads {$GROWTH_PHP_THREADS:4}
+		# Hilos de más mientras otros esperan a la IA, a una tienda o a una pasarela (0.84.0, bin/growth-web).
+		{$GROWTH_PHP_MAX}
 		# Una petición que espera un hilo libre más de 15 s recibe 504 en vez de quedarse en cola para siempre (0.67.0,
 		# F3). bin/growth-web lo pone solo si esta versión de FrankenPHP lo entiende; si no, la línea queda vacía.
 		{$GROWTH_PHP_MAX_WAIT}

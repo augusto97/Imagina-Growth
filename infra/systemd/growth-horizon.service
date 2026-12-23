@@ -1,6 +1,6 @@
-# colas (Horizon); con SIGTERM termina los trabajos en curso
+# Colas (Horizon). Al reiniciar, los trabajos en curso terminan solos y las colas vuelven en segundos.
 [Unit]
-Description=Imagina Growth · colas (Horizon); con SIGTERM termina los trabajos en curso
+Description=Imagina Growth · colas (Horizon)
 After=network-online.target mariadb.service clickhouse-server.service redis-server@queue.service redis-server@cache.service redis-server@sessions.service
 Wants=network-online.target
 PartOf=growth.target
@@ -13,9 +13,13 @@ OOMScoreAdjust=300
 Type=exec
 ExecStart=/usr/local/bin/growth-php /opt/growth/current/hub/artisan horizon
 KillSignal=SIGTERM
-# Horizon reparte la señal a sus supervisores y espera a que terminen los trabajos.
-KillMode=mixed
-TimeoutStopSec=600
+# Horizon reparte la señal y sale sin esperar: cada trabajo en curso termina con el código con que empezó y su proceso se va
+# solo; mientras tanto el Horizon nuevo ya atiende las colas (0.84.0, App\Support\Queue\HorizonFastStop). Las dos líneas van
+# juntas: sin KillMode=process, systemd cortaría esos trabajos. Al detener el servicio para restaurar o mover el servidor,
+# espera a que terminen (infra/backup/RESTAURACION.md §1).
+KillMode=process
+Environment=GROWTH_HORIZON_FAST_STOP=1
+TimeoutStopSec=30
 User=growth
 Group=growth
 WorkingDirectory=/opt/growth/current/hub

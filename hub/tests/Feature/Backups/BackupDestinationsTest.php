@@ -219,8 +219,8 @@ it('sin el negocio en el pedido, vuelve al primero de la persona', function () {
 
 it('el state de Google Drive es de un solo uso, de esa persona, y no sirve para otra cosa', function () {
     Http::fake(['oauth2.googleapis.com/token' => Http::response(driveToken($this))]);
-    // Sin saber de qué negocio salió, vuelve al inicio.
-    $invalid = 'https://growth.test/?pestana=backups&drive=error&motivo=state';
+    // Sin saber de qué negocio salió, vuelve a la misma pestaña de la plataforma, que dice qué pasó (0.84.0).
+    $invalid = 'https://growth.test/plataforma?pestana=backups&drive=error&motivo=state';
 
     // De otra persona (aunque también sea superadmin): se gasta y no sirve ni para quien lo pidió.
     $state = startDrive($this)['state'];

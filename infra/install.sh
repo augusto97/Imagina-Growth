@@ -769,3 +769,6 @@ fi
 info "Panel, ingesta y enlaces: https://$DOMAIN"
 info "Configuración: $ENV_FILE (de root; la app solo la lee) · actualizador: $ETC_DIR/updater.conf"
 info "Copias de seguridad: elige a dónde van (Storage Box, S3 o Google Drive) en el panel, Plataforma → Copias de seguridad (infra/backup/README.md)."
+# Sin las llaves una copia se restaura pero nadie la puede leer (0.84.0). Aquí solo se dice cómo verlas: nunca se muestran.
+info "Guarda las llaves de tus datos: sin ellas, una copia no se puede leer. Al elegir a dónde van las copias en el panel, viajan con ellas, cifradas con tu frase: guarda esa frase fuera de este servidor."
+info "Si no vas a usar las copias del panel, guarda en tu gestor de contraseñas las dos líneas que muestra: sudo grep -E '^(APP_KEY|IGR_BLIND_INDEX_KEY)=' $ENV_FILE"

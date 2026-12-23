@@ -7,6 +7,7 @@ namespace App\Domain\Backups\Drive;
 use App\Domain\Backups\Support\BackupState;
 use App\Domain\Connections\Support\ConnectionError;
 use App\Domain\Platform\Support\Impersonations;
+use App\Domain\Platform\Support\PlatformPanel;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Support\Pii\Pii;
@@ -75,11 +76,11 @@ final class DriveCallback
         ])));
     }
 
-    /** Plataforma vive dentro de un negocio (`/w/{negocio}/plataforma`): el de antes de salir o, si no se sabe, el primero. */
+    /** Plataforma, dentro del negocio de antes de salir (o el primero de la persona) para no cambiarle el menú; sin negocio, sola. */
     private static function home(?User $user, ?string $workspace): string
     {
         $workspace ??= $user !== null ? Impersonations::workspacesOf($user)->sortBy('name')->first()?->publicId() : null;
 
-        return rtrim((string) config('app.url'), '/').($workspace !== null ? '/w/'.$workspace.'/plataforma' : '/');
+        return $workspace !== null ? rtrim((string) config('app.url'), '/').'/w/'.$workspace.'/plataforma' : PlatformPanel::url();
     }
 }
