@@ -6,7 +6,8 @@
         },
         "kinds": {
             "payment": "Pago",
-            "deposit": "Anticipo"
+            "deposit": "Anticipo",
+            "balance": "Saldo"
         },
         "status": {
             "pending": "Pendiente",
@@ -58,6 +59,7 @@
             "empty": "Todavía no le has cobrado por enlace.",
             "paid": "Pagó {{amount}} el {{when}}",
             "paidWith": "Pagó {{amount}} con {{method}} el {{when}}",
+            "here": "Pagado en el negocio",
             "cancel": "Anular",
             "cancelled": "Enlace anulado",
             "until": "Vence el {{when}}",

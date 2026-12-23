@@ -54,7 +54,7 @@ describe('las reglas de un servicio', () => {
     it('un servicio de siempre sigue abierto y gratis, y guardarlo no cambia nada', () => {
         // Lo que manda un hub anterior: sin ningún dato de reglas.
         const old = { ...service(), access: undefined, on_page: undefined, on_chat: undefined, payment_mode: undefined, refund_hours: undefined } as unknown as Service;
-        expect(ruleBadges(old, t)).toEqual([]);
+        expect(ruleBadges(old, ws, t)).toEqual([]);
         expect(onPublicPage(old)).toBe(true);
         expect(rulesPayload(initialRules(service()), service())).toEqual({
             access: 'public', access_rule: null, on_page: true, on_chat: true, offer_when: null, max_per_contact: null, max_per_contact_days: null,

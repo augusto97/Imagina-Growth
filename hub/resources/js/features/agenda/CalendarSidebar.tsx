@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { HelpTip } from '@/components/ui/help-tip';
 import { Checkbox } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -202,7 +203,8 @@ export function AgendaSummary({ metrics }: { metrics: BookingMetrics | undefined
     const { workspace } = useWorkspace();
     // Las citas que se pagan antes (0.79.0): solo si el negocio las usa.
     const pay = metrics?.payments;
-    const usesPay = pay !== undefined && (pay.paid > 0 || pay.unpaid > 0);
+    const due = pay?.due ?? null;
+    const usesPay = pay !== undefined && (pay.paid > 0 || pay.unpaid > 0 || Number(due) > 0);
     const rows = [
         { key: 'upcoming', value: metrics?.upcoming },
         { key: 'booked', value: metrics?.booked },
@@ -211,6 +213,8 @@ export function AgendaSummary({ metrics }: { metrics: BookingMetrics | undefined
             ? [
                   { key: 'paid', value: pay.paid },
                   ...(pay.collected !== null ? [{ key: 'collected', value: money(pay.collected, pay.currency, workspace.locale) }] : []),
+                  // Lo que falta de las cumplidas (0.82.0): solo cuando hay algo.
+                  ...(Number(due) > 0 ? [{ key: 'due', value: money(due, pay.currency, workspace.locale) }] : []),
                   { key: 'unpaid', value: pay.unpaid },
               ]
             : []),
@@ -222,7 +226,9 @@ export function AgendaSummary({ metrics }: { metrics: BookingMetrics | undefined
             <dl className="igr:space-y-1" role="group" aria-label={t('agenda.summary.label')}>
                 {rows.map((r) => (
                     <div key={r.key} className="igr:flex igr:items-baseline igr:justify-between igr:gap-2 igr:text-support">
-                        <dt className="igr:truncate igr:text-muted-foreground">{t(['paid', 'collected', 'unpaid'].includes(r.key) ? `agenda.pay.summary.${r.key}` : `agenda.summary.${r.key}`)}</dt>
+                        <dt className="igr:truncate igr:text-muted-foreground">{t(['paid', 'collected', 'due', 'unpaid'].includes(r.key) ? `agenda.pay.summary.${r.key}` : `agenda.summary.${r.key}`)}
+                            {r.key === 'due' ? <HelpTip className="igr:ml-1 igr:align-[-2px]" content={t('agenda.pay.summary.dueHelp')} label={t('agenda.pay.summary.dueWhat')} /> : null}
+                        </dt>
                         <dd className="igr:font-semibold igr:tabular-nums">{r.value ?? '…'}</dd>
                     </div>
                 ))}

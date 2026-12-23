@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
-import type { ContactAppointmentStatus, ContactServices } from '../api';
+import type { ContactAppointment, ContactAppointmentStatus, ContactServices } from '../api';
 import { TEMPERATURE_TONE } from '../list/ContactRows';
 
 export const APPOINTMENT_TONE: Record<ContactAppointmentStatus, 'success' | 'warning' | 'destructive' | 'outline' | 'info'> = {
@@ -21,6 +21,18 @@ export const APPOINTMENT_TONE: Record<ContactAppointmentStatus, 'success' | 'war
     no_show: 'destructive',
     cancelled: 'outline',
 };
+
+/** «Falta por cobrar $56.000» en una cita reservada con un anticipo (0.82.0): abre la cita en la agenda, donde se cobra. */
+export function AppointmentDue({ appointment: a }: { appointment: ContactAppointment }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    if (!a.balance_due) return null;
+    return (
+        <Link to={`/w/${workspace.id}/agenda?cita=${a.id}`} className="igr:block igr:w-fit igr:text-caption igr:font-medium igr:text-warning igr:tabular-nums igr:underline-offset-2 igr:hover:underline">
+            {t('contacts.services.due', { amount: formatMoney(a.balance_due, a.currency ?? workspace.currency, workspace.locale) })}
+        </Link>
+    );
+}
 
 /**
  * Pestaña «Citas y cotizaciones» del perfil (negocios de servicios): sus procesos (leads) con la etapa en palabras, sus
@@ -86,6 +98,7 @@ export function ServicesTab({ data, error, onRetry }: { data: ContactServices | 
                                 <div className="igr:min-w-0 igr:flex-1">
                                     <p className="igr:font-medium igr:text-foreground igr:tabular-nums">{formatDateTime(a.starts_at, workspace.locale, workspace.timezone)}</p>
                                     <p className="igr:text-support igr:text-muted-foreground">{[a.service, a.staff ? t('contacts.services.with', { name: a.staff }) : null].filter(Boolean).join(' · ') || '—'}</p>
+                                    <AppointmentDue appointment={a} />
                                 </div>
                                 <Badge variant={APPOINTMENT_TONE[a.status]}>{t(`contacts.appointmentStatus.${a.status}`)}</Badge>
                             </li>

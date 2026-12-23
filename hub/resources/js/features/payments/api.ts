@@ -9,16 +9,20 @@ import { api } from '@/lib/api';
 
 export type PaymentProvider = 'mercadopago' | 'wompi';
 export type PaymentLinkKind = 'payment' | 'deposit';
+/** Lo que falta de una cita que se reservó con un anticipo (0.82.0): lo crea la agenda, no «Cobrar». */
+export type AnyPaymentKind = PaymentLinkKind | 'balance';
+/** `manual` (0.82.0): se pagó en el negocio; no hay pasarela ni enlace. */
+export type AnyPaymentProvider = PaymentProvider | 'manual';
 /** `refunded` (0.69.9): se pagó y después la pasarela lo devolvió, lo anuló o hubo contracargo; ya no cuenta como venta. */
 export type PaymentLinkStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'refunded';
 
 export interface PaymentLink {
     id: string;
-    kind: PaymentLinkKind;
+    kind: AnyPaymentKind;
     concept: string;
     amount: string;
     currency: string;
-    provider: PaymentProvider;
+    provider: AnyPaymentProvider;
     provider_label: string;
     status: PaymentLinkStatus;
     /** Solo mientras está pendiente. */

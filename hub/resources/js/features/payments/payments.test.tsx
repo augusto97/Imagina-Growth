@@ -185,6 +185,10 @@ describe('la historia del chat', () => {
         expect(line?.values.amount).toMatch(/150\.000/);
         expect(eventLine(event({ status: 'paid', kind: 'deposit', amount: '50000', currency: 'COP', concept: 'Reserva', provider: 'Wompi' }))?.key).toBe('inbox.timeline.charge.deposit');
         expect(eventLine(event({ status: 'pending', amount: '1' }))).toBeNull();
+        // El anticipo y el saldo de una cita (0.82.0) no repiten la palabra.
+        const rest = eventLine(event({ status: 'paid', kind: 'balance', amount: '56000.00', currency: 'COP', concept: 'Saldo · Clase por horas', provider: 'Wompi', method: 'PSE' }));
+        expect(rest).toMatchObject({ key: 'inbox.timeline.charge.balanceWith', values: { concept: 'Clase por horas', method: 'PSE' } });
+        expect(eventLine(event({ status: 'paid', kind: 'deposit', amount: '24000', currency: 'COP', concept: 'Anticipo · Clase por horas', provider: 'Wompi' }))?.values.concept).toBe('Clase por horas');
     });
 
     it('dice cuando la pasarela devolvió el pago (0.69.9)', () => {
@@ -224,6 +228,18 @@ describe('«Cobros» en el perfil', () => {
         );
         expect(screen.getByText(/Pagó .*80\.000 con Nequi/)).toBeTruthy();
         expect(screen.getAllByText('Pendiente')).toHaveLength(1);
+        cleanup();
+        show(
+            <ChargesCard
+                source={{ kind: 'chat', id: 'cnv_1' }}
+                charges={charges({ links: [link({ id: 'pyl_3', kind: 'balance', provider: 'manual', provider_label: 'En el negocio', concept: 'Saldo · Clase por horas', status: 'paid', paid_amount: '56000.00', payment_method: 'efectivo', paid_at: '2026-12-14T10:00:00-05:00', url: null })] })}
+            />,
+        );
+        expect(screen.getByText('Saldo · Clase por horas')).toBeTruthy();
+        expect(screen.getByText(/· Pagado en el negocio$/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Anular' })).toBeNull();
+        cleanup();
+        show(<ChargesCard source={{ kind: 'chat', id: 'cnv_1' }} charges={charges({ links: [link()] })} />);
         await user.click(screen.getByRole('button', { name: 'Anular' }));
         await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith(`/payments/links/${link().id}/cancel`))).toBe(true));
     });

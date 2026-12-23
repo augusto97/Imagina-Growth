@@ -1,7 +1,7 @@
-import { Clock } from 'lucide-react';
+import { Clock, HandCoins } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
-import { holdText, monthGrid, shortTime, statusGroup } from './model';
+import { dueText, holdText, monthGrid, shortTime, statusGroup } from './model';
 import type { Appointment } from './types';
 
 /**
@@ -92,25 +92,29 @@ export function MonthGrid({
                             >
                                 {number}
                             </button>
-                            {shown.map((a) => (
-                                <button
-                                    key={a.id}
-                                    type="button"
-                                    onClick={() => onOpen(a)}
-                                    className={cn(
-                                        'igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:rounded igr:px-1 igr:text-left igr:text-[11.5px]/5 igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/50',
-                                        statusGroup(a.status) === 'cancelled' && 'igr:text-muted-foreground igr:line-through',
-                                    )}
-                                >
-                                    {a.hold ? (
-                                        <Clock role="img" aria-label={holdText(a.hold, tz, i18n.language, t)} className="igr:size-3 igr:shrink-0 igr:text-warning" />
-                                    ) : (
-                                        <span aria-hidden className="igr:size-1.5 igr:shrink-0 igr:rounded-full" style={{ background: colorOf(a) }} />
-                                    )}
-                                    <span className="igr:shrink-0 igr:text-muted-foreground igr:tabular-nums">{shortTime(a.starts_at, tz)}</span>
-                                    <span className="igr:truncate">{a.contact?.name ?? a.service?.name ?? '—'}</span>
-                                </button>
-                            ))}
+                            {shown.map((a) => {
+                                const due = dueText(a.balance, i18n.language, t);
+                                return (
+                                    <button
+                                        key={a.id}
+                                        type="button"
+                                        onClick={() => onOpen(a)}
+                                        className={cn(
+                                            'igr:flex igr:min-w-0 igr:items-center igr:gap-1 igr:rounded igr:px-1 igr:text-left igr:text-[11.5px]/5 igr:hover:bg-accent igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring/50',
+                                            statusGroup(a.status) === 'cancelled' && 'igr:text-muted-foreground igr:line-through',
+                                        )}
+                                    >
+                                        {a.hold ? (
+                                            <Clock role="img" aria-label={holdText(a.hold, tz, i18n.language, t)} className="igr:size-3 igr:shrink-0 igr:text-warning" />
+                                        ) : (
+                                            <span aria-hidden className="igr:size-1.5 igr:shrink-0 igr:rounded-full" style={{ background: colorOf(a) }} />
+                                        )}
+                                        <span className="igr:shrink-0 igr:text-muted-foreground igr:tabular-nums">{shortTime(a.starts_at, tz)}</span>
+                                        <span className="igr:truncate">{a.contact?.name ?? a.service?.name ?? '—'}</span>
+                                        {due !== null ? <HandCoins role="img" aria-label={due} className="igr:ml-auto igr:size-3 igr:shrink-0 igr:text-warning" /> : null}
+                                    </button>
+                                );
+                            })}
                             {items.length > shown.length ? (
                                 <button
                                     type="button"

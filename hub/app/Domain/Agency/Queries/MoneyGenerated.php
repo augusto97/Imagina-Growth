@@ -7,6 +7,7 @@ namespace App\Domain\Agency\Queries;
 use App\Analytics\Semantic\Period;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
 use App\Domain\Messaging\Models\Message;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Cache\RequestMemo;
 use App\Support\Ids\PrefixedId;
@@ -610,10 +611,11 @@ final class MoneyGenerated
         $won = self::wonLeads($ws, $from, $to)->get(['id', 'contact_id', 'won_at', 'origin', 'value_ws']);
         // Cobros (0.51.0): un lead que se ganó al pagar un enlace mandado por un chat es una venta desde conversaciones.
         $chargedInChat = $won->isEmpty() ? [] : array_flip(DB::table('payment_links')->where('workspace_id', $ws)->where('status', 'paid')
-            ->whereNotNull('conversation_id')->whereIn('lead_id', $won->pluck('id')->all())->distinct()->pluck('lead_id')->map(fn ($id) => (string) $id)->all());
-        // Citas pagadas (0.79.0): la que apartó el agente en su chat la vendió la IA; la que inició un asesor, el equipo.
+            ->whereNotNull('conversation_id')->where('kind', '!=', PaymentLink::BALANCE)->whereIn('lead_id', $won->pluck('id')->all())->distinct()->pluck('lead_id')->map(fn ($id) => (string) $id)->all());
+        // Citas pagadas (0.79.0): la que apartó el agente en su chat la vendió la IA; la que inició un asesor, el equipo. La venta es
+        // de quien consiguió la reserva: quién cobró después el saldo no la cambia (0.82.0).
         $booked = $won->isEmpty() ? [] : DB::table('payment_links as p')->join('conversations as c', 'c.id', '=', 'p.conversation_id')->where('p.workspace_id', $ws)->where('p.status', 'paid')
-            ->where('p.created_via', 'booking')->whereIn('p.lead_id', $won->pluck('id')->all())->get(['p.lead_id', 'p.created_by', 'c.ai_agent_id'])->keyBy('lead_id')->all();
+            ->where('p.created_via', 'booking')->where('p.kind', '!=', PaymentLink::BALANCE)->whereIn('p.lead_id', $won->pluck('id')->all())->get(['p.lead_id', 'p.created_by', 'c.ai_agent_id'])->keyBy('lead_id')->all();
         foreach ($won as $lead) {
             $booking = $booked[(string) $lead->id] ?? null;
             yield ['kind' => 'lead', 'id' => (string) $lead->id, 'number' => null, 'contact_id' => $lead->contact_id !== null ? (string) $lead->contact_id : null,
@@ -628,10 +630,15 @@ final class MoneyGenerated
                 'agent' => $booking !== null && $booking->created_by === null ? self::nonEmpty((string) $booking->ai_agent_id) : null, 'message' => null];
         }
 
+        // El saldo de una cita (0.82.0) es de quien consiguió la reserva: toma el chat y el autor de su anticipo (`d`).
         $charges = self::linkCharges($ws, $from, $to, 'p')
-            ->leftJoin('conversations as c', 'c.id', '=', 'p.conversation_id')
+            ->leftJoin('appointments as ap', fn ($j) => $j->on('ap.workspace_id', '=', 'p.workspace_id')->on('ap.id', '=', 'p.balance_for'))
+            ->leftJoin('payment_links as d', fn ($j) => $j->on('d.workspace_id', '=', 'p.workspace_id')->on('d.id', '=', 'ap.payment_link_id'))
+            ->leftJoin('conversations as c', 'c.id', '=', DB::raw('IF(p.balance_for IS NULL, p.conversation_id, d.conversation_id)'))
             ->leftJoin('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
-            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.conversation_id', 'p.created_via', 'p.created_by', 'p.message_id', 'a.channel', 'c.ai_agent_id']);
+            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.created_via', 'a.channel', 'c.ai_agent_id',
+                DB::raw('IF(p.balance_for IS NULL, p.conversation_id, d.conversation_id) AS conversation_id'), DB::raw('IF(p.balance_for IS NULL, p.created_by, d.created_by) AS created_by'),
+                DB::raw('IF(p.balance_for IS NULL, p.message_id, d.message_id) AS message_id')]);
         foreach ($charges as $charge) {
             $booking = $charge->created_via === 'booking';
             $byAi = $booking && $charge->conversation_id !== null && $charge->created_by === null;

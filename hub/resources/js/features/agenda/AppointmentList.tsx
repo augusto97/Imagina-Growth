@@ -3,12 +3,13 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/cn';
-import { holdText, localTime, statusGroup, statusTone } from './model';
+import { dueText, holdText, localTime, statusGroup, statusTone } from './model';
 import type { Appointment } from './types';
 
 /**
  * Las citas en lista, agrupadas por día (vista «Próximas» y la lista del día en el celular): hora, color, persona,
- * servicio y estado en una línea; tocar abre el detalle. También los pagos por resolver (0.79.0).
+ * servicio y estado en una línea; tocar abre el detalle. También los pagos por resolver (0.79.0) y lo que falta por cobrar
+ * de una cita que se reservó con un anticipo (0.82.0).
  */
 export function AppointmentList({
     days,
@@ -49,6 +50,7 @@ export function AppointmentList({
                         {(byDay[d] ?? []).map((a) => {
                             const group = statusGroup(a.status);
                             const staff = staffName(a.staff_id);
+                            const due = dueText(a.balance, i18n.language, t);
                             return (
                                 <li key={a.id}>
                                     <button
@@ -69,6 +71,7 @@ export function AppointmentList({
                                                 {a.service?.name ?? '—'}
                                                 {a.hold ? ` · ${holdText(a.hold, tz, i18n.language, t)}` : staff ? ` · ${staff}` : ''}
                                             </span>
+                                            {due !== null ? <span className="igr:block igr:text-caption igr:font-medium igr:text-warning igr:tabular-nums">{due}</span> : null}
                                         </span>
                                         {a.hold || a.payment_status === 'refund_due' ? (
                                             <Badge variant="warning" className="igr:shrink-0 igr:max-sm:hidden">

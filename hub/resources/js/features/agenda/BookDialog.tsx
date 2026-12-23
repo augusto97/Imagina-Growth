@@ -16,10 +16,10 @@ import { ContactPicker, type ContactHit } from '@/features/contacts/ContactPicke
 import { errorMessage } from '@/features/contacts/errors';
 import { useAgendaMutations, useSlots } from './api';
 import { localDate, localTime, money, untilLabel } from './model';
-import { decisionText, holdLabel } from './rules';
+import { decisionText, holdLabel, serviceDeposit } from './rules';
 import { useServicesFor } from './rulesApi';
 import { SlotPicker } from './SlotPicker';
-import type { BookingHold, BookingOverview, Service, ServiceForContact } from './types';
+import type { BookingDecision, BookingHold, BookingOverview, Service, ServiceForContact } from './types';
 
 /** ¿El espacio libre empieza en la hora que se tocó o en la hora siguiente? */
 export function slotInHour(slot: string, at: string): boolean {
@@ -200,7 +200,7 @@ export function BookDialog({
                     {picked?.payment_mode === 'before' && rule?.decision.allowed && rule.decision.payment === 'free' ? (
                         <p className="igr:text-support igr:text-success">{t('agenda.pay.book.free', { because: rule.decision.because ?? '' })}</p>
                     ) : null}
-                    {paid ? <PaidChoice service={picked} canWaive={canManage} waive={waive} onWaive={setWaive} reason={reason} onReason={setReason} /> : null}
+                    {paid ? <PaidChoice service={picked} decision={rule?.decision ?? null} canWaive={canManage} waive={waive} onWaive={setWaive} reason={reason} onReason={setReason} /> : null}
                     <div>
                         <p className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.book.when')}</p>
                         {busyHour ? <p className="igr:mb-2 igr:text-support igr:text-warning">{t('agenda.book.hourBusy', { time: localTime(initialStart, tz, i18n.language) })}</p> : null}
@@ -254,6 +254,7 @@ function blockedText(row: ServiceForContact, service: Service, fullName: string,
 /** Un servicio que se paga antes: qué va a pasar y, para dueño y administradores, agendar sin cobrar con su motivo. */
 function PaidChoice({
     service,
+    decision,
     canWaive,
     waive,
     onWaive,
@@ -261,6 +262,8 @@ function PaidChoice({
     onReason,
 }: {
     service: Service;
+    /** Lo que le toca pagar a esa persona, si ya se eligió. */
+    decision: BookingDecision | null;
     canWaive: boolean;
     waive: boolean;
     onWaive: (next: boolean) => void;
@@ -269,12 +272,26 @@ function PaidChoice({
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const amount = money(service.price, workspace.currency, workspace.locale);
+    const show = (value: string | null) => money(value, workspace.currency, workspace.locale);
     const time = holdLabel(service.hold_minutes ?? 30, t);
-    if (!canWaive) return <Callout tone="info" title={t('agenda.pay.book.title', { amount })}>{t('agenda.pay.book.info', { time })}</Callout>;
+    // Con un anticipo (0.82.0): cuánto paga ahora, de cuánto, y lo que queda.
+    const part = decision?.payment === 'before' ? (Number(decision.balance ?? 0) > 0 ? { amount: decision.amount, balance: decision.balance ?? null } : null) : serviceDeposit(service);
+    const title = part !== null ? t('agenda.pay.book.titlePart', { amount: show(part.amount), total: show(decision?.total ?? service.price) }) : t('agenda.pay.book.title', { amount: show(service.price) });
+    const rest = part !== null ? t('agenda.pay.book.rest', { balance: show(part.balance) }) : null;
+    if (!canWaive) {
+        return (
+            <Callout tone="info" title={title}>
+                {t('agenda.pay.book.info', { time })}
+                {rest !== null ? ` ${rest}` : ''}
+            </Callout>
+        );
+    }
     return (
         <fieldset className="igr:space-y-2">
-            <legend className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('agenda.pay.book.title', { amount })}</legend>
+            <legend className="igr:mb-2 igr:text-[13px] igr:font-medium">
+                {title}
+                {rest !== null ? <span className="igr:block igr:text-support igr:font-normal igr:text-muted-foreground">{rest}</span> : null}
+            </legend>
             <ChoiceCard name="book-pay" size="sm" value="hold" checked={!waive} onChange={() => onWaive(false)} title={t('agenda.pay.book.hold')} description={t('agenda.pay.book.holdHelp', { time })} />
             <ChoiceCard name="book-pay" size="sm" value="waive" checked={waive} onChange={() => onWaive(true)} title={t('agenda.pay.book.waive')} description={t('agenda.pay.book.waiveHelp')} />
             {waive ? (

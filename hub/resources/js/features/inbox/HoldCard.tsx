@@ -30,7 +30,9 @@ export function HoldCard({ c, hold }: { c: ConversationDetail; hold: BookingHold
     const { resend, release, start } = useChatTaskActions(workspace.id, c.id);
     const [dialog, setDialog] = useState<'release' | 'place' | null>(null);
     const name = shortName(c.contact?.name) ?? t('chatActions.somePerson');
-    const amount = formatMoney(hold.price, hold.currency, workspace.locale);
+    const pays = formatMoney(hold.price, hold.currency, workspace.locale);
+    // Si reserva con un anticipo (0.82.0), de cuánto es: «$24.000 (de $80.000)».
+    const amount = hold.total ? t('chatActions.hold.part', { amount: pays, total: formatMoney(hold.total, hold.currency, workspace.locale) }) : pays;
     const fail = (e: unknown) => toast.error(errorMessage(e, t));
     const paid = hold.status === 'unplaced';
     if (hold.status !== 'held' && !paid) return null;

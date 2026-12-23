@@ -43,7 +43,7 @@ export function HoldPanel({ hold, tz, today, color, onClose }: { hold: BookingHo
                         <span aria-hidden className="igr:size-2.5 igr:shrink-0 igr:rounded-full" style={{ background: color }} />
                         <SheetTitle className="igr:truncate">{hold.service?.name ?? t('agenda.panel.appointment')}</SheetTitle>
                     </div>
-                    <SheetDescription>
+                    <SheetDescription className="igr:first-letter:uppercase">
                         {paid ? t('agenda.pay.hold.askedFor', { when: `${day}, ${localTime(hold.starts_at, tz, i18n.language)}` }) : `${day} · ${localTime(hold.starts_at, tz, i18n.language)} – ${localTime(hold.ends_at, tz, i18n.language)}`}
                     </SheetDescription>
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
@@ -121,7 +121,10 @@ export function HoldPanel({ hold, tz, today, color, onClose }: { hold: BookingHo
                                 {paid ? <CircleAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-warning" aria-hidden /> : <Clock className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />}
                                 <div className="igr:min-w-0 igr:space-y-1">
                                     {paid && hold.payment ? <PaymentLine payment={hold.payment} /> : <p className="igr:font-medium">{holdText(hold, tz, workspace.locale, t)}</p>}
-                                    <p className="igr:text-muted-foreground">{t(paid ? 'agenda.pay.hold.unplacedHelp' : hold.processing ? 'agenda.pay.hold.processingHelp' : 'agenda.pay.hold.waitsHelp', { amount: money(hold.price, hold.currency, workspace.locale) })}</p>
+                                    <p className="igr:text-muted-foreground">{t(paid ? 'agenda.pay.hold.unplacedHelp' : `agenda.pay.hold.${hold.processing ? 'processing' : 'waits'}${hold.total ? 'Part' : ''}Help`, {
+                                            amount: money(hold.price, hold.currency, workspace.locale),
+                                            total: money(hold.total ?? null, hold.currency, workspace.locale),
+                                        })}</p>
                                 </div>
                             </div>
                             {!paid && hold.payment_url !== null ? <CopyField label={t('agenda.pay.link')} value={hold.payment_url} /> : null}

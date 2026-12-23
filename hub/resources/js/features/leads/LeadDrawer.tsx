@@ -19,7 +19,7 @@ import { toast } from '@/stores/toast';
 import { useContactServices } from '@/features/contacts/api';
 import { errorMessage } from '@/features/contacts/errors';
 import type { NonBusiness } from '@/features/contacts/relationship';
-import { APPOINTMENT_TONE } from '@/features/contacts/profile/ServicesTab';
+import { APPOINTMENT_TONE, AppointmentDue } from '@/features/contacts/profile/ServicesTab';
 import { localDate } from '@/features/agenda/model';
 import { ChatPeek } from '@/features/inbox/ChatPeek';
 import { ChargesCard } from '@/features/payments/ChargesCard';
@@ -377,6 +377,7 @@ function ServicesBlock({ contactId }: { contactId: string }) {
                             <span className="igr:min-w-0">
                                 <span className="igr:block igr:font-medium igr:tabular-nums">{formatDateTime(a.starts_at, workspace.locale, workspace.timezone)}</span>
                                 <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{a.service ?? '—'}</span>
+                                <AppointmentDue appointment={a} />
                             </span>
                             <Badge variant={APPOINTMENT_TONE[a.status]}>{t(`contacts.appointmentStatus.${a.status}`)}</Badge>
                         </li>

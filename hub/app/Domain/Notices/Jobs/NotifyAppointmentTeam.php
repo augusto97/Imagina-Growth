@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Notices\Jobs;
 
+use App\Domain\Bookings\Holds\HoldTeamNotice;
+use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
@@ -136,18 +138,20 @@ final class NotifyAppointmentTeam implements ShouldQueue, WorkspaceAware
         );
     }
 
-    /** El dinero de la cita (0.79.0): que ya pagó o, si se canceló, que falta devolverle y dónde. */
+    /** El dinero de la cita (0.79.0): que ya pagó (con un anticipo, cuánto falta) o, si se canceló, qué falta devolverle y dónde. */
     private static function money(Appointment $a, ?BookingService $service, string $what): string
     {
         if (! in_array($what, ['booked', 'cancelled'], true) || ! in_array($a->payment_status, ['paid', 'refund_due', 'refunded'], true)) {
             return '';
         }
         $link = $a->payment_link_id !== null ? PaymentLink::query()->find($a->payment_link_id) : null;
-        $vars = ['amount' => OrderActions::money((string) $a->price, (string) $a->currency), 'provider' => $link !== null ? PaymentTexts::provider($link->provider) : __('tu cuenta de cobros'),
+        $amount = $a->payment_status === 'refunded' ? RefundPolicy::returned($a) : RefundPolicy::pending($a);
+        $vars = ['amount' => OrderActions::money($amount, (string) $a->currency), 'due' => OrderActions::money((string) $a->balance_due, (string) $a->currency), 'provider' => $link !== null ? PaymentTexts::provider($link->provider) : __('tu cuenta de cobros'),
             'payment' => (string) $link?->provider_payment_id];
 
         return ' '.match (true) {
-            $what === 'booked' => __('Pagó :amount.', $vars),
+            $what === 'booked' => (float) $a->balance_due > 0 ? __('Pagó :amount y faltan :due.', $vars) : __('Pagó :amount.', $vars),
+            $a->payment_status === 'refund_due' && $a->hasDeposit() => __('Devuélvele :payments y márcalo en la cita.', ['payments' => HoldTeamNotice::payments($a)]),
             $a->payment_status === 'refund_due' => __('Devuélvele :amount en :provider (pago :payment) y márcalo en la cita.', $vars),
             $a->payment_status === 'refunded' => __('Ya se le devolvieron :amount.', $vars),
             default => __('Pagó :amount y no se le devuelve.', $vars),

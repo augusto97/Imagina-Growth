@@ -1,4 +1,4 @@
-import { CircleAlert, Clock, Undo2, type LucideIcon } from 'lucide-react';
+import { CircleAlert, Clock, HandCoins, Undo2, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { useAgendaMutations } from './api';
 import { money, paidWith, PAYMENT_FILTERS } from './model';
 import type { AppointmentPayment, PaymentCounts } from './types';
 
-const ICON: Record<keyof PaymentCounts, LucideIcon> = { unplaced: CircleAlert, refund_due: Undo2, held: Clock };
+const ICON: Record<keyof PaymentCounts, LucideIcon> = { unplaced: CircleAlert, refund_due: Undo2, held: Clock, balance: HandCoins };
 
 /** Los pagos por resolver (0.79.0): un botón por cada cosa que hay; sin ninguna, no aparece nada. */
 export function PaymentFilters({ counts, value, onChange }: { counts: PaymentCounts | undefined; value: keyof PaymentCounts | null; onChange: (next: keyof PaymentCounts | null) => void }) {
@@ -48,15 +48,19 @@ export function PaymentLine({ payment }: { payment: AppointmentPayment }) {
     );
 }
 
-/** «Ya la devolví» (dueño y administradores): la devolución se hace en la pasarela; aquí deja de contar como venta. */
-export function RefundedButton({ id, payment, name, onDone }: { id: string; payment: AppointmentPayment; name: string; onDone?: () => void }) {
+/**
+ * «Ya la devolví» (dueño y administradores): la devolución se hace en la pasarela; aquí deja de contar como venta. Con un
+ * anticipo (0.82.0), `total` es todo lo que pagó y `several`, si entró en varios pagos: cada uno se devuelve por donde llegó.
+ */
+export function RefundedButton({ id, payment, name, total, several = false, onDone }: { id: string; payment: AppointmentPayment; name: string; total?: string; several?: boolean; onDone?: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const { refunded } = useAgendaMutations(workspace.id);
     const canManage = useCan('manageServices');
     const [asking, setAsking] = useState(false);
     if (!canManage) return null;
-    const amount = money(payment.amount, payment.currency ?? workspace.currency, workspace.locale);
+    const amount = money(total ?? payment.amount, payment.currency ?? workspace.currency, workspace.locale);
+    const help = several ? 'agenda.pay.refund.helpSeveral' : payment.payment_id !== null ? 'agenda.pay.refund.help' : 'agenda.pay.refund.helpNoNumber';
     return (
         <>
             <Button size="sm" variant="outline" onClick={() => setAsking(true)}>
@@ -67,7 +71,7 @@ export function RefundedButton({ id, payment, name, onDone }: { id: string; paym
                 open={asking}
                 onOpenChange={setAsking}
                 title={t('agenda.pay.refund.title', { amount, name })}
-                description={t(payment.payment_id !== null ? 'agenda.pay.refund.help' : 'agenda.pay.refund.helpNoNumber', { provider: payment.provider ?? '', id: payment.payment_id ?? '' })}
+                description={t(help, { provider: payment.provider ?? '', id: payment.payment_id ?? '' })}
                 confirmLabel={t('agenda.pay.refund.confirm')}
                 loading={refunded.isPending}
                 onConfirm={() =>

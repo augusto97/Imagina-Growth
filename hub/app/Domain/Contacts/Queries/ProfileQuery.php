@@ -67,7 +67,9 @@ final class ProfileQuery
             ->map(fn ($r) => ['month' => $r->getAttribute('month'), 'orders' => (int) $r->getAttribute('orders'), 'revenue' => (string) $r->getAttribute('revenue')]);
 
         $charges = DB::table('payment_links')->where('workspace_id', $workspace->id)->whereIn('contact_id', ExportContactData::contactIds($contact))
-            ->where('status', 'paid')->where('currency', $workspace->currency)->selectRaw('COUNT(*) AS n, COALESCE(SUM(paid_amount), 0) AS total')->first();
+            ->where('status', 'paid')->where('currency', $workspace->currency)
+            // Lo que llegó de más del saldo de una cita hay que devolverlo (0.82.0).
+            ->where(fn ($q) => $q->whereNull('balance_for')->orWhereNotNull('counts_in'))->selectRaw('COUNT(*) AS n, COALESCE(SUM(paid_amount), 0) AS total')->first();
         $ordersCount = (int) $contact->getAttribute('orders_count');
         // La conversación más reciente de la bandeja (el botón «Escribir» del perfil abre ese chat).
         $conversation = DB::table('conversations as c')->join('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')

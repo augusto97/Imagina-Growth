@@ -926,6 +926,7 @@
             "noLeads": "Todavía no tiene un proceso abierto. Crea un lead para hacerle seguimiento.",
             "appointments": "Citas",
             "noAppointments": "Todavía no ha agendado citas.",
+            "due": "Falta por cobrar {{amount}}",
             "quotes": "Cotizaciones",
             "noQuotes": "Todavía no ha pedido una cotización.",
             "quote": "Cotización",

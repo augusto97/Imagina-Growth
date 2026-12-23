@@ -1,3 +1,5 @@
+import type { PaymentLink } from '@/features/payments/api';
+
 export type Location = 'onsite' | 'online' | 'phone' | 'whatsapp';
 export type AppointmentStatus = 'booked' | 'confirmed' | 'rescheduled' | 'cancelled' | 'completed' | 'no_show';
 export type AppointmentAction = 'confirm' | 'complete' | 'no-show' | 'cancel' | 'reschedule' | 'staff';
@@ -30,6 +32,16 @@ export interface ContactRule {
 }
 export type ServiceAccess = 'public' | 'restricted';
 export type PaymentMode = 'none' | 'before';
+/** Cuánto se paga para reservar (0.82.0): todo, un porcentaje del precio o un valor fijo. */
+export type DepositType = 'full' | 'percent' | 'fixed';
+/** El anticipo de un servicio, con la cuenta que hizo el servidor. Sin precio no hay cifras; `above_price`: cobra todo. */
+export interface ServiceDeposit {
+    type: DepositType;
+    value: string | null;
+    amount: string | null;
+    balance: string | null;
+    above_price: boolean;
+}
 /** Qué hay que arreglar en el servicio: no se puede cobrar o su regla usa un grupo o una etiqueta que ya no existe. */
 export type ServiceIssue = 'payment_off' | 'missing_rule';
 
@@ -42,8 +54,12 @@ export interface BookingDecision {
     reason: BookingBlock | null;
     /** `none` no se cobra, `before` paga antes, `free` se cobra pero esta persona no paga. */
     payment: 'none' | 'before' | 'free';
+    /** Lo que paga ahora. */
     amount: string | null;
     currency: string | null;
+    /** Lo que vale y lo que queda después de reservar (0.82.0); sin anticipo, `balance` es «0.00». */
+    total?: string | null;
+    balance?: string | null;
     hold_minutes: number;
     /** La etiqueta o el grupo que le dio el acceso o la gratuidad. */
     because: string | null;
@@ -82,7 +98,10 @@ export interface BookingHold {
     service: Appointment['service'];
     staff_id: string | null;
     contact: Appointment['contact'];
+    /** Lo que cobra el enlace: todo o el anticipo. */
     price: string;
+    /** Con un anticipo (0.82.0), lo que vale completa; null si el enlace cobra todo. */
+    total?: string | null;
     currency: string;
     pay_until: string;
     /** La pasarela avisó que el pago está en proceso (un PSE). */
@@ -109,11 +128,83 @@ export interface AppointmentPayment {
     payment_id: string | null;
 }
 
-/** Los tres filtros de la agenda: esperando pago, pagó y le falta hora, por devolver. */
+/** Los filtros de la agenda: esperando pago, pagó y le falta hora, por devolver y falta por cobrar (0.82.0). */
 export interface PaymentCounts {
     held: number;
     unplaced: number;
     refund_due: number;
+    balance?: number;
+}
+
+/**
+ * Lo que vale, lo que pagó y lo que falta de una cita que se reservó con un anticipo (0.82.0). Todo lo calcula el servidor;
+ * null si pagó todo al reservar o no se cobra.
+ */
+export interface BookingBalance {
+    total: string;
+    /** Lo que pagó para reservar. */
+    reserved: string;
+    /** Todo lo que ha pagado: el anticipo y lo que lleva del saldo. */
+    paid: string;
+    due: string;
+    /** Lo que se decidió no cobrar. */
+    waived: string;
+    currency: string;
+}
+
+/** Con qué pagó en el negocio. */
+export const BALANCE_METHODS = ['cash', 'transfer', 'card_reader', 'other'] as const;
+export type BalanceMethod = (typeof BALANCE_METHODS)[number];
+
+/** Un pago del saldo: por el enlace o en el negocio (`manual`). */
+export interface BalancePayment {
+    /** `pyl_…` */
+    id: string;
+    status: 'paid' | 'refunded';
+    manual: boolean;
+    /** Lo que contó para esta cita; «0.00» si sobró todo o se devolvió. */
+    amount: string;
+    /** Lo que pagó de más y hay que devolver; «0.00» si no sobró nada. */
+    extra: string;
+    currency: string;
+    provider_label: string | null;
+    method: string | null;
+    /** El número del pago en la pasarela. */
+    payment_id: string | null;
+    paid_at: string | null;
+    /** Quién lo registró. */
+    by: string | null;
+    note: string | null;
+    can_undo: boolean;
+}
+
+/** El saldo en la ficha de la cita: el enlace vigente, cada pago y lo que puede hacer quien mira. */
+export interface BalanceDetail extends BookingBalance {
+    link: (PaymentLink & { processing: boolean }) | null;
+    payments: BalancePayment[];
+    can_charge: boolean;
+    can_record: boolean;
+    can_waive: boolean;
+}
+
+/** Lo que hay que devolver de una cita y por dónde entró cada pago (0.82.0). */
+export interface AppointmentRefund {
+    amount: string;
+    currency: string | null;
+    payments: (AppointmentPayment & { kind: string })[];
+}
+
+/** `POST …/balance-link`: el enlace y, si se mandó por el chat, qué pasó con el mensaje. */
+export interface BalanceLinkResult {
+    appointment: Appointment;
+    balance: BalanceDetail | null;
+    link: PaymentLink;
+}
+
+/** `POST …/balance-paid`, deshacer y `waive-balance`. */
+export interface BalanceResult {
+    appointment: Appointment;
+    balance: BalanceDetail | null;
 }
 
 /** `GET bookings/appointments` */
@@ -208,7 +299,12 @@ export interface Service {
     /** Se devuelve si cancela con esas horas o más; null = no se devuelve. */
     refund_hours?: number | null;
     issue?: ServiceIssue | null;
+    /** Cuánto se paga para reservar (0.82.0); se guarda con `deposit_type` y `deposit_value`. */
+    deposit?: ServiceDeposit;
 }
+
+/** Lo que se manda al guardar un servicio. */
+export type ServiceInput = Partial<Service> & { deposit_type?: DepositType; deposit_value?: string | null };
 
 export interface Staff {
     id: string;
@@ -290,6 +386,8 @@ export interface Appointment {
     lead_id: string | null;
     calendar_synced: boolean;
     payment_status?: PaymentStatus | null;
+    /** Se reservó con un anticipo (0.82.0): cuánto vale, cuánto pagó y cuánto falta; null si pagó todo o no paga. */
+    balance?: BookingBalance | null;
     /** La movieron o la borraron en el calendario y falta decidir (0.80.0); `new_link`: si se deja, el cliente recibe otro enlace. */
     calendar_change?: { kind: 'moved' | 'deleted'; start: string | null; end: string | null; at: string; new_link: boolean } | null;
     /** Solo en el calendario: la hora apartada que se pinta entre las citas (`holdItem`). */
@@ -306,6 +404,9 @@ export interface AppointmentDetail extends Appointment {
     meeting: { url: string; provider: MeetingProvider | null } | null;
     meeting_issue: MeetingIssue | null;
     payment?: AppointmentPayment | null;
+    balance?: BalanceDetail | null;
+    /** Lo que hay que devolver (0.82.0); null si no hay nada por devolver. */
+    refund?: AppointmentRefund | null;
 }
 
 export interface Slot {
@@ -332,6 +433,9 @@ export interface BookingMetrics {
     no_show_rate: number | null;
     by_service: { service: string; count: number; no_show: number }[];
     by_channel: { channel: string; count: number }[];
-    /** Lo de las citas que se pagan antes (0.79.0); `collected` es null para quien no ve los tableros. */
-    payments?: { paid: number; collected: string | null; currency: string; unpaid: number };
+    /**
+     * Lo de las citas que se pagan antes (0.79.0); `collected` es null para quien no ve los tableros. `due` (0.82.0): lo que
+     * falta de las que ya se cumplieron, de cualquier fecha.
+     */
+    payments?: { paid: number; collected: string | null; due?: string | null; currency: string; unpaid: number };
 }

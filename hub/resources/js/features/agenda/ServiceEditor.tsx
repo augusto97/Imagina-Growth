@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
@@ -83,6 +84,8 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
     const { saveService } = useAgendaMutations(workspace.id);
     const [form, setForm] = useState<Form>(() => initial(service));
     const [rules, setRules] = useState<RulesForm>(() => initialRules(service));
+    // Lo que respondió el servidor sobre el anticipo (0.82.0): sale junto a su campo, no en un aviso que se va.
+    const [depositError, setDepositError] = useState<string | null>(null);
     const [customDuration, setCustomDuration] = useState(() => !(DURATIONS as readonly number[]).includes(form.duration_min));
     const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
     const id = useId();
@@ -95,6 +98,7 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
             toast.error(t('agenda.editor.questions.needsOptions'));
             return;
         }
+        setDepositError(null);
         saveService.mutate(
             {
                 id: service?.id ?? null,
@@ -124,7 +128,11 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                     toast.success(t('agenda.services.saved'));
                     onClose();
                 },
-                onError: (e) => toast.error(errorMessage(e, t)),
+                onError: (e) => {
+                    const deposit = isApiError(e) ? e.fieldErrors.deposit_value : undefined;
+                    if (deposit !== undefined && rules.deposit_type !== 'full') setDepositError(deposit);
+                    else toast.error(errorMessage(e, t));
+                },
             },
         );
     };
@@ -205,7 +213,15 @@ export function ServiceEditor({ data, service, onClose }: { data: BookingOvervie
                     </Section>
 
                     <Section title={t('agenda.rules.title')}>
-                        <ServiceRules form={rules} price={form.price} onChange={setRules} />
+                        <ServiceRules
+                            form={rules}
+                            price={form.price}
+                            depositError={depositError}
+                            onChange={(next) => {
+                                setRules(next);
+                                setDepositError(null);
+                            }}
+                        />
                     </Section>
 
                     <Section title={t('agenda.editor.where')}>

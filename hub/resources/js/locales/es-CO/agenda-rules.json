@@ -47,6 +47,19 @@
                 "needsAccount": "Conecta Mercado Pago o Wompi en Conexiones → Cobros para cobrar tus citas.",
                 "connect": "Conectar",
                 "otherCurrency": "Tu cuenta de {{provider}} cobra en {{theirs}} y tus precios están en {{yours}}. Usa una cuenta en la misma moneda.",
+                "deposit": {
+                    "label": "Cuánto paga para reservar",
+                    "full": "Todo",
+                    "percent": "Un porcentaje",
+                    "fixed": "Un valor fijo",
+                    "percentLabel": "Porcentaje del precio",
+                    "percentHelp": "De {{min}} a {{max}} %, sin decimales.",
+                    "fixedLabel": "Valor para reservar ({{currency}})",
+                    "fixedHelp": "Menor que el precio.",
+                    "preview": "Paga {{amount}} al reservar y quedan {{balance}} para el día de la cita.",
+                    "needsPrice": "Pon el precio y aquí ves cuánto queda para el día de la cita.",
+                    "tooHigh": "No es menor que el precio ({{price}}): así se cobra todo."
+                },
                 "hold": "Tiempo para pagar",
                 "holdHelp": "Mientras tanto la hora queda apartada y nadie más la puede tomar.",
                 "minutes": "{{n}} minutos",
@@ -79,10 +92,17 @@
                 "maxDays_other": "Máximo {{count}} veces por persona cada {{days}} días.",
                 "paid": "Paga {{amount}} antes de confirmar y tiene {{time}} para hacerlo.",
                 "paidNoPrice": "Paga antes de confirmar y tiene {{time}} para hacerlo.",
+                "depositPercent": "Paga {{amount}} ({{percent}} %) para reservar y tiene {{time}} para hacerlo.",
+                "deposit": "Paga {{amount}} para reservar y tiene {{time}} para hacerlo.",
+                "depositNoPrice": "Paga una parte para reservar y tiene {{time}} para hacerlo.",
+                "rest": "Los {{amount}} que faltan se pagan después.",
                 "free": "Quienes elegiste no pagan.",
                 "refund_one": "Si cancela con {{count}} hora o más, se le devuelve.",
                 "refund_other": "Si cancela con {{count}} horas o más, se le devuelve.",
                 "refundAlways": "Si cancela antes de la cita, se le devuelve.",
+                "refundPaid_one": "Si cancela con {{count}} hora o más, se le devuelve lo que pagó.",
+                "refundPaid_other": "Si cancela con {{count}} horas o más, se le devuelve lo que pagó.",
+                "refundPaidAlways": "Si cancela antes de la cita, se le devuelve lo que pagó.",
                 "noRefund": "Si cancela, no se le devuelve."
             },
             "badge": {
@@ -92,12 +112,14 @@
                 "chat": "Solo por el chat",
                 "page": "Solo en la página",
                 "paid": "Se paga antes",
+                "deposit": "Anticipo de {{amount}}",
                 "max_one": "{{count}} por persona",
                 "max_other": "{{count}} por persona"
             },
             "issue": {
                 "payment_off": "No se puede agendar: conecta o revisa tu cuenta de cobros.",
-                "missing_rule": "Este servicio usa un grupo que ya no existe. Edítalo y elige a quién va."
+                "missing_rule": "Este servicio usa un grupo que ya no existe. Edítalo y elige a quién va.",
+                "above_price": "El anticipo ya no es menor que el precio y se cobra todo. Edítalo para cambiarlo."
             },
             "try": {
                 "open": "Probar con una persona",
@@ -108,6 +130,7 @@
                 "yes": "Lo puede agendar.",
                 "yesBecause": "Lo puede agendar: {{because}}.",
                 "pays": "Paga {{amount}} para agendarlo.",
+                "paysPart": "Paga {{amount}} para agendarlo y quedan {{balance}} para después.",
                 "free": "No lo paga: {{because}}.",
                 "no": {
                     "usedOn": "No: ya lo usó el {{date}}.",

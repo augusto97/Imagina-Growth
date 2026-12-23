@@ -33,7 +33,7 @@ import {
     useCharges,
     visibleStates,
 } from './charges';
-import { linkTone } from '@/features/payments/payments';
+import { conceptOf, linkTone } from '@/features/payments/payments';
 
 /**
  * «Cobros» (0.81.0, modulos.md M11): `cobros?estado=&dias=&q=`. Todos los enlaces de pago que puede ver la persona, los del
@@ -205,8 +205,8 @@ function ChargeRow({ charge: c }: { charge: Charge }) {
                         )}
                     </p>
                     <p className="igr:text-support igr:break-words igr:text-muted-foreground">
-                        {c.kind === 'deposit' ? `${t('payments.kinds.deposit')} · ` : ''}
-                        {c.concept}
+                        {c.kind !== 'payment' ? `${t(`payments.kinds.${c.kind}`)} · ` : ''}
+                        {conceptOf(c.kind, c.concept)}
                     </p>
                 </div>
                 <div className="igr:shrink-0 igr:text-right">
@@ -217,12 +217,19 @@ function ChargeRow({ charge: c }: { charge: Charge }) {
             {c.review === 'short' && c.received_amount !== null ? (
                 <Callout tone="warning">{t('chargeList.review.short', { paid: money(c.received_amount), amount: money(c.amount), missing: money(c.missing_amount ?? '0'), provider: c.provider_label })}</Callout>
             ) : null}
-            {c.review === 'duplicate' ? <Callout tone="warning">{t('chargeList.review.duplicate', { provider: c.provider_label })}</Callout> : null}
+            {c.review === 'duplicate' ? (
+                <Callout tone="warning">
+                    {c.extra_amount
+                        ? t(c.manual ? 'chargeList.review.extraHere' : 'chargeList.review.extra', { extra: money(c.extra_amount), provider: c.provider_label })
+                        : t('chargeList.review.duplicate', { provider: c.provider_label })}
+                </Callout>
+            ) : null}
+            {c.kind === 'balance' && c.status === 'refunded' ? <p className="igr:text-support igr:text-muted-foreground">{t('chargeList.balanceRefunded')}</p> : null}
             <p className="igr:text-caption igr:text-muted-foreground">
                 {[
-                    t(`chargeList.sentBy.${author}`, { name: c.sent_by.name ?? '', when: c.created_at ? when(c.created_at) : '' }),
+                    t(c.manual ? `chargeList.recordedBy.${author === 'user' ? 'user' : 'team'}` : `chargeList.sentBy.${author}`, { name: c.sent_by.name ?? '', when: c.created_at ? when(c.created_at) : '' }),
                     c.booking ? t('chargeList.booking', { when: when(c.booking.starts_at) }) : null,
-                    c.status === 'paid' && c.paid_at ? (c.payment_method ? t('chargeList.paidWith', { when: when(c.paid_at), method: c.payment_method }) : t('chargeList.paid', { when: when(c.paid_at) })) : null,
+                    c.manual ? t(c.payment_method ? 'chargeList.paidHereWith' : 'chargeList.paidHere', { method: c.payment_method ?? '' }) : c.status === 'paid' && c.paid_at ? (c.payment_method ? t('chargeList.paidWith', { when: when(c.paid_at), method: c.payment_method }) : t('chargeList.paid', { when: when(c.paid_at) })) : null,
                     c.status === 'pending' && c.expires_at ? t(canPay ? 'chargeList.until' : 'chargeList.expiredOn', { when: when(c.expires_at) }) : null,
                     c.review === null && c.received_amount !== null ? t('chargeList.received', { amount: money(c.received_amount) }) : null,
                     c.reminded_at ? t('chargeList.reminded', { when: when(c.reminded_at) }) : null,

@@ -87,7 +87,9 @@ final class AppointmentsController
     /**
      * Listar citas
      *
-     * Filtros: `from` y `to` (por la hora de la cita), `status`, `contact_id` y `updated_since`. Requiere `appointments:read`.
+     * Filtros: `from` y `to` (por la hora de la cita), `status`, `contact_id` y `updated_since`. `total` es lo que vale la cita,
+     * `paid` lo que ha pagado (sin lo devuelto) y `balance_due` lo que falta por cobrar si se reservó con un anticipo; los dos
+     * últimos van en null si la agenda no la cobra. Requiere `appointments:read`.
      */
     public function index(Request $request): JsonResponse
     {
@@ -119,7 +121,7 @@ final class AppointmentsController
     /**
      * Ver una cita
      *
-     * Requiere `appointments:read`.
+     * Con su pago: `total`, `paid` y `balance_due`, como en la lista. Requiere `appointments:read`.
      */
     public function show(Request $request, string $appointment): JsonResponse
     {

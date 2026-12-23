@@ -11,7 +11,7 @@ import { formatDateTime, formatMoney } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { type Charges, type ChargeSource, type PaymentLink, useCancelCharge } from './api';
 import { LazyChargeDialog } from './LazyChargeDialog';
-import { linkTone } from './payments';
+import { conceptOf, linkTone } from './payments';
 
 /**
  * «Cobros» en el perfil del chat y en el lead (0.51.0): «Cobrar» con la pasarela conectada y los últimos enlaces de la
@@ -76,11 +76,11 @@ function LinkRow({ link, source }: { link: PaymentLink; source: ChargeSource }) 
             <div className="igr:flex igr:items-start igr:justify-between igr:gap-2">
                 <div className="igr:min-w-0">
                     <p className="igr:truncate igr:font-medium">
-                        {link.kind === 'deposit' ? `${t('payments.kinds.deposit')} · ` : ''}
-                        {link.concept}
+                        {link.kind !== 'payment' ? `${t(`payments.kinds.${link.kind}`)} · ` : ''}
+                        {conceptOf(link.kind, link.concept)}
                     </p>
                     <p className="igr:text-muted-foreground">
-                        {money(link.amount)} · {link.provider_label}
+                        {money(link.amount)} · {link.provider === 'manual' ? t('payments.card.here') : link.provider_label}
                     </p>
                 </div>
                 <Badge variant={linkTone(link.status)}>{t(`payments.status.${link.status}`)}</Badge>

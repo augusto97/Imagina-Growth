@@ -20,6 +20,14 @@ export function chargeProblem(concept: string, amount: string): ChargeProblem {
     return null;
 }
 
+/**
+ * De qué es un cobro sin repetirlo: el anticipo y el saldo de una cita ya llegan como «Anticipo · Clase por horas» (0.82.0) y la
+ * pantalla pone la etiqueta delante.
+ */
+export function conceptOf(kind: string | undefined, concept: string): string {
+    return kind === 'deposit' || kind === 'balance' ? concept.replace(/^(Anticipo|Saldo) · /, '') : concept;
+}
+
 /** El color del estado: pagado en verde, pendiente en ámbar, vencido o anulado en gris. */
 export function linkTone(status: PaymentLinkStatus): 'success' | 'warning' | 'secondary' {
     if (status === 'paid') return 'success';

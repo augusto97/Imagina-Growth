@@ -559,6 +559,11 @@ describe('la hora apartada', () => {
         expect(screen.queryByRole('button', { name: 'Reenviar enlace' })).toBeNull();
     });
 
+    it('la que se reserva con un anticipo dice de cuánto es', () => {
+        mount(<HoldCard c={detail()} hold={hold({ price: '24000.00', total: '80000.00' })} />);
+        expect(screen.getByTestId('hold-card').textContent).toMatch(/espera el pago de \$\s?24\.000 \(de \$\s?80\.000\) hasta/);
+    });
+
     it('si pagó y le falta hora, se le ofrecen horarios o la elige el asesor', async () => {
         const user = userEvent.setup();
         const get = vi.mocked(api.get).getMockImplementation();

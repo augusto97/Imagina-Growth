@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { itemVisible, navContext } from '@/components/layout/nav';
-import { isApiError } from '@/lib/api';
+import { conceptOf } from '@/features/payments/payments';
 import { formatMoney, parseApiDate } from '@/lib/format';
 import { dateTimeFormat, numberFormat } from '@/lib/intlCache';
 import type { Workspace } from '@/api/types';
@@ -139,34 +139,7 @@ export function labelChoices(current: readonly string[], known: readonly string[
     return { options, create: options.some((l) => labelKey(l) === q) ? null : typed };
 }
 
-export function newClientId(): string {
-    if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-    });
-}
-
-/*
- * Envíos sin respuesta (0.78.0): con mala señal el servidor puede haber recibido el mensaje aunque aquí diga que falló. Al
- * mandar otra vez lo mismo se usa el mismo identificador y el hub no lo repite. Si el servidor lo rechazó, sí es uno nuevo.
- */
-const ATTEMPT_MS = 15 * 60_000;
-const attempts = new Map<string, { id: string; at: number }>();
-
-/** El identificador para enviar esto: el del intento que quedó sin respuesta, si es lo mismo; si no, uno nuevo. */
-export function clientIdFor(conversationId: string, body: unknown, now = Date.now()): string {
-    const last = attempts.get(`${conversationId}:${JSON.stringify(body)}`);
-    return last && now - last.at < ATTEMPT_MS ? last.id : newClientId();
-}
-
-/** Anota cómo terminó el envío: solo se recuerda el que quedó sin saberse (sin red o una falla del servidor). */
-export function settleAttempt(conversationId: string, body: unknown, id: string, error: unknown, now = Date.now()): void {
-    const key = `${conversationId}:${JSON.stringify(body)}`;
-    const unknown = error !== null && !(isApiError(error) && error.status >= 400 && error.status < 500);
-    if (unknown) attempts.set(key, { id, at: attempts.get(key)?.at ?? now });
-    else attempts.delete(key);
-}
+export { clientIdFor, newClientId, settleAttempt } from '@/lib/attempts';
 
 /** Para quién es lo que se escribe: el cliente, el equipo (nota interna) o la IA (instrucción). */
 export type DraftMode = 'customer' | 'note' | 'ai';
@@ -336,6 +309,7 @@ export function orderActionLine(e: Pick<ChatEvent, 'actor' | 'data'>, who: strin
 export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; values: Record<string, string> } | null {
     if (!['paid', 'refunded', 'short'].includes(e.data.status ?? '') || !e.data.amount) return null;
     const amount = formatMoney(e.data.amount, e.data.currency ?? 'COP');
+    const concept = conceptOf(e.data.kind, e.data.concept ?? '');
     // Pagó una parte (0.81.0): no cuenta como pagado hasta que llegue lo que falta.
     if (e.data.status === 'short') {
         return { key: 'inbox.timeline.charge.short', values: { amount, expected: formatMoney(e.data.expected ?? '0', e.data.currency ?? 'COP'), concept: e.data.concept ?? '', provider: e.data.provider ?? '' } };
@@ -344,8 +318,9 @@ export function paymentLinkLine(e: Pick<ChatEvent, 'data'>): { key: string; valu
     if (e.data.status === 'refunded') {
         return { key: 'inbox.timeline.charge.refunded', values: { amount, concept: e.data.concept ?? '', provider: e.data.provider ?? '' } };
     }
-    const key = `inbox.timeline.charge.${e.data.kind === 'deposit' ? 'deposit' : 'paid'}${e.data.method ? 'With' : ''}`;
-    return { key, values: { amount, concept: e.data.concept ?? '', provider: e.data.provider ?? '', method: e.data.method ?? '' } };
+    const kind = e.data.kind === 'deposit' || e.data.kind === 'balance' ? e.data.kind : 'paid';
+    const key = `inbox.timeline.charge.${kind}${e.data.method ? 'With' : ''}`;
+    return { key, values: { amount, concept, provider: e.data.provider ?? '', method: e.data.method ?? '' } };
 }
 
 const TASK_TEAM_ENDS = ['team_stopped', 'team_wrote', 'taken'];

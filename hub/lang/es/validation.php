@@ -204,6 +204,7 @@ return [
         'amount' => 'el monto',
         'value' => 'el valor',
         'price' => 'el precio',
+        'deposit_value' => 'el anticipo',
         'points' => 'los puntos',
         'channel' => 'el canal',
         'template_id' => 'la plantilla',

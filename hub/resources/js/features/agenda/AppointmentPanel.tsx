@@ -19,9 +19,11 @@ import { ContactChatPeek } from '@/features/inbox/ChatPeek';
 import { useAppointmentNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { useAgendaMutations, useAppointmentDetail } from './api';
+import { BalanceDialogs, type BalanceStep } from './BalanceDialogs';
+import { BalanceSummary } from './BalanceSummary';
 import { CalendarChangeQuestion } from './CalendarChange';
 import { meetingLabel, safeMeetingUrl } from './meetings';
-import { actionsFor, durationLabel, localDate, localTime, money, statusTone } from './model';
+import { actionsFor, dueText, durationLabel, localDate, localTime, money, statusTone } from './model';
 import { PaymentLine, RefundedButton } from './PaymentParts';
 import { SlotPicker } from './SlotPicker';
 import type { Appointment, AppointmentAction, BookingOverview, Location } from './types';
@@ -32,7 +34,7 @@ const PLACE_ICON: Record<Location, typeof MapPin> = { onsite: MapPin, online: Vi
  * El detalle de una cita en un panel lateral (rediseño 0.59.0): cuándo, con quién, el lugar, la nota y las respuestas
  * a las preguntas del servicio, el enlace de la persona y, a la mano, confirmar, asistió, no asistió, reprogramar (ahí
  * mismo), cancelar y ver el chat o los avisos que salieron. Si se pagó antes (0.79.0), con qué, el número del pago y si hay
- * que devolverlo.
+ * que devolverlo; si se reservó con un anticipo (0.82.0), cuánto falta y cómo cobrarlo, también al marcarla como cumplida.
  */
 export function AppointmentPanel({
     appointment,
@@ -62,6 +64,7 @@ export function AppointmentPanel({
     const [newStaff, setNewStaff] = useState('');
     const [cancelling, setCancelling] = useState(false);
     const [refund, setRefund] = useState(true);
+    const [balanceStep, setBalanceStep] = useState<BalanceStep>(null);
     const [section, setSection] = useState<'chat' | 'notices' | null>(initialNotices ? 'notices' : null);
     const a = detail.data ?? appointment;
     const actions = actionsFor(a);
@@ -77,14 +80,20 @@ export function AppointmentPanel({
     const meeting = detail.data?.meeting ?? null;
     const meetingUrl = safeMeetingUrl(meeting?.url);
     const payment = detail.data?.payment ?? null;
-    const amount = payment !== null ? money(payment.amount, payment.currency ?? workspace.currency, workspace.locale) : '';
+    const balance = a.balance ?? null;
+    // Con un anticipo, lo que ha pagado es el anticipo y lo que lleva del saldo.
+    const paidAmount = balance !== null ? balance.paid : (payment?.amount ?? null);
+    const amount = paidAmount !== null ? money(paidAmount, balance?.currency ?? payment?.currency ?? workspace.currency, workspace.locale) : '';
+    const due = dueText(balance, workspace.locale, t);
 
     const act = (action: AppointmentAction, payload?: Parameters<typeof change.mutate>[0]['data']) =>
         change.mutate(
             { id: a.id, action, data: payload },
             {
                 onSuccess: () => {
-                    toast.success(t(`agenda.calendar.done.${action}`));
+                    // Cumplida y debe algo: se pregunta ahí mismo para que no se olvide.
+                    if (action === 'complete' && due !== null && canInbox) setBalanceStep('ask');
+                    else toast.success(t(`agenda.calendar.done.${action}`));
                     if (action === 'reschedule' || action === 'cancel') onClose();
                     if (action === 'staff') setMode('detail');
                 },
@@ -107,9 +116,10 @@ export function AppointmentPanel({
                         <Badge variant={statusTone(a.status)}>{t(`agenda.status.${a.status}`)}</Badge>
                         {a.payment_status ? (
                             <Badge variant={a.payment_status === 'refund_due' ? 'warning' : a.payment_status === 'paid' ? 'success' : 'outline'}>
-                                {a.payment_status === 'paid' && payment !== null && payment.amount !== null ? t('agenda.pay.badge.paidAmount', { amount }) : t(`agenda.pay.badge.${a.payment_status}`)}
+                                {a.payment_status === 'paid' && paidAmount !== null ? t('agenda.pay.badge.paidAmount', { amount }) : t(`agenda.pay.badge.${a.payment_status}`)}
                             </Badge>
                         ) : null}
+                        {due !== null ? <Badge variant="warning">{due}</Badge> : null}
                         <Badge variant="outline">{t(`agenda.via.${a.channel}`, { defaultValue: a.channel })}</Badge>
                         {a.calendar_synced ? (
                             <Badge variant="outline">
@@ -257,7 +267,11 @@ export function AppointmentPanel({
                                         <span className="igr:mt-1 igr:block igr:text-caption igr:text-warning">{t(`agenda.panel.meetingIssue.${detail.data.meeting_issue}`)}</span>
                                     ) : null}
                                 </Fact>
-                                {payment !== null ? (
+                                {detail.data?.balance ? (
+                                    <Fact icon={Banknote} label={t('agenda.pay.balance.label')}>
+                                        <BalanceSummary detail={detail.data} balance={detail.data.balance} name={name} onStep={setBalanceStep} />
+                                    </Fact>
+                                ) : payment !== null ? (
                                     <Fact icon={Banknote} label={t('agenda.pay.badge.paid')}>
                                         {payment.status === 'waived' ? t('agenda.pay.waived') : <PaymentLine payment={payment} />}
                                         {payment.status === 'refund_due' ? (
@@ -375,6 +389,7 @@ export function AppointmentPanel({
                         </fieldset>
                     ) : null}
                 </ConfirmDialog>
+                {balance !== null ? <BalanceDialogs id={a.id} name={name} balance={balance} step={balanceStep} onStep={setBalanceStep} /> : null}
             </SheetContent>
         </Sheet>
     );

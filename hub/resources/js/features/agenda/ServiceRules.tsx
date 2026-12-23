@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Callout } from '@/components/ui/callout';
@@ -7,11 +7,28 @@ import { ChoiceCard } from '@/components/ui/choice-card';
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ListInput } from '@/components/ui/list-input';
+import { MoneyInput } from '@/components/ui/money-input';
+import { SegmentedControl } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { usePayments } from '@/features/payments/api';
 import { useSegments } from '@/features/segments/api';
 import { useWorkspace } from '@/hooks/useWorkspace';
-import { HOLD_OPTIONS, holdLabel, MAX_DAYS, MAX_OPTIONS, RULE_MAX, rulesSummary, withAudience, type Audience, type RulesForm } from './rules';
+import { money } from './model';
+import {
+    DEPOSIT_PERCENT,
+    DEPOSIT_TYPES,
+    depositPreview,
+    depositTooHigh,
+    HOLD_OPTIONS,
+    holdLabel,
+    MAX_DAYS,
+    MAX_OPTIONS,
+    RULE_MAX,
+    rulesSummary,
+    withAudience,
+    type Audience,
+    type RulesForm,
+} from './rules';
 import type { ContactRule } from './types';
 
 const AUDIENCES: Audience[] = ['anyone', 'some', 'team'];
@@ -21,9 +38,10 @@ const withCurrent = (options: readonly number[], current: number | null): number
 
 /**
  * «Para quién es y si se paga» (0.79.0, docs/diseno/acciones-chat-citas-pago.md §3.1): quién puede agendar el servicio,
- * dónde se ofrece, cuántas veces y si se paga antes, con un resumen que se escribe solo.
+ * dónde se ofrece, cuántas veces y si se paga antes (todo o un anticipo, 0.82.0), con un resumen que se escribe solo.
+ * `depositError` es lo que respondió el servidor sobre el anticipo: sale junto a su campo.
  */
-export function ServiceRules({ form, price, onChange }: { form: RulesForm; price: string; onChange: (form: RulesForm) => void }) {
+export function ServiceRules({ form, price, depositError = null, onChange }: { form: RulesForm; price: string; depositError?: string | null; onChange: (form: RulesForm) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const id = useId();
@@ -109,7 +127,7 @@ export function ServiceRules({ form, price, onChange }: { form: RulesForm; price
             </div>
 
             <Switch checked={form.paid} onCheckedChange={(paid) => set({ paid })} label={t('agenda.rules.pay.label')} description={t(form.paid ? 'agenda.rules.pay.on' : 'agenda.rules.pay.off')} />
-            {form.paid ? <PaymentFields form={form} price={price} set={set} /> : null}
+            {form.paid ? <PaymentFields form={form} price={price} depositError={depositError} set={set} /> : null}
 
             <p className="igr:rounded-lg igr:bg-muted/60 igr:px-3 igr:py-2.5 igr:text-support" aria-live="polite" data-testid="rules-summary">
                 {rulesSummary(form, price, workspace, t)}
@@ -118,7 +136,7 @@ export function ServiceRules({ form, price, onChange }: { form: RulesForm; price
     );
 }
 
-function PaymentFields({ form, price, set }: { form: RulesForm; price: string; set: (patch: Partial<RulesForm>) => void }) {
+function PaymentFields({ form, price, depositError, set }: { form: RulesForm; price: string; depositError: string | null; set: (patch: Partial<RulesForm>) => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const id = useId();
@@ -145,6 +163,7 @@ function PaymentFields({ form, price, set }: { form: RulesForm; price: string; s
             {chosen !== undefined && chosen.currency !== workspace.currency ? (
                 <Callout tone="warning">{t('agenda.rules.pay.otherCurrency', { provider: chosen.provider_label, theirs: chosen.currency, yours: workspace.currency })}</Callout>
             ) : null}
+            <DepositFields form={form} price={price} error={depositError} set={set} />
             <div className="igr:grid igr:gap-4 igr:sm:grid-cols-2">
                 <div className="igr:space-y-1.5">
                     <Label htmlFor={`${id}-hold`}>{t('agenda.rules.pay.hold')}</Label>
@@ -202,6 +221,73 @@ function PaymentFields({ form, price, set }: { form: RulesForm; price: string; s
                 </label>
                 <Hint>{t('agenda.rules.pay.cancelHelp')}</Hint>
             </fieldset>
+        </div>
+    );
+}
+
+/**
+ * «Cuánto paga para reservar» (0.82.0, docs/diseno/anticipos-citas.md §2): todo, un porcentaje o un valor fijo, con la cuenta del
+ * precio de este servicio debajo mientras se escribe.
+ */
+function DepositFields({ form, price, error, set }: { form: RulesForm; price: string; error: string | null; set: (patch: Partial<RulesForm>) => void }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const id = useId();
+    const preview = depositPreview(form, price, workspace.currency);
+    const show = (amount: number | string) => money(amount, workspace.currency, workspace.locale);
+    const percent = form.deposit_type === 'percent';
+    // El servidor no dejó guardar: el campo puede estar fuera de la vista.
+    useEffect(() => {
+        if (error !== null) document.getElementById(`${id}-value`)?.focus();
+    }, [error, id]);
+    const common = {
+        id: `${id}-value`,
+        locale: workspace.locale,
+        currency: workspace.currency,
+        'aria-describedby': error !== null ? `${id}-error ${id}-help` : `${id}-help`,
+        'aria-invalid': error !== null,
+    };
+    return (
+        <div className="igr:space-y-3">
+            <div>
+                <p className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.rules.pay.deposit.label')}</p>
+                <SegmentedControl
+                    label={t('agenda.rules.pay.deposit.label')}
+                    value={form.deposit_type}
+                    onChange={(deposit_type) => set({ deposit_type })}
+                    options={DEPOSIT_TYPES.map((value) => ({ value, label: t(`agenda.rules.pay.deposit.${value}`) }))}
+                />
+            </div>
+            {form.deposit_type !== 'full' ? (
+                <div className="igr:space-y-1.5">
+                    <Label htmlFor={`${id}-value`}>{t(percent ? 'agenda.rules.pay.deposit.percentLabel' : 'agenda.rules.pay.deposit.fixedLabel', { currency: workspace.currency })}</Label>
+                    {percent ? (
+                        <div className="igr:flex igr:items-start igr:gap-2">
+                            <MoneyInput {...common} key="percent" percent placeholder="30" wrapperClassName="igr:w-24" value={form.deposit_percent} onValueChange={(deposit_percent) => set({ deposit_percent })} />
+                            <span className="igr:pt-2 igr:text-support igr:text-muted-foreground" aria-hidden>
+                                %
+                            </span>
+                        </div>
+                    ) : (
+                        <MoneyInput {...common} key="fixed" wrapperClassName="igr:sm:max-w-56" value={form.deposit_fixed} onValueChange={(deposit_fixed) => set({ deposit_fixed })} />
+                    )}
+                    {error !== null ? (
+                        <p id={`${id}-error`} role="alert" className="igr:text-caption igr:text-destructive">
+                            {error}
+                        </p>
+                    ) : null}
+                    <Hint id={`${id}-help`}>{t(percent ? 'agenda.rules.pay.deposit.percentHelp' : 'agenda.rules.pay.deposit.fixedHelp', { min: DEPOSIT_PERCENT[0], max: DEPOSIT_PERCENT[1] })}</Hint>
+                    {preview !== null ? (
+                        <p className="igr:text-support igr:tabular-nums" aria-live="polite" data-testid="deposit-preview">
+                            {t('agenda.rules.pay.deposit.preview', { amount: show(preview.amount), balance: show(preview.balance) })}
+                        </p>
+                    ) : error !== null ? null : depositTooHigh(form, price) ? (
+                        <p className="igr:text-support igr:text-warning">{t('agenda.rules.pay.deposit.tooHigh', { price: show(price) })}</p>
+                    ) : Number(price) > 0 ? null : (
+                        <p className="igr:text-support igr:text-muted-foreground">{t('agenda.rules.pay.deposit.needsPrice')}</p>
+                    )}
+                </div>
+            ) : null}
         </div>
     );
 }

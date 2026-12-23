@@ -106,7 +106,7 @@ final class PublishHubChanges
             'paid_at' => $link->paid_at?->toIso8601String(),
             'conversation_id' => $link->conversation_id !== null ? PrefixedId::encode(Conversation::ID_PREFIX, $link->conversation_id) : null,
             'lead_id' => $link->lead_id !== null ? PrefixedId::encode('ld', $link->lead_id) : null,
-            'appointment_id' => $link->booking_id !== null ? PrefixedId::encode('ap', $link->booking_id) : null,
+            'appointment_id' => ($appointment = $link->booking_id ?? $link->balance_for) !== null ? PrefixedId::encode('ap', $appointment) : null,
         ];
         $at = $link->status === 'paid' ? self::at($link->paid_at) : self::at(null);
         $this->afterCommit(fn () => $this->publish->handle($link->workspace_id, $name, self::id($name.':'.$link->id), $at, null, $link->contact_id, $data));

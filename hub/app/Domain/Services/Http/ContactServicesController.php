@@ -87,6 +87,9 @@ final class ContactServicesController
                 'service' => isset($services[$a->service_id]) ? (string) $services[$a->service_id] : null,
                 'staff' => $a->staff_id !== null && isset($staff[$a->staff_id]) ? (string) $staff[$a->staff_id] : null,
                 'channel' => $a->channel,
+                // Lo que falta por cobrar (0.82.0): solo si se reservó con un anticipo y todavía debe algo.
+                'balance_due' => (float) ($a->balance_due ?? 0) > 0 ? (string) $a->balance_due : null,
+                'currency' => $a->currency,
             ])->values(),
             'quotes' => $quotes->map(fn (Quote $q) => [
                 'id' => $q->publicId(),

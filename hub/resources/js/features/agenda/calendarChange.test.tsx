@@ -53,7 +53,7 @@ function wrap(node: ReactNode, path = '/') {
 }
 
 function mockApi(a: Appointment) {
-    const detail: AppointmentDetail = { ...a, notes: null, answers: [], created_at: '2026-12-01T15:00:00Z', location_detail: null, manage_url: null, meeting: null, meeting_issue: null };
+    const detail: AppointmentDetail = { ...a, balance: null, notes: null, answers: [], created_at: '2026-12-01T15:00:00Z', location_detail: null, manage_url: null, meeting: null, meeting_issue: null };
     vi.spyOn(api, 'get').mockImplementation((url: string) => {
         if (url.includes('/bookings/calendar-changes')) return Promise.resolve({ data: a.calendar_change ? [a] : [] });
         if (url.includes('/bookings/appointments/ap_1')) return Promise.resolve(detail);

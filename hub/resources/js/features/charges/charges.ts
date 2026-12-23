@@ -29,11 +29,15 @@ export interface Charge extends PaymentLink {
     review: 'short' | 'duplicate' | null;
     received_amount: string | null;
     missing_amount: string | null;
+    /** Lo que llegó de más por el saldo de una cita (0.82.0) y hay que devolver. */
+    extra_amount?: string | null;
     processing: boolean;
     payment_id: string | null;
     contact: { id: string; name: string | null; phone: string | null; can_open: boolean } | null;
     sent_by: { kind: 'user' | 'ai' | 'api' | 'booking' | 'chat_booking' | 'team'; name: string | null };
     origin: 'inbox' | 'lead' | 'booking' | 'api' | 'ai';
+    /** Se pagó en el negocio y lo registró una persona (0.82.0): no pasó por una pasarela. */
+    manual?: boolean;
     booking: { appointment_id: string | null; starts_at: string; date: string } | null;
     lead_id: string | null;
     conversation_id: string | null;

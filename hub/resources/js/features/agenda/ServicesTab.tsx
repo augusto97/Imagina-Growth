@@ -74,7 +74,7 @@ export function ServicesTab({ data }: { data: BookingOverview }) {
                     {data.services.map((s) => {
                         const Icon = LOCATION_ICON[s.location];
                         const link = onPublicPage(s) ? `${data.page_url}/${s.slug}` : null;
-                        const badges = ruleBadges(s, t);
+                        const badges = ruleBadges(s, workspace, t);
                         const who = s.staff_ids.length === 0 ? t('agenda.services.anyone') : s.staff_ids.map(staffName).join(', ');
                         return (
                             <li key={s.id} className="igr:group igr:relative igr:flex igr:items-center igr:gap-3 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-accent/40">
@@ -126,6 +126,12 @@ export function ServicesTab({ data }: { data: BookingOverview }) {
                                         <p className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-warning">
                                             <TriangleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
                                             {t(`agenda.rules.issue.${s.issue}`)}
+                                        </p>
+                                    ) : null}
+                                    {s.payment_mode === 'before' && s.deposit?.above_price ? (
+                                        <p className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-warning">
+                                            <TriangleAlert className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
+                                            {t('agenda.rules.issue.above_price')}
                                         </p>
                                     ) : null}
                                 </div>

@@ -26,6 +26,7 @@
                 "held": "Esperando pago",
                 "unplaced": "Pagó y le falta hora",
                 "refund_due": "Por devolver",
+                "balance": "Falta por cobrar",
                 "empty": "No hay nada pendiente aquí.",
                 "back": "Ver el calendario"
             },
@@ -38,8 +39,85 @@
                 "unplaced": "Pagó {{amount}} y le falta hora",
                 "askedFor": "Pidió {{when}}",
                 "waitsHelp": "Son {{amount}}. Si no paga a tiempo, la hora se libera sola.",
+                "waitsPartHelp": "Para reservar paga {{amount}} de {{total}}. Si no paga a tiempo, la hora se libera sola.",
                 "processingHelp": "Son {{amount}}. Apenas la pasarela lo apruebe, la cita queda confirmada.",
+                "processingPartHelp": "Para reservar paga {{amount}} de {{total}}. Apenas la pasarela lo apruebe, la cita queda confirmada.",
                 "unplacedHelp": "Su hora se ocupó mientras llegaba el pago. Dale otra: no se le vuelve a cobrar. Si prefiere el dinero, devuélveselo."
+            },
+            "balance": {
+                "label": "Pagos",
+                "paidOf": "Pagó {{paid}} de {{total}}",
+                "due": "Faltan {{due}}",
+                "all": "Pagó todo: {{total}}",
+                "waived": "No se cobran {{amount}}",
+                "returned": "Se le devolvió lo que pagó.",
+                "returnedPart": "Se le devolvió una parte de lo que pagó.",
+                "refundHow": "Devuelve cada pago por donde entró.",
+                "list": "Pagos de la cita",
+                "deposit": "Anticipo: {{amount}}",
+                "rest": "Saldo: {{amount}}",
+                "here": "en el negocio",
+                "by": "lo registró {{name}}",
+                "back": "Devuelto",
+                "extra": "Pagó {{amount}} de más. Devuélveselos en {{provider}}.",
+                "extraHere": "Pagó {{amount}} de más. Devuélveselos.",
+                "processing": "Hay un pago de {{amount}} en proceso. Apenas lo aprueben, se anota aquí.",
+                "linkUntil": "Ya tiene un enlace para pagar, sirve hasta el {{when}}.",
+                "more": "Más opciones del pago",
+                "methods": {
+                    "cash": "Efectivo",
+                    "transfer": "Transferencia",
+                    "card_reader": "Datáfono",
+                    "other": "Otro"
+                },
+                "ask": {
+                    "title": "Faltan {{due}}. ¿Ya los pagó?",
+                    "help": "La asistencia ya quedó anotada.",
+                    "here": "Sí, los pagó aquí",
+                    "link": "Mandarle el enlace",
+                    "later": "Después"
+                },
+                "charge": {
+                    "open": "Cobrar lo que falta",
+                    "title": "Cobrar {{due}}",
+                    "help": "{{name}} paga lo que falta con un enlace, igual que pagó el anticipo.",
+                    "create": "Solo crear el enlace",
+                    "send": "Mandar por el chat",
+                    "sent": "Listo: le mandamos el enlace por el chat.",
+                    "link": "Enlace para pagar",
+                    "until": "Sirve hasta el {{when}}.",
+                    "close": "Listo"
+                },
+                "record": {
+                    "open": "Ya lo pagó aquí",
+                    "title": "Ya lo pagó aquí",
+                    "help": "Faltan {{due}}. Si pagó solo una parte, cambia el valor.",
+                    "amount": "Cuánto pagó ({{currency}})",
+                    "amountNeeded": "Escribe cuánto pagó.",
+                    "method": "Con qué pagó",
+                    "note": "Nota para tu equipo (opcional)",
+                    "notePlaceholder": "Número de la transferencia, quién recibió…",
+                    "submit": "Registrar el pago",
+                    "done": "Listo: el pago quedó registrado.",
+                    "processing": "Tiene un pago en proceso con el enlace. Si registras este y el otro también entra, te diremos cuánto devolverle."
+                },
+                "undo": {
+                    "open": "Deshacer",
+                    "aria": "Deshacer el pago de {{amount}}",
+                    "title": "¿Deshacer el pago de {{amount}}?",
+                    "help": "Úsalo si lo anotaste por error. Vuelve a quedar como falta por cobrar y ya no cuenta como venta.",
+                    "confirm": "Deshacer el pago",
+                    "done": "Listo: el pago quedó deshecho."
+                },
+                "waive": {
+                    "open": "No cobrar lo que falta",
+                    "title": "¿No cobrar los {{due}} que faltan?",
+                    "help": "La cita deja de aparecer como pendiente por cobrar. Queda anotado quién lo decidió y por qué.",
+                    "reason": "Por qué no se cobra",
+                    "placeholder": "Descuento, cortesía, garantía…",
+                    "confirm": "No cobrarlo",
+                    "done": "Listo: ya no se cobra lo que faltaba."
+                }
             },
             "place": {
                 "open": "Darle otra hora",
@@ -63,6 +141,7 @@
                 "title": "¿Ya le devolviste {{amount}} a {{name}}?",
                 "help": "Hazlo primero en {{provider}}, con el pago {{id}}. Aquí solo queda anotado y deja de contar como venta.",
                 "helpNoNumber": "Hazlo primero donde te pagó. Aquí solo queda anotado y deja de contar como venta.",
+                "helpSeveral": "Pagó en varias partes: devuelve primero cada una por donde entró. Aquí solo queda anotado y deja de contar como venta.",
                 "confirm": "Sí, ya la devolví",
                 "saved": "Listo: quedó como devuelta y ya no cuenta como venta."
             },
@@ -76,6 +155,8 @@
             },
             "book": {
                 "title": "Este servicio se paga antes: {{amount}}",
+                "titlePart": "Para reservar paga {{amount}} de {{total}}",
+                "rest": "Los {{balance}} que faltan se cobran después.",
                 "info": "Le apartamos la hora por {{time}} y le enviamos el enlace de pago por el chat o al correo.",
                 "hold": "Apartar la hora y enviarle el enlace de pago",
                 "holdHelp": "Queda guardada por {{time}} y se confirma sola al pagar.",
@@ -100,6 +181,9 @@
             "summary": {
                 "paid": "Citas pagadas",
                 "collected": "Cobrado por citas",
+                "due": "Por cobrar",
+                "dueWhat": "Qué es «Por cobrar»",
+                "dueHelp": "Lo que falta pagar de las citas que ya se cumplieron y se reservaron con un anticipo.",
                 "unpaid": "Apartadas que no pagaron"
             }
         }

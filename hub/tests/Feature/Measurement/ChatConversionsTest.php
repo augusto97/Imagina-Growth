@@ -2,6 +2,7 @@
 
 require_once __DIR__.'/../Leads/LeadsHelpers.php';
 
+use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Intelligence\Ai\Testing\FakeAiGateway;
 use App\Domain\Measurement\AdChats\ChatConversions;
 use App\Domain\Measurement\Conversions\Platforms\MetaMessagingTarget;
@@ -207,6 +208,31 @@ it('un cobro del chat sin lead sale una vez; si gana un lead, sale con el lead',
         'score' => 30, 'temperature' => 'warm', 'score_reasons' => [], 'last_activity_at' => now()]));
     expect($pay($lead, 'tx-2')->counts_in)->toBe('lead')
         ->and(ccSent()->where('event_name', 'Purchase'))->toHaveCount(2);
+});
+
+it('una cita que se reservó con un anticipo es una sola compra: el pago de lo que faltaba no manda otra', function () {
+    ccMeta($this);
+    ccArrival($this);
+    foreach ([true, false] as $i => $withLead) {
+        $sent = ccSent()->where('event_name', 'Purchase')->count();
+        [$deposit, $balance] = leadsRun($this, function () use ($i, $withLead) {
+            $lead = $withLead ? Lead::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'stage' => 'new', 'origin' => 'booking', 'score' => 30, 'temperature' => 'warm', 'score_reasons' => [], 'last_activity_at' => now()]) : null;
+            $link = fn (array $extra) => PaymentLink::query()->create($extra + ['workspace_id' => $this->ws->id, 'payment_account_id' => (string) Str::ulid(), 'provider' => 'wompi', 'contact_id' => $this->contact->id,
+                'concept' => 'Asesoría', 'currency' => 'COP', 'status' => 'pending', 'created_via' => 'booking']);
+            $deposit = $link(['kind' => 'deposit', 'amount' => '24000.00', 'booking_id' => (string) Str::ulid(), 'lead_id' => $lead?->id]);
+            $a = Appointment::query()->create(['workspace_id' => $this->ws->id, 'contact_id' => $this->contact->id, 'service_id' => (string) Str::ulid(), 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour(),
+                'status' => 'confirmed', 'channel' => 'page', 'manage_token' => str_repeat((string) $i, 40), 'payment_status' => 'paid', 'price' => '24000', 'total' => '80000', 'currency' => 'COP', 'payment_link_id' => $deposit->id]);
+            $a->forceFill(['balance_due' => '56000'])->save();
+
+            return [$deposit, $link(['kind' => 'balance', 'amount' => '56000.00', 'balance_for' => $a->id])];
+        });
+        foreach ([$deposit, $balance] as $n => $link) {
+            leadsRun($this, fn () => app(SettlePaymentLink::class)->handle($link, new GatewayPayment(id: "tx-{$i}-{$n}", status: 'approved', amount: (string) $link->amount, currency: 'COP', method: 'NEQUI', paidAt: CarbonImmutable::now())));
+        }
+        expect([$deposit->refresh()->counts_in, $balance->refresh()->counts_in])->toBe($withLead ? ['lead', 'lead'] : ['charge', 'charge'])
+            ->and(ccSent()->where('event_name', 'Purchase'))->toHaveCount($sent + 1)
+            ->and(ccSent()->where('event_name', 'Purchase')->last()['custom_data']['value'])->toEqual(24000);
+    }
 });
 
 it('el interruptor de Medición manda, y la tarjeta muestra el último aviso y el error', function () {

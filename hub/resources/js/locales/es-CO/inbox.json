@@ -1055,6 +1055,8 @@
                 "paidWith": "El cliente pagó {{amount}} por {{concept}} con {{provider}} ({{method}})",
                 "deposit": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}}",
                 "depositWith": "El cliente pagó el anticipo de {{amount}} por {{concept}} con {{provider}} ({{method}})",
+                "balance": "El cliente pagó los {{amount}} que faltaban de {{concept}} con {{provider}}",
+                "balanceWith": "El cliente pagó los {{amount}} que faltaban de {{concept}} con {{provider}} ({{method}})",
                 "refunded": "Se devolvió el pago de {{amount}} por {{concept}} en {{provider}}: ya no cuenta como venta",
                 "short": "Llegó un pago por menos: {{amount}} de {{expected}}, por {{concept}} con {{provider}}. No cuenta como pagado."
             },

@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { Appointment, AppointmentAction, AppointmentDetail, AppointmentsPage, BookingHold, BookingMetrics, BookingOverview, BookingSettings, BookResult, CalendarProvider, HandOverResult, PageImages, PaymentCounts, Service, Slot, Staff } from './types';
+import type { Appointment, AppointmentAction, AppointmentDetail, AppointmentsPage, BookingHold, BookingMetrics, BookingOverview, BookingSettings, BookResult, CalendarProvider, HandOverResult, PageImages, PaymentCounts, Service, ServiceInput, Slot, Staff } from './types';
 
 export const agendaKeys = {
     all: (ws: string) => ['ws', ws, 'bookings'] as const,
@@ -114,7 +114,7 @@ export function useAgendaMutations(ws: string) {
             onSuccess: done,
         }),
         saveService: useMutation({
-            mutationFn: ({ id, data }: { id: string | null; data: Partial<Service> }) =>
+            mutationFn: ({ id, data }: { id: string | null; data: ServiceInput }) =>
                 id === null ? api.post<Service>(`${base(ws)}/services`, data) : api.patch<Service>(`${base(ws)}/services/${enc(id)}`, data),
             onSuccess: done,
         }),

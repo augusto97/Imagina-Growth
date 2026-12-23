@@ -266,6 +266,11 @@ return [
         'appointment.rule_skipped' => 'Agendó de todas formas a alguien que no cumplía la regla del servicio',
         'appointment.refund_due' => 'Canceló una cita pagada (hay que devolver el dinero)',
         'appointment.refunded' => 'Marcó como devuelto el pago de una cita',
+        // Anticipos (0.82.0): lo que falta de una cita.
+        'appointment.balance_link' => 'Creó el enlace para pagar lo que falta de una cita',
+        'appointment.balance_paid' => 'Registró que pagaron en el negocio lo que faltaba de una cita',
+        'appointment.balance_undone' => 'Deshizo un pago en el negocio de una cita',
+        'appointment.balance_waived' => 'Decidió no cobrar lo que faltaba de una cita',
         'booking_hold.created' => 'Apartó una hora mientras llega el pago',
         'booking_hold.paid' => 'Llegó el pago de una hora apartada',
         'booking_hold.expired' => 'Se acabó el tiempo para pagar y se liberó la hora',

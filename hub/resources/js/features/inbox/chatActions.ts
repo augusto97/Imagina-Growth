@@ -124,7 +124,13 @@ export function shortName(name: string | null | undefined): string | null {
 /** Qué pasa con esta persona en un servicio: gratis, paga antes o por qué no puede. null: nada que decir. */
 export function decisionLine(d: BookingDecision, locale: string): { key: string; values: Record<string, string> } | null {
     if (!d.allowed) return { key: `chatActions.service.blocked.${d.reason ?? 'inactive'}`, values: {} };
-    if (d.payment === 'before' && d.amount !== null) return { key: 'chatActions.service.before', values: { amount: formatMoney(d.amount, d.currency ?? 'COP', locale) } };
+    if (d.payment === 'before' && d.amount !== null) {
+        const show = (value: string) => formatMoney(value, d.currency ?? 'COP', locale);
+        // Con un anticipo (0.82.0), también lo que queda para después.
+        return Number(d.balance ?? 0) > 0
+            ? { key: 'chatActions.service.beforePart', values: { amount: show(d.amount), balance: show(d.balance ?? '0') } }
+            : { key: 'chatActions.service.before', values: { amount: show(d.amount) } };
+    }
     if (d.payment !== 'free') return null;
     return d.because ? { key: 'chatActions.service.freeBecause', values: { because: d.because } } : { key: 'chatActions.service.free', values: {} };
 }

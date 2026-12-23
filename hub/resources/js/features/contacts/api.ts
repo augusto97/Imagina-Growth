@@ -451,6 +451,9 @@ export interface ContactAppointment {
     service: string | null;
     staff: string | null;
     channel: string;
+    /** Lo que falta por cobrar de una cita reservada con un anticipo (0.82.0); null si no debe nada. */
+    balance_due?: string | null;
+    currency?: string | null;
 }
 
 export interface ContactQuote {

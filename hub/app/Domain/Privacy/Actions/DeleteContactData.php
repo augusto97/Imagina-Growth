@@ -85,10 +85,14 @@ final class DeleteContactData
         // pasaron: el evento lleva su nombre, su teléfono y su correo (0.80.0).
         $events = DB::table('appointments')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)
             ->whereNotNull('staff_id')->whereNotNull('external_calendar_event_id')->get(['staff_id', 'external_calendar_event_id']);
-        // Lo que pagó por una cita y el negocio todavía le debe (0.79.0): sin su ficha nadie lo vería en la agenda.
-        $owed = DB::table('payment_links')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('status', 'paid')->whereNotNull('booking_id')
+        // Lo que pagó por una cita y el negocio todavía le debe (0.79.0): sin su ficha nadie lo vería en la agenda. También lo del
+        // saldo (0.82.0): el de una cita por devolver y lo que pagó de más.
+        $refunds = fn (string $column) => DB::table('appointments')->select($column)->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('payment_status', 'refund_due');
+        $owed = DB::table('payment_links')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('status', 'paid')
             ->where(fn ($q) => $q->whereIn('id', DB::table('booking_holds')->select('payment_link_id')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('status', 'unplaced'))
-                ->orWhereIn('id', DB::table('appointments')->select('payment_link_id')->where('workspace_id', $workspace->id)->whereIn('contact_id', $ids)->where('payment_status', 'refund_due')))
+                ->orWhereIn('id', $refunds('payment_link_id'))
+                ->orWhere(fn ($q) => $q->whereNotNull('counts_in')->whereIn('balance_for', $refunds('id')))
+                ->orWhere(fn ($q) => $q->whereNotNull('balance_for')->where('review_reason', 'duplicate')))
             ->pluck('id')->all();
         $counts = DB::transaction(function () use ($workspace, $ids, $bidx, $anonymous, $webhookEventIds): array {
             $counts = [];
@@ -186,7 +190,7 @@ final class DeleteContactData
             $counts['payment_links_unlinked'] = $ws('payment_links')->whereIn('contact_id', $ids)->update([
                 'status' => DB::raw("CASE WHEN status = 'pending' THEN 'cancelled' ELSE status END"),
                 'contact_id' => null, 'conversation_id' => null, 'lead_id' => null, 'message_id' => null, 'url' => null,
-                'concept' => '—', 'updated_at' => now(),
+                'concept' => '—', 'note' => null, 'updated_at' => now(),
             ]);
             // Tableros (0.43.0): sus tarjetas (en qué columna estaba); el tablero queda.
             $counts['board_cards'] = $ws('contact_board_cards')->whereIn('contact_id', $ids)->delete();

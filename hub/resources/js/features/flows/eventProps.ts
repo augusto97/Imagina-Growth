@@ -43,7 +43,7 @@ const CONSENT: EventProp[] = [
 const SUBSCRIPTION: EventProp[] = [{ prop: 'total', kind: 'money' }];
 const PAYMENT_LINK: EventProp[] = [
     { prop: 'amount', kind: 'money' },
-    { prop: 'kind', kind: 'choice', values: ['payment', 'deposit'], labels: 'payment_kind' },
+    { prop: 'kind', kind: 'choice', values: ['payment', 'deposit', 'balance'], labels: 'payment_kind' },
 ];
 
 const PROPS: Record<string, EventProp[]> = {

@@ -49,8 +49,11 @@
         "processing": "Pago en proceso",
         "review": {
             "short": "Llegó un pago por menos: {{paid}} de {{amount}}. Faltan {{missing}}. No cuenta como pagado: cobra lo que falta o devuelve lo que llegó en {{provider}}.",
-            "duplicate": "Lo pagaron dos veces. Devuelve uno de los dos pagos en {{provider}}."
+            "duplicate": "Lo pagaron dos veces. Devuelve uno de los dos pagos en {{provider}}.",
+            "extra": "Pagó {{extra}} de más por su cita. Devuélveselos en {{provider}}.",
+            "extraHere": "Pagó {{extra}} de más por su cita en el negocio. Devuélveselos."
         },
+        "balanceRefunded": "Se devolvió el saldo. Si la cita sigue, ese valor vuelve a quedar por cobrar.",
         "sentBy": {
             "user": "Lo mandó {{name}} el {{when}}",
             "team": "Lo mandó el equipo el {{when}}",
@@ -59,9 +62,15 @@
             "booking": "Reservó en tu página el {{when}}",
             "chat_booking": "Reservó por el chat el {{when}}"
         },
+        "recordedBy": {
+            "user": "Lo registró {{name}} el {{when}}",
+            "team": "Lo registró el equipo el {{when}}"
+        },
         "booking": "Cita del {{when}}",
         "paid": "Pagó el {{when}}",
         "paidWith": "Pagó el {{when}} con {{method}}",
+        "paidHere": "Pagado en el negocio",
+        "paidHereWith": "Pagado en el negocio ({{method}})",
         "until": "Vence el {{when}}",
         "expiredOn": "Venció el {{when}}",
         "received": "Llegaron {{amount}}",

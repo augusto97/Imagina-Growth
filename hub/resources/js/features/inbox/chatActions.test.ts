@@ -104,6 +104,11 @@ describe('qué pasa con esta persona', () => {
         expect(decisionLine(decision({}), 'es-CO')).toBeNull();
         expect(decisionLine(decision({ payment: 'free', because: 'Plan de soporte' }), 'es-CO')).toEqual({ key: 'chatActions.service.freeBecause', values: { because: 'Plan de soporte' } });
         expect(decisionLine(decision({ payment: 'before', amount: '80000.00', currency: 'COP' }), 'es-CO')?.values.amount).toMatch(/80\.000/);
+        // Con un anticipo (0.82.0), también lo que queda; si el servidor dice que no queda nada, como siempre.
+        const part = decisionLine(decision({ payment: 'before', amount: '24000.00', total: '80000.00', balance: '56000.00', currency: 'COP' }), 'es-CO');
+        expect(part?.key).toBe('chatActions.service.beforePart');
+        expect(part?.values).toMatchObject({ amount: expect.stringMatching(/24\.000/) as string, balance: expect.stringMatching(/56\.000/) as string });
+        expect(decisionLine(decision({ payment: 'before', amount: '80000.00', total: null, balance: '0.00', currency: 'COP' }), 'es-CO')?.key).toBe('chatActions.service.before');
         expect(decisionLine(decision({ allowed: false, reason: 'max_reached' }), 'es-CO')?.key).toBe('chatActions.service.blocked.max_reached');
     });
 

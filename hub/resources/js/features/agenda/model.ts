@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { tightCurrency } from '@/lib/format';
-import type { Appointment, AppointmentAction, AppointmentPayment, AppointmentStatus, AvailabilityException, AvailabilityRow, BookingHold, PaymentCounts, Question, Service, Staff } from './types';
+import type { Appointment, AppointmentAction, AppointmentPayment, AppointmentStatus, AvailabilityException, AvailabilityRow, BookingBalance, BookingHold, PaymentCounts, Question, Service, Staff } from './types';
 
 /*
  * Lógica pura de la agenda (M18, rediseño 0.59.0): fechas en la zona del negocio, rangos de cada vista (día, semana,
@@ -316,7 +316,7 @@ export function applyFilters(items: Appointment[], f: CalendarFilters): Appointm
 }
 
 /** Los filtros de los pagos por resolver (0.79.0), en el orden en que conviene atenderlos. */
-export const PAYMENT_FILTERS = ['unplaced', 'refund_due', 'held'] as const satisfies readonly (keyof PaymentCounts)[];
+export const PAYMENT_FILTERS = ['unplaced', 'refund_due', 'held', 'balance'] as const satisfies readonly (keyof PaymentCounts)[];
 
 /** Una hora apartada como la pinta el calendario: ocupa su espacio igual que una cita. */
 export function holdItem(h: BookingHold): Appointment {
@@ -346,6 +346,19 @@ export function paidWith(p: AppointmentPayment, locale: string, t: TFunction): s
     const paid = t('agenda.pay.paid', { amount: money(p.amount, p.currency ?? 'COP', locale) });
     if (p.provider === null) return paid;
     return `${paid} ${t('agenda.pay.with', { provider: p.provider })}${p.method !== null ? ` (${p.method})` : ''}`;
+}
+
+/** «Pagó $24.000 de $80.000 · Faltan $56.000» (0.82.0): lo dice el servidor, aquí no se resta nada. */
+export function balanceText(b: BookingBalance, locale: string, t: TFunction): string {
+    const [paid, total] = [money(b.paid, b.currency, locale), money(b.total, b.currency, locale)];
+    if (Number(b.due) <= 0 && Number(b.paid) >= Number(b.total)) return t('agenda.pay.balance.all', { total });
+    const rest = Number(b.due) > 0 ? dueText(b, locale, t) : Number(b.waived) > 0 ? t('agenda.pay.balance.waived', { amount: money(b.waived, b.currency, locale) }) : null;
+    return [t('agenda.pay.balance.paidOf', { paid, total }), rest].filter((x) => x !== null).join(' · ');
+}
+
+/** «Faltan $56.000», o null si la cita no debe nada. */
+export function dueText(b: BookingBalance | null | undefined, locale: string, t: TFunction): string | null {
+    return b && Number(b.due) > 0 ? t('agenda.pay.balance.due', { due: money(b.due, b.currency, locale) }) : null;
 }
 
 /** Pone o quita un valor de una lista de filtro. */

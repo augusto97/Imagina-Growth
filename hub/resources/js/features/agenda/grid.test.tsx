@@ -124,6 +124,7 @@ const appointment: Appointment = {
 
 const detail: AppointmentDetail = {
     ...appointment,
+    balance: null,
     notes: 'Trae los exámenes',
     answers: [{ label: '¿Primera vez?', value: 'Sí' }],
     created_at: '2026-12-01T15:00:00Z',

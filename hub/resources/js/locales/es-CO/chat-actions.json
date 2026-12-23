@@ -67,6 +67,7 @@
         "service": {
             "minutes": "{{count}} min",
             "before": "Paga {{amount}} antes",
+            "beforePart": "Paga {{amount}} antes y quedan {{balance}} para después",
             "free": "Gratis para esta persona",
             "freeBecause": "Gratis: tiene «{{because}}»",
             "blocked": {
@@ -120,6 +121,7 @@
             "waits": "espera el pago de {{amount}} hasta las {{time}}",
             "waitsDay": "espera el pago de {{amount}} hasta el {{time}}",
             "processing": "el pago de {{amount}} está en proceso",
+            "part": "{{amount}} (de {{total}})",
             "unplaced": "Pagó {{amount}} y le falta elegir hora",
             "resend": "Reenviar enlace",
             "resent": "Listo: le reenviamos el enlace de pago.",

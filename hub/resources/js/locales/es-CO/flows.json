@@ -769,7 +769,8 @@
             },
             "payment_kind": {
                 "payment": "Pago",
-                "deposit": "Anticipo"
+                "deposit": "Anticipo",
+                "balance": "Saldo de una cita"
             },
             "cta": {
                 "whatsapp": "WhatsApp",

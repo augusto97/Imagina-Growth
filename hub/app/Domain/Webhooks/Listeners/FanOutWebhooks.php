@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Webhooks\Listeners;
 
+use App\Domain\Bookings\Balance\AppointmentMoney;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\EventProps;
 use App\Domain\Webhooks\Actions\PublishWebhookEvent;
@@ -31,6 +32,10 @@ final class FanOutWebhooks
             return;
         }
         $properties = is_array($event->envelope['properties'] ?? null) ? $event->envelope['properties'] : [];
+        // Las citas que se pagan dicen también cuánto valen, cuánto ha pagado y cuánto falta (0.82.0).
+        if ($ids !== [] && str_starts_with($event->event, 'appointment.') && is_string($properties['appointment_id'] ?? null)) {
+            $properties += AppointmentMoney::webhook($event->workspaceId, PrefixedId::decode('ap', $properties['appointment_id']));
+        }
         $occurredAt = is_string($event->envelope['occurred_at'] ?? null) ? $event->envelope['occurred_at'] : now()->toIso8601String();
 
         $this->publish->to($ids, $event->event, $event->eventId, $occurredAt, $event->siteId, $event->contactId, $properties);

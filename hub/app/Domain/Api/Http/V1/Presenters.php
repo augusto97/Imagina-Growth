@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Api\Http\V1;
 
+use App\Domain\Bookings\Balance\AppointmentMoney;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
@@ -249,6 +250,8 @@ final class Presenters
             'starts_at' => self::date($a->starts_at),
             'ends_at' => self::date($a->ends_at),
             'payment_status' => $a->payment_status,
+            // Lo que vale, lo que ha pagado y lo que falta (0.82.0).
+            ...AppointmentMoney::of($a),
             'notes' => $a->notes === null || $pii ? $a->notes : Pii::scrub($a->notes),
             'created_at' => self::date($a->getAttribute('created_at')),
             'updated_at' => self::date($a->getAttribute('updated_at')),

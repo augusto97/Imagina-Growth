@@ -174,6 +174,33 @@ describe('pantalla «Cobros»', () => {
         expect(screen.getByRole('link', { name: 'Descargar' }).getAttribute('href')).toContain('state=paid&days=30');
     });
 
+    it('el anticipo y el saldo de una cita se dicen una sola vez, y lo pagado en el negocio no ofrece nada de la pasarela', async () => {
+        const paid = { status: 'paid' as const, url: null, paid_at: '2026-12-16T09:00:00-05:00', remind_blocked: 'not_pending' as const, can_cancel: false, booking: { appointment_id: 'ap_1', starts_at: '2026-12-20T09:00:00-05:00', date: '2026-12-20' } };
+        reply = () => [
+            200,
+            page([
+                charge({ ...paid, id: 'pyl_d', kind: 'deposit', concept: 'Anticipo · Clase por horas', amount: '24000.00', payment_method: 'PSE' }),
+                charge({ ...paid, id: 'pyl_m', kind: 'balance', concept: 'Saldo · Clase por horas', amount: '20000.00', paid_amount: '20000.00', provider: 'manual', provider_label: 'En el negocio', payment_method: 'efectivo', manual: true }),
+                charge({ ...paid, id: 'pyl_b', kind: 'balance', concept: 'Saldo · Clase por horas', review: 'duplicate', received_amount: '56000.00', paid_amount: '36000.00', extra_amount: '20000.00' }),
+                charge({ ...paid, id: 'pyl_r', kind: 'balance', concept: 'Saldo · Clase por horas', status: 'refunded' }),
+                charge({ ...paid, id: 'pyl_x', review: 'duplicate' }),
+            ]),
+        ];
+        show(undefined, '/w/ws_1/cobros?estado=all');
+        const row = async (id: string) => within(await screen.findByTestId(`charge-${id}`));
+        expect((await row('pyl_d')).getByText('Anticipo · Clase por horas')).toBeTruthy();
+        const manual = await row('pyl_m');
+        expect(manual.getByText('Saldo · Clase por horas')).toBeTruthy();
+        expect(manual.getByText(/^Lo registró Andrea el .* · Cita del .* · Pagado en el negocio \(efectivo\)$/)).toBeTruthy();
+        expect(manual.queryByText(/Lo mandó|Mercado Pago|Pagó el/)).toBeNull();
+        expect(manual.queryByRole('button')).toBeNull();
+        expect(manual.getByRole('link', { name: 'Ver la cita' })).toBeTruthy();
+        expect((await row('pyl_b')).getByText('Pagó $20.000 de más por su cita. Devuélveselos en Mercado Pago.')).toBeTruthy();
+        expect((await row('pyl_r')).getByText('Se devolvió el saldo. Si la cita sigue, ese valor vuelve a quedar por cobrar.')).toBeTruthy();
+        // Los demás cobros, como siempre.
+        expect((await row('pyl_x')).getByText('Lo pagaron dos veces. Devuelve uno de los dos pagos en Mercado Pago.')).toBeTruthy();
+    });
+
     it('busca por persona o valor y un asesor no ve «Descargar»', async () => {
         const user = userEvent.setup();
         reply = () => [200, page([charge()])];

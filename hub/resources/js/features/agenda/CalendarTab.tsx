@@ -66,7 +66,7 @@ function remember(key: string, value: string) {
  * mes o las próximas citas. En el celular, el día (con su tira de la semana), el mes con la lista del día o las
  * próximas, y los filtros en un cajón. `?fecha=AAAA-MM-DD&cita=ap_…` abre ese día y la cita con sus avisos.
  *
- * Las horas apartadas (0.79.0) se pintan entre las citas; `?pago=unplaced|refund_due|held` deja solo los pagos por resolver.
+ * Las horas apartadas (0.79.0) se pintan entre las citas; `?pago=unplaced|refund_due|held|balance` deja solo los pagos por resolver.
  */
 export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOverview; bookFor: string | null; onBookClosed: () => void }) {
     const { t, i18n } = useTranslation();
