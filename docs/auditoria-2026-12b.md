@@ -109,7 +109,7 @@ pasan en el mismo segundo, cuando un dato raro se atraviesa o cuando un servicio
 | M19 | P2 | S | **Las cifras de «Revisar» no cuadran.** Con 162 personas y control del 10 %: 33 la recibirán + 127 quedan fuera + 16 de control = 176. Sin control suman 160: faltan las 2 que se aplazan. | `ReviewCampaign.php:59-76` | Restar el control de «La recibirán» y mostrar las que salen más tarde. | ✅ 0.84.0 |
 | M20 | P2 | S | **Código técnico en «Revisar»:** «Se aplazan por: active_chat 2». Faltan los nombres de cinco motivos. | `app/Domain/Consent/Policy/PolicyDecision.php:157` | Ponerles texto («Está conversando ahora: sale 12 horas después») y una prueba que recorra todos. | ✅ 0.84.0 |
 | M21 | P2 | M | **«Aprobar» repite toda la revisión y arma la lista mientras la persona espera.** Con 20.000 personas la revisión tardó de 5 a 9 s y se hace dos veces. Si además recalcula grupos (hasta 60 s), puede pasar del límite: la persona ve un error y la campaña sale igual. | `ApproveCampaign.php:46,59-66`, `Actions/PrepareCampaignGroups.php` | Al aprobar, dejarla en «Preparando…» al instante y hacer la revisión final y la lista en segundo plano (se une con M1). | ✅ 0.84.0 |
-| M22 | P2 | S | **«Crear la campaña en un clic» para Navidad llega a una sola persona.** La tienda de ejemplo tiene 316 personas con permiso de WhatsApp, pero la campaña va al grupo «Hibernando»: 6 personas y la recibe 1. El WhatsApp tampoco menciona la Navidad: el texto de cada fecha solo se usa en correo. | `Campaigns/Support/CommercialCalendar.php:217`, `Campaigns/Actions/CreateCalendarCampaign.php:96-110` | Usar «Todos los que aceptaron», como las demás fechas; decir cuántas la recibirán antes de crear; un texto de WhatsApp por temporada. | 🔧 en parte (0.84.0) |
+| M22 | P2 | S | **«Crear la campaña en un clic» para Navidad llega a una sola persona.** La tienda de ejemplo tiene 316 personas con permiso de WhatsApp, pero la campaña va al grupo «Hibernando»: 6 personas y la recibe 1. El WhatsApp tampoco menciona la Navidad: el texto de cada fecha solo se usa en correo. | `Campaigns/Support/CommercialCalendar.php:217`, `Campaigns/Actions/CreateCalendarCampaign.php:96-110` | Usar «Todos los que aceptaron», como las demás fechas; decir cuántas la recibirán antes de crear; un texto de WhatsApp por temporada. | ✅ 0.84.0 y 0.85.0 |
 | M23 | P3 | S | Al aprobar de noche dice «empezó el envío» y «Enviando», aunque sale a las 7:00 a. m.; el detalle dice «0 de 146» cuando la revisión dijo 33, y usa «pp» e «IC 95%». | `locales/es-CO/campaigns.json:241`, `Queries/CampaignProgress.php:36` | «Saldrá mañana a las 7:00 a. m.», contar solo a quienes la pueden recibir y explicar el incremento en palabras. | ✅ 0.84.0 |
 | M24 | P3 | S | Una automatización en blanco nace con «2 pendientes» en rojo y con «Inscripción manual o por API», sin decir que lo primero es elegir cuándo empieza. Un texto dice «35 listas» y la biblioteca, 38. | `FlowBuilderPage.tsx`, `flows.json:7,201` | Empezar en «¿Cuándo empieza?» y tomar el número de la biblioteca. | ✅ 0.84.0 |
 | M25 | P3 | S | «WhatsApp en blanco» crea la plantilla al abrir: quedan «WhatsApp nuevo» vacías, que además salen al elegir plantilla. | `resources/js/features/templates/NewTemplateRoute.tsx:21` | Crearla con el primer guardado. | ✅ 0.84.0 |
@@ -360,20 +360,25 @@ Fallas que salieron al corregir, y no estaban en ningún informe:
 | N12 | Los ayudantes con IA proponían en una campaña mensajes que necesitan un carrito, un pedido o una cita. | ✅ 0.84.0 |
 | N13 | El calendario comercial no marcaba como «sin envíos» los domingos y festivos que caían dentro de una temporada. | ✅ 0.84.0 |
 
-## 5. Para decidir con el dueño
+## 5. Lo que decidió el dueño
 
-- **Cuánto vale un lead ganado.** Hoy cuenta el mayor entre lo que pagó y su valor, así que un anticipo puede sumar como la
-  venta completa.
-- **Estrategias en un negocio de servicios:** si la venta salió de un chat y «Responde al instante» está apagada, Estrategias
-  la muestra en $0.
-- **El horario de las citas.** Quien tenía servicios publicados y nunca puso un horario para las citas ahora ofrece las horas de
-  Tu negocio en su página de reservas; antes no ofrecía ninguna.
-- **Devolver solo una parte de una cita cancelada** (una penalidad): al marcarla como devuelta queda como devolución completa.
-- **Un asesor que se ausenta.** Con «Repartir los chats solos» apagado y «Repartir otra vez si su asesor no está» prendido, el chat
-  se le quita y queda sin dueño.
-- **Un texto por encima del tope del canal** no se envía hasta recortarlo. La otra opción es partirlo: «Saldrá en 2 mensajes».
-- **El WhatsApp de cada fecha comercial** (M22): nombrar la Navidad o el Día de la Madre pide una plantilla nueva que cada negocio
-  manda a revisión de Meta. Hoy sale el de «Promoción»; el correo sí nombra la fecha.
+La 0.84.0 dejó siete preguntas. El dueño pidió hacerlas todas como se recomendaban, y quedaron en la 0.85.0:
+
+| La pregunta | Qué se hizo | Estado |
+|---|---|---|
+| **Cuánto vale un lead ganado.** Contaba el mayor entre lo que pagó y su valor: un anticipo podía sumar como la venta completa. | Suma lo que pagó, el día en que pagó. Lo que el equipo gana a mano cuenta con su valor, y «Anotar un pago» suma lo que entró por fuera. | ✅ 0.85.0 |
+| **Devolver solo una parte de una cita cancelada** (una penalidad): quedaba como devolución completa. | Al cancelar y al anotar la devolución se dice cuánto. Lo que el negocio se queda sigue en sus ventas. | ✅ 0.85.0 |
+| **Un asesor que se ausenta.** Con el reparto apagado y «Repartir otra vez si su asesor no está» prendido, el chat quedaba sin dueño. | Pasa directo a otra persona disponible o sigue a su nombre. | ✅ 0.85.0 |
+| **Un texto por encima del tope del canal** no se enviaba hasta recortarlo. | Sale en varios mensajes seguidos, 5 como mucho, y se dice antes: «Saldrá en 2 mensajes». | ✅ 0.85.0 |
+| **El WhatsApp de cada fecha comercial** (M22): salía el de «Promoción», sin nombrar la fecha. | 15 plantillas, una por fecha, con un texto para tiendas y otro para servicios. Cada negocio las manda a revisión de Meta cuando quiera. | ✅ 0.85.0 |
+| **Estrategias en un negocio de servicios:** la venta de un chat salía en $0 con «Responde al instante» apagada. | Ya estaba resuelto en la 0.84.0; se comprobó otra vez en pantalla. | ✅ 0.84.0 |
+| **El horario de las citas.** Sin uno propio, la página de reservas ofrece las horas de Tu negocio; antes no ofrecía ninguna. | Se queda así. | ✅ 0.84.0 |
+
+En la misma versión, por un caso del dueño: «Importar de mi web» decía «No encontramos el mapa del sitio» cuando en realidad el firewall
+de la web nos bloqueaba. Ahora dice la causa, qué IP permitir y cómo (`docs/inteligencia.md` §6.8).
+
+Queda anotado, sin pérdida de mensajes: «Uno por uno», «Hoy» de Leads y el mensaje al confirmar un pago admiten 1.000 letras, y en Instagram
+pueden salir en 2 mensajes sin decirlo antes.
 
 ## 6. Lo que está bien
 
