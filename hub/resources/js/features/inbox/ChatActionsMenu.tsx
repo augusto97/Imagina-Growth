@@ -1,10 +1,11 @@
-import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, Link2, ListChecks, type LucideIcon } from 'lucide-react';
+import { CalendarPlus, CirclePlus, ClipboardList, CreditCard, Link2, ListChecks, type LucideIcon, Ticket } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
+import { LazySellDialogs } from '@/features/packages/LazyPackages';
 import { LazyChargeDialog } from '@/features/payments/LazyChargeDialog';
 import { useChatActions } from './api';
 import { type ActionItem, actionItems, actionQuery, blockKey, entryId, firstPick, matchActions, nextPick, setItems, slashEntries } from './chatActions';
@@ -23,7 +24,7 @@ const LazyBookingDialog = lazyDialog(() => import('./StartBookingDialog').then((
 const LazyQuestionsDialog = lazyDialog(() => import('./StartQuestionsDialog').then((m) => m.StartQuestionsDialog));
 const LazyAccessLinkDialog = lazyDialog(() => import('./AccessLinkDialog').then((m) => m.AccessLinkDialog));
 
-export const ACTION_ICONS: Record<ChatActionKey, LucideIcon> = { booking: CalendarPlus, questions: ListChecks, charge: CreditCard, access_link: Link2, form: ClipboardList };
+export const ACTION_ICONS: Record<ChatActionKey, LucideIcon> = { booking: CalendarPlus, questions: ListChecks, charge: CreditCard, package: Ticket, access_link: Link2, form: ClipboardList };
 
 /** Qué diálogo está abierto y, en «Pedir datos», con qué juego (por su propio atajo). */
 export interface OpenAction {
@@ -76,7 +77,7 @@ export function ChatActionsMenu({ c, className, onPick }: { c: ConversationDetai
                     <span className="igr:@max-2xl:sr-only">{t('chatActions.button')}</span>
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" collisionPadding={8} className="igr:max-h-(--radix-dropdown-menu-content-available-height) igr:w-88 igr:max-w-[calc(100vw-1rem)] igr:overflow-y-auto">
+            <DropdownMenuContent align="start" className="igr:w-88 igr:max-w-[calc(100vw-1rem)]">
                 <DropdownMenuLabel>{t('chatActions.button')}</DropdownMenuLabel>
                 {failed ? (
                     <DropdownMenuItem
@@ -216,6 +217,7 @@ export function ChatActionDialogs({ c, action, onChange }: { c: ConversationDeta
             <LazyBookingDialog c={c} onSendLink={() => onChange({ key: 'access_link' })} {...props('booking')} />
             <LazyQuestionsDialog c={c} initialSet={action?.set ?? null} {...props('questions')} />
             <LazyAccessLinkDialog c={c} {...props('access_link')} />
+            {c.contact ? <LazySellDialogs mode="sell" chat={c.id} packageId={null} contact={{ id: c.contact.id, name: c.contact.name, email: null, phone: null }} {...props('package')} /> : null}
             {c.account?.forms ? <LazyChatFormDialog conversationId={c.id} {...props('form')} /> : null}
             {workspace.connections?.payments === true ? <LazyChargeDialog source={{ kind: 'chat', id: c.id }} provider={null} currency={null} hasChat {...props('charge')} /> : null}
         </>

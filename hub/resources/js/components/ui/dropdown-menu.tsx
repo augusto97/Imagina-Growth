@@ -6,12 +6,14 @@ export const DropdownMenu = Menu.Root;
 export const DropdownMenuTrigger = Menu.Trigger;
 export const DropdownMenuGroup = Menu.Group;
 
-export function DropdownMenuContent({ className, sideOffset = 6, ...props }: ComponentProps<typeof Menu.Content>) {
+/** Un menú más alto que la pantalla se desplaza por dentro: antes se salía por arriba y tapaba sus primeras opciones (0.83.0). */
+export function DropdownMenuContent({ className, sideOffset = 6, collisionPadding = 8, ...props }: ComponentProps<typeof Menu.Content>) {
     return (
         <Menu.Portal>
             <Menu.Content
                 sideOffset={sideOffset}
-                className={cn('igr:z-50 igr:min-w-48 igr:overflow-hidden igr:rounded-xl igr:border igr:bg-popover igr:p-1 igr:text-popover-foreground igr:shadow-lg', className)}
+                collisionPadding={collisionPadding}
+                className={cn('igr:z-50 igr:max-h-(--radix-dropdown-menu-content-available-height) igr:min-w-48 igr:overflow-x-hidden igr:overflow-y-auto igr:rounded-xl igr:border igr:bg-popover igr:p-1 igr:text-popover-foreground igr:shadow-lg', className)}
                 {...props}
             />
         </Menu.Portal>
