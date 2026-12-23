@@ -66,7 +66,7 @@ final class BalanceAgentTool
         }
 
         return ! self::known($run, $a) ? ['payment' => 'deposit_paid', 'payment_note' => self::WHO] : [
-            'payment' => 'deposit_paid', 'total' => $a->total, 'amount_paid' => RefundPolicy::pending($a), 'due' => $a->balance_due, 'currency' => $a->currency,
+            'payment' => 'deposit_paid', 'total' => $a->total, 'amount_paid' => RefundPolicy::left($a), 'due' => $a->balance_due, 'currency' => $a->currency,
             'due_status' => BalanceBook::live($a)?->processing_at !== null ? 'processing' : 'waiting',
         ];
     }

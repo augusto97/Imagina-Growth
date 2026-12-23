@@ -71,6 +71,8 @@
             "numbered": "Se canceló su cita: devuélvele {{amount}} en {{provider}} (pago {{number}}) y márcalo en la cita.",
             "gateway": "Se canceló su cita: devuélvele {{amount}} en {{provider}} y márcalo en la cita.",
             "here": "Se canceló su cita: devuélvele {{amount}} y márcalo en la cita.",
+            "of": "{{amount}} de {{total}}",
+            "more": "{{amount}} más",
             "rest": "Se canceló su cita y faltan {{amount}} por devolver. Devuélveselos o, si te los quedas, cierra la devolución en la cita."
         },
         "refundedPart": "Se devolvieron {{amount}} de {{total}}.",

@@ -75,7 +75,7 @@
                 "refundHours": "Horas de anticipación para devolver",
                 "hoursBefore": "horas",
                 "refundNo": "No se devuelve",
-                "cancelHelp": "Si cancelas tú, siempre se devuelve."
+                "cancelHelp": "Si cancelas tú, eliges si le devuelves todo, una parte o nada."
             },
             "summary": {
                 "team": "Solo lo agenda tu equipo.",

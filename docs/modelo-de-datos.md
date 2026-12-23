@@ -1022,6 +1022,7 @@ borran los de quien lo usaba antes.
 - `2027_10_26_820103`: `appointments.total` (null: no hubo anticipo), `balance_due` (lo que falta), `balance_paid` (lo que ya pagó del saldo) y `balance_waived` (lo que el negocio decidió no cobrar); índice (`workspace_id`, `balance_due`). `price` sigue siendo lo que pagó para reservar. Las tres últimas solo las escribe `Bookings\Balance\BalanceBook`.
 - `2027_10_26_820104`: `payment_links.balance_for`, `payment_links.note` y `payment_account_id` acepta null (arriba).
 - `2027_11_09_840506` (0.84.0): `appointments.refunded_amount`: lo que se devolvió a medias de los pagos de esa cita que siguen recibidos (también de una sin anticipo). La escribe `BalanceBook`; no reabre lo que falta.
+- `2027_11_16_850301` (0.85.0): `appointments.refund_agreed`: lo que el equipo acordó devolver **en total** al cancelar una cita pagada, contando lo que ya se hubiera devuelto; null: todo. La escribe solo `ChangeAppointment::cancel` y cuenta mientras la cita está `refund_due`; al cerrarse queda como lo que se acordó. Lo que falta por devolver sale de `RefundPolicy::pending`, nunca de restar columnas.
 
 ### Paquetes de sesiones (0.83.0)
 

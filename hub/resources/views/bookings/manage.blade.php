@@ -109,8 +109,9 @@
                             @default <span class="badge">{{ __('Agendada') }}</span>
                         @endswitch
                         @if ($payment)
-                            @if ($payment['returned'])<span class="badge">{{ __('Ya te devolvimos :amount', ['amount' => $payment['returned']]) }}</span>@endif
-                            <span class="badge {{ $payment['status'] === 'paid' ? 'ok' : '' }}">{{ match ($payment['status']) { 'paid' => $payment['total'] ? __('Pagaste :amount de :total', ['amount' => $payment['amount'], 'total' => $payment['total']]) : __('Pagaste :amount', ['amount' => $payment['amount']]), 'refund_due' => __('Te devolvemos :amount', ['amount' => $payment['amount']]), default => $payment['total'] ? __('Te devolvimos :amount de :total', ['amount' => $payment['amount'], 'total' => $payment['total']]) : __('Te devolvimos :amount', ['amount' => $payment['amount']]) } }}</span>
+                            @if ($payment['returned'] && ! $payment['missing'])<span class="badge">{{ __('Ya te devolvimos :amount', ['amount' => $payment['returned']]) }}</span>@endif
+                            <span class="badge {{ $payment['status'] === 'paid' ? 'ok' : '' }}">{{ match ($payment['status']) { 'paid' => $payment['total'] ? __('Pagaste :amount de :total', ['amount' => $payment['amount'], 'total' => $payment['total']]) : __('Pagaste :amount', ['amount' => $payment['amount']]), 'refund_due' => $payment['total'] ? __('Te devolvemos :amount de :total', ['amount' => $payment['amount'], 'total' => $payment['total']]) : __('Te devolvemos :amount', ['amount' => $payment['amount']]), default => $payment['total'] ? __('Te devolvimos :amount de :total', ['amount' => $payment['amount'], 'total' => $payment['total']]) : __('Te devolvimos :amount', ['amount' => $payment['amount']]) } }}</span>
+                            @if ($payment['missing'])<span class="badge">{{ __('Ya salieron :back y faltan :due', ['back' => $payment['returned'], 'due' => $payment['missing']]) }}</span>@endif
                         @endif
                     </div>
                 </div>

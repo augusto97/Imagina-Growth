@@ -1,99 +1,19 @@
 <?php
 
-use App\Domain\Agency\Queries\MoneyGenerated;
-use App\Domain\Bookings\Holds\RefundPolicy;
-use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Inbox\Models\ConversationEvent;
-use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
-use App\Domain\Workspaces\Models\AuditLog;
 use App\Domain\Workspaces\Support\AuditEntryPresenter;
 use App\Support\Tenancy\RedisKey;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
-require_once __DIR__.'/BalanceFixtures.php';
+require_once __DIR__.'/RefundFixtures.php';
 
 /*
  * «Ya la devolví» de una cita cancelada, con cuánto se devolvió (0.85.0, docs/diseno/anticipos-citas.md §5.4): todo o una parte. Lo que se
  * queda el negocio, una penalidad, sigue contando como venta; lo devuelto se descuenta una sola vez, lo anote quien lo anote y avise
- * cuando avise la pasarela. Aquí nunca se le pide a la pasarela que devuelva: eso lo hace una persona. Ayudas con el prefijo `penalty`.
+ * cuando avise la pasarela. Aquí nunca se le pide a la pasarela que devuelva: eso lo hace una persona.
  */
-
-/** Una cita de $80.000 pagada completa (pago 9001) que canceló el negocio: queda «por devolver». */
-function penaltyFull($test, array $request = []): Appointment
-{
-    balanceSetup($test, ['deposit_type' => 'full', 'deposit_value' => null]);
-
-    return penaltyCancel($test, balanceBooked($test, request: $request));
-}
-
-/** La misma, en tres pagos: el anticipo de $24.000 (9001), $20.000 en el negocio y $36.000 con el enlace (9002). */
-function penaltySplit($test, array $request = []): Appointment
-{
-    balanceSetup($test);
-    $a = balanceBooked($test, request: $request);
-    $test->travel(1)->minutes();
-    balanceCash($test, $a, '20000');
-    $test->travel(1)->minutes();
-    paidPay($test, balanceLink($test, $a), '9002');
-
-    return penaltyCancel($test, $a);
-}
-
-function penaltyCancel($test, Appointment $a): Appointment
-{
-    $test->actingAs($test->owner)->postJson("{$test->base}/appointments/{$a->publicId()}/cancel")->assertOk()->assertJsonPath('payment_status', 'refund_due');
-
-    return $a->refresh();
-}
-
-/** «Ya la devolví», como lo pide el panel. */
-function penaltyMark($test, Appointment $a, array $body = [], $user = null)
-{
-    return $test->actingAs($user ?? $test->owner)->postJson("{$test->base}/appointments/{$a->publicId()}/refunded", $body);
-}
-
-/** Lo devuelto de ese pago en Mercado Pago, en total, y su aviso. */
-function penaltyNotice($test, string $id, float $total): void
-{
-    $test->mp->payments[$id]['transaction_amount_refunded'] = $total;
-    if ($total >= $test->mp->payments[$id]['transaction_amount']) {
-        $test->mp->payments[$id]['status'] = 'refunded';
-    }
-    paidNotify($test, $id)->assertOk();
-}
-
-/** @return array<string, array{0: string, 1: string|null, 2: string|null}> cada pago por su número: cómo está, lo que queda y lo devuelto a medias */
-function penaltyPayments($test): array
-{
-    return bookingIn($test->ws, fn () => PaymentLink::query()->whereIn('status', ['paid', 'refunded'])->orderBy('paid_at')->orderBy('id')->get()
-        ->mapWithKeys(fn (PaymentLink $l) => [$l->provider === PaymentLink::MANUAL ? 'aquí' : (string) $l->provider_payment_id => [$l->status, $l->paid_amount, $l->refunded_amount]])->all());
-}
-
-/** Lo que suman las ventas del negocio. */
-function penaltySales($test): string
-{
-    return app(MoneyGenerated::class)->forWorkspace($test->ws, CarbonImmutable::now()->startOfMonth(), CarbonImmutable::now()->addDay())['store_total'];
-}
-
-/** @return list<array<string, mixed>> lo que quedó anotado cada vez que se marcó */
-function penaltyAudits($test): array
-{
-    return bookingIn($test->ws, fn () => AuditLog::query()->where('action', 'appointment.refunded')->orderBy('id')->get()->map(fn (AuditLog $l) => ['user' => $l->user_id] + (array) $l->changes)->all());
-}
-
-/** @return array{0: string|null, 1: string, 2: string} en qué va el pago de la cita, lo que ya se le devolvió y lo que queda */
-function penaltyOf($test, Appointment $a): array
-{
-    return bookingIn($test->ws, fn () => [$a->refresh()->payment_status, RefundPolicy::returned($a), RefundPolicy::pending($a)]);
-}
-
-function penaltyTold($test, Appointment $a): ?string
-{
-    return bookingIn($test->ws, fn () => RefundPolicy::told($a->refresh(), $test->service));
-}
 
 it('una parte: lo que se queda el negocio sigue contando como venta y todas las pantallas dicen lo mismo', function () {
     $this->useIngestInfrastructure();
@@ -355,21 +275,26 @@ it('un pago que trajo de más: primero se devuelve lo que sobra, y después se a
     expect(penaltyOf($this, $a))->toBe(['paid', '10000.00', '70000.00'])->and(penaltySales($this))->toBe('70000.00')->and(penaltyPayments($this)['9002'])->toBe(['paid', '16000.00', '10000.00']);
 });
 
-it('la ficha dice cuánto se puede anotar y de qué pagos sale, y solo cuando se puede', function () {
+it('la ficha dice cuánto se le puede devolver y de qué pagos sale, y solo cuando se puede', function () {
     balanceSetup($this);
     $a = balanceBooked($this);
     $url = "{$this->base}/appointments/{$a->publicId()}";
-    $this->actingAs($this->owner)->getJson($url)->assertOk()->assertJsonPath('returnable', null);
+    // En pie: lo que se le devolvería si se cancela. Ya atendida: nada.
+    $row = $this->actingAs($this->owner)->getJson($url)->assertOk()->assertJsonPath('refund', null)->json('returnable');
+    expect(array_diff_key($row, ['payments' => 1]))->toBe(['total' => '24000.00', 'returned' => '0.00', 'left' => '24000.00', 'due' => '0.00', 'currency' => 'COP']);
+    bookingIn($this->ws, fn () => $a->forceFill(['status' => 'completed'])->save());
+    $this->getJson($url)->assertOk()->assertJsonPath('returnable', null);
+    bookingIn($this->ws, fn () => $a->forceFill(['status' => 'confirmed'])->save());
     $this->travel(1)->minutes();
     paidPay($this, balanceLink($this, $a), '9002');
     penaltyCancel($this, $a);
     $row = $this->getJson($url)->assertOk()->json('returnable');
-    expect(array_diff_key($row, ['payments' => 1]))->toBe(['total' => '80000.00', 'returned' => '0.00', 'left' => '80000.00', 'currency' => 'COP'])
+    expect(array_diff_key($row, ['payments' => 1]))->toBe(['total' => '80000.00', 'returned' => '0.00', 'left' => '80000.00', 'due' => '80000.00', 'currency' => 'COP'])
         ->and(array_map(fn (array $p) => [$p['kind'], $p['amount'], $p['payment_id'], $p['provider']], $row['payments']))->toBe([['balance', '56000.00', '9002', 'Mercado Pago'], ['deposit', '24000.00', '9001', 'Mercado Pago']]);
 
     penaltyMark($this, $a, ['amount' => 60000, 'expected' => $row['left']])->assertOk();
     $row = $this->getJson($url)->assertOk()->assertJsonPath('refund', null)->json('returnable');
-    expect(array_diff_key($row, ['payments' => 1]))->toBe(['total' => '80000.00', 'returned' => '60000.00', 'left' => '20000.00', 'currency' => 'COP'])
+    expect(array_diff_key($row, ['payments' => 1]))->toBe(['total' => '80000.00', 'returned' => '60000.00', 'left' => '20000.00', 'due' => '0.00', 'currency' => 'COP'])
         ->and(array_column($row['payments'], 'amount'))->toBe(['20000.00']);
     penaltyMark($this, $a, ['expected' => $row['left']])->assertOk();
     $this->getJson($url)->assertOk()->assertJsonPath('returnable', null)->assertJsonPath('payment_status', 'refunded');

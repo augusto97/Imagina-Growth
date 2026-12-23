@@ -304,9 +304,10 @@ final class BookingManageController
      * la devolución. Null si no pagó por adelantado. Con un anticipo (0.82.0), `amount` es todo lo que ha pagado y `total`, lo que
      * vale, mientras falte algo por pagar. Si le devolvieron una parte y el negocio se quedó con lo demás (0.85.0), es una devolución:
      * `amount` es lo que se le devolvió y `total`, lo que había pagado. Mientras el negocio no la cierra, `returned` es lo que ya salió y
-     * `amount`, lo que falta.
+     * `amount`, lo que falta; si al cancelarla se acordó devolver solo una parte, `amount` es esa parte completa, `total`, lo que pagó y
+     * `missing`, lo que falta de ella si ya salió algo.
      *
-     * @return array{status: string, amount: string, refundable: bool, told: string|null, total: string|null, returned: string|null}|null
+     * @return array{status: string, amount: string, refundable: bool, told: string|null, total: string|null, returned: string|null, missing: string|null}|null
      */
     private static function payment(Appointment $appointment, ?BookingService $service): ?array
     {
@@ -314,19 +315,24 @@ final class BookingManageController
             return null;
         }
         $money = fn (string $amount): string => BookingPageParts::money($amount, (string) $appointment->currency);
-        [$back, $left] = [RefundPolicy::returned($appointment), RefundPolicy::pending($appointment)];
-        $returned = $appointment->payment_status === 'refunded' || ($appointment->payment_status === 'paid' && ! $appointment->isActive() && (float) $back > 0);
+        [$back, $left, $due] = RefundPolicy::figures($appointment);
+        $owes = $appointment->payment_status === 'refund_due' && (float) $due > 0;
+        $part = $owes && (float) $due < (float) $left;
+        $returned = ! $owes && ($appointment->payment_status !== 'paid' || (! $appointment->isActive() && (float) $back > 0));
 
         return [
             'status' => $returned ? 'refunded' : $appointment->payment_status,
-            'amount' => $money($returned ? $back : $left),
+            'amount' => $money(match (true) {
+                $returned => $back, $part => Decimal::add($back, $due), $owes => $due, default => $left,
+            }),
             'refundable' => RefundPolicy::onCancel($appointment, $service),
             'told' => RefundPolicy::told($appointment, $service),
             'total' => match (true) {
-                $returned => (float) $left > 0 ? $money(Decimal::add($back, $left)) : null,
+                $returned, $part => (float) $left > 0 ? $money(Decimal::add($back, $left)) : null,
                 default => (float) $appointment->balance_due > 0 ? $money((string) $appointment->total) : null,
             },
-            'returned' => $appointment->payment_status === 'refund_due' && (float) $back > 0 ? $money($back) : null,
+            'returned' => $owes && (float) $back > 0 ? $money($back) : null,
+            'missing' => $part && (float) $back > 0 ? $money($due) : null,
         ];
     }
 

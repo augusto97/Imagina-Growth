@@ -77,8 +77,8 @@ final class RefundPaidBooking implements ShouldQueue, WorkspaceAware
 
     /**
      * La cita cuyo pago se devolvió. Si se reservó con un anticipo y ya había pagado algo del saldo (0.82.0), una que todavía no
-     * pasa, o que ya estaba «por devolver», sigue así hasta que se devuelvan los dos. Una que ya se atendió no: lo que pagó en
-     * ella es del negocio, y si se quiere devolver, lo decide una persona.
+     * pasa, o que ya estaba «por devolver», sigue así hasta que se devuelvan los dos o salga la parte que se acordó al cancelarla
+     * (0.85.0). Una que ya se atendió no: lo que pagó en ella es del negocio, y si se quiere devolver, lo decide una persona.
      */
     private function appointment(Workspace $ws, Appointment $appointment, ChangeAppointment $change, BalanceBook $book, RecordAuditLog $audit): void
     {
@@ -89,7 +89,8 @@ final class RefundPaidBooking implements ShouldQueue, WorkspaceAware
             }
             $book->recount($appointment);
             $cancel = $appointment->isActive() && CarbonImmutable::instance($appointment->starts_at)->isFuture();
-            $owed = (float) $appointment->balance_paid > 0 && ($cancel || $appointment->payment_status === 'refund_due');
+            $tally = RefundPolicy::tally($appointment);
+            $owed = (float) RefundPolicy::owed($appointment, $tally['total'], $tally['left']) > 0 && ($cancel || $appointment->payment_status === 'refund_due');
             $appointment->payment_status = $owed ? 'refund_due' : 'refunded';
 
             return true;
@@ -98,9 +99,12 @@ final class RefundPaidBooking implements ShouldQueue, WorkspaceAware
             return;
         }
         $left = $appointment->payment_status === 'refund_due';
+        $kept = RefundPolicy::left($appointment);
         $audit->handle('appointment.refunded', $appointment, [
             'amount' => $left ? $appointment->price : RefundPolicy::returned($appointment), 'currency' => $appointment->currency,
-        ] + ($left ? ['left' => $appointment->balance_paid] : []), $ws->id, null, $this->userId);
+        ] + match (true) {
+            $left => ['left' => RefundPolicy::pending($appointment)], (float) $kept > 0 => ['kept' => $kept], default => [],
+        }, $ws->id, null, $this->userId);
         if ($cancel) {
             $change->cancel($ws, $appointment, 'system', 'refunded'); // su aviso ya dice lo que falta devolver
         } elseif ($left && $this->userId === null) {

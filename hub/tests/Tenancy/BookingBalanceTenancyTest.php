@@ -1,9 +1,11 @@
 <?php
 
 use App\Domain\Agency\Queries\MoneyGenerated;
+use App\Domain\Bookings\Actions\ChangeAppointment;
 use App\Domain\Bookings\Balance\ApplyBalancePayment;
 use App\Domain\Bookings\Balance\AppointmentMoney;
 use App\Domain\Bookings\Holds\RefundAppointment;
+use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Payments\Models\PaymentLink;
 use Carbon\CarbonImmutable;
 
@@ -11,7 +13,7 @@ require_once __DIR__.'/../Feature/Bookings/BalanceFixtures.php';
 
 /*
  * El saldo de una cita (0.82.0) no cruza negocios: ni verlo, ni cobrarlo, ni marcarlo pagado, ni deshacerlo, ni perdonarlo, ni
- * mover la cuenta con un trabajo que lleve el espacio de trabajo de otro. Tampoco anotar cuánto se devolvió (0.85.0).
+ * mover la cuenta con un trabajo que lleve el espacio de trabajo de otro. Tampoco acordar ni anotar cuánto se devuelve (0.85.0).
  */
 
 it('un negocio no ve ni toca el saldo de otro', function () {
@@ -67,4 +69,30 @@ it('un negocio no anota la devolución de la cita de otro', function () {
     bookingIn($mine, fn () => app(RefundAppointment::class)->handle($mine, $a->replicate()->forceFill(['id' => $a->id]), '10000.00', null, false, $me->id));
 
     expect(bookingIn($this->ws, fn () => $a->refresh()->payment_status))->toBe('refund_due')->and($a->refunded_amount)->toBeNull()->and($payments())->toBe($before);
+});
+
+it('un negocio no acuerda cuánto se devuelve de la cita de otro ni lo ve en sus cobros', function () {
+    balanceSetup($this);
+    $a = balanceBooked($this);
+    balanceCash($this, $a, '20000');
+    $me = $this->userWith2fa();
+    $mine = $this->workspaceFor($me, 'Mi negocio');
+    $part = ['refund' => true, 'refund_amount' => 30000, 'expected' => '44000.00'];
+
+    $this->actingAs($me);
+    foreach ([$mine, $this->ws] as $ws) {
+        $this->postJson("/api/w/{$ws->publicId()}/bookings/appointments/{$a->publicId()}/cancel", $part)->assertNotFound();
+    }
+    // Ni la clase que lo hace, si le llegara la cita de otro negocio.
+    try {
+        bookingIn($mine, fn () => app(ChangeAppointment::class)->cancel($mine, $a->replicate()->forceFill(['id' => $a->id]), 'staff', refund: true, part: '30000'));
+    } catch (InvalidArgumentException) {
+        // tampoco la encuentra
+    }
+    expect(bookingIn($this->ws, fn () => $a->refresh()->status))->toBe('confirmed')->and($a->payment_status)->toBe('paid')->and($a->refund_agreed)->toBeNull();
+
+    $this->actingAs($this->owner)->postJson("{$this->base}/appointments/{$a->publicId()}/cancel", $part)->assertOk()->assertJsonPath('payment_status', 'refund_due');
+    expect(bookingIn($this->ws, fn () => array_values(RefundPolicy::agreedByPayment())))->toEqualCanonicalizing(['20000.00', '10000.00'])
+        ->and(bookingIn($mine, fn () => RefundPolicy::agreedByPayment()))->toBe([]);
+    $this->actingAs($me)->getJson("/api/w/{$mine->publicId()}/payments/links?state=refund_due")->assertOk()->assertJsonPath('data', [])->assertJsonPath('totals.refund_due.count', 0);
 });

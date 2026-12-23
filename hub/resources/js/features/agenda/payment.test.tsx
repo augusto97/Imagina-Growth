@@ -207,8 +207,8 @@ describe('una cita pagada', () => {
         await user.click(await screen.findByRole('button', { name: 'Cancelar cita' }));
         const ask = await screen.findByRole('alertdialog');
         expect(await within(ask).findByText('Pagó $80.000. ¿Le devuelves el pago?')).toBeInTheDocument();
-        expect(within(ask).getByRole('radio', { name: /Sí, se lo devuelvo/ })).toBeChecked();
-        await user.click(within(ask).getByRole('radio', { name: /No se lo devuelvo/ }));
+        expect(within(ask).getByRole('radio', { name: /^Sí, todo/ })).toBeChecked();
+        await user.click(within(ask).getByRole('radio', { name: /^No/ }));
         await user.click(within(ask).getByRole('button', { name: 'Cancelar cita' }));
         expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/appointments/ap_1/cancel', { refund: false });
     });
@@ -217,7 +217,7 @@ describe('una cita pagada', () => {
         const user = userEvent.setup();
         const due = { ...paidAppointment, status: 'cancelled' as const, payment_status: 'refund_due' as const };
         const back = { ...payment, status: 'refund_due' as const };
-        const returnable = { total: '80000.00', returned: '0.00', left: '80000.00', currency: 'COP', payments: [{ ...back, kind: 'deposit' }] };
+        const returnable = { total: '80000.00', returned: '0.00', left: '80000.00', due: '80000.00', currency: 'COP', payments: [{ ...back, kind: 'deposit' }] };
         const post = mockApi({ detail: { ...due, payment: back, returnable } }).mockResolvedValue({});
         panel(AGENT, due);
         expect(await screen.findByText(/Hay que devolverle \$80\.000/)).toBeInTheDocument();
@@ -229,7 +229,7 @@ describe('una cita pagada', () => {
         // Cuánto se devolvió se pregunta ahí mismo (0.85.0, refund.test.tsx).
         const ask = await screen.findByRole('alertdialog', { name: '¿Cuánto le devolviste a Andrea Gil?' });
         await user.click(within(ask).getByRole('button', { name: 'Anotar la devolución' }));
-        expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/appointments/ap_1/refunded', { expected: '80000.00' });
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/appointments/ap_1/refunded', { amount: '80000.00', expected: '80000.00' });
     });
 });
 

@@ -4,7 +4,7 @@ import { chargesKey } from '@/features/charges/charges';
 import { api, isApiError } from '@/lib/api';
 import { once } from '@/lib/attempts';
 import { agendaKeys } from './api';
-import type { Appointment, AppointmentRefunded, BalanceLinkResult, BalanceMethod, BalanceResult } from './types';
+import type { Appointment, AppointmentCancelled, AppointmentRefunded, BalanceLinkResult, BalanceMethod, BalanceResult } from './types';
 
 /*
  * Lo que falta por cobrar de una cita que se reservó con un anticipo (0.82.0, docs/diseno/anticipos-citas.md §4 y §7). El servidor
@@ -42,6 +42,12 @@ export function useBalanceActions(ws: string, id: string) {
         undo: useMutation({ mutationFn: (payment: string) => api.delete<BalanceResult>(`${url}/balance-paid/${encodeURIComponent(payment)}`), onSettled: done }),
         waive: useMutation({ mutationFn: (reason: string) => api.post<BalanceResult>(`${url}/waive-balance`, { reason }), onSettled: done }),
     };
+}
+
+/** Cancelarla, con lo que se respondió a «¿Le devuelves el pago?» (0.79.0; una parte, 0.85.0). Si falla se vuelve a leer: casi siempre cambió. */
+export function useAppointmentCancel(ws: string, id: string) {
+    const done = useRefreshMoney(ws);
+    return useMutation({ mutationFn: (data: AppointmentCancelled) => api.post<Appointment>(`${appointmentUrl(ws, id)}/cancel`, data), onSettled: done });
 }
 
 /**

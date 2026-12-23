@@ -242,6 +242,11 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
     const failed = (e: unknown) => toast.error(errorMessage(e, t));
     const stage = chargeStage(c);
     const link = canPay ? c.url : null;
+    // Lo que queda cobrado y, si se canceló su cita, lo que hay que devolver: al cancelarla se pudo acordar solo una parte (0.85.0).
+    const paid = c.paid_amount ?? c.amount;
+    const back = c.refund_amount ?? paid;
+    const partBack = Number(back) < Number(paid);
+    const someBack = Number(c.refunded_amount ?? 0) > 0;
 
     // De lo que hay que hacer a lo de a veces: las dos primeras quedan a la vista y las demás van en «…».
     const all: (RowAction | null)[] = [
@@ -280,7 +285,7 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
                 </p>
             </div>
             <div className="igr:space-y-0.5 igr:text-right igr:lg:row-span-2 igr:lg:self-center">
-                <p className="igr:text-body igr:font-semibold igr:tabular-nums">{money(c.status === 'paid' ? (c.paid_amount ?? c.amount) : c.amount)}</p>
+                <p className="igr:text-body igr:font-semibold igr:tabular-nums">{money(c.status !== 'paid' ? c.amount : filter === 'refund_due' ? back : paid)}</p>
                 {/* El filtro ya dice en qué van: aquí solo lo que es distinto. */}
                 {stage !== filter ? <Badge variant={stage === 'review' || stage === 'refund_due' ? 'warning' : c.processing ? 'info' : linkTone(c.status)}>{t(stage === 'processing' ? 'chargeList.processing' : `chargeList.stage.${stage}`)}</Badge> : null}
             </div>
@@ -296,9 +301,15 @@ function ChargeRow({ charge: c, filter }: { charge: Charge; filter: ChargeState 
                     </Attention>
                 ) : null}
                 {c.refund_due ? (
-                    <Attention>{t(`chargeList.refundDue.${Number(c.refunded_amount ?? 0) > 0 ? 'rest' : c.manual ? 'here' : c.payment_id ? 'numbered' : 'gateway'}`, { amount: money(c.paid_amount ?? c.amount), provider: c.provider_label, number: c.payment_id ?? '' })}</Attention>
+                    <Attention>
+                        {t(`chargeList.refundDue.${someBack && !partBack ? 'rest' : c.manual ? 'here' : c.payment_id ? 'numbered' : 'gateway'}`, {
+                            amount: partBack ? t(someBack ? 'chargeList.refundDue.more' : 'chargeList.refundDue.of', { amount: money(back), total: money(paid) }) : money(paid),
+                            provider: c.provider_label,
+                            number: c.payment_id ?? '',
+                        })}
+                    </Attention>
                 ) : null}
-                {c.status === 'paid' && Number(c.refunded_amount ?? 0) > 0 ? (
+                {c.status === 'paid' && someBack ? (
                     <p className="igr:text-support">{t('chargeList.refundedPart', { amount: money(c.refunded_amount ?? '0'), total: money(paidInAll(c.paid_amount, c.refunded_amount)) })}</p>
                 ) : null}
                 {c.kind === 'balance' && c.status === 'refunded' ? <p className="igr:text-support igr:text-muted-foreground">{t('chargeList.balanceRefunded')}</p> : null}

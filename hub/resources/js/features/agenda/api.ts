@@ -187,7 +187,7 @@ export function useAgendaMutations(ws: string) {
             onSuccess: done,
         }),
         change: useMutation({
-            mutationFn: ({ id, action, data }: { id: string; action: AppointmentAction; data?: { start: string; other_time?: boolean } | { staff_id: string } | { refund: boolean } }) =>
+            mutationFn: ({ id, action, data }: { id: string; action: AppointmentAction; data?: { start: string; other_time?: boolean } | { staff_id: string } }) =>
                 api.post<Appointment>(`${base(ws)}/appointments/${enc(id)}/${action}`, data ?? {}),
             onSuccess: done,
         }),
