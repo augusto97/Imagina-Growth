@@ -91,8 +91,8 @@ export function CarouselSourceDialog({
                     </div>
                 ) : null}
                 <section aria-label={t('templates.carousel.sample')} className="igr:space-y-2">
-                    <p className="igr:text-[13px] igr:font-medium igr:text-foreground">{t('templates.carousel.sample')}</p>
-                    {choice.source === 'para_ti' ? <p className="igr:text-xs igr:text-muted-foreground">{t('templates.carousel.forYouSample')}</p> : null}
+                    <p className="igr:text-support igr:font-medium igr:text-foreground">{t('templates.carousel.sample')}</p>
+                    {choice.source === 'para_ti' ? <p className="igr:text-caption igr:text-muted-foreground">{t('templates.carousel.forYouSample')}</p> : null}
                     {sample.isLoading || overview.isLoading ? (
                         <div className="igr:flex igr:gap-3">
                             {[0, 1, 2, 3].map((i) => (
@@ -100,13 +100,13 @@ export function CarouselSourceDialog({
                             ))}
                         </div>
                     ) : products.length === 0 ? (
-                        <p className="igr:rounded-lg igr:border igr:border-dashed igr:p-4 igr:text-center igr:text-[13px] igr:text-muted-foreground">
+                        <p className="igr:rounded-lg igr:border igr:border-dashed igr:p-4 igr:text-center igr:text-support igr:text-muted-foreground">
                             {catalog?.available === false ? t('templates.carousel.noStoreShort') : t('templates.carousel.empty')}
                         </p>
                     ) : (
                         <ul className="igr:flex igr:gap-3 igr:overflow-x-auto igr:pb-2" data-testid="carousel-sample">
                             {products.map((p) => (
-                                <li key={p.id} className="igr:w-28 igr:shrink-0 igr:text-xs">
+                                <li key={p.id} className="igr:w-28 igr:shrink-0 igr:text-caption">
                                     {p.image ? (
                                         <img src={p.image} alt="" className="igr:mb-1.5 igr:size-28 igr:rounded-md igr:border igr:object-cover" loading="lazy" />
                                     ) : (

@@ -1,4 +1,5 @@
 import { CircleAlert, CircleCheck, Clock, Send, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -107,20 +108,35 @@ export function waChangeRejected(template: Pick<TemplateSummary, 'wa_change'>): 
     return template.wa_change != null && template.wa_change.status !== 'PENDING' && template.wa_change.status !== 'IN_APPEAL';
 }
 
+/** Lo que está bien se dice con una palabra: en una lista de 40 aprobadas, la frase entera tapaba a la que pide algo (0.84.0). */
+const SHORT: Partial<Record<WaState, string>> = { approved: 'templates.meta.short.approved', text_only: 'templates.meta.short.text_only' };
+
+/** Un estado con su signo: el que pide atención, entero y con color; el normal, corto y en gris (completo al pasar el mouse). */
+export function StateText({ state, label, children }: { state: WaState; label?: string; children?: ReactNode }) {
+    const { t } = useTranslation();
+    const { icon: Icon, tone } = STATE_STYLE[state];
+    const short = SHORT[state];
+    const long = label ?? t(waStateKeys(state).title);
+    return (
+        <span className={cn('igr:inline-flex igr:items-start igr:gap-1.5 igr:align-top igr:text-support', short ? 'igr:text-muted-foreground' : tone)} title={short && !label ? long : undefined}>
+            <Icon className={cn('igr:mt-[3px] igr:size-3.5 igr:shrink-0', tone)} aria-hidden />
+            <span>
+                {short && !label ? t(short) : long}
+                {children}
+            </span>
+        </span>
+    );
+}
+
 /** El estado en una línea, para la lista. */
 export function WaStatusText({ template, connected, textOnly = false }: { template: TemplateSummary; connected: boolean; textOnly?: boolean }) {
     const { t } = useTranslation();
     const state = waStateOf(template, connected, textOnly);
     if (state === null) return null;
-    const { icon: Icon, tone } = STATE_STYLE[state];
     return (
-        <span className={cn('igr:inline-flex igr:items-start igr:gap-1.5 igr:text-support', tone)}>
-            <Icon className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
-            <span>
-                {t(waStateKeys(state).title)}
-                {template.wa_change ? <span className={cn('igr:block', waChangeRejected(template) ? 'igr:text-destructive' : 'igr:text-warning')}>{t(`templates.wa.change.${waChangeRejected(template) ? 'rejected' : 'pending'}`)}</span> : null}
-            </span>
-        </span>
+        <StateText state={state}>
+            {template.wa_change ? <span className={cn('igr:block', waChangeRejected(template) ? 'igr:text-destructive' : 'igr:text-warning')}>{t(`templates.wa.change.${waChangeRejected(template) ? 'rejected' : 'pending'}`)}</span> : null}
+        </StateText>
     );
 }
 

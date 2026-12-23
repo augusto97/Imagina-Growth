@@ -35,7 +35,7 @@ final class ContactMessagesController
                     'kind' => $m->kind->value,
                     'source_type' => $m->source_type,
                     'source_name' => $m->flow_id !== null ? ($flows[$m->flow_id] ?? null) : ($m->campaign_id !== null ? ($campaigns[$m->campaign_id] ?? null) : null),
-                    'status' => $m->status,
+                    'status' => $m->shownStatus(),
                     'preview' => is_string($preview) ? $preview : null,
                     'button_payload' => $m->direction === 'in' ? ($payload['button_payload'] ?? null) : null,
                     'failed_reason' => $m->failed_reason,

@@ -118,11 +118,12 @@ it('Messenger: el PDF va como adjunto `file` por URL firmada y el pie después; 
     // Meta baja el archivo con la firma.
     expect($this->get($file['message']['attachment']['payload']['url'])->assertOk()->streamedContent())->toStartWith('%PDF');
 
-    // El mensaje guardado es el del archivo (el ID que devuelve Meta para el adjunto) y queda en el chat.
-    $out = ($this->in)(fn () => Message::query()->where('conversation_id', $c->id)->where('direction', 'out')->sole());
-    expect($out->status)->toBe('sent')->and($out->provider_message_id)->toBe('m_OUT1')->and($out->payload['media']['type'])->toBe('document');
-    $last = collect($this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$c->publicId()}")->assertOk()->json('messages'))->last();
-    expect($last['attachments'][0])->toMatchArray(['kind' => 'document', 'mime' => 'application/pdf', 'ready' => true]);
+    // En el chat quedan los dos (0.84.0), cada uno con el ID que le dio Meta.
+    [$out, $text] = ($this->in)(fn () => Message::query()->where('conversation_id', $c->id)->where('direction', 'out')->orderBy('id')->get()->all());
+    expect($out->status)->toBe('sent')->and($out->provider_message_id)->toBe('m_OUT1')->and($out->payload['media']['type'])->toBe('document')
+        ->and($text->status)->toBe('sent')->and($text->provider_message_id)->toBe('m_OUT2')->and($text->payload['text'])->toBe('Te comparto la lista');
+    $shown = collect($this->actingAs($this->owner)->getJson("{$this->api}/conversations/{$c->publicId()}")->assertOk()->json('messages'))->firstWhere('id', $out->publicId());
+    expect($shown['attachments'][0])->toMatchArray(['kind' => 'document', 'mime' => 'application/pdf', 'ready' => true]);
 });
 
 it('Instagram: foto sin pie en un solo mensaje y PDF; el audio no se deja enviar', function () {
@@ -146,8 +147,7 @@ it('Instagram: foto sin pie en un solo mensaje y PDF; el audio no se deja enviar
     expect($this->sent)->toHaveCount(2);
 });
 
-it('si el pie falla, el archivo ya salió: el mensaje queda enviado y no se repite', function () {
-    Log::spy();
+it('si el texto falla, el archivo ya salió y no se repite: el texto queda esperando su propio intento', function () {
     cppInbound($this, '9001', '5551', 'page', 'm_IN2')->assertOk();
     $c = cppChat($this, $this->messenger);
     $this->captionFails = true;
@@ -155,8 +155,17 @@ it('si el pie falla, el archivo ya salió: el mensaje queda enviado y no se repi
     cppSendFile($this, $c, cppPng(), 'Así queda la pared')->assertCreated();
 
     expect($this->sent)->toHaveCount(2)->and($this->sent[0]['message'])->toHaveKey('attachment');
-    $out = ($this->in)(fn () => Message::query()->where('conversation_id', $c->id)->where('direction', 'out')->sole());
-    expect($out->status)->toBe('sent')->and($out->provider_message_id)->toBe('m_OUT1');
+    [$out, $text] = ($this->in)(fn () => Message::query()->where('conversation_id', $c->id)->where('direction', 'out')->orderBy('id')->get()->all());
+    expect($out->status)->toBe('sent')->and($out->provider_message_id)->toBe('m_OUT1')->and($text->status)->not->toBe('sent');
+});
+
+it('lo automático llega junto al driver: el archivo queda enviado aunque el pie falle, y no se repite', function () {
+    Log::spy();
+    $this->captionFails = true;
+    $sent = app(DriverRegistry::class)->for('meta_messenger')->send($this->messenger, new OutgoingMessage(messageId: 'msg_1', to: '9001', isMarketing: false, text: 'Así queda la pared',
+        media: ['type' => 'image', 'url' => 'https://hub.test/m/x/pared.png']));
+
+    expect($sent->ok)->toBeTrue()->and($sent->providerMessageId)->toBe('m_OUT1')->and($this->sent)->toHaveCount(2);
     // Se registra sin datos del contacto: solo el proveedor y el código.
     Log::shouldHaveReceived('warning')->withArgs(fn (string $event, array $ctx) => $event === 'igr.messaging.meta_social_caption_failed'
         && $ctx === ['provider' => 'meta_messenger', 'code' => '2'])->once();

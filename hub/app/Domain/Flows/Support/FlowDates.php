@@ -79,10 +79,10 @@ final class FlowDates
     {
         $anchor = $c['anchor'] ?? 'appointment';
         if (! in_array($anchor, self::ANCHORS, true) || ! in_array($c['direction'] ?? 'before', self::DIRECTIONS, true)) {
-            return __('Elige la fecha de referencia (la cita o un dato del disparador) y si es antes o después.');
+            return __('Elige la fecha que se toma en cuenta (la cita o un dato con el que empezó) y si es antes o después.');
         }
         if ($anchor === 'prop' && preg_match('/^[a-z_][a-z0-9_]{0,40}(\.[a-z0-9_]{1,40}){0,4}$/', (string) ($c['path'] ?? '')) !== 1) {
-            return __('Escribe qué dato del disparador tiene la fecha (por ejemplo, fields.event_date).');
+            return __('Escribe qué dato tiene la fecha (por ejemplo, fields.event_date).');
         }
         if (isset($c['offset']) && Durations::seconds($c['offset']) === null) {
             return __('La diferencia debe estar entre 1 minuto y 365 días.');

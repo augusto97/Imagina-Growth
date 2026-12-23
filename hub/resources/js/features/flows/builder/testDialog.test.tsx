@@ -1,32 +1,63 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from '@/lib/api';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Workspace } from '@/api/types';
+import '@/lib/i18n';
+import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { api, ApiError } from '@/lib/api';
+import type { GraphNode } from '../types';
 import { TestDialog } from './TestDialog';
 
-vi.mock('@/hooks/useWorkspace', () => ({ useWorkspace: () => ({ workspace: { id: 'ws_1', locale: 'es-CO', currency: 'COP' } }), useCan: () => true }));
+const nodes = [
+    { id: 'wa', type: 'send_whatsapp', config: {} },
+    { id: 'tag', type: 'tag', config: {} },
+] as unknown as GraphNode[];
 
-afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
-});
+function show() {
+    const workspace = { id: 'ws_1', name: 'Estudio', country: 'CO', timezone: 'America/Bogota', currency: 'COP', locale: 'es-CO', settings: {}, role: 'owner', abilities: ['manageMarketing'] } as unknown as Workspace;
+    render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <WorkspaceContext.Provider value={{ workspace, me: { user: { id: 'usr_1' }, workspaces: [workspace] } } as never}>
+                <TestDialog flowId="fl_1" open onOpenChange={() => undefined} nodes={nodes} />
+            </WorkspaceContext.Provider>
+        </QueryClientProvider>,
+    );
+}
 
-describe('probar una automatización (0.81.0)', () => {
-    it('se busca a la persona por su nombre, sin pedir el ID', async () => {
-        const user = userEvent.setup();
-        const get = vi.spyOn(api, 'get').mockResolvedValue({ data: [{ id: 'ct_7', name: 'Ana Ruiz', email: null, phone: '+573001112233' }] });
-        const post = vi.spyOn(api, 'post').mockResolvedValue({ steps: [], outcome: 'completed' });
-        render(
-            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-                <TestDialog flowId="fl_1" open onOpenChange={() => undefined} nodes={[]} />
-            </QueryClientProvider>,
-        );
-        await user.type(screen.getByLabelText('Con los datos de (opcional)'), 'Ana');
-        await user.click(await screen.findByRole('button', { name: /Ana Ruiz/ }));
-        expect(get.mock.calls[0]?.[0]).toContain('/contacts?q=Ana');
-        await user.type(screen.getByRole('textbox', { name: /WhatsApp|teléfono|Teléfono|número/i }), '+573009998877');
-        await user.keyboard('{Enter}');
-        expect(post).toHaveBeenCalledWith('/api/w/ws_1/flows/fl_1/test', { contact_id: 'ct_7', phone: '+573009998877' });
+describe('Probar una automatización (0.84.0, revisión M17)', () => {
+    beforeEach(() => {
+        vi.spyOn(api, 'get').mockImplementation(() => new Promise(() => undefined));
+    });
+    afterEach(() => {
+        cleanup();
+        vi.restoreAllMocks();
+    });
+
+    it('cada paso dice qué pasó y por qué, sin códigos', async () => {
+        const post = vi.spyOn(api, 'post').mockResolvedValue({
+            run_id: 'run_1', status: 'completed',
+            steps: [
+                { node_id: 'wa', outcome: 'denied', details: { reason: 'template_error', error: 'Falta elegir qué va en el botón 1 de la plantilla de WhatsApp.' } },
+                { node_id: 'wa', outcome: 'denied', details: { reason: 'no_test_recipient' } },
+                { node_id: 'tag', outcome: 'continue', details: {} },
+            ],
+        });
+        show();
+        fireEvent.change(screen.getByLabelText('Tu WhatsApp para la prueba'), { target: { value: '300 123 4567' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Probar' }));
+        expect(await screen.findByText('Falta elegir qué va en el botón 1 de la plantilla de WhatsApp.')).toBeTruthy();
+        expect(screen.getByText('Falta tu WhatsApp o tu correo para la prueba.')).toBeTruthy();
+        expect(document.body.textContent).not.toMatch(/template_error|no_test_recipient/);
+        expect(post.mock.calls[0]?.[1]).toEqual({ contact_id: null, phone: '300 123 4567' });
+        expect(screen.getByRole('button', { name: 'Probar otra vez' })).toBeTruthy();
+    });
+
+    it('si el teléfono no sirve, lo dice en su campo', async () => {
+        vi.spyOn(api, 'post').mockRejectedValue(new ApiError(422, 'validation', 'Datos', { phone: 'Revisa el número.' }));
+        show();
+        fireEvent.change(screen.getByLabelText('Tu WhatsApp para la prueba'), { target: { value: '12' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Probar' }));
+        await waitFor(() => expect(screen.getAllByText('Revisa el número.')).toHaveLength(1));
+        expect(screen.getByLabelText('Tu WhatsApp para la prueba').getAttribute('aria-invalid')).toBe('true');
     });
 });

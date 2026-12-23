@@ -38,8 +38,11 @@ final class MessageEvents
 
     public function __construct(private readonly HubEvents $hubEvents) {}
 
-    /** @param array<string, mixed> $extra */
-    public function emit(Workspace $workspace, Message $message, string $event, array $extra = [], ?CarbonInterface $at = null): void
+    /**
+     * @param  array<string, mixed>  $extra
+     * @param  string|null  $eventId  fijo cuando lo que lo causó se puede repetir (0.84.0): el mismo ID no cuenta dos veces
+     */
+    public function emit(Workspace $workspace, Message $message, string $event, array $extra = [], ?CarbonInterface $at = null, ?string $eventId = null): void
     {
         // El chat de la web y los avisos del navegador (0.57.0) no están en el contrato de eventos: su atribución sale de
         // MariaDB (enlaces rastreados), sin `message.*`.
@@ -52,7 +55,7 @@ final class MessageEvents
             return;
         }
         try {
-            $this->hubEvents->emit($workspace, $event, $message->eventProperties() + array_filter($extra, fn ($v) => $v !== null), $message->contact_id, null, $at);
+            $this->hubEvents->emit($workspace, $event, $message->eventProperties() + array_filter($extra, fn ($v) => $v !== null), $message->contact_id, null, $at, $eventId);
         } catch (Throwable $e) {
             report($e);
             Log::warning('igr.messaging.event_failed', ['event' => $event, 'message' => $message->id]);

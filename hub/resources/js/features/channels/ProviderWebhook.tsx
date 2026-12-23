@@ -32,7 +32,7 @@ export function ProviderWebhookStep({ provider, url, accountId }: { provider: Pr
     const { t } = useTranslation();
     return (
         <section className="igr:space-y-2 igr:rounded-lg igr:border igr:p-3">
-            <h3 className="igr:text-[13px] igr:font-semibold">{t('channels.webhookSetup.title', { provider: t(`channels.provider.${provider}`) })}</h3>
+            <h3 className="igr:text-support igr:font-semibold">{t('channels.webhookSetup.title', { provider: t(`channels.provider.${provider}`) })}</h3>
             <ProviderWebhook provider={provider} url={url} accountId={accountId} />
         </section>
     );
@@ -83,7 +83,7 @@ function WebhookSecretField({ accountId }: { accountId: string }) {
                 </Button>
             </div>
             <FieldError message={fieldError(save.error, 'secret') ?? (problem === 'format' ? t('channels.webhookSetup.secretFormat') : undefined)} />
-            <p className="igr:text-xs igr:text-muted-foreground">{t('channels.webhookSetup.secretHelp')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('channels.webhookSetup.secretHelp')}</p>
         </div>
     );
 }

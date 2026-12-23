@@ -70,7 +70,7 @@ export function AccountProblem({
                 {checkButton}
                 {problem ? <GuideHelpButton problem={[`${account.provider}_${problem.code}`, problem.code]} /> : null}
             </div>
-            {fix || checkButton ? null : <p className="igr:text-xs igr:text-muted-foreground">{t('channels.problemAskAdmin')}</p>}
+            {fix || checkButton ? null : <p className="igr:text-caption igr:text-muted-foreground">{t('channels.problemAskAdmin')}</p>}
             {linking ? (
                 <Suspense fallback={null}>
                     <RelinkDialog account={account} onClose={() => setLinking(false)} />
@@ -82,7 +82,7 @@ export function AccountProblem({
 
 function Notice({ tone, children }: { tone: 'danger' | 'warning'; children: string }) {
     return (
-        <p role="status" className={cn('igr:rounded-md igr:p-2 igr:text-xs', tone === 'danger' ? 'igr:bg-destructive/10 igr:text-destructive' : 'igr:bg-warning/10 igr:text-warning')}>
+        <p role="status" className={cn('igr:rounded-md igr:p-2 igr:text-caption', tone === 'danger' ? 'igr:bg-destructive-soft igr:text-destructive' : 'igr:bg-warning-soft igr:text-warning')}>
             {children}
         </p>
     );

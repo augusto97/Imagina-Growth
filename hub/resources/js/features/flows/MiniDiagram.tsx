@@ -14,11 +14,11 @@ const PAD = 4;
 function toneOf(step: MiniStep): { box: string; icon: string } {
     const channel = step.channel ?? (step.type === 'send_whatsapp' ? 'whatsapp' : step.type === 'send_email' ? 'email' : step.type === 'send_sms' ? 'sms' : null);
     if (step.type === 'trigger') return { box: 'igr:fill-primary', icon: 'igr:text-primary-foreground' };
-    if (channel === 'whatsapp') return { box: 'igr:fill-success/15', icon: 'igr:text-success' };
-    if (channel === 'email') return { box: 'igr:fill-info/15', icon: 'igr:text-info' };
+    if (channel === 'whatsapp') return { box: 'igr:fill-success-soft', icon: 'igr:text-success' };
+    if (channel === 'email') return { box: 'igr:fill-info-soft', icon: 'igr:text-info' };
     if (channel === 'sms') return { box: 'igr:fill-primary/10', icon: 'igr:text-primary' };
     const category = metaOf(step.type).category;
-    if (category === 'wait') return { box: 'igr:fill-warning/15', icon: 'igr:text-warning' };
+    if (category === 'wait') return { box: 'igr:fill-warning-soft', icon: 'igr:text-warning' };
     if (category === 'logic') return { box: 'igr:fill-primary/10', icon: 'igr:text-primary' };
     return { box: 'igr:fill-muted-foreground/12', icon: 'igr:text-muted-foreground' };
 }

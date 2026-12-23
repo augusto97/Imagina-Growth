@@ -50,6 +50,16 @@ final class TemplateRef
      */
     public static function whatsappIssue(string $workspaceId, mixed $templateId, mixed $templateKey, mixed $accountId = null): ?string
     {
+        return self::whatsappProblem($workspaceId, $templateId, $templateKey, $accountId)['message'] ?? null;
+    }
+
+    /**
+     * Lo mismo con el código de `WhatsAppApproval` y la plantilla (0.84.0): para saber si vale la pena esperar.
+     *
+     * @return array{code: string, message: string, name: string|null, template_id: string}|null
+     */
+    public static function whatsappProblem(string $workspaceId, mixed $templateId, mixed $templateKey, mixed $accountId = null): ?array
+    {
         $id = self::resolve($workspaceId, 'whatsapp', $templateId, $templateKey);
         if ($id === null && is_string($templateKey) && $templateKey !== '') {
             $found = DB::table('templates')->where('workspace_id', $workspaceId)->where('channel', 'whatsapp')->where('status', '!=', 'archived')
@@ -58,7 +68,7 @@ final class TemplateRef
         }
         $issue = $id !== null ? WhatsAppApproval::issue($workspaceId, $id, is_string($accountId) && $accountId !== '' ? $accountId : null) : null;
 
-        return $issue === null ? null : $issue['message'];
+        return $issue === null ? null : $issue + ['template_id' => (string) $id];
     }
 
     /**

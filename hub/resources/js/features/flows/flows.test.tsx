@@ -230,7 +230,7 @@ describe('ajustes del flujo', () => {
 describe('galería de la biblioteca', () => {
     const flow = (key: string, number: number, audience: LibraryFlow['audience'], rank: number | null = null): LibraryFlow => ({
         key, number, name: key, description: '', phase: 2, available: true, module: null, trigger: null, templates: [], missing_templates: [], created_flow_id: null, steps: 3,
-        goal_event: null, goal: 'sell_again', audience, verticals: null, rank, strategy: null, channels: ['email'], messages: 1,
+        goal_event: null, goal: 'sell_again', audience, verticals: null, rank, strategy: null, channels: ['email'], messages: 1, discount: null,
     });
 
     it('pone primero las recomendadas para la vertical y, en servicios, las de servicios antes que las de tienda', () => {

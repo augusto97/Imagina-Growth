@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadTexts } from '@/lib/i18n';
 import { DeadlineField, deadlineProblem, MetaLimitNotice } from './SendLimits';
 import { MessageIssues } from './TemplateIssues';
@@ -7,6 +7,7 @@ import { MessageIssues } from './TemplateIssues';
 beforeAll(async () => {
     await loadTexts(['campaigns']);
 });
+afterEach(cleanup);
 
 describe('hasta cuándo sale una campaña', () => {
     const now = new Date('2026-12-04T15:00:00Z');

@@ -67,7 +67,8 @@ it('baja de un clic (RFC 8058): sin cookies ni CSRF, aplicada en todo el sistema
     $message = Message::withoutWorkspaceScope()->find($result->messageId);
     $token = ContactLinkToken::make($this->ws->id, $this->contact->id, 'email', $message->publicId());
 
-    $this->get('/u/'.$token)->assertOk()->assertSee('Darme de baja')->assertSee('Pinturas La 14');
+    // «Tus citas o pedidos» (0.84.0): una clínica o un taller no tienen pedidos.
+    $this->get('/u/'.$token)->assertOk()->assertSee('Darme de baja')->assertSee('Pinturas La 14')->assertSee('los avisos de tus citas o pedidos');
     $this->call('POST', '/u/'.$token, [], [], [], ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], 'List-Unsubscribe=One-Click')->assertOk()->assertContent('');
 
     app(CurrentWorkspace::class)->run($this->ws, fn () => expect(ContactConsent::query()->where('contact_id', $this->contact->id)->where('channel', 'email')->value('status'))->toBe('revoked'));

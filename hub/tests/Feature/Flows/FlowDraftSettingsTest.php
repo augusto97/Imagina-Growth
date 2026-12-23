@@ -102,7 +102,7 @@ it('no se publica con un correo sin asunto o en blanco', function () {
     $id = $this->actingAs($this->owner)->postJson($this->api(), ['name' => 'Cumple'])->json('id');
     $key = DB::table('templates')->where('workspace_id', $this->ws->id)->where('channel', 'email')->orderBy('id')->first();
     $graph['nodes'][1]['config'] = ['template_id' => 'tpl_'.$key->id];
-    ($this->patch)($id, ['graph' => $graph])->assertOk()->assertJsonPath('issues', []);
+    ($this->patch)($id, ['trigger' => ['type' => 'manual'], 'graph' => $graph])->assertOk()->assertJsonPath('issues', []);
     DB::table('templates')->where('id', $key->id)->update(['subject' => null]);
     expect(($this->act)($id, 'publish')->assertUnprocessable()->json('errors')['graph.nodes.wa'][0])->toContain('asunto');
 });

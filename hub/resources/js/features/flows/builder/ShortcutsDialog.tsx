@@ -38,16 +38,16 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
                     <DialogTitle>{t('flows.canvas.shortcuts')}</DialogTitle>
                     <DialogDescription>{t('flows.canvas.shortcutsHelp')}</DialogDescription>
                 </DialogHeader>
-                <dl className="igr:divide-y igr:text-[13px]">
+                <dl className="igr:divide-y igr:text-support">
                     {SHORTCUTS.map((s) => (
                         <div key={s.label} className="igr:flex igr:items-center igr:justify-between igr:gap-4 igr:py-1.5">
                             <dt>{t(`flows.canvas.keys.${s.label}`)}</dt>
                             <dd className="igr:flex igr:shrink-0 igr:items-center igr:gap-1.5 igr:text-muted-foreground">
                                 {s.keys.map((combo, i) => (
                                     <span key={combo.join('+')} className="igr:inline-flex igr:items-center igr:gap-1">
-                                        {i > 0 ? <span className="igr:text-[11px]">{t('flows.canvas.or')}</span> : null}
+                                        {i > 0 ? <span className="igr:text-caption">{t('flows.canvas.or')}</span> : null}
                                         {combo.map((k) => (
-                                            <Kbd key={k} className="igr:h-6 igr:min-w-6 igr:text-[11px]">
+                                            <Kbd key={k} className="igr:h-6 igr:min-w-6 igr:text-caption">
                                                 {k}
                                             </Kbd>
                                         ))}

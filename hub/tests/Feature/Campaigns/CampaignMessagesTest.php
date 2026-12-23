@@ -98,6 +98,39 @@ it('valida el origen, la versión y que la campaña se pueda editar', function (
     $this->actingAs($viewer)->postJson($this->api("/$other/message"), ['variant' => 'A', 'from' => 'blank'])->assertForbidden();
 });
 
+it('el mensaje se cambia mientras la campaña no haya empezado a salir, y si ya estaba aprobada vuelve a borrador', function () {
+    $id = newCampaign($this);
+    $message = startMessage($this, $id, ['from' => 'blank'])['message']['id'];
+    $edit = fn (string $subject) => $this->actingAs($this->owner)->patchJson("{$this->tpl}/$message", ['subject' => $subject]);
+    $set = fn (array $values) => DB::table('campaigns')->where('id', substr($id, 4))->update($values);
+    $campaign = fn (string $column) => DB::table('campaigns')->where('id', substr($id, 4))->value($column);
+    $reviewed = ['compliance_check' => json_encode(['will_send' => 10]), 'cost_estimate' => json_encode(['total' => 1])];
+
+    // En borrador se guarda, y la revisión que se había hecho con el texto anterior ya no vale.
+    $set($reviewed);
+    $edit('Solo hoy')->assertOk();
+    expect($campaign('compliance_check'))->toBeNull()->and($campaign('cost_estimate'))->toBeNull();
+
+    // Aprobada y sin empezar: guardar lo mismo no la toca; cambiar el texto la devuelve a borrador, como cambiar la campaña.
+    $set(['status' => Campaign::SCHEDULED, ...$reviewed]);
+    $edit('Solo hoy')->assertOk();
+    expect($campaign('status'))->toBe(Campaign::SCHEDULED)->and($campaign('compliance_check'))->not->toBeNull();
+    foreach ([Campaign::SCHEDULED, Campaign::PREPARING, Campaign::AWAITING_META] as $status) {
+        $set(['status' => $status]);
+        $edit("Con la campaña en $status")->assertOk();
+        expect($campaign('status'))->toBe(Campaign::DRAFT);
+    }
+
+    // Ya salió para alguien (enviando, en pausa a mitad de camino o terminada): el resto recibiría otro mensaje.
+    foreach ([Campaign::SENDING, Campaign::PAUSED, Campaign::SENT, Campaign::CANCELLED] as $status) {
+        $set(['status' => $status, 'started_at' => now()]);
+        expect($edit('Tarde')->assertUnprocessable()->json('errors.template.0'))->toBe('La campaña ya empezó a enviarse: su mensaje no se puede cambiar. Para usar otro texto, duplícala.');
+    }
+    $set(['status' => Campaign::CANCELLED, 'started_at' => null]);
+    expect($edit('Tarde')->assertUnprocessable()->json('errors.template.0'))->toBe('La campaña está en pausa o cancelada: su mensaje no se puede cambiar. Para usar otro texto, duplícala.')
+        ->and(DB::table('templates')->where('id', substr($message, 4))->value('subject'))->toBe('Con la campaña en awaiting_meta');
+});
+
 it('prueba A/B: la versión B nace como copia de A, y quitarla borra su mensaje', function () {
     $id = newCampaign($this);
     $a = startMessage($this, $id, ['from' => 'design', 'key' => 'gal_promotion'])['message'];
@@ -170,7 +203,7 @@ it('un diseño de WhatsApp usa la aprobada que ya tiene el negocio o deja el tex
         ->and($fresh['wa_compose']['buttons'][0])->toMatchArray(['type' => 'QUICK_REPLY', 'text' => 'Quiero saber más']);
 
     // Con la de la galería ya instalada y aprobada, la copia queda enlazada a esa aprobación.
-    $installed = $this->template('whatsapp', 'Galería · promoción (WhatsApp)');
+    $installed = $this->template('whatsapp', 'Promoción');
     DB::table('templates')->where('id', substr($installed, 4))->update(['library_key' => 'wa_gal_promotion']);
     $linked = startMessage($this, $id, ['from' => 'design', 'key' => 'wa_gal_promotion'])['message'];
     expect($linked['wa_template_id'])->toBe(DB::table('templates')->where('id', substr($installed, 4))->value('wa_template_id'))
@@ -200,6 +233,11 @@ it('duplicar la campaña copia sus mensajes y borrarla se los lleva', function (
 it('«Guardar como plantilla» copia el mensaje a Plantillas, lista para reutilizar', function () {
     $id = newCampaign($this);
     $message = startMessage($this, $id, ['from' => 'design', 'key' => 'gal_promotion'])['message'];
+    // Mientras tenga el texto de ejemplo del diseño se guarda, pero en borrador (0.84.0).
+    $this->actingAs($this->owner)->postJson("{$this->tpl}/{$message['id']}/save-as-template", ['name' => 'Sin escribir'])->assertCreated()->assertJsonPath('status', 'draft');
+    DB::table('templates')->where('name', 'Sin escribir')->delete();
+    $guide = 'Escribe aquí la promoción: qué incluye, hasta cuándo va y cómo se aprovecha.';
+    $this->actingAs($this->owner)->patchJson("{$this->tpl}/{$message['id']}", ['body_html' => str_replace($guide, 'Hasta el viernes, el segundo va por la mitad.', $message['body_html'])])->assertOk();
 
     $saved = $this->actingAs($this->owner)->postJson("{$this->tpl}/{$message['id']}/save-as-template", ['name' => 'Promo con foto'])->assertCreated();
     expect($saved->json())->toMatchArray(['name' => 'Promo con foto', 'campaign_id' => null, 'library_key' => null, 'status' => 'ready', 'subject' => $message['subject']])

@@ -14,12 +14,11 @@ use App\Domain\Intelligence\Insights\Support\Impact;
 use App\Domain\Intelligence\Insights\Support\Term;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 
 /**
  * #15 Flujo esencial inactivo: sin el flujo de carrito abandonado de la biblioteca
- * activo, el dinero estimado que se pierde = carritos abandonados de 30 días ×
- * tasa de recuperación de referencia (5 % por defecto, editable) × ticket.
+ * activo, el dinero estimado que se pierde = carritos abandonados de 30 días que
+ * no terminaron en compra × tasa de recuperación de referencia (5 % por defecto, editable) × ticket.
  */
 final class EssentialFlowInactiveDetector implements Detector
 {
@@ -37,8 +36,7 @@ final class EssentialFlowInactiveDetector implements Detector
             return [];
         }
         $since = $now->subDays(30);
-        $row = DB::table('carts')->where('workspace_id', $workspace->id)->whereNotNull('abandoned_at')->where('abandoned_at', '>=', $since->utc())
-            ->selectRaw('COUNT(*) AS n, COALESCE(AVG(subtotal_ws), 0) AS ticket')->first();
+        $row = Data::lostCarts($workspace->id, $since)->selectRaw('COUNT(*) AS n, COALESCE(AVG(subtotal_ws), 0) AS ticket')->first();
         if ($row === null) {
             return [];
         }

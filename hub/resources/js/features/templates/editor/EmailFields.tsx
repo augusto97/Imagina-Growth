@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
 import { HelpTip } from '@/components/ui/help-tip';
 import { Input } from '@/components/ui/input';
@@ -14,7 +13,8 @@ import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { useSubjectPreview } from '../api';
-import { PREHEADER_MAX, SUBJECT_MAX, hasLiquid, insertAt, visibleLength } from '../content';
+import { PREHEADER_MAX, SUBJECT_MAX, hasLiquid, visibleLength } from '../content';
+import { useTokenText } from '../wa/useTokenText';
 import type { Draft } from './draft';
 import type { EmailCanvasHandle, EmailOutput } from './EmailCanvas';
 import { VariablePicker } from './VariablePicker';
@@ -26,13 +26,8 @@ import { VariablePicker } from './VariablePicker';
 
 const EmailCanvas = lazy(() => import('./EmailCanvas'));
 
-/** El alto del lienzo: casi toda la pantalla en el escritorio. */
-const CANVAS_HEIGHT = 'igr:h-[900px] igr:md:h-[calc(100vh-208px)] igr:md:min-h-[600px]';
-
-/** El campo por id: los componentes de UI compartidos no reenvían `ref`. */
-function fieldById(id: string): HTMLInputElement | HTMLTextAreaElement | null {
-    return document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
-}
+/** El alto del lienzo: en el escritorio, lo que queda de pantalla debajo de la cabecera y el asunto, para que no haya dos barras de desplazamiento. */
+const CANVAS_HEIGHT = 'igr:h-[900px] igr:md:h-[calc(100vh-318px)] igr:md:min-h-[560px]';
 
 /**
  * Una fila de la tarjeta de asunto y preencabezado (0.61.0): el nombre a la izquierda, el campo sin borde hasta pasar el
@@ -64,46 +59,39 @@ export function LiquidField({
     actions?: React.ReactNode;
 }) {
     const { t } = useTranslation();
+    const field = useTokenText(value, onChange);
     // Lo que ve quien recibe (sin las etiquetas de Liquid), la misma cuenta de la revisión.
     const length = visibleLength(value);
     return (
         <div className="igr:px-3 igr:py-2 igr:sm:px-4">
-            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:md:flex-nowrap">
-                <div className="igr:flex igr:w-full igr:shrink-0 igr:items-center igr:gap-1 igr:md:w-32">
-                    <Label htmlFor={id} className="igr:text-[13px] igr:font-medium igr:text-muted-foreground">
+            <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:lg:flex-nowrap">
+                <div className="igr:flex igr:w-full igr:shrink-0 igr:items-center igr:gap-1 igr:lg:w-32">
+                    <Label htmlFor={id} className="igr:text-support igr:font-medium igr:text-muted-foreground">
                         {label}
                     </Label>
                     {help ? <HelpTip content={help} label={help} /> : null}
                 </div>
                 <Input
                     id={id}
-                    value={value}
-                    onChange={(e) => onChange(e.target.value)}
+                    value={field.text}
+                    onChange={(e) => field.write(e.target.value)}
                     disabled={disabled}
                     aria-invalid={error ? true : undefined}
                     className="igr:h-9 igr:min-w-0 igr:flex-1 igr:border-transparent igr:bg-transparent igr:px-2 igr:shadow-none igr:hover:border-border igr:focus-visible:border-input igr:focus-visible:bg-card"
                 />
-                <span className={length > max ? 'igr:shrink-0 igr:text-xs igr:tabular-nums igr:text-warning' : 'igr:shrink-0 igr:text-xs igr:tabular-nums igr:text-muted-foreground'} aria-live="polite">
+                <span className={cn('igr:shrink-0 igr:text-caption igr:tabular-nums', length > max ? 'igr:text-warning' : 'igr:text-muted-foreground')}>
                     {t('templates.fields.chars', { n: length, max })}
                 </span>
                 <VariablePicker
                     size="icon"
                     disabled={disabled}
                     label={t('templates.variables.insertIn', { field: label })}
-                    onPick={(expr) => {
-                        const el = fieldById(id);
-                        const r = insertAt(value, el?.selectionStart ?? value.length, el?.selectionEnd ?? value.length, expr);
-                        onChange(r.value);
-                        requestAnimationFrame(() => {
-                            el?.focus();
-                            el?.setSelectionRange(r.caret, r.caret);
-                        });
-                    }}
+                    onPick={(expr) => field.insert(expr, id)}
                 />
                 {actions ? <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-1">{actions}</div> : null}
             </div>
             {rendered && hasLiquid(value) ? (
-                <p className="igr:truncate igr:pt-1 igr:text-xs igr:text-muted-foreground igr:md:pl-[140px]" title={rendered}>
+                <p className="igr:truncate igr:pt-1 igr:text-caption igr:text-muted-foreground igr:lg:pl-[148px]" title={rendered}>
                     <span className="igr:font-medium igr:text-foreground">{t('templates.fields.looksLike')}</span> {rendered}
                 </p>
             ) : null}
@@ -177,7 +165,7 @@ export function EmailEditor({
                     rendered={inbox.data?.preheader}
                 />
             </Card>
-            {phone ? <Callout tone="info" title={t('templates.editor.phoneTitle')}>{t('templates.editor.phoneHelp')}</Callout> : null}
+            {phone ? <p className="igr:text-support igr:text-muted-foreground">{t('templates.editor.phoneHelp')}</p> : null}
             {/* El lienzo con su barra (Escritorio o Celular, variables, deshacer, contornos, código) y las pestañas a la derecha. */}
             <div className={cn(CANVAS_HEIGHT, canvasClassName)}>
                 <Suspense fallback={<CanvasSkeleton />}>

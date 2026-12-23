@@ -179,7 +179,7 @@ function FilterValue({ filter: f, prop, options, disabled, onChange }: { filter:
             return (
                 <fieldset className="igr:max-h-40 igr:space-y-1 igr:overflow-y-auto igr:py-1" aria-label={label}>
                     {choices.map((c) => (
-                        <label key={c.id} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                        <label key={c.id} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                             <input
                                 type="checkbox"
                                 checked={picked.includes(c.id)}

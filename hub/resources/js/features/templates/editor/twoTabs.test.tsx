@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ability, Me, Workspace } from '@/api/types';
+import { UnsavedHost } from '@/components/layout/UnsavedHost';
 import { MessageEditor } from '@/features/campaigns/MessageEditor';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import '@/lib/i18n';
@@ -65,9 +66,25 @@ afterEach(() => {
 });
 
 function mount(element: 'page' | 'campaign') {
-    const router = createMemoryRouter([{ path: '/w/:ws/plantillas/:templateId', element: element === 'page' ? <TemplateEditorPage /> : <MessageEditor templateId="tpl_1" canManage onDirtyChange={() => undefined} /> }], {
-        initialEntries: ['/w/ws_1/plantillas/tpl_1'],
-    });
+    const router = createMemoryRouter(
+        [
+            {
+                path: '/w/:ws',
+                element: (
+                    <>
+                        <Link to="/w/ws_1/clientes">Clientes</Link>
+                        <Outlet />
+                        <UnsavedHost />
+                    </>
+                ),
+                children: [
+                    { path: 'clientes', element: <p>Lista de clientes</p> },
+                    { path: 'plantillas/:templateId', element: element === 'page' ? <TemplateEditorPage /> : <MessageEditor templateId="tpl_1" canManage onDirtyChange={() => undefined} /> },
+                ],
+            },
+        ],
+        { initialEntries: ['/w/ws_1/plantillas/tpl_1'] },
+    );
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <WorkspaceContext.Provider value={{ workspace, me }}>
@@ -112,6 +129,29 @@ describe.each(['page', 'campaign'] as const)('dos pestañas con el mismo mensaje
     });
 });
 
+describe('salir de la plantilla con cambios sin guardar', () => {
+    it('ofrece guardar antes de salir (0.84.0)', async () => {
+        stored = sms;
+        mount('page');
+        fireEvent.change(await text(), { target: { value: 'Tu pedido va en camino.' } });
+        fireEvent.click(screen.getByRole('link', { name: 'Clientes' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Guardar y salir' }));
+        expect(await screen.findByText('Lista de clientes')).toBeTruthy();
+        expect(stored.body_text).toBe('Tu pedido va en camino.');
+    });
+
+    it('si no se pudo guardar, se queda y pregunta qué hacer con lo de la otra pestaña', async () => {
+        stored = sms;
+        mount('page');
+        fireEvent.change(await text(), { target: { value: 'Lo mío.' } });
+        stored = { ...sms, body_text: 'Lo de la otra pestaña.', revision: 'r2' };
+        fireEvent.click(screen.getByRole('link', { name: 'Clientes' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Guardar y salir' }));
+        expect(await screen.findByRole('button', { name: 'Ver lo que hay ahora' })).toBeTruthy();
+        expect(screen.queryByText('Lista de clientes')).toBeNull();
+    });
+});
+
 describe('cambiar una de WhatsApp aprobada', () => {
     const wa = { ...sms, channel: 'whatsapp', body_text: 'Hola, vuelve.', wa_template_id: 'WA1', wa_status: 'APPROVED', variables: { body: { 1: 'x' } }, wa_compose: { footer: null, buttons: [] }, wa_numbers: { official: true, text_only: false } } as TemplateDetail;
 
@@ -119,7 +159,7 @@ describe('cambiar una de WhatsApp aprobada', () => {
         stored = { ...wa, wa_change: { status: 'PENDING', rejected_reason: null, rejected_text: null, rejected_advice: null } };
         mount('page');
         expect(await screen.findByText('Meta está revisando el cambio')).toBeTruthy();
-        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Enviar a Meta' }).disabled).toBe(true);
+        expect(screen.queryByRole('button', { name: 'Enviar a Meta' })).toBeNull();
     });
 
     it('si lo rechazó lo dice, y al guardar no toca lo que está enlazado en Meta', async () => {

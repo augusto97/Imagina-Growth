@@ -1,4 +1,4 @@
-import type { CampaignDetail } from './types';
+import type { CampaignDetail, ComplianceCheck } from './types';
 
 /*
  * El asistente de campañas (0.61.0; cinco pasos desde la 0.62.0): qué paso ya está listo (para la barra de pasos) y qué
@@ -44,7 +44,7 @@ export function stepDone(c: Shape, step: WizardStep): boolean {
         case 'schedule':
             return c.send_mode === 'now' || c.send_at !== null;
         case 'review':
-            return c.compliance_check !== null && c.compliance_check.channel_available && c.compliance_check.will_send > 0 && (c.compliance_check.template_issues ?? []).length === 0 && (c.compliance_check.message_issues ?? []).length === 0;
+            return c.compliance_check !== null && c.compliance_check.channel_available && willReceive(c.compliance_check) > 0 && (c.compliance_check.template_issues ?? []).length === 0 && (c.compliance_check.message_issues ?? []).length === 0;
     }
 }
 
@@ -57,6 +57,11 @@ export function missingForReview(c: Shape): Extract<WizardStep, 'audience' | 'co
     if (!hasMessage(c)) return 'content';
     if (!messagesComplete(c)) return 'message';
     return null;
+}
+
+/** Cuántas personas la reciben, a su hora o más tarde. Una revisión guardada antes de la 0.84.0 no lo trae: se calcula. */
+export function willReceive(c: Pick<ComplianceCheck, 'will_receive' | 'will_send' | 'deferred' | 'holdout'>): number {
+    return c.will_receive ?? Math.max(0, c.will_send + c.deferred.reduce((sum, d) => sum + d.count, 0) - c.holdout);
 }
 
 /** El mensaje que se ve en la vista previa: el de la campaña o, con prueba A/B, el de la primera variante que tenga uno. */

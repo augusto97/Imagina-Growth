@@ -17,7 +17,7 @@ export interface PathItem {
 export function SelectionPath({ items, onPick, onRoot }: { items: PathItem[]; onPick: (id: string) => void; onRoot: () => void }) {
     const { t } = useTranslation();
     return (
-        <nav aria-label={t('templates.editor.path.label')} className="igr:flex igr:h-9 igr:shrink-0 igr:items-center igr:gap-0.5 igr:overflow-x-auto igr:border-b igr:bg-muted/30 igr:px-2 igr:text-xs igr:sm:px-3">
+        <nav aria-label={t('templates.editor.path.label')} className="igr:flex igr:h-9 igr:shrink-0 igr:items-center igr:gap-0.5 igr:overflow-x-auto igr:border-b igr:bg-muted/30 igr:px-2 igr:text-caption igr:sm:px-3">
             <button
                 type="button"
                 onClick={onRoot}

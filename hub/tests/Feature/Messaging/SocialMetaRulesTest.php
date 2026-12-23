@@ -290,13 +290,14 @@ it('reintenta los límites de Meta (80006, 80002, 341 e is_transient) y explica 
     expect($send('meta_messenger', $this->messenger)->retryable)->toBeFalse();
 });
 
-it('Instagram mide el texto en bytes: menos de 1.000, y la respuesta privada se corta sin partir una letra', function () {
+it('Instagram mide el texto en bytes: menos de 1.000 en cada mensaje, y la respuesta privada se corta sin partir una letra', function () {
     $ig = smrDriver('meta_instagram');
-    // 500 «ñ» son 500 caracteres pero 1.000 bytes.
-    $long = $ig->send($this->instagram, new OutgoingMessage('msg_1', '7001', false, text: str_repeat('ñ', 500)));
-    expect($long->ok)->toBeFalse()->and($long->errorCode)->toBe('too_long')->and($long->error)->toContain('1.000 bytes')
-        ->and(collect($this->graph)->where('method', 'POST')->count())->toBe(0);
-    expect($ig->send($this->instagram, new OutgoingMessage('msg_2', '7001', false, text: str_repeat('ñ', 499).'a'))->ok)->toBeTrue();
+    $texts = fn (): array => collect($this->graph)->where('method', 'POST')->pluck('body.message.text')->values()->all();
+    // 500 «ñ» son 500 caracteres pero 1.000 bytes: lo que no cabe sale en otro mensaje (0.84.0; antes no salía nada).
+    expect($ig->send($this->instagram, new OutgoingMessage('msg_1', '7001', false, text: str_repeat('ñ', 500)))->ok)->toBeTrue()
+        ->and($texts())->toBe([str_repeat('ñ', 499), 'ñ']);
+    $this->graph = [];
+    expect($ig->send($this->instagram, new OutgoingMessage('msg_2', '7001', false, text: str_repeat('ñ', 499).'a'))->ok)->toBeTrue()->and($texts())->toHaveCount(1);
     // Messenger sigue contando caracteres.
     expect(smrDriver('meta_messenger')->send($this->messenger, new OutgoingMessage('msg_3', '9001', false, text: str_repeat('ñ', 1500)))->ok)->toBeTrue();
 

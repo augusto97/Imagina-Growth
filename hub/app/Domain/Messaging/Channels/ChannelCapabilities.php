@@ -51,6 +51,11 @@ final class ChannelCapabilities
         // Carrusel de productos (0.52.0): de 2 a 10 tarjetas con foto y botón en un solo mensaje (Meta Cloud). Sin esto,
         // cada producto sale con su foto o en un solo texto (`ProductPhotos`).
         public readonly bool $carousel = false,
+        // Las letras que caben en el pie de un archivo (0.84.0): 0 si el canal no junta archivo y texto; null, lo mismo que un
+        // texto. Lo que no cabe sale después, en su propio mensaje (`SendTextParts`).
+        public readonly ?int $maxCaption = null,
+        // `maxText` cuenta bytes y no letras (Instagram): las tildes y los emojis ocupan más de uno.
+        public readonly bool $textBytes = false,
     ) {}
 
     /** Correo y SMS: sin conversación, sin botones de WhatsApp. */
@@ -99,6 +104,8 @@ final class ChannelCapabilities
             'reactions' => $this->reactions,
             'window_24h' => $this->window24h,
             'max_text' => $this->maxText,
+            'text_bytes' => $this->textBytes,
+            'max_caption' => $this->maxCaption,
             'options_as' => $this->optionsAs(),
             'rate_per_second' => $this->ratePerSecond,
             'replies' => $this->replies,

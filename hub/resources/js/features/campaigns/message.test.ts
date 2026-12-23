@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GalleryEntry } from '@/features/gallery/types';
 import type { TemplateSummary } from '@/features/templates/api';
 import {
+    automationOnlyCount,
     channelChangeLoses,
     designChoices,
     extrasPatch,
@@ -101,6 +102,18 @@ describe('las versiones de la campaña', () => {
 });
 
 describe('la galería «¿Con qué empiezas?»', () => {
+    it('no ofrece las que son solo para automatizaciones y deja al final las que hablan de un carrito o un pedido (0.84.0)', () => {
+        const list = [
+            tpl({ id: 'carrito', channel: 'email', about: ['carrito'], needs: ['carrito'], automation_only: true }),
+            tpl({ id: 'recompra', channel: 'email', about: ['carrito'], needs: [], automation_only: false, updated_at: '2026-12-20T10:00:00Z' }),
+            tpl({ id: 'cupon', channel: 'email', about: ['cupon'], needs: ['cupon'], automation_only: false, updated_at: '2026-12-02T10:00:00Z' }),
+            tpl({ id: 'boletin', channel: 'email', about: [], needs: [], automation_only: false }),
+            tpl({ id: 'otro_canal', channel: 'sms', automation_only: true }),
+        ];
+        expect(libraryChoices(list, { channel: 'email' }).map((x) => x.id)).toEqual(['cupon', 'boletin', 'recompra']);
+        expect(automationOnlyCount(list, 'email')).toBe(1);
+    });
+
     it('«Tus plantillas»: del canal, de marketing, sin archivar ni mensajes de otras campañas', () => {
         const list = [
             tpl({ id: 'tpl_ok', wa_status: 'APPROVED' }),

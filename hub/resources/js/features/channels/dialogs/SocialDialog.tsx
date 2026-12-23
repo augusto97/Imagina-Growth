@@ -1,7 +1,5 @@
-import { Link2 } from 'lucide-react';
 import { type SyntheticEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -10,12 +8,14 @@ import { FieldError } from '@/components/ui/misc';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { toast } from '@/stores/toast';
 import { useConnectSocial } from '../api';
+import { ManualSteps } from '../ManualSteps';
 import { fieldError } from '../shared';
 
+const STEPS = ['ids', 'user', 'token'] as const;
+
 /**
- * Messenger o Instagram Direct (M11, Fase 5): con un clic desde Conexiones → Meta (se
- * elige la página y su cuenta de Instagram) o a mano con el ID de la página, su token
- * (de un usuario del sistema) y, para Instagram, el ID de la cuenta profesional.
+ * Messenger o Instagram Direct a mano (M11, Fase 5), cuando la conexión con un clic no sirve: el ID de la página y el token de
+ * un usuario del sistema, con los pasos para sacarlos. La cuenta de Instagram sale de la página si no se escribe (0.84.0).
  */
 export function SocialDialog({ kind, open, onClose }: { kind: 'messenger' | 'instagram'; open: boolean; onClose: () => void }) {
     const { t } = useTranslation();
@@ -27,7 +27,7 @@ export function SocialDialog({ kind, open, onClose }: { kind: 'messenger' | 'ins
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
         connect.mutate(
-            { page_id: form.page_id, page_access_token: form.page_access_token, ig_user_id: kind === 'instagram' ? form.ig_user_id : undefined },
+            { page_id: form.page_id, page_access_token: form.page_access_token, ig_user_id: kind === 'instagram' && form.ig_user_id !== '' ? form.ig_user_id : undefined },
             {
                 onSuccess: (r) => {
                     toast.success(t('channels.toast.connected'));
@@ -46,33 +46,30 @@ export function SocialDialog({ kind, open, onClose }: { kind: 'messenger' | 'ins
                     <DialogTitle>{t(`channels.social.${kind}.title`)}</DialogTitle>
                     <DialogDescription>{t(`channels.social.${kind}.description`)}</DialogDescription>
                 </DialogHeader>
-                <div className="igr:flex igr:items-start igr:gap-3 igr:rounded-lg igr:border igr:p-3">
-                    <Link2 className="igr:mt-0.5 igr:size-4 igr:shrink-0 igr:text-primary" aria-hidden="true" />
-                    <div className="igr:flex-1 igr:space-y-1">
-                        <h3 className="igr:text-[13px] igr:font-semibold">{t('connections.shortcut.title')}</h3>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('connections.shortcut.social')}</p>
-                        <Button variant="outline" size="sm" asChild>
-                            <Link to={`/w/${workspace.id}/conexiones`}>{t('connections.shortcut.go')}</Link>
-                        </Button>
-                    </div>
-                </div>
-                <form id={`igr-${kind}-form`} onSubmit={submit} className="igr:grid igr:gap-3">
+                <form id={`igr-${kind}-form`} onSubmit={submit} className="igr:grid igr:gap-4">
+                    <ManualSteps title={t('channels.wa.manualStepsTitle')} steps={STEPS.map((step) => t(`channels.social.${kind}.steps.${step}`))} />
                     {fields.map((field) => (
-                        <div key={field} className="igr:space-y-1">
+                        <div key={field} className="igr:space-y-1.5">
                             <Label htmlFor={`${kind}-${field}`}>{t(`channels.social.fields.${field}`)}</Label>
                             <Input
                                 id={`${kind}-${field}`}
                                 type={field === 'page_access_token' ? 'password' : 'text'}
                                 inputMode={field === 'page_access_token' ? undefined : 'numeric'}
                                 autoComplete="off"
-                                required
+                                required={field !== 'ig_user_id'}
+                                aria-describedby={field === 'page_id' ? undefined : `${kind}-${field}-help`}
                                 value={form[field]}
                                 onChange={(e) => setForm({ ...form, [field]: e.target.value.trim() })}
                             />
                             <FieldError message={fieldError(connect.error, field)} />
+                            {field === 'page_id' ? null : (
+                                <p id={`${kind}-${field}-help`} className="igr:text-caption igr:text-muted-foreground">
+                                    {t(field === 'ig_user_id' ? 'channels.social.optional' : 'channels.social.tokenHelp')}
+                                </p>
+                            )}
                         </div>
                     ))}
-                    <p className="igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-xs igr:text-muted-foreground">{t(`channels.social.${kind}.rules`)}</p>
+                    <p className="igr:text-caption igr:text-pretty igr:text-muted-foreground">{t(`channels.social.${kind}.rules`)}</p>
                 </form>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>

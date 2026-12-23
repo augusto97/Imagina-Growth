@@ -60,7 +60,7 @@ export function IwManualWebhook({ account, onSaved }: { account: Pick<ChannelAcc
                 <Label htmlFor={`iw-secret-${account.id}`}>{t('channels.imaginaWhats.manual.secret')}</Label>
                 <Input id={`iw-secret-${account.id}`} type="password" autoComplete="off" required minLength={8} maxLength={255} value={secret} onChange={(e) => setSecret(e.target.value)} />
                 <FieldError message={fieldError(save.error, 'secret')} />
-                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.manual.secretHelp')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('channels.imaginaWhats.manual.secretHelp')}</p>
             </div>
             <Button type="submit" size="sm" disabled={secret.trim().length < 8} loading={save.isPending}>
                 {t('channels.imaginaWhats.manual.save')}

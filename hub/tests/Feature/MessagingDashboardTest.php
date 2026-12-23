@@ -97,3 +97,24 @@ it('sin mensajes responde vacío y no mezcla espacios de trabajo', function () {
     $agent = $this->addMember($this->ws, WorkspaceRole::Agent);
     $this->actingAs($agent)->getJson($this->url)->assertForbidden();
 });
+
+it('dice cuánto se generó por los chats, que no es lo mismo que las ventas de un mensaje enviado (0.84.0, R20)', function () {
+    $ws = $this->ws->id;
+    outMessage($ws, ['flow_id' => $this->flow, 'status' => 'delivered', 'delivered_at' => now()]);
+    // Un chat que terminó en un cliente ganado: ningún mensaje enviado se lleva esa venta.
+    DB::table('leads')->insert(['id' => (string) Str::ulid(), 'workspace_id' => $ws, 'contact_id' => (string) Str::ulid(), 'stage' => 'won', 'origin' => 'whatsapp', 'value_ws' => 8790000,
+        'won_at' => now()->subHour(), 'created_at' => now()->subDays(2), 'updated_at' => now()]);
+
+    $data = $this->actingAs($this->owner)->getJson($this->url)->assertOk()->json('data');
+    expect($data['totals']['revenue'])->toEqual(0)->and($data['chats'])->toEqual(['total' => 8790000, 'orders' => 1]);
+    // Con un filtro no se compara: lo de los chats no se parte por dispositivo ni ciudad.
+    expect($this->getJson($this->url.'?device=mobile')->assertOk()->json('data.chats'))->toBeNull();
+});
+
+it('dice cuántas automatizaciones y campañas quedan por fuera de la tabla (0.84.0, R20)', function () {
+    foreach (range(1, 32) as $i) {
+        outMessage($this->ws->id, ['source_type' => 'campaign', 'campaign_id' => (string) Str::ulid(), 'channel' => 'email']);
+    }
+    $data = $this->actingAs($this->owner)->getJson($this->url)->assertOk()->json('data');
+    expect($data['by_source'])->toHaveCount(30)->and($data['by_source_total'])->toBe(32);
+});

@@ -1,14 +1,17 @@
 import { MessageCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardHeading } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
 import { Input, Select } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { waLanguageName } from '@/features/channels/waLanguage';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { useWaSources, type WaVariables } from '../api';
-import { insertAt, missingWaSlots, waBodyOf } from '../content';
+import { missingWaSlots, waBodyOf } from '../content';
+import { PhoneMock, WaBubble } from '../editor/MessageMock';
 import { VariablePicker } from '../editor/VariablePicker';
+import { useTokenText } from './useTokenText';
 
 /*
  * «Usar una plantilla que ya está aprobada en Meta»: elegirla y decir qué dato va en cada parámetro. Es el camino de
@@ -29,33 +32,31 @@ export function WaMappingEditor({ value, onChange, canEdit }: { value: WaMapping
     const setVar = (part: 'header' | 'body' | 'buttons', key: string, v: string) => onChange({ variables: { ...value.variables, [part]: { ...(value.variables[part] ?? {}), [key]: v } } });
 
     return (
-        <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="igr:grid igr:items-start igr:gap-4 igr:lg:grid-cols-[minmax(0,1fr)_340px]">
             <Card>
-                <CardHeader>
-                    <CardTitle>{t('templates.wa.title')}</CardTitle>
-                    <CardDescription>{t('templates.wa.help')}</CardDescription>
-                </CardHeader>
-                <CardContent className="igr:space-y-4">
+                <CardHeading title={t('templates.wa.title')} description={t('templates.wa.help')} className="igr:grid-cols-1" />
+                <div className="igr:space-y-4 igr:px-4 igr:pb-4 igr:sm:px-5 igr:sm:pb-5">
                     {sources.isPending ? (
                         <Skeleton className="igr:h-9" />
                     ) : (sources.data ?? []).length === 0 ? (
                         <EmptyState icon={MessageCircle} title={t('templates.wa.noneTitle')} description={t('templates.wa.editor.noApproved')} />
                     ) : (
-                        <div className="igr:space-y-1.5">
-                            <Label htmlFor="tpl-wa-source">{t('templates.wa.source')}</Label>
-                            <Select id="tpl-wa-source" value={value.wa_template_id ?? ''} disabled={!canEdit} onChange={(e) => onChange({ wa_template_id: e.target.value || null, variables: {} })}>
-                                <option value="">{t('templates.wa.choose')}</option>
-                                {(sources.data ?? []).map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                        {s.name} · {s.language} · {t(`templates.wa.status.${s.status}`, { defaultValue: s.status })}
-                                    </option>
-                                ))}
-                            </Select>
-                        </div>
+                        <Field label={t('templates.wa.source')}>
+                            {(field) => (
+                                <Select {...field} value={value.wa_template_id ?? ''} disabled={!canEdit} onChange={(e) => onChange({ wa_template_id: e.target.value || null, variables: {} })}>
+                                    <option value="">{t('templates.wa.choose')}</option>
+                                    {(sources.data ?? []).map((s) => (
+                                        <option key={s.id} value={s.id}>
+                                            {s.name} · {waLanguageName(s.language)} · {t(`templates.wa.status.${s.status}`, { defaultValue: s.status })}
+                                        </option>
+                                    ))}
+                                </Select>
+                            )}
+                        </Field>
                     )}
-                    {source && (
-                        <div className="igr:space-y-3">
-                            {source.slots.header_media && (
+                    {source ? (
+                        <>
+                            {source.slots.header_media ? (
                                 <MappingRow
                                     label={t('templates.wa.headerMedia', { kind: t(`templates.wa.media.${source.slots.header_media}`) })}
                                     value={value.variables.header_media ?? ''}
@@ -63,7 +64,7 @@ export function WaMappingEditor({ value, onChange, canEdit }: { value: WaMapping
                                     disabled={!canEdit}
                                     missing={missing.includes('header_media')}
                                 />
-                            )}
+                            ) : null}
                             {source.slots.header.map((k) => (
                                 <MappingRow key={`h${k}`} label={t('templates.wa.headerParam', { key: k })} value={value.variables.header?.[k] ?? ''} onChange={(v) => setVar('header', k, v)} disabled={!canEdit} missing={missing.includes(`header.${k}`)} />
                             ))}
@@ -82,47 +83,36 @@ export function WaMappingEditor({ value, onChange, canEdit }: { value: WaMapping
                                     />
                                 ) : null,
                             )}
-                            {source.slots.header.length + source.slots.body.length + source.slots.buttons.length === 0 && !source.slots.header_media && (
-                                <p className="igr:text-[13px] igr:text-muted-foreground">{t('templates.wa.noParams')}</p>
-                            )}
-                        </div>
-                    )}
-                </CardContent>
+                            {source.slots.header.length + source.slots.body.length + source.slots.buttons.length === 0 && !source.slots.header_media ? (
+                                <p className="igr:text-support igr:text-muted-foreground">{t('templates.wa.noParams')}</p>
+                            ) : null}
+                        </>
+                    ) : null}
+                </div>
             </Card>
-            {source && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t('templates.wa.approvedText')}</CardTitle>
-                        <CardDescription>{t('templates.wa.editor.approvedHelp')}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="igr:whitespace-pre-wrap igr:rounded-md igr:bg-muted/50 igr:p-3 igr:text-[13px]">{waBodyOf(source)?.body}</p>
-                    </CardContent>
-                </Card>
-            )}
+            {source ? (
+                <div className="igr:space-y-2">
+                    <PhoneMock business={workspace.name}>
+                        <WaBubble body={waBodyOf(source)?.body ?? ''} />
+                    </PhoneMock>
+                    <p className="igr:text-center igr:text-caption igr:text-muted-foreground">{t('templates.wa.editor.approvedHelp')}</p>
+                </div>
+            ) : null}
         </div>
     );
 }
 
 function MappingRow({ label, value, onChange, disabled, missing }: { label: string; value: string; onChange: (v: string) => void; disabled: boolean; missing: boolean }) {
     const { t } = useTranslation();
-    const id = `wa-${label.replace(/\W+/g, '-')}`;
+    const { text, write, insert } = useTokenText(value, onChange);
     return (
-        <div className="igr:space-y-1.5">
-            <Label htmlFor={id}>{label}</Label>
-            <div className="igr:flex igr:gap-2">
-                <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} placeholder={t('templates.wa.placeholder')} aria-invalid={missing ? true : undefined} />
-                <VariablePicker
-                    size="icon"
-                    disabled={disabled}
-                    onPick={(expr) => {
-                        const el = document.getElementById(id) as HTMLInputElement | null;
-                        const r = insertAt(value, el?.selectionStart ?? value.length, el?.selectionEnd ?? value.length, expr);
-                        onChange(r.value);
-                    }}
-                />
-            </div>
-            {missing && <p className="igr:text-xs igr:text-destructive">{t('templates.wa.missing')}</p>}
-        </div>
+        <Field label={label} error={missing ? t('templates.wa.missing') : undefined}>
+            {(field) => (
+                <div className="igr:flex igr:gap-2">
+                    <Input {...field} value={text} onChange={(e) => write(e.target.value)} disabled={disabled} placeholder={t('templates.wa.placeholder')} />
+                    <VariablePicker size="icon" disabled={disabled} label={t('templates.variables.insertIn', { field: label })} onPick={(expr) => insert(expr, field.id)} />
+                </div>
+            )}
+        </Field>
     );
 }

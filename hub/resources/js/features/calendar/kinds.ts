@@ -48,12 +48,12 @@ export function momentKind(key: string): MomentKind {
     return Object.hasOwn(KIND, key) ? KIND[key as MomentKey] : 'celebration';
 }
 
-/** Los colores de cada clase (fondo suave, texto y punto), con las mismas fichas del sistema de diseño. */
-export const KIND_STYLE: Record<MomentKind, { soft: string; text: string; dot: string; ring: string }> = {
-    sale: { soft: 'igr:bg-warning/12', text: 'igr:text-warning', dot: 'igr:bg-warning', ring: 'igr:ring-warning/30' },
-    celebration: { soft: 'igr:bg-rose-500/10', text: 'igr:text-rose-600 igr:dark:text-rose-400', dot: 'igr:bg-rose-500', ring: 'igr:ring-rose-500/30' },
-    season: { soft: 'igr:bg-info/10', text: 'igr:text-info', dot: 'igr:bg-info', ring: 'igr:ring-info/30' },
-    money: { soft: 'igr:bg-success/10', text: 'igr:text-success', dot: 'igr:bg-success', ring: 'igr:ring-success/30' },
+/** Los colores de cada clase (fondo suave y punto, en la vista por mes), con las mismas fichas del sistema de diseño. */
+export const KIND_STYLE: Record<MomentKind, { soft: string; dot: string; days: string }> = {
+    sale: { soft: 'igr:bg-warning-soft', dot: 'igr:bg-warning-icon', days: 'igr:bg-warning-soft/40' },
+    celebration: { soft: 'igr:bg-rose-500/10', dot: 'igr:bg-rose-500', days: 'igr:bg-rose-500/5' },
+    season: { soft: 'igr:bg-info-soft', dot: 'igr:bg-info-icon', days: 'igr:bg-info-soft/40' },
+    money: { soft: 'igr:bg-success-soft', dot: 'igr:bg-success-icon', days: 'igr:bg-success-soft/40' },
 };
 
 /** El día y el mes de una fecha Y-m-d para la ficha de la fecha: { day: '25', month: 'dic', weekday: 'vie' }. */

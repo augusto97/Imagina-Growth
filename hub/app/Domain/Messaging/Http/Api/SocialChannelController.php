@@ -50,13 +50,14 @@ final class SocialChannelController
         Gate::authorize('ws.manageWorkspace');
         $data = $request->validate([
             'page_id' => ['required', 'string', 'regex:/^\d{5,30}$/'],
-            'ig_user_id' => ['required', 'string', 'regex:/^\d{5,30}$/'],
+            // Opcional desde la 0.84.0: sin ella se toma la cuenta vinculada a la página (la dice Meta).
+            'ig_user_id' => ['nullable', 'string', 'regex:/^\d{5,30}$/'],
             'page_access_token' => ['required', 'string', 'min:20', 'max:1000'],
             'display_name' => ['nullable', 'string', 'max:120'],
         ]);
 
         return $this->connect($driver, Channel::Instagram, [
-            'page_id' => $data['page_id'], 'ig_user_id' => $data['ig_user_id'], 'page_access_token' => $data['page_access_token'],
+            'page_id' => $data['page_id'], 'ig_user_id' => (string) ($data['ig_user_id'] ?? ''), 'page_access_token' => $data['page_access_token'],
         ], $data['display_name'] ?? null);
     }
 

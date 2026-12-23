@@ -46,8 +46,9 @@ it('cada plantilla de la biblioteca se renderiza con datos de ejemplo en todas l
             } else {
                 expect($rendered->text)->not->toBe('', $label)->and($rendered->text)->not->toContain('{{', $label);
             }
-            $errors = array_filter(TemplateChecks::run($template, $this->ws), fn (array $c) => $c['level'] === 'error');
-            expect($errors)->toBe([], $label.': '.json_encode(array_values($errors), JSON_UNESCAPED_UNICODE));
+            // Un diseño de la galería que dice qué escribir se guarda en borrador, y eso es lo único que le falta (0.84.0).
+            $errors = array_values(array_filter(TemplateChecks::run($template, $this->ws), fn (array $c) => $c['level'] === 'error'));
+            expect(array_column($errors, 'code'))->toBe($template->status === 'draft' ? ['sample_text'] : [], $label.': '.json_encode($errors, JSON_UNESCAPED_UNICODE));
             $count++;
         }
     }

@@ -1,18 +1,23 @@
 import { CalendarOff, Clock, Hourglass, Repeat } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SaveBar } from '@/components/SaveBar';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
+import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
+import { dateTimeFormat } from '@/lib/intlCache';
 import { toast } from '@/stores/toast';
 import { errorMessage } from '@/features/contacts/errors';
+import { blockedByError } from '@/lib/staleQuery';
 import { type SendingCountry, type SendingDay, type SendingRules, useSendingRules, useUpdateSendingRules } from './api';
 
 /**
@@ -25,7 +30,7 @@ export function SendingRulesTab() {
     const { workspace } = useWorkspace();
     const rules = useSendingRules(workspace.id);
 
-    if (rules.isError) {
+    if (blockedByError(rules)) {
         return <ErrorState error={rules.error} onRetry={() => void rules.refetch()} />;
     }
     if (rules.isPending) {
@@ -36,18 +41,22 @@ export function SendingRulesTab() {
             </div>
         );
     }
+    const alone = rules.data.countries.length === 1;
+    const { week, waiting } = rules.data;
     return (
         <div className="igr:space-y-6">
-            <DeferredCard rules={rules.data} />
-            <div className="igr:grid igr:gap-4 igr:lg:grid-cols-2">
+            <StaleLine query={rules} />
+            <div className={cn('igr:grid igr:gap-4', !alone && 'igr:lg:grid-cols-2')}>
                 {rules.data.countries.map((c) => (
-                    <CountryCard key={c.country} country={c} main={c.country === rules.data.country} />
+                    <CountryCard key={c.country} country={c} main={c.country === rules.data.country} wide={alone} />
                 ))}
             </div>
             <FrequencyCard
                 key={`${rules.data.frequency.per_week}-${String(rules.data.frequency.one_channel_per_week)}-${String(rules.data.frequency.skip_complaints)}-${String(rules.data.frequency.pause_active_chat)}`}
                 rules={rules.data}
             />
+            {/* Sin nada aplazado ni esperando no hay nada que contar (0.84.0, guía v5). */}
+            {week.total > 0 || week.last_week_total > 0 || waiting.total > 0 ? <DeferredCard rules={rules.data} /> : null}
         </div>
     );
 }
@@ -85,12 +94,13 @@ function countryName(code: string, locale: string): string {
     }
 }
 
-function CountryCard({ country: c, main }: { country: SendingCountry; main: boolean }) {
+/** El horario de un país y sus próximos festivos: al lado si es el único (`wide`), uno debajo del otro si hay varios. */
+function CountryCard({ country: c, main, wide }: { country: SendingCountry; main: boolean; wide: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const dayName = (d: number) => t(`consent.sending.days.${String(d)}`);
     const when = (iso: string) =>
-        new Intl.DateTimeFormat(workspace.locale, {
+        dateTimeFormat(workspace.locale, {
             weekday: 'long',
             day: 'numeric',
             month: 'short',
@@ -108,10 +118,10 @@ function CountryCard({ country: c, main }: { country: SendingCountry; main: bool
 
     return (
         <Card>
-            <CardHeader className="igr:flex-row igr:items-start igr:justify-between igr:gap-2">
+            <CardHeader className="igr:items-start igr:gap-2 igr:sm:flex-row igr:sm:justify-between">
                 <div>
                     <CardTitle className="igr:flex igr:items-center igr:gap-2">
-                        <Clock className="igr:size-4 igr:text-muted-foreground" aria-hidden />
+                        <Clock className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                         {t('consent.sending.country.title', {
                             country: countryName(c.country, workspace.locale),
                         })}
@@ -136,8 +146,9 @@ function CountryCard({ country: c, main }: { country: SendingCountry; main: bool
                     </Badge>
                 )}
             </CardHeader>
-            <CardContent className="igr:space-y-4">
-                <ul className="igr:space-y-1 igr:text-support">
+            <CardContent className={wide ? 'igr:grid igr:gap-x-12 igr:gap-y-5 igr:md:grid-cols-2' : 'igr:space-y-5'}>
+                <div className="igr:space-y-3">
+                <ul className="igr:space-y-1.5 igr:text-support">
                     {dayRanges(c.days).map((r) => (
                         <li key={r.first} className="igr:flex igr:justify-between igr:gap-3">
                             <span className="igr:text-muted-foreground">
@@ -164,25 +175,26 @@ function CountryCard({ country: c, main }: { country: SendingCountry; main: bool
                     </li>
                 </ul>
                 {!c.open_now && c.next_open ? (
-                    <p className="igr:text-caption igr:text-muted-foreground">
+                    <p className="igr:text-support igr:font-medium">
                         {t('consent.sending.country.nextOpen', {
                             when: when(c.next_open),
                         })}
                     </p>
                 ) : null}
-                <div>
-                    <p className="igr:mb-1 igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-muted-foreground">
-                        <CalendarOff className="igr:size-3.5" aria-hidden />
+                </div>
+                <div className={wide ? 'igr:max-md:border-t igr:max-md:pt-4 igr:md:border-l igr:md:pl-12' : 'igr:border-t igr:pt-4'}>
+                    <p className="igr:mb-1.5 igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-medium">
+                        <CalendarOff className="igr:size-3.5 igr:text-muted-foreground" aria-hidden />
                         {t('consent.sending.holidays')}
                     </p>
                     {c.holidays.length === 0 ? (
-                        <p className="igr:text-caption igr:text-muted-foreground">{t('consent.sending.noHolidays')}</p>
+                        <p className="igr:text-support igr:text-muted-foreground">{t('consent.sending.noHolidays')}</p>
                     ) : (
-                        <ul className="igr:space-y-0.5 igr:text-caption">
+                        <ul className="igr:space-y-1.5 igr:text-support">
                             {c.holidays.map((h) => (
                                 <li key={h.date} className="igr:flex igr:justify-between igr:gap-3">
-                                    <span className="igr:tabular-nums">{holiday(h.date)}</span>
                                     <span className="igr:text-muted-foreground">{h.name}</span>
+                                    <span className="igr:tabular-nums">{holiday(h.date)}</span>
                                 </li>
                             ))}
                         </ul>
@@ -206,23 +218,37 @@ function FrequencyCard({ rules }: { rules: SendingRules }) {
     const [pauseActiveChat, setPauseActiveChat] = useState(f.pause_active_chat ?? true);
     const dirty = perWeek !== f.per_week || oneChannel !== f.one_channel_per_week || skipComplaints !== (f.skip_complaints ?? true) || pauseActiveChat !== (f.pause_active_chat ?? true);
     const options = Array.from({ length: f.max_per_week }, (_, i) => i + 1);
+    const submit = () =>
+        update.mutate(
+            { marketing_per_week: perWeek, one_channel_per_week: oneChannel, skip_complaints: skipComplaints, pause_active_chat: pauseActiveChat },
+            { onSuccess: () => toast.success(t('consent.sending.frequency.saved')) },
+        );
+    const discard = () => {
+        setPerWeek(f.per_week);
+        setOneChannel(f.one_channel_per_week);
+        setSkipComplaints(f.skip_complaints ?? true);
+        setPauseActiveChat(f.pause_active_chat ?? true);
+        update.reset();
+    };
+    useUnsaved(dirty, submit, { within: ['seccion'] });
 
     return (
+        <div>
         <Card>
             <CardHeader>
                 <CardTitle className="igr:flex igr:items-center igr:gap-2">
-                    <Repeat className="igr:size-4 igr:text-muted-foreground" aria-hidden />
+                    <Repeat className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                     {t('consent.sending.frequency.title')}
                 </CardTitle>
                 <CardDescription>{t('consent.sending.frequency.description')}</CardDescription>
             </CardHeader>
-            <CardContent className="igr:space-y-4">
+            <CardContent className="igr:divide-y igr:*:py-4 igr:*:first:pt-0 igr:*:last:pb-0">
                 <div className="igr:flex igr:items-start igr:justify-between igr:gap-4">
                     <div>
                         <p className="igr:text-support igr:font-medium">{t('consent.sending.frequency.perDay')}</p>
                         <p className="igr:text-caption igr:text-muted-foreground">{t('consent.sending.frequency.perDayHelp')}</p>
                     </div>
-                    <span className="igr:text-support igr:font-semibold igr:tabular-nums">
+                    <span className="igr:shrink-0 igr:text-support igr:font-semibold igr:whitespace-nowrap igr:tabular-nums">
                         {t('consent.sending.frequency.perDayValue', {
                             count: f.per_day,
                         })}
@@ -240,7 +266,7 @@ function FrequencyCard({ rules }: { rules: SendingRules }) {
                     </div>
                     <Select
                         id="sending-per-week"
-                        className="igr:w-40"
+                        className="igr:w-full igr:sm:w-60"
                         value={String(perWeek)}
                         disabled={!canManage}
                         onChange={(e) => setPerWeek(Number(e.target.value))}
@@ -276,32 +302,11 @@ function FrequencyCard({ rules }: { rules: SendingRules }) {
                     label={t('consent.sending.frequency.pauseActiveChat')}
                     description={t('consent.sending.frequency.pauseActiveChatHelp')}
                 />
-                <FieldError message={update.isError ? errorMessage(update.error, t) : undefined} />
             </CardContent>
-            {canManage ? (
-                <CardFooter className="igr:justify-end">
-                    <Button
-                        disabled={!dirty}
-                        loading={update.isPending}
-                        onClick={() =>
-                            update.mutate(
-                                {
-                                    marketing_per_week: perWeek,
-                                    one_channel_per_week: oneChannel,
-                                    skip_complaints: skipComplaints,
-                                    pause_active_chat: pauseActiveChat,
-                                },
-                                {
-                                    onSuccess: () => toast.success(t('consent.sending.frequency.saved')),
-                                },
-                            )
-                        }
-                    >
-                        {t('consent.sending.frequency.save')}
-                    </Button>
-                </CardFooter>
-            ) : null}
         </Card>
+        <FieldError className="igr:mt-2" message={update.isError ? errorMessage(update.error, t) : undefined} />
+        <SaveBar dirty={dirty} saving={update.isPending} onSave={submit} onDiscard={discard} saveLabel={t('consent.sending.frequency.save')} />
+        </div>
     );
 }
 
@@ -311,7 +316,7 @@ function DeferredCard({ rules }: { rules: SendingRules }) {
     const { week, waiting } = rules;
     const n = (v: number) => formatNumber(v, workspace.locale);
     const when = (iso: string) =>
-        new Intl.DateTimeFormat(workspace.locale, {
+        dateTimeFormat(workspace.locale, {
             weekday: 'long',
             day: 'numeric',
             month: 'short',
@@ -336,18 +341,21 @@ function DeferredCard({ rules }: { rules: SendingRules }) {
                         : t('consent.sending.week.total', {
                               count: week.total,
                               n: n(week.total),
-                          })}{' '}
-                    <span className="igr:text-muted-foreground">
-                        {t('consent.sending.week.lastWeek', {
-                            count: week.last_week_total,
-                            n: n(week.last_week_total),
-                        })}
-                    </span>
+                          })}
+                    {week.last_week_total > 0 ? (
+                        <span className="igr:text-muted-foreground">
+                            {' '}
+                            {t('consent.sending.week.lastWeek', {
+                                count: week.last_week_total,
+                                n: n(week.last_week_total),
+                            })}
+                        </span>
+                    ) : null}
                 </p>
                 {week.reasons.length > 0 ? (
-                    <ul className="igr:divide-y igr:rounded-lg igr:border igr:text-support">
+                    <ul className="igr:divide-y igr:border-y igr:text-support">
                         {week.reasons.map((r) => (
-                            <li key={r.reason} className="igr:flex igr:items-center igr:justify-between igr:gap-3 igr:px-3 igr:py-2">
+                            <li key={r.reason} className="igr:flex igr:items-center igr:justify-between igr:gap-3 igr:py-2">
                                 <span>
                                     {t(`consent.sending.reasons.${r.reason}`, {
                                         defaultValue: t('consent.sending.reasons.other'),
@@ -358,7 +366,7 @@ function DeferredCard({ rules }: { rules: SendingRules }) {
                         ))}
                     </ul>
                 ) : null}
-                <p className="igr:text-caption igr:text-muted-foreground">
+                <p className="igr:text-support igr:text-muted-foreground">
                     {waiting.total === 0
                         ? t('consent.sending.waiting.none')
                         : waiting.next_at

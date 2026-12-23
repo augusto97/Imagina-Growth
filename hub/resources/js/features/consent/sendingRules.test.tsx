@@ -165,13 +165,16 @@ describe('reglas de envío (M10)', () => {
         const select = await screen.findByLabelText('Por semana');
         expect(within(select).getAllByRole('option')).toHaveLength(6);
         expect(screen.getByText('1 al día')).toBeInTheDocument();
-        const save = screen.getByRole('button', {
-            name: 'Guardar los límites',
-        });
-        expect(save).toBeDisabled();
+        // «Guardar» sale cuando hay algo que guardar (0.84.0); «Descartar» lo deja como estaba.
+        const save = () => screen.queryByRole('button', { name: 'Guardar los límites' });
+        expect(save()).toBeNull();
+        await user.selectOptions(select, '5');
+        await user.click(screen.getByRole('button', { name: 'Descartar' }));
+        expect(select).toHaveValue('3');
+        expect(save()).toBeNull();
         await user.selectOptions(select, '2');
         await user.click(screen.getByRole('switch', { name: 'Un solo canal por semana' }));
-        await user.click(save);
+        await user.click(screen.getByRole('button', { name: 'Guardar los límites' }));
         expect(put).toHaveBeenCalledWith('/api/w/ws_1/consent/sending-rules', {
             marketing_per_week: 2,
             one_channel_per_week: true,
@@ -181,7 +184,7 @@ describe('reglas de envío (M10)', () => {
         await waitFor(() => expect(useToasts.getState().toasts.at(-1)?.title).toBe('Listo: los límites nuevos valen desde ya'));
     });
 
-    it('quien no maneja el marketing los ve pero no los cambia; sin aplazados lo dice', async () => {
+    it('quien no maneja el marketing los ve pero no los cambia; sin nada aplazado, no ocupa lugar', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(
             rules({
                 week: {
@@ -203,7 +206,6 @@ describe('reglas de envío (M10)', () => {
         render(wrap(<SendingRulesTab />, ['viewWorkspace']));
         expect(await screen.findByLabelText('Por semana')).toBeDisabled();
         expect(screen.queryByRole('button', { name: 'Guardar los límites' })).not.toBeInTheDocument();
-        expect(screen.getByText('Esta semana no se aplazó nada.')).toBeInTheDocument();
-        expect(screen.getByText('Ahora no hay nada esperando para salir.')).toBeInTheDocument();
+        expect(screen.queryByText('Lo aplazado esta semana')).toBeNull();
     });
 });

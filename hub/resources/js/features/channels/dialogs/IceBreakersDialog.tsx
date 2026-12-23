@@ -9,6 +9,7 @@ import { FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import type { ChannelAccount } from '../api';
 import { breakersBody, breakersForm, breakersTooLong, type IceBreakersData, useIceBreakers, useSaveIceBreakers } from '../iceBreakers';
@@ -33,7 +34,7 @@ export default function IceBreakersDialog({ account, onClose }: { account: Chann
                         <Skeleton className="igr:h-10" />
                         <Skeleton className="igr:h-10" />
                     </div>
-                ) : query.isError || !account ? (
+                ) : blockedByError(query) || !account ? (
                     <Callout tone="danger" title={t('channels.iceBreakers.loadFailed')}>
                         {isApiError(query.error) ? query.error.message : null}
                     </Callout>
@@ -71,7 +72,7 @@ function BreakersForm({ account, data, onClose }: { account: ChannelAccount; dat
                     <div key={`ib-${i}`} className="igr:space-y-1.5">
                         <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
                             <Label htmlFor={`ib-${i}`}>{t('channels.iceBreakers.label', { n: i + 1 })}</Label>
-                            <span className={q.trim().length > data.question_max ? 'igr:text-xs igr:text-destructive igr:tabular-nums' : 'igr:text-xs igr:text-muted-foreground igr:tabular-nums'}>
+                            <span className={q.trim().length > data.question_max ? 'igr:text-caption igr:text-destructive igr:tabular-nums' : 'igr:text-caption igr:text-muted-foreground igr:tabular-nums'}>
                                 {q.trim().length}/{data.question_max}
                             </span>
                         </div>
@@ -88,20 +89,20 @@ function BreakersForm({ account, data, onClose }: { account: ChannelAccount; dat
 
             {questions.length > 0 ? (
                 <div className="igr:space-y-1.5 igr:rounded-lg igr:bg-muted igr:p-3" aria-label={t('channels.iceBreakers.preview')}>
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('channels.iceBreakers.preview')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('channels.iceBreakers.preview')}</p>
                     <div className="igr:flex igr:flex-col igr:items-center igr:gap-1.5">
                         {questions.map((q) => (
-                            <span key={q} className="igr:rounded-full igr:border igr:border-border igr:bg-background igr:px-3 igr:py-1 igr:text-[13px]">
+                            <span key={q} className="igr:rounded-full igr:border igr:border-border igr:bg-background igr:px-3 igr:py-1 igr:text-support">
                                 {q}
                             </span>
                         ))}
                     </div>
                 </div>
             ) : (
-                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.iceBreakers.none')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('channels.iceBreakers.none')}</p>
             )}
 
-            <p className="igr:text-xs igr:text-muted-foreground">{t('channels.iceBreakers.howItWorks')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('channels.iceBreakers.howItWorks')}</p>
 
             {save.isError ? <Callout tone="danger">{isApiError(save.error) ? (save.error.fieldErrors.questions ?? save.error.message) : t('channels.iceBreakers.saveFailed')}</Callout> : null}
 

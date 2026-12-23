@@ -15,9 +15,7 @@ use App\Domain\Inbox\Actions\AssignConversation;
 use App\Domain\Inbox\Events\InboundHints;
 use App\Domain\Inbox\Events\InboundMessageReceived;
 use App\Domain\Inbox\Jobs\BlockAtProvider;
-use App\Domain\Inbox\Jobs\StoreInboundMedia;
 use App\Domain\Inbox\Models\ConversationNote;
-use App\Domain\Inbox\Models\MessageAttachment;
 use App\Domain\Inbox\Realtime\InboxUpdated;
 use App\Domain\Measurement\AdChats\AdChatOrigin;
 use App\Domain\Messaging\Channels\Data\InboundMessage;
@@ -51,11 +49,13 @@ use App\Support\Pii\BlindIndex;
 use App\Support\Tenancy\CurrentWorkspace;
 use App\Support\Tenancy\RedisKey;
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Ramsey\Uuid\Uuid;
 use Throwable;
 
 /**
@@ -81,6 +81,12 @@ use Throwable;
  */
 final class InboundHandler
 {
+    /** Guardado, pero todavía sin todos sus pasos (0.84.0): al terminar pasa a `received`. */
+    public const RECEIVING = 'receiving';
+
+    /** Lo que dura la marca de «lo estoy guardando»: más que lo que puede durar una petición (60 s). */
+    private const CLAIM_SECONDS = 90;
+
     public function __construct(
         private readonly CurrentWorkspace $current,
         private readonly HubEvents $hubEvents,
@@ -93,26 +99,93 @@ final class InboundHandler
     {
         $workspace = Workspace::query()->findOrFail($account->workspace_id);
         // Un mismo aviso que llega dos veces a la vez (el proveedor reintenta mientras el primero sigue en curso) entra
-        // una sola vez (0.67.0, auditoría C11): se reserva el ID del mensaje de esta cuenta antes de mirar la base.
-        $claim = $in->type !== 'reaction' && $in->providerMessageId !== ''
-            ? RedisKey::for($workspace->id, 'inbound:'.$account->id.':'.sha1($in->providerMessageId))
-            : null;
-        if ($claim !== null && ! Cache::add($claim, 1, now()->addMinutes(10))) {
-            return null;
+        // una sola vez (0.67.0, auditoría C11): se marca el ID del mensaje de esta cuenta mientras se guarda.
+        $claim = $in->type !== 'reaction' && $in->providerMessageId !== '' ? self::claim($account, $in->providerMessageId) : null;
+        if ($claim !== null && ! $claim->get()) {
+            // Otro proceso lo tiene. Si ya quedó completo no falta nada; si no, el proveedor tiene que insistir (0.84.0): decirle
+            // «ya está» lo perdía cuando ese proceso moría antes de guardarlo.
+            if ($this->isComplete($account, $in->providerMessageId)) {
+                return null;
+            }
+            throw new InboundRetry('Otro proceso está guardando este mensaje.');
         }
         try {
-            $message = $this->inTurn($workspace, $account, $in->from !== '' ? $in->from : (string) $in->userId, fn (): ?Message => $this->receive($workspace, $account, $in, $old));
-        } catch (Throwable $e) {
-            if ($claim !== null) {
-                Cache::forget($claim);
-            }
-            throw $e;
+            return $this->inTurn($workspace, $account, $in->from !== '' ? $in->from : (string) $in->userId, fn (): ?Message => $this->receive($workspace, $account, $in, $old));
+        } finally {
+            $claim?->release(); // desde aquí manda la base: el mensaje ya está, o un reintento se vuelve a evaluar
         }
-        if ($message === null && $claim !== null) {
-            Cache::forget($claim); // no se guardó nada: un reintento se vuelve a evaluar
+    }
+
+    /**
+     * Termina un mensaje que se guardó y se cortó (0.84.0, `RECEIVING`): los pasos que faltaban, sin repetir los que ya se hicieron.
+     * Con `$quiet` (lleva mucho o falla cada vez) solo queda a la vista en su chat, sin despertar a la IA ni avisar. Devuelve
+     * false si otro proceso ya lo tiene o ya no hacía falta. La usan el reintento del proveedor y `UnfinishedInbound`.
+     */
+    public function resume(ChannelAccount $account, Message $message, bool $quiet = false): bool
+    {
+        $claim = self::claim($account, (string) $message->provider_message_id);
+        if (! $claim->get()) {
+            return false;
         }
+        try {
+            $workspace = Workspace::query()->findOrFail($account->workspace_id);
+
+            return $this->current->run($workspace, function () use ($workspace, $account, $message, $quiet): bool {
+                $fresh = Message::query()->find($message->id);
+
+                return $fresh !== null && $fresh->status === self::RECEIVING && $this->again($workspace, $account, $fresh, $quiet) !== null;
+            });
+        } finally {
+            $claim->release();
+        }
+    }
+
+    private static function claim(ChannelAccount $account, string $providerMessageId): Lock
+    {
+        return Cache::lock(RedisKey::for($account->workspace_id, 'inbound:'.$account->id.':'.sha1($providerMessageId)), self::CLAIM_SECONDS);
+    }
+
+    private function isComplete(ChannelAccount $account, string $providerMessageId): bool
+    {
+        return Message::withoutWorkspaceScope()->where('workspace_id', $account->workspace_id)->where('channel_account_id', $account->id)
+            ->where('provider_message_id', $providerMessageId)->where('direction', 'in')->where('status', '!=', self::RECEIVING)->exists();
+    }
+
+    /** Los pasos que faltaban de un mensaje guardado a mitad, con lo que quedó guardado (`StoredInbound`). */
+    private function again(Workspace $workspace, ChannelAccount $account, Message $message, bool $quiet): ?Message
+    {
+        $contact = Contact::query()->find($message->contact_id);
+        for ($hops = 0; $contact !== null && is_string($contact->getAttribute('merged_into_id')) && $hops < 5; $hops++) {
+            $contact = Contact::query()->find($contact->getAttribute('merged_into_id'));
+        }
+        if ($contact === null) {
+            self::complete($message); // borraron a la persona mientras tanto
+
+            return null;
+        }
+        $in = StoredInbound::of($message);
+        if (! $quiet) {
+            return $this->finish($workspace, $account, $contact, $message, $in, again: true);
+        }
+        if ($account->channel !== Channel::Web && ! $in->standby && OptOutWords::clear($in->text) !== null) {
+            $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'keyword', null);
+        }
+        UnfinishedInbound::attach($message);
+        $chat = $message->conversation_id !== null ? Conversation::query()->find($message->conversation_id) : null;
+        if ($chat !== null && UnfinishedInbound::show($chat, [$message])) {
+            event(new InboxUpdated($workspace->id, $chat->publicId(), 'inbound', $chat->assignee_id));
+        }
+        self::complete($message);
 
         return $message;
+    }
+
+    /** El mensaje quedó con todos sus pasos. Sin cambiar `updated_at` ni disparar nada: solo faltaba decirlo. */
+    private static function complete(Message $message): void
+    {
+        Message::query()->whereKey($message->id)->where('status', self::RECEIVING)->toBase()->update(['status' => 'received']);
+        $message->setAttribute('status', 'received');
+        $message->syncOriginalAttribute('status');
     }
 
     /**
@@ -165,8 +238,11 @@ final class InboundHandler
      */
     private function storeOld(Workspace $workspace, ChannelAccount $account, Contact $contact, InboundMessage $in): Message
     {
+        // Antes de guardar: con el mensaje ya guardado, un reintento del proveedor no vuelve a pasar por aquí (0.84.0).
+        if (OptOutWords::clear($in->text) !== null) {
+            $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'keyword', null);
+        }
         $text = $in->text ?? $in->caption;
-        $media = $in->mediaId !== null || $in->mediaUrl !== null;
         [$message, $chat, $reopened] = DB::transaction(function () use ($workspace, $account, $contact, $in, $text): array {
             $chat = OpenChat::for($account, $contact->id);
             $message = new Message([
@@ -182,6 +258,7 @@ final class InboundHandler
             ]);
             $message->setCreatedAt($in->at);
             $message->save();
+            UnfinishedInbound::attach($message);
             if ($chat->last_inbound_at === null || $chat->last_inbound_at->lessThan($in->at)) {
                 $chat->fill(['last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()]);
             }
@@ -202,14 +279,6 @@ final class InboundHandler
 
             return [$message, $chat, $reopened];
         }, 3);
-        if ($media && in_array($in->type, ['image', 'audio', 'video', 'document', 'sticker'], true)) {
-            $attachment = MessageAttachment::query()->create(['workspace_id' => $workspace->id, 'message_id' => $message->id, 'kind' => $in->type, 'mime' => $in->mediaMime,
-                'provider_media_id' => $in->mediaId, 'caption' => $text !== '' ? $text : null, 'created_at' => now()]);
-            StoreInboundMedia::dispatch($workspace->id, $attachment->id);
-        }
-        if (OptOutWords::clear($in->text) !== null) {
-            $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'keyword', null);
-        }
         $waits = $chat->awaiting_since !== null && ContactRelationship::contactFlags($contact)['alerts'];
         event(new InboxUpdated($workspace->id, $chat->publicId(), 'inbound', $waits ? app(AssignConversation::class)->auto($chat, [], $reopened) : $chat->assignee_id));
 
@@ -223,6 +292,9 @@ final class InboundHandler
      */
     private function storeBlocked(Workspace $workspace, ChannelAccount $account, Contact $contact, Conversation $chat, InboundMessage $in): Message
     {
+        if ($account->channel !== Channel::Web && ! $in->standby && OptOutWords::clear($in->text) !== null) {
+            $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'keyword', null);
+        }
         $message = new Message([
             'workspace_id' => $workspace->id, 'contact_id' => $contact->id, 'conversation_id' => $chat->id, 'channel_account_id' => $account->id,
             'channel' => $account->channel, 'provider' => $account->provider, 'provider_message_id' => $in->providerMessageId,
@@ -234,9 +306,6 @@ final class InboundHandler
         // La ventana de 24 horas sí se abre: al desbloquearla se le puede responder.
         if ($chat->last_inbound_at === null || $chat->last_inbound_at->lessThan($in->at)) {
             $chat->fill(['last_inbound_at' => $in->at, 'window_expires_at' => $in->at->addDay()])->save();
-        }
-        if ($account->channel !== Channel::Web && ! $in->standby && OptOutWords::clear($in->text) !== null) {
-            $this->unsubscribe->unsubscribe($workspace, $contact->id, $account->channel->value, 'channel', 'keyword', null);
         }
         if (in_array($chat->blocked_scope, [ChatBlock::WINDOW, ChatBlock::FAILED], true)
             && Cache::add(RedisKey::for($workspace->id, 'block:retry:'.$chat->id), 1, now()->addHours(6))) {
@@ -263,8 +332,10 @@ final class InboundHandler
             }
             // El proveedor reintentó el webhook. Por cuenta: el ID de un proveedor (un número de Zender, por ejemplo) puede
             // coincidir con el de otro canal del mismo negocio y no por eso es el mismo mensaje.
-            if (Message::query()->where('channel_account_id', $account->id)->where('provider_message_id', $in->providerMessageId)->where('direction', 'in')->exists()) {
-                return null;
+            $known = Message::query()->where('channel_account_id', $account->id)->where('provider_message_id', $in->providerMessageId)->where('direction', 'in')->first();
+            if ($known !== null) {
+                // Se guardó, pero algo falló antes de quedar en la bandeja (0.84.0): este reintento hace lo que faltó.
+                return $known->status === self::RECEIVING ? $this->again($workspace, $account, $known, $old) : null;
             }
             if ($account->channel->isSocial()) {
                 $contact = $this->socialContact($workspace, $account, $in->from);
@@ -324,7 +395,7 @@ final class InboundHandler
                 'direction' => 'in',
                 'kind' => MessageKind::Service,
                 'source_type' => 'inbox',
-                'status' => 'received',
+                'status' => self::RECEIVING,
                 'payload' => array_filter(['type' => $in->type, 'text' => $in->text ?? $in->caption, 'button_payload' => $in->buttonPayload,
                     'option_reply' => $chosen !== null ? true : null, 'context_id' => $in->contextMessageId, 'context_from' => $in->contextFrom,
                     'media' => self::media($in),
@@ -341,52 +412,72 @@ final class InboundHandler
                     'optout_doubt' => $doubt ? true : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
             ]);
-            $conversation = $message->conversation_id !== null ? Conversation::query()->find($message->conversation_id) : null;
-            if ($conversation !== null) {
-                // Ventana gratis de un anuncio de clic a WhatsApp (0.45.0): corre el plazo para responder.
-                AdFreeWindow::entered($conversation, $account, $message);
+            if ($account->channel->isSocial() && $in->referralSourceType !== null) {
+                Cache::forget(self::referralKey($workspace, $account, $in->from)); // ya quedó en el mensaje: se usa una sola vez
             }
-            // Del anuncio al chat y a la venta (0.29.0, R4): el chat que llegó de un anuncio queda contado.
-            AdChatOrigin::record($message);
 
-            // En `standby` no se toman palabras de baja (la confirmación no saldría) ni se despiertan flujos.
-            $keyword = $in->standby ? null : OptOutWords::clear($in->text);
-            $this->markReplied($workspace, $account, $contact, $in, $keyword);
-            $waRef = self::waRef($in->text);
-            if ($waRef !== null) {
-                $this->linkVisitor($workspace, $contact, $waRef);
-            }
-            if ($keyword !== null) {
-                $channel = $account->channel->value;
-                $last = Message::query()->where('contact_id', $contact->id)->where('direction', 'out')->where('channel', $channel)
-                    ->where('kind', MessageKind::Marketing->value)->latest('created_at')->first();
-                $revoked = $this->unsubscribe->unsubscribe($workspace, $contact->id, $channel, 'channel', 'keyword', $last);
-                if ($revoked !== []) {
-                    $this->confirm($workspace, $account, $contact);
-                }
-            }
-            if ($doubt) {
-                $this->askAboutOptOut($workspace, $account, $contact, $message, $conversation);
-            }
-            if ($account->channel === Channel::WhatsApp) {
-                $this->emitInbound($workspace, $account, $contact, $message, $in, $keyword, $waRef);
-            } elseif (in_array($account->channel, [Channel::Messenger, Channel::Instagram], true) && ! $in->standby) {
-                $this->emitSocial($workspace, $account, $contact, $message, $in);
-            }
-            // Bandeja, clasificador y agente de IA (Fase 4); se despacha después del commit.
-            FetchQuotedMessage::whenMissing($account, $message);
-            event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, $keyword !== null,
-                InboundHints::of($account->channel, $in->text ?? $in->caption, $in->buttonPayload)));
-
-            return $message;
+            return $this->finish($workspace, $account, $contact, $message, $in);
         });
     }
 
     /**
-     * Reacción del cliente a un mensaje (0.10.2): el emoji queda en `payload.reaction` del mensaje al que reaccionó (de la
-     * misma cuenta) y la bandeja lo pinta pegado a esa burbuja; un emoji vacío la quita. No crea mensaje, no cuenta como
-     * respuesta, no toca la ventana de 24 h ni despierta al agente. Si el mensaje ya no está (retención), se ignora.
+     * Lo que sigue después de guardar el mensaje: el origen, la respuesta que marca, la baja, los eventos y la bandeja. Si algo
+     * falla aquí, el mensaje queda `RECEIVING` y el reintento vuelve a pasar por todos (0.84.0): cada paso se puede repetir.
      */
+    private function finish(Workspace $workspace, ChannelAccount $account, Contact $contact, Message $message, InboundMessage $in, bool $again = false): Message
+    {
+        $keyword = null;
+        if ($account->channel !== Channel::Web) {
+            $keyword = $this->follow($workspace, $account, $contact, $message, $in);
+        }
+        // Bandeja, clasificador y agente de IA (Fase 4); se despacha después del commit.
+        event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, $keyword !== null,
+            InboundHints::of($account->channel, $in->text ?? $in->caption, $in->buttonPayload), $again));
+        self::complete($message);
+
+        return $message;
+    }
+
+    /** Lo de los canales de mensajería (no el chat de la web). Devuelve la palabra de baja, si la trae. */
+    private function follow(Workspace $workspace, ChannelAccount $account, Contact $contact, Message $message, InboundMessage $in): ?string
+    {
+        $conversation = $message->conversation_id !== null ? Conversation::query()->find($message->conversation_id) : null;
+        if ($conversation !== null) {
+            // Ventana gratis de un anuncio de clic a WhatsApp (0.45.0): corre el plazo para responder.
+            AdFreeWindow::entered($conversation, $account, $message);
+        }
+        // Del anuncio al chat y a la venta (0.29.0, R4): el chat que llegó de un anuncio queda contado.
+        AdChatOrigin::record($message);
+
+        // En `standby` no se toman palabras de baja (la confirmación no saldría) ni se despiertan flujos.
+        $keyword = $in->standby ? null : OptOutWords::clear($in->text);
+        $this->markReplied($workspace, $account, $contact, $message, $in, $keyword);
+        $waRef = self::waRef($in->text);
+        if ($waRef !== null) {
+            $this->linkVisitor($workspace, $contact, $waRef);
+        }
+        if ($keyword !== null) {
+            $channel = $account->channel->value;
+            $last = Message::query()->where('contact_id', $contact->id)->where('direction', 'out')->where('channel', $channel)
+                ->where('kind', MessageKind::Marketing->value)->latest('created_at')->first();
+            $revoked = $this->unsubscribe->unsubscribe($workspace, $contact->id, $channel, 'channel', 'keyword', $last);
+            if ($revoked !== []) {
+                $this->confirm($workspace, $account, $contact, $message);
+            }
+        }
+        if ((((array) $message->payload)['optout_doubt'] ?? false) === true) {
+            $this->askAboutOptOut($workspace, $account, $contact, $message, $conversation);
+        }
+        if ($account->channel === Channel::WhatsApp) {
+            $this->emitInbound($workspace, $account, $contact, $message, $in, $keyword, $waRef);
+        } elseif (in_array($account->channel, [Channel::Messenger, Channel::Instagram], true) && ! $in->standby) {
+            $this->emitSocial($workspace, $account, $contact, $message, $in);
+        }
+        FetchQuotedMessage::whenMissing($account, $message);
+
+        return $keyword;
+    }
+
     /**
      * Mensaje del chat de la web (0.21.0, docs/diseno/chat-web.md §3.2). El contacto ya lo resolvió quien llama
      * (`WebChatInbound`: sesión del sitio, la conversación del token, el visitante conocido o uno nuevo). La conversación
@@ -399,7 +490,24 @@ final class InboundHandler
     public function handleWeb(ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId = null, array $flags = []): Message
     {
         $workspace = Workspace::query()->findOrFail($account->workspace_id);
+        // El navegador puede repetir el envío mientras este sigue en curso (0.84.0): `resume` espera a que se suelte la marca.
+        $claim = self::claim($account, $in->providerMessageId);
+        $held = $claim->get();
+        try {
+            return $this->storeWeb($workspace, $account, $contact, $in, $anonymousId, $page, $widgetId, $flags);
+        } finally {
+            if ($held) {
+                $claim->release();
+            }
+        }
+    }
 
+    /**
+     * @param  array{url: string, title: string|null, type: string|null, product_id: string|null}|null  $page
+     * @param  array{no_ai?: bool, quiet?: bool}  $flags
+     */
+    private function storeWeb(Workspace $workspace, ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $anonymousId, ?array $page, ?string $widgetId, array $flags): Message
+    {
         return $this->current->run($workspace, function () use ($workspace, $account, $contact, $in, $anonymousId, $page, $widgetId, $flags): Message {
             $blocked = ChatBlock::of($workspace->id, $account->id, $contact->id);
             if ($blocked !== null) {
@@ -420,7 +528,7 @@ final class InboundHandler
                 'direction' => 'in',
                 'kind' => MessageKind::Service,
                 'source_type' => 'inbox',
-                'status' => 'received',
+                'status' => self::RECEIVING,
                 'payload' => array_filter(['type' => 'text', 'text' => $in->text, 'button_payload' => $in->buttonPayload,
                     'option_reply' => $chosen !== null ? true : null, 'aid' => $anonymousId, 'widget' => $widgetId,
                     'page' => $page !== null ? array_filter($page, fn ($v) => $v !== null) : null,
@@ -428,13 +536,16 @@ final class InboundHandler
                     'no_ai' => ($flags['no_ai'] ?? false) === true ? true : null, 'quiet' => ($flags['quiet'] ?? false) === true ? true : null], fn ($v) => $v !== null),
                 'queued_at' => $in->at,
             ]);
-            event(new InboundMessageReceived($workspace->id, $message->id, $message->conversation_id, $contact->id, false,
-                InboundHints::of(Channel::Web, $in->text, $in->buttonPayload)));
 
-            return $message;
+            return $this->finish($workspace, $account, $contact, $message, $in);
         });
     }
 
+    /**
+     * Reacción del cliente a un mensaje (0.10.2): el emoji queda en `payload.reaction` del mensaje al que reaccionó (de la
+     * misma cuenta) y la bandeja lo pinta pegado a esa burbuja; un emoji vacío la quita. No crea mensaje, no cuenta como
+     * respuesta, no toca la ventana de 24 h ni despierta al agente. Si el mensaje ya no está (retención), se ignora.
+     */
     private function react(Workspace $workspace, ChannelAccount $account, InboundMessage $in): void
     {
         if ($in->contextMessageId === null || $in->contextMessageId === '') {
@@ -550,7 +661,7 @@ final class InboundHandler
         if ($in->referralSourceType !== null || $in->from === '') {
             return $in;
         }
-        $pending = Cache::pull(self::referralKey($workspace, $account, $in->from));
+        $pending = Cache::get(self::referralKey($workspace, $account, $in->from));
         if (! is_array($pending) || ! is_string($pending['type'] ?? null) || $pending['type'] === '') {
             return $in;
         }
@@ -595,7 +706,7 @@ final class InboundHandler
         return $last !== null ? NumberedOptions::match($in->text, NumberedOptions::fromPayload($last->payload)) : null;
     }
 
-    private function markReplied(Workspace $workspace, ChannelAccount $account, Contact $contact, InboundMessage $in, ?string $keyword): void
+    private function markReplied(Workspace $workspace, ChannelAccount $account, Contact $contact, Message $message, InboundMessage $in, ?string $keyword): void
     {
         $original = $in->contextMessageId !== null
             ? self::outbound(ProviderMessages::find($account->id, $in->contextMessageId, $contact->id))
@@ -610,7 +721,13 @@ final class InboundHandler
         $this->events->emit($workspace, $original, 'message.replied', [
             'button_payload' => $in->buttonPayload !== null ? mb_substr($in->buttonPayload, 0, 200) : null,
             'keyword' => $keyword,
-        ], $in->at);
+        ], $in->at, self::eventId($message, 'replied'));
+    }
+
+    /** El ID de cada evento sale del mensaje que lo causó (0.84.0): terminar un aviso cortado no lo cuenta dos veces. */
+    private static function eventId(Message $message, string $event): string
+    {
+        return Uuid::uuid5(Uuid::NAMESPACE_URL, 'igr:inbound:'.$message->id.':'.$event)->toString();
     }
 
     private static function outbound(?Message $message): ?Message
@@ -675,12 +792,12 @@ final class InboundHandler
         }
     }
 
-    private function confirm(Workspace $workspace, ChannelAccount $account, Contact $contact): void
+    private function confirm(Workspace $workspace, ChannelAccount $account, Contact $contact, Message $message): void
     {
-        $this->say($workspace, $account, $contact, __('Listo, ya no te enviaremos promociones por este medio. Si fue un error, escríbenos.'));
+        $this->say($workspace, $account, $contact, __('Listo, ya no te enviaremos promociones por este medio. Si fue un error, escríbenos.'), 'optout-confirm:'.$message->id);
     }
 
-    private function say(Workspace $workspace, ChannelAccount $account, Contact $contact, string $text, ?string $idempotencyKey = null): void
+    private function say(Workspace $workspace, ChannelAccount $account, Contact $contact, string $text, string $idempotencyKey): void
     {
         try {
             app(MessageDispatcher::class)->dispatch(new OutboundMessage(
@@ -707,7 +824,7 @@ final class InboundHandler
                 'referral_source_type' => $in->referralSourceType !== null ? mb_substr($in->referralSourceType, 0, 20) : null,
                 'referral_source_id' => $in->referralSourceId !== null ? mb_substr($in->referralSourceId, 0, 60) : null,
                 'provider' => $account->provider,
-            ], fn ($v) => $v !== null), $contact->id, null, $in->at);
+            ], fn ($v) => $v !== null), $contact->id, null, $in->at, self::eventId($message, 'inbound'));
         } catch (Throwable $e) {
             report($e);
         }
@@ -731,7 +848,7 @@ final class InboundHandler
                 'referral_source_type' => $in->referralSourceType !== null ? mb_substr($in->referralSourceType, 0, 20) : null,
                 'referral_source_id' => $in->referralSourceId !== null ? mb_substr($in->referralSourceId, 0, 60) : null,
                 'provider' => $account->provider,
-            ], fn ($v) => $v !== null), $contact->id, null, $in->at);
+            ], fn ($v) => $v !== null), $contact->id, null, $in->at, self::eventId($message, 'inbound'));
         } catch (Throwable $e) {
             report($e);
         }

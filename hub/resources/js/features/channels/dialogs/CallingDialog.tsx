@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import type { ChannelAccount } from '../api';
 import { type CallingData, type CallingForm, callingForm, canSave, changed, missingRequirements, type RequirementState, saveProblems, sortedRequirements, useCalling, useSaveCalling } from '../calling';
@@ -37,7 +38,7 @@ export default function CallingDialog({ account, onClose }: { account: ChannelAc
                         <Skeleton className="igr:h-24" />
                         <Skeleton className="igr:h-20" />
                     </div>
-                ) : query.isError || !data || !account ? (
+                ) : blockedByError(query) || !data || !account ? (
                     <Callout tone="danger" title={t('channels.calling.loadFailed')}>
                         {isApiError(query.error) ? (query.error.fieldErrors.account ?? query.error.message) : null}
                     </Callout>
@@ -91,7 +92,7 @@ function CallingSettings({ account, data, onClose }: { account: ChannelAccount; 
             ) : null}
 
             <section className="igr:space-y-2" aria-labelledby="calling-requirements">
-                <h3 id="calling-requirements" className="igr:text-[13px] igr:font-semibold">
+                <h3 id="calling-requirements" className="igr:text-support igr:font-semibold">
                     {t('channels.calling.requirements')}
                 </h3>
                 <ul className="igr:space-y-1.5">
@@ -142,7 +143,7 @@ function CallingSettings({ account, data, onClose }: { account: ChannelAccount; 
                 ) : null}
             </div>
 
-            <p className="igr:flex igr:items-start igr:gap-2 igr:text-xs igr:text-muted-foreground">
+            <p className="igr:flex igr:items-start igr:gap-2 igr:text-caption igr:text-muted-foreground">
                 <ShieldCheck className="igr:mt-0.5 igr:size-3.5 igr:shrink-0" aria-hidden />
                 {t('channels.calling.privacy')}
             </p>

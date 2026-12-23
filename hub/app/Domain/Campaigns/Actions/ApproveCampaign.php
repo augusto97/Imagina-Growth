@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Campaigns\Actions;
 
 use App\Domain\Campaigns\Audience\AudienceQuery;
-use App\Domain\Campaigns\Jobs\SendCampaignBatch;
+use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Messaging\Enums\Channel;
+use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -14,13 +16,16 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * **La** aprobación de una campaña (`POST campaigns/{id}/schedule` y, desde la 0.28.0, la que esperaba a Meta cuando
- * Meta aprueba su plantilla): revisión recién hecha, canal activo, plantillas que se pueden enviar, `scheduled` y, si
- * es «ahora», los destinatarios y el primer lote. Lanza `ValidationException` con el motivo en palabras.
+ * Meta aprueba su plantilla): canal activo, plantillas que se pueden enviar, mensaje completo y cupón posible. Lanza
+ * `ValidationException` con el motivo en palabras.
+ *
+ * Responde al instante (0.84.0): queda `scheduled` o, si es «ahora», `preparing`, y la lista y el primer lote van en segundo
+ * plano (`PrepareCampaignJob`). Las cifras de la revisión son las que la persona acaba de ver; si son de hace rato, se rehacen
+ * también en segundo plano.
  */
 final class ApproveCampaign
 {
     public function __construct(
-        private readonly ReviewCampaign $review,
         private readonly CampaignSender $sender,
         private readonly RecordAuditLog $audit,
     ) {}
@@ -42,31 +47,54 @@ final class ApproveCampaign
             throw ValidationException::withMessages(['send_at' => __('Elige una fecha de envío en el futuro.')]);
         }
         self::assertDeadline($model);
-        // La aprobación siempre usa una revisión recién hecha.
-        $result = $this->review->handle($workspace, $model);
-        if (! ($result['compliance']['channel_available'] ?? false)) {
-            throw ValidationException::withMessages(['channel' => __('No hay una cuenta activa del canal: conéctala en Canales antes de enviar.')]);
-        }
-        $issues = (array) ($result['compliance']['template_issues'] ?? []);
+        // Lo que frenaría el envío se mira siempre en este momento; las cifras son de la revisión que la persona acaba de ver.
+        self::assertChannel($model);
+        $issues = ReviewCampaign::templateIssues($model);
         if ($issues !== []) {
-            throw ValidationException::withMessages(['template_id' => array_values(array_unique(array_map(fn (array $i): string => (string) $i['message'], $issues)))]);
+            throw ValidationException::withMessages(['template_id' => array_values(array_unique(array_column($issues, 'message')))]);
         }
         self::assertMessage($workspace, $model);
-        $couponIssues = (array) ($result['compliance']['coupon_issues'] ?? []);
-        if ($couponIssues !== []) {
-            throw ValidationException::withMessages(['coupon' => array_values(array_map(fn (array $i): string => (string) $i['message'], $couponIssues))]);
+        self::assertCoupon($model);
+        $from = [Campaign::DRAFT, Campaign::AWAITING_META];
+        $review = ! ReviewCampaign::isRecent($model);
+        $approved = ['send_mode' => $model->send_mode, 'send_at' => $model->send_at?->toIso8601String()]
+            + ($model->compliance_check !== null ? ['will_send' => $model->compliance_check['will_receive'] ?? $model->compliance_check['will_send'] ?? 0, 'cost_usd' => $model->cost_estimate['total_usd'] ?? 0] : [])
+            + ($auto ? ['after_meta_approval' => true] : []);
+        $now = $model->send_mode === 'now';
+        if (! ($now ? $this->sender->start($model, $from, ['meta_wait' => null], $review) : $model->moveTo(Campaign::SCHEDULED, $from, ['meta_wait' => null]))) {
+            throw ValidationException::withMessages(['status' => self::changedMessage()]);
         }
-        $model->refresh()->forceFill(['status' => Campaign::SCHEDULED, 'meta_wait' => null])->save();
-        $this->audit->handle('campaign.approved', $model, [
-            'send_mode' => $model->send_mode, 'send_at' => $model->send_at?->toIso8601String(),
-            'will_send' => $result['compliance']['will_send'] ?? 0, 'cost_usd' => $result['cost']['total_usd'] ?? 0,
-        ] + ($auto ? ['after_meta_approval' => true] : []), $workspace->id, userId: $userId);
-        if ($model->send_mode === 'now') {
-            $this->sender->materialize($workspace, $model);
-            SendCampaignBatch::dispatch($workspace->id, $model->id);
+        if ($review && ! $now) {
+            PrepareCampaignJob::dispatch($workspace->id, $model->id, true);
         }
+        $this->audit->handle('campaign.approved', $model, $approved, $workspace->id, userId: $userId);
 
         return $model->refresh();
+    }
+
+    public static function changedMessage(): string
+    {
+        return __('Alguien cambió esta campaña mientras la aprobabas. Ábrela otra vez y revísala.');
+    }
+
+    public static function assertChannel(Campaign $campaign): void
+    {
+        if (ChannelAccount::defaultFor(Channel::from($campaign->channel)) === null) {
+            throw ValidationException::withMessages(['channel' => match ($campaign->channel) {
+                'whatsapp' => __('Conecta WhatsApp en Configuración → Conexiones antes de enviarla.'),
+                'email' => __('Conecta tu correo en Configuración → Conexiones antes de enviarla.'),
+                default => __('Conecta el canal en Configuración → Conexiones antes de enviarla.'),
+            }]);
+        }
+    }
+
+    /** El cupón único por persona necesita una tienda que lo cree y un mensaje que lo muestre (0.34.0). */
+    public static function assertCoupon(Campaign $campaign): void
+    {
+        $issues = ReviewCampaign::couponIssues($campaign);
+        if ($issues !== []) {
+            throw ValidationException::withMessages(['coupon' => array_values(array_column($issues, 'message'))]);
+        }
     }
 
     /** «No enviar después de…» tiene que quedar en el futuro y después del envío (0.78.0). */

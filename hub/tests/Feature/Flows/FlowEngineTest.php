@@ -349,8 +349,8 @@ it('fechas y umbrales: quien ya entró con su clave no vuelve a ser candidato en
     $at = fn (string $time) => flowBogota("2026-11-17 {$time}")->toIso8601String();
     flowInWs($this, fn () => $this->contact->forceFill(['orders_count' => 3, 'expected_next_order_at' => flowBogota('2026-11-17 18:30')->utc()])->save());
     $other = $this->flowContact('beto@ejemplo.com', '+573009998877');
-    // El rango es el mismo día que DATE(columna) (la columna guardada en UTC): las 00:00 del día siguiente ya no cuentan.
-    flowInWs($this, fn () => $other->forceFill(['expected_next_order_at' => CarbonImmutable::parse('2026-11-18 00:00:00', 'UTC')])->save());
+    // El día es el del negocio (0.84.0): las 00:00 del día siguiente en Bogotá ya no cuentan.
+    flowInWs($this, fn () => $other->forceFill(['expected_next_order_at' => flowBogota('2026-11-18 00:00')->utc()])->save());
 
     $this->artisan('igr:flows:date-triggers', ['--now' => $at('10:05')])->assertSuccessful();
     $runs = fn () => flowInWs($this, fn () => FlowRun::query()->orderBy('trigger_key')->pluck('trigger_key')->all());

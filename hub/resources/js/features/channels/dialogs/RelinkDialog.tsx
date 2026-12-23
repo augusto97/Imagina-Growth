@@ -48,7 +48,7 @@ export default function RelinkDialog({ account, onClose }: { account: Pick<Chann
                 </DialogHeader>
                 {connected ? (
                     <p role="status" className="igr:flex igr:items-center igr:gap-2 igr:text-support igr:font-medium">
-                        <CheckCircle2 className="igr:size-5 igr:shrink-0 igr:text-success" aria-hidden />
+                        <CheckCircle2 className="igr:size-5 igr:shrink-0 igr:text-success-icon" aria-hidden />
                         {t('channels.relink.done')}
                     </p>
                 ) : started?.state === 'no_permission' ? (
@@ -74,7 +74,7 @@ export default function RelinkDialog({ account, onClose }: { account: Pick<Chann
                                 {t('channels.relink.withCode')}
                             </Button>
                         ) : null}
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('channels.relink.choose')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('channels.relink.choose')}</p>
                     </div>
                 ) : (
                     <div className="igr:space-y-3" aria-live="polite">

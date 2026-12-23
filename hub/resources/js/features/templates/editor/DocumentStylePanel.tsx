@@ -28,7 +28,7 @@ const RADIUS_OPTIONS = [
 function Group({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="igr:flex igr:flex-col igr:gap-3 igr:border-b igr:px-4 igr:py-4 igr:last:border-b-0">
-            <h3 className="igr:text-[11px] igr:font-semibold igr:uppercase igr:tracking-wide igr:text-muted-foreground">{title}</h3>
+            <h3 className="igr:text-caption igr:font-medium igr:text-muted-foreground">{title}</h3>
             {children}
         </section>
     );
@@ -48,7 +48,7 @@ function ColorRow({ label, value, onChange }: { label: string; value: string; on
     };
     return (
         <div className="igr:flex igr:items-center igr:justify-between igr:gap-3">
-            <label htmlFor={id} className="igr:min-w-0 igr:text-[13px] igr:text-foreground">
+            <label htmlFor={id} className="igr:min-w-0 igr:text-support igr:text-foreground">
                 {label}
             </label>
             <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-1.5 igr:rounded-md igr:border igr:bg-card igr:p-1 igr:shadow-xs igr:focus-within:border-ring">
@@ -69,7 +69,7 @@ function ColorRow({ label, value, onChange }: { label: string; value: string; on
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') commit((e.target as HTMLInputElement).value.trim());
                     }}
-                    className="igr:w-[68px] igr:bg-transparent igr:font-mono igr:text-xs igr:uppercase igr:text-foreground igr:outline-none"
+                    className="igr:w-[68px] igr:bg-transparent igr:font-mono igr:text-caption igr:uppercase igr:text-foreground igr:outline-none"
                 />
             </div>
         </div>
@@ -99,8 +99,8 @@ export function DocumentStylePanel({ value, brand, onChange }: Props) {
                     <Palette className="igr:size-4" aria-hidden />
                 </span>
                 <div className="igr:min-w-0">
-                    <p className="igr:text-[13px] igr:font-semibold igr:text-foreground">{t('templates.editor.doc.title')}</p>
-                    <p className="igr:text-xs igr:leading-relaxed igr:text-muted-foreground">{t('templates.editor.doc.help')}</p>
+                    <p className="igr:text-support igr:font-semibold igr:text-foreground">{t('templates.editor.doc.title')}</p>
+                    <p className="igr:text-caption igr:leading-relaxed igr:text-muted-foreground">{t('templates.editor.doc.help')}</p>
                 </div>
             </div>
 
@@ -116,10 +116,10 @@ export function DocumentStylePanel({ value, brand, onChange }: Props) {
             <Group title={t('templates.editor.doc.layout')}>
                 <div className="igr:flex igr:flex-col igr:gap-2">
                     <div className="igr:flex igr:items-center igr:justify-between">
-                        <label htmlFor={widthId} className="igr:text-[13px] igr:text-foreground">
+                        <label htmlFor={widthId} className="igr:text-support igr:text-foreground">
                             {t('templates.editor.doc.width')}
                         </label>
-                        <span className="igr:font-mono igr:text-xs igr:text-muted-foreground">{t('templates.editor.doc.px', { n: width })}</span>
+                        <span className="igr:font-mono igr:text-caption igr:text-muted-foreground">{t('templates.editor.doc.px', { n: width })}</span>
                     </div>
                     <input
                         id={widthId}
@@ -141,7 +141,7 @@ export function DocumentStylePanel({ value, brand, onChange }: Props) {
                                 type="button"
                                 onClick={() => set({ width: w })}
                                 className={cn(
-                                    'igr:flex-1 igr:rounded-md igr:border igr:py-1 igr:text-xs igr:transition-colors',
+                                    'igr:flex-1 igr:rounded-md igr:border igr:py-1 igr:text-caption igr:transition-colors',
                                     value.width === w ? 'igr:border-primary igr:bg-brand-soft igr:font-medium igr:text-brand-soft-foreground' : 'igr:text-muted-foreground igr:hover:bg-muted',
                                 )}
                             >
@@ -149,7 +149,7 @@ export function DocumentStylePanel({ value, brand, onChange }: Props) {
                             </button>
                         ))}
                     </div>
-                    <p className="igr:text-xs igr:leading-relaxed igr:text-muted-foreground">{t('templates.editor.doc.widthHelp')}</p>
+                    <p className="igr:text-caption igr:leading-relaxed igr:text-muted-foreground">{t('templates.editor.doc.widthHelp')}</p>
                 </div>
                 <ColorRow label={t('templates.editor.doc.backdrop')} value={value.backdrop} onChange={(backdrop) => set({ backdrop })} />
                 <ColorRow label={t('templates.editor.doc.paper')} value={value.paper} onChange={(paper) => set({ paper })} />
@@ -157,7 +157,7 @@ export function DocumentStylePanel({ value, brand, onChange }: Props) {
 
             <Group title={t('templates.editor.doc.typography')}>
                 <div className="igr:flex igr:flex-col igr:gap-1.5">
-                    <label htmlFor={fontId} className="igr:text-[13px] igr:text-foreground">
+                    <label htmlFor={fontId} className="igr:text-support igr:text-foreground">
                         {t('templates.editor.doc.font')}
                     </label>
                     <Select id={fontId} value={fontOf(value.font) ? value.font : ''} onChange={(e) => set({ font: e.target.value })} style={{ fontFamily: fontStack(value.font) }}>
@@ -177,7 +177,7 @@ export function DocumentStylePanel({ value, brand, onChange }: Props) {
                             ))}
                         </optgroup>
                     </Select>
-                    {web ? <p className="igr:text-xs igr:leading-relaxed igr:text-muted-foreground">{t('templates.editor.doc.fontWebHelp', { fallback: fontStack(value.font).split(',')[1]?.trim().replace(/'/g, '') ?? 'Arial' })}</p> : null}
+                    {web ? <p className="igr:text-caption igr:leading-relaxed igr:text-muted-foreground">{t('templates.editor.doc.fontWebHelp', { fallback: fontStack(value.font).split(',')[1]?.trim().replace(/'/g, '') ?? 'Arial' })}</p> : null}
                 </div>
                 <ColorRow label={t('templates.editor.doc.text')} value={value.text} onChange={(text) => set({ text })} />
                 <ColorRow label={t('templates.editor.doc.muted')} value={value.muted} onChange={(muted) => set({ muted })} />
@@ -187,7 +187,7 @@ export function DocumentStylePanel({ value, brand, onChange }: Props) {
             <Group title={t('templates.editor.doc.buttons')}>
                 <ColorRow label={t('templates.editor.doc.button')} value={value.button} onChange={(button) => set({ button })} />
                 <div className="igr:flex igr:items-center igr:justify-between igr:gap-3">
-                    <span className="igr:text-[13px] igr:text-foreground">{t('templates.editor.doc.corners')}</span>
+                    <span className="igr:text-support igr:text-foreground">{t('templates.editor.doc.corners')}</span>
                     <SegmentedControl
                         size="sm"
                         label={t('templates.editor.doc.corners')}

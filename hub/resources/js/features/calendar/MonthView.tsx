@@ -20,6 +20,7 @@ const PER_CELL = 3;
 const STATUS_VARIANT: Record<CampaignSummary['status'], 'secondary' | 'info' | 'brand' | 'success' | 'warning' | 'destructive'> = {
     draft: 'secondary',
     scheduled: 'info',
+    preparing: 'brand',
     sending: 'brand',
     sent: 'success',
     paused: 'warning',
@@ -121,7 +122,7 @@ export function MonthView({ month, today, bounds, moments, campaigns, onMonth, h
             </Card>
             {inMonth.length > 0 ? (
                 <aside className="igr:hidden igr:space-y-2 igr:2xl:block" aria-label={t('campaigns.moments.month.thisMonth')}>
-                    <h3 className="igr:text-caption igr:font-medium igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('campaigns.moments.month.thisMonth')}</h3>
+                    <h3 className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('campaigns.moments.month.thisMonth')}</h3>
                     {inMonth.map((m) => (
                         <MomentTile key={`${m.key}-${m.year}`} moment={m} showChannel />
                     ))}
@@ -195,7 +196,7 @@ function Legend({ holidays = false }: { holidays?: boolean }) {
                 {t('campaigns.moments.month.legendSend')}
             </li>
             <li className="igr:flex igr:items-center igr:gap-1">
-                <Megaphone className="igr:size-3.5 igr:text-info" aria-hidden />
+                <Megaphone className="igr:size-3.5 igr:text-info-icon" aria-hidden />
                 {t('campaigns.moments.month.legendCampaign')}
             </li>
             {holidays ? (
@@ -227,17 +228,18 @@ function DayCell({
 }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    // Una temporada que sigue ese día sin escribir su nombre: el día se marca suave.
-    const ongoing = events?.moments.some((m) => !spanStart(m, date)) ?? false;
+    // Una temporada que sigue ese día sin escribir su nombre: el día se marca suave, con el color de su ficha.
+    const ongoing = events?.moments.find((m) => !spanStart(m, date));
     return (
         <div
             role="gridcell"
             aria-label={momentDate(date, workspace.locale, true)}
             className={cn(
                 'igr:min-h-28 igr:border-r igr:p-1.5 igr:last:border-r-0',
-                outside && 'igr:bg-muted/30 igr:text-muted-foreground/60',
-                ongoing && 'igr:bg-rose-50/60 igr:dark:bg-rose-950/20',
-                noSend && !outside && !ongoing && 'igr:bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,var(--muted)_6px,var(--muted)_7px)]',
+                outside && 'igr:bg-muted/30 igr:text-muted-foreground',
+                ongoing && KIND_STYLE[momentKind(ongoing.key)].days,
+                // El rayado va encima del color: un domingo dentro de una temporada tampoco envía (0.84.0).
+                noSend && !outside && 'igr:bg-[repeating-linear-gradient(135deg,transparent,transparent_6px,var(--border)_6px,var(--border)_7px)]',
             )}
         >
             <div className="igr:flex igr:items-center igr:gap-1">
@@ -253,7 +255,7 @@ function DayCell({
                 </span>
                 {holiday && !outside ? (
                     <span
-                        className="igr:line-clamp-2 igr:min-w-0 igr:text-[11px] igr:leading-tight igr:font-medium igr:text-muted-foreground"
+                        className="igr:line-clamp-2 igr:min-w-0 igr:text-caption igr:leading-tight igr:font-medium igr:text-muted-foreground"
                         title={t('campaigns.moments.month.holidayTitle', { name: holiday })}
                     >
                         {holiday}
@@ -335,8 +337,8 @@ function DayItems({ date, events, wide = false }: { date: string; events: DayEve
         items.push({
             key: `c-${c.id}`,
             node: (
-                <Link to={`/w/${workspace.id}/campanas/${c.id}`} className={cn(chip, 'igr:bg-info/10 igr:text-foreground igr:hover:underline')} title={c.name}>
-                    <Megaphone className="igr:mt-[0.2em] igr:size-3 igr:shrink-0 igr:text-info" aria-hidden />
+                <Link to={`/w/${workspace.id}/campanas/${c.id}`} className={cn(chip, 'igr:bg-info-soft igr:text-foreground igr:hover:underline')} title={c.name}>
+                    <Megaphone className="igr:mt-[0.2em] igr:size-3 igr:shrink-0 igr:text-info-icon" aria-hidden />
                     <span className={text}>{c.name}</span>
                     {wide ? (
                         <Badge variant={STATUS_VARIANT[c.status]} className="igr:ml-auto">

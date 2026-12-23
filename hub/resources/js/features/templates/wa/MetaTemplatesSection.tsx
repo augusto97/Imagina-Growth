@@ -1,26 +1,28 @@
-import { Plus, RefreshCw } from 'lucide-react';
+import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Select } from '@/components/ui/input';
 import { ErrorState, FieldError } from '@/components/ui/misc';
+import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/cn';
 import { type WaTemplate, useChannels, useDeleteWaTemplate, useSyncChannel, useWaTemplates } from '@/features/channels/api';
 import { WaTemplateEditor } from '@/features/channels/WaTemplateEditor';
 import { asksCallPermission, talksToMeta, templateNumbers } from '@/features/channels/templates';
+import { waLanguageName } from '@/features/channels/waLanguage';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useCreateTemplate } from '../api';
-import { WaBubble } from '../editor/MessageMock';
-import { WA_THUMB_BG } from '../Thumbs';
 import { metaParts } from './metaParts';
 
 function statusVariant(status: string): 'success' | 'warning' | 'destructive' | 'outline' {
@@ -123,58 +125,64 @@ export function MetaTemplatesSection() {
                         {t('channels.templates.demoHelp')}
                     </Callout>
                 ) : null}
-                {templates.isError ? (
+                <StaleLine query={templates} />
+                {blockedByError(templates) ? (
                     <ErrorState error={templates.error} onRetry={() => void templates.refetch()} />
                 ) : templates.isPending ? (
                     <Skeleton className="igr:h-64 igr:rounded-xl" />
                 ) : templates.data.data.length === 0 ? (
                     <p className="igr:text-support igr:text-muted-foreground">{t('templates.wa.meta.empty')}</p>
                 ) : (
-                    <ul className="igr:grid igr:gap-4 igr:sm:grid-cols-2 igr:lg:grid-cols-3 igr:2xl:grid-cols-4">
+                    // Filas (0.84.0, guía v5): el nombre, lo que dice y su estado; usarla a la vista y lo demás en «Más».
+                    <ul className="igr:divide-y">
                         {templates.data.data.map((tpl) => {
-                            const parts = metaParts(tpl);
+                            const name = readableMetaName(tpl.name);
                             return (
-                                <li key={tpl.id}>
-                                    <Card className="igr:flex igr:h-full igr:flex-col igr:overflow-hidden">
-                                        <div className={cn('igr:relative igr:h-44 igr:overflow-hidden igr:border-b igr:p-3', WA_THUMB_BG)} aria-hidden>
-                                            <div className="igr:flex igr:flex-col">
-                                                <WaBubble header={parts.header} body={parts.body} footer={parts.footer} buttons={parts.buttons.slice(0, 2)} />
-                                            </div>
-                                            <div className="igr:pointer-events-none igr:absolute igr:inset-x-0 igr:bottom-0 igr:h-10 igr:bg-gradient-to-t igr:from-[#efeae2]" />
-                                        </div>
-                                        <div className="igr:flex igr:flex-1 igr:flex-col igr:gap-1 igr:p-3">
-                                            <div className="igr:flex igr:items-start igr:justify-between igr:gap-2">
-                                                <span className="igr:min-w-0 igr:font-medium">{readableMetaName(tpl.name)}</span>
-                                                <Badge variant={statusVariant(tpl.status)} className="igr:shrink-0">
-                                                    {t(`channels.templates.statuses.${tpl.status}`, { defaultValue: tpl.status })}
-                                                </Badge>
-                                            </div>
-                                            <span className="igr:truncate igr:text-caption igr:text-muted-foreground">
-                                                {t(`channels.templates.categories.${tpl.category}`)} · {tpl.language} · {tpl.name}
-                                            </span>
-                                            {asksCallPermission(tpl) && <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('templates.wa.meta.asksCallPermission')}</span>}
-                                            {tpl.rejected_reason && <p className="igr:mt-0.5 igr:text-xs igr:text-destructive">{t('channels.templates.rejected', { reason: tpl.rejected_reason })}</p>}
-                                            <div className="igr:mt-auto igr:flex igr:flex-wrap igr:gap-1 igr:pt-2">
-                                                {canManage && tpl.status === 'APPROVED' ? (
-                                                    <Button variant="soft" size="sm" loading={create.isPending && create.variables.wa_template_id === tpl.id} onClick={() => use(tpl)}>
-                                                        {t('templates.wa.meta.use')}
-                                                    </Button>
-                                                ) : null}
-                                                {editable && (
-                                                    <>
-                                                        {tpl.status !== 'DELETED' ? (
-                                                            <Button variant="ghost" size="sm" onClick={() => setEditing({ template: tpl })}>
-                                                                {t('channels.templates.edit')}
-                                                            </Button>
-                                                        ) : null}
-                                                        <Button variant="ghost" size="sm" className="igr:text-destructive" onClick={() => setDeleting(tpl)}>
-                                                            {t('channels.templates.delete')}
-                                                        </Button>
-                                                    </>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </Card>
+                                <li
+                                    key={tpl.id}
+                                    className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-start igr:gap-x-3 igr:gap-y-2 igr:py-3.5 igr:first:pt-0 igr:last:pb-0 igr:sm:grid-cols-[minmax(0,1fr)_auto_auto] igr:sm:gap-x-1.5"
+                                >
+                                    <div className="igr:min-w-0 igr:sm:pr-3">
+                                        <p className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:font-medium">
+                                            {name}
+                                            <Badge variant={statusVariant(tpl.status)}>{t(`channels.templates.statuses.${tpl.status}`, { defaultValue: tpl.status })}</Badge>
+                                        </p>
+                                        <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-support igr:text-pretty igr:text-muted-foreground">{metaParts(tpl).body}</p>
+                                        <p className="igr:mt-1 igr:text-caption igr:text-muted-foreground">
+                                            {[t(`channels.templates.categories.${tpl.category}`), waLanguageName(tpl.language), asksCallPermission(tpl) ? t('templates.wa.meta.asksCallPermission') : null].filter(Boolean).join(' · ')}
+                                        </p>
+                                        {tpl.rejected_text ? (
+                                            <p className="igr:mt-1 igr:text-caption igr:text-pretty igr:text-destructive">
+                                                {t('channels.templates.rejected', { reason: tpl.rejected_text })}
+                                                {tpl.rejected_advice ? ` ${tpl.rejected_advice}` : ''}
+                                            </p>
+                                        ) : null}
+                                    </div>
+                                    {canManage && tpl.status === 'APPROVED' ? (
+                                        <Button
+                                            variant="soft"
+                                            size="sm"
+                                            className="igr:justify-self-start igr:max-sm:row-start-2"
+                                            loading={create.isPending && create.variables.wa_template_id === tpl.id}
+                                            onClick={() => use(tpl)}
+                                        >
+                                            {t('templates.wa.meta.use')}
+                                        </Button>
+                                    ) : null}
+                                    {editable ? (
+                                        <MoreMenu size="sm" className="igr:col-start-2 igr:row-start-1 igr:sm:col-start-3" label={t('templates.wa.meta.more', { name })}>
+                                            {tpl.status !== 'DELETED' ? (
+                                                <DropdownMenuItem onSelect={() => setEditing({ template: tpl })}>
+                                                    <Pencil aria-hidden />
+                                                    {t('channels.templates.edit')}
+                                                </DropdownMenuItem>
+                                            ) : null}
+                                            <DropdownMenuItem className="igr:text-destructive" onSelect={() => setDeleting(tpl)}>
+                                                <Trash2 aria-hidden />
+                                                {t('channels.templates.delete')}
+                                            </DropdownMenuItem>
+                                        </MoreMenu>
+                                    ) : null}
                                 </li>
                             );
                         })}

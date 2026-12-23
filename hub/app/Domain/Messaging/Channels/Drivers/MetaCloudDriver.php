@@ -94,6 +94,9 @@ final class MetaCloudDriver implements BlocksPeople, ChannelDriver, ShowsSeen, S
     /** El límite de mensajes del número en Meta (antes `messaging_limit_tier`, en desuso). */
     public const LIMIT_FIELD = 'whatsapp_business_manager_messaging_limit';
 
+    /** Letras que Meta deja en el pie de una foto, un video o un documento. */
+    private const MAX_CAPTION = 1024;
+
     /**
      * Eventos de `message_template_status_update` que no son un estado (0.69.9): `REINSTATED` y `FLAGGED` dejan la
      * plantilla enviable; `LOCKED` (no se puede editar) y `LIMIT_EXCEEDED` (la cuenta llegó al tope de plantillas) no
@@ -223,7 +226,7 @@ final class MetaCloudDriver implements BlocksPeople, ChannelDriver, ShowsSeen, S
             $body['type'] = $type;
             $body[$type] = array_filter([
                 'link' => $message->media['url'],
-                'caption' => $type !== 'audio' && $caption !== '' ? mb_substr($caption, 0, 1024) : null,
+                'caption' => $type !== 'audio' && $caption !== '' ? mb_substr($caption, 0, self::MAX_CAPTION) : null,
                 'filename' => $type === 'document' ? ($message->media['filename'] ?? null) : null,
                 'voice' => $type === 'audio' && ($message->media['voice'] ?? false) === true ? true : null,
             ], fn ($v) => $v !== null);
@@ -1157,7 +1160,7 @@ final class MetaCloudDriver implements BlocksPeople, ChannelDriver, ShowsSeen, S
             official: true, marketing: true, templates: true, freeText: true, buttons: true, lists: true,
             templateButtons: true, templateMediaHeader: true, media: ['image', 'video', 'document', 'audio'], location: true, contactCard: false, reactions: false,
             window24h: true, maxText: 4096, ratePerSecond: (int) config('igr-messaging.meta.rate_per_second', 50), replies: true,
-            forms: true, carousel: true,
+            forms: true, carousel: true, maxCaption: self::MAX_CAPTION,
         );
     }
 

@@ -8,6 +8,7 @@ use App\Domain\Flows\Engine\NodeHandler;
 use App\Domain\Flows\Engine\Outcome;
 use App\Domain\Flows\Engine\RunState;
 use App\Domain\Flows\Support\FlowSecrets;
+use App\Domain\Flows\Support\WebhookDown;
 use App\Support\Hmac\Signature;
 use App\Support\Net\SafeHttp;
 use App\Support\Net\UnsafeUrl;
@@ -17,9 +18,18 @@ use Illuminate\Http\Client\ConnectionException;
  * Webhook saliente firmado (`X-IGR-Signature: t=…,v1=…`, como api-connector.md
  * §2) con los datos del run, sin datos personales del contacto. `X-IGR-Delivery`
  * es la clave de idempotencia: el receptor puede descartar repetidos.
+ *
+ * Si el otro sistema se cae un rato, espera y vuelve a intentar con la misma clave (0.84.0, revisión M13). Si se agotan los
+ * intentos o la dirección no sirve, sigue por «falló» y el equipo se entera (`WebhookDown`).
  */
 final class WebhookHandler implements NodeHandler
 {
+    /** Minutos de espera antes de cada nuevo intento: cubre una caída de unas horas. */
+    public const RETRY_MINUTES = [5, 15, 60, 240];
+
+    /** Respuestas que se arreglan solas: demasiadas a la vez, tardó, todavía no. Las 5xx también. */
+    private const TEMPORARY = [408, 425, 429];
+
     public function handle(RunState $state, array $node): Outcome
     {
         if ($state->isHoldout() || $state->isTest()) {
@@ -39,7 +49,7 @@ final class WebhookHandler implements NodeHandler
             // Solo HTTPS públicas, con el DNS resuelto al enviar y sin redirecciones (S5).
             $request = SafeHttp::for($url);
         } catch (UnsafeUrl $e) {
-            return Outcome::next('failed', 'failed', ['reason' => $e->reason], fallback: true);
+            return $this->failed($state, $node, false, __('la dirección no se puede usar'), ['reason' => $e->reason]);
         }
         try {
             $response = $request->timeout(5)->withHeaders([
@@ -48,11 +58,31 @@ final class WebhookHandler implements NodeHandler
                 'X-IGR-Delivery' => $state->idempotencyKey($node['id']),
             ])->withBody($body, 'application/json')->post($url);
         } catch (ConnectionException $e) {
-            return Outcome::next('failed', 'failed', ['reason' => 'connection', 'error' => mb_substr($e->getMessage(), 0, 200)], fallback: true);
+            return $this->failed($state, $node, true, __('no contestó'), ['reason' => 'connection', 'error' => mb_substr($e->getMessage(), 0, 200)]);
         }
+        $status = $response->status();
+        if (! $response->successful()) {
+            return $this->failed($state, $node, $status >= 500 || in_array($status, self::TEMPORARY, true), __('respondió con el error :status', ['status' => $status]), ['reason' => 'http', 'status' => $status]);
+        }
+        WebhookDown::clear($state->workspace->id, $state->flow->id);
 
-        return $response->successful()
-            ? Outcome::next(details: ['status' => $response->status()])
-            : Outcome::next('failed', 'failed', ['reason' => 'http', 'status' => $response->status()], fallback: true);
+        return Outcome::next(details: ['status' => $status]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     * @param  bool  $temporary  puede arreglarse solo: se vuelve a intentar
+     * @param  array<string, mixed>  $details
+     */
+    private function failed(RunState $state, array $node, bool $temporary, string $answer, array $details): Outcome
+    {
+        $tries = (int) ($state->stepDetails()['tries'] ?? 0);
+        if ($temporary && isset(self::RETRY_MINUTES[$tries])) {
+            return Outcome::deferred($state->now->addMinutes(self::RETRY_MINUTES[$tries]), 'webhook_failed', $details + ['tries' => $tries + 1]);
+        }
+        $host = parse_url((string) ($node['config']['url'] ?? ''), PHP_URL_HOST);
+        WebhookDown::mark($state->workspace, $state->flow, (string) $node['id'], is_string($host) ? $host : __('otro sistema'), $answer);
+
+        return Outcome::next('failed', 'failed', $details, fallback: true);
     }
 }

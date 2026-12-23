@@ -9,6 +9,7 @@ use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Support\LiveRunHint;
+use App\Domain\Flows\Support\RunSubject;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -20,7 +21,8 @@ use Throwable;
  *
  * 1. El flujo está activo y tiene una versión publicada.
  * 2. Política de reentrada: una vez, cada N días o siempre; nunca dos runs vivos
- *    del mismo flujo para el mismo contacto.
+ *    del mismo flujo para el mismo contacto. Si empezó por una cita, un pedido, un
+ *    envío o una suscripción, nunca dos por esa misma cosa (0.84.0, `RunSubject`).
  * 3. Exclusión mutua: no entra si está vivo en un flujo excluyente.
  * 4. Sorteo del grupo de control (`holdout_pct`).
  * 5. `trigger_key` única por flujo: el mismo evento nunca crea dos runs.
@@ -29,6 +31,8 @@ use Throwable;
  */
 final class EnterFlow
 {
+    private const LOCK_SECONDS = 10;
+
     public function __construct(private readonly HubEvents $events) {}
 
     /** @param array<string, mixed> $context */
@@ -50,14 +54,13 @@ final class EnterFlow
             $contactId = (string) $contact->getAttribute('merged_into_id');
         }
 
-        $lock = Cache::lock('flowenter:'.$flow->id.':'.$contactId, 10);
+        $subject = RunSubject::of((string) ($context['trigger'] ?? ''), (array) ($context['props'] ?? []), is_string($context['site_id'] ?? null) ? $context['site_id'] : null);
+        // Espera más de lo que dura el candado: el de un proceso que murió vence y esta persona entra (0.84.0; antes, a los 5 s se
+        // perdía su entrada sin decirlo). Si Redis falla, el error sale: el trabajo de la cola lo vuelve a intentar.
+        $lock = Cache::lock('flowenter:'.$flow->id.':'.$contactId, self::LOCK_SECONDS);
+        $lock->block(self::LOCK_SECONDS + 2);
         try {
-            $lock->block(5);
-        } catch (Throwable) {
-            return null;
-        }
-        try {
-            if (! $test && ! $this->allowed($flow, $contactId)) {
+            if (! $test && ! $this->allowed($flow, $contactId, $subject)) {
                 return null;
             }
             $holdout = ! $test && $flow->holdout_pct > 0 && random_int(1, 100) <= $flow->holdout_pct;
@@ -79,7 +82,7 @@ final class EnterFlow
                 return null; // el mismo disparador ya creó su run
             }
             if (! $test) {
-                LiveRunHint::mark($flow->workspace_id, $flow->id, $contactId);
+                LiveRunHint::mark($flow->workspace_id, $flow->id, $contactId, $subject);
             }
         } finally {
             $lock->release();
@@ -107,16 +110,19 @@ final class EnterFlow
         return $run;
     }
 
-    private function allowed(Flow $flow, string $contactId): bool
+    private function allowed(Flow $flow, string $contactId, ?RunSubject $subject): bool
     {
         // Las pruebas y las salidas por el filtro de entrada no cuentan para la reentrada.
         $previous = FlowRun::query()->where('flow_id', $flow->id)->where('contact_id', $contactId)
             ->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))
             ->where(fn ($q) => $q->whereNull('exit_reason')->orWhere('exit_reason', '!=', 'filter'));
-        if ((clone $previous)->whereIn('status', FlowRun::LIVE)->exists()) {
-            LiveRunHint::mark($flow->workspace_id, $flow->id, $contactId);
+        // Con dos citas, dos pedidos o dos envíos a la vez, cada uno tiene su recorrido (0.84.0).
+        foreach ((clone $previous)->whereIn('status', FlowRun::LIVE)->get(['id', 'context']) as $live) {
+            if (RunSubject::clash($subject, RunSubject::ofRun($live))) {
+                LiveRunHint::mark($flow->workspace_id, $flow->id, $contactId, RunSubject::ofRun($live));
 
-            return false;
+                return false;
+            }
         }
         $policy = (array) ($flow->reentry_policy ?? ['mode' => 'once']);
         $mode = $policy['mode'] ?? 'once';

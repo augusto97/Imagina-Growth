@@ -1,16 +1,19 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
 import { type TemplateDetail, templateKeys } from '@/features/templates/api';
+import type { StatusGroup } from './list';
 import type {
     Audience,
     AudienceReach,
+    BasicCampaigns,
     CalendarResponse,
     CampaignChannel,
     CampaignDetail,
     CampaignList,
     CampaignOptions,
     CampaignReport,
+    CampaignSummary,
     CouponBody,
     MessageStart,
     ReviewResponse,
@@ -21,6 +24,7 @@ import type {
 
 export const campaignKeys = {
     all: (ws: string) => ['ws', ws, 'campaigns'] as const,
+    list: (ws: string, params: string) => ['ws', ws, 'campaigns', 'list', params] as const,
     one: (ws: string, id: string) => ['ws', ws, 'campaigns', id] as const,
     report: (ws: string, id: string) => ['ws', ws, 'campaigns', id, 'report'] as const,
     options: (ws: string) => ['ws', ws, 'campaigns', 'options'] as const,
@@ -30,13 +34,44 @@ export const campaignKeys = {
 const base = (ws: string) => `${wsPath(ws)}/campaigns`;
 const one = (ws: string, id: string) => `${base(ws)}/${encodeURIComponent(id)}`;
 
-export function campaignsQuery(ws: string) {
-    // La lista y el total del mes (M6).
-    return queryOptions({ queryKey: campaignKeys.all(ws), queryFn: ({ signal }) => api.get<CampaignList>(base(ws), signal) });
+/** Los filtros de la lista: los aplica el servidor, que manda una página (0.84.0). */
+export interface CampaignFilters {
+    group: StatusGroup;
+    channel: CampaignChannel | 'all';
+    q: string;
+    page: number;
 }
 
-export function useCampaigns(ws: string) {
-    return useQuery(campaignsQuery(ws));
+export const FIRST_PAGE: CampaignFilters = { group: 'all', channel: 'all', q: '', page: 1 };
+
+function listParams(f: CampaignFilters): string {
+    const p = new URLSearchParams();
+    if (f.group !== 'all') p.set('group', f.group);
+    if (f.channel !== 'all') p.set('channel', f.channel);
+    if (f.q.trim() !== '') p.set('q', f.q.trim());
+    if (f.page > 1) p.set('page', String(f.page));
+    return p.size > 0 ? `?${p.toString()}` : '';
+}
+
+/** Una página de la lista con sus cifras y el total del mes (M6). */
+export function campaignsQuery(ws: string, filters: CampaignFilters = FIRST_PAGE) {
+    const params = listParams(filters);
+    return queryOptions({
+        queryKey: campaignKeys.list(ws, params),
+        queryFn: ({ signal }) => api.get<CampaignList>(`${base(ws)}${params}`, signal),
+        refetchInterval: (query) => (query.state.data?.data.some((c) => c.status === 'preparing') ? 5_000 : false),
+    });
+}
+
+export function useCampaigns(ws: string, filters: CampaignFilters) {
+    // Al cambiar de página o de filtro se queda lo anterior hasta que llega lo nuevo.
+    return useQuery({ ...campaignsQuery(ws, filters), placeholderData: keepPreviousData });
+}
+
+/** Sin cifras: todas las del calendario comercial, o las últimas que salieron para repetir una. */
+export function useBasicCampaigns(ws: string, { group = 'all', perPage, enabled = true }: { group?: StatusGroup; perPage: number; enabled?: boolean }) {
+    const params = `?basic=1&per_page=${perPage}${group === 'all' ? '' : `&group=${group}`}`;
+    return useQuery({ queryKey: campaignKeys.list(ws, params), queryFn: ({ signal }) => api.get<BasicCampaigns>(`${base(ws)}${params}`, signal), enabled });
 }
 
 export function useCampaign(ws: string, id: string | undefined) {
@@ -51,8 +86,8 @@ export function useCampaignReport(ws: string, id: string) {
     return useQuery({
         queryKey: campaignKeys.report(ws, id),
         queryFn: ({ signal }) => api.get<{ campaign: CampaignDetail; report: CampaignReport }>(`${one(ws, id)}/report`, signal),
-        // Mientras envía, se refresca solo.
-        refetchInterval: (query) => (query.state.data?.campaign.status === 'sending' ? 10_000 : false),
+        // Mientras se prepara (dura segundos) o envía, se refresca solo.
+        refetchInterval: (query) => (query.state.data?.campaign.status === 'preparing' ? 3_000 : query.state.data?.campaign.status === 'sending' ? 10_000 : false),
     });
 }
 
@@ -124,6 +159,8 @@ export function useCampaignActions(ws: string, id: string) {
         cancel: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/cancel`), onSuccess: refresh }),
         duplicate: useMutation({ mutationFn: () => api.post<CampaignDetail>(`${one(ws, id)}/duplicate`), onSuccess: () => refresh() }),
         remove: useMutation({ mutationFn: () => api.delete<{ ok: boolean }>(one(ws, id)), onSuccess: () => refresh() }),
+        /** La quita de la lista o la vuelve a mostrar (0.84.0): sus resultados siguen contando. */
+        archive: useMutation({ mutationFn: (archived: boolean) => api.post<CampaignSummary>(`${one(ws, id)}/${archived ? 'archive' : 'restore'}`), onSuccess: () => refresh() }),
         count: useMutation({ mutationFn: (audience?: Audience) => api.post<AudienceReach>(`${one(ws, id)}/audience-count`, audience ? { audience } : {}) }),
     };
 }

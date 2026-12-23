@@ -43,6 +43,7 @@ use App\Domain\Sites\Models\Site;
 use App\Domain\Templates\Contracts\TemplateRenderer;
 use App\Domain\Templates\Data\RenderContext;
 use App\Domain\Templates\Data\RenderedMessage;
+use App\Domain\Templates\Exceptions\TemplateRenderException;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -158,7 +159,7 @@ final class DefaultMessageDispatcher implements MessageDispatcher
             $this->policy->release($request, $now);
             report($e);
 
-            return DispatchResult::denied('template_error');
+            return DispatchResult::denied('template_error', $e instanceof TemplateRenderException ? $e->getMessage() : null);
         }
         try {
             $model = DB::transaction(function () use ($workspace, $message, $contact, $account, $rendered, $composed, $to, $id, $publicId, $now): Message {

@@ -74,8 +74,7 @@ final class ReleaseAwaitingCampaigns
     private function backToDraft(Workspace $workspace, Campaign $campaign, array $issue, ?string $by): void
     {
         $reason = $this->rejectedReason($campaign, $issue['variant']);
-        $campaign->forceFill([
-            'status' => Campaign::DRAFT,
+        $moved = $campaign->moveTo(Campaign::DRAFT, [Campaign::AWAITING_META], [
             'compliance_check' => null,
             'meta_wait' => [
                 'rejected_at' => CarbonImmutable::now()->utc()->toIso8601String(),
@@ -85,7 +84,10 @@ final class ReleaseAwaitingCampaigns
                 'message' => $issue['message'],
                 'advice' => $issue['code'] === WhatsAppApproval::REJECTED ? WhatsAppApproval::advice($reason) : null,
             ],
-        ])->save();
+        ]);
+        if (! $moved) {
+            return; // alguien la editó o la dejó de esperar mientras tanto
+        }
         $this->audit->handle('campaign.meta_rejected', $campaign, ['code' => $issue['code'], 'reason' => $reason], $workspace->id, userId: $by);
         $this->notify($workspace, $campaign, $by, 'campaign.meta_rejected', __('La campaña volvió a borrador'), $issue['message']);
     }

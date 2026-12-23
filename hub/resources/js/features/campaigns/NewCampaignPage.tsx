@@ -2,6 +2,7 @@ import { CalendarClock, ClipboardCheck, Copy, Mail, MessageCircle, MessageSquare
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -17,10 +18,11 @@ import { errorMessage } from '@/features/contacts/errors';
 import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
-import { useCampaignActions, useCampaignOptions, useCampaigns, useCreateCampaign } from './api';
+import { useBasicCampaigns, useCampaignActions, useCampaignOptions, useCreateCampaign } from './api';
 import { defaultChannel } from './CampaignsPage';
-import type { CampaignChannel, CampaignListRow } from './types';
+import type { CampaignChannel, CampaignSummary } from './types';
 
 const CHANNELS: { value: CampaignChannel; icon: typeof Mail }[] = [
     { value: 'whatsapp', icon: MessageCircle },
@@ -52,7 +54,7 @@ export function NewCampaignPage() {
     const canManage = useCan('manageMarketing');
     const options = useCampaignOptions(workspace.id);
 
-    if (options.isError) {
+    if (blockedByError(options)) {
         return (
             <>
                 <AutoBreadcrumbs />
@@ -62,6 +64,7 @@ export function NewCampaignPage() {
     }
     return (
         <>
+            <StaleLine query={options} />
             <AutoBreadcrumbs />
             <PageHeader title={t('campaigns.new')} description={t('campaigns.start.description')} breadcrumb={false} />
             {!canManage ? (
@@ -165,8 +168,8 @@ function StartingPoints() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const calendar = useCommercialCalendar(workspace.id, 120);
-    const campaigns = useCampaigns(workspace.id);
-    const recent = (campaigns.data?.data ?? []).filter((c) => c.status === 'sent' || c.status === 'sending').slice(0, 3);
+    const campaigns = useBasicCampaigns(workspace.id, { group: 'sent', perPage: 3 });
+    const recent = campaigns.data?.data ?? [];
     const moments = calendar.data?.data.filter((m) => m.campaign_id === null).slice(0, 2) ?? [];
 
     return (
@@ -192,13 +195,13 @@ function StartingPoints() {
             </Card>
             {moments.length > 0 || calendar.isPending ? (
                 <section className="igr:space-y-2">
-                    <h2 className="igr:text-caption igr:font-medium igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('campaigns.start.fromMoment')}</h2>
+                    <h2 className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('campaigns.start.fromMoment')}</h2>
                     {calendar.isPending ? <Skeleton className="igr:h-[74px] igr:rounded-xl" /> : moments.map((m) => <MomentTile key={`${m.key}-${m.year}`} moment={m} />)}
                 </section>
             ) : null}
             {recent.length > 0 ? (
                 <section className="igr:space-y-2">
-                    <h2 className="igr:text-caption igr:font-medium igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('campaigns.start.repeat')}</h2>
+                    <h2 className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('campaigns.start.repeat')}</h2>
                     <Card className="igr:divide-y">
                         {recent.map((c) => (
                             <RepeatRow key={c.id} campaign={c} />
@@ -214,7 +217,7 @@ function StartingPoints() {
     );
 }
 
-function RepeatRow({ campaign: c }: { campaign: CampaignListRow }) {
+function RepeatRow({ campaign: c }: { campaign: CampaignSummary }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const navigate = useNavigate();

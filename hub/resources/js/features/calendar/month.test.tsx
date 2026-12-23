@@ -8,6 +8,7 @@ import type { Ability, Workspace } from '@/api/types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { CampaignSummary } from '@/features/campaigns/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
+import { KIND_STYLE, momentKind } from './kinds';
 import { agenda, calendarView, campaignDay, clampMonth, localDay, monthBounds, monthEvents, monthGrid, shiftMonth, spanStart, weekdayNames } from './month';
 import { MonthView } from './MonthView';
 import type { CalendarMoment } from './types';
@@ -277,6 +278,33 @@ describe('MonthView', () => {
         const list = screen.getByTestId('month-agenda');
         expect(within(list).getAllByRole('listitem')).toHaveLength(1);
         expect(within(list).getByText('Inmaculada Concepción: festivo, sin envíos de marketing')).toBeTruthy();
+    });
+
+    it('una temporada pinta sus días con el color de su ficha y el domingo sigue rayado (0.84.0)', () => {
+        render(
+            wrap(
+                <MonthView
+                    month="2026-12"
+                    today="2026-12-11"
+                    bounds={bounds}
+                    moments={[moment({ key: 'vacaciones_fin_ano', name: 'Vacaciones de fin de año', date: '2026-12-15', ends: '2026-12-31' })]}
+                    campaigns={[]}
+                    holidays={[{ date: '2026-12-25', name: 'Navidad' }]}
+                    onMonth={() => undefined}
+                />,
+                ['viewWorkspace'],
+            ),
+        );
+        const day = (n: RegExp): HTMLElement => within(screen.getByTestId('month-grid')).getByRole('gridcell', { name: n });
+        expect(momentKind('vacaciones_fin_ano')).toBe('season');
+        const color = KIND_STYLE.season.days;
+        for (const n of [/20 de diciembre/, /25 de diciembre/]) {
+            expect(day(n)).toHaveClass(color);
+            expect(day(n).className).toContain('repeating-linear-gradient');
+        }
+        expect(day(/22 de diciembre/)).toHaveClass(color);
+        expect(day(/22 de diciembre/).className).not.toContain('repeating-linear-gradient');
+        expect(day(/13 de diciembre/)).not.toHaveClass(color);
     });
 
     it('en el celular, lo que cae en domingo avisa que ese día no sale marketing (0.81.0)', () => {

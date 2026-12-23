@@ -28,7 +28,7 @@ const wa: TemplateOption = {
     subject: null,
     preview: "Hola {{ contacto.nombre | default: 'hola' }}, en {{ tienda.nombre }} te guardamos el cupón {{ cupon.codigo }}.{% if x %}{% endif %}",
     wa_status: 'REJECTED',
-    wa_rejected_reason: 'INCORRECT_CATEGORY',
+    wa_rejected_reason: 'la categoría no corresponde al contenido',
 };
 const mail: TemplateOption = { id: 'tpl_mail', name: 'Carrito 1', channel: 'email', category: 'marketing', library_key: 'abandoned_cart_1', status: 'ready', subject: 'Olvidaste algo en tu carrito', preview: 'Tus productos te esperan', wa_status: null };
 
@@ -130,9 +130,16 @@ describe('el panel del paso', () => {
         render(<StepMessage channel="whatsapp" template={wa} official readOnly={false} onEdit={onEdit} onCreate={() => undefined} />);
         const section = screen.getByRole('region', { name: 'Mensaje' });
         expect(within(section).getByText('nombre').hasAttribute('data-var')).toBe(true);
-        expect(within(section).getByText(/Meta no lo aprobó\. Motivo: INCORRECT_CATEGORY/)).toBeTruthy();
+        expect(within(section).getByText(/Meta no lo aprobó\. Motivo: la categoría no corresponde al contenido/)).toBeTruthy();
         await userEvent.click(within(section).getByRole('button', { name: 'Editar mensaje' }));
         expect(onEdit).toHaveBeenCalledWith('tpl_wa');
+    });
+
+    it('el asunto del correo también va en palabras, no con el código del dato (0.84.0)', () => {
+        render(<StepMessage channel="email" template={{ ...mail, subject: '¡Gracias por tu compra, {{ contacto.nombre }}!' }} official={false} readOnly />);
+        const section = screen.getByRole('region', { name: 'Mensaje' });
+        expect(section.textContent).toContain('¡Gracias por tu compra, nombre!');
+        expect(section.textContent).not.toContain('{{');
     });
 
     it('sin plantilla ofrece crearla; sin permiso no hay botones; con WhatsApp no oficial no habla de Meta', async () => {

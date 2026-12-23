@@ -1,11 +1,12 @@
 import type { FxMeta } from '@/components/ui/fx-note';
 import type { CostFields, CostMeta } from '@/features/analytics/cost';
 import type { WaNumber } from '@/features/templates/wa/api';
+import type { StatusGroup } from './list';
 import type { CampaignMoney, MonthMoney, ReplySalesResult } from './money';
 /* Formas JSON de la API de campañas (hub/routes/api/campaigns.php, modulos.md M10). */
 
 export type CampaignChannel = 'email' | 'whatsapp' | 'sms';
-export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'paused' | 'cancelled' | 'awaiting_meta';
+export type CampaignStatus = 'draft' | 'scheduled' | 'preparing' | 'sending' | 'sent' | 'paused' | 'cancelled' | 'awaiting_meta';
 
 /**
  * Espera de Meta (M5): mientras espera, cuándo y quién la dejó esperando; si Meta rechazó
@@ -126,8 +127,12 @@ export interface ComplianceCheck {
     checked: number;
     estimated: boolean;
     channel_available: boolean;
+    /** Quienes la reciben, a su hora o más tarde (0.84.0; ausente en las revisiones de antes: `willReceive`). */
+    will_receive?: number;
+    /** A su hora. */
     will_send: number;
     deferred: PolicyBucket[];
+    deferred_total?: number;
     excluded: PolicyBucket[];
     excluded_total: number;
     first_send_at: string | null;
@@ -176,6 +181,10 @@ export interface CampaignSummary {
     name: string;
     channel: CampaignChannel;
     status: CampaignStatus;
+    /** Qué se puede hacer con ella en la lista (0.84.0): archivar las que ya terminaron; borrar los borradores y las canceladas que no enviaron nada. */
+    archived?: boolean;
+    can_archive?: boolean;
+    can_delete?: boolean;
     send_mode: SendMode;
     send_at: string | null;
     /** «No enviar después de…» (0.78.0); null o ausente: sin límite. */
@@ -232,16 +241,38 @@ export interface ListMessage {
 /** Una fila de la lista: el resumen con lo que solo trae la lista. */
 export type CampaignListRow = CampaignSummary & { audience?: ListAudience | null };
 
-/** GET campaigns: la lista y, arriba, el total del mes (M6) y, desde la 0.61.0, el mismo tramo del mes anterior. */
+/** En qué página va la lista y cuántas hay con esos filtros (0.84.0). */
+export interface PageMeta {
+    total: number;
+    page: number;
+    per_page: number;
+}
+
+/**
+ * GET campaigns: una página de la lista, cuántas hay en cada grupo (con el canal elegido), los canales que aparecen y el
+ * total del mes (M6) con el mismo tramo del mes anterior (0.61.0).
+ */
 export interface CampaignList {
     data: CampaignListRow[];
-    meta?: {
-        currency: string;
-        month: MonthMoney;
-        window_days: number;
-        previous?: MonthMoney;
-        sent?: { month: number; previous: number };
-    };
+    meta: PageMeta & {
+        counts: Record<StatusGroup, number>;
+        channels: CampaignChannel[];
+    } & MonthMeta;
+}
+
+export interface MonthMeta {
+    currency: string;
+    month: MonthMoney;
+    window_days: number;
+    /** Null si el negocio casi no existía en ese tramo: no hay con qué comparar. */
+    previous?: MonthMoney | null;
+    sent?: { month: number; previous: number };
+}
+
+/** GET campaigns?basic=1: sin cifras. */
+export interface BasicCampaigns {
+    data: CampaignSummary[];
+    meta: PageMeta;
 }
 
 /**
@@ -293,7 +324,8 @@ export interface CampaignHold {
 }
 
 export interface CampaignOptions {
-    segments: { id: string; name: string; member_count: number; is_system: boolean; folder: string | null }[];
+    /** `audience` (0.84.0): para qué tipo de negocio es un grupo automático; null = para todos (o es propio). */
+    segments: { id: string; name: string; member_count: number; is_system: boolean; folder: string | null; audience?: 'store' | 'services' | null }[];
     templates: {
         id: string;
         name: string;

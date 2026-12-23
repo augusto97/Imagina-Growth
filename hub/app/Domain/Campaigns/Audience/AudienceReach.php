@@ -8,8 +8,10 @@ use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Money\ExchangeRates;
+use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -60,6 +62,13 @@ final class AudienceReach
         }
 
         return ['total' => $total, 'channels' => $channels, 'whatsapp_cost' => $cost];
+    }
+
+    /** Cuántas personas aceptaron promociones por ese canal (0.84.0): a quienes les llega una fecha del calendario. Diez minutos en caché. */
+    public function accepted(Workspace $workspace, string $channel): int
+    {
+        return (int) Cache::remember(RedisKey::for($workspace->id, 'campaigns:accepted:'.$channel), 600,
+            fn (): int => $this->consented($workspace, AudienceQuery::normalize(['all_contacts' => true]), $channel)->count());
     }
 
     /** @param array<string, mixed> $definition */

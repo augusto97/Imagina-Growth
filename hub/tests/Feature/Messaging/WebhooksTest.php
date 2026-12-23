@@ -418,10 +418,15 @@ it('el mismo ID de mensaje en dos canales del negocio son dos mensajes; Zender s
     $this->post('/webhooks/zender/'.$a->publicId(), $sinId)->assertOk();
     expect(Message::withoutWorkspaceScope()->where('channel_account_id', $a->id)->where('direction', 'in')->count())->toBe(2);
 
-    // Mientras un aviso sigue en curso, el reintento simultáneo del mismo mensaje no entra otra vez.
-    Cache::add(RedisKey::for($this->ws->id, 'inbound:'.$a->id.':'.sha1('1002')), 1, 60);
-    $this->post('/webhooks/zender/'.$a->publicId(), ['secret' => 'secreto-uno', 'type' => 'whatsapp', 'data' => ['id' => '1002', 'phone' => '573001234567', 'message' => 'Otra']])->assertOk();
+    // Mientras un aviso sigue en curso, el reintento simultáneo del mismo mensaje no entra otra vez: se le pide que insista (0.84.0).
+    $busy = Cache::lock(RedisKey::for($this->ws->id, 'inbound:'.$a->id.':'.sha1('1002')), 90);
+    $busy->get();
+    $other = ['secret' => 'secreto-uno', 'type' => 'whatsapp', 'data' => ['id' => '1002', 'phone' => '573001234567', 'message' => 'Otra']];
+    $this->post('/webhooks/zender/'.$a->publicId(), $other)->assertStatus(503);
     expect(Message::withoutWorkspaceScope()->where('provider_message_id', '1002')->exists())->toBeFalse();
+    $busy->release();
+    $this->post('/webhooks/zender/'.$a->publicId(), $other)->assertOk();
+    expect(Message::withoutWorkspaceScope()->where('provider_message_id', '1002')->count())->toBe(1);
 });
 
 it('Twilio: un SMS con espacios o un salto de línea al final pasa la firma, que se calcula con el texto tal como llegó (C12)', function () {

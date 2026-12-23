@@ -10,8 +10,10 @@ use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\HubEvents;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Registra un consentimiento o una revocación con su evidencia
@@ -22,7 +24,33 @@ use InvalidArgumentException;
  */
 final class RecordConsent
 {
+    /** @var list<array{event: string, properties: array<string, mixed>, contact_id: string, at: CarbonInterface}>|null los eventos de `together`, mientras corre */
+    private ?array $held = null;
+
     public function __construct(private readonly HubEvents $hubEvents) {}
+
+    /**
+     * Muchos permisos a la vez (una lista importada, el historial de una tienda, 0.84.0): cada uno queda con su prueba, y sus
+     * eventos se escriben juntos al final y sin disparar automatizaciones ni webhooks (modulos.md M05: nadie entra a una
+     * automatización por la importación). Uno por uno, cada permiso esperaba a la analítica: 7 personas por segundo.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    public function together(Workspace $workspace, Closure $work): mixed
+    {
+        $this->held = [];
+        try {
+            return $work();
+        } finally {
+            // También si se detuvo a la mitad: lo que ya quedó guardado lleva su evento.
+            $events = $this->held ?? [];
+            $this->held = null;
+            $this->write($workspace, $events, false);
+        }
+    }
 
     /**
      * @param  'granted'|'revoked'  $action
@@ -93,20 +121,34 @@ final class RecordConsent
 
         // La revocación aplica de inmediato en todo el sistema (cumplimiento.md §9); el evento sale tras el commit.
         DB::afterCommit(function () use ($workspace, $action, $channel, $purpose, $source, $legalTextVersion, $contactId, $at, $publish): void {
-            try {
-                $this->hubEvents->emitMany($workspace, [['event' => 'consent.'.$action, 'properties' => [
-                    'channel' => $channel,
-                    'purpose' => $purpose,
-                    'source' => mb_substr($source, 0, 64),
-                    'legal_text_version' => $legalTextVersion,
-                ], 'contact_id' => $contactId, 'at' => $at]], $publish);
-            } catch (\Throwable $e) {
-                // El consentimiento ya quedó guardado; el evento analítico no debe deshacerlo.
-                report($e);
+            $event = ['event' => 'consent.'.$action, 'properties' => [
+                'channel' => $channel,
+                'purpose' => $purpose,
+                'source' => mb_substr($source, 0, 64),
+                'legal_text_version' => $legalTextVersion,
+            ], 'contact_id' => $contactId, 'at' => $at];
+            if ($this->held !== null) {
+                $this->held[] = $event;
+
+                return;
             }
+            $this->write($workspace, [$event], $publish);
         });
 
         return true;
+    }
+
+    /** @param list<array{event: string, properties: array<string, mixed>, contact_id: string, at: CarbonInterface}> $events */
+    private function write(Workspace $workspace, array $events, bool $publish): void
+    {
+        foreach (array_chunk($events, 1000) as $chunk) {
+            try {
+                $this->hubEvents->emitMany($workspace, $chunk, $publish);
+            } catch (Throwable $e) {
+                // El consentimiento ya quedó guardado; el evento analítico no debe deshacerlo.
+                report($e);
+            }
+        }
     }
 
     /** Hash de la IP o el user agent para la evidencia (nunca en claro, CLAUDE.md §3.9). */

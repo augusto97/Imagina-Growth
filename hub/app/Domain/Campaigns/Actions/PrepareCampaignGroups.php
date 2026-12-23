@@ -57,13 +57,23 @@ final class PrepareCampaignGroups
         return true;
     }
 
-    private function backToDraft(Workspace $workspace, Campaign $campaign, string $message): void
+    /** La lista no se pudo armar tras varios intentos (0.84.0): vuelve a borrador en vez de quedarse «Preparando…» para siempre. */
+    public function giveUp(Workspace $workspace, Campaign $campaign): void
     {
-        $campaign->forceFill(['status' => Campaign::DRAFT, 'compliance_check' => null])->save();
-        $this->audit->handle('campaign.group_missing', $campaign, [], $workspace->id);
+        $this->backToDraft($workspace, $campaign, __('No pudimos armar la lista de personas. Ábrela, revisa a quién va y apruébala otra vez.'),
+            'campaign.not_prepared', __('«:name» no salió: no pudimos prepararla', ['name' => $campaign->name]));
+    }
+
+    private function backToDraft(Workspace $workspace, Campaign $campaign, string $message, string $kind = 'campaign.group_missing', ?string $title = null): void
+    {
+        // Si alguien la canceló, la pausó o la editó mientras tanto, manda eso.
+        if (! $campaign->moveTo(Campaign::DRAFT, [Campaign::SCHEDULED, Campaign::PREPARING], ['compliance_check' => null])) {
+            return;
+        }
+        $this->audit->handle($kind, $campaign, [], $workspace->id);
         DeliverTeamNotice::for($workspace, new TeamNotice(
-            kind: 'campaign.group_missing', group: 'connections', title: __('«:name» no salió: le falta un grupo', ['name' => $campaign->name]), body: $message,
-            path: 'campanas/'.$campaign->publicId().'/editar', dedupe: 'campaign.group_missing:'.$campaign->id.':'.now()->format('YmdHi'),
+            kind: $kind, group: 'connections', title: $title ?? __('«:name» no salió: le falta un grupo', ['name' => $campaign->name]), body: $message,
+            path: 'campanas/'.$campaign->publicId().'/editar', dedupe: $kind.':'.$campaign->id.':'.now()->format('YmdHi'),
             subjectType: 'campaign', subjectId: $campaign->id, userIds: array_values(array_filter([(string) $campaign->created_by])),
         ));
     }

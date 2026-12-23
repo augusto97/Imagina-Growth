@@ -110,7 +110,8 @@ export interface FlowListMeta {
             messages?: number;
             entered?: number;
             daily?: number[];
-            previous?: FlowPreviousTotals;
+            /** Null si el negocio casi no existía en ese tramo: no hay con qué comparar. */
+            previous?: FlowPreviousTotals | null;
         };
     window_days?: number;
 }
@@ -136,9 +137,20 @@ export interface FlowSummary {
     strategy?: string | null;
     /** Solo en la lista (0.61.0): los canales de sus envíos y cuántos pasos tiene (sin el disparador). */
     channels?: ('whatsapp' | 'email' | 'sms' | 'push')[];
-    /** Activa, pero se quedó sin estos canales (0.78.0): esos mensajes no salen. */
+    /** Los canales que le faltan por conectar: en la lista, los de una activa (0.78.0: esos mensajes no salen); en el detalle, los de una sin activar (0.84.0). */
     missing_channels?: ('whatsapp' | 'email' | 'sms' | 'messenger' | 'instagram')[];
+    /** Activa, pero algo no está saliendo (0.84.0): qué pasa y dónde se arregla. */
+    attention?: FlowAttention | null;
     steps?: number;
+}
+
+export interface FlowAttention {
+    kind: 'template' | 'channel' | 'webhook';
+    /** Solo falta que Meta termine de revisar: nadie tiene que hacer nada. */
+    waiting: boolean;
+    message: string;
+    /** Dentro del negocio, sin `/w/ws_…/`. */
+    path: string;
 }
 
 export interface FlowVersionRef {
@@ -168,10 +180,14 @@ export interface FlowDetail extends FlowSummary {
     current_version: FlowVersionRef | null;
     versions: FlowVersionRef[];
     issues: Record<string, string[]>;
+    /** Lo único que falta es que Meta apruebe sus mensajes de WhatsApp (0.84.0): se puede activar y queda esperando. */
+    waits_for_meta?: boolean;
     webhook: { url: string } | null;
     webhook_secret: string | null;
     migrated?: number;
     activated?: boolean;
+    /** Ya la tenía: no se creó otra (0.84.0, revisión M11). */
+    existing?: boolean;
 }
 
 export interface NodeTypeOption {
@@ -197,15 +213,22 @@ export interface TemplateOption {
     preview?: string | null;
     wa_status?: string | null;
     wa_rejected_reason?: string | null;
+    /** De qué habla y qué necesita (0.84.0, `TemplateNeeds`): «carrito», «pedido», «cita»… */
+    about?: string[];
+    needs?: string[];
 }
 
 export interface FlowOptions {
     nodes: NodeTypeOption[];
     events: string[];
     templates: TemplateOption[];
-    segments: { id: string; name: string; is_system: boolean }[];
+    /** `audience` (0.84.0): para tiendas, para servicios o para los dos (null). */
+    segments: { id: string; name: string; is_system: boolean; audience?: 'store' | 'services' | null }[];
     flows: { id: string; name: string }[];
     date_attributes: string[];
+    /** Los datos que trae cada inicio (0.84.0, `TriggerData`), por evento y por fecha; los que no están no traen ninguno. */
+    event_data?: Record<string, string[]>;
+    date_data?: Record<string, string[]>;
     /** Lo normal en la tienda entre la primera y la segunda compra (`measured` = false: 45 días, pocos datos). */
     second_purchase?: { days: number; measured: boolean };
     threshold_metrics: string[];
@@ -250,6 +273,8 @@ export interface LibraryFlow {
     /** `push`: el aviso del navegador del «Carrito abandonado» (0.57.0). */
     channels: ('whatsapp' | 'email' | 'sms' | 'push')[];
     messages: number;
+    /** El descuento que da a cada persona, en porcentaje (0.84.0); null si no da ninguno. */
+    discount: number | null;
     /** La forma del recorrido para la miniatura (0.61.0); null en los que hace su módulo. */
     shape?: FlowShape | null;
 }
@@ -283,6 +308,8 @@ export interface LibraryMessage {
     buttons: string[];
     /** false: una de WhatsApp aprobada que eliges tú (sin texto propio). */
     in_library: boolean;
+    /** El mensaje anuncia el cupón de la automatización. */
+    coupon: boolean;
 }
 
 export interface LibraryFlowPreview {
@@ -296,7 +323,13 @@ export interface LibraryFlowPreview {
     reentry_policy: ReentryPolicy | null;
     graph: Graph | null;
     messages: LibraryMessage[];
+    /** El de la biblioteca (0.84.0), aunque se esté viendo con otro. `removable`: sin él todavía queda algo por enviar. */
+    discount: { percent: number; expires_in_days: number; removable: boolean } | null;
+    /** false: da un cupón y no hay tienda conectada que lo cree. */
+    coupons_available: boolean;
     whatsapp_connected: boolean;
+    /** Meta tiene que revisar algún mensaje antes de que empiece. */
+    needs_approval: boolean;
 }
 
 export interface GroupStats {

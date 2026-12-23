@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  * Recorrido de un contacto por un flujo (hub/CLAUDE.md §7).
  *
  * `context` guarda los datos del disparador sin datos personales (`trigger`,
- * `event_id`, `props`), lo que los nodos van produciendo (`cupon`), el intento
+ * `event_id`, `props` y la tienda, `site_id`), lo que los nodos van produciendo (`cupon`), el intento
  * lógico de cada nodo (`_attempt`) y las marcas internas (`_woken`, `_goal`, `_ended`, `_test`).
  * La meta también se marca unos días después de terminar (`FlowSignals`, 0.76.0).
  *
@@ -76,6 +76,14 @@ class FlowRun extends Model
     public function isTest(): bool
     {
         return ! empty($this->context['_test']);
+    }
+
+    /** La tienda del evento que lo empezó (0.84.0): el número de un pedido o de un producto es de su tienda. */
+    public function siteId(): ?string
+    {
+        $site = $this->context['site_id'] ?? null;
+
+        return is_string($site) && $site !== '' ? $site : null;
     }
 
     /** Intento lógico del nodo en esta visita (sube si un ciclo vuelve al nodo). */

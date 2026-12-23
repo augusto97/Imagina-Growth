@@ -59,7 +59,7 @@ export function DnsRecords({ records }: { records: DnsRecord[] }) {
                     {records.map((r) => (
                         <TR key={`${r.type}${r.name}`}>
                             <TD className="igr:align-top">
-                                <span className="igr:font-mono igr:text-xs">{r.type}</span>
+                                <span className="igr:font-mono igr:text-caption">{r.type}</span>
                                 <div className="igr:mt-1 igr:flex igr:flex-wrap igr:gap-1">
                                     <Badge variant="outline">{t(`channels.email.purpose.${r.purpose}`)}</Badge>
                                     {!r.required && <Badge variant="secondary">{t('channels.email.recommended')}</Badge>}
@@ -67,29 +67,29 @@ export function DnsRecords({ records }: { records: DnsRecord[] }) {
                             </TD>
                             <TD className="igr:align-top">
                                 <div className="igr:flex igr:items-center igr:gap-1">
-                                    <code className="igr:break-all igr:text-xs">{r.name}</code>
+                                    <code className="igr:break-all igr:text-caption">{r.name}</code>
                                     <CopyButton value={r.name} />
                                 </div>
                             </TD>
                             <TD className="igr:align-top">
                                 <div className="igr:flex igr:items-center igr:gap-1">
-                                    <code className="igr:break-all igr:text-xs">{r.value}</code>
+                                    <code className="igr:break-all igr:text-caption">{r.value}</code>
                                     <CopyButton value={r.value} />
                                 </div>
                             </TD>
                             <TD className="igr:align-top igr:whitespace-nowrap">
                                 {r.ok === null ? (
-                                    <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:text-muted-foreground">
+                                    <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:text-muted-foreground">
                                         <CircleDashed className="igr:size-3.5" aria-hidden="true" />
                                         {t('channels.email.unchecked')}
                                     </span>
                                 ) : r.ok ? (
-                                    <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-xs igr:text-success">
+                                    <span className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:text-success">
                                         <CheckCircle2 className="igr:size-3.5" aria-hidden="true" />
                                         {t('channels.email.ok')}
                                     </span>
                                 ) : (
-                                    <span className={cn('igr:inline-flex igr:items-center igr:gap-1 igr:text-xs', r.required ? 'igr:text-destructive' : 'igr:text-warning')}>
+                                    <span className={cn('igr:inline-flex igr:items-center igr:gap-1 igr:text-caption', r.required ? 'igr:text-destructive' : 'igr:text-warning')}>
                                         <XCircle className="igr:size-3.5" aria-hidden="true" />
                                         {t('channels.email.missing')}
                                     </span>
@@ -151,12 +151,12 @@ export function DnsStep({ account, initial, providerDomain = null, webhook = nul
         <div className="igr:space-y-3">
             {api ? <ProviderDomainLine account={account} domain={domain} /> : null}
             <div>
-                <h3 className="igr:text-[13px] igr:font-semibold">{t(api ? 'channels.email.dmarcTitle' : 'channels.email.dnsTitle')}</h3>
-                <p className="igr:text-xs igr:text-muted-foreground">{t(api ? 'channels.email.dmarcDescription' : 'channels.email.dnsDescription')}</p>
+                <h3 className="igr:text-support igr:font-semibold">{t(api ? 'channels.email.dmarcTitle' : 'channels.email.dnsTitle')}</h3>
+                <p className="igr:text-caption igr:text-muted-foreground">{t(api ? 'channels.email.dmarcDescription' : 'channels.email.dnsDescription')}</p>
             </div>
             {records.length > 0 ? <DnsRecords records={records} /> : null}
             {verified !== null && (
-                <p role="status" className={cn('igr:text-xs', verified ? 'igr:text-success' : 'igr:text-warning')}>
+                <p role="status" className={cn('igr:text-caption', verified ? 'igr:text-success' : 'igr:text-warning')}>
                     {verified ? t('channels.email.verified') : api ? t('channels.email.notYetApi', { provider: name }) : t('channels.email.notYet')}
                 </p>
             )}
@@ -281,7 +281,7 @@ export function EmailDialog({ open, onClose, dnsFor }: { open: boolean; onClose:
                 ) : (
                     <form id="igr-email-form" onSubmit={submit} className="igr:space-y-4">
                         <fieldset className="igr:space-y-2">
-                            <legend className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('channels.email.pick')}</legend>
+                            <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('channels.email.pick')}</legend>
                             <div className="igr:grid igr:grid-cols-2 igr:gap-2 igr:sm:grid-cols-4">
                                 {choices.map((c) => (
                                     <ChoiceCard key={c.provider} name="provider" value={c.provider} size="sm" checked={provider === c.provider} disabled={c.disabled} onChange={pick} title={choiceTitle(c.provider)} />
@@ -293,17 +293,17 @@ export function EmailDialog({ open, onClose, dnsFor }: { open: boolean; onClose:
                         <FieldError message={fieldError(error, 'provider')} />
                         {api ? <ApiSteps provider={api} /> : null}
                         <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-                            <div className="igr:space-y-1">
+                            <div className="igr:space-y-1.5">
                                 <Label htmlFor="em-from">{t('channels.email.fromEmail')}</Label>
                                 <Input id="em-from" type="email" required value={draft.from_email} onChange={(e) => set({ from_email: e.target.value })} placeholder={t('channels.email.fromEmailPlaceholder')} />
                                 <FieldError message={fieldError(error, 'from_email')} />
                             </div>
-                            <div className="igr:space-y-1">
+                            <div className="igr:space-y-1.5">
                                 <Label htmlFor="em-name">{t('channels.email.fromName')}</Label>
                                 <Input id="em-name" required value={draft.from_name} onChange={(e) => set({ from_name: e.target.value })} />
                                 <FieldError message={fieldError(error, 'from_name')} />
                             </div>
-                            <div className="igr:space-y-1">
+                            <div className="igr:space-y-1.5">
                                 <Label htmlFor="em-reply">{t('channels.email.replyTo')}</Label>
                                 <Input id="em-reply" type="email" value={draft.reply_to} onChange={(e) => set({ reply_to: e.target.value })} />
                                 <FieldError message={fieldError(error, 'reply_to')} />
@@ -312,16 +312,16 @@ export function EmailDialog({ open, onClose, dnsFor }: { open: boolean; onClose:
                         {api ? <ApiFields provider={api} draft={draft} set={set} error={error} /> : null}
                         {provider === 'smtp' && (
                             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-4">
-                                <div className="igr:space-y-1 igr:sm:col-span-2">
+                                <div className="igr:space-y-1.5 igr:sm:col-span-2">
                                     <Label htmlFor="em-host">{t('channels.email.host')}</Label>
                                     <Input id="em-host" required value={smtp.host} onChange={(e) => setSmtp({ ...smtp, host: e.target.value })} placeholder="smtp.tuproveedor.com" />
                                     <FieldError message={fieldError(error, 'host')} />
                                 </div>
-                                <div className="igr:space-y-1">
+                                <div className="igr:space-y-1.5">
                                     <Label htmlFor="em-port">{t('channels.email.port')}</Label>
                                     <Input id="em-port" type="number" required value={smtp.port} onChange={(e) => setSmtp({ ...smtp, port: Number(e.target.value) })} />
                                 </div>
-                                <div className="igr:space-y-1">
+                                <div className="igr:space-y-1.5">
                                     <Label htmlFor="em-enc">{t('channels.email.encryption')}</Label>
                                     <Select id="em-enc" value={smtp.encryption} onChange={(e) => setSmtp({ ...smtp, encryption: e.target.value as SmtpFields['encryption'] })}>
                                         <option value="tls">TLS</option>
@@ -329,11 +329,11 @@ export function EmailDialog({ open, onClose, dnsFor }: { open: boolean; onClose:
                                         <option value="none">{t('channels.email.none')}</option>
                                     </Select>
                                 </div>
-                                <div className="igr:space-y-1 igr:sm:col-span-2">
+                                <div className="igr:space-y-1.5 igr:sm:col-span-2">
                                     <Label htmlFor="em-user">{t('channels.email.username')}</Label>
                                     <Input id="em-user" autoComplete="off" value={smtp.username} onChange={(e) => setSmtp({ ...smtp, username: e.target.value })} />
                                 </div>
-                                <div className="igr:space-y-1 igr:sm:col-span-2">
+                                <div className="igr:space-y-1.5 igr:sm:col-span-2">
                                     <Label htmlFor="em-pass">{t('channels.email.password')}</Label>
                                     <Input id="em-pass" type="password" autoComplete="new-password" value={smtp.password} onChange={(e) => setSmtp({ ...smtp, password: e.target.value })} />
                                 </div>
@@ -366,45 +366,45 @@ function ApiFields({ provider, draft, set, error }: { provider: EmailApiProvider
     const fields = apiEmailFields(provider);
     return (
         <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
-            <div className="igr:space-y-1">
+            <div className="igr:space-y-1.5">
                 <Label htmlFor="em-key">{t(`channels.email.api.${provider}.key`, { defaultValue: t('channels.email.api.key') })}</Label>
                 <Input id="em-key" type="password" autoComplete="off" required value={draft.api_key} onChange={(e) => set({ api_key: e.target.value })} />
                 <FieldError message={fieldError(error, 'api_key')} />
-                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.email.api.keyHelp')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('channels.email.api.keyHelp')}</p>
             </div>
             {fields.includes('region') ? (
-                <div className="igr:space-y-1">
+                <div className="igr:space-y-1.5">
                     <Label htmlFor="em-region">{t('channels.email.api.region')}</Label>
                     <Select id="em-region" value={draft.region} onChange={(e) => set({ region: e.target.value === 'eu' ? 'eu' : 'us' })}>
                         <option value="us">{t('channels.email.api.regionUs')}</option>
                         <option value="eu">{t('channels.email.api.regionEu')}</option>
                     </Select>
                     <FieldError message={fieldError(error, 'region')} />
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('channels.email.api.regionHelp')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('channels.email.api.regionHelp')}</p>
                 </div>
             ) : null}
             {fields.includes('sending_domain') ? (
-                <div className="igr:space-y-1">
+                <div className="igr:space-y-1.5">
                     <Label htmlFor="em-domain">{t('channels.email.api.sendingDomain')}</Label>
                     <Input id="em-domain" autoComplete="off" placeholder="mg.tudominio.com" value={draft.sending_domain} onChange={(e) => set({ sending_domain: e.target.value })} />
                     <FieldError message={fieldError(error, 'sending_domain')} />
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('channels.email.api.sendingDomainHelp')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('channels.email.api.sendingDomainHelp')}</p>
                 </div>
             ) : null}
             {fields.includes('signing_key') ? (
-                <div className="igr:space-y-1">
+                <div className="igr:space-y-1.5">
                     <Label htmlFor="em-signing">{t('channels.email.api.signingKey')}</Label>
                     <Input id="em-signing" type="password" autoComplete="off" required value={draft.signing_key} onChange={(e) => set({ signing_key: e.target.value })} />
                     <FieldError message={fieldError(error, 'signing_key')} />
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('channels.email.api.signingKeyHelp')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('channels.email.api.signingKeyHelp')}</p>
                 </div>
             ) : null}
             {fields.includes('marketing_stream') ? (
-                <div className="igr:space-y-1">
+                <div className="igr:space-y-1.5">
                     <Label htmlFor="em-stream">{t('channels.email.api.marketingStream')}</Label>
                     <Input id="em-stream" autoComplete="off" value={draft.marketing_stream} onChange={(e) => set({ marketing_stream: e.target.value })} />
                     <FieldError message={fieldError(error, 'marketing_stream')} />
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('channels.email.api.marketingStreamHelp')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('channels.email.api.marketingStreamHelp')}</p>
                 </div>
             ) : null}
         </div>

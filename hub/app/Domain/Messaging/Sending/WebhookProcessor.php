@@ -20,6 +20,7 @@ use App\Domain\Messaging\Calls\Actions\ReceiveCall;
 use App\Domain\Messaging\Calls\Actions\RecordCallPermissionReply;
 use App\Domain\Messaging\Calls\Actions\TrackOutboundCall;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
+use App\Domain\Messaging\Channels\Data\InboundMessage;
 use App\Domain\Messaging\Channels\Data\StatusUpdate;
 use App\Domain\Messaging\Channels\Data\WebhookBatch;
 use App\Domain\Messaging\Channels\DriverRegistry;
@@ -30,6 +31,7 @@ use App\Domain\Messaging\Coexistence\ImportBusinessAppHistory;
 use App\Domain\Messaging\Coexistence\RecordBusinessAppEcho;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Inbound\InboundHandler;
+use App\Domain\Messaging\Inbound\InboundRetry;
 use App\Domain\Messaging\Jobs\ImportBusinessAppHistoryJob;
 use App\Domain\Messaging\Jobs\RefreshWaTemplateJob;
 use App\Domain\Messaging\Jobs\SyncBusinessAppContactsJob;
@@ -53,6 +55,7 @@ use App\Support\Pii\Pii;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Aplica lo que trae un webhook ya verificado (hub/CLAUDE.md §8): estados de
@@ -103,11 +106,11 @@ final class WebhookProcessor
         }
         // Lo que llega se guarda también con el número en pausa, con error o reconectando (0.75.0): ahí solo se frenan los
         // envíos y la IA. Un canal desconectado no recibe (`ChannelAccount::receives`).
+        $again = false;
         foreach ($batch->inbound as $item) {
             $target = $account ?? $this->account($providers, $item['account']);
             if ($target !== null && $target->receives()) {
-                // Imagina Whats entrega lo atrasado cuando el celular vuelve a conectarse (0.77.0): lo viejo entra callado.
-                $this->inbound->handle($target, $item['message'], old: $target->provider === ChannelAccount::IMAGINA_WHATS && RecoverMissedInbound::isOld($item['message']->at));
+                $again = ! $this->receive($target, $item['message']) || $again;
             }
         }
         // Coexistencia (lote 4): lo que el negocio escribe desde el celular va en el momento; el historial y la
@@ -230,6 +233,28 @@ final class WebhookProcessor
             if ($target !== null) {
                 WhatsAppNumberHealth::apply($target, $item['quality'], $item['tier']);
             }
+        }
+        // Lo demás del aviso ya quedó; el proveedor lo vuelve a mandar por el que faltó (0.84.0) y lo que entró no se repite.
+        if ($again) {
+            throw new InboundRetry('Un mensaje del aviso no entró.');
+        }
+    }
+
+    /**
+     * Un mensaje del aviso (0.84.0, auditoría C6): si falla se anota y no deja afuera a los que vienen con él. Devuelve false si el
+     * proveedor tiene que volver a mandarlo.
+     */
+    private function receive(ChannelAccount $target, InboundMessage $message): bool
+    {
+        try {
+            // Imagina Whats entrega lo atrasado cuando el celular vuelve a conectarse (0.77.0): lo viejo entra callado.
+            $this->inbound->handle($target, $message, old: $target->provider === ChannelAccount::IMAGINA_WHATS && RecoverMissedInbound::isOld($message->at));
+
+            return true;
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
         }
     }
 
@@ -598,7 +623,7 @@ final class WebhookProcessor
         $contact = $message->contact_id !== null ? Contact::query()->find($message->contact_id) : null;
         $this->policy->release(
             new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type),
-            CarbonImmutable::instance($message->queued_at ?? now()),
+            $message->quotaAt(),
         );
     }
 }

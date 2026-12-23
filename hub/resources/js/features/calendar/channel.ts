@@ -3,7 +3,7 @@ import type { CalendarSending, SuggestedCampaign } from './types';
 
 /*
  * El canal de las campañas del calendario comercial (0.28.0, revisión de módulos M7), en palabras. Lógica pura con
- * pruebas en channel.test.tsx; la pinta CalendarChannelNotice.tsx y la usa MomentCard.
+ * pruebas en channel.test.tsx; la pinta CalendarChannelNotice.tsx y la usa CalendarPage.
  */
 
 type T = TFunction;
@@ -44,19 +44,28 @@ export function calendarChannelNotice(t: T, sending: CalendarSending | undefined
     };
 }
 
-/** «WhatsApp · Galería · promoción (WhatsApp)», o que no hay canal para enviarla. */
+/** «Por WhatsApp, con el mensaje «Promoción»», o que no hay canal para enviarla. */
 export function campaignChannelLine(t: T, campaign: SuggestedCampaign): string {
     if (campaign.channel === null) {
         return t('campaigns.calendarWa.noChannelLine');
     }
     const channel = t(`campaigns.channel.${campaign.channel}`);
-    return campaign.template_name ? `${channel} · ${campaign.template_name}` : channel;
+    return campaign.template_name
+        ? t('campaigns.calendarWa.channelLine', { channel: sentenceChannel(channel), name: campaign.template_name })
+        : t('campaigns.calendarWa.channelOnly', { channel: sentenceChannel(channel) });
 }
 
-/** A quién va: el grupo sugerido o todos los que aceptaron ese canal. */
-export function campaignAudienceLine(t: T, campaign: SuggestedCampaign): string {
-    if (campaign.segment_name) {
-        return campaign.segment_name;
+/** El nombre del canal dentro de una frase: «correo», pero «WhatsApp» y «SMS» tal cual. */
+const sentenceChannel = (channel: string) => (/^[A-ZÁÉÍÓÚ][a-záéíóúñ]+$/.test(channel) ? channel.toLowerCase() : channel);
+
+/** Por dónde salen las campañas del calendario y a cuántas personas les llegan (0.84.0, revisión M22): una vez para toda la página. */
+export function reachText(t: T, sending: CalendarSending, locale: string): string {
+    if (sending.channel === null) {
+        return t('campaigns.calendarWa.noChannelLine');
     }
-    return campaign.channel === null ? t('campaigns.calendarWa.everyone') : t(`campaigns.moments.everyone_${campaign.channel}`);
+    const channel = sentenceChannel(t(`campaigns.channel.${sending.channel}`));
+    const people = sending.people ?? null;
+    return people === null || people === 0
+        ? t(people === 0 ? 'campaigns.calendarWa.reachNone' : 'campaigns.calendarWa.channelOnly', { channel })
+        : t('campaigns.calendarWa.reach', { count: people, n: people.toLocaleString(locale), channel });
 }

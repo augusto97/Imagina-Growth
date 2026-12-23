@@ -57,18 +57,33 @@ export function libraryUsable(tpl: Pick<TemplateSummary, 'channel' | 'wa_status'
     return tpl.wa_status === 'APPROVED';
 }
 
+function forCampaigns(tpl: TemplateSummary, channel: CampaignChannel): boolean {
+    return tpl.channel === channel && tpl.category === 'marketing' && tpl.status !== 'archived' && !tpl.campaign_id;
+}
+
+/** Habla de un carrito, un pedido o una cita, con un respaldo para cuando no lo hay: sirve, pero va al final. */
+function aboutOther(tpl: TemplateSummary): boolean {
+    return (tpl.about ?? []).some((d) => d !== 'cupon');
+}
+
+/** Cuántas del canal son solo para automatizaciones, para decir por qué no salen en la galería. */
+export function automationOnlyCount(templates: TemplateSummary[], channel: CampaignChannel): number {
+    return templates.filter((tpl) => forCampaigns(tpl, channel) && tpl.automation_only).length;
+}
+
 /**
  * «Tus plantillas» en la galería: las de Plantillas del canal, de marketing y sin archivar (los mensajes de otras
- * campañas no salen), con la búsqueda en el nombre, el asunto y el texto. En WhatsApp, primero las que se pueden mandar
- * ya; después, las más recientes.
+ * campañas no salen), con la búsqueda en el nombre, el asunto y el texto. Las que son solo para automatizaciones (necesitan
+ * un carrito, un pedido o una cita, 0.84.0) no salen: a todas las personas les llegaría vacío. En WhatsApp, primero las que
+ * se pueden mandar ya; después, las que no hablan de esos datos y, entre ellas, las más recientes.
  */
 export function libraryChoices(templates: TemplateSummary[], { channel, textOnly = false, q = '' }: { channel: CampaignChannel; textOnly?: boolean; q?: string }): TemplateSummary[] {
     const needle = fold(q.trim());
     return templates
-        .filter((tpl) => tpl.channel === channel && tpl.category === 'marketing' && tpl.status !== 'archived' && !tpl.campaign_id)
+        .filter((tpl) => forCampaigns(tpl, channel) && !tpl.automation_only)
         .filter((tpl) => needle === '' || fold([tpl.name, tpl.subject, tpl.excerpt, tpl.preview].filter((s) => s).join(' ')).includes(needle))
         .map((tpl, i) => ({ tpl, i, usable: libraryUsable(tpl, textOnly) }))
-        .sort((a, b) => Number(b.usable) - Number(a.usable) || (b.tpl.updated_at ?? '').localeCompare(a.tpl.updated_at ?? '') || a.i - b.i)
+        .sort((a, b) => Number(b.usable) - Number(a.usable) || Number(aboutOther(a.tpl)) - Number(aboutOther(b.tpl)) || (b.tpl.updated_at ?? '').localeCompare(a.tpl.updated_at ?? '') || a.i - b.i)
         .map((row) => row.tpl);
 }
 

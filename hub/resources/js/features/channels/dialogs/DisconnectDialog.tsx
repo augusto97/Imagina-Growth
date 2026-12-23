@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { api, isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type ChannelAccount, useDisconnectChannel } from '../api';
 
@@ -42,7 +43,7 @@ export default function DisconnectDialog({ account, comesBack, onClose }: { acco
                     </DialogDescription>
                 </DialogHeader>
                 {usage.isPending ? <Skeleton className="igr:h-16 igr:rounded-lg" /> : null}
-                {usage.isError ? <Callout tone="warning">{t('channels.disconnect.usageFailed')}</Callout> : null}
+                {blockedByError(usage) ? <Callout tone="warning">{t('channels.disconnect.usageFailed')}</Callout> : null}
                 {flows.length + campaigns.length > 0 ? (
                     <Callout tone="warning" title={t('channels.disconnect.stops')}>
                         <Names label={t('channels.disconnect.flows', { count: flows.length })} items={flows} />

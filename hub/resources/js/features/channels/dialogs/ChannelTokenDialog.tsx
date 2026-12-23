@@ -43,7 +43,7 @@ export default function ChannelTokenDialog({ account, onClose }: { account: Pick
                     <DialogTitle>{t('channels.changeToken.title', { name: account.display_name })}</DialogTitle>
                     <DialogDescription>{t('channels.changeToken.description')}</DialogDescription>
                 </DialogHeader>
-                <form id="igr-channel-token-form" onSubmit={submit} className="igr:space-y-1">
+                <form id="igr-channel-token-form" onSubmit={submit} className="igr:space-y-1.5">
                     <Label htmlFor="channel-token">{t('channels.changeToken.label')}</Label>
                     <Input
                         id="channel-token"
@@ -57,7 +57,7 @@ export default function ChannelTokenDialog({ account, onClose }: { account: Pick
                         aria-describedby="channel-token-help"
                     />
                     <FieldError message={error} />
-                    <p id="channel-token-help" className="igr:text-xs igr:text-muted-foreground">
+                    <p id="channel-token-help" className="igr:text-caption igr:text-muted-foreground">
                         {t(account.provider === 'meta_cloud' ? 'channels.changeToken.helpWhatsApp' : 'channels.changeToken.helpPage')}
                     </p>
                 </form>

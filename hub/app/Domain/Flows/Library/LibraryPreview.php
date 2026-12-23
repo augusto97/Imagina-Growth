@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Library;
 
+use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Templates\Exceptions\TemplateRenderException;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Templates\Library\WhatsAppLibrary;
@@ -26,12 +27,18 @@ final class LibraryPreview
     /**
      * @param  array<string, mixed>  $flow  definición de FlowLibrary ya adaptada al espacio de trabajo
      * @return list<array{node_id: string, channel: string, template_key: string, name: string|null, kind: string,
-     *     subject: string|null, preheader: string|null, text: string|null, buttons: list<string>, in_library: bool}>
+     *     subject: string|null, preheader: string|null, text: string|null, buttons: list<string>, in_library: bool, coupon: bool}>
      */
     public function messages(Workspace $workspace, array $flow, ?string $industry = null): array
     {
         $store = TemplateVariables::store($workspace);
         $data = SampleData::forWorkspace($workspace, (string) ($store['url'] ?? '')) + ['tienda' => $store];
+        // El cupón de este recorrido, no el del ejemplo: «15%» en «Recuperación» y lo que el negocio ponga (0.84.0).
+        $discount = LibraryDiscount::of((array) ($flow['graph'] ?? []));
+        if ($discount !== null) {
+            $data['cupon'] = ['descuento' => CampaignCoupon::discount('percent', (string) $discount['percent'], (string) ($workspace->currency ?: 'COP')),
+                'vence' => now()->addDays($discount['expires_in_days'])->toDateString()] + (array) $data['cupon'];
+        }
         $register = $this->variables->register($workspace);
         $industry ??= is_string($workspace->getAttribute('industry')) ? $workspace->getAttribute('industry') : null;
 
@@ -50,6 +57,7 @@ final class LibraryPreview
                     'text' => $this->fill(is_string($node['config']['body'] ?? null) ? $node['config']['body'] : null, $data, $register),
                     'buttons' => [],
                     'in_library' => true,
+                    'coupon' => false,
                 ];
 
                 continue;
@@ -84,6 +92,7 @@ final class LibraryPreview
                 'text' => $this->fill(is_string($text) && $text !== '' ? $text : null, $data, $register),
                 'buttons' => array_values(array_filter($buttons, fn (string $b) => $b !== '')),
                 'in_library' => $entry !== null,
+                'coupon' => LibraryDiscount::shown($key),
             ];
         }
 

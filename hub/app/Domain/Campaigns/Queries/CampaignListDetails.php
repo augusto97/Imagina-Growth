@@ -94,9 +94,10 @@ final class CampaignListDetails
      * Enviados, entregados, leídos, aperturas y clics de cada campaña que ya empezó.
      *
      * @param  list<string>  $ids  IDs internos
+     * @param  CarbonImmutable  $since  desde cuándo buscar las aperturas (la primera campaña)
      * @return array<string, array{sent: int, delivered: int, read: int, opened: int, clicked: int}>
      */
-    public function delivery(Workspace $workspace, array $ids): array
+    public function delivery(Workspace $workspace, array $ids, CarbonImmutable $since): array
     {
         if ($ids === []) {
             return [];
@@ -131,7 +132,7 @@ final class CampaignListDetails
             }
         }
         // Las aperturas reales, como el reporte: sin ClickHouse se queda la columna.
-        $opens = $this->opens($workspace, $ids);
+        $opens = $this->opens($workspace, $ids, $since);
         if ($opens !== null) {
             foreach ($out as $id => $row) {
                 $out[$id] = ['opened' => $opens[$id] ?? 0] + $row;
@@ -143,10 +144,12 @@ final class CampaignListDetails
 
     /**
      * Los mensajes de campaña enviados entre dos momentos (`to` excluido): los vivos y los del archivo agregado.
+     *
+     * @param  list<string>  $ids  las campañas que estaban saliendo en ese tramo
      */
-    public function sentBetween(Workspace $workspace, CarbonImmutable $from, CarbonImmutable $to): int
+    public function sentBetween(Workspace $workspace, array $ids, CarbonImmutable $from, CarbonImmutable $to): int
     {
-        $live = (int) DB::table('messages')->where('workspace_id', $workspace->id)->whereNotNull('campaign_id')
+        $live = $ids === [] ? 0 : (int) DB::table('messages')->where('workspace_id', $workspace->id)->whereIn('campaign_id', $ids)
             ->where('sent_at', '>=', $from->utc()->toDateTimeString())->where('sent_at', '<', $to->utc()->toDateTimeString())->count();
         $archived = (int) DB::table('message_archive_daily')->where('workspace_id', $workspace->id)->where('campaign_id', '<>', '')->where('direction', 'out')
             ->where('date', '>=', $from->toDateString())->where('date', '<', $to->toDateString())->sum('sent');
@@ -168,16 +171,16 @@ final class CampaignListDetails
      * @param  list<string>  $ids
      * @return array<string, int>|null
      */
-    private function opens(Workspace $workspace, array $ids): ?array
+    private function opens(Workspace $workspace, array $ids, CarbonImmutable $since): ?array
     {
         try {
             $rows = Ch::forWorkspace($workspace)->select(
                 "SELECT toString(properties.campaign_id) AS campaign, uniqExact(toString(properties.message_id)) AS n FROM events
-                 WHERE workspace_id = {workspace_id:UInt32} AND event = 'message.opened'
+                 WHERE workspace_id = {workspace_id:UInt32} AND event = 'message.opened' AND occurred_at >= {since:DateTime64(3)}
                    AND has({ids:Array(String)}, toString(properties.campaign_id))
                    AND toString(properties.is_mpp) != 'true'
                  GROUP BY campaign",
-                ['ids' => ExportContactData::chArray($ids)],
+                ['ids' => ExportContactData::chArray($ids), 'since' => $since->utc()->format('Y-m-d H:i:s.v')],
             );
         } catch (Throwable) {
             return null;

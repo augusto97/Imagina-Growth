@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Campaigns\Actions;
 
 use App\Domain\Campaigns\Audience\AudienceQuery;
+use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Jobs\StopCampaignMessages;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
@@ -30,17 +31,19 @@ use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
  * Motor de envío de campañas (modulos.md M10). Lo mueve `igr:campaigns:tick`
  * cada minuto:
  *
- * 1. `materialize`: al llegar su hora, la campaña congela la audiencia en
- *    `campaign_recipients` con el sorteo del grupo de control y de la variante
- *    (deterministas por campaña y contacto) y la hora de cada uno.
+ * 1. `start` y `materialize`: al llegar su hora queda «Preparando…» (0.84.0) y, en segundo plano, congela la audiencia en
+ *    `campaign_recipients` con el sorteo del grupo de control y de la variante (deterministas por campaña y contacto) y la
+ *    hora de cada uno. Si mientras tanto alguien la cancela, la pausa o la edita, la lista se quita y no sale nada.
  * 2. `sendDue`: despacha por lotes a los que ya les toca. La clave de
  *    idempotencia `campaign:{id}:{contact}` impide reenviar si un lote se repite.
  *    Aplazado → se reprograma en `until`; negado → queda con su motivo.
@@ -90,6 +93,15 @@ final class CampaignSender
     /** Fallas seguidas de la tienda que pausan la campaña. */
     public const COUPON_PAUSE_AFTER = 5;
 
+    /** Personas por bloque al armar la lista: entre uno y otro se mira si alguien detuvo la campaña (0.84.0). */
+    public const LIST_CHUNK = 1000;
+
+    /** Segundos que una tarea tiene la lista para ella sola; si se corta, otra la retoma después. */
+    public const PREPARE_SECONDS = 330;
+
+    /** Veces que se intenta armar la lista antes de devolver la campaña a borrador con un aviso. */
+    public const PREPARE_ATTEMPTS = 8;
+
     public function __construct(
         private readonly AudienceQuery $audience,
         private readonly MessageDispatcher $dispatcher,
@@ -104,25 +116,70 @@ final class CampaignSender
         return CampaignCoupon::enabled($campaign) ? self::COUPON_BATCH : self::BATCH;
     }
 
+    /**
+     * Empieza a prepararla (0.84.0): queda «Preparando…» al instante y la lista se arma en segundo plano. Solo si sigue en uno de
+     * esos estados: si alguien la cambió mientras tanto, no hace nada y devuelve false.
+     *
+     * @param  list<string>  $from
+     * @param  array<string, mixed>  $changes
+     * @param  bool  $review  la revisión que se guardó es de antes: se hace otra vez, también en segundo plano
+     */
+    public function start(Campaign $campaign, array $from, array $changes = [], bool $review = false): bool
+    {
+        $changes['stats'] = self::withoutPrepare(array_key_exists('stats', $changes) ? $changes['stats'] : $campaign->stats);
+        if (! $campaign->moveTo(Campaign::PREPARING, $from, $changes)) {
+            return false;
+        }
+        PrepareCampaignJob::dispatch($campaign->workspace_id, $campaign->id, $review);
+
+        return true;
+    }
+
+    /**
+     * Arma la lista de una campaña programada o «Preparando…» y la deja enviándose. Devuelve a cuántas personas puso.
+     *
+     * Una sola tarea a la vez por campaña; la que no alcanza a entrar se va y `igr:campaigns:tick` la retoma si hace falta. Si
+     * alguien la detuvo y la volvió a aprobar mientras se armaba la lista vieja, aquí mismo se pide la nueva.
+     */
     public function materialize(Workspace $workspace, Campaign $campaign, ?CarbonImmutable $now = null): int
     {
+        $now = ($now ?? CarbonImmutable::now())->utc();
+        $inserted = Cache::lock('ws:'.$workspace->id.':campaign:'.$campaign->id.':prepare', self::PREPARE_SECONDS)
+            ->get(fn (): ?int => $this->buildList($workspace, $campaign, $now));
+        if ($inserted === null && $campaign->refresh()->status === Campaign::PREPARING) {
+            PrepareCampaignJob::dispatch($workspace->id, $campaign->id);
+        }
+
+        return (int) $inserted;
+    }
+
+    /** @return int|null cuántas personas puso; null si alguien la detuvo mientras se armaba (la lista se quita) */
+    private function buildList(Workspace $workspace, Campaign $campaign, CarbonImmutable $now): ?int
+    {
+        $mark = $this->claim($workspace, $campaign);
         // Los grupos al día, y si falta uno no sale (0.78.0).
-        if (! app(PrepareCampaignGroups::class)->handle($workspace, $campaign)) {
+        if ($mark === null || ! app(PrepareCampaignGroups::class)->handle($workspace, $campaign)) {
             return 0;
         }
-        $now = ($now ?? CarbonImmutable::now())->utc();
+        self::dropList($campaign); // lo que dejó una preparación que se cortó: vale la lista de ahora
         $variants = $campaign->variantList();
         $ab = $campaign->hasAbTest();
         $samplePct = $ab ? max(1, min(100, (int) ($campaign->ab_config['sample_pct'] ?? 20))) : 100;
         $inserted = 0;
+        $stopped = false;
         $this->audience->query($workspace, $campaign->audience ?? [])
             ->select(['c.id', 'c.country', 'c.timezone', 'c.preferred_hour'])
             // Por clave (c.id > último), no por OFFSET: con 100.000 contactos el OFFSET recorría todo otra vez en cada página (R12).
-            ->chunkById(1000, function ($contacts) use ($workspace, $campaign, $variants, $ab, $samplePct, $now, &$inserted): void {
+            ->chunkById(self::LIST_CHUNK, function ($contacts) use ($workspace, $campaign, $mark, $variants, $ab, $samplePct, $now, &$inserted, &$stopped): bool {
+                if (! self::prepares($campaign->id, $mark)->exists()) {
+                    $stopped = true;
+
+                    return false;
+                }
                 $rows = [];
                 foreach ($contacts as $c) {
                     $id = (string) $c->id;
-                    $holdout = self::bucket($campaign->id, $id, 'holdout') < $campaign->holdout_pct;
+                    $holdout = self::inHoldout($campaign, $id);
                     $inSample = ! $ab || self::bucket($campaign->id, $id, 'sample') < $samplePct;
                     $status = $holdout ? CampaignRecipient::SKIPPED : ($inSample ? CampaignRecipient::PENDING : CampaignRecipient::HELD);
                     $rows[] = [
@@ -142,10 +199,66 @@ final class CampaignSender
                 }
                 // insertOrIgnore: materializar dos veces no duplica (único campaign_id + contact_id).
                 $inserted += DB::table('campaign_recipients')->insertOrIgnore($rows);
-            }, 'c.id', 'id');
-        $campaign->forceFill(['status' => Campaign::SENDING, 'started_at' => $campaign->started_at ?? $now])->save();
 
-        return $inserted;
+                return true;
+            }, 'c.id', 'id');
+        // Empieza a enviarse solo si sigue siendo esta preparación (0.84.0): en ese mismo instante alguien pudo cancelarla.
+        $stats = self::withoutPrepare($campaign->stats);
+        $started = ! $stopped && self::prepares($campaign->id, $mark)->update([
+            'status' => Campaign::SENDING, 'started_at' => $now, 'updated_at' => now(),
+            'stats' => $stats === null ? null : json_encode($stats, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+        ]) === 1;
+        if (! $started) {
+            self::dropList($campaign);
+        }
+        $campaign->refresh();
+
+        return $started ? $inserted : null;
+    }
+
+    /**
+     * Se queda con la preparación. La marca (`stats.prepare.id`) dice, mientras se arma la lista, si alguien la canceló, la pausó
+     * o la editó, aunque después la haya aprobado otra vez. Tras varios intentos fallidos vuelve a borrador con un aviso.
+     */
+    private function claim(Workspace $workspace, Campaign $campaign): ?string
+    {
+        $campaign->refresh();
+        $tries = (int) ($campaign->stats['prepare']['tries'] ?? 0) + 1;
+        if ($tries > self::PREPARE_ATTEMPTS) {
+            app(PrepareCampaignGroups::class)->giveUp($workspace, $campaign);
+
+            return null;
+        }
+        $mark = (string) Str::ulid();
+
+        return $campaign->moveTo(Campaign::PREPARING, [Campaign::SCHEDULED, Campaign::PREPARING], ['stats' => ['prepare' => ['id' => $mark, 'tries' => $tries]] + ($campaign->stats ?? [])]) ? $mark : null;
+    }
+
+    /** @return Builder<Campaign> la campaña, si la sigue preparando esta misma tarea */
+    private static function prepares(string $campaignId, string $mark): Builder
+    {
+        return Campaign::query()->whereKey($campaignId)->where('status', Campaign::PREPARING)->where('stats->prepare->id', $mark);
+    }
+
+    /** Quita la lista de una campaña que no llegó a empezar. Lo que ya tuviera un mensaje no se toca. */
+    private static function dropList(Campaign $campaign): void
+    {
+        do {
+            $deleted = CampaignRecipient::query()->where('campaign_id', $campaign->id)->whereNull('message_id')->limit(5000)->delete();
+        } while ($deleted === 5000);
+    }
+
+    /**
+     * `stats` sin la marca de quien arma la lista (null si no queda nada).
+     *
+     * @param  array<string, mixed>|null  $stats
+     * @return array<string, mixed>|null
+     */
+    private static function withoutPrepare(?array $stats): ?array
+    {
+        unset($stats['prepare']);
+
+        return $stats === [] ? null : $stats;
     }
 
     /**
@@ -389,8 +502,9 @@ final class CampaignSender
 
             return;
         }
-        $campaign->forceFill(['status' => Campaign::PAUSED, 'stats' => array_merge($campaign->stats ?? [], ['coupon' => $state + ['paused_at' => $now->toIso8601String()]])])->save();
-        app(RecordAuditLog::class)->handle('campaign.coupon_paused', $campaign, ['failures' => $failures], $workspace->id);
+        if ($campaign->moveTo(Campaign::PAUSED, [Campaign::SENDING], ['stats' => array_merge($campaign->stats ?? [], ['coupon' => $state + ['paused_at' => $now->toIso8601String()]])])) {
+            app(RecordAuditLog::class)->handle('campaign.coupon_paused', $campaign, ['failures' => $failures], $workspace->id);
+        }
     }
 
     /** La tienda respondió: se olvidan las fallas seguidas. */
@@ -407,14 +521,26 @@ final class CampaignSender
      */
     public function pickWinner(Workspace $workspace, Campaign $campaign, ?CarbonImmutable $now = null, bool $force = false): ?string
     {
-        if (! $campaign->hasAbTest() || $campaign->winner_variant !== null || $campaign->started_at === null) {
+        if (! $campaign->hasAbTest() || $campaign->started_at === null) {
             return $campaign->winner_variant;
         }
         $now = ($now ?? CarbonImmutable::now())->utc();
-        $wait = max(1, (int) ($campaign->ab_config['wait_hours'] ?? 4));
-        if (! $force && ! $this->sampleMeasured($campaign, $wait, $now)) {
-            return null;
+        if ($campaign->winner_variant === null) {
+            $wait = max(1, (int) ($campaign->ab_config['wait_hours'] ?? 4));
+            if (! $force && ! $this->sampleMeasured($campaign, $wait, $now)) {
+                return null;
+            }
+            $this->decideWinner($campaign, $now);
         }
+        // También si ya se había elegido: un corte a mitad dejaba a los demás en espera para siempre (0.84.0).
+        $this->releaseHeld($workspace, $campaign, (string) $campaign->winner_variant, $now);
+
+        return $campaign->winner_variant;
+    }
+
+    /** Mide las versiones y guarda la ganadora, una sola vez aunque dos procesos lo hagan a la vez. */
+    private function decideWinner(Campaign $campaign, CarbonImmutable $now): void
+    {
         $scores = VariantScores::for($campaign);
         $metric = ($campaign->ab_config['metric'] ?? 'clicks') === 'revenue' ? 'revenue_per_sent' : 'click_rate';
         $points = [];
@@ -423,29 +549,42 @@ final class CampaignSender
         }
         $top = $points === [] ? -1.0 : max($points);
         $best = array_keys($points, $top, true);
-        $winner = (string) ($best[0] ?? 'A');
         // Un empate no es una ganadora (0.78.0): el resto recibe la primera y el reporte lo dice.
         $result = ['outcome' => match (true) {
             $top < 0 => 'no_data',
             count($best) > 1 => 'tie',
             default => 'winner',
         }, 'tied' => count($best) > 1 ? array_map(strval(...), $best) : []];
-        $campaign->forceFill(['winner_variant' => $winner, 'stats' => array_merge($campaign->stats ?? [], ['ab' => $result + ['metric' => $metric, 'scores' => $scores, 'decided_at' => $now->toIso8601String()]])])->save();
+        $stats = array_merge($campaign->stats ?? [], ['ab' => $result + ['metric' => $metric, 'scores' => $scores, 'decided_at' => $now->toIso8601String()]]);
+        Campaign::query()->whereKey($campaign->id)->whereNull('winner_variant')->update([
+            'winner_variant' => (string) ($best[0] ?? 'A'), 'stats' => json_encode($stats, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'updated_at' => now(),
+        ]);
+        $campaign->refresh();
+    }
 
-        CampaignRecipient::query()->where('campaign_id', $campaign->id)->where('status', CampaignRecipient::HELD)
-            ->chunkById(1000, function ($held) use ($workspace, $campaign, $winner, $now): void {
-                $contacts = DB::table('contacts')->whereIn('id', $held->pluck('contact_id')->all())->get(['id', 'country', 'timezone', 'preferred_hour'])->keyBy('id');
-                foreach ($held as $recipient) {
-                    $c = $contacts->get($recipient->contact_id);
-                    $recipient->forceFill([
-                        'variant' => $winner,
-                        'status' => CampaignRecipient::PENDING,
-                        'scheduled_for' => SendSchedule::forContact($campaign, $workspace, $c?->country, $c?->timezone, $c?->preferred_hour !== null ? (int) $c->preferred_hour : null, $now),
-                    ])->save();
+    /**
+     * Suelta a quienes esperaban la versión ganadora, por lotes y con una escritura por hora de envío (0.84.0): cada uno queda
+     * listo a su hora, dentro de la ventana de su país. Solo toca a los que siguen en espera, así una campaña cancelada en ese
+     * instante no revive; y si se corta, la vuelta siguiente sigue con los que faltan.
+     */
+    private function releaseHeld(Workspace $workspace, Campaign $campaign, string $winner, CarbonImmutable $now): void
+    {
+        DB::table('campaign_recipients as r')->leftJoin('contacts as c', 'c.id', '=', 'r.contact_id')
+            ->where('r.workspace_id', $workspace->id)->where('r.campaign_id', $campaign->id)->where('r.status', CampaignRecipient::HELD)
+            ->select(['r.id', 'c.country', 'c.timezone', 'c.preferred_hour'])
+            ->chunkById(self::LIST_CHUNK, function ($held) use ($workspace, $campaign, $winner, $now): void {
+                $hours = [];
+                $at = [];
+                foreach ($held as $r) {
+                    $hour = $hours[$r->country.'|'.$r->timezone.'|'.$r->preferred_hour] ??= SendSchedule::forContact($campaign, $workspace, $r->country, $r->timezone,
+                        $r->preferred_hour !== null ? (int) $r->preferred_hour : null, $now)->toDateTimeString();
+                    $at[$hour][] = $r->id;
                 }
-            });
-
-        return $winner;
+                foreach ($at as $hour => $ids) {
+                    DB::table('campaign_recipients')->where('workspace_id', $workspace->id)->whereIn('id', $ids)->where('status', CampaignRecipient::HELD)
+                        ->update(['variant' => $winner, 'status' => CampaignRecipient::PENDING, 'scheduled_for' => $hour, 'updated_at' => now()]);
+                }
+            }, 'r.id', 'id');
     }
 
     /**
@@ -492,9 +631,8 @@ final class CampaignSender
         if ($open) {
             return false;
         }
-        $campaign->forceFill(['status' => Campaign::SENT, 'finished_at' => ($now ?? CarbonImmutable::now())->utc()])->save();
 
-        return true;
+        return $campaign->moveTo(Campaign::SENT, [Campaign::SENDING], ['finished_at' => ($now ?? CarbonImmutable::now())->utc()]);
     }
 
     /**
@@ -514,14 +652,19 @@ final class CampaignSender
             ->update(['deferred_until' => now(), 'updated_at' => now()]);
     }
 
-    public function cancel(Campaign $campaign): void
+    /** Devuelve false si ya no se podía cancelar (terminó o alguien la devolvió a borrador). */
+    public function cancel(Campaign $campaign): bool
     {
-        // Primero el estado: desde aquí el job de envío ya no deja salir ninguno.
-        $campaign->forceFill(['status' => Campaign::CANCELLED, 'finished_at' => now()])->save();
+        // Primero el estado: desde aquí el job de envío ya no deja salir ninguno y, si se estaba armando la lista, se quita.
+        if (! $campaign->moveTo(Campaign::CANCELLED, [Campaign::SCHEDULED, Campaign::PREPARING, Campaign::SENDING, Campaign::PAUSED], ['finished_at' => now()])) {
+            return false;
+        }
         CampaignRecipient::query()->where('campaign_id', $campaign->id)
             ->whereIn('status', [CampaignRecipient::PENDING, CampaignRecipient::DEFERRED, CampaignRecipient::HELD])
             ->update(['status' => CampaignRecipient::SKIPPED, 'reason' => 'cancelled', 'updated_at' => now()]);
         StopCampaignMessages::dispatch($campaign->workspace_id, $campaign->id);
+
+        return true;
     }
 
     /**
@@ -537,6 +680,12 @@ final class CampaignSender
         }
 
         return $closed;
+    }
+
+    /** ¿Esta persona queda en el grupo de control? El mismo sorteo en la revisión y al enviar (0.84.0). */
+    public static function inHoldout(Campaign $campaign, string $contactId): bool
+    {
+        return $campaign->holdout_pct > 0 && self::bucket($campaign->id, $contactId, 'holdout') < $campaign->holdout_pct;
     }
 
     /** Valor determinista de 0 a 99 por campaña, contacto y sorteo. */

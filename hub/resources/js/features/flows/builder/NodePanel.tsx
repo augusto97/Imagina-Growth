@@ -18,14 +18,19 @@ import { AddConditionMenu, GroupEditor } from '@/features/segments/builder/Group
 import type { Group } from '@/features/segments/types';
 import type { ChatFormKind } from '@/features/channels/api';
 import { ChatFormPicker } from '@/features/channels/ChatFormPicker';
-import { CHAT_REPLY_MAX, metaOf } from '../catalog';
+import { businessKind } from '../business';
+import { CHAT_REPLY_MAX, eventLabel, metaOf } from '../catalog';
+import { groupedEvents } from '../eventGroups';
+import { completeGroup } from '../definition';
 import { AiReactivateConfig } from './nodes/AiReactivateConfig';
 import { FilterRows } from './FilterRows';
 import { SendingNumber } from '@/features/templates/wa/SendingNumber';
 import { SendPushConfig } from './nodes/SendPushConfig';
 import { StepMessage } from './StepMessage';
 import { stepChannel, type StepChannel, stepTemplate } from './messagePreview';
-import type { Filter, FlowOptions, GraphNode } from '../types';
+import { couponBefore, fitTemplates, triggerData } from '../templateFit';
+import { dataWords } from '@/features/templates/scope';
+import type { Filter, FlowOptions, Graph, GraphNode, Trigger } from '../types';
 
 type Config = Record<string, unknown>;
 
@@ -37,6 +42,9 @@ interface Props {
     webhookSecret: string | null;
     onChange: (config: Config) => void;
     onDelete: () => void;
+    /** Cómo empieza y el recorrido (0.84.0): el paso de envío ofrece primero los mensajes que sirven para ese inicio. */
+    trigger?: Trigger;
+    graph?: Graph;
     /** «Editar mensaje» y «Crear mensaje» del paso de envío (M3): el constructor guarda y abre el editor de plantillas. */
     onEditTemplate?: (templateId: string) => void;
     onCreateTemplate?: (channel: StepChannel, kind: string) => void;
@@ -51,7 +59,7 @@ export function Field({ label, htmlFor, help, children }: { label: string; htmlF
         <div className="igr:space-y-1">
             <Label htmlFor={htmlFor}>{label}</Label>
             {children}
-            {help ? <p className="igr:text-[11.5px] igr:text-muted-foreground">{help}</p> : null}
+            {help ? <p className="igr:text-caption igr:text-muted-foreground">{help}</p> : null}
         </div>
     );
 }
@@ -75,7 +83,7 @@ export function DurationInput({ id, value, onChange, disabled }: { id: string; v
     );
 }
 
-export function NodePanel({ node, options, issues, readOnly, webhookSecret, onChange, onDelete, onEditTemplate, onCreateTemplate, creatingTemplate = false }: Props) {
+export function NodePanel({ node, options, issues, readOnly, webhookSecret, onChange, onDelete, trigger, graph, onEditTemplate, onCreateTemplate, creatingTemplate = false }: Props) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const c = node.config;
@@ -85,7 +93,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
 
     let body: ReactNode = null;
     if (meta.phase) {
-        body = <p className="igr:text-[13px] igr:text-muted-foreground">{t('flows.config.laterPhase', { phase: meta.phase })}</p>;
+        body = <p className="igr:text-support igr:text-muted-foreground">{t('flows.config.laterPhase', { phase: meta.phase })}</p>;
     } else {
         switch (node.type) {
             case 'wait': {
@@ -121,10 +129,10 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                                     </Field>
                                 </div>
                                 <fieldset className="igr:space-y-1">
-                                    <legend className="igr:text-[13px] igr:font-medium">{t('flows.config.weekdays')}</legend>
+                                    <legend className="igr:text-support igr:font-medium">{t('flows.config.weekdays')}</legend>
                                     <div className="igr:flex igr:flex-wrap igr:gap-1">
                                         {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                                            <label key={d} className="igr:flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:px-2 igr:py-1 igr:text-xs">
+                                            <label key={d} className="igr:flex igr:items-center igr:gap-1 igr:rounded-md igr:border igr:px-2 igr:py-1 igr:text-caption">
                                                 <input type="checkbox" checked={days.includes(d)} disabled={readOnly} onChange={(e) => set({ weekdays: e.target.checked ? [...days, d].sort() : days.filter((x) => x !== d) })} />
                                                 {t(`flows.weekdaysShort.${d}`)}
                                             </label>
@@ -133,7 +141,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                                 </fieldset>
                             </>
                         ) : (
-                            <Field label={t('flows.config.duration')} htmlFor={id('duration')}>
+                            <Field label={t('flows.config.durationValue')} htmlFor={id('duration')}>
                                 <DurationInput id={id('duration')} value={c.duration} disabled={readOnly} onChange={(duration) => set({ duration })} />
                             </Field>
                         )}
@@ -167,7 +175,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                         <div className="igr:space-y-1.5">
                             {variants.map((v, i) => (
                                 <div key={v.key} className="igr:flex igr:items-center igr:gap-2">
-                                    <span className="igr:w-20 igr:text-[13px]">{t('flows.branches.variant', { key: v.key.toUpperCase() })}</span>
+                                    <span className="igr:w-20 igr:text-support">{t('flows.branches.variant', { key: v.key.toUpperCase() })}</span>
                                     <Input type="number" min={1} max={99} aria-label={t('flows.config.weight')} className="igr:w-24" value={v.weight} disabled={readOnly} onChange={(e) => set({ variants: variants.map((x, j) => (j === i ? { ...x, weight: Number(e.target.value) || 0 } : x)) })} />
                                     {variants.length > 2 && !readOnly ? (
                                         <Button variant="ghost" size="icon" className="igr:size-7" aria-label={t('flows.config.remove')} onClick={() => set({ variants: variants.filter((_, j) => j !== i) })}>
@@ -201,7 +209,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                             {(['whatsapp', 'email', 'sms'] as const).map((ch) => {
                                 const i = channels.indexOf(ch);
                                 return (
-                                    <li key={ch} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                                    <li key={ch} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                         <label className="igr:flex igr:flex-1 igr:items-center igr:gap-2">
                                             <input type="checkbox" checked={i >= 0} disabled={readOnly} onChange={(e) => set({ channels: e.target.checked ? [...channels, ch] : channels.filter((x) => x !== ch) })} />
                                             {i >= 0 ? <span className="igr:tabular-nums igr:text-muted-foreground">{i + 1}.</span> : null}
@@ -230,6 +238,9 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
             case 'send_sms': {
                 const channel = stepChannel(node.type) ?? 'sms';
                 const templates = options.templates.filter((tpl) => tpl.channel === channel);
+                const fitted = fitTemplates(templates, triggerData(trigger, options), graph ? couponBefore(graph, node.id) : true);
+                const fits = fitted.filter((f) => f.missing.length === 0);
+                const others = fitted.filter((f) => f.missing.length > 0);
                 const selected = stepTemplate(node, options.templates);
                 const kind = str(c.kind, 'marketing');
                 body = (
@@ -250,11 +261,20 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                         >
                             <Select id={id('template')} value={selected?.id ?? ''} disabled={readOnly} onChange={(e) => set({ template_id: e.target.value || null, template_key: templates.find((tpl) => tpl.id === e.target.value)?.library_key ?? null })}>
                                 <option value="">{t('flows.config.pickTemplate')}</option>
-                                {templates.map((tpl) => (
+                                {fits.map(({ template: tpl }) => (
                                     <option key={tpl.id} value={tpl.id}>
                                         {tpl.name}
                                     </option>
                                 ))}
+                                {others.length > 0 ? (
+                                    <optgroup label={t('flows.config.needsOther')}>
+                                        {others.map(({ template: tpl, missing }) => (
+                                            <option key={tpl.id} value={tpl.id}>
+                                                {t('flows.config.needsOtherOption', { name: tpl.name, data: dataWords(t, missing) })}
+                                            </option>
+                                        ))}
+                                    </optgroup>
+                                ) : null}
                             </Select>
                         </Field>
                         <Field label={t('flows.config.kind')} htmlFor={id('kind')} help={t('flows.config.kindHelp')}>
@@ -359,7 +379,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                             </Select>
                         </Field>
                         {str(c.channel, 'email') === 'email' ? (
-                            <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                            <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                 <input type="checkbox" checked={c.to_owners !== false} disabled={readOnly} onChange={(e) => set({ to_owners: e.target.checked })} />
                                 {t('flows.config.toOwners')}
                             </label>
@@ -395,7 +415,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                         </Field>
                         {webhookSecret ? (
                             <Field label={t('flows.config.secret')}>
-                                <code className="igr:block igr:break-all igr:rounded-md igr:bg-muted igr:px-2 igr:py-1 igr:text-[11.5px]">{webhookSecret}</code>
+                                <code className="igr:block igr:break-all igr:rounded-md igr:bg-muted igr:px-2 igr:py-1 igr:text-caption">{webhookSecret}</code>
                             </Field>
                         ) : null}
                     </>
@@ -456,7 +476,7 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                                 ))}
                             </Select>
                         </Field>
-                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                        <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                             <input type="checkbox" checked={c.due_in === null || c.due_in === undefined} disabled={readOnly} onChange={(e) => set({ due_in: e.target.checked ? null : { value: 1, unit: 'days' } })} />
                             {t('flows.config.taskDueToday')}
                         </label>
@@ -481,11 +501,11 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                 const templates = options.templates.filter((tpl) => tpl.channel === 'whatsapp' && tpl.category === 'marketing');
                 body = (
                     <>
-                        <p className="igr:text-[12px] igr:text-muted-foreground">{t('flows.config.followUpHelp')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('flows.config.followUpHelp')}</p>
                         <fieldset className="igr:space-y-1">
-                            <legend className="igr:text-[13px] igr:font-medium">{t('flows.config.followUpChannels')}</legend>
+                            <legend className="igr:text-support igr:font-medium">{t('flows.config.followUpChannels')}</legend>
                             {(['whatsapp', 'email'] as const).map((ch) => (
-                                <label key={ch} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                                <label key={ch} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                     <input
                                         type="checkbox"
                                         checked={channels.includes(ch)}
@@ -539,36 +559,34 @@ export function NodePanel({ node, options, issues, readOnly, webhookSecret, onCh
                 body = <AiReactivateConfig nodeId={node.id} config={c} options={options} readOnly={readOnly} onChange={set} />;
                 break;
             case 'exit':
-                body = <p className="igr:text-[13px] igr:text-muted-foreground">{t('flows.config.exitHelp')}</p>;
+                body = <p className="igr:text-support igr:text-muted-foreground">{t('flows.config.exitHelp')}</p>;
                 break;
         }
     }
 
     return (
-        <div className="igr:space-y-3">
-            <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
-                <h2 className="igr:text-[13px] igr:font-semibold">{t(`flows.nodes.${node.type}`, { defaultValue: node.type })}</h2>
-                {!readOnly ? (
-                    <Button variant="ghost" size="sm" onClick={onDelete}>
-                        <Trash2 />
-                        {t('flows.builder.deleteNode')}
-                    </Button>
-                ) : null}
-            </div>
-            {t(`flows.nodeHelp.${node.type}`, { defaultValue: '' }) !== '' ? (
-                <p className="igr:rounded-md igr:bg-muted/50 igr:px-2.5 igr:py-2 igr:text-[12px] igr:leading-snug igr:text-muted-foreground">{t(`flows.nodeHelp.${node.type}`)}</p>
-            ) : null}
+        <div className="igr:space-y-4">
+            {/* Lo que le falta, primero: es a lo que viene quien abre un paso marcado en rojo. El nombre del paso está en la cabecera. */}
             {issues.length > 0 ? (
-                <ul className="igr:space-y-1 igr:rounded-md igr:border igr:border-destructive/40 igr:bg-destructive/5 igr:p-2 igr:text-xs igr:text-destructive">
+                <ul className="igr:space-y-1 igr:rounded-lg igr:bg-destructive-soft igr:px-3 igr:py-2.5 igr:text-support igr:text-destructive">
                     {issues.map((m) => (
-                        <li key={m} className="igr:flex igr:gap-1.5">
-                            <CircleAlert className="igr:mt-px igr:size-3.5 igr:shrink-0" aria-hidden />
+                        <li key={m} className="igr:flex igr:gap-2">
+                            <CircleAlert className="igr:mt-0.5 igr:size-4 igr:shrink-0" aria-hidden />
                             {m}
                         </li>
                     ))}
                 </ul>
             ) : null}
+            {t(`flows.nodeHelp.${node.type}`, { defaultValue: '' }) !== '' ? <p className="igr:text-support igr:text-pretty igr:text-muted-foreground">{t(`flows.nodeHelp.${node.type}`)}</p> : null}
             {body}
+            {!readOnly ? (
+                <div className="igr:border-t igr:pt-3">
+                    <Button variant="ghost" size="sm" className="igr:-ml-2 igr:text-muted-foreground igr:hover:text-destructive" onClick={onDelete}>
+                        <Trash2 />
+                        {t('flows.builder.deleteNode')}
+                    </Button>
+                </div>
+            ) : null}
         </div>
     );
 }
@@ -590,16 +608,30 @@ function PersonSelect({ id, value, team, disabled, onChange }: { id: string; val
     );
 }
 
-export function EventSelect({ id, value, events, onChange, disabled }: { id?: string; value: string; events: string[]; onChange: (v: string) => void; disabled: boolean }) {
+/** Qué tiene que pasar, por grupos y con lo del negocio primero (`eventGroups.ts`). `empty`: qué significa no elegir nada. */
+export function EventSelect({ id, value, events, onChange, disabled, empty }: { id?: string; value: string; events: string[]; onChange: (v: string) => void; disabled: boolean; empty?: string }) {
     const { t } = useTranslation();
+    const { workspace } = useWorkspace();
     return (
         <Select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-            <option value="">—</option>
-            {events.map((ev) => (
-                <option key={ev} value={ev}>
-                    {t(`flows.events.${ev.replace(/\./g, '_')}`, { defaultValue: ev })}
-                </option>
-            ))}
+            <option value="">{empty ?? t('flows.settings.pickEvent')}</option>
+            {groupedEvents(events, businessKind(workspace), value).map(({ group, events: list }) =>
+                group === null ? (
+                    list.map((ev) => (
+                        <option key={ev} value={ev}>
+                            {eventLabel(t, ev)}
+                        </option>
+                    ))
+                ) : (
+                    <optgroup key={group} label={t(`flows.eventGroups.${group}`)}>
+                        {list.map((ev) => (
+                            <option key={ev} value={ev}>
+                                {eventLabel(t, ev)}
+                            </option>
+                        ))}
+                    </optgroup>
+                ),
+            )}
         </Select>
     );
 }
@@ -609,7 +641,7 @@ function ConditionConfig({ nodeId, config, readOnly, onChange }: { nodeId: strin
     const { workspace } = useWorkspace();
     const segmentOptions = useSegmentOptions(workspace.id);
     const mode = str(config.mode, 'segment');
-    const definition = (config.definition ?? { op: 'and', conditions: [] }) as Group;
+    const definition = completeGroup((config.definition ?? { op: 'and', conditions: [] }) as Group);
     const exitIfNo = config.exit_if_no === true;
     const switchMode = (next: string) =>
         onChange(
@@ -627,7 +659,7 @@ function ConditionConfig({ nodeId, config, readOnly, onChange }: { nodeId: strin
                     <ConditionModeSelect value={mode} disabled={readOnly} onChange={switchMode} />
                 </Field>
                 <DateAnchorFields nodeId={nodeId} config={config} readOnly={readOnly} onChange={(patch) => onChange({ ...config, ...patch })} kind="condition" />
-                <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                     <input type="checkbox" className="igr:mt-0.5" checked={exitIfNo} disabled={readOnly} onChange={(e) => onChange({ ...config, exit_if_no: e.target.checked })} />
                     {t('flows.config.exitIfNo')}
                 </label>
@@ -660,7 +692,7 @@ function ConditionConfig({ nodeId, config, readOnly, onChange }: { nodeId: strin
                 <Skeleton className="igr:h-24" />
             ) : segmentOptions.data ? (
                 <BuilderContext.Provider value={{ ws: workspace.id, options: segmentOptions.data, readOnly, errors: {}, currency: workspace.currency, locale: workspace.locale }}>
-                    <div className="igr:rounded-md igr:border igr:p-2">
+                    <div className="igr:rounded-lg igr:bg-muted/60 igr:p-2.5">
                         {definition.conditions.length === 0 ? (
                             readOnly ? null : <AddConditionMenu onAdd={(type) => onChange({ ...config, definition: { ...definition, conditions: [defaultCondition(type)] } })} />
                         ) : (
@@ -669,7 +701,7 @@ function ConditionConfig({ nodeId, config, readOnly, onChange }: { nodeId: strin
                     </div>
                 </BuilderContext.Provider>
             ) : null}
-            <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+            <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                 <input type="checkbox" className="igr:mt-0.5" checked={exitIfNo} disabled={readOnly} onChange={(e) => onChange({ ...config, exit_if_no: e.target.checked })} />
                 {t('flows.config.exitIfNo')}
             </label>

@@ -28,9 +28,14 @@ final class PurchaseSinceTrigger
     /** El recorrido que mandó este mensaje (clave de SendHandler: `run:{run}:{nodo}:{intento}`), si lo mandó una automatización. */
     public static function run(Message $message): ?FlowRun
     {
-        $id = $message->source_type === 'flow' && $message->idempotency_key !== null && preg_match('/^run:([0-9A-Z]{26}):/', $message->idempotency_key, $m) === 1 ? $m[1] : null;
+        $id = self::runId($message);
 
         return $id !== null ? FlowRun::query()->find($id) : null;
+    }
+
+    public static function runId(Message $message): ?string
+    {
+        return $message->source_type === 'flow' && $message->idempotency_key !== null && preg_match('/^run:([0-9A-Z]{26}):/', $message->idempotency_key, $m) === 1 ? $m[1] : null;
     }
 
     public static function happened(Message $message): bool
@@ -71,7 +76,8 @@ final class PurchaseSinceTrigger
         if (($context['trigger'] ?? null) !== 'order.payment_pending' || ! is_scalar($id)) {
             return false;
         }
-        $order = Order::query()->where('contact_id', $run->contact_id)->where('external_id', (string) $id)->orderByDesc('created_at')->first();
+        $order = Order::query()->where('contact_id', $run->contact_id)->when($run->siteId() !== null, fn ($q) => $q->where('site_id', $run->siteId()))
+            ->where('external_id', (string) $id)->orderByDesc('created_at')->first();
         if ($order === null) {
             return false;
         }

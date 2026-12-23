@@ -23,6 +23,10 @@ final class CampaignPresenter
             'name' => $c->name,
             'channel' => $c->channel,
             'status' => $c->status,
+            // Qué se puede hacer con ella en la lista (0.84.0, revisión M29).
+            'archived' => $c->archived_at !== null,
+            'can_archive' => $c->isArchivable(),
+            'can_delete' => $c->isDeletable(),
             'send_mode' => $c->send_mode,
             'send_at' => $c->send_at?->toIso8601String(),
             'send_until' => $c->send_until?->toIso8601String(),
@@ -34,7 +38,8 @@ final class CampaignPresenter
             'winner_variant' => $c->winner_variant,
             // Un empate no es una ganadora (0.78.0): `winner`, `tie` o `no_data`; null en las de antes.
             'ab_outcome' => $c->stats['ab']['outcome'] ?? null,
-            'recipients_estimate' => $c->compliance_check['will_send'] ?? null,
+            // Una revisión guardada antes de la 0.84.0 no trae `will_receive`.
+            'recipients_estimate' => $c->compliance_check['will_receive'] ?? $c->compliance_check['will_send'] ?? null,
             'cost_estimate_usd' => ($c->cost_estimate['unpriced'] ?? false) ? null : ($c->cost_estimate['total_usd'] ?? null),
             'summary' => $c->stats['summary'] ?? null,
             'meta_wait' => $c->meta_wait,

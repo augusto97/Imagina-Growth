@@ -35,7 +35,7 @@ function ToolButton({
                 disabled={disabled}
                 onClick={onClick}
                 className={cn(
-                    'igr:inline-flex igr:h-8 igr:min-w-8 igr:items-center igr:justify-center igr:gap-1.5 igr:rounded-md igr:px-1.5 igr:text-[12.5px] igr:font-medium igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground igr:disabled:pointer-events-none igr:disabled:opacity-40 igr:[&_svg]:size-4',
+                    'igr:inline-flex igr:h-8 igr:min-w-8 igr:items-center igr:justify-center igr:gap-1.5 igr:rounded-md igr:px-1.5 igr:text-support igr:font-medium igr:text-muted-foreground igr:hover:bg-accent igr:hover:text-foreground igr:disabled:pointer-events-none igr:disabled:opacity-40 igr:[&_svg]:size-4',
                     pressed && 'igr:bg-accent igr:text-foreground',
                     className,
                 )}

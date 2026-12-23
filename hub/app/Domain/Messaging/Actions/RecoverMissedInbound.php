@@ -13,6 +13,7 @@ use App\Support\Tenancy\RedisKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Trae de Imagina Whats lo que escribieron los clientes y no llegó por el aviso (0.77.0): el número estuvo desconectado, el
@@ -82,8 +83,10 @@ final class RecoverMissedInbound
             if ($in === null || $in->at->greaterThan($now->subMinutes(self::FRESH_MINUTES)) || $in->at->lessThan($since)) {
                 continue;
             }
-            if ($this->inbound->handle($account, $in, old: self::isOld($in->at)) !== null) {
-                $count++;
+            try {
+                $count += (int) ($this->inbound->handle($account, $in, old: self::isOld($in->at)) !== null);
+            } catch (Throwable $e) {
+                report($e); // uno que falla no deja afuera a los demás (0.84.0); la próxima vuelta lo intenta otra vez
             }
         }
         // Sin cambiar `updated_at`: es una marca de la revisión, no un cambio de la cuenta.

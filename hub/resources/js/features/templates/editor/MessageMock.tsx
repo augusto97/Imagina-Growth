@@ -2,22 +2,24 @@ import { BatteryFull, CheckCheck, ChevronLeft, ExternalLink, Mail, Mic, PhoneCal
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
+import { SMS_SCREEN, SMS_SURFACE, WA_BAR, WA_CHAT, WA_FAINT, WA_LINE, WA_LINK, WA_SURFACE, WA_WALLPAPER } from '../waColors';
 
 /*
  * Vistas previas «como las va a ver tu cliente» (Mensajes): un celular con el chat de WhatsApp o los mensajes de texto
- * y un correo en la bandeja. Imitan a propósito los colores de WhatsApp (verde de la barra, fondo del chat, burbuja
- * blanca), que no cambian con el modo oscuro del panel: es lo que verá la persona en su teléfono. Se usan en el editor
- * de plantillas, la galería, el asistente de campañas y la vista previa de la biblioteca de automatizaciones.
+ * y un correo en la bandeja. Imitan a propósito los colores de WhatsApp y, con el panel en modo oscuro, los de su modo
+ * oscuro (`waColors.ts`); el correo va siempre en blanco, porque así llega. Se usan en el editor de plantillas, la galería,
+ * el asistente de campañas y la vista previa de la biblioteca de automatizaciones.
  */
+
+/** La sombra finísima de una burbuja. */
+const SHADOW = 'igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]';
+/** La barra de arriba de los mensajes de texto. */
+const SMS_BAR = 'igr:bg-slate-100 igr:text-slate-900 igr:dark:bg-slate-900 igr:dark:text-slate-100';
 
 function initials(name: string): string {
     const parts = name.trim().split(/\s+/).filter(Boolean);
     return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '·';
 }
-
-/** El fondo del chat de WhatsApp: el beige de siempre con un dibujo muy suave (como el de la app). */
-const WA_WALLPAPER =
-    'igr:bg-[#efeae2] igr:bg-[radial-gradient(circle_at_20%_20%,rgba(0,0,0,0.035)_1.5px,transparent_2px),radial-gradient(circle_at_70%_60%,rgba(0,0,0,0.03)_1.5px,transparent_2px)] igr:bg-[length:26px_26px,34px_34px]';
 
 /**
  * El marco del celular con la barra del chat (WhatsApp o mensajes de texto). Desde la 0.61.0 lleva la barra de estado
@@ -30,7 +32,7 @@ export function PhoneMock({ business, variant = 'whatsapp', compact = false, chi
     return (
         <div className={cn('igr:mx-auto igr:w-full igr:max-w-[320px]', className)}>
             <div className="igr:overflow-hidden igr:rounded-[32px] igr:border-[7px] igr:border-slate-900 igr:bg-slate-900 igr:shadow-[0_18px_40px_-18px_rgba(15,23,42,0.45)] igr:dark:border-slate-700">
-                <div className={cn('igr:flex igr:items-center igr:justify-between igr:px-4 igr:pt-1.5 igr:pb-1 igr:text-[11px] igr:font-semibold igr:tabular-nums', wa ? 'igr:bg-[#008069] igr:text-white' : 'igr:bg-slate-100 igr:text-slate-900')} aria-hidden>
+                <div className={cn('igr:flex igr:items-center igr:justify-between igr:px-4 igr:pt-1.5 igr:pb-1 igr:text-[11px] igr:font-semibold igr:tabular-nums', wa ? WA_BAR : SMS_BAR)} aria-hidden>
                     <span>9:41</span>
                     <span className="igr:flex igr:items-center igr:gap-1">
                         <Signal className="igr:size-3" />
@@ -38,29 +40,29 @@ export function PhoneMock({ business, variant = 'whatsapp', compact = false, chi
                         <BatteryFull className="igr:size-3.5" />
                     </span>
                 </div>
-                <div className={cn('igr:flex igr:items-center igr:gap-2 igr:px-2 igr:pt-1 igr:pb-2.5', wa ? 'igr:bg-[#008069] igr:text-white' : 'igr:border-b igr:border-slate-200 igr:bg-slate-100 igr:text-slate-900')}>
+                <div className={cn('igr:flex igr:items-center igr:gap-2 igr:px-2 igr:pt-1 igr:pb-2.5', wa ? WA_BAR : cn('igr:border-b igr:border-slate-200 igr:dark:border-slate-700', SMS_BAR))}>
                     <ChevronLeft className="igr:size-5 igr:shrink-0 igr:opacity-90" aria-hidden />
-                    <span aria-hidden className={cn('igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-full igr:text-[12px] igr:font-semibold', wa ? 'igr:bg-white/20' : 'igr:bg-slate-300')}>
+                    <span aria-hidden className={cn('igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-full igr:text-[12px] igr:font-semibold', wa ? 'igr:bg-white/20' : 'igr:bg-slate-300 igr:dark:bg-slate-600')}>
                         {initials(business)}
                     </span>
                     <div className="igr:min-w-0">
                         <p className="igr:truncate igr:text-[13.5px] igr:leading-tight igr:font-semibold">{business}</p>
-                        <p className={cn('igr:text-[11px] igr:leading-tight', wa ? 'igr:text-white/80' : 'igr:text-slate-500')}>{wa ? t('templates.mock.businessAccount') : t('templates.mock.sms')}</p>
+                        <p className={cn('igr:text-[11px] igr:leading-tight', wa ? 'igr:text-white/80' : 'igr:text-slate-500 igr:dark:text-slate-400')}>{wa ? t('templates.mock.businessAccount') : t('templates.mock.sms')}</p>
                     </div>
                 </div>
-                <div className={cn('igr:flex igr:flex-col igr:gap-1 igr:p-3', !compact && 'igr:min-h-[300px]', wa ? WA_WALLPAPER : 'igr:bg-white')}>
-                    <span className={cn('igr:mb-1 igr:self-center igr:rounded-md igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium', wa ? 'igr:bg-white/90 igr:text-[#54656f] igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]' : 'igr:text-slate-500')} aria-hidden>
+                <div className={cn('igr:flex igr:flex-col igr:gap-1 igr:p-3', !compact && 'igr:min-h-[300px]', wa ? WA_WALLPAPER : SMS_SCREEN)}>
+                    <span className={cn('igr:mb-1 igr:self-center igr:rounded-md igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium', wa ? 'igr:bg-white/90 igr:text-[#54656f] igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] igr:dark:bg-[#182229] igr:dark:text-[#8696a0]' : 'igr:text-slate-500 igr:dark:text-slate-400')} aria-hidden>
                         {t('templates.mock.today')}
                     </span>
                     {children}
                 </div>
                 {!compact ? (
-                    <div className={cn('igr:flex igr:items-center igr:gap-1.5 igr:px-2 igr:py-2', wa ? 'igr:bg-[#efeae2]' : 'igr:border-t igr:border-slate-200 igr:bg-white')} aria-hidden>
-                        <Plus className={cn('igr:size-5 igr:shrink-0', wa ? 'igr:text-[#54656f]' : 'igr:text-slate-500')} />
-                        <span className={cn('igr:h-8 igr:flex-1 igr:rounded-full igr:px-3 igr:text-[12.5px] igr:leading-8', wa ? 'igr:bg-white igr:text-[#8696a0]' : 'igr:border igr:border-slate-300 igr:text-slate-400')}>
+                    <div className={cn('igr:flex igr:items-center igr:gap-1.5 igr:px-2 igr:py-2', wa ? WA_CHAT : cn('igr:border-t igr:border-slate-200 igr:dark:border-slate-700', SMS_SCREEN))} aria-hidden>
+                        <Plus className={cn('igr:size-5 igr:shrink-0', wa ? 'igr:text-[#54656f] igr:dark:text-[#8696a0]' : 'igr:text-slate-500 igr:dark:text-slate-400')} />
+                        <span className={cn('igr:h-8 igr:flex-1 igr:rounded-full igr:px-3 igr:text-[12.5px] igr:leading-8', wa ? 'igr:bg-white igr:text-[#8696a0] igr:dark:bg-[#202c33]' : 'igr:border igr:border-slate-300 igr:text-slate-400 igr:dark:border-slate-700')}>
                             {wa ? t('templates.mock.typeMessage') : t('templates.mock.typeSms')}
                         </span>
-                        <span className={cn('igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-full', wa ? 'igr:bg-[#00a884] igr:text-white' : 'igr:bg-slate-200 igr:text-slate-600')}>
+                        <span className={cn('igr:grid igr:size-8 igr:shrink-0 igr:place-items-center igr:rounded-full', wa ? 'igr:bg-[#00a884] igr:text-white' : 'igr:bg-slate-200 igr:text-slate-600 igr:dark:bg-slate-800 igr:dark:text-slate-300')}>
                             <Mic className="igr:size-4" />
                         </span>
                     </div>
@@ -77,19 +79,19 @@ export function PhoneMock({ business, variant = 'whatsapp', compact = false, chi
 export function WaBubble({ header, body, footer, buttons = [], time = '10:00' }: { header?: string | null; body: string; footer?: string | null; buttons?: { text: string; url?: boolean; call?: boolean }[]; time?: string }) {
     return (
         <div className="igr:max-w-[88%] igr:self-start">
-            <div className="igr:rounded-lg igr:rounded-tl-none igr:bg-white igr:px-2.5 igr:pt-1.5 igr:pb-1 igr:text-[13.5px] igr:leading-[19px] igr:text-[#111b21] igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]">
+            <div className={cn('igr:rounded-lg igr:rounded-tl-none igr:px-2.5 igr:pt-1.5 igr:pb-1 igr:text-[13.5px] igr:leading-[19px]', WA_SURFACE, SHADOW)}>
                 {header ? <p className="igr:mb-0.5 igr:font-semibold">{header}</p> : null}
                 <p className="igr:break-words igr:whitespace-pre-wrap">{body}</p>
-                {footer ? <p className="igr:mt-1 igr:text-[12px] igr:text-[#667781]">{footer}</p> : null}
-                <p className="igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-1 igr:text-[11px] igr:text-[#667781]">
+                {footer ? <p className={cn('igr:mt-1 igr:text-[12px]', WA_FAINT)}>{footer}</p> : null}
+                <p className={cn('igr:mt-0.5 igr:flex igr:items-center igr:justify-end igr:gap-1 igr:text-[11px]', WA_FAINT)}>
                     {time}
                     <CheckCheck className="igr:size-3.5 igr:text-[#53bdeb]" aria-hidden />
                 </p>
             </div>
             {buttons.length > 0 ? (
-                <div className="igr:mt-0.5 igr:overflow-hidden igr:rounded-lg igr:bg-white igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]">
+                <div className={cn('igr:mt-0.5 igr:overflow-hidden igr:rounded-lg', WA_SURFACE, SHADOW)}>
                     {buttons.map((b, i) => (
-                        <p key={`${b.text}-${i}`} className={cn('igr:flex igr:items-center igr:justify-center igr:gap-1.5 igr:px-3 igr:py-2 igr:text-[13.5px] igr:font-medium igr:text-[#027eb5]', i > 0 && 'igr:border-t igr:border-[#e9edef]')}>
+                        <p key={`${b.text}-${i}`} className={cn('igr:flex igr:items-center igr:justify-center igr:gap-1.5 igr:px-3 igr:py-2 igr:text-[13.5px] igr:font-medium', WA_LINK, i > 0 && cn('igr:border-t', WA_LINE))}>
                             {b.call ? <PhoneCall className="igr:size-3.5" aria-hidden /> : b.url ? <ExternalLink className="igr:size-3.5" aria-hidden /> : <Reply className="igr:size-3.5" aria-hidden />}
                             {b.text}
                         </p>
@@ -102,7 +104,7 @@ export function WaBubble({ header, body, footer, buttons = [], time = '10:00' }:
 
 /** Un mensaje de texto (SMS) recibido. */
 export function SmsBubble({ text }: { text: string }) {
-    return <div className="igr:max-w-[85%] igr:self-start igr:rounded-2xl igr:rounded-bl-sm igr:bg-slate-200 igr:px-3 igr:py-2 igr:text-[13.5px] igr:whitespace-pre-wrap igr:text-slate-900">{text}</div>;
+    return <div className={cn('igr:max-w-[85%] igr:self-start igr:rounded-2xl igr:rounded-bl-sm igr:px-3 igr:py-2 igr:text-[13.5px] igr:whitespace-pre-wrap', SMS_SURFACE)}>{text}</div>;
 }
 
 /**

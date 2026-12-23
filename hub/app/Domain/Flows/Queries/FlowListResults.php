@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Queries;
 
+use App\Analytics\Semantic\HistoryStart;
 use App\Analytics\Semantic\MetricQueryRunner;
 use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Messaging\Queries\ReplySales;
@@ -54,7 +55,7 @@ final class FlowListResults
      *     control: array{treatment_n: int, treatment_converted: int, holdout_n: int, holdout_converted: int, enough: bool, difference: float|null},
      *     daily: list<int>}>,
      *     totals: array{revenue: string, orders: int, replied: int, chat_sales: array{revenue: string, orders: int}, conversions: int, messages: int, entered: int, daily: list<int>,
-     *     previous: array{revenue: string, orders: int, conversions: int, messages: int, entered: int}}, window_days: int}
+     *     previous: array{revenue: string, orders: int, conversions: int, messages: int, entered: int}|null}, window_days: int}
      */
     public function handle(Workspace $workspace, array $flowIds, ?CarbonImmutable $now = null): array
     {
@@ -69,16 +70,20 @@ final class FlowListResults
             return ['flows' => $all['flows'], 'module' => $all['modules']['flows'] ?? ['revenue' => '0.00', 'orders' => 0]];
         });
         $allIds = array_values(array_map(strval(...), DB::table('flows')->where('workspace_id', $workspace->id)->pluck('id')->all()));
-        $replies = $this->replies->handle($workspace, 'flow', $allIds, $from, $to);
+        /** @var array{window_days: int, sources: array<string, array{replied: int, chat_sales: array{revenue: string, orders: int}}>, total: array{replied: int, chat_sales: array{revenue: string, orders: int}}} $replies */
+        $replies = MetricQueryRunner::remember($workspace, 'flows:replies:'.$from->toDateString(), fn () => $this->replies->handle($workspace, 'flow', $allIds, $from, $to));
         [$prevFrom, $prevTo] = MoneyGenerated::sameStretchLastMonth($workspace, $now);
         /** @var array{revenue: string, orders: int} $prevMoney */
         $prevMoney = MetricQueryRunner::remember($workspace, 'flows:money-prev:'.$prevFrom->toDateString().':'.$prevTo->format('YmdH'), function () use ($workspace, $prevFrom, $prevTo): array {
             return $this->money->bySource($workspace, $prevFrom, $prevTo)['modules']['flows'] ?? ['revenue' => '0.00', 'orders' => 0];
         });
         $zero = ['conversions' => 0, 'messages' => 0, 'entered' => 0];
+        // Null si el negocio casi no existía en ese tramo (0.84.0): un porcentaje contra eso no dice nada.
+        $previous = HistoryStart::covers(HistoryStart::of($workspace), $prevFrom, $prevTo)
+            ? ['revenue' => (string) $prevMoney['revenue'], 'orders' => (int) $prevMoney['orders']] + $zero : null;
         $out = ['month' => ['from' => $from->toDateString(), 'to' => $to->subDay()->toDateString()], 'flows' => [],
             'totals' => $bySource['module'] + $replies['total'] + $zero + ['daily' => array_fill(0, self::TREND_DAYS, 0),
-                'previous' => ['revenue' => (string) $prevMoney['revenue'], 'orders' => (int) $prevMoney['orders']] + $zero],
+                'previous' => $previous],
             'window_days' => $replies['window_days']];
         if ($flowIds === []) {
             return $out;
@@ -106,13 +111,16 @@ final class FlowListResults
             ->groupBy('flow_id', 'is_holdout')
             ->selectRaw("flow_id, is_holdout, COUNT(*) AS n, SUM(exit_reason = 'goal_reached') AS converted")->get();
         // El mismo tramo del mes anterior, para comparar (metas sin el grupo de control, mensajes y personas que entraron).
-        $prevRange = [$prevFrom->utc(), $prevTo->utc()];
-        $out['totals']['previous']['conversions'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('exit_reason', 'goal_reached')
-            ->where('is_holdout', false)->whereBetween('ended_at', $prevRange)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->distinct()->count('contact_id');
-        $out['totals']['previous']['messages'] = (int) DB::table('messages')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('direction', 'out')
-            ->whereBetween('created_at', $prevRange)->whereNotIn('status', ['denied', 'skipped', 'deferred'])->count();
-        $out['totals']['previous']['entered'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('is_holdout', false)
-            ->whereBetween('started_at', $prevRange)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->distinct()->count('contact_id');
+        if ($previous !== null) {
+            $prevRange = [$prevFrom->utc(), $prevTo->utc()];
+            $previous['conversions'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('exit_reason', 'goal_reached')
+                ->where('is_holdout', false)->whereBetween('ended_at', $prevRange)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->distinct()->count('contact_id');
+            $previous['messages'] = (int) DB::table('messages')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('direction', 'out')
+                ->whereBetween('created_at', $prevRange)->whereNotIn('status', ['denied', 'skipped', 'deferred'])->count();
+            $previous['entered'] = (int) DB::table('flow_runs')->where('workspace_id', $ws)->whereIn('flow_id', $flowIds)->where('is_holdout', false)
+                ->whereBetween('started_at', $prevRange)->where(fn ($q) => $q->whereNull('trigger_key')->orWhere('trigger_key', 'not like', 'test:%'))->distinct()->count('contact_id');
+            $out['totals']['previous'] = $previous;
+        }
         $daily = $this->daily($workspace, $flowIds, $now);
         $control = [];
         foreach ($groups as $row) {

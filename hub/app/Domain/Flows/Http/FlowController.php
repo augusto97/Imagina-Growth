@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Http;
 
+use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Actions\ChangeFlowStatus;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
 use App\Domain\Flows\Actions\DuplicateFlow;
 use App\Domain\Flows\Actions\EnrollContacts;
-use App\Domain\Flows\Actions\PublishFlow;
 use App\Domain\Flows\Actions\RotateFlowWebhookToken;
 use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Actions\StartTestRun;
@@ -20,25 +20,29 @@ use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Library\FlowLibrary;
 use App\Domain\Flows\Library\LibraryAdapter;
 use App\Domain\Flows\Library\LibraryCatalog;
+use App\Domain\Flows\Library\LibraryDiscount;
 use App\Domain\Flows\Library\LibraryPreview;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowRun;
 use App\Domain\Flows\Models\FlowVersion;
 use App\Domain\Flows\Queries\FlowAnalytics;
 use App\Domain\Flows\Queries\FlowListResults;
+use App\Domain\Flows\Support\FlowAttention;
 use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\FlowRules;
 use App\Domain\Flows\Support\InvalidFlow;
+use App\Domain\Flows\Support\LibraryCopies;
 use App\Domain\Flows\Support\OrderFilterOptions;
 use App\Domain\Flows\Support\SecondPurchaseDays;
 use App\Domain\Flows\Support\TemplatePreview;
 use App\Domain\Flows\Support\TemplateRef;
-use App\Domain\Flows\Support\ThresholdEntry;
+use App\Domain\Flows\Support\TriggerData;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Push\PushPayload;
 use App\Domain\Messaging\Support\WhatsAppSender;
+use App\Domain\Segments\Library\SegmentLibrary;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Services\Leads\Models\LeadPipeline;
 use App\Domain\Services\Leads\Support\LeadDefaults;
@@ -48,6 +52,7 @@ use App\Domain\Workspaces\Models\User;
 use App\Ingest\Schema\SchemaRegistry;
 use App\Support\EditRevision;
 use App\Support\Ids\PrefixedId;
+use App\Support\Phone\Phone;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -59,6 +64,8 @@ use Illuminate\Validation\ValidationException;
 /** API de flujos de la SPA (modulos.md M09). Dentro de /api/w/{workspace}. */
 final class FlowController
 {
+    use FindsFlow;
+
     public function __construct(private readonly CurrentWorkspace $current) {}
 
     /**
@@ -86,6 +93,8 @@ final class FlowController
         $active = $flows->where('status', Flow::ACTIVE)->pluck('current_version_id')->filter();
         $published = $active->isEmpty() ? collect() : FlowVersion::query()->whereIn('id', $active)->get(['id', 'flow_id', 'graph'])->keyBy('flow_id');
         $connected = FlowChannels::connected();
+        // Y las que no están enviando porque Meta pausó su plantilla o la conexión tiene un problema (0.84.0): «Revisar».
+        $attention = FlowAttention::of($ws, $published->map(fn (FlowVersion $v): ?array => self::graphOf($v))->all());
 
         return response()->json([
             'data' => $flows->map(fn (Flow $f) => FlowPresenter::summary($f, [
@@ -97,6 +106,7 @@ final class FlowController
                 'strategy' => $f->template_key !== null ? LibraryCatalog::strategy((string) $f->template_key) : null,
                 'channels' => LibraryCatalog::channels(self::graphOf($graphs->get($f->id))),
                 'missing_channels' => $connected->missing(self::graphOf($published->get($f->id))),
+                'attention' => $attention[(string) $f->id] ?? null,
                 'steps' => max(0, count((array) (self::graphOf($graphs->get($f->id))['nodes'] ?? [])) - 1),
             ])->values(),
             'archived_count' => $archived,
@@ -146,7 +156,8 @@ final class FlowController
             'lead_stage.pipeline' => ['required_with:lead_stage', 'string', 'max:40'],
             'lead_stage.stage' => ['required_with:lead_stage', 'string', 'max:32'],
         ]);
-        $trigger = ['type' => 'manual'];
+        // Desde cero, lo primero es elegir cuándo empieza (0.84.0): antes nacía como «Inscripción manual».
+        $trigger = ['type' => null];
         if (isset($data['lead_stage'])) {
             $pipeline = LeadPipeline::findByPublicId((string) $data['lead_stage']['pipeline']);
             $stage = (string) $data['lead_stage']['stage'];
@@ -227,60 +238,6 @@ final class FlowController
         $this->run(fn () => $status->handle($model, Flow::ARCHIVED));
 
         return response()->json(['deleted' => false, 'archived' => true]);
-    }
-
-    /** POST flows/{flow}/publish {migrate} */
-    public function publish(Request $request, string $flow, PublishFlow $publish, SaveFlow $save): JsonResponse
-    {
-        Gate::authorize('ws.manageMarketing');
-        $model = $this->find($flow);
-        /** @var User $user */
-        $user = $request->user();
-        EditRevision::check($request->input('base_revision'), SaveFlow::revision($model));
-        $result = $this->run(fn () => $publish->handle($model, $user->id, $request->boolean('migrate'), $request->has('only_new') ? $request->boolean('only_new') : null));
-
-        return response()->json(FlowPresenter::detail($model->refresh(), $save->issues($model), true) + ['migrated' => $result['migrated']]);
-    }
-
-    /**
-     * GET flows/{flow}/entry (0.78.0): lo que hay que saber antes de activarla o publicarla: `waiting`, quienes quedaron a
-     * medias en la pausa y desde cuándo; `threshold`, quienes ya cumplen el umbral y entrarían de una vez, con su costo.
-     */
-    public function entry(string $flow, ThresholdEntry $threshold): JsonResponse
-    {
-        Gate::authorize('ws.viewDashboards');
-        $model = $this->find($flow);
-        $trigger = (array) ($model->isActive() ? $model->editing()['trigger'] : $model->trigger);
-        // En una activa solo cambia quién entra si el umbral que se va a publicar es otro.
-        $changes = ! $model->isActive() || $trigger != $model->trigger;
-        $graph = (array) (($model->isActive() ? $model->draftVersion() : null) ?? $model->currentVersion())?->graph;
-
-        return response()->json([
-            'waiting' => ChangeFlowStatus::waiting($model),
-            'threshold' => $changes ? $threshold->estimate($this->current->get(), $model, $trigger, $graph) : null,
-        ]);
-    }
-
-    /** POST flows/{flow}/{activate|pause|archive|unarchive} {waiting: finish, only_new} */
-    public function status(Request $request, string $flow, ChangeFlowStatus $status, SaveFlow $save): JsonResponse
-    {
-        Gate::authorize('ws.manageMarketing');
-        $model = $this->find($flow);
-        if ($request->route('action') === 'unarchive') {
-            $this->run(fn () => $status->unarchive($model));
-
-            return response()->json(FlowPresenter::detail($model->refresh(), $save->issues($model), true));
-        }
-        $target = match ($request->route('action')) {
-            'activate' => Flow::ACTIVE,
-            'pause' => Flow::PAUSED,
-            default => Flow::ARCHIVED,
-        };
-        // Al activar (0.78.0): con quienes quedaron a medias en la pausa y con quienes ya cumplen el umbral (`entry`).
-        $this->run(fn () => $status->handle($model, $target, $request->input('waiting') === ChangeFlowStatus::FINISH ? ChangeFlowStatus::FINISH : null,
-            $request->has('only_new') ? $request->boolean('only_new') : null));
-
-        return response()->json(FlowPresenter::detail($model->refresh(), $save->issues($model), true));
     }
 
     /**
@@ -374,11 +331,15 @@ final class FlowController
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($flow);
-        $data = $request->validate(['contact_id' => ['nullable', 'string', 'max:40'], 'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+[1-9]\d{7,14}$/']]);
+        $data = $request->validate(['contact_id' => ['nullable', 'string', 'max:40'], 'phone' => ['nullable', 'string', 'max:30']]);
         $contact = isset($data['contact_id']) ? (Contact::findByPublicId($data['contact_id']) ?? abort(404)) : null;
+        $phone = isset($data['phone']) ? Phone::toE164($data['phone'], (string) ($this->current->get()->country ?: 'CO')) : null;
+        if ($phone === null && trim((string) ($data['phone'] ?? '')) !== '') {
+            throw ValidationException::withMessages(['phone' => __('Revisa el número: escríbelo como lo marcas o con el indicativo del país (+57…).')]);
+        }
         /** @var User $user */
         $user = $request->user();
-        $result = $this->run(fn () => $start->handle($model, $user, $contact, $data['phone'] ?? null));
+        $result = $this->run(fn () => $start->handle($model, $user, $contact, $phone));
 
         return response()->json(['run_id' => $result['run']->publicId(), 'status' => $result['run']->status, 'steps' => $result['steps']]);
     }
@@ -390,7 +351,7 @@ final class FlowController
         $model = $this->find($flow);
         $data = $request->validate(['contact_ids' => ['required', 'array', 'min:1', 'max:1000'], 'contact_ids.*' => ['string', 'max:40']]);
         if (! $model->isActive()) {
-            throw (new InvalidFlow(['status' => __('Activa el flujo para inscribir contactos.')]))->toValidationException();
+            throw (new InvalidFlow(['status' => __('Activa la automatización para inscribir personas.')]))->toValidationException();
         }
         $ids = array_values(array_filter(array_map(fn ($id) => PrefixedId::decode(Contact::ID_PREFIX, (string) $id), $data['contact_ids'])));
 
@@ -408,7 +369,7 @@ final class FlowController
         $workspaceId = $this->current->id();
         // Las de WhatsApp cuentan cuando están listas o enlazadas con una aprobada (no las de la galería en borrador).
         $existing = collect(TemplateRef::usableKeys($workspaceId));
-        $created = Flow::query()->whereNotNull('template_key')->where('status', '!=', Flow::ARCHIVED)->pluck('id', 'template_key');
+        $created = LibraryCopies::ids();
         $profile = VerticalCatalog::forWorkspace($this->current->get());
         $vertical = $profile['vertical'];
 
@@ -430,7 +391,7 @@ final class FlowController
                 'templates' => $keys,
                 // Las de la biblioteca de M08 se instalan al crear el flujo; faltan las demás (las aprobadas de WhatsApp).
                 'missing_templates' => array_values(array_filter($keys, fn ($k) => ! $existing->has($k) && ! LibraryAdapter::installable($k))),
-                'created_flow_id' => $created->has($f['key']) ? PrefixedId::encode(Flow::ID_PREFIX, (string) $created->get($f['key'])) : null,
+                'created_flow_id' => isset($created[$f['key']]) ? PrefixedId::encode(Flow::ID_PREFIX, $created[$f['key']]) : null,
                 'steps' => count((array) ($f['graph']['nodes'] ?? [])),
                 'goal' => LibraryCatalog::goal($f['key']),
                 'audience' => LibraryCatalog::audience($f['key']),
@@ -439,6 +400,8 @@ final class FlowController
                 'strategy' => LibraryCatalog::strategy($f['key']),
                 'channels' => LibraryCatalog::channels($graph),
                 'messages' => LibraryCatalog::messages($graph),
+                // El descuento que da a cada persona, en porcentaje (0.84.0): se dice antes de activarla.
+                'discount' => $graph === null ? null : (LibraryDiscount::of($graph)['percent'] ?? null),
                 // La forma del recorrido para la miniatura de la galería (0.61.0): los pasos sin su configuración.
                 'shape' => LibraryCatalog::shape($graph),
             ];
@@ -447,35 +410,68 @@ final class FlowController
 
     /**
      * GET flows/library/{key}: el recorrido de un flujo listo antes de crearlo (el grafo como quedaría en este espacio
-     * de trabajo, el disparador, la meta y la reentrada) y sus mensajes con los datos de ejemplo (LibraryPreview).
+     * de trabajo, el disparador, la meta y la reentrada) y sus mensajes con los datos de ejemplo (LibraryPreview). Con
+     * `discount`, como queda con otro porcentaje o, con 0, sin el cupón ni los mensajes que lo anuncian (0.84.0).
      */
-    public function libraryShow(string $key, LibraryPreview $preview): JsonResponse
+    public function libraryShow(Request $request, string $key, LibraryPreview $preview): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
+        $percent = self::discount($request);
         $definition = FlowLibrary::find($key) ?? abort(404);
         $workspaceId = $this->current->id();
         $flow = LibraryAdapter::forWorkspace($definition, $workspaceId);
         $graph = is_array($flow['graph']) ? $flow['graph'] : null;
+        $discount = $graph !== null ? LibraryDiscount::of($graph) : null;
+        if ($graph !== null) {
+            $flow['graph'] = $graph = $this->run(fn () => LibraryDiscount::apply($graph, $percent));
+        }
 
         return response()->json([
             'key' => $flow['key'], 'number' => $flow['number'], 'name' => $flow['name'], 'description' => $flow['description'],
             'module' => $flow['module'] ?? null,
-            'trigger' => $flow['trigger'], 'goal' => $flow['goal'], 'reentry_policy' => $flow['reentry_policy'],
+            'trigger' => $this->ownSegment($flow['trigger']), 'goal' => $flow['goal'], 'reentry_policy' => $flow['reentry_policy'],
             'graph' => $graph,
             'messages' => $graph !== null ? $preview->messages($this->current->get(), $flow) : [],
+            // El de la biblioteca, aunque se esté viendo con otro: con ese se empieza.
+            'discount' => $discount,
+            // Cada cupón lo crea la tienda: sin ella, esos mensajes no saldrían.
+            'coupons_available' => $discount === null || CampaignCoupon::siteAvailable($workspaceId),
             'whatsapp_connected' => LibraryAdapter::hasWhatsapp($workspaceId),
+            'needs_approval' => $graph !== null && LibraryAdapter::needsApproval($graph, $workspaceId),
         ]);
     }
 
-    /** POST flows/library/{key} {activate} */
+    /**
+     * La biblioteca nombra el grupo por su clave («rfm_at_risk»): con el de este negocio se puede decir su nombre.
+     *
+     * @param  array<string, mixed>|null  $trigger
+     * @return array<string, mixed>|null
+     */
+    private function ownSegment(?array $trigger): ?array
+    {
+        $key = $trigger['system_key'] ?? null;
+
+        return is_string($key) ? ['segment_id' => Segment::query()->where('system_key', $key)->first()?->publicId()] + (array) $trigger : $trigger;
+    }
+
+    /** El porcentaje que pide quien la va a crear: 0 la quiere sin descuento; sin el dato, el de la biblioteca. */
+    private static function discount(Request $request): ?int
+    {
+        $data = $request->validate(['discount' => ['nullable', 'integer', 'min:0', 'max:100']], attributes: ['discount' => __('descuento')]);
+
+        return isset($data['discount']) ? (int) $data['discount'] : null;
+    }
+
+    /** POST flows/library/{key} {activate, discount}: 201 con la nueva; 200 y `existing` con la que ya tenía, tal como está (0.84.0). */
     public function fromLibrary(Request $request, string $key, CreateFlowFromLibrary $create): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         /** @var User $user */
         $user = $request->user();
-        $result = $this->run(fn () => $create->handle($key, $request->boolean('activate'), $user->id));
+        $percent = self::discount($request);
+        $result = $this->run(fn () => $create->handle($key, $request->boolean('activate'), $user->id, discount: $percent));
 
-        return response()->json(FlowPresenter::detail($result['flow'], $result['issues'], true) + ['activated' => $result['activated']], 201);
+        return response()->json(FlowPresenter::detail($result['flow'], $result['issues'], true) + ['activated' => $result['activated'], 'existing' => $result['existing']], $result['existing'] ? 200 : 201);
     }
 
     /** GET flows/options: lo que el constructor necesita para elegir */
@@ -503,10 +499,13 @@ final class FlowController
             'events' => $events,
             // Con lo que el paso muestra del mensaje (M3): el texto, el asunto y el estado de Meta.
             'templates' => TemplatePreview::options($workspaceId),
-            'segments' => Segment::query()->where('kind', Segment::KIND_DYNAMIC)->orderByDesc('is_system')->orderBy('name')->get(['id', 'name', 'is_system'])
-                ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'is_system' => $s->is_system])->values(),
+            'segments' => Segment::query()->where('kind', Segment::KIND_DYNAMIC)->orderBy('is_system')->orderBy('name')->get(['id', 'name', 'is_system', 'system_key'])
+                ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'is_system' => $s->is_system, 'audience' => SegmentLibrary::audienceOf($s->system_key)])->values(),
             'flows' => Flow::query()->where('status', '!=', Flow::ARCHIVED)->orderBy('name')->get(['id', 'name'])->map(fn (Flow $f) => ['id' => $f->publicId(), 'name' => $f->name])->values(),
             'date_attributes' => FlowRules::DATE_ATTRIBUTES,
+            // Los datos que trae cada inicio (0.84.0): qué mensajes sirven para él.
+            'event_data' => TriggerData::events(),
+            'date_data' => TriggerData::dates(),
             // Lo normal en la tienda entre la primera y la segunda compra: el disparador `second_purchase_due` en palabras.
             'second_purchase' => SecondPurchaseDays::cached($workspaceId),
             'threshold_metrics' => DateTriggersCommand::METRICS,
@@ -553,25 +552,5 @@ final class FlowController
         }
 
         return array_values($out);
-    }
-
-    private function find(string $publicId): Flow
-    {
-        return Flow::findByPublicId($publicId) ?? abort(404);
-    }
-
-    /**
-     * @template T
-     *
-     * @param  callable(): T  $fn
-     * @return T
-     */
-    private function run(callable $fn): mixed
-    {
-        try {
-            return $fn();
-        } catch (InvalidFlow $e) {
-            throw $e->toValidationException();
-        }
     }
 }

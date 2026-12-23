@@ -1,6 +1,7 @@
 import { ArrowRight, Lightbulb, Mail, MessageCircle, MessageSquareText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/misc';
@@ -8,6 +9,7 @@ import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDate, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { type ConsentReach, type ConsentReachChannel, REACH_TIP_PATHS, useConsentReach, visibleReachChannels, weekBars } from './api';
 
 const ICONS = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText } as const;
@@ -30,7 +32,8 @@ export function ConsentReachSection() {
                 </h2>
                 <p className="igr:text-support igr:text-muted-foreground">{t('consent.reach.description')}</p>
             </div>
-            {reach.isError ? (
+            <StaleLine query={reach} />
+            {blockedByError(reach) ? (
                 <ErrorState error={reach.error} onRetry={() => void reach.refetch()} />
             ) : reach.isPending ? (
                 <div className="igr:grid igr:gap-4 igr:md:grid-cols-2" aria-busy="true">
@@ -52,7 +55,8 @@ function ReachBody({ data }: { data: ConsentReach }) {
         <div className="igr:space-y-4">
             <div className={channels.length > 2 ? 'igr:grid igr:gap-4 igr:md:grid-cols-3' : 'igr:grid igr:gap-4 igr:md:grid-cols-2'}>
                 {channels.map((c) => (
-                    <ChannelCard key={c.channel} channel={c} total={data.total} />
+                    // Lo que ya dice «Cómo subirlo» no se repite en la tarjeta (0.84.0, guía v5: cada dato una vez).
+                    <ChannelCard key={c.channel} channel={c} total={data.total} asked={c.channel === 'whatsapp' && data.tips.some((tip) => tip.key === 'ask_in_chat')} />
                 ))}
             </div>
             {data.tips.length > 0 ? <TipsCard tips={data.tips} /> : null}
@@ -61,7 +65,7 @@ function ReachBody({ data }: { data: ConsentReach }) {
     );
 }
 
-function ChannelCard({ channel: c, total }: { channel: ConsentReachChannel; total: number }) {
+function ChannelCard({ channel: c, total, asked }: { channel: ConsentReachChannel; total: number; asked: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const locale = workspace.locale;
@@ -70,17 +74,21 @@ function ChannelCard({ channel: c, total }: { channel: ConsentReachChannel; tota
     const pct = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(c.pct);
     const bars = weekBars(c.weeks);
     const moved = c.weeks.some((w) => w.granted > 0 || w.revoked > 0);
+    const left = c.weeks.some((w) => w.revoked > 0);
+    const added = t('consent.reach.change.added', { count: c.granted_30d, n: formatNumber(c.granted_30d, locale) });
+    const removed = t('consent.reach.change.removed', { count: c.revoked_30d, n: formatNumber(c.revoked_30d, locale) });
+    const source = (key: string) => t(`consent.reach.sources.${key}`, { defaultValue: t('consent.reach.sources.other') });
 
     return (
         <Card data-testid={`reach-${c.channel}`} className="igr:flex igr:flex-col">
             <CardHeader className="igr:pb-2">
-                <CardTitle className="igr:flex igr:items-center igr:gap-2 igr:text-sm">
+                <CardTitle className="igr:flex igr:items-center igr:gap-2 igr:text-body">
                     <Icon className="igr:size-4 igr:text-muted-foreground" aria-hidden />
                     {name}
                     {!c.connected ? <span className="igr:text-caption igr:font-normal igr:text-muted-foreground">· {t('consent.reach.notConnected')}</span> : null}
                 </CardTitle>
                 <CardDescription>
-                    <span className="igr:text-2xl igr:font-semibold igr:tabular-nums igr:text-foreground">{formatNumber(c.granted, locale)}</span>{' '}
+                    <span className="igr:text-figure igr:font-semibold igr:tabular-nums igr:text-foreground">{formatNumber(c.granted, locale)}</span>{' '}
                     {t('consent.reach.ofTotal', { pct, total: formatNumber(total, locale), count: total })}
                 </CardDescription>
                 <Progress value={c.pct / 100} tone="success" className="igr:mt-2" label={name} />
@@ -89,10 +97,11 @@ function ChannelCard({ channel: c, total }: { channel: ConsentReachChannel; tota
                 <p data-testid="reach-change">
                     {c.granted_30d === 0 && c.revoked_30d === 0
                         ? t('consent.reach.change.none')
-                        : t('consent.reach.change.line', {
-                              added: t('consent.reach.change.added', { count: c.granted_30d, n: formatNumber(c.granted_30d, locale) }),
-                              removed: t('consent.reach.change.removed', { count: c.revoked_30d, n: formatNumber(c.revoked_30d, locale) }),
-                          })}
+                        : c.revoked_30d === 0
+                          ? t('consent.reach.change.onlyAdded', { added })
+                          : c.granted_30d === 0
+                            ? t('consent.reach.change.onlyRemoved', { removed })
+                            : t('consent.reach.change.line', { added, removed })}
                 </p>
                 {moved ? (
                     <div className="igr:flex igr:h-10 igr:items-end igr:gap-1" role="img" aria-label={t('consent.reach.weeksLabel')}>
@@ -107,8 +116,8 @@ function ChannelCard({ channel: c, total }: { channel: ConsentReachChannel; tota
                                 })}
                             >
                                 {/* Una semana sin bajas no pinta una raya roja (0.61.0): solo lo que pasó tiene barra. */}
-                                <span className="igr:w-1/2 igr:rounded-t-sm igr:bg-success/70" style={{ height: `${b.granted > 0 ? Math.max(b.granted, 6) : 0}%` }} />
-                                <span className="igr:w-1/2 igr:rounded-t-sm igr:bg-destructive/60" style={{ height: `${b.revoked > 0 ? Math.max(b.revoked, 6) : 0}%` }} />
+                                <span className="igr:flex-1 igr:rounded-t-sm igr:bg-success-icon" style={{ height: `${b.granted > 0 ? Math.max(b.granted, 6) : 0}%` }} />
+                                {left ? <span className="igr:flex-1 igr:rounded-t-sm igr:bg-destructive-icon" style={{ height: `${b.revoked > 0 ? Math.max(b.revoked, 6) : 0}%` }} /> : null}
                             </div>
                         ))}
                     </div>
@@ -116,17 +125,19 @@ function ChannelCard({ channel: c, total }: { channel: ConsentReachChannel; tota
                 {moved ? (
                     <p aria-hidden className="igr:-mt-1 igr:flex igr:gap-3 igr:text-caption igr:text-muted-foreground">
                         <span className="igr:inline-flex igr:items-center igr:gap-1.5">
-                            <span className="igr:size-2 igr:rounded-sm igr:bg-success/70" />
+                            <span className="igr:size-2 igr:rounded-sm igr:bg-success-icon" />
                             {t('consent.reach.legendAdded')}
                         </span>
-                        <span className="igr:inline-flex igr:items-center igr:gap-1.5">
-                            <span className="igr:size-2 igr:rounded-sm igr:bg-destructive/60" />
-                            {t('consent.reach.legendRemoved')}
-                        </span>
+                        {left ? (
+                            <span className="igr:inline-flex igr:items-center igr:gap-1.5">
+                                <span className="igr:size-2 igr:rounded-sm igr:bg-destructive-icon" />
+                                {t('consent.reach.legendRemoved')}
+                            </span>
+                        ) : null}
                         <span className="igr:ml-auto">{t('consent.reach.legendWeeks')}</span>
                     </p>
                 ) : null}
-                {c.missing > 0 ? (
+                {c.missing > 0 && !asked ? (
                     <p className="igr:text-muted-foreground">
                         {t(c.channel === 'email' ? 'consent.reach.missingEmail' : 'consent.reach.missingPhone', {
                             count: c.missing,
@@ -137,13 +148,15 @@ function ChannelCard({ channel: c, total }: { channel: ConsentReachChannel; tota
                 {c.pending > 0 ? (
                     <p className="igr:text-muted-foreground">{t('consent.reach.pending', { count: c.pending, n: formatNumber(c.pending, locale) })}</p>
                 ) : null}
-                {c.sources.length > 0 ? (
+                {c.sources.length === 1 ? (
+                    <p className="igr:text-muted-foreground">{t('consent.reach.sourcesOne', { source: source(c.sources[0]?.source ?? 'other') })}</p>
+                ) : c.sources.length > 1 ? (
                     <div>
                         <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('consent.reach.sourcesTitle')}</p>
                         <ul className="igr:mt-1 igr:space-y-0.5">
                             {c.sources.map((s) => (
                                 <li key={s.source} className="igr:flex igr:justify-between igr:gap-2">
-                                    <span>{t(`consent.reach.sources.${s.source}`, { defaultValue: t('consent.reach.sources.other') })}</span>
+                                    <span>{source(s.source)}</span>
                                     <span className="igr:tabular-nums igr:text-muted-foreground">{formatNumber(s.n, locale)}</span>
                                 </li>
                             ))}
@@ -162,8 +175,8 @@ function TipsCard({ tips }: { tips: ConsentReach['tips'] }) {
     return (
         <Card>
             <CardHeader className="igr:pb-2">
-                <CardTitle className="igr:flex igr:items-center igr:gap-2 igr:text-sm">
-                    <Lightbulb className="igr:size-4 igr:text-warning" aria-hidden />
+                <CardTitle className="igr:flex igr:items-center igr:gap-2 igr:text-body">
+                    <Lightbulb className="igr:size-4 igr:text-warning-icon" aria-hidden />
                     {t('consent.reach.tipsTitle')}
                 </CardTitle>
             </CardHeader>

@@ -1,8 +1,9 @@
 import type { TFunction } from 'i18next';
+import { dateTimeFormat } from '@/lib/intlCache';
 import type { SendMode, SendWindow } from './types';
 
 /*
- * La ventana legal en palabras para el paso «¿Cuándo?» y la revisión: «Se enviará el lunes 7 de diciembre a las
+ * La ventana legal en palabras para el paso «¿Cuándo?» y la revisión: «Se enviará el lunes, 7 de diciembre a las
  * 7:00 a. m. porque el sábado solo se puede enviar de 8:00 a 15:00 y el domingo no se envían mensajes comerciales».
  * La hora y los motivos los calcula el servidor (GET campaigns/send-window, SendWindowExplainer).
  */
@@ -28,7 +29,17 @@ export function dateLabel(ymd: string, locale: string): string {
 }
 
 export function timeLabel(iso: string, locale: string, timeZone: string): string {
-    return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(iso));
+    return dateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(iso));
+}
+
+/** «hoy a las 3:00 p. m.», «mañana a las 7:00 a. m.» o «el lunes, 7 de diciembre a las 7:00 a. m.» (0.84.0). */
+export function whenLabel(t: TFunction, iso: string, locale: string, timeZone: string, now: Date = new Date()): string {
+    const day = (d: Date) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(d);
+    const time = timeLabel(iso, locale, timeZone);
+    const target = day(new Date(iso));
+    if (target === day(now)) return t('campaigns.window.today', { time });
+    if (target === day(new Date(now.getTime() + 86_400_000))) return t('campaigns.window.tomorrow', { time });
+    return t('campaigns.window.at', { day: dayLabel(iso, locale, timeZone), time });
 }
 
 /** «07:00» → «7:00». */
@@ -37,7 +48,7 @@ export function hourLabel(hhmm: string): string {
 }
 
 export function describeWindow(t: TFunction, w: SendWindow, locale: string, mode: SendMode): WindowSentence {
-    const when = t('campaigns.window.at', { day: dayLabel(w.sends_at, locale, w.timezone), time: timeLabel(w.sends_at, locale, w.timezone) });
+    const when = whenLabel(t, w.sends_at, locale, w.timezone);
     const requestedDay = dayLabel(w.requested_at, locale, w.timezone);
     const because: string[] = [];
     if (w.moved) {
@@ -80,4 +91,11 @@ export function describeWindow(t: TFunction, w: SendWindow, locale: string, mode
         return { moved: w.moved, titleKey: w.moved ? 'campaigns.window.nowMoved' : 'campaigns.window.nowOk', titleVars: { when }, because: reasons, perContact: w.per_contact };
     }
     return { moved: w.moved, titleKey: w.moved ? 'campaigns.window.moved' : 'campaigns.window.ok', titleVars: { when }, because: reasons, perContact: w.per_contact };
+}
+
+/** Lo que se dice al aprobar (0.84.0): cuándo sale de verdad. De noche decía «empezó el envío» y salía al otro día. */
+export function approvedToast(t: TFunction, mode: SendMode, sentence: WindowSentence | null): string {
+    if (!sentence) return t('campaigns.review.approvedToast');
+    if (mode === 'now' && !sentence.moved) return t('campaigns.review.sentToast');
+    return t(sentence.perContact ? 'campaigns.review.scheduledPerContactToast' : 'campaigns.review.scheduledToast', sentence.titleVars);
 }

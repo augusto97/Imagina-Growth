@@ -303,10 +303,18 @@
             },
             "manualWarning": "El número quedó conectado, con un aviso"
         },
+        "webRisk": {
+            "title": "WhatsApp puede bloquear este número",
+            "body": "Se conecta por WhatsApp Web, y los términos de WhatsApp no permiten automatizarlo.",
+            "rules": {
+                "use": "Sirve para responder a quien te escribe y para avisos como confirmaciones y recordatorios.",
+                "marketing": "No permite campañas ni automatizaciones de marketing.",
+                "caps": "Envía hasta {{hourly}} mensajes por hora y {{daily}} por día, y ese tope no se puede subir. Las respuestas a quien escribió en las últimas 24 horas no cuentan.",
+                "audit": "Queda registrado quién la activó."
+            }
+        },
         "zender": {
             "title": "Conexión no oficial de WhatsApp",
-            "risk": "Esta conexión usa WhatsApp Web, que los términos de WhatsApp no autorizan para automatizar. Tu número puede ser bloqueado.",
-            "rules": "Por eso: no permite campañas ni automatizaciones de marketing, tiene topes fijos de {{hourly}} mensajes por hora y {{daily}} por día que no se pueden subir (tus respuestas en un chat donde el cliente escribió en las últimas 24 horas no cuentan), y queda registrado quién la activó.",
             "baseUrl": "URL de tu instalación de Zender",
             "baseUrlPlaceholder": "https://zender.tuempresa.co",
             "secret": "Clave de la API",
@@ -332,7 +340,7 @@
         },
         "imaginaWhats": {
             "title": "Conectar Imagina Whats",
-            "risk": "Imagina Whats conecta tu número por WhatsApp Web, que los términos de WhatsApp no autorizan para automatizar: el número puede ser bloqueado. Sirve para responder a quien te escribe y para avisos como confirmaciones y recordatorios.",
+            "stepsTitle": "Dónde sacar la clave",
             "step1": "En Imagina Whats, vincula tu número de WhatsApp (QR o código) si todavía no lo hiciste.",
             "step2": "Ve a Claves de API, crea una clave y marca estos permisos:",
             "abilitiesSend": "Para enviar:",
@@ -501,7 +509,7 @@
             "deletedHere": "La quitamos de aquí, pero sigue en Meta",
             "deletedHereHelp": "Ese número no está conectado ahora. Bórrala en el administrador de WhatsApp de Meta si ya no la quieres.",
             "edit": "Editar",
-            "rejected": "Motivo del rechazo: {{reason}}",
+            "rejected": "Meta la rechazó: {{reason}}.",
             "deleted": "Plantilla eliminada",
             "saved": "Plantilla enviada a revisión de Meta",
             "deleteInUse_one": "La usa {{count}} automatización, que dejará de enviarla.",
@@ -590,27 +598,25 @@
         },
         "suppressions": {
             "title": "Supresión",
-            "description": "Correos y teléfonos a los que no se envía: rebotes, quejas de spam, bajas, bloqueos y registros de exclusión.",
+            "description": "A estas personas no les sale nada por el canal que se indica: rebotaron, marcaron spam, se dieron de baja o están en un registro de exclusión.",
             "search": "Buscar por correo o teléfono",
             "allChannels": "Todos los canales",
             "allReasons": "Todos los motivos",
             "reasons": {
-                "bounce": "Rebote",
-                "complaint": "Queja de spam",
-                "unsubscribe": "Baja",
+                "bounce": "Rebotó: no le llega",
+                "complaint": "Marcó spam",
+                "unsubscribe": "Se dio de baja",
                 "rne": "RNE (Colombia)",
                 "repep": "REPEP (México)",
-                "manual": "Manual",
-                "wa_block": "Bloqueo de WhatsApp",
+                "manual": "Lo agregó tu equipo",
+                "wa_block": "Bloqueó tu número",
                 "erased": "Pidió borrar sus datos (solo marketing)"
             },
-            "contact": "Contacto",
             "channel": "Canal",
             "reason": "Motivo",
-            "date": "Desde",
             "protected": "Valor protegido (sin contacto)",
             "remove": "Quitar",
-            "removed": "Supresión quitada",
+            "removed": "Listo: ya le puedes escribir",
             "removeFailed": "No se pudo quitar",
             "locked": {
                 "complaint": "No se puede quitar: marcó tu correo como spam.",
@@ -628,21 +634,25 @@
                 "erased": "Pidió borrar sus datos, pero después volvió a aceptar tus mensajes por {{channel}}. Si la quitas, vuelve a recibir tus promociones."
             },
             "add": "Agregar",
-            "addTitle": "Suprimir un correo o teléfono",
+            "addTitle": "Dejar de escribirle a alguien",
             "value": "Correo o teléfono",
-            "added": "Supresión agregada",
-            "exists": "Ya estaba suprimido",
-            "empty": "Nadie suprimido.",
-            "emptyHelp": "Aquí aparecen los rebotes, las quejas y las bajas automáticamente.",
-            "registryTitle": "Registro de exclusión",
-            "registryHelp": "Importa el archivo del RNE (Colombia, CRC) o del REPEP (México, PROFECO). Esos números no reciben marketing por WhatsApp ni SMS.",
-            "country": "País",
+            "added": "Listo: ya no le llegan tus mensajes por ese canal",
+            "exists": "Ya estaba en la lista",
+            "empty": "Todavía no hay nadie en la lista",
+            "emptyHelp": "Los rebotes, las quejas de spam y las bajas entran solos. También puedes agregar a alguien a mano.",
+            "registryTitle": "Traer un registro de exclusión",
+            "registryHelp": "Sube el archivo del RNE (Colombia, CRC) o del REPEP (México, PROFECO). A esos números no les salen promociones por WhatsApp ni SMS.",
             "file": "Archivo CSV",
-            "chooseFile": "Elegir archivo…",
             "import": "Importar",
-            "imported": "{{rows}} números · {{added}} supresiones nuevas (WhatsApp y SMS)",
+            "imported": "{{rows}} números · {{added}} nuevos en la lista",
             "importedPartial": "El archivo es más grande de lo que se lee de una vez. Lo leído ya quedó importado: parte el resto en archivos más pequeños e impórtalos.",
-            "lastImports": "Últimas importaciones"
+            "lastImports": "Últimas importaciones",
+            "importRegistry": "Traer un registro",
+            "addHelp": "No recibirá más mensajes tuyos por ese canal, aunque sus datos sigan en tus contactos.",
+            "noMatch": "Nadie coincide con ese filtro",
+            "clear": "Quitar los filtros",
+            "since": "Desde el {{date}}",
+            "registry": "Registro"
         },
         "messagesTab": {
             "empty": "Todavía no hay mensajes con este contacto.",
@@ -677,19 +687,31 @@
             "fields": {
                 "page_id": "ID de la página de Facebook",
                 "ig_user_id": "ID de la cuenta de Instagram",
-                "page_access_token": "Token de acceso de la página (permanente)"
+                "page_access_token": "Token de acceso (sin vencimiento)"
             },
             "messenger": {
                 "title": "Conectar Messenger",
-                "description": "Usa la misma app de Meta de tu WhatsApp. Crea un token permanente de la página con un usuario del sistema y pégalo aquí.",
+                "description": "Conecta la página con la misma app de Meta de tu WhatsApp.",
+                "steps": {
+                    "ids": "En business.facebook.com → Configuración del negocio → Cuentas → Páginas, abre tu página y copia su identificador.",
+                    "user": "En Usuarios → Usuarios del sistema, crea uno Administrador y asígnale tu app y tu página.",
+                    "token": "Genera su token sin vencimiento con los permisos pages_show_list, pages_manage_metadata y pages_messaging, y pégalo aquí."
+                },
                 "rules": "Solo conversaciones: respondes dentro de las 24 horas desde el último mensaje del cliente. Pasado ese plazo, solo una persona del equipo puede responder, hasta 7 días después. Nunca se envía marketing por Messenger."
             },
             "instagram": {
                 "title": "Conectar Instagram",
-                "description": "La cuenta profesional de Instagram debe estar vinculada a la página. Usa el token de esa página y el ID de la cuenta de Instagram.",
+                "description": "La cuenta de Instagram debe ser profesional y estar vinculada a tu página de Facebook.",
+                "steps": {
+                    "ids": "En business.facebook.com → Configuración del negocio → Cuentas → Páginas, abre la página vinculada a tu Instagram y copia su identificador.",
+                    "user": "En Usuarios → Usuarios del sistema, crea uno Administrador y asígnale tu app, tu página y tu cuenta de Instagram.",
+                    "token": "Genera su token sin vencimiento con los permisos pages_show_list, pages_manage_metadata, instagram_basic e instagram_manage_messages, y pégalo aquí. Para atender también los comentarios, agrega instagram_manage_comments y pages_read_engagement."
+                },
                 "rules": "Solo conversaciones: respondes dentro de las 24 horas desde el último mensaje del cliente. Pasado ese plazo, solo una persona del equipo puede responder, hasta 7 días después. Nunca se envía marketing por Instagram."
             },
-            "webhook": "En la app de Meta, suscribe el objeto «{{object}}» al webhook {{url}} con estos campos:"
+            "webhook": "En la app de Meta, suscribe el objeto «{{object}}» al webhook {{url}} con estos campos:",
+            "optional": "Opcional. Si lo dejas vacío, tomamos la cuenta vinculada a la página.",
+            "tokenHelp": "Se guarda cifrado. Pega el del usuario del sistema: nosotros sacamos el de la página."
         },
         "waProfile": {
             "title": "Perfil de WhatsApp de {{name}}",

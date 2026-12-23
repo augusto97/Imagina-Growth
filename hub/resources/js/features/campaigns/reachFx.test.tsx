@@ -2,7 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Ability, Me, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
-import { ReachPanel } from './CampaignWizardPage';
+import { ReachPanel } from './AudienceStep';
 import type { AudienceReach } from './types';
 
 /* El costo de WhatsApp de la audiencia en pesos cita la tasa de cambio y su fuente (revisión 2026-12). */

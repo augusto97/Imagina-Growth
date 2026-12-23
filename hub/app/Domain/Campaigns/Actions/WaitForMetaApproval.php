@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaigns\Actions;
 
+use App\Domain\Campaigns\Jobs\PrepareCampaignJob;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -20,7 +21,6 @@ use Illuminate\Validation\ValidationException;
 final class WaitForMetaApproval
 {
     public function __construct(
-        private readonly ReviewCampaign $review,
         private readonly ApproveCampaign $approve,
         private readonly RecordAuditLog $audit,
     ) {}
@@ -52,19 +52,15 @@ final class WaitForMetaApproval
                 $blocking,
             )))]);
         }
-        $result = $this->review->handle($workspace, $model);
-        if (! ($result['compliance']['channel_available'] ?? false)) {
-            throw ValidationException::withMessages(['channel' => __('No hay una cuenta activa del canal: conéctala en Canales antes de enviar.')]);
+        ApproveCampaign::assertChannel($model);
+        ApproveCampaign::assertCoupon($model); // el cupón por persona tampoco puede quedar a medias cuando Meta apruebe (0.34.0)
+        $review = ! ReviewCampaign::isRecent($model);
+        if (! $model->moveTo(Campaign::AWAITING_META, [Campaign::DRAFT], ['meta_wait' => ['since' => CarbonImmutable::now()->utc()->toIso8601String(), 'by' => $userId]])) {
+            throw ValidationException::withMessages(['status' => ApproveCampaign::changedMessage()]);
         }
-        // El cupón por persona tampoco puede quedar a medias cuando Meta apruebe (0.34.0).
-        $couponIssues = (array) ($result['compliance']['coupon_issues'] ?? []);
-        if ($couponIssues !== []) {
-            throw ValidationException::withMessages(['coupon' => array_values(array_map(fn (array $i): string => (string) $i['message'], $couponIssues))]);
+        if ($review) {
+            PrepareCampaignJob::dispatch($workspace->id, $model->id, true); // las cifras, al día y sin hacer esperar a la persona
         }
-        $model->refresh()->forceFill([
-            'status' => Campaign::AWAITING_META,
-            'meta_wait' => ['since' => CarbonImmutable::now()->utc()->toIso8601String(), 'by' => $userId],
-        ])->save();
         $this->audit->handle('campaign.awaiting_meta', $model, ['templates' => count($issues)], $workspace->id, userId: $userId);
 
         return $model->refresh();

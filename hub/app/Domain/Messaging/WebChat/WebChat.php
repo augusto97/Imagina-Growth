@@ -114,6 +114,10 @@ final class WebChat
             if ($conversation === null) {
                 return [409, ['error' => 'client_id_conflict']];
             }
+            if ($existing->status === InboundHandler::RECEIVING) {
+                $this->inbound->resume($account, $existing); // se guardó y se cortó antes de quedar en la bandeja (0.84.0)
+                $conversation->refresh();
+            }
 
             return [201, $this->sent($site, $conversation, $existing, $clientId, $aid)];
         }
@@ -124,9 +128,11 @@ final class WebChat
             ->where('created_at', '>=', now()->subDay())->count() >= self::DAILY_MAX) {
             return [429, ['error' => 'rate_limited', 'retry_after' => 3600]];
         }
-        $wait = $conversation !== null ? WebChatGuard::conversation($conversation->id) : ($network !== null ? WebChatGuard::newConversation($network, $site) : null);
+        $wait = $conversation !== null ? WebChatGuard::conversation($conversation->id) : ($network !== null ? WebChatGuard::newConversation($network, $site, $body['human'] ?? null) : null);
         if ($wait !== null) {
-            return [429, ['error' => 'rate_limited', 'message' => __('Demasiados intentos. Espera un momento e inténtalo de nuevo.'), 'retry_after' => $wait]];
+            // `verify` (0.84.0): muchas personas comparten la red; el navegador le pide un toque y lo manda de vuelta en `human`.
+            return [429, ['error' => 'rate_limited', 'message' => __('Demasiados intentos. Espera un momento e inténtalo de nuevo.'), 'retry_after' => $wait,
+                'verify' => $conversation === null && $network !== null ? WebChatGuard::challenge($network, $site) : null]];
         }
         $quiet = $conversation === null && WebChatGuard::siteFlooded($site);
         $flags = array_filter(['quiet' => $quiet, 'no_ai' => $quiet || ! WebChatGuard::aiTurn($site, $account->id, $contact->id)]);

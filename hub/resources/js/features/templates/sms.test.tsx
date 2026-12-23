@@ -113,7 +113,7 @@ describe('editor de SMS', () => {
         expect(screen.getByTestId('sms-counter').textContent).toBe('22 de 160 caracteres · 1 mensaje');
         cleanup();
         mount({ text: 'Hola {{ contacto.nombre }}, tu pedido va en camino' });
-        expect(screen.getByTestId('sms-counter').textContent).toBe('Hasta 49 de 160 caracteres con las variables a su largo máximo · 1 mensaje');
+        expect(screen.getByTestId('sms-counter').textContent).toBe('Hasta 49 de 160 caracteres con los datos a su largo máximo · 1 mensaje');
     });
 
     it('dice qué letra baja el límite y la cambia por letras sin tilde', () => {

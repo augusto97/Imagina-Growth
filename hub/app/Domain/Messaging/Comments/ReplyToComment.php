@@ -40,11 +40,15 @@ use Illuminate\Support\Facades\Log;
  *   el log `igr.messaging.comment_reply_failed` con el código, nunca con el texto ni el token.
  *
  * Una sola vez por comentario (la clave en la caché y en `messages`) y, por la palabra clave, un mensaje por persona y
- * publicación cada `CommentReplies::PER_PERSON_HOURS`.
+ * publicación cada `CommentReplies::PER_PERSON_HOURS`. Si no salió (falló, o la automática ya le había escrito por otro
+ * comentario), la marca se suelta (0.84.0): el equipo todavía puede escribirle.
  */
 final class ReplyToComment
 {
     public const SOURCE = 'comment_reply';
+
+    /** Lo que se le da a un envío en curso antes de creer que su marca quedó suelta. */
+    private const SENDING_MINUTES = 2;
 
     public function __construct(private readonly DriverRegistry $drivers, private readonly InboundHandler $inbound) {}
 
@@ -68,19 +72,20 @@ final class ReplyToComment
         }
         $once = self::onceKey($account, $commentId);
         $person = self::personKey($account, $fromId, $postId);
-        if (! Cache::add($once, 1, now()->addDays(CommentReplies::REPLY_DAYS + 1))) {
+        if (! Cache::add($once, now()->getTimestamp(), now()->addDays(CommentReplies::REPLY_DAYS + 1))) {
             return 'duplicate';
         }
         if (! Cache::add($person, 1, now()->addHours(CommentReplies::PER_PERSON_HOURS))) {
+            Cache::forget($once);
+
             return 'repeat';
         }
 
         ['result' => $result, 'recipient' => $recipient] = $driver->privateReply($account, $commentId, $text);
         if (! $result->ok) {
+            Cache::forget($once);
+            Cache::forget($person);
             if ($result->retryable) {
-                Cache::forget($once);
-                Cache::forget($person);
-
                 return 'retry';
             }
             Log::warning('igr.messaging.comment_reply_failed', ['provider' => $account->provider, 'account' => $account->id, 'code' => $result->errorCode]);
@@ -149,7 +154,7 @@ final class ReplyToComment
             return ['status' => $comment->private_replied_at !== null ? 'already' : 'stale'];
         }
         $once = self::onceKey($account, $comment->external_id);
-        if (Message::query()->where('idempotency_key', 'comment:'.$comment->external_id)->exists() || ! Cache::add($once, 1, now()->addDays(CommentReplies::REPLY_DAYS + 1))) {
+        if (Message::query()->where('idempotency_key', 'comment:'.$comment->external_id)->exists() || ! self::claim($once)) {
             return ['status' => 'already'];
         }
         ['result' => $result, 'recipient' => $recipient] = $driver->privateReply($account, $comment->external_id, $text);
@@ -174,6 +179,23 @@ final class ReplyToComment
     private static function onceKey(ChannelAccount $account, string $commentId): string
     {
         return "ws:{$account->workspace_id}:cmtreply:{$commentId}";
+    }
+
+    /**
+     * Aparta el comentario para escribirle. Una marca de hace rato sin mensaje guardado ni comentario atendido es de un envío
+     * que no salió (hasta la 0.83.0 se quedaba 8 días): no bloquea. Si alguno sí había salido, Meta rechaza el segundo.
+     */
+    private static function claim(string $once): bool
+    {
+        $until = now()->addDays(CommentReplies::REPLY_DAYS + 1);
+        if (Cache::add($once, now()->getTimestamp(), $until)) {
+            return true;
+        }
+        if ((int) Cache::get($once) > now()->subMinutes(self::SENDING_MINUTES)->getTimestamp()) {
+            return false;
+        }
+
+        return Cache::put($once, now()->getTimestamp(), $until);
     }
 
     /**

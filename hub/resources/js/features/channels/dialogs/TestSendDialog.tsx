@@ -42,7 +42,7 @@ export function TestSendDialog({ account, onClose }: { account: ChannelAccount |
                     <DialogTitle>{t('channels.test.title')}</DialogTitle>
                     <DialogDescription>{t('channels.test.help')}</DialogDescription>
                 </DialogHeader>
-                <form id="igr-test-form" onSubmit={submit} className="igr:space-y-1">
+                <form id="igr-test-form" onSubmit={submit} className="igr:space-y-1.5">
                     <Label htmlFor="test-to">{t('channels.test.to')}</Label>
                     <Input id="test-to" type={email ? 'email' : 'tel'} required placeholder={t(email ? 'channels.test.toEmail' : 'channels.test.toPhone')} value={to} onChange={(e) => setTo(e.target.value)} />
                     <FieldError message={fieldError(send.error, 'to')} />

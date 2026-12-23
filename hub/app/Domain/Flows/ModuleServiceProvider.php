@@ -8,6 +8,7 @@ use App\Domain\Flows\Console\DateTriggersCommand;
 use App\Domain\Flows\Console\TickFlowsCommand;
 use App\Domain\Flows\Console\WaitingFlowsCommand;
 use App\Domain\Flows\Jobs\ActivateWaitingFlowsJob;
+use App\Domain\Flows\Jobs\WarnTemplateDownJob;
 use App\Domain\Flows\Listeners\RouteFlowTriggers;
 use App\Domain\Messaging\Models\WaTemplate;
 use App\Ingest\Events\EventIngested;
@@ -18,7 +19,8 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Automatizaciones (modulos.md M09, hub/CLAUDE.md §7): TriggerRouter sobre la
  * ingesta, el scheduler de cada minuto y los disparadores por fecha cada hora. Las automatizaciones que esperan que
- * Meta apruebe sus textos de WhatsApp se revisan cuando cambia el estado de una plantilla y, de respaldo, cada hora.
+ * Meta apruebe sus textos de WhatsApp se revisan cuando cambia el estado de una plantilla y, de respaldo, cada hora. Si Meta
+ * pausa o rechaza la de una activa, se avisa a dueños y administradores (0.84.0).
  */
 final class ModuleServiceProvider extends ServiceProvider
 {
@@ -28,6 +30,7 @@ final class ModuleServiceProvider extends ServiceProvider
         WaTemplate::updated(function (WaTemplate $template): void {
             if ($template->wasChanged('status')) {
                 ActivateWaitingFlowsJob::dispatchIfWaiting($template->workspace_id);
+                WarnTemplateDownJob::dispatchIfDown($template);
             }
         });
 

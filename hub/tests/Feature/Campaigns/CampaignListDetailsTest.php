@@ -7,6 +7,7 @@ use App\Domain\Templates\Support\LiquidText;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Feature\Agency\AgencyWorld;
 use Tests\Feature\Campaigns\CampaignFixtures;
 
 uses(CampaignFixtures::class);
@@ -82,6 +83,14 @@ it('trae los enviados del mes y el mismo tramo del mes anterior, y el dinero de 
 
     expect($meta['sent'])->toBe(['month' => 2, 'previous' => 1])
         ->and($meta['previous'])->toMatchArray(['from' => '2026-11-01', 'revenue' => '0.00', 'orders' => 0, 'replied' => 0]);
+});
+
+it('R18: una tienda que empezó a vender el 20 de noviembre no compara contra un tramo en el que no existía', function () {
+    AgencyWorld::order($this->ws, 90000, ['paid_at' => '2026-11-20 15:00:00']);
+    $this->inWs(fn () => Campaign::query()->create(['workspace_id' => $this->ws->id, 'name' => 'Diciembre', 'channel' => 'whatsapp', 'status' => 'sent',
+        'started_at' => '2026-12-02 10:00:00', 'audience' => ['all_contacts' => true]]));
+
+    expect($this->actingAs($this->owner)->getJson($this->api())->assertOk()->json('meta'))->toMatchArray(['previous' => null]);
 });
 
 it('el corte del inicio del mensaje no deja una variable a la mitad', function () {

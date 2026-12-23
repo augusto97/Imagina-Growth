@@ -149,3 +149,25 @@ it('la lista dice en qué va la revisión de Meta de cada plantilla de WhatsApp'
         ->and($row)->toMatchArray(['wa_status' => 'REJECTED', 'wa_rejected_reason' => 'INVALID_FORMAT', 'wa_template_name' => 'igr_gal_welcome'])
         ->and($this->actingAs($this->owner)->getJson("{$this->url}/{$row['id']}")->assertOk()->json('wa_status'))->toBe('REJECTED');
 });
+
+it('los nombres de la galería no traen palabras internas y las ya instaladas se corrigen al actualizar (0.84.0)', function () {
+    $names = collect(TemplateLibrary::keys())->filter(fn (string $key) => preg_match('/^(wa_)?gal_/', $key) === 1)->mapWithKeys(fn (string $key) => [$key => TemplateLibrary::entry($key)['name']]);
+    expect($names)->toHaveCount(16)->and($names['wa_gal_reminder'])->toBe('Recordatorio')->and($names['gal_event_invite'])->toBe('Invitación a un evento')
+        ->and($names->filter(fn (string $name) => preg_match('/Galería|\(/u', $name) === 1)->all())->toBe([]);
+    // Ni las descripciones, que se leen en la galería y al elegir el mensaje de una campaña («Flujo 6: respaldo… (cumplimiento.md §4.1)»).
+    $descriptions = collect(TemplateLibrary::keys())->mapWithKeys(fn (string $key) => [$key => (string) (TemplateLibrary::entry($key)['description'] ?? '')]);
+    expect($descriptions->filter(fn (string $text) => $text === '' || preg_match('/flujo|fase|§|\.md|enlaces\.|webinar|\[/iu', $text) === 1)->all())->toBe([]);
+
+    $name = function (string $name): string {
+        $template = app(CurrentWorkspace::class)->run($this->ws, fn () => TemplateLibrary::install($this->ws, 'wa_gal_reminder', null, null, true));
+        DB::table('templates')->where('id', $template->id)->update(['name' => $name, 'updated_at' => '2026-01-01 00:00:00']);
+
+        return (string) $template->id;
+    };
+    $installed = $name('Galería · recordatorio (WhatsApp)');
+    $mine = $name('Galería · fotos de obra');
+    (require database_path('migrations/2027_11_09_840102_rename_gallery_templates.php'))->up();
+    expect(DB::table('templates')->where('id', $installed)->first(['name', 'updated_at']))->toMatchObject(['name' => 'Recordatorio', 'updated_at' => '2026-01-01 00:00:00'])
+        // Lo que escribió una persona no se toca.
+        ->and(DB::table('templates')->where('id', $mine)->value('name'))->toBe('Galería · fotos de obra');
+});

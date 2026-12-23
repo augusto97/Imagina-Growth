@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '@/api/types';
+import { UnsavedHost } from '@/components/layout/UnsavedHost';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api, ApiError } from '@/lib/api';
@@ -76,6 +77,7 @@ async function openBuilder() {
                     <>
                         <Link to="/w/ws_1/clientes">Clientes</Link>
                         <Outlet />
+                        <UnsavedHost />
                     </>
                 ),
                 children: [
@@ -281,5 +283,84 @@ describe('escribir listas y cifras', () => {
         render(wrap(<Settings />));
         type(screen.getByLabelText<HTMLInputElement>('Valor'), '0.7');
         expect(saved().value).toBe(0.7);
+    });
+});
+
+/** Un borrador que manda un WhatsApp al pagar un pedido. */
+const draftGraph = {
+    nodes: [
+        { id: 'trigger', type: 'trigger', config: {} },
+        { id: 'tag', type: 'tag', config: { add: ['vip'] } },
+    ],
+    edges: [{ from: 'trigger', to: 'tag', branch: null }],
+};
+const draftFlow = (patch: Partial<FlowDetail> = {}) => detail({ status: 'draft', current_version: null, has_published: false, has_draft: true, draft_version: 1, graph: draftGraph, ...patch });
+
+describe('la primera vez (0.84.0, M16)', () => {
+    it('un solo botón lleno, «Publicar y activar», que muestra antes qué va a pasar', async () => {
+        server = draftFlow();
+        const post = vi.spyOn(api, 'post').mockResolvedValue(draftFlow({ status: 'active', activated: true, revision: 'r2' }));
+        await openBuilder();
+        expect(screen.queryByRole('button', { name: 'Publicar' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Activar' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Resultados' })).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Publicar y activar' }));
+        const sheet = await screen.findByRole('dialog', { name: 'Carrito' });
+        expect(sheet.textContent).toContain('Qué va a salir');
+        expect(post).not.toHaveBeenCalled();
+        const confirm = within(sheet).getByRole<HTMLButtonElement>('button', { name: 'Publicar y activar' });
+        await waitFor(() => expect(confirm.disabled).toBe(false));
+        fireEvent.click(confirm);
+        await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/flows/fl_1/publish', { activate: true, base_revision: 'r1' }));
+    });
+
+    it('con el teclado, «Saltar a los pasos» es lo primero y lleva al primer paso (revisión M28)', async () => {
+        server = draftFlow();
+        await openBuilder();
+        const skip = screen.getByRole('button', { name: 'Saltar a los pasos' });
+        const header = skip.closest('header') as HTMLElement;
+        expect(header.querySelector('a, button')).toBe(skip);
+        fireEvent.click(skip);
+        expect(document.activeElement?.classList.contains('react-flow__node')).toBe(true);
+    });
+
+    it('un borrador ya publicado que nunca se activó también muestra antes qué va a salir, y si falta el canal lo dice ahí', async () => {
+        server = draftFlow({ has_draft: false, current_version: { id: 'flv_1', version: 1, published_at: '2026-12-01T10:00:00Z' }, missing_channels: ['email'] });
+        const post = vi.spyOn(api, 'post');
+        await openBuilder();
+        fireEvent.click(screen.getByRole('button', { name: 'Activar' }));
+        const sheet = await screen.findByRole('dialog', { name: 'Carrito' });
+        expect(sheet.textContent).toContain('Le falta el correo');
+        expect(within(sheet).getByRole('link', { name: 'Ir a Conexiones' }).getAttribute('href')).toBe('/w/ws_1/conexiones');
+        expect(within(sheet).getByRole<HTMLButtonElement>('button', { name: 'Activar' }).disabled).toBe(true);
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it('si le falta algo, no abre la hoja: abre ese paso', async () => {
+        server = draftFlow({ issues: { tag: ['Escribe al menos una etiqueta.'] } });
+        await openBuilder();
+        fireEvent.click(screen.getByRole('button', { name: 'Publicar y activar' }));
+        expect(await screen.findByRole('button', { name: 'Quitar paso' })).toBeTruthy();
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('en blanco guía en vez de contar pendientes', async () => {
+        server = draftFlow({ trigger: { type: null }, graph: { nodes: [{ id: 'trigger', type: 'trigger', config: {} }], edges: [] }, issues: { trigger: ['Elige cuándo empieza.'], '': ['Agrega al menos un paso.'] } });
+        await openBuilder();
+        expect(screen.getByRole('button', { name: 'Primero: elige cuándo empieza' })).toBeTruthy();
+        expect(screen.queryByText(/pendientes para publicar/)).toBeNull();
+        expect(screen.getByLabelText<HTMLSelectElement>('Cuándo empieza').value).toBe('');
+    });
+
+    it('sin cambios por publicar no dice «Listo para publicar», y los avisos se revisan al editar sin guardar', async () => {
+        server = detail({ status: 'active', graph: draftGraph });
+        const post = vi.spyOn(api, 'post').mockResolvedValue({ issues: { tag: ['Escribe al menos una etiqueta.'] }, waits_for_meta: false });
+        await openBuilder();
+        expect(screen.queryByText('Listo para publicar')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Publicar' })).toBeNull();
+        rename('Otro nombre');
+        expect(await screen.findByRole('button', { name: /1 pendiente para publicar/ }, { timeout: 3000 })).toBeTruthy();
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/flows/fl_1/check', expect.objectContaining({ trigger: { type: 'event', event: 'order.paid', filters: [] } }));
     });
 });

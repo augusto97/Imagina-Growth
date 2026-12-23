@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Templates\Library;
 
 use App\Domain\Templates\Models\Template;
+use App\Domain\Templates\Support\SampleTexts;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BrandKit;
 use App\Support\Html\EmailHtmlSanitizer;
@@ -27,6 +28,9 @@ use InvalidArgumentException;
  *
  * La **galería** (rediseño v2 §11.5) es la misma biblioteca filtrada por
  * objetivo (`goal`) y vertical (`verticals`, `all` = todos).
+ *
+ * El texto de una plantilla que usa una automatización sale tal cual a los clientes de quien la prende con un clic: tiene que estar
+ * listo para enviar, sin guías («Escribe aquí…») ni promesas que el negocio no hizo (0.84.0). Solo la galería puede traer guías.
  */
 final class TemplateLibrary
 {
@@ -161,6 +165,10 @@ final class TemplateLibrary
             // El texto y el color que se llenan pasan por el mismo limpiador que lo que se guarda (0.67.0, seguridad E1).
             $attributes['body_mjml'] = EmailHtmlSanitizer::clean(self::brand(self::fill((string) file_get_contents(__DIR__.'/email/'.$key.'.mjml'), $copy), $brandColor));
             $attributes['body_html'] = EmailHtmlSanitizer::clean(self::brand(self::fill((string) file_get_contents(__DIR__.'/email/'.$key.'.html'), $copy), $brandColor));
+            // Un diseño de la galería dice qué escribir («Escribe aquí la promoción…»): hasta que alguien lo escriba no está listo.
+            if (array_filter($copy, SampleTexts::isGuide(...)) !== []) {
+                $attributes['status'] = 'draft';
+            }
         } elseif ($entry['channel'] === 'whatsapp') {
             // Borrador hasta enlazarla con la aprobada en Meta: el texto es el propuesto y el mapeo llena sus parámetros.
             $attributes['body_text'] = $copy['text'] ?? '';

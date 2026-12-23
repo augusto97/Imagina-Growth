@@ -71,7 +71,7 @@ final class CampaignCoupon
     public static function discount(string $kind, string $amount, string $currency): string
     {
         return match ($kind) {
-            'percent' => rtrim(rtrim($amount, '0'), '.').'%',
+            'percent' => rtrim(rtrim(number_format((float) $amount, 2, '.', ''), '0'), '.').'%',
             'free_shipping' => __('envío gratis'),
             default => Fmt::money((float) $amount, $currency),
         };
@@ -94,10 +94,10 @@ final class CampaignCoupon
         ];
     }
 
-    /** ¿Hay un sitio conectado que cree los cupones? (el mismo que elige `SiteCouponIssuer`). */
+    /** ¿Hay una tienda conectada que cree los cupones? Una página de WordPress sin WooCommerce no puede (0.84.0). */
     public static function siteAvailable(string $workspaceId): bool
     {
-        return Site::withoutWorkspaceScope()->where('workspace_id', $workspaceId)
+        return Site::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->where('platform', 'woocommerce')
             ->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->exists();
     }
 

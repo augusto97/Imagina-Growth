@@ -33,14 +33,14 @@ it('valida el grafo: disparador único, todo conectado, ciclos con espera, ramas
     $send = ['id' => 'wa', 'type' => 'send_whatsapp', 'config' => ['template_key' => 'no_existe']];
     $errors = flowGraphErrors($this, ['nodes' => [$t, $send, ['id' => 'x', 'type' => 'tag', 'config' => ['add' => ['vip']]], ['id' => 'p', 'type' => 'assign_agent', 'config' => ['mode' => 'user', 'user_id' => 'usr_01JDZZZZZZZZZZZZZZZZZZZZZZ']]], 'edges' => [['from' => 'trigger', 'to' => 'wa'], ['from' => 'wa', 'to' => 'p', 'branch' => 'quizas']]]);
     expect($errors['wa'])->toContain('Elige una plantilla de WhatsApp para este envío.')
-        ->and(implode(' ', $errors['wa']))->toContain('Rama no válida')
-        ->and($errors['x'])->toContain('Este paso no está conectado al flujo.')
+        ->and(implode(' ', $errors['wa']))->toContain('Este paso no tiene la salida «quizas»')
+        ->and($errors['x'])->toContain('Este paso está suelto: conéctalo o quítalo.')
         ->and($errors['p'])->toContain('Elige una persona del equipo.');
 
     // Un ciclo sin espera no se puede publicar; con una espera, sí.
     $loop = fn (string $type, array $config) => ['nodes' => [$t, ['id' => 'a', 'type' => 'tag', 'config' => ['add' => ['x']]], ['id' => 'b', 'type' => $type, 'config' => $config]],
         'edges' => [['from' => 'trigger', 'to' => 'a'], ['from' => 'a', 'to' => 'b'], ['from' => 'b', 'to' => 'a']]];
-    expect(implode(' ', array_merge(...array_values(flowGraphErrors($this, $loop('tag', ['add' => ['y']]))))))->toContain('ciclo no tiene ninguna espera')
+    expect(implode(' ', array_merge(...array_values(flowGraphErrors($this, $loop('tag', ['add' => ['y']]))))))->toContain('se repite sin ninguna espera')
         ->and(flowGraphErrors($this, $loop('wait', ['duration' => ['value' => 1, 'unit' => 'days']])))->toBe([]);
 
     // Reclasificar un envío como transaccional exige justificarlo.
@@ -419,7 +419,7 @@ it('no se activa un flujo que envía por un canal sin conectar; la biblioteca lo
 
     $res = $this->actingAs($this->owner)->postJson($this->api('/library/abandoned_cart'), ['activate' => true])->assertCreated();
     expect($res->json('activated'))->toBeFalse()->and($res->json('status'))->not->toBe('active')
-        ->and($res->json('issues.channel.0'))->toContain('Canales');
+        ->and($res->json('issues.channel.0'))->toContain('Conexiones');
 
     $id = $res->json('id');
     $this->actingAs($this->owner)->postJson($this->api("/{$id}/activate"))->assertUnprocessable()->assertJsonValidationErrors('channel');

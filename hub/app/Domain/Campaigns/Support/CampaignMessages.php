@@ -13,6 +13,8 @@ use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\TemplateChecks;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BrandKit;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * El mensaje de cada campaña es suyo (0.62.0, modulos.md M10): **la** regla de cómo nace, se une a una variante, se copia
@@ -288,9 +290,38 @@ final class CampaignMessages
     public static function resetReview(Campaign $campaign): void
     {
         $campaign->forceFill(['cost_estimate' => null, 'compliance_check' => null, 'meta_wait' => null]);
-        if (in_array($campaign->status, [Campaign::SCHEDULED, Campaign::AWAITING_META], true)) {
+        if (in_array($campaign->status, [Campaign::SCHEDULED, Campaign::PREPARING, Campaign::AWAITING_META], true)) {
             $campaign->status = Campaign::DRAFT;
         }
+    }
+
+    /**
+     * Guardar un cambio en el mensaje propio de una campaña (0.84.0): se cambia como la campaña, solo mientras no haya
+     * empezado a salir (si no, el resto de la lista recibiría otro mensaje), y si ya estaba aprobada vuelve a borrador.
+     * La fila de la campaña se bloquea para que no arranque a la vez.
+     */
+    public static function save(Template $message): void
+    {
+        DB::transaction(function () use ($message): void {
+            $campaign = Campaign::query()->lockForUpdate()->find($message->campaign_id);
+            if ($campaign !== null && $message->isDirty()) {
+                self::assertOpen($campaign);
+                self::resetReview($campaign);
+                $campaign->save();
+            }
+            $message->save();
+        });
+    }
+
+    /** Con la campaña en marcha, en pausa o terminada, su mensaje ya no se cambia. */
+    private static function assertOpen(Campaign $campaign): void
+    {
+        if ($campaign->isEditable()) {
+            return;
+        }
+        throw ValidationException::withMessages(['template' => $campaign->started_at !== null
+            ? __('La campaña ya empezó a enviarse: su mensaje no se puede cambiar. Para usar otro texto, duplícala.')
+            : __('La campaña está en pausa o cancelada: su mensaje no se puede cambiar. Para usar otro texto, duplícala.')]);
     }
 
     /**

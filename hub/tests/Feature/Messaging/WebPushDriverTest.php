@@ -292,3 +292,22 @@ it('no gasta el cupo de marketing de WhatsApp ni el de los demás canales lo fre
     expect(pushPolicy($this, '2026-11-17 11:00:00', ['channel' => Channel::WhatsApp, 'account' => $wa])->reason)->toBe(PolicyDecision::FREQUENCY_DAY)
         ->and(pushPolicy($this, '2026-11-17 11:00:00', ['to' => $laptop->publicId()])->allowed())->toBeTrue();
 });
+
+it('un aviso que la noche dejó para el otro día gasta el cupo de ese día, y ese día no llega otro (0.84.0)', function () {
+    Queue::fake([SendMessageJob::class]);
+    pushService(201);
+    $work = function (string $at): Message {
+        $this->travelTo(CarbonImmutable::parse($at, 'America/Bogota'));
+        $this->artisan('igr:messages:requeue')->assertSuccessful();
+        app(CurrentWorkspace::class)->run($this->ws->fresh(), fn () => app()->call([new SendMessageJob($this->ws->id, pushMessage($this)->id), 'handle']));
+
+        return pushMessage($this);
+    };
+    $this->travelTo(CarbonImmutable::parse('2026-11-17 18:59:50', 'America/Bogota'));
+    pushDispatch($this, ['push' => ['ttl' => ShopperPush::DEFAULT_TTL]]);
+    expect($work('2026-11-17 19:00:20')->status)->toBe('deferred')->and($work('2026-11-18 07:00:30')->status)->toBe('sent');
+
+    $again = pushDispatch($this, ['key' => 'flow:otro:1']);
+    expect($again->status)->toBe(DispatchResult::DEFERRED)->and($again->reason)->toBe(PolicyDecision::FREQUENCY_DAY)
+        ->and($again->until?->setTimezone('America/Bogota')->format('Y-m-d H:i'))->toBe('2026-11-19 07:00');
+});

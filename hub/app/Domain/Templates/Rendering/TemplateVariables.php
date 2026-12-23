@@ -124,7 +124,7 @@ final class TemplateVariables
         if ($program === null || ! $program->isActive()) {
             return null;
         }
-        $site = Site::query()->where('workspace_id', $workspace->id)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first();
+        $site = Site::query()->where('workspace_id', $workspace->id)->mainSite()->first();
         if ($site === null) {
             return null;
         }
@@ -136,7 +136,7 @@ final class TemplateVariables
     public static function store(Workspace $workspace): array
     {
         $profile = BusinessProfile::for($workspace);
-        $site = Site::query()->where('workspace_id', $workspace->id)->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first(['url']);
+        $site = Site::query()->where('workspace_id', $workspace->id)->mainSite()->first(['url']);
         $whatsapp = preg_replace('/\D+/', '', (string) ($profile['whatsapp'] ?? '')) ?? '';
 
         return [

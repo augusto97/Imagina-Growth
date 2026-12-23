@@ -169,8 +169,9 @@ describe('«¿Con qué empiezas?»', () => {
         // El nombre y el canal no cambiaron: no se toca la campaña antes de crear el mensaje.
         expect(patch).not.toHaveBeenCalled();
         expect(await screen.findByRole('heading', { name: 'Tu mensaje' })).toBeTruthy();
-        // Es de la campaña: se puede guardar como plantilla.
-        expect(await screen.findByRole('button', { name: 'Guardar como plantilla' })).toBeTruthy();
+        // Es de la campaña: en «Más» se puede guardar como plantilla.
+        fireEvent.keyDown(await screen.findByRole('button', { name: 'Más opciones del mensaje' }), { key: 'Enter' });
+        expect(await screen.findByRole('menuitem', { name: 'Guardar como plantilla' })).toBeTruthy();
     });
 
     it('con dos números de WhatsApp guarda el elegido antes de crear el mensaje (0.77.0)', async () => {
@@ -226,7 +227,7 @@ describe('«¿Con qué empiezas?»', () => {
 });
 
 describe('«Tu mensaje»', () => {
-    it('con cambios sin guardar, cambiar de paso pregunta; «Guardar y salir» guarda el mensaje y sigue', async () => {
+    it('con cambios sin guardar, cambiar de paso guarda el mensaje y sigue sin preguntar (0.84.0)', async () => {
         const withMessage: CampaignDetail = {
             ...campaign,
             template_id: 'tpl_msg',
@@ -254,11 +255,8 @@ describe('«Tu mensaje»', () => {
         fireEvent.change(text, { target: { value: 'Hola, {{ contacto.nombre }}: 20 % en pintura hasta el domingo.' } });
         fireEvent.click(screen.getByRole('button', { name: /¿Cuándo\?/ }));
 
-        expect(await screen.findByText('Tienes cambios sin guardar')).toBeTruthy();
-        expect(router.state.location.search).toBe('?paso=message');
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar y salir' }));
-
         await waitFor(() => expect(router.state.location.search).toBe('?paso=schedule'));
+        expect(screen.queryByText('Tienes cambios sin guardar')).toBeNull();
         expect(patch).toHaveBeenCalledTimes(1);
         expect(patch.mock.calls[0]?.[0]).toBe('/api/w/ws_1/templates/tpl_msg');
         expect(patch.mock.calls[0]?.[1]).toMatchObject({ body_text: 'Hola, {{ contacto.nombre }}: 20 % en pintura hasta el domingo.' });

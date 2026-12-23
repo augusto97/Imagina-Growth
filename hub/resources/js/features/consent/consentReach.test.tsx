@@ -104,7 +104,9 @@ describe('cuántos te dejan escribirles (M11)', () => {
         expect(within(wa).getByText(/\(53,3 %\) de tus 1\.200 contactos/)).toBeInTheDocument();
         expect(within(wa).getByTestId('reach-change')).toHaveTextContent('En 30 días: 48 nuevos y 1 se dio de baja.');
         expect(within(wa).getByRole('img', { name: /ocho semanas/ })).toBeInTheDocument();
-        expect(within(wa).getByText('310 personas tienen su número y nunca se les pidió permiso.')).toBeInTheDocument();
+        // A cuántos no se les ha pedido ya lo dice «Cómo subirlo», con su botón: no se repite en la tarjeta (0.84.0).
+        expect(within(wa).queryByText(/nunca se les pidió permiso/)).toBeNull();
+        expect(within(screen.getByTestId('tip-ask_in_chat')).getByText(/^310 personas con WhatsApp nunca te han dado permiso/)).toBeInTheDocument();
         expect(within(wa).getByText('Casilla del checkout')).toBeInTheDocument();
         expect(within(wa).getByText('Respondieron que sí por WhatsApp')).toBeInTheDocument();
         expect(within(wa).getByText('Otros')).toBeInTheDocument();
@@ -113,6 +115,9 @@ describe('cuántos te dejan escribirles (M11)', () => {
         expect(within(email).getByText(/sin conectar/)).toBeInTheDocument();
         expect(within(email).getByText('Sin altas ni bajas en los últimos 30 días.')).toBeInTheDocument();
         expect(within(email).getByText('3 faltan por confirmar desde su correo.')).toBeInTheDocument();
+        expect(within(email).getByText('600 personas tienen su correo y nunca se les pidió permiso.')).toBeInTheDocument();
+        // Con un solo origen, la cifra sería la misma de arriba: basta decir cuál es.
+        expect(within(email).getByText('Todos llegaron por: Formularios del sitio.')).toBeInTheDocument();
         expect(within(email).queryByRole('img')).not.toBeInTheDocument();
         // SMS sin conectar y sin permisos no se muestra.
         expect(screen.queryByTestId('reach-sms')).not.toBeInTheDocument();

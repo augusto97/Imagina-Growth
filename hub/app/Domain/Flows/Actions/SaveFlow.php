@@ -44,9 +44,9 @@ final class SaveFlow
         if ($flow === null) {
             $flow = Flow::query()->create($settings + [
                 'workspace_id' => $this->current->id(),
-                'name' => __('Flujo sin nombre'),
+                'name' => __('Automatización sin nombre'),
                 'status' => Flow::DRAFT,
-                'trigger' => ['type' => 'manual'],
+                'trigger' => ['type' => null],
                 'reentry_policy' => ['mode' => 'once'],
                 'holdout_pct' => 0,
                 'created_by' => $userId,
@@ -108,7 +108,7 @@ final class SaveFlow
     {
         $version = $flow->draftVersion() ?? $flow->currentVersion();
 
-        return $version === null ? [] : $this->validator->validate($version->parsed(), $flow->workspace_id);
+        return $version === null ? [] : $this->validator->validate($version->parsed(), $flow->workspace_id, (array) ($flow->editing()['trigger'] ?? []));
     }
 
     /** @return array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>} */

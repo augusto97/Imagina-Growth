@@ -108,6 +108,9 @@ final class PolicyDecision
     /** El canal no envía por culpa de la cuenta: el mensaje espera (0.77.0, `ChannelHealth`). */
     public const CHANNEL_PROBLEM = 'channel_problem';
 
+    /** Meta pausó, rechazó o revisa la plantilla de WhatsApp: el mensaje espera (0.84.0, `SendHandler`, `HoldMessage`). */
+    public const TEMPLATE_PROBLEM = 'template_problem';
+
     /** Meta restringió la cuenta de WhatsApp: espera lo que esa restricción impide (0.77.0, `WhatsAppRestriction`). */
     public const CHANNEL_RESTRICTED = 'channel_restricted';
 
@@ -116,6 +119,9 @@ final class PolicyDecision
 
     /** El equipo bloqueó a esa persona en esa cuenta (0.80.0, `ChatBlock`). */
     public const CONTACT_BLOCKED = 'contact_blocked';
+
+    /** Lo escribió la IA y alguien del equipo se encargó del chat antes de que saliera de la fila (0.84.0, `TeamStepsIn`). */
+    public const TEAM_FIRST = 'team_first';
 
     private function __construct(
         public readonly string $decision,
@@ -157,9 +163,9 @@ final class PolicyDecision
     public static function label(string $reason): string
     {
         return match ($reason) {
-            self::NO_CONSENT => __('Sin consentimiento de marketing para el canal'),
-            self::NO_ADDRESS => __('El contacto no tiene correo o teléfono para el canal'),
-            self::SUPPRESSED => __('Suprimido (rebote, queja o bloqueo)'),
+            self::NO_CONSENT => __('No ha dado su consentimiento para recibir promociones por este canal'),
+            self::NO_ADDRESS => __('No tiene el correo o el teléfono para escribirle por este canal'),
+            self::SUPPRESSED => __('No se le puede escribir: su mensaje rebotó, se quejó o te bloqueó'),
             self::NOT_CUSTOMER => __('Es familia, amigo, del equipo o proveedor: no recibe marketing'),
             self::UNSUBSCRIBED => __('Se dio de baja'),
             self::EXCLUDED_REGISTRY => __('En el registro de exclusión (RNE o REPEP)'),
@@ -170,10 +176,15 @@ final class PolicyDecision
             self::FREQUENCY_WEEK => __('Llegó al tope semanal de mensajes comerciales'),
             self::FREQUENCY_CHANNEL_WEEK => __('Esta semana ya se le escribió por otro canal'),
             self::FREQUENCY_PREFERENCE => __('Pidió recibir menos mensajes'),
-            self::CHANNEL_UNAVAILABLE => __('No hay una cuenta activa del canal'),
+            self::CHANNEL_UNAVAILABLE => __('El canal no está conectado'),
             self::QUALITY_LOW => __('La calidad del número de WhatsApp bajó: se frenan las campañas de marketing'),
             self::UNOFFICIAL_MARKETING => __('La conexión no oficial de WhatsApp no permite marketing'),
             self::OUTSIDE_24H_WINDOW => __('Fuera de la ventana de 24 horas de WhatsApp'),
+            self::OUTSIDE_HUMAN_AGENT_WINDOW => __('Pasaron más de 7 días desde su último mensaje: Meta ya no deja responderle'),
+            self::CHANNEL_NO_MARKETING => __('Meta no permite promociones por Messenger ni Instagram'),
+            self::WEB_CHAT_SERVICE_ONLY => __('Por el chat de la web solo se responde a quien escribió'),
+            self::OPEN_COMPLAINT => __('Tiene una queja sin resolver en un chat'),
+            self::ACTIVE_CHAT => __('Está conversando ahora: le sale 12 horas después de su último mensaje'),
             self::META_MARKETING_LIMIT => __('Meta no le entregó una promoción hace poco: espera un día'),
             self::WORKSPACE_CLOSED => __('El negocio está cerrado'),
             self::PUSH_NOT_SUBSCRIBED => __('No tiene los avisos del navegador activos'),
@@ -186,6 +197,8 @@ final class PolicyDecision
             self::CHANNEL_RECONNECTING => __('Meta está reconectando tu número: sale solo cuando vuelva'),
             self::TEMPLATE_OTHER_NUMBER => __('La plantilla no está aprobada en el número que envía'),
             self::CHANNEL_PROBLEM => __('El canal tiene un problema: sale solo cuando se arregle'),
+            self::TEMPLATE_PROBLEM => __('Meta no deja enviar la plantilla por ahora: sale sola cuando se pueda'),
+            self::TEAM_FIRST => __('Alguien del equipo se encargó del chat antes'),
             self::CONTACT_BLOCKED => __('Bloqueaste a esta persona en ese canal'),
             self::CHANNEL_RESTRICTED => __('Meta restringió la cuenta de WhatsApp: sale solo cuando la levante'),
             default => $reason,

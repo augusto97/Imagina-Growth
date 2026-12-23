@@ -18,7 +18,7 @@
       "flow": 1,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 1, al suscribirse: cupón inmediato.",
+      "description": "Bienvenida con un cupón para la primera compra.",
       "blocks": [
         "hero",
         "coupon",
@@ -69,11 +69,11 @@
     },
     {
       "key": "welcome_2",
-      "name": "Bienvenida · nuestra historia",
+      "name": "Bienvenida · quiénes somos",
       "flow": 1,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 1, día 2: historia de la marca.",
+      "description": "Quién está detrás de tu tienda y cómo pedir ayuda.",
       "blocks": [
         "hero",
         "text",
@@ -81,11 +81,11 @@
       ],
       "copy": {
         "default": {
-          "subject": "Así nació {{ tienda.nombre }}",
-          "preheader": "Te contamos quiénes somos y qué nos hace diferentes.",
+          "subject": "Quiénes somos en {{ tienda.nombre }}",
+          "preheader": "Cómo trabajamos y cómo escribirnos cuando nos necesites.",
           "headline": "{{ contacto.nombre | default: 'Hola' }}, te contamos quiénes somos",
           "intro": "Detrás de cada pedido hay un equipo que cuida los detalles.",
-          "body": "Escribe aquí la historia de tu marca: cómo empezaron, qué los hace diferentes y por qué la gente vuelve. Las historias reales venden más que cualquier descuento.",
+          "body": "Elegimos con cuidado lo que vendemos, preparamos cada pedido y respondemos cuando nos escribes. Si tienes una pregunta sobre un producto, un envío o un cambio, responde este correo y te ayudamos.",
           "cta": "Conocer más",
           "cta_url": "{{ tienda.url }}"
         }
@@ -97,7 +97,7 @@
       "flow": 1,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 1, día 5: más vendidos.",
+      "description": "Tus productos más vendidos.",
       "blocks": [
         "hero",
         "products:mas_vendidos",
@@ -128,7 +128,7 @@
       "flow": 2,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 2, a las 4 h: recordatorio con el carrito.",
+      "description": "Recuerda lo que dejó en el carrito.",
       "blocks": [
         "hero",
         "cart",
@@ -173,7 +173,7 @@
       "flow": 2,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 2, a las 24 h: incentivo opcional.",
+      "description": "El carrito otra vez, ahora con un descuento.",
       "blocks": [
         "hero",
         "cart",
@@ -198,7 +198,7 @@
       "flow": 3,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 3: checkout sin pedido en 30 min.",
+      "description": "Para quien llegó al pago y no terminó.",
       "blocks": [
         "hero",
         "cart",
@@ -222,7 +222,7 @@
       "flow": 4,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 4: vio el mismo producto 2+ veces sin carrito.",
+      "description": "Para quien miró un producto varias veces y no lo agregó al carrito.",
       "blocks": [
         "hero",
         "product",
@@ -253,7 +253,7 @@
       "flow": 5,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 5, a los 35 minutos. Ambiguo: marketing por defecto (cumplimiento.md §4.1).",
+      "description": "Recuerda que el pedido está esperando el pago.",
       "blocks": [
         "hero",
         "order",
@@ -277,7 +277,7 @@
       "flow": 5,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 5, a las 24 h: aviso antes de cancelar.",
+      "description": "Último aviso antes de liberar el pedido sin pagar.",
       "blocks": [
         "hero",
         "order",
@@ -301,7 +301,7 @@
       "flow": 5,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 5, con un método que se paga a mano: los datos de la cuenta que la tienda muestra al comprar.",
+      "description": "Los datos de la cuenta, para quien paga por transferencia.",
       "blocks": [
         "hero",
         "order",
@@ -322,7 +322,7 @@
       "flow": 6,
       "channel": "email",
       "category": "utility",
-      "description": "Flujo 6: respaldo por correo de la plantilla de utilidad de WhatsApp.",
+      "description": "Pide confirmar un pedido contraentrega antes de despacharlo.",
       "blocks": [
         "hero",
         "order",
@@ -343,7 +343,7 @@
       "flow": 7,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 7: order.completed.",
+      "description": "Da las gracias por la compra.",
       "blocks": [
         "hero",
         "text",
@@ -352,28 +352,34 @@
       "copy": {
         "default": {
           "subject": "¡Gracias por tu compra, {{ contacto.nombre | default: 'Hola' }}!",
-          "preheader": "Algunos consejos para que lo disfrutes al máximo.",
+          "preheader": "Estamos pendientes por si necesitas algo.",
           "headline": "¡Gracias por tu compra!",
           "intro": "Ya tienes tu pedido. Queremos que lo disfrutes al máximo.",
-          "body": "Escribe aquí consejos de uso o cuidado de tus productos. Un buen consejo reduce las devoluciones y genera confianza.",
+          "body": "Revisa que todo haya llegado bien. Si algo no salió como esperabas o tienes una pregunta, responde este correo y lo solucionamos juntos.",
           "products_title": "Combina con"
         },
         "moda": {
+          "preheader": "Algunos consejos para que lo disfrutes al máximo.",
           "body": "Para que tus prendas duren más: lávalas al revés, en agua fría, y sécalas a la sombra."
         },
         "belleza": {
+          "preheader": "Algunos consejos para que lo disfrutes al máximo.",
           "body": "Para mejores resultados, aplica tus productos sobre la piel limpia y sé constante: los cambios se notan en 3 a 4 semanas."
         },
         "ferreteria_pinturas": {
+          "preheader": "Algunos consejos para que lo disfrutes al máximo.",
           "body": "Antes de pintar, limpia y lija la superficie, y aplica una base si es necesario. Dos manos delgadas rinden más que una gruesa."
         },
         "mascotas": {
+          "preheader": "Algunos consejos para que lo disfrutes al máximo.",
           "body": "Si cambiaste de alimento, haz la transición poco a poco durante 7 días, mezclándolo con el anterior."
         },
         "alimentos": {
+          "preheader": "Algunos consejos para que lo disfrutes al máximo.",
           "body": "Guarda tus productos en un lugar fresco y seco, y revisa las indicaciones de conservación una vez abiertos."
         },
         "tecnologia": {
+          "preheader": "Algunos consejos para que lo disfrutes al máximo.",
           "body": "Registra la garantía de tu equipo y guarda la factura. Si necesitas ayuda con la configuración, escríbenos."
         },
         "servicios_profesionales": {
@@ -382,6 +388,7 @@
           "products_title": "Otros servicios"
         },
         "salud_bienestar": {
+          "preheader": "Algunos consejos para que lo disfrutes al máximo.",
           "body": "Sigue las indicaciones de uso y consulta a tu profesional de la salud si tienes dudas."
         },
         "educacion": {
@@ -397,7 +404,7 @@
       "flow": 8,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 8: entrega + N días. enlaces.resena termina en `?nota=` (el bloque agrega 5).",
+      "description": "Pide una reseña de lo que compró, después de la entrega.",
       "blocks": [
         "hero",
         "stars"
@@ -423,7 +430,7 @@
       "flow": 9,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 9: clientes con 1 pedido que superan el tiempo mediano a la segunda compra.",
+      "description": "Invita a comprar por segunda vez.",
       "blocks": [
         "hero",
         "products:para_ti",
@@ -447,7 +454,7 @@
       "flow": 10,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 10: fecha esperada de próxima compra − 5 días.",
+      "description": "Avisa cuando el producto debería estar por acabarse.",
       "blocks": [
         "hero",
         "button",
@@ -490,7 +497,7 @@
       "flow": 11,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 11: entra a «En riesgo» o «No podemos perderlos». Mensaje personal.",
+      "description": "Un mensaje personal para quien dejó de comprar.",
       "blocks": [
         "hero",
         "products:mas_vendidos",
@@ -514,7 +521,7 @@
       "flow": 11,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 11: incentivo escalonado según el CLV.",
+      "description": "Un descuento para que vuelva quien dejó de comprar.",
       "blocks": [
         "hero",
         "coupon",
@@ -538,7 +545,7 @@
       "flow": 12,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 12 (llega con fidelización, Fase 3).",
+      "description": "Felicita a quien sube a cliente VIP.",
       "blocks": [
         "hero",
         "points",
@@ -561,7 +568,7 @@
       "flow": 13,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 13: atributo birthday, a una hora legal.",
+      "description": "Saludo de cumpleaños con un regalo.",
       "blocks": [
         "hero",
         "coupon",
@@ -591,7 +598,7 @@
       "flow": 14,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 14 (avisos de stock, Fase 3).",
+      "description": "Avisa que el producto que esperaba ya está disponible.",
       "blocks": [
         "hero",
         "product",
@@ -614,7 +621,7 @@
       "flow": 14,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 14 (avisos de precio, Fase 3).",
+      "description": "Avisa que bajó de precio un producto que le interesó.",
       "blocks": [
         "hero",
         "product",
@@ -637,7 +644,7 @@
       "flow": 15,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 15 (fidelización, Fase 3).",
+      "description": "Recuerda usar los puntos antes de que venzan.",
       "blocks": [
         "hero",
         "points",
@@ -660,7 +667,7 @@
       "flow": 16,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 16 (referidos, Fase 3).",
+      "description": "Invita a referir a un amigo con su enlace personal.",
       "blocks": [
         "hero",
         "text",
@@ -684,7 +691,7 @@
       "flow": 17,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 17. enlaces.nps termina en `?nota=` (el bloque agrega el número).",
+      "description": "Una pregunta para saber si te recomendarían.",
       "blocks": [
         "hero",
         "nps"
@@ -704,7 +711,7 @@
       "flow": 17,
       "channel": "email",
       "category": "transactional",
-      "description": "Flujos 6, 17 y 18: aviso interno al dueño o al vendedor (variables `aviso.*`).",
+      "description": "Aviso interno para ti o para tu equipo.",
       "blocks": [
         "hero",
         "text",
@@ -728,7 +735,7 @@
       "flow": 18,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 18, al instante.",
+      "description": "Responde apenas alguien deja sus datos.",
       "blocks": [
         "hero",
         "whatsapp"
@@ -748,7 +755,7 @@
       "flow": 18,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 18, segundo toque.",
+      "description": "Segundo mensaje para quien pidió información.",
       "blocks": [
         "hero",
         "button"
@@ -770,7 +777,7 @@
       "flow": 18,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 18, tercer toque.",
+      "description": "Último mensaje para quien pidió información.",
       "blocks": [
         "hero",
         "button"
@@ -792,7 +799,7 @@
       "flow": 19,
       "channel": "email",
       "category": "transactional",
-      "description": "Flujo 19 (agenda, Fase 5). Transaccional [validar el caso de la cita, cumplimiento.md §4.1].",
+      "description": "Recuerda la cita, con su fecha y su hora.",
       "blocks": [
         "hero",
         "appointment",
@@ -815,7 +822,7 @@
       "flow": 20,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 20: fecha de renovación − 15 días.",
+      "description": "Avisa antes de que venza el servicio contratado.",
       "blocks": [
         "hero",
         "button"
@@ -837,7 +844,7 @@
       "flow": 21,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 21, día 1: cómo trabaja el negocio y qué puede esperar.",
+      "description": "Cuenta cómo trabajas y qué puede esperar.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -879,7 +886,7 @@
       "flow": 21,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 21, día 6: las preguntas que más nos hacen.",
+      "description": "Responde las preguntas que más te hacen.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -908,11 +915,11 @@
     },
     {
       "key": "lead_nurture_3",
-      "name": "Nutrición · casos reales",
+      "name": "Nutrición · cuéntanos tu caso",
       "flow": 21,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 21, día 12: resultados de otros clientes.",
+      "description": "Lo invita a contar su caso para mostrarle uno parecido.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -931,11 +938,11 @@
       ],
       "copy": {
         "default": {
-          "subject": "Lo que lograron personas como tú",
-          "preheader": "Casos reales de clientes que estaban donde estás hoy.",
-          "headline": "Casos reales, resultados reales",
-          "intro": "{{ contacto.nombre | default: 'Hola' }}, te compartimos lo que logramos con clientes que tenían una necesidad parecida a la tuya.",
-          "body": "Escribe aquí uno o dos casos de éxito: qué necesitaba el cliente, qué hicieron y el resultado. Las historias concretas convencen más que cualquier promesa.",
+          "subject": "{{ contacto.nombre | default: 'Hola' }}, ¿nos cuentas tu caso?",
+          "preheader": "Te mostramos uno parecido al tuyo, sin compromiso.",
+          "headline": "Cuéntanos tu caso",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, lo que más ayuda a decidir es ver cómo le fue a alguien con una necesidad parecida.",
+          "body": "Responde este correo con lo que necesitas, o agenda una cita, y te contamos cómo lo resolvimos con otro cliente: qué hicimos, cuánto tomó y cómo quedó.",
           "cta": "Agendar una cita",
           "cta_url": "{{ enlaces.agendar | default: tienda.url }}"
         }
@@ -947,7 +954,7 @@
       "flow": 21,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 21, día 20: invitación a agendar.",
+      "description": "Invita a agendar o a dar el siguiente paso.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -981,7 +988,7 @@
       "flow": 1,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 1, al suscribirse: el cupón de bienvenida por WhatsApp.",
+      "description": "Bienvenida con un cupón para la primera compra.",
       "verticals": [
         "store"
       ],
@@ -1009,7 +1016,7 @@
       "flow": 2,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 2, a la hora: recordatorio del carrito con el enlace para terminar la compra.",
+      "description": "Recuerda el carrito, con el enlace para terminar la compra.",
       "verticals": [
         "store"
       ],
@@ -1037,7 +1044,7 @@
       "flow": 2,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 2, al día siguiente: el carrito con un cupón que vence pronto.",
+      "description": "El carrito otra vez, con un cupón que vence pronto.",
       "verticals": [
         "store"
       ],
@@ -1065,7 +1072,7 @@
       "flow": 3,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 3, a la hora: quien llegó al pago y no terminó.",
+      "description": "Para quien llegó al pago y no terminó.",
       "verticals": [
         "store"
       ],
@@ -1093,7 +1100,7 @@
       "flow": 5,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 5, a los 35 minutos: el pedido espera el pago (utilidad: estado del pedido).",
+      "description": "Recuerda que el pedido está esperando el pago.",
       "verticals": [
         "store"
       ],
@@ -1120,7 +1127,7 @@
       "flow": 5,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 5, al día siguiente: el pedido se libera si no llega el pago (utilidad).",
+      "description": "Último aviso antes de liberar el pedido sin pagar.",
       "verticals": [
         "store"
       ],
@@ -1147,7 +1154,7 @@
       "flow": 5,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 5, con un método que se paga a mano: los datos de la cuenta que la tienda muestra al comprar (utilidad).",
+      "description": "Los datos de la cuenta, para quien paga por transferencia.",
       "verticals": [
         "store"
       ],
@@ -1167,7 +1174,7 @@
       "flow": 6,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 6, al instante: confirmar un pedido contraentrega antes de despacharlo (utilidad).",
+      "description": "Pide confirmar un pedido contraentrega antes de despacharlo.",
       "verticals": [
         "store"
       ],
@@ -1198,7 +1205,7 @@
       "flow": 9,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 9: invita a la segunda compra con lo que combina.",
+      "description": "Invita a la segunda compra con lo que combina.",
       "verticals": [
         "store"
       ],
@@ -1226,7 +1233,7 @@
       "flow": 10,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 10: cuando el producto debería estar por acabarse.",
+      "description": "Avisa cuando el producto debería estar por acabarse.",
       "verticals": [
         "store"
       ],
@@ -1254,7 +1261,7 @@
       "flow": 11,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 11: quien dejó de comprar, con un cupón para volver.",
+      "description": "Un cupón para que vuelva quien dejó de comprar.",
       "verticals": [
         "store"
       ],
@@ -1282,7 +1289,7 @@
       "flow": 12,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 12: al subir a VIP.",
+      "description": "Felicita a quien sube a cliente VIP.",
       "verticals": [
         "store"
       ],
@@ -1302,7 +1309,7 @@
       "flow": 13,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 13: el día del cumpleaños, con un cupón de regalo.",
+      "description": "Saludo de cumpleaños con un cupón de regalo.",
       "verticals": [
         "store"
       ],
@@ -1330,7 +1337,7 @@
       "flow": 15,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 15: los puntos vencen pronto.",
+      "description": "Recuerda usar los puntos antes de que venzan.",
       "verticals": [
         "store"
       ],
@@ -1358,7 +1365,7 @@
       "flow": 16,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 16: invitar a referir a un amigo con el enlace personal.",
+      "description": "Invita a referir a un amigo con su enlace personal.",
       "verticals": [
         "store"
       ],
@@ -1386,7 +1393,7 @@
       "flow": 18,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 18, al instante: confirma que llegó la solicitud (utilidad: respuesta a lo que pidió).",
+      "description": "Confirma que llegó la solicitud y que ya la vas a responder.",
       "verticals": [
         "professional",
         "health",
@@ -1412,7 +1419,7 @@
       "flow": 18,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 18, fuera de la ventana de 24 h: el seguimiento del lead (sin ella sale por correo).",
+      "description": "Retoma a quien pidió información y no ha respondido.",
       "verticals": [
         "professional",
         "health",
@@ -1439,7 +1446,7 @@
       "flow": 20,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 20, antes del vencimiento: recordar la renovación del servicio contratado (utilidad).",
+      "description": "Avisa antes de que venza el servicio contratado.",
       "verticals": [
         "professional",
         "health",
@@ -1465,7 +1472,7 @@
       "flow": 22,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 22, día 2: seguimiento de la cotización por WhatsApp.",
+      "description": "Pregunta si pudo revisar la cotización.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -1505,7 +1512,7 @@
       "flow": 22,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 22, día 2 si no sale por WhatsApp.",
+      "description": "Pregunta si pudo revisar la cotización.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -1539,7 +1546,7 @@
       "flow": 22,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 22, día 5: correo con las dudas frecuentes.",
+      "description": "Responde las dudas más comunes sobre la cotización.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -1574,7 +1581,7 @@
       "flow": 22,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 22, día 10: último aviso por WhatsApp.",
+      "description": "Último mensaje sobre la cotización.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -1614,7 +1621,7 @@
       "flow": 22,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 22, día 10 si no sale por WhatsApp.",
+      "description": "Último mensaje sobre la cotización.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -1647,7 +1654,7 @@
       "flow": 23,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 23, 48 h antes de la cita: pide confirmar con botones (utilidad: es la cita que la persona agendó).",
+      "description": "Pide confirmar la asistencia a la cita con un botón.",
       "goal": "reminder",
       "verticals": [
         "health",
@@ -1684,7 +1691,7 @@
       "flow": 23,
       "channel": "email",
       "category": "utility",
-      "description": "Flujo 23, 48 h antes, si no sale por WhatsApp.",
+      "description": "Pide confirmar la asistencia a la cita.",
       "goal": "reminder",
       "verticals": [
         "health",
@@ -1716,7 +1723,7 @@
       "flow": 24,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 24, el mismo día: mensaje amable con el enlace para reagendar.",
+      "description": "Mensaje amable para quien no llegó a su cita, con el enlace para cambiarla.",
       "goal": "reminder",
       "verticals": [
         "health",
@@ -1749,7 +1756,7 @@
       "flow": 24,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 24, el mismo día: enlace para reagendar.",
+      "description": "Mensaje amable para quien no llegó a su cita, con el enlace para cambiarla.",
       "goal": "reminder",
       "verticals": [
         "health",
@@ -1779,7 +1786,7 @@
       "flow": 25,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 25, al día siguiente: cómo le fue y reseña en Google.",
+      "description": "Pregunta cómo le fue y pide una reseña en Google.",
       "goal": "review",
       "verticals": [
         "professional",
@@ -1815,7 +1822,7 @@
       "flow": 25,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 25: cómo le fue, reseña en Google y enlace de referido.",
+      "description": "Pregunta cómo le fue, pide una reseña en Google e invita a referir.",
       "goal": "review",
       "verticals": [
         "professional",
@@ -1850,7 +1857,7 @@
       "flow": 26,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 26, cada N meses: recordatorio con enlace para agendar.",
+      "description": "Recuerda que ya toca el próximo control o mantenimiento.",
       "goal": "reminder",
       "verticals": [
         "health",
@@ -1884,7 +1891,7 @@
       "flow": 26,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 26: recordatorio del control o mantenimiento.",
+      "description": "Recuerda que ya toca el próximo control o mantenimiento.",
       "goal": "reminder",
       "verticals": [
         "health",
@@ -1915,7 +1922,7 @@
       "flow": 27,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 27, al inscribirse: confirmación (utilidad: confirma la inscripción que hizo la persona).",
+      "description": "Confirma la inscripción a tu evento.",
       "goal": "event_invite",
       "verticals": [
         "education",
@@ -1940,7 +1947,7 @@
       "flow": 27,
       "channel": "email",
       "category": "utility",
-      "description": "Flujo 27, al inscribirse: confirmación con la fecha.",
+      "description": "Confirma la inscripción a tu evento, con la fecha.",
       "goal": "event_invite",
       "verticals": [
         "education",
@@ -1971,7 +1978,7 @@
       "flow": 27,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 27, un día y una hora antes: recordatorio con el enlace.",
+      "description": "Recuerda el evento, con el enlace para entrar.",
       "goal": "event_invite",
       "verticals": [
         "education",
@@ -1996,7 +2003,7 @@
       "flow": 27,
       "channel": "email",
       "category": "utility",
-      "description": "Flujo 27, un día y una hora antes: recordatorio con el enlace.",
+      "description": "Recuerda el evento, con el enlace para entrar.",
       "goal": "event_invite",
       "verticals": [
         "education",
@@ -2027,7 +2034,7 @@
       "flow": 27,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 27, después del evento: la grabación y el siguiente paso.",
+      "description": "Comparte la grabación del evento y el siguiente paso.",
       "goal": "event_invite",
       "verticals": [
         "education",
@@ -2059,7 +2066,7 @@
       "flow": 28,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 28, al instante: la información del curso que pidió.",
+      "description": "La información del curso o programa que pidió.",
       "goal": "follow_up",
       "verticals": [
         "education"
@@ -2078,7 +2085,7 @@
       },
       "copy": {
         "default": {
-          "text": "Hola {{ contacto.nombre | default: 'hola' }}, gracias por tu interés en {{ lead.servicio | default: 'nuestros cursos' }} de {{ tienda.nombre }}. Te enviamos la información por correo. ¿Quieres agendar una clase de prueba?"
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, gracias por tu interés en {{ lead.servicio | default: 'nuestros cursos' }} de {{ tienda.nombre }}. Por aquí te contamos los horarios, la duración y el valor. ¿Quieres agendar una clase de prueba?"
         }
       }
     },
@@ -2088,7 +2095,7 @@
       "flow": 28,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 28, al instante: información del curso.",
+      "description": "Lo invita a una clase de prueba y le ofrece enviarle la información.",
       "goal": "follow_up",
       "verticals": [
         "education"
@@ -2100,11 +2107,11 @@
       ],
       "copy": {
         "default": {
-          "subject": "La información de {{ lead.servicio | default: 'nuestros cursos' }}",
-          "preheader": "Horarios, metodología y cómo inscribirte.",
-          "headline": "Hola {{ contacto.nombre | default: 'hola' }}, esto es lo que necesitas saber",
+          "subject": "Sobre {{ lead.servicio | default: 'nuestros cursos' }}",
+          "preheader": "La mejor forma de decidir es probar una clase.",
+          "headline": "Hola {{ contacto.nombre | default: 'hola' }}, conócenos en una clase de prueba",
           "intro": "Gracias por tu interés en {{ lead.servicio | default: 'nuestros cursos' }}.",
-          "body": "Escribe aquí los horarios, la duración, el valor y lo que incluye. Cuéntale también cómo es la clase de prueba: es la mejor forma de decidir.",
+          "body": "En la clase de prueba conoces al equipo, ves cómo trabajamos y resuelves tus dudas antes de inscribirte. Si prefieres, responde este correo y te enviamos los horarios, la duración y el valor.",
           "cta": "Agendar una clase de prueba",
           "cta_url": "{{ enlaces.agendar | default: tienda.url }}"
         }
@@ -2112,11 +2119,11 @@
     },
     {
       "key": "enrollment_testimonials",
-      "name": "Inscripciones · testimonios",
+      "name": "Inscripciones · conoce a otros estudiantes",
       "flow": 28,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 28, día 3: lo que dicen otros estudiantes.",
+      "description": "Lo invita a hablar con quienes ya estudian contigo.",
       "goal": "follow_up",
       "verticals": [
         "education"
@@ -2128,11 +2135,11 @@
       ],
       "copy": {
         "default": {
-          "subject": "Lo que dicen nuestros estudiantes",
-          "preheader": "Historias de quienes ya dieron el paso.",
-          "headline": "Ellos ya dieron el paso",
-          "intro": "{{ contacto.nombre | default: 'Hola' }}, te compartimos lo que dicen quienes estudian con nosotros.",
-          "body": "Escribe aquí dos o tres testimonios cortos con el nombre y lo que lograron.",
+          "subject": "¿Qué dicen quienes ya estudian con nosotros?",
+          "preheader": "Ven a una clase y pregúntales lo que quieras.",
+          "headline": "Conoce a quienes ya dieron el paso",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, la mejor forma de decidir es hablar con quien ya está adentro.",
+          "body": "Ven a una clase, conoce a otros estudiantes y pregúntales lo que quieras. Si prefieres, responde este correo y te contamos cómo les ha ido.",
           "cta": "Quiero inscribirme",
           "cta_url": "{{ tienda.url }}"
         }
@@ -2144,7 +2151,7 @@
       "flow": 28,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 28, día 7: las inscripciones cierran pronto.",
+      "description": "Avisa que las inscripciones están por cerrar.",
       "goal": "follow_up",
       "verticals": [
         "education"
@@ -2177,7 +2184,7 @@
       "flow": 28,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 28, día 7: fecha límite de inscripción.",
+      "description": "Avisa que las inscripciones están por cerrar.",
       "goal": "follow_up",
       "verticals": [
         "education"
@@ -2203,7 +2210,7 @@
       "flow": 29,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 29, al instante: respuesta y visita.",
+      "description": "Responde a quien preguntó por una propiedad y propone la visita.",
       "goal": "follow_up",
       "verticals": [
         "real_estate"
@@ -2232,7 +2239,7 @@
       "flow": 29,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 29, al instante: datos y visita.",
+      "description": "Los datos de la propiedad y la invitación a visitarla.",
       "goal": "follow_up",
       "verticals": [
         "real_estate"
@@ -2259,7 +2266,7 @@
       "flow": 29,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 29, día 2: propiedades similares.",
+      "description": "Le ofrece otras propiedades si está comparando.",
       "goal": "follow_up",
       "verticals": [
         "real_estate"
@@ -2271,11 +2278,11 @@
       ],
       "copy": {
         "default": {
-          "subject": "Otras opciones parecidas a la que viste",
-          "preheader": "Por si quieres comparar antes de decidir.",
-          "headline": "Opciones parecidas para comparar",
-          "intro": "{{ contacto.nombre | default: 'Hola' }}, si estás comparando, estas opciones tienen características parecidas.",
-          "body": "Describe aquí dos o tres propiedades similares (zona, área, precio) o enlaza tu catálogo.",
+          "subject": "¿Buscamos otras opciones para ti?",
+          "preheader": "Dinos qué buscas y te enviamos las que mejor encajan.",
+          "headline": "¿Quieres comparar antes de decidir?",
+          "intro": "{{ contacto.nombre | default: 'Hola' }}, además de la que viste, tenemos otras propiedades que te pueden gustar.",
+          "body": "Cuéntanos qué es lo más importante para ti (la zona, el tamaño, el precio o la fecha para mudarte) y te enviamos las que mejor encajan. O míralas todas en nuestra página.",
           "cta": "Ver las propiedades",
           "cta_url": "{{ tienda.url }}"
         }
@@ -2287,7 +2294,7 @@
       "flow": 29,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 29, día 7: invitación a la visita.",
+      "description": "Invita a agendar la visita.",
       "goal": "follow_up",
       "verticals": [
         "real_estate"
@@ -2316,7 +2323,7 @@
       "flow": 29,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 29, día 7 si no sale por WhatsApp.",
+      "description": "Invita a agendar la visita.",
       "goal": "follow_up",
       "verticals": [
         "real_estate"
@@ -2338,11 +2345,11 @@
     },
     {
       "key": "wa_lost_lead_revival",
-      "name": "Lead perdido · novedad",
+      "name": "Lead perdido · ¿retomamos?",
       "flow": 30,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 30, 90 días después: volver a intentar con una novedad.",
+      "description": "Vuelve a escribir, sin presionar, a quien no se decidió.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -2360,7 +2367,7 @@
         "buttons": [
           {
             "type": "QUICK_REPLY",
-            "text": "Sí, cuéntame",
+            "text": "Sí, hablemos",
             "payload": "revival_yes"
           },
           {
@@ -2372,17 +2379,17 @@
       },
       "copy": {
         "default": {
-          "text": "Hola {{ contacto.nombre | default: 'hola' }}, hace un tiempo hablamos sobre {{ lead.servicio | default: 'lo que necesitabas' }}. En {{ tienda.nombre }} tenemos novedades que te pueden servir. ¿Te cuento?"
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, hace un tiempo hablamos sobre {{ lead.servicio | default: 'lo que necesitabas' }}. Si todavía lo estás pensando, en {{ tienda.nombre }} te ayudamos sin compromiso. ¿Retomamos la conversación?"
         }
       }
     },
     {
       "key": "lost_lead_revival",
-      "name": "Lead perdido · novedad (correo)",
+      "name": "Lead perdido · ¿retomamos? (correo)",
       "flow": 30,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 30, 90 días después.",
+      "description": "Vuelve a escribir, sin presionar, a quien no se decidió.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -2401,11 +2408,11 @@
       ],
       "copy": {
         "default": {
-          "subject": "{{ contacto.nombre | default: 'Hola' }}, tenemos novedades para ti",
-          "preheader": "Han cambiado cosas desde la última vez que hablamos.",
-          "headline": "Han cambiado cosas desde la última vez",
+          "subject": "{{ contacto.nombre | default: 'Hola' }}, ¿todavía lo estás pensando?",
+          "preheader": "Si quieres retomarlo, te ayudamos sin compromiso.",
+          "headline": "¿Retomamos la conversación?",
           "intro": "Hace un tiempo hablamos sobre {{ lead.servicio | default: 'lo que necesitabas' }}.",
-          "body": "Escribe aquí la novedad: un servicio nuevo, otra forma de pago o un precio especial. Una razón concreta para volver a hablar.",
+          "body": "Si en ese momento no era lo indicado, puede que ahora sí. Cuéntanos qué cambió o qué te frenó (el precio, el tiempo, otra opción) y miramos juntos cómo ayudarte.",
           "cta": "Volver a hablar",
           "cta_url": "{{ tienda.whatsapp_url | default: tienda.url }}"
         }
@@ -2417,7 +2424,7 @@
       "flow": 31,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 31, al ganar el lead: qué esperar, contacto y próximos pasos (utilidad: información del servicio contratado).",
+      "description": "Recibe a un cliente nuevo: qué esperar y los próximos pasos.",
       "goal": "welcome",
       "verticals": [
         "professional",
@@ -2445,7 +2452,7 @@
       "flow": 31,
       "channel": "email",
       "category": "utility",
-      "description": "Flujo 31, al ganar el lead: qué esperar y los próximos pasos.",
+      "description": "Recibe a un cliente nuevo: qué esperar y los próximos pasos.",
       "goal": "welcome",
       "verticals": [
         "professional",
@@ -2468,7 +2475,7 @@
           "preheader": "Esto es lo que sigue y cómo contactarnos.",
           "headline": "¡Bienvenido, {{ contacto.nombre | default: 'hola' }}!",
           "intro": "Gracias por confiar en nosotros. Ya iniciamos tu proceso de {{ lead.servicio | default: 'servicio' }}.",
-          "body": "Lo que sigue: te contactaremos para coordinar los detalles, te avisaremos de cada avance y siempre puedes escribirnos si tienes una pregunta. Escribe aquí los próximos pasos concretos de tu servicio."
+          "body": "Lo que sigue: te contactaremos para coordinar los detalles, te avisaremos de cada avance y siempre puedes escribirnos si tienes una pregunta."
         },
         "salud_bienestar": {
           "headline": "¡Bienvenido a la familia, {{ contacto.nombre | default: 'hola' }}!",
@@ -2482,11 +2489,11 @@
     },
     {
       "key": "wa_services_reactivation",
-      "name": "Reactivación · una razón para volver",
+      "name": "Reactivación · te esperamos",
       "flow": 32,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 32, cliente sin servicio en meses: mensaje personal.",
+      "description": "Un mensaje personal para quien no vuelve hace meses.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -2504,24 +2511,24 @@
         "buttons": [
           {
             "type": "QUICK_REPLY",
-            "text": "Sí, cuéntame",
+            "text": "Sí, hablemos",
             "payload": "reactivate_yes"
           }
         ]
       },
       "copy": {
         "default": {
-          "text": "Hola {{ contacto.nombre | default: 'hola' }}, hace un tiempo no te vemos en {{ tienda.nombre }}. Tenemos algo pensado para clientes como tú. ¿Te cuento?"
+          "text": "Hola {{ contacto.nombre | default: 'hola' }}, hace un tiempo no te vemos en {{ tienda.nombre }}. Si tienes algo pendiente o quieres retomar, te ayudamos a encontrar el momento. ¿Hablamos?"
         }
       }
     },
     {
       "key": "services_reactivation",
-      "name": "Reactivación · una razón para volver (correo)",
+      "name": "Reactivación · te esperamos (correo)",
       "flow": 32,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 32: una razón concreta para volver.",
+      "description": "Invita a volver a quien no viene hace meses.",
       "goal": "follow_up",
       "verticals": [
         "professional",
@@ -2541,10 +2548,10 @@
       "copy": {
         "default": {
           "subject": "{{ contacto.nombre | default: 'Hola' }}, hace un tiempo no te vemos",
-          "preheader": "Tenemos algo pensado para ti.",
+          "preheader": "Cuando quieras volver, te esperamos.",
           "headline": "Te extrañamos, {{ contacto.nombre | default: 'hola' }}",
           "intro": "Hace un tiempo no te vemos por {{ tienda.nombre }} y queremos saber cómo estás.",
-          "body": "Escribe aquí la razón para volver: un servicio nuevo, una revisión de cortesía o un beneficio para clientes que ya nos conocen.",
+          "body": "Si tienes algo pendiente, o simplemente quieres retomar, elige el día y la hora que mejor te queden. Si prefieres que te recomendemos por dónde empezar, responde este correo.",
           "cta": "Agendar",
           "cta_url": "{{ enlaces.agendar | default: tienda.url }}"
         }
@@ -2556,7 +2563,7 @@
       "flow": 33,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 33, 7 días después de comprar: complementos de lo que compró.",
+      "description": "Productos que combinan con lo que compró.",
       "goal": "promotion",
       "verticals": [
         "store"
@@ -2584,7 +2591,7 @@
       "flow": 34,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 34, 2 días después de entregado: pregunta si llegó bien (utilidad: seguimiento del pedido).",
+      "description": "Pregunta si el pedido llegó bien.",
       "goal": "survey",
       "verticals": [
         "store"
@@ -2616,7 +2623,7 @@
       "flow": 34,
       "channel": "email",
       "category": "utility",
-      "description": "Flujo 34, 2 días después de entregado, si no sale por WhatsApp.",
+      "description": "Pregunta si el pedido llegó bien.",
       "goal": "survey",
       "verticals": [
         "store"
@@ -2641,7 +2648,7 @@
       "flow": 35,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 35: aniversario de la primera compra con un cupón.",
+      "description": "Celebra el aniversario de su primera compra, con un cupón.",
       "goal": "seasonal",
       "verticals": [
         "store"
@@ -2670,7 +2677,7 @@
       "flow": 35,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 35: aniversario de la primera compra con un cupón.",
+      "description": "Celebra el aniversario de su primera compra, con un cupón.",
       "goal": "seasonal",
       "verticals": [
         "store"
@@ -2698,7 +2705,7 @@
       "flow": 36,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 36, 1 h después de que falla el cobro de la renovación: enlace para pagarla a mano (utilidad: estado de su suscripción).",
+      "description": "Avisa que el cobro de la suscripción no pasó, con el enlace para pagarla.",
       "verticals": [
         "store"
       ],
@@ -2725,7 +2732,7 @@
       "flow": 36,
       "channel": "email",
       "category": "utility",
-      "description": "Flujo 36: el cobro de la renovación falló; enlace para pagarla a mano (utilidad).",
+      "description": "Avisa que el cobro de la suscripción no pasó, con el enlace para pagarla.",
       "blocks": [
         "hero",
         "button",
@@ -2748,7 +2755,7 @@
       "flow": 37,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 37: el pedido salió, con la transportadora, la guía y el enlace para seguirlo (utilidad: estado de su pedido).",
+      "description": "El pedido salió: la transportadora, la guía y el enlace para seguirlo.",
       "verticals": [
         "store"
       ],
@@ -2775,7 +2782,7 @@
       "flow": 37,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 37: el pedido salió a reparto hoy (utilidad: estado de su pedido).",
+      "description": "El pedido ya está en reparto.",
       "verticals": [
         "store"
       ],
@@ -2802,7 +2809,7 @@
       "flow": 37,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 37: la transportadora reporta el pedido como entregado (utilidad: estado de su pedido).",
+      "description": "El pedido fue entregado.",
       "verticals": [
         "store"
       ],
@@ -2829,7 +2836,7 @@
       "flow": 37,
       "channel": "whatsapp",
       "category": "utility",
-      "description": "Flujo 37: la transportadora reporta una novedad con la entrega (utilidad: estado de su pedido).",
+      "description": "Hubo una novedad con la entrega.",
       "verticals": [
         "store"
       ],
@@ -2856,7 +2863,7 @@
       "flow": 37,
       "channel": "email",
       "category": "utility",
-      "description": "Flujo 37: el estado del envío del pedido con el enlace para seguirlo (utilidad).",
+      "description": "Cómo va el envío, con el enlace para seguirlo.",
       "verticals": [
         "store"
       ],
@@ -2882,7 +2889,7 @@
       "flow": 38,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Flujo 38, 1 h después de que pide cancelar: le pregunta qué pasó y le ofrece ayuda.",
+      "description": "Pregunta qué pasó a quien pidió cancelar su suscripción y le ofrece ayuda.",
       "verticals": [
         "store"
       ],
@@ -2914,7 +2921,7 @@
       "flow": 38,
       "channel": "email",
       "category": "marketing",
-      "description": "Flujo 38: pidió cancelar su suscripción; le pregunta qué pasó y le ofrece ayuda.",
+      "description": "Pregunta qué pasó a quien pidió cancelar su suscripción y le ofrece ayuda.",
       "blocks": [
         "hero",
         "button",
@@ -2937,7 +2944,7 @@
       "flow": 2,
       "channel": "sms",
       "category": "marketing",
-      "description": "",
+      "description": "Recuerda el carrito, con el enlace para terminar la compra.",
       "copy": {
         "default": {
           "text": "{{ tienda.nombre }}: dejaste productos en tu carrito. Terminalo aqui: {{ carrito.url_restaurar | default: tienda.url }} Responde BAJA para no recibir mas."
@@ -2950,7 +2957,7 @@
       "flow": 5,
       "channel": "sms",
       "category": "marketing",
-      "description": "",
+      "description": "Recuerda que el pedido está esperando el pago.",
       "copy": {
         "default": {
           "text": "{{ tienda.nombre }}: tu pedido #{{ pedido.numero }} espera el pago. Paga aqui: {{ pedido.url_pago | default: tienda.url }} Responde BAJA para no recibir mas."
@@ -2963,7 +2970,7 @@
       "flow": 6,
       "channel": "sms",
       "category": "utility",
-      "description": "",
+      "description": "Pide confirmar un pedido contraentrega antes de despacharlo.",
       "copy": {
         "default": {
           "text": "{{ tienda.nombre }}: confirma tu pedido #{{ pedido.numero }} contraentrega respondiendo SI, o NO para cancelarlo."
@@ -2976,7 +2983,7 @@
       "flow": 13,
       "channel": "sms",
       "category": "marketing",
-      "description": "",
+      "description": "Saludo de cumpleaños con un regalo.",
       "copy": {
         "default": {
           "text": "{{ tienda.nombre }}: feliz cumpleanos, {{ contacto.nombre | default: 'hola' }}! Tu regalo: {{ cupon.codigo }} Responde BAJA para no recibir mas."
@@ -2989,7 +2996,7 @@
       "flow": 14,
       "channel": "sms",
       "category": "marketing",
-      "description": "",
+      "description": "Avisa que el producto que esperaba ya está disponible.",
       "copy": {
         "default": {
           "text": "{{ tienda.nombre }}: volvio {{ producto.nombre }}. Compralo aqui: {{ producto.url | default: tienda.url }} Responde BAJA para no recibir mas."
@@ -3002,7 +3009,7 @@
       "flow": 11,
       "channel": "sms",
       "category": "marketing",
-      "description": "",
+      "description": "Un descuento para que vuelva quien dejó de comprar.",
       "copy": {
         "default": {
           "text": "{{ tienda.nombre }}: te extranamos. Usa {{ cupon.codigo }} en tu proxima compra: {{ tienda.url }} Responde BAJA para no recibir mas."
@@ -3015,7 +3022,7 @@
       "flow": 19,
       "channel": "sms",
       "category": "transactional",
-      "description": "",
+      "description": "Recuerda la cita, con su fecha y su hora.",
       "copy": {
         "default": {
           "text": "{{ tienda.nombre }}: te recordamos tu cita el {{ cita.fecha | fecha: 'corta' }} a las {{ cita.hora }}."
@@ -3024,11 +3031,11 @@
     },
     {
       "key": "gal_welcome",
-      "name": "Galería · bienvenida",
+      "name": "Bienvenida",
       "flow": null,
       "channel": "email",
       "category": "marketing",
-      "description": "Bienvenida a un contacto nuevo: quiénes somos y cómo empezar.",
+      "description": "Para un contacto nuevo: quiénes son y cómo empezar.",
       "goal": "welcome",
       "verticals": [
         "all"
@@ -3066,11 +3073,11 @@
     },
     {
       "key": "wa_gal_welcome",
-      "name": "Galería · bienvenida (WhatsApp)",
+      "name": "Bienvenida",
       "flow": null,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Bienvenida por WhatsApp a un contacto nuevo que aceptó recibir mensajes.",
+      "description": "Para un contacto nuevo que aceptó recibir mensajes.",
       "goal": "welcome",
       "verticals": [
         "all"
@@ -3088,11 +3095,11 @@
     },
     {
       "key": "gal_promotion",
-      "name": "Galería · promoción",
+      "name": "Promoción",
       "flow": null,
       "channel": "email",
       "category": "marketing",
-      "description": "Promoción por tiempo limitado.",
+      "description": "Una promoción por tiempo limitado.",
       "goal": "promotion",
       "verticals": [
         "all"
@@ -3120,11 +3127,11 @@
     },
     {
       "key": "wa_gal_promotion",
-      "name": "Galería · promoción (WhatsApp)",
+      "name": "Promoción",
       "flow": null,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Promoción por tiempo limitado por WhatsApp.",
+      "description": "Una promoción por tiempo limitado.",
       "goal": "promotion",
       "verticals": [
         "all"
@@ -3148,11 +3155,11 @@
     },
     {
       "key": "gal_news",
-      "name": "Galería · novedad",
+      "name": "Novedad",
       "flow": null,
       "channel": "email",
       "category": "marketing",
-      "description": "Una novedad del negocio: producto, servicio, sede u horario.",
+      "description": "Algo nuevo en tu negocio: producto, servicio, sede u horario.",
       "goal": "news",
       "verticals": [
         "all"
@@ -3176,11 +3183,11 @@
     },
     {
       "key": "wa_gal_news",
-      "name": "Galería · novedad (WhatsApp)",
+      "name": "Novedad",
       "flow": null,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Una novedad del negocio por WhatsApp.",
+      "description": "Algo nuevo en tu negocio: producto, servicio, sede u horario.",
       "goal": "news",
       "verticals": [
         "all"
@@ -3198,11 +3205,11 @@
     },
     {
       "key": "gal_reminder",
-      "name": "Galería · recordatorio",
+      "name": "Recordatorio",
       "flow": null,
       "channel": "email",
       "category": "marketing",
-      "description": "Recordatorio de un control, mantenimiento o fecha pendiente.",
+      "description": "Recuerda un control, un mantenimiento o una fecha pendiente.",
       "goal": "reminder",
       "verticals": [
         "professional",
@@ -3241,11 +3248,11 @@
     },
     {
       "key": "wa_gal_reminder",
-      "name": "Galería · recordatorio (WhatsApp)",
+      "name": "Recordatorio",
       "flow": null,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Recordatorio de un control o mantenimiento por WhatsApp.",
+      "description": "Recuerda un control, un mantenimiento o una fecha pendiente.",
       "goal": "reminder",
       "verticals": [
         "professional",
@@ -3277,11 +3284,11 @@
     },
     {
       "key": "gal_event_invite",
-      "name": "Galería · invitación a evento",
+      "name": "Invitación a un evento",
       "flow": null,
       "channel": "email",
       "category": "marketing",
-      "description": "Invitación a un evento, taller o webinar.",
+      "description": "Invita a un evento, un taller o una charla en línea.",
       "goal": "event_invite",
       "verticals": [
         "all"
@@ -3305,11 +3312,11 @@
     },
     {
       "key": "wa_gal_event_invite",
-      "name": "Galería · invitación a evento (WhatsApp)",
+      "name": "Invitación a un evento",
       "flow": null,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Invitación a un evento por WhatsApp.",
+      "description": "Invita a un evento, un taller o una charla en línea.",
       "goal": "event_invite",
       "verticals": [
         "all"
@@ -3338,11 +3345,11 @@
     },
     {
       "key": "gal_seasonal",
-      "name": "Galería · saludo de temporada",
+      "name": "Saludo de temporada",
       "flow": null,
       "channel": "email",
       "category": "marketing",
-      "description": "Saludo de una fecha especial (temporada, festividad o fin de año).",
+      "description": "Saluda en una fecha especial: temporada, festividad o fin de año.",
       "goal": "seasonal",
       "verticals": [
         "all"
@@ -3366,11 +3373,11 @@
     },
     {
       "key": "wa_gal_seasonal",
-      "name": "Galería · saludo de temporada (WhatsApp)",
+      "name": "Saludo de temporada",
       "flow": null,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Saludo de temporada por WhatsApp.",
+      "description": "Saluda en una fecha especial: temporada, festividad o fin de año.",
       "goal": "seasonal",
       "verticals": [
         "all"
@@ -3388,11 +3395,11 @@
     },
     {
       "key": "gal_survey",
-      "name": "Galería · encuesta",
+      "name": "Encuesta",
       "flow": null,
       "channel": "email",
       "category": "marketing",
-      "description": "Encuesta corta de satisfacción (una pregunta).",
+      "description": "Una pregunta corta para saber cómo le fue.",
       "goal": "survey",
       "verticals": [
         "all"
@@ -3413,11 +3420,11 @@
     },
     {
       "key": "wa_gal_survey",
-      "name": "Galería · encuesta (WhatsApp)",
+      "name": "Encuesta",
       "flow": null,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Encuesta corta por WhatsApp con botones.",
+      "description": "Una pregunta corta que se responde con un botón.",
       "goal": "survey",
       "verticals": [
         "all"
@@ -3451,11 +3458,11 @@
     },
     {
       "key": "gal_review",
-      "name": "Galería · reseña",
+      "name": "Pedir una reseña",
       "flow": null,
       "channel": "email",
       "category": "marketing",
-      "description": "Pedir una reseña en Google.",
+      "description": "Pide una reseña en Google.",
       "goal": "review",
       "verticals": [
         "all"
@@ -3477,11 +3484,11 @@
     },
     {
       "key": "wa_gal_review",
-      "name": "Galería · reseña (WhatsApp)",
+      "name": "Pedir una reseña",
       "flow": null,
       "channel": "whatsapp",
       "category": "marketing",
-      "description": "Pedir una reseña en Google por WhatsApp.",
+      "description": "Pide una reseña en Google.",
       "goal": "review",
       "verticals": [
         "all"

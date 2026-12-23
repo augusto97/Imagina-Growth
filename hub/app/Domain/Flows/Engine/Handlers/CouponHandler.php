@@ -35,6 +35,9 @@ final class CouponHandler implements NodeHandler
     /** La tienda crea el cupón del formulario mientras el flujo ya arrancó: se le esperan unos minutos antes de crear otro. */
     private const WIDGET_WAIT_MINUTES = 3;
 
+    /** Mientras la tienda no responde, cada cuánto se mira si ya creó el del formulario (`FinishCoupon` lo intenta tres días). */
+    private const PENDING_MINUTES = 10;
+
     public function handle(RunState $state, array $node): Outcome
     {
         if ($state->isHoldout()) {
@@ -68,6 +71,10 @@ final class CouponHandler implements NodeHandler
             if ($given !== null) {
                 return $this->reuse($state, $given);
             }
+            if (WidgetCoupons::pending($capture) !== null) {
+                // La tienda no alcanzó a crearlo y se está terminando en la cola (0.84.0): es el mismo cupón, no otro.
+                return Outcome::deferred($state->now->addMinutes(self::PENDING_MINUTES), 'widget_coupon');
+            }
             if ($this->mayStillArrive($state, $widget, $capture)) {
                 return Outcome::deferred($state->now->addMinute(), 'widget_coupon');
             }
@@ -82,7 +89,7 @@ final class CouponHandler implements NodeHandler
                 expiresInDays: $days,
                 prefix: (string) ($c['prefix'] ?? 'IGR'),
                 minimumAmount: isset($c['minimum_amount']) && $c['minimum_amount'] !== '' ? number_format((float) $c['minimum_amount'], 2, '.', '') : null,
-                description: __('Flujo «:name»', ['name' => mb_substr($state->flow->name, 0, 120)]),
+                description: __('Automatización «:name»', ['name' => mb_substr($state->flow->name, 0, 120)]),
             ));
         } catch (CouponIssueException $e) {
             $tries = (int) ($state->stepDetails()['tries'] ?? 0);

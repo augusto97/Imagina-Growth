@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { blockedByError } from '@/lib/staleQuery';
 import { type ChatFormKind, type ChatFormRef, useWhatsAppForms } from './api';
 
 const REF = '|';
@@ -15,7 +16,7 @@ export function ChatFormPicker({ id, kinds, value, onChange, disabled = false }:
     const { workspace } = useWorkspace();
     const forms = useWhatsAppForms(workspace.id);
     if (forms.isPending) return <Skeleton className="igr:h-9" />;
-    if (forms.isError) return <p className="igr:text-xs igr:text-destructive">{t('channels.forms.loadError')}</p>;
+    if (blockedByError(forms)) return <p className="igr:text-caption igr:text-destructive">{t('channels.forms.loadError')}</p>;
 
     const groups = forms.data.kinds.filter((k) => kinds.includes(k.kind));
     const current = value ? `${value.kind}${REF}${value.source}` : '';
@@ -49,8 +50,8 @@ export function ChatFormPicker({ id, kinds, value, onChange, disabled = false }:
                         </optgroup>
                     ))}
             </Select>
-            {empty ? <p className="igr:text-xs igr:text-muted-foreground">{t(kinds.includes('booking') ? 'channels.forms.emptyAll' : 'channels.forms.empty')}</p> : null}
-            {!forms.data.available ? <p className="igr:text-xs igr:text-muted-foreground">{t('channels.forms.official')}</p> : null}
+            {empty ? <p className="igr:text-caption igr:text-muted-foreground">{t(kinds.includes('booking') ? 'channels.forms.emptyAll' : 'channels.forms.empty')}</p> : null}
+            {!forms.data.available ? <p className="igr:text-caption igr:text-muted-foreground">{t('channels.forms.official')}</p> : null}
         </div>
     );
 }

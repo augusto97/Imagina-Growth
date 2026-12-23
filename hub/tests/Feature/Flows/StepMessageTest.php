@@ -48,7 +48,7 @@ it('trae el texto de cada plantilla para el paso: WhatsApp con su estado de Meta
 
     expect($by->has(substr($own, 0)))->toBeTrue()
         ->and($by->pluck('name'))->not->toContain('Vieja')
-        ->and($by[$own])->toMatchArray(['channel' => 'whatsapp', 'preview' => "Hola {{ contacto.nombre }}, tu carrito:\n{{ carrito.url_restaurar }}", 'wa_status' => 'REJECTED', 'wa_rejected_reason' => 'INCORRECT_CATEGORY', 'subject' => null])
+        ->and($by[$own])->toMatchArray(['channel' => 'whatsapp', 'preview' => "Hola {{ contacto.nombre }}, tu carrito:\n{{ carrito.url_restaurar }}", 'wa_status' => 'REJECTED', 'wa_rejected_reason' => 'la categoría no corresponde al contenido', 'subject' => null])
         ->and($by[$linked]['preview'])->toBe('Hola {{ contacto.nombre }}, tu pedido {{ pedido.numero }} espera el pago. {{3}}')
         ->and($by[$linked]['wa_status'])->toBe('APPROVED')
         ->and($by[$sms])->toMatchArray(['preview' => '{{ tienda.nombre }}: vuelve pronto', 'wa_status' => null])

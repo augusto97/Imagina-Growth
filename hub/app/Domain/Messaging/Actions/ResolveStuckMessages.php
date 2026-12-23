@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Actions;
 
 use App\Domain\Consent\Policy\PolicyDecision;
+use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Jobs\SendMessageJob;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Sending\StopQueuedMessage;
@@ -76,6 +77,7 @@ final class ResolveStuckMessages
                         : __('El envío no se confirmó tras un reintento.');
                     $message->forceFill(['status' => 'failed', 'error_code' => self::CODE, 'failed_reason' => $reason])->save();
                     $this->events->emit($workspace, $message, 'message.failed', ['reason' => $reason, 'error_code' => self::CODE]);
+                    ChatPulse::delivery($message); // si era de un chat, sigue esperando y se avisa (0.84.0)
                     $out['failed']++;
                 }
             });

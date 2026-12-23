@@ -8,6 +8,7 @@ use App\Domain\Messaging\Coexistence\BusinessAppMessages;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\MetaPageSubscription;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -29,7 +30,7 @@ final class SubscribePageEchoesCommand extends Command
     {
         $ok = $failed = 0;
         ChannelAccount::withoutWorkspaceScope()->where('provider', 'meta_messenger')->where('status', '!=', 'disconnected')->orderBy('id')
-            ->each(function (ChannelAccount $account) use ($current, &$ok, &$failed): void {
+            ->each(fn (ChannelAccount $account): bool => KeepGoing::run('messenger.echoes', function () use ($account, $current, &$ok, &$failed): void {
                 $state = is_array($account->config['echoes'] ?? null) ? $account->config['echoes'] : [];
                 $tried = is_string($state['tried_at'] ?? null) ? CarbonImmutable::parse($state['tried_at']) : null;
                 if (($state['subscribed'] ?? false) === true || ($tried !== null && $tried->greaterThan(now()->subDay()))) {
@@ -48,7 +49,7 @@ final class SubscribePageEchoesCommand extends Command
                     Log::notice('igr.messaging.page_echoes_not_subscribed', ['account' => $account->id, 'error' => $result['error']]);
                 }
                 $done ? $ok++ : $failed++;
-            });
+            }, ['workspace' => $account->workspace_id, 'channel' => $account->id]) || true);
         $this->line("Páginas suscritas: {$ok}; Meta no quiso: {$failed}");
 
         return self::SUCCESS;

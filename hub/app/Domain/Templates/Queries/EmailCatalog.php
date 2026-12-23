@@ -38,14 +38,13 @@ final class EmailCatalog
     private const TALLY_ROWS = 5000;
 
     /**
-     * El sitio de la tienda: el primer sitio conectado del espacio de trabajo y su moneda.
+     * El sitio de la tienda (`Site::mainSite`) y su moneda.
      *
      * @return array{id: string, currency: string}|null
      */
     public static function site(string $workspaceId): ?array
     {
-        $site = Site::withoutWorkspaceScope()->where('workspace_id', $workspaceId)
-            ->whereIn('status', [Site::STATUS_CONNECTED, Site::STATUS_DEGRADED])->orderBy('created_at')->first(['id', 'currency']);
+        $site = Site::withoutWorkspaceScope()->where('workspace_id', $workspaceId)->mainSite()->first(['id', 'currency']);
         if (! $site instanceof Site) {
             return null;
         }

@@ -24,7 +24,7 @@ final class ConnectSocialAccount
     public function __construct(private readonly CurrentWorkspace $current, private readonly RecordAuditLog $audit) {}
 
     /**
-     * @param  array<string, string>  $config  page_id, page_access_token y, para Instagram, ig_user_id
+     * @param  array<string, string>  $config  page_id, page_access_token y, para Instagram, ig_user_id (vacío: la vinculada a la página)
      *
      * @throws ValidationException
      */
@@ -37,6 +37,9 @@ final class ConnectSocialAccount
         }
         if (ChannelAccount::withoutWorkspaceScope()->where('provider', $driver->provider())->where('external_id', $info['external_id'])->where('status', '!=', 'disconnected')->where('workspace_id', '!=', $this->current->id())->exists()) {
             throw ValidationException::withMessages(['page_id' => __('Esa cuenta ya está conectada en otro negocio de Imagina Growth. Desconéctala allá y vuelve a intentarlo.')]);
+        }
+        if ($channel === Channel::Instagram) {
+            $config['ig_user_id'] = $info['external_id'];
         }
         // La misma cuenta de antes, aunque se haya desconectado (0.77.0): conserva sus chats, sus reglas y sus ajustes.
         $existing = ChannelAccount::previous($driver->provider(), $info['external_id']);

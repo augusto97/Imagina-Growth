@@ -3,6 +3,7 @@ import { describe as describeSegment } from '@/features/segments/humanize';
 import { pushNodeConfig, pushNodeProblems } from '@/features/onsite/push/push';
 import type { Group } from '@/features/segments/types';
 import { branchLabel, eventLabel, summarize } from '../catalog';
+import { completeGroup } from '../definition';
 import type { FlowOptions, Goal, GraphNode, Trigger } from '../types';
 import { messageExcerpt, stepTemplate } from './messagePreview';
 
@@ -56,7 +57,7 @@ function conditionText(t: TFunction, c: Record<string, unknown>, options: FlowOp
         return { text: t('flows.canvas.summary.pickCondition'), incomplete: true };
     }
     const names = Object.fromEntries((options?.segments ?? []).map((s) => [s.id, s.name]));
-    return { text: t('flows.canvas.summary.question', { text: describeSegment(t, definition, names) }), incomplete: false };
+    return { text: t('flows.canvas.summary.question', { text: describeSegment(t, completeGroup(definition), names) }), incomplete: false };
 }
 
 export function describeNode(t: TFunction, node: GraphNode, ctx: DescribeContext): NodeDescription {

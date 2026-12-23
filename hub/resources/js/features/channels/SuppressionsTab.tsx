@@ -2,26 +2,27 @@ import { Ban, FileUp, Plus, Search } from 'lucide-react';
 import { type SyntheticEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Badge } from '@/components/ui/badge';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FileField } from '@/components/ui/file-field';
 import { Input, Select } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDate, formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { type ChannelKind, type Suppression, useSuppressionMutations, useSuppressions } from './api';
 import { fieldError } from './shared';
 
 const REASONS: Suppression['reason'][] = ['bounce', 'complaint', 'unsubscribe', 'rne', 'repep', 'manual', 'wa_block', 'erased'];
 
+/** «No reciben mensajes» (cumplimiento.md §9): quién no recibe, por qué y desde cuándo, en filas. Agregar y traer un registro van en su diálogo. */
 export function SuppressionsTab() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
@@ -31,6 +32,7 @@ export function SuppressionsTab() {
     const list = useSuppressions(workspace.id, params);
     const m = useSuppressionMutations(workspace.id);
     const [adding, setAdding] = useState(false);
+    const [importing, setImporting] = useState(false);
     const [removing, setRemoving] = useState<Suppression | null>(null);
     const [value, setValue] = useState({ channel: 'email' as ChannelKind, value: '' });
     const [registry, setRegistry] = useState<{ country: 'CO' | 'MX'; file: File | null }>({ country: (workspace.country === 'MX' ? 'MX' : 'CO'), file: null });
@@ -61,9 +63,28 @@ export function SuppressionsTab() {
         );
     };
 
+    const filtering = params.q !== '' || params.channel !== '' || params.reason !== '';
+    const rows = list.data?.data ?? [];
+
     return (
-        <div className="igr:grid igr:gap-4 igr:lg:grid-cols-[1fr_320px]">
-            <div className="igr:space-y-3">
+        <div className="igr:space-y-4">
+            <div className="igr:flex igr:flex-wrap igr:items-start igr:justify-between igr:gap-3">
+                <p className="igr:max-w-prose igr:text-support igr:text-muted-foreground">{t('channels.suppressions.description')}</p>
+                <div className="igr:flex igr:flex-wrap igr:gap-2">
+                    {canAdmin ? (
+                        <Button type="button" variant="outline" onClick={() => setImporting(true)}>
+                            <FileUp />
+                            {t('channels.suppressions.importRegistry')}
+                        </Button>
+                    ) : null}
+                    <Button type="button" onClick={() => setAdding(true)}>
+                        <Plus />
+                        {t('channels.suppressions.add')}
+                    </Button>
+                </div>
+            </div>
+            {/* Sin nadie en la lista no hay nada que buscar (0.84.0, guía v5). */}
+            {filtering || rows.length > 0 ? (
                 <form
                     className="igr:flex igr:flex-wrap igr:gap-2"
                     onSubmit={(e) => {
@@ -71,11 +92,11 @@ export function SuppressionsTab() {
                         setParams({ ...params, q: search.trim(), page: 1 });
                     }}
                 >
-                    <div className="igr:relative igr:min-w-56 igr:flex-1">
-                        <Search className="igr:pointer-events-none igr:absolute igr:top-2 igr:left-2.5 igr:size-4 igr:text-muted-foreground" aria-hidden="true" />
-                        <Input aria-label={t('channels.suppressions.search')} placeholder={t('channels.suppressions.search')} className="igr:pl-8" value={search} onChange={(e) => setSearch(e.target.value)} />
+                    <div className="igr:relative igr:w-full igr:sm:max-w-xs igr:sm:flex-1">
+                        <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-3 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden="true" />
+                        <Input aria-label={t('channels.suppressions.search')} placeholder={t('channels.suppressions.search')} className="igr:pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
                     </div>
-                    <Select aria-label={t('channels.suppressions.channel')} value={params.channel} onChange={(e) => setParams({ ...params, channel: e.target.value, page: 1 })} className="igr:w-auto">
+                    <Select aria-label={t('channels.suppressions.channel')} value={params.channel} onChange={(e) => setParams({ ...params, channel: e.target.value, page: 1 })} className="igr:w-auto igr:max-sm:flex-1">
                         <option value="">{t('channels.suppressions.allChannels')}</option>
                         {(['email', 'whatsapp', 'sms'] as const).map((c) => (
                             <option key={c} value={c}>
@@ -83,7 +104,7 @@ export function SuppressionsTab() {
                             </option>
                         ))}
                     </Select>
-                    <Select aria-label={t('channels.suppressions.reason')} value={params.reason} onChange={(e) => setParams({ ...params, reason: e.target.value, page: 1 })} className="igr:w-auto">
+                    <Select aria-label={t('channels.suppressions.reason')} value={params.reason} onChange={(e) => setParams({ ...params, reason: e.target.value, page: 1 })} className="igr:w-auto igr:max-w-60 igr:max-sm:flex-1">
                         <option value="">{t('channels.suppressions.allReasons')}</option>
                         {REASONS.map((r) => (
                             <option key={r} value={r}>
@@ -91,119 +112,121 @@ export function SuppressionsTab() {
                             </option>
                         ))}
                     </Select>
-                    <Button type="button" onClick={() => setAdding(true)}>
-                        <Plus />
-                        {t('channels.suppressions.add')}
-                    </Button>
                 </form>
-                {list.isError ? (
-                    <ErrorState error={list.error} onRetry={() => void list.refetch()} />
-                ) : list.isPending ? (
-                    <Skeleton className="igr:h-48" />
-                ) : list.data.data.length === 0 ? (
-                    <EmptyState icon={Ban} title={t('channels.suppressions.empty')} description={t('channels.suppressions.emptyHelp')} />
-                ) : (
-                    <div className="igr:overflow-x-auto igr:rounded-lg igr:border">
-                        <Table>
-                            <THead>
-                                <TR>
-                                    <TH>{t('channels.suppressions.contact')}</TH>
-                                    <TH>{t('channels.suppressions.channel')}</TH>
-                                    <TH>{t('channels.suppressions.reason')}</TH>
-                                    <TH>{t('channels.suppressions.date')}</TH>
-                                    <TH className="igr:sr-only">{t('channels.suppressions.remove')}</TH>
-                                </TR>
-                            </THead>
-                            <TBody>
-                                {list.data.data.map((s) => (
-                                    <TR key={s.id}>
-                                        <TD>
-                                            {s.contact ? (
-                                                <Link className="igr:hover:underline" to={`/w/${workspace.id}/contactos/${s.contact.id}`}>
-                                                    <span className="igr:block igr:text-[13px] igr:font-medium">{s.contact.name}</span>
-                                                    <span className="igr:block igr:text-xs igr:text-muted-foreground">{s.contact.value}</span>
-                                                </Link>
-                                            ) : (
-                                                <span className="igr:text-xs igr:text-muted-foreground">{t('channels.suppressions.protected')}</span>
-                                            )}
-                                        </TD>
-                                        <TD>{t(`channels.tabs.${s.channel}`)}</TD>
-                                        <TD>
-                                            <Badge variant={s.reason === 'complaint' || s.reason === 'bounce' ? 'destructive' : 'secondary'}>{t(`channels.suppressions.reasons.${s.reason}`)}</Badge>
-                                            {s.locked ? <span className="igr:mt-1 igr:block igr:max-w-56 igr:text-xs igr:text-muted-foreground">{t(`channels.suppressions.locked.${s.locked}`)}</span> : null}
-                                        </TD>
-                                        <TD className="igr:whitespace-nowrap igr:text-muted-foreground">{formatDate(s.created_at, workspace.locale, workspace.timezone)}</TD>
-                                        <TD className="igr:text-right">
-                                            {canAdmin && !s.locked && (
-                                                <Button variant="ghost" size="sm" onClick={() => setRemoving(s)}>
-                                                    {t('channels.suppressions.remove')}
-                                                </Button>
-                                            )}
-                                        </TD>
-                                    </TR>
-                                ))}
-                            </TBody>
-                        </Table>
-                    </div>
-                )}
-                {list.data && list.data.meta.last_page > 1 && (
-                    <div className="igr:flex igr:justify-end igr:gap-2">
-                        <Button variant="outline" size="sm" disabled={params.page <= 1} onClick={() => setParams({ ...params, page: params.page - 1 })}>
-                            {t('common.previous')}
-                        </Button>
-                        <Button variant="outline" size="sm" disabled={params.page >= list.data.meta.last_page} onClick={() => setParams({ ...params, page: params.page + 1 })}>
-                            {t('common.next')}
-                        </Button>
-                    </div>
-                )}
-            </div>
-            {canAdmin && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="igr:flex igr:items-center igr:gap-2">
-                            <FileUp className="igr:size-4 igr:text-muted-foreground" aria-hidden="true" />
-                            {t('channels.suppressions.registryTitle')}
-                        </CardTitle>
-                        <CardDescription>{t('channels.suppressions.registryHelp')}</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={importRegistry} className="igr:space-y-3">
-                            <div className="igr:space-y-1">
-                                <Label htmlFor="rne-country">{t('channels.suppressions.country')}</Label>
-                                <Select id="rne-country" value={registry.country} onChange={(e) => setRegistry({ ...registry, country: e.target.value as 'CO' | 'MX' })}>
-                                    <option value="CO">{t('channels.suppressions.reasons.rne')}</option>
-                                    <option value="MX">{t('channels.suppressions.reasons.repep')}</option>
-                                </Select>
-                            </div>
-                            <div className="igr:space-y-1">
-                                <span className="igr:text-[13px] igr:font-medium">{t('channels.suppressions.file')}</span>
-                                {/* Selector propio: el control nativo del navegador sale en inglés. */}
-                                <label className="igr:flex igr:cursor-pointer igr:items-center igr:gap-2 igr:rounded-md igr:border igr:border-dashed igr:px-3 igr:py-2 igr:text-[13px] igr:hover:bg-muted/50 igr:focus-within:ring-2 igr:focus-within:ring-ring">
-                                    <FileUp className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden="true" />
-                                    <span className={cn('igr:truncate', !registry.file && 'igr:text-muted-foreground')}>{registry.file?.name ?? t('channels.suppressions.chooseFile')}</span>
-                                    <input type="file" accept=".csv,.txt,text/csv,text/plain" className="igr:sr-only" onChange={(e) => setRegistry({ ...registry, file: e.target.files?.[0] ?? null })} />
-                                </label>
-                            </div>
-                            <Button type="submit" loading={m.registry.isPending} disabled={!registry.file}>
-                                {t('channels.suppressions.import')}
+            ) : null}
+            <StaleLine query={list} />
+            {blockedByError(list) ? (
+                <ErrorState error={list.error} onRetry={() => void list.refetch()} />
+            ) : list.isPending ? (
+                <Skeleton className="igr:h-48 igr:rounded-xl" />
+            ) : rows.length === 0 ? (
+                <EmptyState
+                    icon={Ban}
+                    title={t(filtering ? 'channels.suppressions.noMatch' : 'channels.suppressions.empty')}
+                    description={filtering ? undefined : t('channels.suppressions.emptyHelp')}
+                    action={
+                        filtering ? (
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    setSearch('');
+                                    setParams({ q: '', channel: '', reason: '', page: 1 });
+                                }}
+                            >
+                                {t('channels.suppressions.clear')}
                             </Button>
-                        </form>
-                        {list.data && list.data.imports.length > 0 && (
-                            <div className="igr:mt-4 igr:space-y-1">
-                                <h4 className="igr:text-xs igr:font-semibold igr:text-muted-foreground">{t('channels.suppressions.lastImports')}</h4>
-                                <ul className="igr:space-y-1 igr:text-xs">
-                                    {list.data.imports.map((i) => (
-                                        <li key={i.imported_at} className="igr:flex igr:justify-between igr:gap-2">
-                                            <span>{t(`channels.suppressions.reasons.${i.country === 'CO' ? 'rne' : 'repep'}`)} · {formatDate(i.imported_at, workspace.locale, workspace.timezone)}</span>
-                                            <span className="igr:text-muted-foreground">{t('channels.suppressions.imported', { rows: formatNumber(i.rows), added: formatNumber(i.added) })}</span>
-                                        </li>
-                                    ))}
-                                </ul>
+                        ) : undefined
+                    }
+                />
+            ) : (
+                <ul className="igr:divide-y igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card igr:shadow-xs">
+                    {rows.map((s) => (
+                        <li
+                            key={s.id}
+                            className="igr:grid igr:grid-cols-[minmax(0,1fr)_auto] igr:items-center igr:gap-x-4 igr:gap-y-1.5 igr:px-4 igr:py-3 igr:text-support igr:md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_7rem_4.5rem]"
+                        >
+                            {s.contact ? (
+                                <Link className="igr:min-w-0 igr:hover:underline" to={`/w/${workspace.id}/contactos/${s.contact.id}`}>
+                                    <span className="igr:block igr:truncate igr:font-medium">{s.contact.name}</span>
+                                    <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">{s.contact.value}</span>
+                                </Link>
+                            ) : (
+                                <span className="igr:min-w-0 igr:text-muted-foreground">{t('channels.suppressions.protected')}</span>
+                            )}
+                            <div className="igr:min-w-0 igr:max-md:col-span-2 igr:max-md:row-start-2">
+                                {/* En rojo solo lo que le hace daño a tus envíos: un rebote o una queja de spam. */}
+                                <p className={cn('igr:font-medium', (s.reason === 'complaint' || s.reason === 'bounce') && 'igr:text-destructive')}>
+                                    {t(`channels.suppressions.reasons.${s.reason}`)} · {t(`channels.tabs.${s.channel}`)}
+                                </p>
+                                {s.locked ? <p className="igr:text-caption igr:text-muted-foreground">{t(`channels.suppressions.locked.${s.locked}`)}</p> : null}
+                                <p className="igr:text-caption igr:text-muted-foreground igr:md:hidden">{t('channels.suppressions.since', { date: formatDate(s.created_at, workspace.locale, workspace.timezone) })}</p>
                             </div>
-                        )}
-                    </CardContent>
-                </Card>
+                            <span className="igr:text-right igr:text-caption igr:text-muted-foreground igr:max-md:hidden">{formatDate(s.created_at, workspace.locale, workspace.timezone)}</span>
+                            <div className="igr:text-right igr:max-md:row-start-1 igr:max-md:col-start-2 igr:max-md:empty:hidden">
+                                {canAdmin && !s.locked ? (
+                                    <Button variant="ghost" size="sm" onClick={() => setRemoving(s)}>
+                                        {t('channels.suppressions.remove')}
+                                    </Button>
+                                ) : null}
+                            </div>
+                        </li>
+                    ))}
+                </ul>
             )}
+            {list.data && list.data.meta.last_page > 1 && (
+                <div className="igr:flex igr:justify-end igr:gap-2">
+                    <Button variant="outline" size="sm" disabled={params.page <= 1} onClick={() => setParams({ ...params, page: params.page - 1 })}>
+                        {t('common.previous')}
+                    </Button>
+                    <Button variant="outline" size="sm" disabled={params.page >= list.data.meta.last_page} onClick={() => setParams({ ...params, page: params.page + 1 })}>
+                        {t('common.next')}
+                    </Button>
+                </div>
+            )}
+            <Dialog open={importing} onOpenChange={setImporting}>
+                <DialogContent className="igr:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{t('channels.suppressions.registryTitle')}</DialogTitle>
+                        <DialogDescription>{t('channels.suppressions.registryHelp')}</DialogDescription>
+                    </DialogHeader>
+                    <form id="igr-registry-form" onSubmit={importRegistry} className="igr:space-y-4">
+                        <div className="igr:space-y-1.5">
+                            <Label htmlFor="rne-country">{t('channels.suppressions.registry')}</Label>
+                            <Select id="rne-country" value={registry.country} onChange={(e) => setRegistry({ ...registry, country: e.target.value as 'CO' | 'MX' })}>
+                                <option value="CO">{t('channels.suppressions.reasons.rne')}</option>
+                                <option value="MX">{t('channels.suppressions.reasons.repep')}</option>
+                            </Select>
+                        </div>
+                        <div className="igr:space-y-1.5">
+                            <Label htmlFor="sup-file">{t('channels.suppressions.file')}</Label>
+                            <FileField id="sup-file" accept=".csv,.txt,text/csv,text/plain" file={registry.file} onChange={(file) => setRegistry({ ...registry, file })} />
+                        </div>
+                    </form>
+                    {list.data && list.data.imports.length > 0 ? (
+                        <div className="igr:text-caption">
+                            <h3 className="igr:font-medium igr:text-muted-foreground">{t('channels.suppressions.lastImports')}</h3>
+                            <ul className="igr:mt-1 igr:divide-y">
+                                {list.data.imports.map((i) => (
+                                    <li key={i.imported_at} className="igr:flex igr:justify-between igr:gap-3 igr:py-1.5">
+                                        <span>
+                                            {t(`channels.suppressions.reasons.${i.country === 'CO' ? 'rne' : 'repep'}`)} · {formatDate(i.imported_at, workspace.locale, workspace.timezone)}
+                                        </span>
+                                        <span className="igr:text-right igr:text-muted-foreground">{t('channels.suppressions.imported', { rows: formatNumber(i.rows), added: formatNumber(i.added) })}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setImporting(false)}>
+                            {t('common.close')}
+                        </Button>
+                        <Button type="submit" form="igr-registry-form" loading={m.registry.isPending} disabled={!registry.file}>
+                            {t('channels.suppressions.import')}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
             {removing ? (
                 <ConfirmDialog
                     open
@@ -228,9 +251,10 @@ export function SuppressionsTab() {
                 <DialogContent className="igr:max-w-md">
                     <DialogHeader>
                         <DialogTitle>{t('channels.suppressions.addTitle')}</DialogTitle>
+                        <DialogDescription>{t('channels.suppressions.addHelp')}</DialogDescription>
                     </DialogHeader>
-                    <form id="igr-supp-form" onSubmit={add} className="igr:grid igr:gap-3">
-                        <div className="igr:space-y-1">
+                    <form id="igr-supp-form" onSubmit={add} className="igr:grid igr:gap-4">
+                        <div className="igr:space-y-1.5">
                             <Label htmlFor="sup-channel">{t('channels.suppressions.channel')}</Label>
                             <Select id="sup-channel" value={value.channel} onChange={(e) => setValue({ ...value, channel: e.target.value as ChannelKind })}>
                                 {(['email', 'whatsapp', 'sms'] as const).map((c) => (
@@ -240,7 +264,7 @@ export function SuppressionsTab() {
                                 ))}
                             </Select>
                         </div>
-                        <div className="igr:space-y-1">
+                        <div className="igr:space-y-1.5">
                             <Label htmlFor="sup-value">{t('channels.suppressions.value')}</Label>
                             <Input id="sup-value" required value={value.value} onChange={(e) => setValue({ ...value, value: e.target.value })} />
                             <FieldError message={fieldError(m.add.error, 'value')} />

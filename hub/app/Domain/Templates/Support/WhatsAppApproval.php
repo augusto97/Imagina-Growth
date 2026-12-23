@@ -40,6 +40,9 @@ final class WhatsAppApproval
     /** El número elegido ya no está conectado (0.77.0). */
     public const NUMBER_GONE = 'number_gone';
 
+    /** Lo que Meta o el negocio pueden arreglar sin tocar la automatización: sus mensajes esperan (0.84.0, `SendHandler`). */
+    public const CAN_RECOVER = [self::PENDING, self::REJECTED, self::PAUSED, self::DISABLED, self::NOT_LINKED, self::OTHER_NUMBER];
+
     /**
      * Null si la plantilla (ID interno o público `tpl_…`) se puede enviar; si no, el código y el motivo en palabras. Con
      * `$accountId` (ID interno o público del número elegido, 0.77.0), tiene que estar aprobada en ese número; sin él, en

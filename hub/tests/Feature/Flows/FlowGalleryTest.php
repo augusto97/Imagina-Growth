@@ -6,6 +6,7 @@ use App\Domain\Flows\Models\Flow;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Feature\Agency\AgencyWorld;
 use Tests\Feature\Flows\Support\FlowFixtures;
 
 /*
@@ -39,6 +40,26 @@ it('cada flujo de la biblioteca tiene objetivo y audiencia, y los de una estrate
     $this->ws->forceFill(['vertical' => 'health'])->save();
     $health = collect($this->actingAs($this->owner)->getJson($this->api('/library'))->json('data'))->keyBy('key');
     expect($health['appointment_confirmation']['rank'])->toBe(1)->and($health['abandoned_cart']['rank'])->toBeNull();
+});
+
+it('las condiciones de cada recorrido listo traen todo lo que la pantalla muestra (0.84.0)', function () {
+    // «Navegación abandonada» venía sin filtros ni medida: «Ver recorrido» y su constructor rompían la pantalla (M9).
+    $walk = function (array $group, string $key) use (&$walk): void {
+        foreach ($group['conditions'] as $c) {
+            if (isset($c['conditions'])) {
+                $walk($c, $key);
+            } elseif (($c['type'] ?? null) === 'event') {
+                expect($c)->toHaveKeys(['event', 'filters', 'measure', 'operator'], "Automatización «{$key}»: una condición de evento incompleta.");
+            }
+        }
+    };
+    foreach ([...FlowLibrary::all(), ...FlowLibrary::extras()] as $flow) {
+        foreach ($flow['graph']['nodes'] ?? [] as $node) {
+            if (is_array($node['config']['definition'] ?? null)) {
+                $walk($node['config']['definition'], $flow['key']);
+            }
+        }
+    }
 });
 
 it('muestra el recorrido y los mensajes de un flujo listo antes de crearlo', function () {
@@ -178,4 +199,12 @@ it('la lista trae los canales, los pasos, la minigráfica de 30 días y el mismo
     expect($res->json('meta.totals'))->toMatchArray(['conversions' => 1, 'entered' => 2])
         ->and($res->json('meta.totals.daily.29'))->toBe(2)
         ->and($res->json('meta.totals.previous'))->toMatchArray(['conversions' => 1, 'entered' => 1, 'revenue' => '0.00', 'orders' => 0]);
+});
+
+it('R18: un negocio que empezó a vender el 25 de octubre no compara contra un tramo en el que no existía', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00:00', 'America/Bogota'));
+    AgencyWorld::order($this->ws, 90000, ['paid_at' => '2026-10-25 15:00:00']);
+    $this->actingAs($this->owner)->postJson($this->api('/library/abandoned_cart'), ['activate' => true])->assertCreated();
+
+    expect($this->actingAs($this->owner)->getJson($this->api())->assertOk()->json('meta.totals'))->toMatchArray(['previous' => null, 'conversions' => 0]);
 });

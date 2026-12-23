@@ -155,7 +155,7 @@ describe('automatización en el celular', () => {
         );
     });
 
-    it('una pausada se activa; sin versión publicada pide hacerlo en la computadora', async () => {
+    it('una pausada se activa; un borrador listo se revisa y se activa con la misma hoja (0.84.0, U6)', async () => {
         vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
         const post = vi.spyOn(api, 'post').mockResolvedValue(flowOf());
         const { unmount } = render(wrap(<MobileFlowView flow={flowOf({ status: 'paused' })} options={options} />));
@@ -163,10 +163,27 @@ describe('automatización en el celular', () => {
         await waitFor(() => expect(post).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1/activate'));
         unmount();
 
-        render(wrap(<MobileFlowView flow={flowOf({ status: 'draft', current_version: null, has_published: false })} options={options} />));
-        expect(screen.queryByRole('button', { name: 'Activar' })).not.toBeInTheDocument();
-        expect(screen.getByTestId('mobile-status-help')).toHaveTextContent('publícala desde una computadora');
-        expect(screen.getByText('Los resultados aparecen cuando la automatización esté publicada y activa.')).toBeInTheDocument();
+        const draft = flowOf({ status: 'draft', current_version: null, has_published: false, has_draft: true, issues: {}, revision: 'r1' });
+        vi.spyOn(api, 'get').mockImplementation((path: string) => Promise.resolve(path.endsWith('/entry') ? { waiting: null, threshold: null } : analyticsOf()));
+        post.mockResolvedValue({ ...draft, status: 'active', activated: true });
+        render(wrap(<MobileFlowView flow={draft} options={options} />));
+        await userEvent.click(screen.getByRole('button', { name: 'Revisar y activar' }));
+        const sheet = await screen.findByRole('dialog');
+        expect(within(sheet).getByRole('heading', { name: 'Qué va a salir' })).toBeInTheDocument();
+        const confirm = within(sheet).getByRole('button', { name: 'Publicar y activar' });
+        await waitFor(() => expect(confirm).toBeEnabled());
+        await userEvent.click(confirm);
+        await waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/w/ws_1/flows/flw_1/publish', { activate: true, base_revision: 'r1' }));
+        await waitFor(() => expect(useToasts.getState().toasts.map((x) => x.title)).toContain('Automatización activa'));
+    });
+
+    it('un borrador al que le falta algo dice cuánto, sin botón; y no repite que se edita en otra parte (0.84.0)', () => {
+        vi.spyOn(api, 'get').mockResolvedValue(analyticsOf());
+        const issues = { wa: ['Elige el mensaje de WhatsApp.'], mail: ['Elige una plantilla de correo para este envío.'] };
+        render(wrap(<MobileFlowView flow={flowOf({ status: 'draft', current_version: null, has_published: false, has_draft: true, issues })} options={options} />));
+        expect(screen.getByTestId('mobile-status-help')).toHaveTextContent('Le faltan 2 cosas para poder activarla');
+        expect(screen.queryByRole('button', { name: /activar/i })).not.toBeInTheDocument();
+        expect(screen.getAllByText(/en una computadora/)).toHaveLength(1);
     });
 
     it('la que espera a Meta no se activa a mano: dice que se activa sola', () => {
@@ -174,6 +191,7 @@ describe('automatización en el celular', () => {
         render(wrap(<MobileFlowView flow={flowOf({ status: 'draft', waiting: { since: '2026-11-01T10:00:00Z', reason: null } })} options={options} />));
         expect(screen.queryByRole('button', { name: 'Activar' })).not.toBeInTheDocument();
         expect(screen.getByTestId('mobile-status-help')).toHaveTextContent('Se activa sola cuando los apruebe');
+        expect(screen.getByRole('button', { name: 'No activarla todavía' })).toBeInTheDocument();
     });
 
     it('muestra los resultados del periodo y cambia de periodo', async () => {
@@ -184,7 +202,7 @@ describe('automatización en el celular', () => {
         expect(screen.getByTestId('mobile-converted')).toHaveTextContent('96');
         expect(screen.getByTestId('mobile-revenue')).toHaveTextContent('3.200.000');
         expect(screen.getByTestId('mobile-replied')).toHaveTextContent('84');
-        expect(screen.getByTestId('mobile-replied')).toHaveTextContent('12 ventas en el chat');
+        expect(screen.getByText(/12 ventas en el chat/)).toBeInTheDocument();
         expect(get).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1/analytics?days=30', expect.anything());
 
         await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Periodo' }), '90');

@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  * `error` impide marcarla lista; `warning` solo avisa.
  *
  * - Correo de marketing: pie legal con quién envía, dirección o contacto, el
- *   motivo y el enlace de baja (`{{ enlaces.baja }}`); asunto presente y corto.
+ *   motivo y el enlace de baja (`{{ enlaces.baja }}`); asunto presente y corto; ningún texto de muestra (`SampleTexts`, 0.84.0).
  * - SMS: que en el peor caso (variables a su largo máximo, SmsEstimate) quepa en un mensaje, o en dos si la
  *   plantilla lo permite; qué letra lo pasa a UCS-2 y, en marketing, cómo darse de baja.
  * - WhatsApp: plantilla aprobada y cada parámetro con su variable.
@@ -73,7 +73,7 @@ final class TemplateChecks
             $out[] = self::item('warning', 'subject_long', __('El asunto tiene más de 80 caracteres: en el celular se corta.'));
         }
         if (self::visibleLength((string) $template->preheader) > self::PREHEADER_MAX) {
-            $out[] = self::item('warning', 'preheader_long', __('El preheader tiene más de 120 caracteres.'));
+            $out[] = self::item('warning', 'preheader_long', __('El texto junto al asunto tiene más de 120 caracteres.'));
         }
         if (strlen((string) $template->body_html) > self::EMAIL_HEAVY_BYTES) {
             $out[] = self::item('warning', 'email_heavy', __('El correo pesa más de 90 KB: Gmail corta los de más de 102 KB y esconde el final, con el enlace para darse de baja. Quita bloques o imágenes pegadas en el código.'));
@@ -82,6 +82,12 @@ final class TemplateChecks
             $out[] = self::item('error', 'body_missing', __('El correo está vacío.'));
 
             return $out;
+        }
+        // «Escribe aquí la historia de tu marca…» es para quien escribe el correo, no para quien lo recibe (0.84.0).
+        if (($sample = SampleTexts::in($subject, $template->preheader, $body)) !== null) {
+            $out[] = self::item('error', 'sample_text', __('Todavía tiene un texto de ejemplo: «:text». Cámbialo por el tuyo o quita ese bloque.', ['text' => mb_strimwidth(trim($sample, '«» '), 0, 70, '…')]));
+        } elseif (($figure = SampleTexts::figureIn($body)) !== null) {
+            $out[] = self::item('warning', 'sample_figure', __('«:text» es una cifra de ejemplo: cámbiala por la tuya.', ['text' => $figure]));
         }
         // Las imágenes de muestra de los bloques del editor (public/images/email) son para diseñar, no para enviar.
         if (preg_match('#/images/email/placeholder-[a-z]+\.png#', $body) === 1) {
@@ -93,15 +99,15 @@ final class TemplateChecks
         }
         $profile = BusinessProfile::for($workspace);
         if (! self::uses($body, 'enlaces.baja')) {
-            $out[] = self::item('error', 'unsubscribe_missing', __('Falta el enlace para darse de baja ({{ enlaces.baja }}). Es obligatorio en los correos de marketing.'));
+            $out[] = self::item('error', 'unsubscribe_missing', __('Falta el enlace para darse de baja: agrega el bloque «Pie legal». Es obligatorio en los correos de marketing.'));
         }
         if (! self::uses($body, 'tienda.nombre') && ($profile['name'] === '' || ! str_contains($body, $profile['name']))) {
-            $out[] = self::item('warning', 'sender_missing', __('Identifica quién envía el correo ({{ tienda.nombre }}) en el pie.'));
+            $out[] = self::item('warning', 'sender_missing', __('Di en el pie quién envía el correo: el bloque «Pie legal» ya trae el nombre de tu negocio.'));
         }
         $hasAddress = self::uses($body, 'tienda.direccion') || self::uses($body, 'tienda.contacto')
             || ($profile['address'] !== '' && str_contains($body, $profile['address']));
         if (! $hasAddress) {
-            $out[] = self::item('warning', 'address_missing', __('Incluye la dirección física o un contacto del negocio en el pie ({{ tienda.direccion }}).'));
+            $out[] = self::item('warning', 'address_missing', __('Pon en el pie la dirección o un contacto de tu negocio: el bloque «Pie legal» ya los trae.'));
         } elseif (! BusinessProfile::isComplete($workspace)) {
             $out[] = self::item('warning', 'profile_incomplete', __('Completa la dirección o el contacto en «Datos del negocio»: hoy el pie los mostraría vacíos.'));
         }
@@ -186,7 +192,7 @@ final class TemplateChecks
         foreach (['header', 'body'] as $part) {
             foreach ($slots[$part] as $key) {
                 if (! is_string($mapping[$part][$key] ?? null) || trim($mapping[$part][$key]) === '') {
-                    $missing[] = '{{'.$key.'}}';
+                    $missing[] = $part === 'header' ? __('dato :key del encabezado', ['key' => $key]) : __('dato :key del mensaje', ['key' => $key]);
                 }
             }
         }
@@ -199,7 +205,7 @@ final class TemplateChecks
             $missing[] = __('archivo del encabezado');
         }
         if ($missing !== []) {
-            $out[] = self::item('error', 'wa_variables_missing', __('Falta la variable de: :list.', ['list' => implode(', ', $missing)]));
+            $out[] = self::item('error', 'wa_variables_missing', __('Falta elegir qué dato va en: :list.', ['list' => implode(', ', $missing)]));
         }
 
         return $out;

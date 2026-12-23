@@ -46,6 +46,7 @@ export function DeadlineField({
             {enabled ? (
                 <div className="igr:max-w-xs igr:pl-7">
                     <Input
+                        id="send-until"
                         type="datetime-local"
                         aria-label={t('campaigns.limits.untilLabel')}
                         value={wall}
@@ -53,7 +54,7 @@ export function DeadlineField({
                         disabled={disabled}
                         aria-invalid={problem !== null && problem !== 'empty'}
                     />
-                    <FieldError message={problem !== null && problem !== 'empty' ? t(`campaigns.limits.problem.${problem}`) : undefined} />
+                    <FieldError message={problem !== null ? t(`campaigns.limits.problem.${problem}`) : undefined} />
                 </div>
             ) : null}
         </div>

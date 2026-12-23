@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Templates\Http;
 
 use App\Domain\Billing\Support\PlatformSending;
+use App\Domain\Campaigns\Support\CampaignMessages;
 use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Contacts\Http\ContactAccess;
 use App\Domain\Contacts\Models\Contact;
@@ -34,6 +35,7 @@ use App\Domain\Templates\Rendering\WhatsAppComponents;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Templates\Support\SmsEstimate;
 use App\Domain\Templates\Support\TemplateChecks;
+use App\Domain\Templates\Support\TemplateNeeds;
 use App\Domain\Templates\Support\VariableCatalog;
 use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
@@ -46,6 +48,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -86,10 +89,28 @@ final class TemplateController
             ->where('provider', 'meta_cloud')->where('status', 'active')->exists();
         $usage = TemplateUsage::for($this->current->id(), $templates->map(fn (Template $t) => ['id' => (string) $t->id, 'library_key' => $t->library_key])->values()->all());
 
+        // De qué habla cada una (0.84.0): una campaña no ofrece las que necesitan un carrito, un pedido o una cita.
+        $needs = TemplateNeeds::forWorkspace($this->current->id(), array_values(array_map(strval(...), $templates->modelKeys())));
+
         return response()->json([
-            'data' => $templates->map(fn (Template $t) => TemplatePresenter::summary($t, $wa->get((string) $t->wa_template_id), false, $usage[(string) $t->id] ?? null, $wa->get((string) $t->wa_next_template_id)))->values(),
+            'data' => $templates->map(fn (Template $t) => TemplatePresenter::summary($t, $wa->get((string) $t->wa_template_id), false, $usage[(string) $t->id] ?? null, $wa->get((string) $t->wa_next_template_id))
+                + ($needs[(string) $t->id] ?? ['about' => [], 'needs' => [], 'automation_only' => false]))->values(),
             'meta' => ['whatsapp_connected' => $connected, 'whatsapp_text_only' => WhatsAppApproval::textOnly($this->current->id())],
         ]);
+    }
+
+    /**
+     * GET templates/blank?channel=whatsapp|email|sms: lo que el editor necesita para empezar una en blanco (los números de
+     * WhatsApp, los topes del SMS) sin crear nada (0.84.0): nace con el primer guardado.
+     */
+    public function blank(Request $request): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $data = $request->validate(['channel' => ['required', Rule::in(Template::CHANNELS)]]);
+        $model = new Template(['workspace_id' => $this->current->id(), 'channel' => $data['channel'], 'name' => '']);
+        $model->id = (string) Str::ulid(); // solo para armar la respuesta: no se guarda
+
+        return response()->json(['id' => '', 'revision' => null] + TemplatePresenter::full($model, []));
     }
 
     /** GET templates/{template} */
@@ -110,9 +131,11 @@ final class TemplateController
         $user = $request->user();
         $model = new Template($data + ['workspace_id' => $this->current->id(), 'created_by' => $user->id]);
         $this->guardSms($model, $data);
+        $checks = TemplateChecks::run($model, $this->current->get());
+        $this->guardReady($model, $checks);
         $model->save();
 
-        return response()->json(TemplatePresenter::full($model, TemplateChecks::run($model, $this->current->get())), 201);
+        return response()->json(TemplatePresenter::full($model, $checks), 201);
     }
 
     /** PATCH templates/{template} {…, base_revision?}: con la huella, avisa si alguien la cambió después de abrirla (0.78.0). */
@@ -125,14 +148,25 @@ final class TemplateController
         $model->fill($data);
         $this->guardSms($model, $data);
         $checks = TemplateChecks::run($model, $this->current->get());
+        $this->guardReady($model, $checks);
+        // El de una campaña, solo mientras no haya empezado a salir; aprobada, vuelve a borrador (0.84.0).
+        $model->isCampaignMessage() ? CampaignMessages::save($model) : $model->save();
+
+        return response()->json(TemplatePresenter::full($model, $checks));
+    }
+
+    /**
+     * Con errores no queda «lista», ni al crearla ni después.
+     *
+     * @param  list<array{level: string, code: string, message: string}>  $checks
+     */
+    private function guardReady(Template $model, array $checks): void
+    {
         if ($model->status === 'ready' && TemplateChecks::hasErrors($checks)) {
             throw ValidationException::withMessages(['status' => __('Corrige los errores antes de marcarla como lista: :list', [
                 'list' => implode(' ', array_column(array_filter($checks, fn (array $c) => $c['level'] === 'error'), 'message')),
             ])]);
         }
-        $model->save();
-
-        return response()->json(TemplatePresenter::full($model, $checks));
     }
 
     /** POST templates/{template}/duplicate */

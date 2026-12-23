@@ -20,15 +20,26 @@ use Carbon\CarbonImmutable;
  * - Automático (un flujo, un aviso de puntos…): se vuelve a intentar cada `health.retry_minutes` hasta `health.hold_hours`
  *   desde la primera vez; después falla, porque un recordatorio de hace dos días ya no sirve.
  * - Lo que se escribe en la bandeja y las pruebas no esperan: quien escribe ve el error al momento.
+ * - `pausedTemplate`: lo automático que Meta devolvió porque la plantilla está en pausa (132015) espera igual (0.84.0).
  *
  * Es el mismo mensaje: cuando salga, la persona lo recibe una sola vez.
  */
 final class HoldMessage
 {
+    /** Meta pausó la plantilla unas horas por quejas; después la reactiva sola (o la desactiva, y entonces ya no es este código). */
+    private const TEMPLATE_PAUSED = '132015';
+
     public function __construct(private readonly HoldCampaign $campaigns) {}
 
+    /** Un mensaje automático con la plantilla en pausa: espera a que Meta la reactive. Las campañas se detienen con `HoldCampaign::byTemplate`. */
+    public function pausedTemplate(Workspace $workspace, Message $message, ?ChannelAccount $account, ?string $code, ?string $error): bool
+    {
+        return $code === self::TEMPLATE_PAUSED && $account !== null && $message->provider === 'meta_cloud' && $message->campaign_id === null
+            && $this->handle($workspace, $message, $account, PolicyDecision::TEMPLATE_PROBLEM, error: $error, code: $code, rejected: true);
+    }
+
     /**
-     * @param  string  $reason  PolicyDecision::CHANNEL_PROBLEM, CHANNEL_RESTRICTED o CHANNEL_UNAVAILABLE
+     * @param  string  $reason  PolicyDecision::CHANNEL_PROBLEM, CHANNEL_RESTRICTED, CHANNEL_UNAVAILABLE o TEMPLATE_PROBLEM
      * @param  bool  $rejected  el proveedor lo rechazó: el próximo intento va con otra clave de idempotencia, o contestaría lo mismo
      */
     public function handle(Workspace $workspace, Message $message, ChannelAccount $account, string $reason, ?CarbonImmutable $until = null, ?string $error = null, ?string $code = null, bool $rejected = false): bool
@@ -63,7 +74,7 @@ final class HoldMessage
         }
         $payload['held_since'] = $since->getTimestamp();
         $message->forceFill(['status' => 'deferred', 'deferred_until' => $until ?? ChannelHealth::retryAt(), 'payload' => $payload,
-            'policy_reason' => $reason === PolicyDecision::CHANNEL_RESTRICTED ? $reason : PolicyDecision::CHANNEL_PROBLEM] + $why)->save();
+            'policy_reason' => in_array($reason, [PolicyDecision::CHANNEL_RESTRICTED, PolicyDecision::TEMPLATE_PROBLEM], true) ? $reason : PolicyDecision::CHANNEL_PROBLEM] + $why)->save();
 
         return true;
     }

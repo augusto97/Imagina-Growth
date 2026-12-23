@@ -14,7 +14,6 @@ use App\Domain\Inbox\Realtime\ChatPulse;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Workspaces\Models\Workspace;
-use Carbon\CarbonImmutable;
 
 /**
  * Cierra un mensaje que ya estaba en la fila o aplazado y no debe salir (0.75.0): la persona se dio de baja o ya compró, su
@@ -48,7 +47,7 @@ final class StopQueuedMessage
         $contact = $message->contact_id !== null ? Contact::query()->find($message->contact_id) : null;
         $account = $message->channel_account_id !== null ? ChannelAccount::query()->find($message->channel_account_id) : null;
         $this->policy->release(new PolicyRequest($workspace, $contact, $message->channel, $message->kind, $message->source_type, $account,
-            isTest: (bool) ($payload['test'] ?? false), to: is_string($payload['to'] ?? null) ? $payload['to'] : null), CarbonImmutable::instance($message->queued_at ?? now()));
+            isTest: (bool) ($payload['test'] ?? false), to: is_string($payload['to'] ?? null) ? $payload['to'] : null), $message->quotaAt());
 
         if ($message->campaign_id !== null && $message->contact_id !== null) {
             CampaignRecipient::query()->where('campaign_id', $message->campaign_id)->where('contact_id', $message->contact_id)->where('is_holdout', false)

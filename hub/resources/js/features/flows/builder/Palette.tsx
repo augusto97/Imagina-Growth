@@ -77,7 +77,7 @@ export function Palette({ open, onToggle, onAdd }: { open: boolean; onToggle: ()
     return (
         <nav aria-label={t('flows.builder.palette')} className="igr:flex igr:w-52 igr:shrink-0 igr:flex-col igr:border-r igr:bg-background">
             <div className="igr:flex igr:items-center igr:justify-between igr:gap-2 igr:px-3 igr:pt-2.5">
-                <h2 className="igr:text-[13px] igr:font-semibold">{t('flows.builder.palette')}</h2>
+                <h2 className="igr:text-support igr:font-semibold">{t('flows.builder.palette')}</h2>
                 <Tooltip side="right" content={<ShortcutLabel text={t('flows.canvas.hidePalette')} keys="P" />}>
                     <button
                         type="button"
@@ -97,15 +97,15 @@ export function Palette({ open, onToggle, onAdd }: { open: boolean; onToggle: ()
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={t('flows.canvas.searchSteps')}
                     aria-label={t('flows.canvas.searchSteps')}
-                    className="igr:h-8 igr:pl-7 igr:text-[13px]"
+                    className="igr:h-8 igr:pl-7 igr:text-support"
                 />
             </div>
-            <p className="igr:px-3 igr:pt-2 igr:pb-1 igr:text-[11.5px] igr:leading-snug igr:text-muted-foreground">{t('flows.canvas.paletteHelp')}</p>
+            <p className="igr:px-3 igr:pt-2 igr:pb-1 igr:text-caption igr:leading-snug igr:text-muted-foreground">{t('flows.canvas.paletteHelp')}</p>
             <div className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:px-2 igr:pb-3">
-                {groups.length === 0 ? <p className="igr:px-1 igr:py-2 igr:text-[12px] igr:text-muted-foreground">{t('flows.canvas.noSteps')}</p> : null}
+                {groups.length === 0 ? <p className="igr:px-1 igr:py-2 igr:text-caption igr:text-muted-foreground">{t('flows.canvas.noSteps')}</p> : null}
                 {groups.map((group) => (
                     <div key={group.category} className="igr:mt-2">
-                        <h3 className="igr:px-1 igr:pb-1 igr:text-[11px] igr:font-semibold igr:tracking-wide igr:text-muted-foreground igr:uppercase">
+                        <h3 className="igr:px-1 igr:pb-1 igr:text-caption igr:font-medium igr:text-muted-foreground">
                             {t(`flows.categories.${group.category}`)}
                         </h3>
                         {group.types.map((type) => {
@@ -118,11 +118,11 @@ export function Palette({ open, onToggle, onAdd }: { open: boolean; onToggle: ()
                                     draggable={meta.phase === undefined}
                                     onDragStart={(e) => onDragStart(e, type)}
                                     onClick={() => onAdd(type)}
-                                    className="igr:flex igr:w-full igr:cursor-grab igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:py-1.5 igr:text-left igr:text-[13px] igr:hover:bg-accent igr:active:cursor-grabbing igr:disabled:cursor-not-allowed igr:disabled:opacity-50"
+                                    className="igr:flex igr:w-full igr:cursor-grab igr:items-center igr:gap-2 igr:rounded-md igr:px-2 igr:py-1.5 igr:text-left igr:text-support igr:hover:bg-accent igr:active:cursor-grabbing igr:disabled:cursor-not-allowed igr:disabled:opacity-50"
                                 >
                                     <Icon className="igr:size-4 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
                                     <span className="igr:flex-1 igr:truncate">{t(`flows.nodes.${type}`, { defaultValue: type })}</span>
-                                    {meta.phase ? <span className="igr:text-[10px] igr:text-muted-foreground">F{meta.phase}</span> : null}
+                                    {meta.phase ? <span className="igr:text-caption igr:text-muted-foreground">F{meta.phase}</span> : null}
                                 </button>
                             );
                             return meta.phase ? (

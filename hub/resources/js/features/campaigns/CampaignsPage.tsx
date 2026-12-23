@@ -1,36 +1,40 @@
-import { ArrowRight, CalendarHeart, Copy, ExternalLink, LayoutTemplate, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Send, Smartphone, Sparkles, Trash2, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowRight, CalendarHeart, Copy, ExternalLink, LayoutTemplate, Mail, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Send, Smartphone, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { IconTile } from '@/components/ui/icon-tile';
 import { Input } from '@/components/ui/input';
 import { ErrorState, PageHeader } from '@/components/ui/misc';
 import { MoreMenu } from '@/components/ui/more-menu';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
-import { StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useCommercialCalendar } from '@/features/calendar/api';
 import { MomentTile } from '@/features/calendar/MomentTile';
 import { errorMessage } from '@/features/contacts/errors';
 import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
 import { businessKind } from '@/features/flows/business';
+import { useDebounced } from '@/hooks/useDebounced';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
-import { formatDateTime, formatMoney, formatNumber, formatPercent, formatRelative } from '@/lib/format';
+import { formatChange, formatDateTime, formatMoney, formatNumber, formatPercent, formatRelative } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
-import { useCampaignActions, useCampaigns } from './api';
+import { type CampaignFilters, useCampaignActions, useCampaigns } from './api';
 import { StatusBadge } from './labels';
-import { audienceParts, channelsIn, deliveryRates, filterCampaigns, groupCounts, relativeChange, relevantDate, STATUS_GROUPS, statusGroup, type StatusGroup } from './list';
+import { audienceParts, deliveryRates, relativeChange, relevantDate, STATUS_GROUPS, statusGroup, type StatusGroup } from './list';
+import { ListPager } from './ListPager';
 import { MessageThumb, useExamples } from './MessageThumb';
 import { hasMoney, repliesLine } from './money';
-import type { CampaignChannel, CampaignList, CampaignListRow, CampaignSummary } from './types';
+import type { CampaignChannel, CampaignList, CampaignListRow, CampaignSummary, MonthMeta } from './types';
 
 /** El canal con el que empieza una campaña nueva: el primero conectado (WhatsApp, correo, SMS) o el correo. */
 export function defaultChannel(active: readonly CampaignChannel[] | undefined): CampaignChannel {
@@ -62,6 +66,15 @@ export function CampaignsPage() {
                 description={t('campaigns.description')}
                 actions={
                     <>
+                        {canManage ? <CreateWithAiButton kind="campaign" /> : null}
+                        {canManage ? (
+                            <Button asChild>
+                                <Link to={`/w/${workspace.id}/campanas/nueva`}>
+                                    <Plus />
+                                    {t('campaigns.new')}
+                                </Link>
+                            </Button>
+                        ) : null}
                         <MoreMenu label={t('campaigns.more')}>
                             <DropdownMenuItem asChild>
                                 <Link to={`/w/${workspace.id}/campanas/calendario`}>
@@ -76,15 +89,6 @@ export function CampaignsPage() {
                                 </Link>
                             </DropdownMenuItem>
                         </MoreMenu>
-                        {canManage ? <CreateWithAiButton kind="campaign" /> : null}
-                        {canManage ? (
-                            <Button asChild>
-                                <Link to={`/w/${workspace.id}/campanas/nueva`}>
-                                    <Plus />
-                                    {t('campaigns.new')}
-                                </Link>
-                            </Button>
-                        ) : null}
                     </>
                 }
             />
@@ -93,23 +97,61 @@ export function CampaignsPage() {
     );
 }
 
+/** Los filtros de la dirección (`?estado=`, `?canal=`, `?pagina=`) y la búsqueda; cambiar uno vuelve a la primera página. */
+function useListFilters() {
+    const [params, setParams] = useSearchParams();
+    const [q, setQ] = useState('');
+    const search = useDebounced(q);
+    const status = params.get('estado') ?? '';
+    const canal = params.get('canal');
+    const set = (patch: Record<string, string | null>) =>
+        setParams(
+            (p) => {
+                const next = new URLSearchParams(p);
+                next.delete('pagina');
+                for (const [key, value] of Object.entries(patch)) {
+                    if (value === null || value === 'all' || value === '1') next.delete(key);
+                    else next.set(key, value);
+                }
+                return next;
+            },
+            { replace: true },
+        );
+    const filters: CampaignFilters = {
+        group: (STATUS_GROUPS as readonly string[]).includes(status) ? (status as StatusGroup) : 'all',
+        channel: canal === 'whatsapp' || canal === 'email' || canal === 'sms' ? canal : 'all',
+        q: search,
+        page: Math.max(1, Math.trunc(Number(params.get('pagina'))) || 1),
+    };
+    return {
+        filters,
+        q,
+        set,
+        search: (value: string) => {
+            setQ(value);
+            set({});
+        },
+        clear: () => {
+            setQ('');
+            setParams({}, { replace: true });
+        },
+    };
+}
+
 function CampaignOverview({ canManage }: { canManage: boolean }) {
     const { workspace } = useWorkspace();
-    const campaigns = useCampaigns(workspace.id);
+    const list = useListFilters();
+    const campaigns = useCampaigns(workspace.id, list.filters);
     // Sin tienda no se habla de ventas ni pedidos (hub/CLAUDE.md §14): solo de respuestas.
     const store = businessKind(workspace) !== 'services';
 
-    if (campaigns.isError) {
+    if (blockedByError(campaigns)) {
         return <ErrorState error={campaigns.error} onRetry={() => void campaigns.refetch()} />;
     }
     if (campaigns.isPending) {
         return (
             <div className="igr:space-y-6" aria-busy>
-                <StatGrid>
-                    {Array.from({ length: 4 }, (_, i) => (
-                        <StatCardSkeleton key={i} />
-                    ))}
-                </StatGrid>
+                <Skeleton className="igr:h-24 igr:rounded-lg" />
                 <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
                     {Array.from({ length: 3 }, (_, i) => (
                         <Skeleton key={i} className="igr:h-[74px] igr:rounded-xl" />
@@ -132,83 +174,68 @@ function CampaignOverview({ canManage }: { canManage: boolean }) {
         );
     }
     const { data, meta } = campaigns.data;
-    if (data.length === 0) {
+    // Ningún canal: no hay ni una campaña (con filtros, la lista puede venir vacía).
+    if (meta.channels.length === 0) {
         return <StartHere canManage={canManage} store={store} />;
     }
     return (
         <div className="igr:space-y-6">
-            {meta ? <MonthSummary meta={meta} store={store} rows={data} /> : null}
+            <StaleLine query={campaigns} />
+            <MonthSummary meta={meta} store={store} />
             <UpcomingMoments />
-            <CampaignTable rows={data} currency={meta?.currency ?? workspace.currency} store={store} />
+            <CampaignTable rows={data} meta={meta} store={store} list={list} />
         </div>
     );
 }
 
-/** El cambio frente al mes anterior en texto («+12 %») y como fracción, para la tarjeta. */
-function changeProps(current: number, previous: number | null | undefined, locale: string, compare: string) {
+/** «+12 % vs. el mismo tramo del mes anterior», o null si no hay con qué comparar (sin dato anterior no se compara con nada). */
+function changeLine(current: number, previous: number | null | undefined, locale: string, compare: string): string | null {
     const change = relativeChange(current, previous);
-    // 0 frente a 0 no es un cambio que valga la pena mostrar: sin la etiqueta «0 %».
-    if (change === null || (current === 0 && previous === 0)) return {};
-    return { change, changeLabel: `${change > 0 ? '+' : ''}${formatPercent(change, locale)}`, compareLabel: compare };
+    return change === null || !previous ? null : `${formatChange(change, locale)} ${compare}`;
 }
 
 /**
- * El total del mes arriba de la lista (M6): lo que vendieron las campañas (el mismo número de Resultados) y quiénes
- * respondieron en su chat, con lo que se vendió después ahí. Desde la 0.61.0 también los mensajes enviados y, si la
- * lista lo trae, cada cifra frente al mismo tramo del mes anterior y lo que está en curso.
+ * El total del mes arriba de la lista (M6): lo que vendieron las campañas (el mismo número de Resultados), los mensajes enviados y
+ * quiénes respondieron en su chat, con lo que se vendió después ahí, cada cifra frente al mismo tramo del mes anterior. Con todo en
+ * cero no sale (0.84.0, guía v5: lo que no dice nada no aparece); lo que está en curso y los borradores ya los cuentan los filtros.
  */
-export function MonthSummary({ meta, store, rows }: { meta: NonNullable<CampaignList['meta']>; store: boolean; rows?: readonly CampaignListRow[] }) {
+export function MonthSummary({ meta, store }: { meta: MonthMeta; store: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const locale = workspace.locale;
     const m = meta.month;
     const prev = meta.previous;
     const compare = t('campaigns.listV2.vsLastMonth');
-    const replies = repliesLine(t, 'campaigns.money', m, workspace.locale);
-    const counts = rows ? groupCounts(rows) : null;
-    const scheduled = rows?.filter((r) => r.status === 'scheduled' || r.status === 'awaiting_meta').length ?? 0;
-    const cards = (store ? 1 : 0) + 1 + (meta.sent ? 1 : 0) + (counts ? 1 : 0);
+    const inChat = store && m.chat_sales.orders > 0;
+    if (Number(m.revenue) === 0 && m.orders === 0 && m.replied === 0 && (meta.sent?.month ?? 0) === 0) {
+        return null;
+    }
     return (
-        <StatGrid className={cn(cards <= 2 && 'igr:lg:grid-cols-2', cards === 3 && 'igr:lg:grid-cols-3')}>
+        <FigureStrip label={t('campaigns.listV2.month')}>
             {store ? (
-                <StatCard
+                <FigureItem
+                    size="lg"
                     label={t('campaigns.money.sold')}
-                    value={formatMoney(m.revenue, meta.currency, workspace.locale)}
+                    value={formatMoney(m.revenue, meta.currency, locale)}
                     help={t('campaigns.money.soldHelp')}
-                    hint={t('campaigns.money.soldHint', { count: m.orders, n: formatNumber(m.orders, workspace.locale) })}
-                    {...(prev ? changeProps(Number(m.revenue), Number(prev.revenue), workspace.locale, compare) : {})}
+                    hint={[t('campaigns.money.soldHint', { count: m.orders, n: formatNumber(m.orders, locale) }), changeLine(Number(m.revenue), Number(prev?.revenue ?? 0), locale, compare)].filter(Boolean).join(' · ')}
                 />
             ) : null}
             {meta.sent ? (
-                <StatCard
-                    label={t('campaigns.listV2.sentMonth')}
-                    value={formatNumber(meta.sent.month, workspace.locale)}
-                    help={t('campaigns.listV2.sentMonthHelp')}
-                    hint={t('campaigns.listV2.sentPrevious', { n: formatNumber(meta.sent.previous, workspace.locale) })}
-                    better="neutral"
-                    {...changeProps(meta.sent.month, meta.sent.previous, workspace.locale, compare)}
-                />
+                <FigureItem size="lg" label={t('campaigns.listV2.sentMonth')} value={formatNumber(meta.sent.month, locale)} help={t('campaigns.listV2.sentMonthHelp')} hint={prev === null ? null : changeLine(meta.sent.month, meta.sent.previous, locale, compare)} />
             ) : null}
-            <StatCard
+            <FigureItem
+                size="lg"
                 label={t('campaigns.money.repliedTitle')}
-                value={formatNumber(m.replied, workspace.locale)}
+                value={formatNumber(m.replied, locale)}
                 help={t('campaigns.money.repliedHelp', { days: meta.window_days })}
                 hint={
-                    replies === null
-                        ? t('campaigns.money.noReplies')
-                        : store && m.chat_sales.orders > 0
-                          ? `${replies} · ${t('campaigns.money.chatAmount', { amount: formatMoney(m.chat_sales.revenue, meta.currency, workspace.locale) })}`
-                          : replies
+                    inChat
+                        ? `${t('campaigns.money.chatSales', { count: m.chat_sales.orders, n: formatNumber(m.chat_sales.orders, locale) })}: ${formatMoney(m.chat_sales.revenue, meta.currency, locale)}`
+                        : changeLine(m.replied, prev?.replied, locale, compare)
                 }
-                {...(prev ? changeProps(m.replied, prev.replied, workspace.locale, compare) : {})}
             />
-            {counts ? (
-                <StatCard
-                    label={t('campaigns.listV2.inProgress')}
-                    value={formatNumber(counts.active, workspace.locale)}
-                    hint={`${t('campaigns.listV2.inProgressScheduled', { count: scheduled, n: formatNumber(scheduled, workspace.locale) })} · ${t('campaigns.listV2.inProgressDrafts', { count: counts.draft, n: formatNumber(counts.draft, workspace.locale) })}`}
-                />
-            ) : null}
-        </StatGrid>
+        </FigureStrip>
     );
 }
 
@@ -217,7 +244,7 @@ function UpcomingMoments() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const calendar = useCommercialCalendar(workspace.id, 120);
-    if (calendar.isError || (calendar.data && calendar.data.data.length === 0)) {
+    if (blockedByError(calendar) || (calendar.data && calendar.data.data.length === 0)) {
         return null;
     }
     return (
@@ -232,7 +259,8 @@ function UpcomingMoments() {
                     <ArrowRight className="igr:size-3.5" aria-hidden />
                 </Link>
             </div>
-            <div className="igr:grid igr:gap-3 igr:md:grid-cols-2 igr:xl:grid-cols-3">
+            {/* En el celular, solo la próxima: las demás están en el calendario y dejaban la lista de campañas dos pantallas abajo. */}
+            <div className="igr:grid igr:gap-3 igr:max-md:[&>:nth-child(n+2)]:hidden igr:md:grid-cols-2 igr:xl:grid-cols-3">
                 {calendar.isPending
                     ? Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="igr:h-[74px] igr:rounded-xl" />)
                     : calendar.data.data.slice(0, 3).map((m) => <MomentTile key={`${m.key}-${m.year}`} moment={m} />)}
@@ -241,28 +269,12 @@ function UpcomingMoments() {
     );
 }
 
-function CampaignTable({ rows, currency, store }: { rows: CampaignListRow[]; currency: string; store: boolean }) {
+function CampaignTable({ rows, meta, store, list }: { rows: CampaignListRow[]; meta: CampaignList['meta']; store: boolean; list: ReturnType<typeof useListFilters> }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const [params, setParams] = useSearchParams();
-    const group = (STATUS_GROUPS as readonly string[]).includes(params.get('estado') ?? '') ? (params.get('estado') as StatusGroup) : 'all';
-    const channels = channelsIn(rows);
-    const channelParam = params.get('canal');
-    const channel: CampaignChannel | 'all' = channelParam === 'whatsapp' || channelParam === 'email' || channelParam === 'sms' ? channelParam : 'all';
-    const [q, setQ] = useState('');
-    const counts = groupCounts(rows, channel);
-    const visible = filterCampaigns(rows, { group, channel, q });
+    const { group, channel } = list.filters;
+    const { counts, channels, currency } = meta;
     const examples = useExamples();
-    const set = (key: string, value: string) =>
-        setParams(
-            (p) => {
-                const next = new URLSearchParams(p);
-                if (value === 'all') next.delete(key);
-                else next.set(key, value);
-                return next;
-            },
-            { replace: true },
-        );
 
     return (
         <section aria-labelledby="campaign-list">
@@ -273,7 +285,7 @@ function CampaignTable({ rows, currency, store }: { rows: CampaignListRow[]; cur
                 <div className="igr:flex igr:flex-col igr:gap-3 igr:border-b igr:p-3 igr:lg:flex-row igr:lg:items-center">
                     <ChipGroup label={t('campaigns.listV2.statusFilter')} scroll className="igr:min-w-0 igr:flex-1">
                         {STATUS_GROUPS.filter((g) => g === 'all' || counts[g] > 0 || g === group).map((g) => (
-                            <Chip key={g} pressed={group === g} count={formatNumber(counts[g], workspace.locale)} onClick={() => set('estado', g)}>
+                            <Chip key={g} pressed={group === g} count={formatNumber(counts[g], workspace.locale)} onClick={() => list.set({ estado: g })}>
                                 {t(`campaigns.listV2.group.${g}`)}
                             </Chip>
                         ))}
@@ -284,7 +296,7 @@ function CampaignTable({ rows, currency, store }: { rows: CampaignListRow[]; cur
                                 label={t('campaigns.listV2.channelFilter')}
                                 size="sm"
                                 value={channel}
-                                onChange={(v) => set('canal', v)}
+                                onChange={(v) => list.set({ canal: v })}
                                 options={[
                                     { value: 'all', label: t('campaigns.listV2.allChannels') },
                                     ...channels.map((c) => ({ value: c, label: t(`campaigns.channel.${c}`), icon: CHANNEL_ICONS[c] })),
@@ -293,21 +305,14 @@ function CampaignTable({ rows, currency, store }: { rows: CampaignListRow[]; cur
                         ) : null}
                         <div className="igr:relative igr:w-full igr:lg:w-60">
                             <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
-                            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('campaigns.listV2.search')} aria-label={t('campaigns.listV2.searchLabel')} title={t('campaigns.listV2.searchLabel')} className="igr:h-8 igr:pl-8" />
+                            <Input value={list.q} onChange={(e) => list.search(e.target.value)} placeholder={t('campaigns.listV2.search')} aria-label={t('campaigns.listV2.searchLabel')} title={t('campaigns.listV2.searchLabel')} className="igr:h-8 igr:pl-8" />
                         </div>
                     </div>
                 </div>
-                {visible.length === 0 ? (
+                {rows.length === 0 ? (
                     <div className="igr:flex igr:flex-col igr:items-center igr:gap-2 igr:px-6 igr:py-12 igr:text-center">
                         <p className="igr:font-medium">{t('campaigns.listV2.noMatch')}</p>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                                setQ('');
-                                setParams({}, { replace: true });
-                            }}
-                        >
+                        <Button variant="outline" size="sm" onClick={list.clear}>
                             {t('campaigns.listV2.clearFilters')}
                         </Button>
                     </div>
@@ -316,10 +321,9 @@ function CampaignTable({ rows, currency, store }: { rows: CampaignListRow[]; cur
                         <THead>
                             <TR>
                                 <TH>{t('campaigns.list.name')}</TH>
-                                <TH className="igr:hidden igr:lg:table-cell">{t('campaigns.list.status')}</TH>
                                 <TH className="igr:hidden igr:text-right igr:md:table-cell">{t('campaigns.listV2.sent')}</TH>
                                 <TH className="igr:hidden igr:xl:table-cell">{t('campaigns.listV2.engaged')}</TH>
-                                <TH className="igr:hidden igr:xl:table-cell">{t('campaigns.listV2.clicks')}</TH>
+                                <TH className="igr:hidden igr:min-[1400px]:table-cell">{t('campaigns.listV2.clicks')}</TH>
                                 <TH className="igr:hidden igr:md:table-cell">{t('campaigns.money.column')}</TH>
                                 <TH className="igr:w-10">
                                     <span className="igr:sr-only">{t('campaigns.list.actions')}</span>
@@ -327,13 +331,18 @@ function CampaignTable({ rows, currency, store }: { rows: CampaignListRow[]; cur
                             </TR>
                         </THead>
                         <TBody>
-                            {visible.map((c) => (
+                            {rows.map((c) => (
                                 <CampaignRow key={c.id} campaign={c} currency={currency} store={store} examples={examples} />
                             ))}
                         </TBody>
                     </Table>
                 )}
             </Card>
+            {rows.length > 0 ? (
+                <div className="igr:mt-3">
+                    <ListPager meta={meta} onPage={(page) => list.set({ pagina: String(page) })} />
+                </div>
+            ) : null}
         </section>
     );
 }
@@ -424,13 +433,23 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
             onSuccess: (copy) => void navigate(`${base}/${copy.id}/editar`),
             onError: (e) => toast.error(errorMessage(e, t)),
         });
+    const deletable = c.can_delete ?? c.status === 'draft';
+    const archive = (archived: boolean) =>
+        actions.archive.mutate(archived, {
+            onSuccess: () => {
+                if (archived) toast.undo(t('campaigns.listV2.archivedToast', { name: c.name }), t('campaigns.listV2.undo'), () => archive(false), t('campaigns.listV2.archivedHelp'));
+                else toast.success(t('campaigns.listV2.restoredToast', { name: c.name }));
+            },
+            onError: (e) => toast.error(errorMessage(e, t)),
+        });
 
     return (
         <TR className="igr:group igr:cursor-pointer igr:hover:bg-muted/40" onClick={() => void navigate(to)}>
-            <TD className="igr:py-3">
+            {/* La columna del nombre se queda con lo que dejan las cifras: así la tabla cabe sin deslizar desde 1280 px (0.84.0). */}
+            <TD className="igr:w-full igr:max-w-0 igr:py-3">
                 <div className="igr:flex igr:min-w-0 igr:items-center igr:gap-3">
                     <MessageThumb channel={c.channel} message={c.message} examples={examples} className="igr:max-sm:hidden" />
-                    <div className="igr:min-w-0 igr:max-w-[26rem]">
+                    <div className="igr:min-w-0 igr:flex-1">
                         <Link to={to} className="igr:block igr:truncate igr:font-medium igr:text-foreground igr:hover:underline igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:rounded-sm" onClick={(e) => e.stopPropagation()}>
                             {c.name}
                         </Link>
@@ -442,9 +461,8 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
                             <AudienceLine campaign={c} />
                             {c.is_ab ? <Badge variant="outline">{c.winner_variant && (c.ab_outcome ?? 'winner') === 'winner' ? t('campaigns.list.abWinner', { variant: c.winner_variant }) : c.ab_outcome === 'tie' ? t('campaigns.list.abTie') : t('campaigns.list.ab')}</Badge> : null}
                         </div>
-                        {/* En pantallas angostas el estado y lo que logró van aquí (las columnas se esconden). */}
-                        <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:text-caption igr:text-muted-foreground igr:lg:hidden">
-                            <StatusBadge status={c.status} />
+                        <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
+                            <StatusBadge status={c.status} progress={c.progress} />
                             <WhenLine campaign={c} />
                             {progress ? (
                                 <span className="igr:md:hidden">{progress}</span>
@@ -455,15 +473,7 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
                     </div>
                 </div>
             </TD>
-            <TD className="igr:hidden igr:lg:table-cell">
-                <div className="igr:space-y-1">
-                    <StatusBadge status={c.status} />
-                    <p className="igr:text-caption igr:text-muted-foreground">
-                        <WhenLine campaign={c} />
-                    </p>
-                </div>
-            </TD>
-            <TD className="igr:hidden igr:text-right igr:md:table-cell">
+            <TD className="igr:hidden igr:text-right igr:whitespace-nowrap igr:md:table-cell">
                 {sent !== null && statusGroup(c.status) !== 'draft' ? (
                     <div>
                         <p className="igr:font-medium igr:tabular-nums">{progress ?? formatNumber(sent, workspace.locale)}</p>
@@ -480,7 +490,7 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
             <TD className="igr:hidden igr:xl:table-cell">
                 <RateCell value={rates.engaged} sub={rates.engagedKind ? t(`campaigns.listV2.engagedKind.${rates.engagedKind}`) : null} />
             </TD>
-            <TD className="igr:hidden igr:xl:table-cell">
+            <TD className="igr:hidden igr:min-[1400px]:table-cell">
                 <RateCell value={rates.clicked} />
             </TD>
             <TD className="igr:hidden igr:md:table-cell">
@@ -514,12 +524,18 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
                                 {t('campaigns.actions.duplicate')}
                             </DropdownMenuItem>
                         ) : null}
-                        {canManage && c.status === 'draft' ? (
+                        {canManage && (c.archived || c.can_archive) ? (
+                            <DropdownMenuItem onSelect={() => archive(!c.archived)}>
+                                {c.archived ? <ArchiveRestore className="igr:size-4" /> : <Archive className="igr:size-4" />}
+                                {t(c.archived ? 'campaigns.listV2.restore' : 'campaigns.listV2.archive')}
+                            </DropdownMenuItem>
+                        ) : null}
+                        {canManage && deletable ? (
                             <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onSelect={() => setDeleting(true)} className="igr:text-destructive">
                                     <Trash2 className="igr:size-4" />
-                                    {t('campaigns.listV2.delete')}
+                                    {t(c.status === 'draft' ? 'campaigns.listV2.delete' : 'campaigns.listV2.deleteCampaign')}
                                 </DropdownMenuItem>
                             </>
                         ) : null}
@@ -529,14 +545,14 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
                     open={deleting}
                     onOpenChange={setDeleting}
                     title={t('campaigns.listV2.deleteTitle', { name: c.name })}
-                    description={t('campaigns.listV2.deleteHelp')}
-                    confirmLabel={t('campaigns.listV2.delete')}
+                    description={t(c.status === 'draft' ? 'campaigns.listV2.deleteHelp' : 'campaigns.listV2.deleteCancelledHelp')}
+                    confirmLabel={t(c.status === 'draft' ? 'campaigns.listV2.delete' : 'campaigns.listV2.deleteCampaign')}
                     tone="danger"
                     loading={actions.remove.isPending}
                     onConfirm={() =>
                         actions.remove.mutate(undefined, {
                             onSuccess: () => {
-                                toast.success(t('campaigns.listV2.deleted'));
+                                toast.success(t(c.status === 'draft' ? 'campaigns.listV2.deleted' : 'campaigns.listV2.deletedCampaign'));
                                 setDeleting(false);
                             },
                             onError: (e) => toast.error(errorMessage(e, t)),
@@ -550,7 +566,8 @@ function CampaignRow({ campaign: c, currency, store, examples }: { campaign: Cam
 
 /**
  * Sin campañas (0.61.0): en lugar de una ilustración, por dónde empezar con cosas concretas (la próxima fecha para
- * vender con la campaña lista, una plantilla de la galería, la IA o en blanco) y cómo se verá la lista con un ejemplo.
+ * vender con la campaña lista, una plantilla de la galería o en blanco; con la IA se crea arriba, en el encabezado) y cómo se
+ * verá la lista con un ejemplo.
  */
 function StartHere({ canManage, store }: { canManage: boolean; store: boolean }) {
     const { t } = useTranslation();
@@ -576,19 +593,12 @@ function StartHere({ canManage, store }: { canManage: boolean; store: boolean })
                         </ol>
                     </div>
                     <div className="igr:space-y-3 igr:bg-muted/20 igr:p-6">
-                        <p className="igr:text-caption igr:font-medium igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('campaigns.listV2.startFrom')}</p>
+                        <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('campaigns.listV2.startFrom')}</p>
                         {calendar.isPending ? <Skeleton className="igr:h-[74px] igr:rounded-xl" /> : next.map((m) => <MomentTile key={`${m.key}-${m.year}`} moment={m} showChannel />)}
                         {canManage ? (
                             <div className="igr:grid igr:gap-3 igr:sm:grid-cols-2">
                                 <StartOption to={`/w/${workspace.id}/plantillas?tab=galeria`} icon={LayoutTemplate} title={t('campaigns.listV2.fromGallery')} help={t('campaigns.listV2.fromGalleryHelp')} />
                                 <StartOption to={`/w/${workspace.id}/campanas/nueva`} icon={Plus} title={t('campaigns.listV2.blank')} help={t('campaigns.listV2.blankHelp')} />
-                            </div>
-                        ) : null}
-                        {canManage ? (
-                            <div className="igr:flex igr:items-center igr:gap-2 igr:pt-1 igr:text-support igr:text-muted-foreground">
-                                <Sparkles className="igr:size-4 igr:text-primary" aria-hidden />
-                                <span>{t('campaigns.listV2.orAi')}</span>
-                                <CreateWithAiButton kind="campaign" />
                             </div>
                         ) : null}
                     </div>
@@ -620,8 +630,9 @@ function ExampleRow({ store }: { store: boolean }) {
     const { workspace } = useWorkspace();
     return (
         <section aria-label={t('campaigns.listV2.exampleLabel')} className="igr:space-y-2">
-            <p className="igr:text-caption igr:font-medium igr:tracking-wide igr:text-muted-foreground igr:uppercase">{t('campaigns.listV2.exampleTitle')}</p>
-            <Card className="igr:pointer-events-none igr:flex igr:flex-wrap igr:items-center igr:gap-4 igr:p-3 igr:opacity-80 igr:select-none">
+            <p className="igr:text-caption igr:font-medium igr:text-muted-foreground">{t('campaigns.listV2.exampleTitle')}</p>
+            {/* Se nota que es un ejemplo por su fondo y su etiqueta, no por letras desvaídas que cuestan leer (0.84.0). */}
+            <Card className="igr:pointer-events-none igr:flex igr:flex-wrap igr:items-center igr:gap-4 igr:bg-muted/60 igr:p-3 igr:shadow-none igr:select-none">
                 <MessageThumb channel="whatsapp" message={{ channel: 'whatsapp', name: '', subject: null, preview: t('campaigns.listV2.exampleText') }} examples={{}} />
                 <div className="igr:min-w-0 igr:flex-1">
                     <p className="igr:flex igr:items-center igr:gap-2 igr:font-medium">
@@ -630,7 +641,7 @@ function ExampleRow({ store }: { store: boolean }) {
                     </p>
                     <p className="igr:text-caption igr:text-muted-foreground">{t('campaigns.listV2.exampleMeta')}</p>
                 </div>
-                <div className="igr:hidden igr:gap-8 igr:text-support igr:tabular-nums igr:md:flex">
+                <div className="igr:flex igr:w-full igr:justify-between igr:gap-4 igr:border-t igr:pt-3 igr:text-support igr:tabular-nums igr:md:w-auto igr:md:justify-start igr:md:gap-8 igr:md:border-0 igr:md:pt-0">
                     <span>
                         <span className="igr:block igr:font-medium">{formatNumber(1240, workspace.locale)}</span>
                         <span className="igr:text-caption igr:text-muted-foreground">{t('campaigns.listV2.sent')}</span>

@@ -221,11 +221,8 @@ describe('Automatizaciones (M8)', () => {
         });
         render(wrap(<FlowsPage />));
 
-        await user.click(
-            await screen.findByRole('button', {
-                name: 'Medir con grupo de control',
-            }),
-        );
+        await user.click(await screen.findByRole('button', { name: 'Más acciones de «Carrito abandonado»' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Medir con grupo de control' }));
         expect(patch).toHaveBeenCalledWith('/api/w/ws_1/flows/flw_1', {
             holdout_pct: 10,
         });
@@ -234,29 +231,65 @@ describe('Automatizaciones (M8)', () => {
         expect(screen.getByRole('heading', { name: 'Automatizaciones' })).toBeInTheDocument();
     });
 
-    it('con grupo de control, o sin permiso para cambiarlo, no ofrece el botón', async () => {
+    it('con grupo de control, o sin permiso para cambiarlo, no lo ofrece; sin él, la fila no repite que no hay', async () => {
+        const user = userEvent.setup();
         mockHub([flow({ holdout_pct: 10 })]);
         const withControl = render(wrap(<FlowsPage />));
-        await screen.findByText('Carrito abandonado');
-        expect(
-            screen.queryByRole('button', {
-                name: 'Medir con grupo de control',
-            }),
-        ).not.toBeInTheDocument();
+        await user.click(await screen.findByRole('button', { name: 'Más acciones de «Carrito abandonado»' }));
+        await screen.findByRole('menuitem', { name: 'Pausar' });
+        expect(screen.queryByRole('menuitem', { name: 'Medir con grupo de control' })).not.toBeInTheDocument();
         withControl.unmount();
 
         mockHub([flow()]);
         render(wrap(<FlowsPage />, ['viewWorkspace', 'viewDashboards']));
-        await screen.findByText('Carrito abandonado');
-        expect(screen.getByText('Sin grupo de control')).toBeInTheDocument();
-        expect(
-            screen.queryByRole('button', {
-                name: 'Medir con grupo de control',
-            }),
-        ).not.toBeInTheDocument();
+        await user.click(await screen.findByRole('button', { name: 'Más acciones de «Carrito abandonado»' }));
+        await screen.findByRole('menuitem', { name: 'Ver en Estrategias' });
+        expect(screen.queryByRole('menuitem', { name: 'Medir con grupo de control' })).not.toBeInTheDocument();
+        expect(screen.queryByText('Sin grupo de control')).not.toBeInTheDocument();
     });
 
-    it('debajo de la lista, tres sugeridas con «Activar», en columnas', async () => {
+    it('un borrador solo dice que lo es y ofrece revisarlo y activarlo (0.84.0)', async () => {
+        mockHub([flow({ status: 'draft', has_published: false, month: null })]);
+        render(wrap(<FlowsPage />));
+        const row = (await screen.findByText('Carrito abandonado')).closest('li') as HTMLElement;
+        expect(within(row).getByRole('link', { name: 'Revisar y activar «Carrito abandonado»' })).toHaveAttribute('href', '/w/ws_1/flujos/flw_1?activar=1');
+        expect(within(row).getByText('Borrador')).toBeInTheDocument();
+        expect(row).not.toHaveTextContent(/Nadie entró|actívala para que empiece|grupo de control/);
+    });
+
+    it('con todo en cero no muestra cifras: dice qué falta para que empiece (0.84.0)', async () => {
+        mockHub([flow({ status: 'paused', month: null })]);
+        const paused = render(wrap(<FlowsPage />));
+        expect(await screen.findByTestId('flows-quiet')).toHaveTextContent('Ninguna está activa todavía');
+        expect(screen.queryByText('Mensajes enviados')).not.toBeInTheDocument();
+        paused.unmount();
+
+        mockHub([flow({ month: null })]);
+        render(wrap(<FlowsPage />));
+        expect(await screen.findByTestId('flows-quiet')).toHaveTextContent('Nadie ha entrado este mes');
+    });
+
+    it('en el celular la biblioteca no ofrece empezar en blanco: los pasos se arman en una computadora (0.84.0)', async () => {
+        const library = { data: [], meta: { vertical: null, whatsapp_connected: false, goals: [], business_type: 'store' } };
+        const show = async (phone: boolean) => {
+            mockHub([flow()]);
+            const get = vi.mocked(api.get);
+            const rest = get.getMockImplementation();
+            get.mockImplementation((path: string, signal?: AbortSignal) => (path === '/api/w/ws_1/flows/library' ? Promise.resolve(library) : (rest as typeof api.get)(path, signal)));
+            vi.stubGlobal('matchMedia', (query: string) => ({ matches: phone, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+            const view = render(wrap(<FlowsPage />));
+            await userEvent.setup().click(await screen.findByRole('tab', { name: 'Biblioteca' }));
+            await screen.findByRole('searchbox', { name: 'Buscar en la biblioteca' });
+            const offered = screen.queryByRole('button', { name: /Empezar en blanco/ }) !== null;
+            view.unmount();
+            return offered;
+        };
+        expect(await show(false)).toBe(true);
+        expect(await show(true)).toBe(false);
+        vi.unstubAllGlobals();
+    });
+
+    it('debajo de la lista, tres sugeridas con «Prender», en columnas', async () => {
         const get = mockHub([flow()]);
         render(wrap(<FlowsPage />));
         const strip = await screen.findByRole('region', {
@@ -271,10 +304,10 @@ describe('Automatizaciones (M8)', () => {
         expect(within(strip).getAllByRole('listitem')).toHaveLength(3);
         expect(within(strip).getByText('Recuperar ventas')).toBeInTheDocument();
         expect(within(strip).getByText('Cuidar al cliente')).toBeInTheDocument();
-        expect(within(strip).getAllByRole('button', { name: 'Activar' })).toHaveLength(3);
+        expect(within(strip).getAllByRole('button', { name: 'Prender' })).toHaveLength(3);
         expect(within(strip).getByRole('list').className).toContain('igr:md:grid-cols-3');
     });
-    it('las cifras del mes se comparan con el mismo tramo del mes anterior y «Entraron» trae su minigráfica (0.61.0)', async () => {
+    it('las cifras del mes se comparan con el mismo tramo del mes anterior (0.61.0)', async () => {
         mockHub([flow()], {
             revenue: '300000.00',
             orders: 3,
@@ -287,8 +320,7 @@ describe('Automatizaciones (M8)', () => {
         render(wrap(<FlowsPage />));
         await screen.findByText('Carrito abandonado');
         // Ingresos +50 % y entraron +50 %; los logros no tienen con qué compararse (0 el mes pasado).
-        expect(screen.getAllByText(/\+50\s?%/)).toHaveLength(2);
-        expect(screen.getAllByText('vs. mes pasado')).toHaveLength(2);
+        expect(screen.getAllByText(/\+50\s?% vs\. mes pasado/)).toHaveLength(2);
         expect(screen.getByText('Entraron')).toBeInTheDocument();
     });
 
@@ -338,6 +370,29 @@ describe('una automatización activa que se quedó sin canal (0.78.0)', () => {
         const badge = await screen.findByText('Le falta WhatsApp');
         expect(badge.closest('li')?.textContent).toContain('Carrito abandonado');
         expect(screen.getAllByText('Le falta WhatsApp')).toHaveLength(1);
+    });
+});
+
+describe('una automatización activa que no está enviando algo (0.84.0)', () => {
+    it('dice «Revisar», por qué y dónde se arregla', async () => {
+        mockHub([
+            flow({ attention: { kind: 'template', waiting: false, message: 'Meta pausó la plantilla «Carrito» por quejas o baja calidad.', path: 'plantillas/tpl_1' } }),
+            flow({ id: 'flw_2', name: 'Bienvenida', attention: null }),
+        ]);
+        render(wrap(<FlowsPage />));
+        const row = (await screen.findByText('Revisar')).closest('li') as HTMLElement;
+        expect(row.textContent).toContain('Carrito abandonado');
+        expect(within(row).getByText(/Meta pausó la plantilla/)).toBeInTheDocument();
+        expect(within(row).getByRole('link', { name: 'Revisar la plantilla' })).toHaveAttribute('href', '/w/ws_1/plantillas/tpl_1');
+        expect(screen.getAllByText('Revisar')).toHaveLength(1);
+    });
+
+    it('si solo falta que Meta la revise, nadie tiene que hacer nada', async () => {
+        mockHub([flow({ attention: { kind: 'template', waiting: true, message: 'Meta está revisando la plantilla «Carrito».', path: 'plantillas/tpl_1' } })]);
+        render(wrap(<FlowsPage />));
+        expect(await screen.findByText('Esperando a Meta')).toBeInTheDocument();
+        expect(screen.queryByText('Revisar')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Revisar la plantilla' })).not.toBeInTheDocument();
     });
 });
 

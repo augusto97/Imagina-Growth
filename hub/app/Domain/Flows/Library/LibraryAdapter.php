@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Flows\Library;
 
 use App\Domain\Flows\Graph\NodeTypes;
+use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Push\ShopperPush;
 use App\Domain\Templates\Library\TemplateLibrary;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -242,6 +244,24 @@ final class LibraryAdapter
     }
 
     /**
+     * ¿Meta tiene que revisar algún texto antes de que empiece (0.84.0)? Con el número oficial, los que todavía no están aprobados
+     * van a su revisión al activar y la automatización se activa sola después (CreateFlowFromLibrary, ActivateWaitingFlows).
+     *
+     * @param  array<string, mixed>  $graph
+     */
+    public static function needsApproval(array $graph, string $workspaceId): bool
+    {
+        foreach ((array) ($graph['nodes'] ?? []) as $node) {
+            $key = ($node['type'] ?? null) === NodeTypes::SEND_WHATSAPP ? ($node['config']['template_key'] ?? null) : null;
+            if (is_string($key) && TemplateRef::resolve($workspaceId, 'whatsapp', null, $key) === null) {
+                return ! WhatsAppApproval::textOnly($workspaceId);
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * @param  array<string, mixed>  $graph
      * @return array<string, mixed>
      */
@@ -269,6 +289,51 @@ final class LibraryAdapter
      * @return array<string, mixed>
      */
     private static function without(array $graph, callable $drop, string $channel, string $other, bool $followups = true): array
+    {
+        [$nodes, $edges] = self::drop($graph, $drop);
+
+        // Las divisiones por canal dejan de ofrecer el canal que falta; el seguimiento con IA sale por el otro.
+        foreach ($nodes as $i => $node) {
+            if ($followups && ($node['type'] ?? null) === 'lead_followup') {
+                $nodes[$i]['config']['channels'] = array_values(array_filter((array) ($node['config']['channels'] ?? []), fn ($c) => $c !== $channel)) ?: [$other];
+            }
+            if (($node['type'] ?? null) === 'channel_split') {
+                $nodes[$i]['config']['channels'] = array_values(array_filter((array) ($node['config']['channels'] ?? []), fn ($c) => $c !== $channel));
+                $edges = array_values(array_filter($edges, fn (array $e) => ! ($e['from'] === $node['id'] && ($e['branch'] ?? null) === $channel)));
+            }
+        }
+
+        return self::tidy($nodes, $edges);
+    }
+
+    /**
+     * Sin los pasos que diga `drop` (0.84.0: el cupón y los mensajes que lo anuncian): quien llegaba a uno sigue por su rama «falló» o,
+     * si no tiene, por su salida normal. Una división por canal que quedó llevando siempre al mismo paso también se quita.
+     *
+     * @param  array<string, mixed>  $graph
+     * @param  callable(array<string, mixed>): bool  $drop
+     * @return array<string, mixed>
+     */
+    public static function withoutNodes(array $graph, callable $drop): array
+    {
+        [$nodes, $edges] = self::drop($graph, $drop);
+        foreach ($nodes as $node) {
+            $to = array_values(array_unique(array_column(array_filter($edges, fn (array $e) => $e['from'] === $node['id']), 'to')));
+            if ($node['type'] === NodeTypes::CHANNEL_SPLIT && count($to) === 1) {
+                $edges = array_values(array_filter($edges, fn (array $e) => $e['from'] !== $node['id']));
+                $edges = array_map(fn (array $e) => $e['to'] === $node['id'] ? ['to' => $to[0]] + $e : $e, $edges);
+            }
+        }
+
+        return self::tidy($nodes, $edges);
+    }
+
+    /**
+     * @param  array<string, mixed>  $graph
+     * @param  callable(array<string, mixed>): bool  $drop
+     * @return array{0: list<array<string, mixed>>, 1: list<array{from: string, to: string, branch?: string}>}
+     */
+    private static function drop(array $graph, callable $drop): array
     {
         /** @var list<array<string, mixed>> $nodes */
         $nodes = array_values((array) ($graph['nodes'] ?? []));
@@ -299,20 +364,20 @@ final class LibraryAdapter
             }
             $edges = $kept;
         }
-        $nodes = array_values(array_filter($nodes, fn (array $n) => ! $drop($n)));
 
-        // Las divisiones por canal dejan de ofrecer el canal que falta; el seguimiento con IA sale por el otro.
-        foreach ($nodes as $i => $node) {
-            if ($followups && ($node['type'] ?? null) === 'lead_followup') {
-                $nodes[$i]['config']['channels'] = array_values(array_filter((array) ($node['config']['channels'] ?? []), fn ($c) => $c !== $channel)) ?: [$other];
-            }
-            if (($node['type'] ?? null) === 'channel_split') {
-                $nodes[$i]['config']['channels'] = array_values(array_filter((array) ($node['config']['channels'] ?? []), fn ($c) => $c !== $channel));
-                $edges = array_values(array_filter($edges, fn (array $e) => ! ($e['from'] === $node['id'] && ($e['branch'] ?? null) === $channel)));
-            }
-        }
+        return [array_values(array_filter($nodes, fn (array $n) => ! $drop($n))), $edges];
+    }
 
-        // Una sola arista por salida y sin aristas repetidas.
+    /**
+     * Una sola arista por salida, sin lo que quedó suelto (p. ej. la espera de la respuesta por WhatsApp) ni lo que ya no lleva a
+     * nada (una espera o una pregunta sin nada después: 0.84.0), con los pasos acomodados de nuevo.
+     *
+     * @param  list<array<string, mixed>>  $nodes
+     * @param  list<array{from: string, to: string, branch?: string}>  $edges
+     * @return array<string, mixed>
+     */
+    private static function tidy(array $nodes, array $edges): array
+    {
         $seen = [];
         $edges = array_values(array_filter($edges, function (array $e) use (&$seen) {
             $key = $e['from'].'|'.($e['branch'] ?? '');
@@ -324,7 +389,6 @@ final class LibraryAdapter
             return true;
         }));
 
-        // Quita lo que quedó sin conexión (p. ej. la espera de la respuesta por WhatsApp).
         $reachable = ['trigger' => true];
         for ($changed = true; $changed;) {
             $changed = false;
@@ -338,6 +402,13 @@ final class LibraryAdapter
         $nodes = array_values(array_filter($nodes, fn (array $n) => isset($reachable[(string) $n['id']])));
         $edges = array_values(array_filter($edges, fn (array $e) => isset($reachable[$e['from']])));
 
+        do {
+            $from = array_flip(array_column($edges, 'from'));
+            $idle = array_column(array_filter($nodes, fn (array $n) => in_array($n['type'], self::IDLE, true) && ! isset($from[$n['id']])), 'id');
+            $nodes = array_values(array_filter($nodes, fn (array $n) => ! in_array($n['id'], $idle, true)));
+            $edges = array_values(array_filter($edges, fn (array $e) => ! in_array($e['to'], $idle, true)));
+        } while ($idle !== []);
+
         $nodes = array_map(function (array $n) {
             unset($n['position']);
 
@@ -346,4 +417,7 @@ final class LibraryAdapter
 
         return ['nodes' => LibraryGraph::layout($nodes, $edges), 'edges' => $edges];
     }
+
+    /** Pasos que solos no hacen nada: si no llevan a otro, sobran. */
+    private const IDLE = [NodeTypes::WAIT, NodeTypes::WAIT_EVENT, NodeTypes::CONDITION, NodeTypes::AB_SPLIT, NodeTypes::CHANNEL_SPLIT];
 }

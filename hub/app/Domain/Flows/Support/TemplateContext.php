@@ -22,6 +22,8 @@ use App\Domain\Quotes\Support\QuotePage;
 use App\Domain\Services\Leads\Models\Lead;
 use App\Domain\Services\Leads\Support\Pipelines;
 use App\Domain\Sites\Models\Site;
+use App\Domain\Templates\Rendering\SampleData;
+use App\Domain\Templates\Rendering\TemplateVariables;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -59,7 +61,7 @@ final class TemplateContext
         }
 
         if (isset($props['cart_id']) || isset($props['cart_token'])) {
-            $vars['carrito'] = self::cart($props, $coupon['codigo'] ?? null);
+            $vars['carrito'] = self::cart($props, $coupon['codigo'] ?? null, $state->run->siteId());
         } elseif ($state->contact !== null && in_array($props['attribute'] ?? null, self::REORDER_ATTRIBUTES, true)) {
             $vars += self::reorder($state->workspace->id, $state->contact->id, $coupon['codigo'] ?? null);
         }
@@ -80,7 +82,7 @@ final class TemplateContext
             $vars['envio'] = self::shipment($props);
         }
         if (isset($props['product_id'])) {
-            $vars['producto'] = self::product($state->workspace->id, (string) $props['product_id'], $props);
+            $vars['producto'] = self::product($state->workspace->id, (string) $props['product_id'], $props, $state->run->siteId());
         }
         if (is_string($props['appointment_id'] ?? null)) {
             $cita = self::appointment($state, $props['appointment_id']);
@@ -110,6 +112,10 @@ final class TemplateContext
         }
         if (is_array($props['fields'] ?? null) && isset($props['fields']['event_date'])) {
             $vars['evento'] = self::event($state, $props);
+        }
+        if ($state->isTest() && ($samples = (array) ($context['_test']['data'] ?? [])) !== []) {
+            $store = (string) (TemplateVariables::store($state->workspace)['url'] ?? '');
+            $vars += array_intersect_key(SampleData::forWorkspace($state->workspace, $store), array_flip($samples));
         }
 
         return $vars;
@@ -215,37 +221,57 @@ final class TemplateContext
     }
 
     /**
+     * El carrito del evento. `cart.abandoned` trae todo; los del navegador (`checkout.started`, `cart.updated`…) solo su referencia, y
+     * el enlace y los productos salen del carrito guardado de esa tienda (0.84.0): sin ellos, el WhatsApp del checkout abandonado
+     * salía sin enlace y Meta no lo aceptaba.
+     *
      * @param  array<string, mixed>  $props
      * @return array<string, mixed>
      */
-    private static function cart(array $props, ?string $couponCode): array
+    private static function cart(array $props, ?string $couponCode, ?string $siteId): array
     {
-        $items = [];
-        foreach ((array) ($props['items'] ?? []) as $item) {
-            if (! is_array($item)) {
-                continue;
-            }
-            $items[] = array_filter([
-                'nombre' => (string) ($item['name'] ?? ''),
-                'cantidad' => $item['qty'] ?? 1,
-                'precio' => (string) ($item['price'] ?? ''),
-                'imagen' => (string) ($item['image_url'] ?? ''),
-                'url' => (string) ($item['permalink'] ?? ''),
-            ], fn ($v) => $v !== '');
-        }
         $url = (string) ($props['restore_url'] ?? '');
         $cart = is_string($props['cart_id'] ?? null) ? Cart::findByPublicId($props['cart_id']) : null;
+        if ($cart === null && $url === '' && is_string($props['cart_token'] ?? null)) {
+            $cart = Cart::query()->where('token', $props['cart_token'])->when($siteId !== null, fn ($q) => $q->where('site_id', $siteId))->orderByDesc('last_activity_at')->first();
+        }
+        $items = self::cartItems((array) ($props['items'] ?? [])) ?: self::cartItems((array) ($cart->items ?? []));
         if ($cart !== null && ($couponCode !== null || $url === '')) {
             $url = CartRestoreLink::for($cart, $couponCode) ?? $url;
         }
+        $count = $props['items_count'] ?? $cart->items_count ?? count($items);
 
         return array_filter([
             'items' => $items,
-            'subtotal' => (string) ($props['subtotal'] ?? ''),
-            'moneda' => (string) ($props['currency'] ?? ''),
-            'cantidad' => $props['items_count'] ?? count($items),
+            'subtotal' => (string) ($props['subtotal'] ?? $cart->subtotal ?? ''),
+            'moneda' => (string) ($props['currency'] ?? $cart->currency ?? ''),
+            'cantidad' => $count,
+            // El nombre con el que lo ofrece «Variable» (`VariableCatalog`): quedaba vacío (0.84.0).
+            'cantidad_items' => $count,
             'url_restaurar' => $url,
         ], fn ($v) => $v !== '' && $v !== []);
+    }
+
+    /**
+     * @param  array<mixed>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private static function cartItems(array $rows): array
+    {
+        $items = [];
+        foreach ($rows as $item) {
+            if (is_array($item)) {
+                $items[] = array_filter([
+                    'nombre' => (string) ($item['name'] ?? ''),
+                    'cantidad' => $item['qty'] ?? 1,
+                    'precio' => (string) ($item['price'] ?? ''),
+                    'imagen' => (string) ($item['image_url'] ?? ''),
+                    'url' => (string) ($item['permalink'] ?? ''),
+                ], fn ($v) => $v !== '');
+            }
+        }
+
+        return $items;
     }
 
     /**
@@ -297,6 +323,7 @@ final class TemplateContext
                 'subtotal' => (string) $order->subtotal,
                 'moneda' => (string) $order->currency,
                 'cantidad' => (int) $order->items_count ?: count($items),
+                'cantidad_items' => (int) $order->items_count ?: count($items),
                 'url_restaurar' => $url,
             ], fn ($v) => $v !== '' && $v !== []),
             'producto' => array_filter([
@@ -309,12 +336,14 @@ final class TemplateContext
     }
 
     /**
+     * El producto del evento, de la tienda del evento: con dos conectadas, el mismo número es otro producto (0.84.0).
+     *
      * @param  array<string, mixed>  $props
      * @return array<string, mixed>
      */
-    private static function product(string $workspaceId, string $externalId, array $props): array
+    private static function product(string $workspaceId, string $externalId, array $props, ?string $siteId): array
     {
-        $row = DB::table('products')->where('workspace_id', $workspaceId)->where('external_id', $externalId)
+        $row = DB::table('products')->where('workspace_id', $workspaceId)->when($siteId !== null, fn ($q) => $q->where('site_id', $siteId))->where('external_id', $externalId)
             ->first(['name', 'price', 'permalink', 'image_url']);
 
         return array_filter([

@@ -69,7 +69,7 @@ export function ResultsBar({ data, days, onDays, loading }: { data: FlowAnalytic
                                 />
                             </div>
                         </Tooltip>
-                        <Tooltip content={data ? <CostNote meta={data.cost_meta} locale={workspace.locale} className="igr:text-xs" /> : t('analytics.cost.costHelp')}>
+                        <Tooltip content={data ? <CostNote meta={data.cost_meta} locale={workspace.locale} className="igr:text-caption" /> : t('analytics.cost.costHelp')}>
                             <div>
                                 <Kpi
                                     label={t('analytics.cost.cost')}
@@ -98,10 +98,10 @@ export function ResultsBar({ data, days, onDays, loading }: { data: FlowAnalytic
                                         u?.available ? (
                                             <span className="igr:inline-flex igr:items-center igr:gap-1.5">
                                                 {t('flows.analytics.upliftPoints', { diff: points(u.difference) })}
-                                                {u.significant ? <CircleCheck className="igr:size-3.5 igr:text-success" aria-label={t('flows.analytics.significant')} /> : <CircleDashed className="igr:size-3.5 igr:text-muted-foreground" aria-label={t('flows.analytics.notSignificant')} />}
+                                                {u.significant ? <CircleCheck className="igr:size-3.5 igr:text-success-icon" aria-label={t('flows.analytics.significant')} /> : <CircleDashed className="igr:size-3.5 igr:text-muted-foreground" aria-label={t('flows.analytics.notSignificant')} />}
                                             </span>
                                         ) : (
-                                            <span className="igr:text-[13px] igr:font-medium igr:text-muted-foreground">
+                                            <span className="igr:text-support igr:font-medium igr:text-muted-foreground">
                                                 {u?.reason === 'small_sample' ? t('flows.analytics.smallSampleShort') : t('flows.analytics.noHoldoutShort')}
                                             </span>
                                         )
@@ -119,9 +119,9 @@ export function ResultsBar({ data, days, onDays, loading }: { data: FlowAnalytic
 function Kpi({ label, value, sub }: { label: string; value: ReactNode; sub?: string | undefined }) {
     return (
         <div className="igr:min-w-0">
-            <dt className="igr:text-[11px] igr:font-medium igr:text-muted-foreground">{label}</dt>
-            <dd className="igr:text-[15px] igr:leading-tight igr:font-semibold igr:tabular-nums">{value}</dd>
-            {sub ? <dd className="igr:text-[11px] igr:text-muted-foreground">{sub}</dd> : null}
+            <dt className="igr:text-caption igr:font-medium igr:text-muted-foreground">{label}</dt>
+            <dd className="igr:text-heading igr:font-semibold igr:tabular-nums">{value}</dd>
+            {sub ? <dd className="igr:text-caption igr:text-muted-foreground">{sub}</dd> : null}
         </div>
     );
 }

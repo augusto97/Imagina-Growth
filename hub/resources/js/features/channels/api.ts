@@ -194,6 +194,9 @@ export interface WaTemplate {
     /** El formulario que abre su botón (0.81.0). */
     form?: ChatFormRef | null;
     rejected_reason: string | null;
+    /** El motivo en palabras y qué cambiar para que Meta la apruebe (0.84.0); solo en la lista. */
+    rejected_text?: string | null;
+    rejected_advice?: string | null;
     synced_at: string | null;
     /** En cuántas automatizaciones y campañas se usa (0.78.0, solo en la lista). */
     usage?: { flows: number; campaigns: number } | null;
@@ -230,11 +233,16 @@ export interface SuppressionsResponse {
     imports: { country: 'CO' | 'MX'; rows: number; added: number; imported_at: string }[];
 }
 
+/**
+ * El canal de un mensaje (`App\Domain\Messaging\Enums\Channel`): además de los que tienen cuenta en Ajustes → Canales,
+ * el chat de la web, LinkedIn y los avisos del navegador (0.57.0).
+ */
+export type MessageChannel = ChannelKind | 'web' | 'linkedin' | 'push';
+
 export interface ContactMessage {
     id: string;
     direction: 'out' | 'in';
-    /** `push`: un aviso del navegador (0.57.0), que no tiene cuenta en Ajustes → Canales. */
-    channel: ChannelKind | 'push';
+    channel: MessageChannel;
     kind: string;
     source_type: string;
     source_name: string | null;

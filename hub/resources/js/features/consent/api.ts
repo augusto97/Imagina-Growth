@@ -64,6 +64,7 @@ export function useConsentMode(ws: string) {
         mutationFn: (mode: ConsentMode) => api.put<ConsentSettings>(`${wsPath(ws)}/consent/mode`, { mode }),
         onSuccess: (settings) => {
             qc.setQueryData(key(ws), settings);
+            void qc.invalidateQueries({ queryKey: [...key(ws), 'banners'] });
             void qc.invalidateQueries({ queryKey: keys.me });
         },
     });
@@ -165,6 +166,30 @@ export interface ConsentReach {
 
 export function useConsentReach(ws: string) {
     return useQuery({ queryKey: ['ws', ws, 'consent-reach'] as const, queryFn: ({ signal }) => api.get<ConsentReach>(`${wsPath(ws)}/consent/reach`, signal) });
+}
+
+/* El aviso de cookies de cada sitio (0.84.0, `GET consent/banners`). Solo cifras. */
+
+export interface CookieSite {
+    id: string;
+    host: string;
+    /** El aviso que tiene, o null si no vemos ninguno o es el nuestro. */
+    banner: string | null;
+    /** Si se puede leer lo que responden: sí, no, el aviso es el nuestro (`own`) o no hay (`none`). */
+    reads: 'yes' | 'no' | 'own' | 'none';
+    mode: 'strict' | 'informed';
+    /** Parte de las páginas vistas que se mide (0 a 1), o null si hay muy pocas. */
+    measured: number | null;
+    /** No vemos un aviso, pero su plugin es de antes y reconoce menos. */
+    old_plugin: boolean;
+}
+
+/** Bajo `consent-texts`: al cambiar el modo se vuelve a pedir, porque cambia a quién se mide. */
+export function useCookieBanners(ws: string) {
+    return useQuery({
+        queryKey: [...key(ws), 'banners'] as const,
+        queryFn: ({ signal }) => api.get<{ days: number; sites: CookieSite[] }>(`${wsPath(ws)}/consent/banners`, signal),
+    });
 }
 
 /** Los canales que se muestran: WhatsApp y correo siempre; SMS solo si está conectado o ya hay permisos. */

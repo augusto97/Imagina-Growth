@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Campaigns\Http;
 
 use App\Domain\Campaigns\Actions\CreateCalendarCampaign;
+use App\Domain\Campaigns\Audience\AudienceReach;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CalendarChannel;
 use App\Domain\Campaigns\Support\CommercialCalendar;
@@ -33,7 +34,7 @@ final class CalendarController
     public function __construct(private readonly CurrentWorkspace $current) {}
 
     /** GET /api/w/{ws}/calendar?days=180 */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, AudienceReach $reach): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
         $data = $request->validate(['days' => ['nullable', 'integer', 'between:7,400']]);
@@ -51,7 +52,8 @@ final class CalendarController
             'country' => $country,
             'business_type' => $profile['business_type'],
             'vertical' => $profile['vertical'],
-            'sending' => $sending,
+            // Todas las fechas van a quienes aceptaron promociones por ese canal: se dice cuántas personas son (0.84.0, revisión M22).
+            'sending' => $sending + ['people' => $sending['channel'] !== null ? $reach->accepted($ws, $sending['channel']) : null],
             // Los festivos del país desde este mes hasta el año siguiente (0.61.0): ese día no sale marketing (LegalWindow).
             'holidays' => self::holidays($country, $today),
             'data' => array_map(function (array $m) use ($today, $created, $campaigns, $segments, $sending): array {

@@ -31,14 +31,14 @@ final class FlowRules
         $errors = [];
         $out = [];
         if (array_key_exists('trigger', $data)) {
-            $out['trigger'] = $this->trigger((array) $data['trigger'], $errors);
+            $out['trigger'] = $this->trigger((array) $data['trigger'], $errors, $flow === null || $flow->current_version_id === null);
         }
         if (array_key_exists('goal', $data)) {
             $goal = $data['goal'];
             if ($goal === null || $goal === [] || ($goal['event'] ?? '') === '') {
                 $out['goal'] = null;
             } elseif (! is_string($goal['event'] ?? null) || ! $this->schemas->isKnownEvent($goal['event']) || ! Filters::valid((array) ($goal['filters'] ?? []))) {
-                $errors['goal'] = __('Elige un evento válido para la meta.');
+                $errors['goal'] = __('Elige el objetivo de la lista.');
             } else {
                 $out['goal'] = ['event' => $goal['event'], 'filters' => array_values((array) ($goal['filters'] ?? []))];
             }
@@ -58,7 +58,7 @@ final class FlowRules
             foreach ((array) $data['exclusions'] as $public) {
                 $other = is_string($public) ? Flow::findByPublicId($public) : null;
                 if ($other === null || ($flow !== null && $other->id === $flow->id)) {
-                    $errors['exclusions'] = __('Uno de los flujos excluyentes no existe.');
+                    $errors['exclusions'] = __('Una de las automatizaciones con las que no se cruza ya no existe.');
 
                     continue;
                 }
@@ -84,19 +84,20 @@ final class FlowRules
     /**
      * @param  array<string, mixed>  $t
      * @param  array<string, mixed>  $errors
+     * @param  bool  $optional  una sin publicar se guarda aunque todavía no se elija (0.84.0): `GraphValidator` dice que falta
      * @return array<string, mixed>
      */
-    private function trigger(array $t, array &$errors): array
+    private function trigger(array $t, array &$errors, bool $optional): array
     {
         $type = $t['type'] ?? null;
         switch ($type) {
             case 'event':
                 $event = $t['event'] ?? null;
                 if (! is_string($event) || ! $this->schemas->isKnownEvent($event) || str_starts_with($event, 'flow.')) {
-                    $errors['trigger.event'] = __('Elige el evento que dispara el flujo.');
+                    $errors['trigger.event'] = __('Elige qué tiene que pasar para que empiece.');
                 }
                 if (! Filters::valid((array) ($t['filters'] ?? []))) {
-                    $errors['trigger.filters'] = __('Los filtros del disparador no son válidos.');
+                    $errors['trigger.filters'] = __('Completa las condiciones de cuándo empieza.');
                 }
 
                 return ['type' => 'event', 'event' => $event, 'filters' => array_values((array) ($t['filters'] ?? []))];
@@ -125,7 +126,7 @@ final class FlowRules
             case 'threshold':
                 $metric = $t['metric'] ?? null;
                 if (! in_array($metric, DateTriggersCommand::METRICS, true) || ! in_array($t['operator'] ?? 'gte', ['gte', 'gt', 'lte', 'lt'], true) || ! is_numeric($t['value'] ?? null)) {
-                    $errors['trigger.metric'] = __('Elige la métrica, la comparación y el valor del umbral.');
+                    $errors['trigger.metric'] = __('Elige la cifra, la comparación y el valor.');
                 }
 
                 return ['type' => 'threshold', 'metric' => $metric, 'operator' => $t['operator'] ?? 'gte', 'value' => is_numeric($t['value'] ?? null) ? (float) $t['value'] : null];
@@ -133,7 +134,9 @@ final class FlowRules
             case 'webhook':
                 return ['type' => $type];
             default:
-                $errors['trigger.type'] = __('Elige cómo entran los contactos al flujo.');
+                if ($type !== null || ! $optional) {
+                    $errors['trigger.type'] = __('Elige cuándo empieza.');
+                }
 
                 return ['type' => null];
         }

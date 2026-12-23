@@ -8,17 +8,21 @@ use App\Domain\Flows\Actions\ChangeFlowStatus;
 use App\Domain\Flows\Actions\CreateFlowFromLibrary;
 use App\Domain\Flows\Actions\PublishFlow;
 use App\Domain\Flows\Actions\SaveFlow;
+use App\Domain\Flows\Graph\NodeTypes;
 use App\Domain\Flows\Jobs\ActivateWaitingFlowsJob;
 use App\Domain\Flows\Library\FlowLibrary;
 use App\Domain\Flows\Library\LibraryAdapter;
+use App\Domain\Flows\Library\LibraryDiscount;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Support\InvalidFlow;
 use App\Domain\Strategies\Support\Previews;
 use App\Domain\Strategies\Support\Requirement;
 use App\Domain\Strategies\Support\StrategyContext;
+use App\Domain\Strategies\Support\StrategyDiscount;
 use App\Domain\Strategies\Support\StrategyNotReady;
 use App\Domain\Templates\Library\InstallLibraryTemplate;
 use App\Domain\Templates\Library\TemplateLibrary;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -31,7 +35,7 @@ use Illuminate\Support\Facades\DB;
  * con un WhatsApp no oficial quedan listos al instante. Solo si un texto no tiene arreglo automático (Meta lo rechazó o
  * no está en la biblioteca) y hay correo, se crea solo con correo, como antes.
  */
-final class FlowBlock implements StrategyBlock
+final class FlowBlock implements GivesDiscount, StrategyBlock
 {
     private const BAD_TEMPLATE = ['REJECTED', 'PAUSED', 'DISABLED'];
 
@@ -40,7 +44,7 @@ final class FlowBlock implements StrategyBlock
      * `FlowLibrary::find` arma los 36 grafos en cada llamada (~0,5 ms) y el catálogo lo preguntaba 2 o 3 veces por
      * estrategia en cada petición (unos 50 ms del Inicio y del catálogo).
      *
-     * @var array<string, array{available: bool, name: string, uses: array{email: bool, whatsapp: bool, wa_keys: list<string>, wa_marketing_keys: list<string>, wa_utility: bool}}>
+     * @var array<string, array{available: bool, name: string, coupon: bool, uses: array{email: bool, whatsapp: bool, wa_keys: list<string>, wa_marketing_keys: list<string>, wa_utility: bool}}>
      */
     private static array $library = [];
 
@@ -86,7 +90,7 @@ final class FlowBlock implements StrategyBlock
         $refs = ['flows' => array_values($flows->pluck('id')->map(fn ($id) => (string) $id)->all())];
         $active = $flows->firstWhere('status', Flow::ACTIVE);
         if ($active !== null) {
-            return BlockState::on('flujos/fl_'.$active->id, $this->problems($ctx, (string) $active->id), $refs);
+            return BlockState::on('flujos/fl_'.$active->id, $this->problems($ctx, $active), $refs);
         }
         $waiting = self::waitingFlow($flows);
         if ($waiting !== null) {
@@ -134,7 +138,12 @@ final class FlowBlock implements StrategyBlock
                 $whatsapp = false;
             }
         }
-        $result = app(CreateFlowFromLibrary::class)->handle($this->libraryKey, true, $userId, $whatsapp);
+        try {
+            $result = app(CreateFlowFromLibrary::class)->handle($this->libraryKey, true, $userId, $whatsapp, $options['discount'] ?? null);
+        } catch (InvalidFlow $e) {
+            // Sin el descuento no queda nada por enviar: se dice, y no se crea una automatización vacía.
+            throw new StrategyNotReady($e->getMessage(), [], array_map(fn ($m) => array_values(array_map('strval', (array) $m)), $e->errors));
+        }
         if (! $result['activated'] && ! $result['waiting']) {
             throw new StrategyNotReady(__('strategies.errors.flow_pending'), [], $result['issues'], 'flujos/'.$result['flow']->publicId());
         }
@@ -163,7 +172,60 @@ final class FlowBlock implements StrategyBlock
             return null;
         }
 
-        return Previews::flow($ctx, $definition, $this->useWhatsapp($ctx));
+        $flow = $this->library()['coupon'] ? self::current($ctx->flows($this->libraryKey)) : null;
+        if ($flow !== null) {
+            // La que ya existe se ve con el cupón que tiene, no con el recomendado.
+            $coupon = LibraryDiscount::coupon($this->graphOf($ctx, $flow));
+            if ($coupon !== null || (LibraryDiscount::of($definition['graph'])['removable'] ?? false)) {
+                $definition['graph'] = LibraryDiscount::apply($definition['graph'], $coupon ?? 0);
+            }
+        }
+
+        return Previews::flow($ctx, $definition, $this->useWhatsapp($ctx), $ctx->flows($this->libraryKey)->isEmpty());
+    }
+
+    public function previewWith(StrategyContext $ctx, int $percent): ?array
+    {
+        $definition = FlowLibrary::find($this->libraryKey);
+        if ($definition === null || ! is_array($definition['graph'])) {
+            return null;
+        }
+        $definition['graph'] = LibraryDiscount::apply($definition['graph'], $percent);
+
+        return Previews::flow($ctx, $definition, $this->useWhatsapp($ctx), true);
+    }
+
+    /**
+     * El cupón que da: el de la automatización que ya existe (se cambia allí) o el de la biblioteca, con lo que queda en este negocio:
+     * sin correo, «Recuperación» solo tiene el mensaje del cupón y no se puede quitar.
+     */
+    public function discount(StrategyContext $ctx): ?array
+    {
+        $flow = self::current($ctx->flows($this->libraryKey));
+        if ($flow !== null) {
+            $coupon = LibraryDiscount::coupon($this->graphOf($ctx, $flow));
+
+            return $coupon === null ? null : StrategyDiscount::existing($coupon, $ctx, 'flujos/fl_'.$flow->id);
+        }
+        if (! $this->library()['coupon']) {
+            return null;
+        }
+
+        return $ctx->remember('library_discount:'.$this->libraryKey, function () use ($ctx): ?array {
+            $definition = LibraryAdapter::forWorkspace(FlowLibrary::find($this->libraryKey) ?? [], $ctx->id(), $this->useWhatsapp($ctx), $ctx->hasChannel('email'));
+            $discount = LibraryDiscount::of((array) ($definition['graph'] ?? []));
+
+            return $discount === null ? null : StrategyDiscount::recommended($discount['percent'], $discount['expires_in_days'], $discount['removable']);
+        });
+    }
+
+    /**
+     * ¿Este flujo de apoyo le sirve al negocio? El que da un cupón pide una tienda que lo cree: sin ella no se crea ni se nombra (el
+     * que ya existe sí, porque está funcionando).
+     */
+    public function applies(StrategyContext $ctx): bool
+    {
+        return ! $this->library()['coupon'] || $ctx->canGiveCoupons() || $ctx->flows($this->libraryKey)->isNotEmpty();
     }
 
     /**
@@ -246,6 +308,16 @@ final class FlowBlock implements StrategyBlock
     }
 
     /**
+     * El que se prende o se reanuda: el activo, el que espera a Meta, el que está en pausa o el primero.
+     *
+     * @param  Collection<int, \stdClass>  $flows
+     */
+    private static function current(Collection $flows): ?\stdClass
+    {
+        return $flows->firstWhere('status', Flow::ACTIVE) ?? self::waitingFlow($flows) ?? $flows->firstWhere('status', Flow::PAUSED) ?? $flows->first();
+    }
+
+    /**
      * El flujo de la biblioteca que espera que Meta apruebe sus textos (borrador con `waiting_since`), si hay.
      *
      * @param  iterable<\stdClass>  $flows
@@ -301,18 +373,23 @@ final class FlowBlock implements StrategyBlock
         return $this->library()['name'];
     }
 
-    /** @return array{available: bool, name: string, uses: array{email: bool, whatsapp: bool, wa_keys: list<string>, wa_marketing_keys: list<string>, wa_utility: bool}} */
+    /** @return array{available: bool, name: string, coupon: bool, uses: array{email: bool, whatsapp: bool, wa_keys: list<string>, wa_marketing_keys: list<string>, wa_utility: bool}} */
     private function library(): array
     {
         if (self::$library === []) {
             // Toda la biblioteca de una vez: armarla cuesta lo mismo que buscar una sola clave.
             foreach ([...FlowLibrary::all(), ...FlowLibrary::extras()] as $flow) {
                 $graph = $flow['graph'] ?? null;
-                self::$library[(string) $flow['key']] = ['available' => is_array($graph), 'name' => (string) ($flow['name'] ?? $flow['key']), 'uses' => self::channelsOf(is_array($graph) ? $graph : [])];
+                $graph = is_array($graph) ? $graph : null;
+                self::$library[(string) $flow['key']] = [
+                    'available' => $graph !== null, 'name' => (string) ($flow['name'] ?? $flow['key']),
+                    'coupon' => in_array(NodeTypes::COUPON, array_column((array) ($graph['nodes'] ?? []), 'type'), true),
+                    'uses' => self::channelsOf($graph ?? []),
+                ];
             }
         }
 
-        return self::$library[$this->libraryKey] ?? ['available' => false, 'name' => $this->libraryKey, 'uses' => self::channelsOf([])];
+        return self::$library[$this->libraryKey] ?? ['available' => false, 'name' => $this->libraryKey, 'coupon' => false, 'uses' => self::channelsOf([])];
     }
 
     /**
@@ -372,20 +449,31 @@ final class FlowBlock implements StrategyBlock
     }
 
     /**
+     * El recorrido que corre o que va a correr: la versión publicada o, en un borrador, la que se está editando.
+     *
+     * @return array<string, mixed>
+     */
+    private function graphOf(StrategyContext $ctx, \stdClass $flow): array
+    {
+        return $ctx->remember('flow_graph:'.$flow->id, function () use ($ctx, $flow): array {
+            $json = DB::table('flow_versions')->join('flows', 'flows.id', '=', 'flow_versions.flow_id')
+                ->where('flows.workspace_id', $ctx->id())->where('flows.id', $flow->id)
+                ->when($flow->status !== Flow::DRAFT && $flow->current_version_id !== null, fn ($q) => $q->where('flow_versions.id', $flow->current_version_id))
+                ->orderByDesc('flow_versions.version')->value('flow_versions.graph');
+
+            return is_string($json) ? (array) json_decode($json, true) : [];
+        });
+    }
+
+    /**
      * Problemas del flujo activo: un canal que usa su versión publicada quedó caído, o Meta rechazó o pausó una de sus
      * plantillas de WhatsApp.
      *
      * @return list<string>
      */
-    private function problems(StrategyContext $ctx, string $flowId): array
+    private function problems(StrategyContext $ctx, \stdClass $flow): array
     {
-        $graph = $ctx->remember('flow_graph:'.$flowId, function () use ($ctx, $flowId): array {
-            $json = DB::table('flow_versions')->join('flows', 'flows.current_version_id', '=', 'flow_versions.id')
-                ->where('flows.workspace_id', $ctx->id())->where('flows.id', $flowId)->value('flow_versions.graph');
-
-            return is_string($json) ? (array) json_decode($json, true) : [];
-        });
-        $uses = self::channelsOf($graph);
+        $uses = self::channelsOf($this->graphOf($ctx, $flow));
         $channels = [];
         if ($uses['whatsapp'] || $uses['wa_keys'] !== []) {
             $channels[] = 'whatsapp';

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Flows\Support;
 
+use App\Domain\Templates\Support\TemplateNeeds;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -13,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Una plantilla de WhatsApp enlazada sin texto propio toma el cuerpo de la aprobada en Meta, con cada `{{n}}`
  * cambiado por la expresión que lo llena (`templates.variables.body`). Se lee la tabla `templates` directamente
- * como en `TemplateRef`: la gestiona M08. Dos consultas en total, sin importar cuántas plantillas haya.
+ * como en `TemplateRef`: la gestiona M08. Pocas consultas en total, sin importar cuántas plantillas haya.
  */
 final class TemplatePreview
 {
@@ -22,7 +24,7 @@ final class TemplatePreview
 
     /**
      * @return list<array{id: string, name: string, channel: string, category: string, library_key: string|null, status: string,
-     *     subject: string|null, preview: string|null, wa_status: string|null, wa_rejected_reason: string|null}>
+     *     subject: string|null, preview: string|null, wa_status: string|null, wa_rejected_reason: string|null, about: list<string>, needs: list<string>}>
      */
     public static function options(string $workspaceId): array
     {
@@ -32,6 +34,7 @@ final class TemplatePreview
         $wa = $waIds === [] ? collect() : DB::table('wa_templates')->where('workspace_id', $workspaceId)->whereIn('id', $waIds)
             ->get(['id', 'status', 'rejected_reason', 'components'])->keyBy('id');
 
+        $needs = TemplateNeeds::forWorkspace($workspaceId);
         $out = [];
         foreach ($rows as $t) {
             $linked = $t->wa_template_id !== null ? $wa->get((string) $t->wa_template_id) : null;
@@ -45,7 +48,10 @@ final class TemplatePreview
                 'subject' => $t->channel === 'email' && is_string($t->subject) && trim($t->subject) !== '' ? self::cut($t->subject, 200) : null,
                 'preview' => self::text($t, $linked),
                 'wa_status' => $linked !== null ? strtoupper((string) $linked->status) : null,
-                'wa_rejected_reason' => $linked !== null && $linked->rejected_reason !== null ? (string) $linked->rejected_reason : null,
+                'wa_rejected_reason' => $linked !== null && $linked->rejected_reason !== null ? WhatsAppApproval::reason((string) $linked->rejected_reason) : null,
+                // De qué habla y qué necesita (0.84.0): el paso ofrece primero las que sirven para como empieza la automatización.
+                'about' => $needs[(string) $t->id]['about'] ?? [],
+                'needs' => $needs[(string) $t->id]['needs'] ?? [],
             ];
         }
 

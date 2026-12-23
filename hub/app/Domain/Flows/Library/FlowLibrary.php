@@ -94,7 +94,7 @@ final class FlowLibrary
             self::module(14, 'back_in_stock', 'Volvió el stock / bajó de precio', 'Aviso inmediato a quien lo pidió, con tope de frecuencia.', 'en-el-sitio/avisos'),
             self::pointsExpiring(),
             self::referralInvite(),
-            self::module(17, 'nps', 'NPS y detractores', '14 días después de la entrega: encuesta; con nota de 6 o menos, alerta al dueño y una tarea.', 'resenas?tab=nps'),
+            self::module(17, 'nps', 'NPS y detractores', '14 días después de la entrega: encuesta; con nota de 6 o menos, te avisa y te deja una tarea.', 'resenas?tab=nps'),
             self::serviceLead(),
             self::module(19, 'appointment_reminder', 'Recordatorio de cita', '24 h y 2 h antes de la cita, con «Confirmo» y «Reprogramar» por WhatsApp. Lo envía la agenda: se configura en la página de reservas.', 'agenda?pestana=pagina', 5),
             self::renewal(),
@@ -164,7 +164,7 @@ final class FlowLibrary
             ->edge('wa', 'w1')->edge('em', 'w1')
             ->chain('w1', 'story', 'w2', 'best');
 
-        return self::flow(1, 'welcome', 'Bienvenida de suscriptor', 'Cupón inmediato, historia de la marca el día 2 y más vendidos el día 5.',
+        return self::flow(1, 'welcome', 'Bienvenida de suscriptor', 'Un cupón apenas se suscribe y, si tienes correo conectado, quiénes son a los 2 días y lo más vendido a los 5.',
             ['type' => 'event', 'event' => 'consent.granted', 'filters' => [['prop' => 'source', 'operator' => 'starts_with', 'value' => 'widget:'], ['prop' => 'purpose', 'operator' => 'eq', 'value' => 'marketing']]],
             ['event' => 'order.paid'], ['mode' => 'once'], $g);
     }
@@ -186,7 +186,7 @@ final class FlowLibrary
             ->chain('w2', 'em1', 'w3', 'cpn', 'wa2')
             ->edge('wa2', 'em2', 'failed');
 
-        return self::flow(2, 'abandoned_cart', 'Carrito abandonado', 'WhatsApp a la hora, correo a las 4 horas y WhatsApp a las 24 horas con un cupón opcional. Sale cuando compra.',
+        return self::flow(2, 'abandoned_cart', 'Carrito abandonado', 'Le recuerda su carrito el mismo día y otra vez al día siguiente, con un cupón. Se detiene cuando compra.',
             ['type' => 'event', 'event' => 'cart.abandoned', 'filters' => []],
             ['event' => 'order.paid'], ['mode' => 'every_days', 'days' => 7], $g);
     }
@@ -206,7 +206,7 @@ final class FlowLibrary
             ->edge('wa1', 'em1', 'failed')->edge('wa1', 'w2')
             ->chain('w2', 'em2');
 
-        return self::flow(3, 'abandoned_checkout', 'Checkout abandonado', 'Si no hay pedido 30 minutos después de empezar el pago: WhatsApp (o correo si no se puede) y, al día siguiente, correo.',
+        return self::flow(3, 'abandoned_checkout', 'Checkout abandonado', 'Empezó a pagar y no terminó: le recuerda su compra a los 30 minutos y, si tienes WhatsApp y correo conectados, también al día siguiente.',
             ['type' => 'event', 'event' => 'checkout.started', 'filters' => []],
             ['event' => 'order.paid'], ['mode' => 'every_days', 'days' => 7], $g);
     }
@@ -215,8 +215,8 @@ final class FlowLibrary
     private static function browseAbandonment(): array
     {
         $viewedTwice = ['op' => 'and', 'conditions' => [
-            ['type' => 'event', 'event' => 'product.viewed', 'operator' => 'count_gte', 'value' => 2, 'window' => ['kind' => 'last_days', 'days' => 3]],
-            ['type' => 'event', 'event' => 'cart.item_added', 'operator' => 'never', 'window' => ['kind' => 'last_days', 'days' => 3]],
+            ['type' => 'event', 'event' => 'product.viewed', 'filters' => [], 'measure' => 'events', 'operator' => 'count_gte', 'value' => 2, 'window' => ['kind' => 'last_days', 'days' => 3]],
+            ['type' => 'event', 'event' => 'cart.item_added', 'filters' => [], 'measure' => 'events', 'operator' => 'never', 'window' => ['kind' => 'last_days', 'days' => 3]],
         ]];
         $g = (new LibraryGraph)
             ->node('w1', 'wait', self::wait(2, 'hours'))
@@ -287,7 +287,7 @@ final class FlowLibrary
             ->edge('wait', 'answer', 'event')->edge('wait', 'late', 'timeout')
             ->edge('answer', 'ok', 'yes')->edge('answer', 'cancel', 'no');
 
-        return self::flow(6, 'cod_confirm', 'Confirmar contraentrega', 'Plantilla de utilidad con «Confirmo» o «Cancelar»; si no responde en 12 h, alerta al dueño.',
+        return self::flow(6, 'cod_confirm', 'Confirmar contraentrega', 'Le pide confirmar el pedido con un toque («Confirmo» o «Cancelar»); si no responde en 12 horas, te avisa.',
             ['type' => 'event', 'event' => 'order.created', 'filters' => [['prop' => 'order.payment_method.id', 'operator' => 'in', 'value' => ['cod']]]],
             null, ['mode' => 'always'], $g);
     }
@@ -345,7 +345,7 @@ final class FlowLibrary
             ->node('em2', 'send_email', self::send('winback_2'))
             ->chain('trigger', 'em1', 'w1', 'cpn', 'split')->edge('split', 'wa', 'whatsapp')->edge('split', 'em2', 'email');
 
-        return self::flow(11, 'winback', 'Recuperación', 'Entra en «En riesgo»: mensaje personal y, si no vuelve, un incentivo.',
+        return self::flow(11, 'winback', 'Recuperación', 'Cuando un buen cliente se está alejando: un mensaje para que vuelva, con un cupón.',
             ['type' => 'segment', 'system_key' => 'rfm_at_risk', 'on' => 'entered'],
             ['event' => 'order.paid'], ['mode' => 'every_days', 'days' => 90], $g);
     }
@@ -360,7 +360,7 @@ final class FlowLibrary
             ->node('em', 'send_email', self::send('birthday'))
             ->chain('trigger', 'cpn', 'split')->edge('split', 'wa', 'whatsapp')->edge('split', 'em', 'email');
 
-        return self::flow(13, 'birthday', 'Cumpleaños', 'Regalo el día del cumpleaños (cupón), a una hora legal.',
+        return self::flow(13, 'birthday', 'Cumpleaños', 'El día de su cumpleaños le regala un cupón, a una hora permitida.',
             ['type' => 'date', 'attribute' => 'birthday', 'offset_days' => 0, 'hour' => 10],
             ['event' => 'order.paid'], ['mode' => 'every_days', 'days' => 300], $g);
     }
@@ -485,7 +485,7 @@ final class FlowLibrary
             ->edge('wa', 'em', 'failed')->edge('wa', 'w1')->edge('em', 'w1')
             ->chain('w1', 'team');
 
-        return self::flow(20, 'renewal', 'Renovación', '15 días antes de la fecha de renovación: recordatorio con la oferta y, si un día antes no ha renovado, aviso al equipo. Sale cuando renueva (lead ganado).',
+        return self::flow(20, 'renewal', 'Renovación', '15 días antes de la fecha de renovación: recordatorio con la oferta y, si un día antes no ha renovado, aviso al equipo. Se detiene cuando renueva.',
             ['type' => 'date', 'attribute' => 'renewal_at', 'offset_days' => -15, 'hour' => 10],
             ['event' => 'lead.won'], ['mode' => 'every_days', 'days' => 300], $g, 5);
     }
@@ -513,7 +513,7 @@ final class FlowLibrary
             $prev = "e{$n}";
         }
 
-        return self::flow(21, 'lead_nurture', 'Nutrición de leads', 'Correos de valor en 3 semanas a los leads que todavía no están listos: cómo trabajas, preguntas frecuentes, casos reales y la invitación a agendar. Sale al agendar, cotizar o avanzar de etapa.',
+        return self::flow(21, 'lead_nurture', 'Nutrición de leads', 'Correos de valor en 3 semanas a los leads que todavía no están listos: cómo trabajas, preguntas frecuentes, una invitación a contarte su caso y otra a agendar. Se detiene al agendar, cotizar o avanzar de etapa.',
             ['type' => 'event', 'event' => 'lead.created', 'filters' => [
                 ['prop' => 'origin', 'operator' => 'not_in', 'value' => ['booking', 'quote']],
                 ['prop' => 'temperature', 'operator' => 'in', 'value' => ['cold', 'warm']],
@@ -559,7 +559,7 @@ final class FlowLibrary
             ->edge('c3', 'wa3', 'yes')->edge('c3', 'closed', 'no')
             ->edge('wa3', 'task')->edge('wa3', 'em3', 'failed')->edge('em3', 'task');
 
-        return self::flow(22, 'quote_followup', 'Cotización sin respuesta', 'Cotización o propuesta enviada sin respuesta: WhatsApp al día 2, correo al 5 y último aviso al 10; después, una llamada para el vendedor en «Hoy». Sale si el cliente responde por WhatsApp o si el lead se gana o se pierde.',
+        return self::flow(22, 'quote_followup', 'Cotización sin respuesta', 'Cotización o propuesta enviada sin respuesta: le escribe a los 2, a los 5 y a los 10 días; después, una llamada para el vendedor en «Hoy». Se detiene si el cliente responde por WhatsApp o si el lead se gana o se pierde.',
             ['type' => 'event', 'event' => 'quote.sent', 'filters' => []],
             ['event' => 'lead.won'], ['mode' => 'every_days', 'days' => 30], $g, 5);
     }
@@ -593,7 +593,7 @@ final class FlowLibrary
             ->chain('w2', 'still')
             ->edge('still', 'team', 'yes')->edge('still', 'done', 'no');
 
-        return self::flow(23, 'appointment_confirmation', 'Confirmación de cita', 'Pide confirmar la cita 48 horas antes con «Confirmo» y «Reprogramar»; si no confirma en un día, avisa al equipo. Sigue la hora nueva si la reprograma y sale si la cancela.',
+        return self::flow(23, 'appointment_confirmation', 'Confirmación de cita', 'Pide confirmar la cita 48 horas antes con «Confirmo» y «Reprogramar»; si no confirma en un día, avisa al equipo. Sigue la hora nueva si la reprograma y se detiene si la cancela.',
             ['type' => 'event', 'event' => 'appointment.booked', 'filters' => []],
             ['event' => 'appointment.confirmed'], ['mode' => 'always'], $g, 5);
     }
@@ -715,8 +715,8 @@ final class FlowLibrary
     }
 
     /**
-     * 28 Interesado en un curso: al instante la información (WhatsApp con «Agendar clase» o correo); al día 3, los
-     * testimonios; al 7, la fecha límite de inscripción. Cada espera es «hasta que escriba por WhatsApp» y cada toque
+     * 28 Interesado en un curso: al instante la información (WhatsApp con «Agendar clase» o correo); al día 3, la invitación
+     * a conocer a otros estudiantes; al 7, la fecha límite de inscripción. Cada espera es «hasta que escriba por WhatsApp» y cada toque
      * revisa que el lead siga abierto. La meta es la inscripción (lead ganado). Se excluye con el 18: el contacto
      * recibe una sola secuencia. Es marketing.
      *
@@ -748,13 +748,13 @@ final class FlowLibrary
             ->edge('c2', 'wa3', 'yes')->edge('c2', 'closed', 'no')
             ->edge('wa3', 'em3', 'failed');
 
-        return self::flow(28, 'enrollment_followup', 'Interesado en un curso', 'Pidió información de un curso: la información al instante, testimonios al día 3 y la fecha límite de inscripción al 7. Sale si responde por WhatsApp o se inscribe.',
+        return self::flow(28, 'enrollment_followup', 'Interesado en un curso', 'Pidió información de un curso: la respuesta al instante con la clase de prueba, la invitación a conocer a otros estudiantes al día 3 y la fecha límite de inscripción al 7. Se detiene si responde por WhatsApp o se inscribe.',
             ['type' => 'event', 'event' => 'lead.created', 'filters' => [['prop' => 'origin', 'operator' => 'in', 'value' => ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat']]]],
             ['event' => 'lead.won'], ['mode' => 'every_days', 'days' => 30], $g, 5);
     }
 
     /**
-     * 29 Interés en una propiedad: al instante, gracias y «Agendar visita»; al día 2, opciones parecidas; al 7, la
+     * 29 Interés en una propiedad: al instante, gracias y «Agendar visita»; al día 2, le ofrece otras opciones; al 7, la
      * invitación a la visita; una semana después, una llamada en «Hoy». Cada toque revisa que siga con el lead
      * abierto y sin visita agendada. La meta es la visita agendada. Se excluye con el 18. Es marketing.
      *
@@ -789,13 +789,13 @@ final class FlowLibrary
             ->edge('wa3', 'w3')->edge('wa3', 'em3', 'failed')->edge('em3', 'w3')
             ->chain('w3', 'task');
 
-        return self::flow(29, 'property_interest', 'Interés en una propiedad', 'Preguntó por una propiedad: gracias y «Agendar visita» al instante, opciones parecidas al día 2, la invitación a la visita al 7 y una llamada para el asesor si no agenda.',
+        return self::flow(29, 'property_interest', 'Interés en una propiedad', 'Preguntó por una propiedad: gracias y «Agendar visita» al instante, otras opciones al día 2, la invitación a la visita al 7 y una llamada para el asesor si no agenda.',
             ['type' => 'event', 'event' => 'lead.created', 'filters' => [['prop' => 'origin', 'operator' => 'in', 'value' => ['form', 'whatsapp', 'messenger', 'instagram', 'web_chat']]]],
             ['event' => 'appointment.booked'], ['mode' => 'every_days', 'days' => 30], $g, 5);
     }
 
     /**
-     * 30 Lead perdido hace 90 días: volver a intentar con una novedad, si no volvió por su cuenta (sin lead abierto).
+     * 30 Lead perdido hace 90 días: volver a intentar, si no volvió por su cuenta (sin lead abierto).
      * La meta es un lead nuevo (vuelve a escribir o a dejar sus datos). Es marketing.
      *
      * @return array<string, mixed>
@@ -813,7 +813,7 @@ final class FlowLibrary
             ->edge('c1', 'split', 'yes')->edge('c1', 'done', 'no')
             ->edge('split', 'wa', 'whatsapp')->edge('split', 'em', 'email')->edge('wa', 'em', 'failed');
 
-        return self::flow(30, 'lost_lead_revival', 'Lead perdido: volver a intentar', '90 días después de perder un lead: un mensaje con una novedad para volver a hablar.',
+        return self::flow(30, 'lost_lead_revival', 'Lead perdido: volver a intentar', '90 días después de perder un lead: un mensaje sin presión para retomar la conversación.',
             ['type' => 'event', 'event' => 'lead.lost', 'filters' => []],
             ['event' => 'lead.created'], ['mode' => 'every_days', 'days' => 180], $g, 5);
     }
@@ -841,7 +841,7 @@ final class FlowLibrary
 
     /**
      * 32 Cliente sin servicio en N meses: 6 meses después de ganar el lead, si no volvió (ningún lead abierto, ninguno
-     * ganado ni cita en los últimos 150 días, ni cita próxima), un mensaje personal con una razón para volver. La meta
+     * ganado ni cita en los últimos 150 días, ni cita próxima), un mensaje personal que lo invita a volver. La meta
      * es un lead nuevo. Es marketing.
      *
      * @return array<string, mixed>
@@ -865,7 +865,7 @@ final class FlowLibrary
             ->edge('c1', 'done', 'yes')->edge('c1', 'split', 'no')
             ->edge('split', 'wa', 'whatsapp')->edge('split', 'em', 'email')->edge('wa', 'em', 'failed');
 
-        return self::flow(32, 'services_reactivation', 'Cliente sin servicio', '6 meses sin volver (lo cambias en la espera): un mensaje personal con una razón para volver.',
+        return self::flow(32, 'services_reactivation', 'Cliente sin servicio', '6 meses sin volver (lo cambias en la espera): un mensaje personal que lo invita a agendar.',
             ['type' => 'event', 'event' => 'lead.won', 'filters' => []],
             ['event' => 'lead.created'], ['mode' => 'every_days', 'days' => 150], $g, 5);
     }
@@ -883,7 +883,7 @@ final class FlowLibrary
             ->node('em', 'send_email', self::send('cross_sell'))
             ->chain('trigger', 'w1', 'em');
 
-        return self::flow(33, 'cross_sell', 'Venta cruzada', '7 días después de la compra: complementos de lo que se llevó. Sale si vuelve a comprar.',
+        return self::flow(33, 'cross_sell', 'Venta cruzada', '7 días después de la compra: complementos de lo que se llevó. Se detiene si vuelve a comprar.',
             ['type' => 'event', 'event' => 'order.paid', 'filters' => []],
             ['event' => 'order.paid'], ['mode' => 'every_days', 'days' => 30], $g, 5);
     }
@@ -912,7 +912,7 @@ final class FlowLibrary
             ->edge('wait', 'answer', 'event')->edge('wait', 'done', 'timeout')
             ->edge('answer', 'team', 'yes')->edge('answer', 'ok', 'no');
 
-        return self::flow(34, 'delivery_check', '¿Llegó bien?', '2 días después de entregado: pregunta si llegó bien y, si hubo un problema, avisa al dueño.',
+        return self::flow(34, 'delivery_check', '¿Llegó bien?', '2 días después de entregado: pregunta si llegó bien y, si hubo un problema, te avisa.',
             ['type' => 'event', 'event' => 'order.completed', 'filters' => []],
             null, ['mode' => 'always'], $g, 5);
     }
@@ -933,7 +933,7 @@ final class FlowLibrary
             ->chain('trigger', 'cpn', 'split')
             ->edge('split', 'wa', 'whatsapp')->edge('split', 'em', 'email')->edge('wa', 'em', 'failed');
 
-        return self::flow(35, 'first_purchase_anniversary', 'Aniversario de la primera compra', 'El día que cumple un año de su primera compra: un detalle con cupón, a una hora legal.',
+        return self::flow(35, 'first_purchase_anniversary', 'Aniversario de la primera compra', 'El día que cumple un año, o más, de su primera compra le regala un cupón, a una hora permitida.',
             ['type' => 'date', 'attribute' => 'first_order_anniversary', 'offset_days' => 0, 'hour' => 10],
             ['event' => 'order.paid'], ['mode' => 'every_days', 'days' => 300], $g, 5);
     }
@@ -959,7 +959,7 @@ final class FlowLibrary
             ->edge('wa', 'mail', 'failed')->edge('wa', 'w2')->edge('mail', 'w2')
             ->chain('w2', 'team');
 
-        return self::flow(36, 'renewal_failed', 'Cobro de la suscripción que falló', 'WooCommerce Subscriptions no pudo cobrar la renovación: el enlace para pagarla a la hora y, si a los 2 días no paga, un aviso al dueño.',
+        return self::flow(36, 'renewal_failed', 'Cobro de la suscripción que falló', 'WooCommerce Subscriptions no pudo cobrar la renovación: el enlace para pagarla a la hora y, si a los 2 días no paga, te avisa.',
             ['type' => 'event', 'event' => 'subscription.renewal_failed', 'filters' => []],
             ['event' => 'subscription.renewed'], ['mode' => 'always'], $g, 5);
     }
@@ -994,7 +994,7 @@ final class FlowLibrary
             ->edge('wa_delivered', 'mail', 'failed')->edge('wa_out', 'mail', 'failed')->edge('wa_shipped', 'mail', 'failed')
             ->edge('wa_exception', 'mail_exception', 'failed')->edge('wa_exception', 'team')->edge('mail_exception', 'team');
 
-        return self::flow(37, 'shipment_updates', 'Avisos del envío', 'Cuando el pedido sale, va en reparto, se entrega o tiene una novedad: un WhatsApp con el enlace para seguirlo (o un correo). Con una novedad, también avisa al dueño.',
+        return self::flow(37, 'shipment_updates', 'Avisos del envío', 'Cuando el pedido sale, va en reparto, se entrega o tiene una novedad: un WhatsApp con el enlace para seguirlo (o un correo). Con una novedad, también te avisa.',
             ['type' => 'event', 'event' => 'shipment.status_changed', 'filters' => []],
             null, ['mode' => 'always'], $g, 5);
     }
@@ -1045,7 +1045,7 @@ final class FlowLibrary
             ['type' => 'lead', 'field' => 'has_open_lead', 'operator' => 'is_true'],
             ['type' => 'lead', 'field' => 'stage', 'operator' => 'in', 'value' => ['new', 'contacted', 'info_sent', 'qualified']],
             ['type' => 'service', 'field' => 'has_upcoming', 'operator' => 'is_false'],
-            ['type' => 'event', 'event' => 'quote.sent', 'filters' => [], 'operator' => 'never', 'window' => ['kind' => 'last_days', 'days' => 30]],
+            ['type' => 'event', 'event' => 'quote.sent', 'filters' => [], 'measure' => 'events', 'operator' => 'never', 'window' => ['kind' => 'last_days', 'days' => 30]],
         ]];
     }
 

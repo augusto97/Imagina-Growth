@@ -1,23 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Eye, Save, Send } from 'lucide-react';
-import { type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EditConflictDialog, isEditConflict } from '@/components/ui/edit-conflict';
 import { ErrorState, FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorMessage } from '@/features/contacts/errors';
-import { type TemplateDetail, useTemplate, useUpdateTemplate, useWaSources } from '@/features/templates/api';
-import { liveChecks, missingWaSlots } from '@/features/templates/content';
-import { ChecksList } from '@/features/templates/editor/ChecksList';
+import { type TemplateDetail, useTemplate, useUpdateTemplate } from '@/features/templates/api';
+import { PendingChecks } from '@/features/templates/editor/ChecksList';
+import { MessageScopeContext } from '@/features/templates/scope';
 import { type Draft, draftDirty, initialWaMode, toDraft, toInput, type WaMode } from '@/features/templates/editor/draft';
 import { PreviewDialog, TestSendDialog } from '@/features/templates/editor/EditorDialogs';
 import type { EmailCanvasHandle } from '@/features/templates/editor/EmailCanvas';
 import { EmailEditor } from '@/features/templates/editor/EmailFields';
 import { SmsEditor } from '@/features/templates/editor/SmsEditor';
+import { useLiveChecks } from '@/features/templates/editor/useLiveChecks';
 import { UnofficialWaNote } from '@/features/templates/UnofficialWaNote';
 import { useSubmitWhatsApp } from '@/features/templates/wa/api';
 import { WaComposer } from '@/features/templates/wa/WaComposer';
@@ -28,6 +29,7 @@ import { notifyOwnSubmission, WaStatusCallout } from '@/features/templates/WaSta
 import { PHONE_QUERY, useMedia } from '@/hooks/useMedia';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { campaignKeys } from './api';
 import { mentionsCouponCode } from './message';
@@ -53,8 +55,10 @@ interface Props {
     onShowsCoupon?: (shows: boolean) => void;
     /** El número de WhatsApp elegido en la campaña (0.77.0): «Enviar a Meta» va a la cuenta de ese número. */
     accountId?: string | null;
-    /** A la izquierda de la barra del editor: las versiones de la prueba A/B. */
+    /** A la izquierda de la barra del editor: el título del paso y las versiones de la prueba A/B. */
     toolbarStart?: ReactNode;
+    /** Al final de la barra: «Más» (cambiar el diseño, guardar como plantilla). */
+    toolbarEnd?: ReactNode;
     ref?: Ref<MessageEditorHandle>;
 }
 
@@ -62,7 +66,7 @@ export function MessageEditor({ templateId, ref, ...props }: Props) {
     const { workspace } = useWorkspace();
     const template = useTemplate(workspace.id, templateId);
     const [reloads, setReloads] = useState(0);
-    if (template.isError) return <ErrorState error={template.error} onRetry={() => void template.refetch()} />;
+    if (blockedByError(template)) return <ErrorState error={template.error} onRetry={() => void template.refetch()} />;
     if (!template.data) {
         return (
             <div className="igr:space-y-3" aria-busy="true">
@@ -76,10 +80,15 @@ export function MessageEditor({ templateId, ref, ...props }: Props) {
         await template.refetch();
         setReloads((n) => n + 1);
     };
-    return <Loaded key={`${template.data.id}:${reloads}`} template={template.data} onReload={reload} ref={ref} {...props} />;
+    return (
+        <MessageScopeContext value="campaign">
+            <StaleLine query={template} />
+            <Loaded key={`${template.data.id}:${reloads}`} template={template.data} onReload={reload} ref={ref} {...props} />
+        </MessageScopeContext>
+    );
 }
 
-function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId = null, toolbarStart, onReload, ref }: Omit<Props, 'templateId'> & { template: TemplateDetail; onReload: () => Promise<void> }) {
+function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId = null, toolbarStart, toolbarEnd, onReload, ref }: Omit<Props, 'templateId'> & { template: TemplateDetail; onReload: () => Promise<void> }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const qc = useQueryClient();
@@ -114,38 +123,7 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId =
     useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
     useEffect(() => onShowsCoupon?.(showsCoupon), [showsCoupon, onShowsCoupon]);
 
-    const waSources = useWaSources(workspace.id, isWa && waMode === 'approved');
-    const live = useMemo(() => {
-        if (channel === 'whatsapp') {
-            if (waMode === 'write') return [];
-            const source = waSources.data?.find((s) => s.id === draft.wa_template_id);
-            if (!source) return [{ level: 'error' as const, code: 'wa_template_missing', message: '' }];
-            return missingWaSlots(source.slots, draft.variables).length > 0 ? [{ level: 'error' as const, code: 'wa_variables_missing', message: '' }] : [];
-        }
-        return liveChecks({
-            channel,
-            category: draft.category,
-            subject: draft.subject,
-            preheader: draft.preheader,
-            body: channel === 'sms' ? draft.body_text : (draft.body_html ?? draft.body_mjml),
-            smsLimits: template.sms_limits,
-            smsAllowMultipart: draft.sms_allow_multipart,
-        });
-    }, [
-        channel,
-        waMode,
-        waSources.data,
-        draft.wa_template_id,
-        draft.variables,
-        draft.category,
-        draft.subject,
-        draft.preheader,
-        draft.body_text,
-        draft.sms_allow_multipart,
-        template.sms_limits,
-        draft.body_html,
-        draft.body_mjml,
-    ]);
+    const live = useLiveChecks(template, draft, waMode);
 
     const apply = (result: TemplateDetail) => {
         const next = toDraft(result);
@@ -225,9 +203,7 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId =
             {template.wa_status === 'REJECTED' ? (
                 <WaRejection template={template} bodyText={draft.body_text} category={draft.category} canEdit={canEdit && writing} onFix={(text) => set({ body_text: text })} />
             ) : numbers.text_only ? (
-                <Callout tone="info" title={t('templates.wa.editor.textOnlyTitle')}>
-                    {t('templates.wa.editor.textOnlyHelp')}
-                </Callout>
+                <p className="igr:text-support igr:text-muted-foreground">{t('campaigns.waCompose.textOnly')}</p>
             ) : template.wa_template_id !== null ? (
                 <WaStatusCallout template={template} hideAction />
             ) : (
@@ -258,8 +234,8 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId =
                 <div className="igr:flex igr:min-w-0 igr:flex-1 igr:flex-wrap igr:items-center igr:gap-2">
                     {toolbarStart}
                     {dirty ? (
-                        <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:text-[13px] igr:text-warning">
-                            <span className="igr:size-1.5 igr:rounded-full igr:bg-warning" aria-hidden="true" />
+                        <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:text-support igr:text-warning">
+                            <span className="igr:size-1.5 igr:rounded-full igr:bg-warning-icon" aria-hidden="true" />
                             {t('templates.editor.unsaved')}
                         </span>
                     ) : null}
@@ -292,26 +268,38 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId =
                         </Button>
                     ) : null}
                     {canEdit ? (
-                        <Button type="button" variant="outline" onClick={() => save()} loading={update.isPending && !submitWa.isPending} disabled={!dirty || busy} title={t('templates.editor.saveShortcut')}>
-                            <Save />
-                            {t('campaigns.message.save')}
-                        </Button>
-                    ) : null}
-                    {canEdit && writing && (numbers.official || numbers.text_only) && (template.wa_status !== 'APPROVED' || dirty) ? (
                         <Button
                             type="button"
-                            onClick={() => void sendToMeta()}
-                            loading={submitWa.isPending}
-                            disabled={busy || draft.body_text.trim() === '' || (numbers.official && !numbers.text_only && metaPending)}
-                            title={metaPending ? t('templates.wa.editor.pendingTitle') : undefined}
+                            variant="outline"
+                            size={compact ? 'icon' : 'md'}
+                            onClick={() => save()}
+                            loading={update.isPending && !submitWa.isPending}
+                            disabled={!dirty || busy}
+                            aria-label={compact ? t('campaigns.message.save') : undefined}
+                            title={t('templates.editor.saveShortcut')}
                         >
-                            <Send />
-                            {numbers.text_only ? t('templates.wa.editor.saveReady') : template.wa_template_id ? t('campaigns.waCompose.resend') : t('campaigns.waCompose.send')}
+                            <Save />
+                            {compact ? null : t('campaigns.message.save')}
                         </Button>
                     ) : null}
+                    {canEdit && writing && numbers.official && !metaPending && (template.wa_status !== 'APPROVED' || dirty) ? (
+                        // «Guardar y seguir», abajo, es el botón principal del paso (con un WhatsApp no oficial, el único que hace falta).
+                        <Button
+                            type="button"
+                            variant="soft"
+                            onClick={() => void sendToMeta()}
+                            loading={submitWa.isPending}
+                            disabled={busy || draft.body_text.trim() === ''}
+                        >
+                            <Send />
+                            {template.wa_template_id ? t('campaigns.waCompose.resend') : t('campaigns.waCompose.send')}
+                        </Button>
+                    ) : null}
+                    {toolbarEnd}
                 </div>
             </div>
             <FieldError message={fieldErrors.status ?? fieldErrors.name ?? fieldErrors.template} />
+            <PendingChecks checks={dirty ? live : serverChecks} live={dirty} />
 
             {channel === 'email' ? <EmailEditor draft={draft} set={set} canEdit={canEdit} canvas={canvas} errors={fieldErrors} /> : null}
             {channel === 'sms' ? (
@@ -340,16 +328,6 @@ function Loaded({ template, canManage, onDirtyChange, onShowsCoupon, accountId =
                     {waTop}
                     <WaMappingEditor value={draft} onChange={set} canEdit={canEdit} />
                 </>
-            ) : null}
-
-            {!(writing && dirty) ? (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{t('templates.checks.title')}</CardTitle>
-                        <CardDescription>{dirty ? t('templates.checks.liveHelp') : t('templates.checks.help')}</CardDescription>
-                    </CardHeader>
-                    <CardContent>{dirty ? <ChecksList checks={live} live /> : <ChecksList checks={serverChecks} />}</CardContent>
-                </Card>
             ) : null}
 
             {!writing ? <PreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} channel={channel} draft={draft} canvas={canvas} /> : null}

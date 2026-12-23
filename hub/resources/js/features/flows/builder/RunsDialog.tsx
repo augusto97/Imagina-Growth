@@ -1,117 +1,116 @@
+import { Route } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select } from '@/components/ui/input';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { FilterTabs } from '@/components/ui/tabs';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatDateTime } from '@/lib/format';
-import type { GraphNode } from '../types';
-import { Route } from 'lucide-react';
+import { blockedByError } from '@/lib/staleQuery';
 import { useFlowRuns } from '../api';
+import type { FlowOptions, GraphNode } from '../types';
+import { describeNode } from './describe';
 
-/** Quién va por el flujo y dónde está. */
-export function RunsDialog({ flowId, open, onOpenChange, nodes }: { flowId: string; open: boolean; onOpenChange: (open: boolean) => void; nodes: GraphNode[] }) {
+const STATUSES = ['', 'active', 'waiting', 'completed', 'exited', 'failed'] as const;
+
+/**
+ * Quién va por la automatización y dónde está: una fila por persona, con cuándo entró a la izquierda y en qué paso va, o por qué
+ * salió, a la derecha. Sin nadie todavía no hay nada que filtrar (0.84.0, guía v5).
+ */
+export function RunsDialog({ flowId, open, onOpenChange, nodes, options }: { flowId: string; open: boolean; onOpenChange: (open: boolean) => void; nodes: GraphNode[]; options: FlowOptions | undefined }) {
     const { t } = useTranslation();
-    // El paso con su nombre (y el ID entre paréntesis si hay varios del mismo tipo).
+    // El paso con su nombre; si hay varios iguales, lo que hace ese («Espera 4 días»). Uno que ya no está en el borrador no tiene cómo llamarse.
     const stepLabel = (id: string | null) => {
         const node = id === null ? undefined : nodes.find((n) => n.id === id);
-        if (id === null || node === undefined) {
-            return id ?? '—';
+        if (node === undefined) {
+            return null;
         }
-        const name = t(`flows.nodes.${node.type}`, { defaultValue: node.type });
-        return nodes.filter((n) => n.type === node.type).length > 1 ? `${name} (${id})` : name;
+        const info = describeNode(t, node, { options });
+        return nodes.filter((n) => n.type === node.type).length > 1 && !info.incomplete ? info.summary : info.title;
     };
     const { workspace } = useWorkspace();
-    const [status, setStatus] = useState('');
+    const [status, setStatus] = useState<(typeof STATUSES)[number]>('');
     const [page, setPage] = useState(1);
     const runs = useFlowRuns(workspace.id, flowId, status, page, open);
+    const date = (iso: string) => formatDateTime(iso, workspace.locale, workspace.timezone);
+    const rows = runs.data?.data ?? [];
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="igr:max-w-3xl">
+            <DialogContent className="igr:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>{t('flows.runs.title')}</DialogTitle>
-                    <DialogDescription className="igr:sr-only">{t('flows.runs.title')}</DialogDescription>
+                    <DialogDescription>{t('flows.runs.description')}</DialogDescription>
                 </DialogHeader>
-                <div className="igr:mb-3 igr:flex igr:justify-end">
-                    <Select
-                        aria-label={t('flows.runs.status')}
+                {status !== '' || rows.length > 0 ? (
+                    <FilterTabs
+                        label={t('flows.runs.status')}
                         value={status}
-                        onChange={(e) => {
-                            setStatus(e.target.value);
+                        onChange={(next) => {
+                            setStatus(next);
                             setPage(1);
                         }}
-                    >
-                        <option value="">{t('flows.runs.all')}</option>
-                        {(['active', 'waiting', 'completed', 'exited', 'failed'] as const).map((s) => (
-                            <option key={s} value={s}>
-                                {t(`flows.runs.statuses.${s}`)}
-                            </option>
-                        ))}
-                    </Select>
-                </div>
+                        options={STATUSES.map((value) => ({ value, label: value === '' ? t('flows.runs.all') : t(`flows.runs.statuses.${value}`) }))}
+                    />
+                ) : null}
                 {runs.isPending ? (
                     <Skeleton className="igr:h-48" />
-                ) : runs.isError ? (
+                ) : blockedByError(runs) ? (
                     <ErrorState error={runs.error} onRetry={() => void runs.refetch()} />
                 ) : runs.data.data.length === 0 ? (
-                    <EmptyState icon={Route} title={t('flows.runs.empty')} />
+                    <EmptyState
+                        icon={Route}
+                        size="compact"
+                        bordered={false}
+                        title={t(status === '' ? 'flows.runs.empty' : 'flows.runs.emptyStatus')}
+                        description={status === '' ? t('flows.runs.emptyHelp') : undefined}
+                    />
                 ) : (
                     <>
-                        <div className="igr:max-h-[55vh] igr:overflow-y-auto">
-                            <Table>
-                                <THead>
-                                    <TR>
-                                        <TH>{t('flows.runs.contact')}</TH>
-                                        <TH>{t('flows.runs.status')}</TH>
-                                        <TH>{t('flows.runs.node')}</TH>
-                                        <TH className="igr:text-right">{t('flows.runs.started')}</TH>
-                                    </TR>
-                                </THead>
-                                <TBody>
-                                    {runs.data.data.map((r) => (
-                                        <TR key={r.id}>
-                                            <TD>
+                        <ul className="igr:max-h-[55vh] igr:divide-y igr:overflow-y-auto">
+                            {runs.data.data.map((r) => {
+                                const going = r.status === 'waiting' || r.status === 'active';
+                                const reason = r.exit_reason && r.exit_reason !== 'completed' ? t(`flows.runs.reasons.${r.exit_reason}`, { defaultValue: r.exit_reason }) : null;
+                                const step = stepLabel(r.current_node_id);
+                                return (
+                                    <li key={r.id} className="igr:grid igr:gap-x-6 igr:gap-y-1 igr:py-3 igr:text-support igr:sm:grid-cols-2">
+                                        <div className="igr:min-w-0">
+                                            <p className="igr:flex igr:min-w-0 igr:items-center igr:gap-1.5 igr:font-medium">
                                                 {r.contact ? (
-                                                    <Link className="igr:hover:underline" to={`/w/${workspace.id}/contactos/${r.contact.id}`}>
+                                                    <Link className="igr:truncate igr:hover:underline" to={`/w/${workspace.id}/contactos/${r.contact.id}`}>
                                                         {r.contact.name}
                                                     </Link>
                                                 ) : (
                                                     '—'
                                                 )}
-                                                {r.is_holdout ? (
-                                                    <Badge variant="outline" className="igr:ml-1.5">
-                                                        {t('flows.runs.holdout')}
-                                                    </Badge>
-                                                ) : null}
-                                            </TD>
-                                            <TD>
-                                                <span>{t(`flows.runs.statuses.${r.status}`)}</span>
-                                                {r.exit_reason && r.exit_reason !== 'completed' ? <span className="igr:ml-1 igr:text-xs igr:text-muted-foreground">· {t(`flows.runs.reasons.${r.exit_reason}`, { defaultValue: r.exit_reason })}</span> : null}
-                                            </TD>
-                                            <TD className="igr:text-muted-foreground">
-                                                {stepLabel(r.current_node_id)}
-                                                {r.next_run_at && (r.status === 'waiting' || r.status === 'active') ? <span className="igr:block igr:text-xs">{t('flows.runs.next')}: {formatDateTime(r.next_run_at, workspace.locale, workspace.timezone)}</span> : null}
-                                            </TD>
-                                            <TD className="igr:whitespace-nowrap igr:text-right igr:text-muted-foreground">{formatDateTime(r.started_at, workspace.locale, workspace.timezone)}</TD>
-                                        </TR>
-                                    ))}
-                                </TBody>
-                            </Table>
-                        </div>
+                                                {r.is_holdout ? <Badge variant="outline">{t('flows.runs.holdout')}</Badge> : null}
+                                            </p>
+                                            <p className="igr:text-caption igr:text-muted-foreground">{t('flows.runs.enteredOn', { date: date(r.started_at) })}</p>
+                                        </div>
+                                        <div className="igr:min-w-0">
+                                            <p>{[t(`flows.runs.statuses.${r.status}`), reason].filter(Boolean).join(' · ')}</p>
+                                            {step !== null || (going && r.next_run_at) ? (
+                                                <p className="igr:text-caption igr:text-pretty igr:text-muted-foreground">
+                                                    {[step === null ? null : t('flows.runs.inStep', { step }), going && r.next_run_at ? t('flows.runs.continuesOn', { date: date(r.next_run_at) }) : null].filter(Boolean).join(' · ')}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
                         {runs.data.meta.last_page > 1 ? (
-                            <div className="igr:mt-3 igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-xs igr:text-muted-foreground">
+                            <div className="igr:flex igr:items-center igr:justify-end igr:gap-2 igr:text-caption igr:text-muted-foreground">
+                                <span className="igr:mr-auto igr:tabular-nums">{t('flows.runs.page', { page, pages: runs.data.meta.last_page })}</span>
                                 <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                                    ‹
+                                    {t('common.previous')}
                                 </Button>
-                                {page} / {runs.data.meta.last_page}
                                 <Button variant="outline" size="sm" disabled={page >= runs.data.meta.last_page} onClick={() => setPage((p) => p + 1)}>
-                                    ›
+                                    {t('common.next')}
                                 </Button>
                             </div>
                         ) : null}

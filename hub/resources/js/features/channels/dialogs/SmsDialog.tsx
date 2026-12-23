@@ -51,11 +51,11 @@ function Field({
     required?: boolean;
 }) {
     return (
-        <div className="igr:space-y-1">
+        <div className="igr:space-y-1.5">
             <Label htmlFor={id}>{label}</Label>
             <Input id={id} type={type} inputMode={inputMode} autoComplete="off" required={required} value={value} placeholder={placeholder} aria-invalid={error ? true : undefined} onChange={(e) => onChange(e.target.value)} />
             <FieldError message={error} />
-            {help ? <p className="igr:text-xs igr:text-muted-foreground">{help}</p> : null}
+            {help ? <p className="igr:text-caption igr:text-muted-foreground">{help}</p> : null}
         </div>
     );
 }
@@ -126,7 +126,7 @@ export function SmsDialog({ open, onClose }: { open: boolean; onClose: () => voi
                     <form id="igr-sms-form" onSubmit={submit} className="igr:space-y-4">
                         {choices.length > 1 ? (
                             <fieldset>
-                                <legend className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('channels.sms.pick')}</legend>
+                                <legend className="igr:mb-2 igr:text-support igr:font-medium">{t('channels.sms.pick')}</legend>
                                 <div className="igr:grid igr:gap-2 igr:sm:grid-cols-3">
                                     {choices.map((p) => (
                                         <ChoiceCard
@@ -211,7 +211,7 @@ export function SmsDialog({ open, onClose }: { open: boolean; onClose: () => voi
                                     onChange={(v) => setBulkgate({ application_token: v })}
                                     error={err('application_token')}
                                 />
-                                <div className="igr:space-y-1">
+                                <div className="igr:space-y-1.5">
                                     <Label htmlFor="bg-sender_id">{t('channels.sms.bulkgate.sender')}</Label>
                                     <Select id="bg-sender_id" value={sender} onChange={(e) => setBulkgate({ sender_id: e.target.value as BulkGateSender })}>
                                         {BULKGATE_SENDERS.map((s) => (

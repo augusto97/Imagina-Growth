@@ -2,6 +2,7 @@ import type { BlockIcon } from './blockIcons';
 import { CAROUSEL_BLOCK_ID, carouselContent } from './carousel';
 import { VIDEO_BLOCK_ID, videoContent } from './video';
 import type { Translate } from './liquid';
+import type { MessageScope } from '../scope';
 
 /*
  * Bloques del editor de correo (modulos.md M08). Cada uno inserta MJML ya diseñado; los de «Tu tienda» y «Tus
@@ -611,7 +612,15 @@ export const EMAIL_BLOCKS: EmailBlock[] = [
     },
 ];
 
-/** Los bloques que ve un negocio: sin tienda no hay carrito, cupón, puntos ni pedidos; sin servicios, ni citas ni cotizaciones. */
-export function blocksFor(business: { store: boolean; services: boolean }): EmailBlock[] {
-    return EMAIL_BLOCKS.filter((b) => (b.audience === 'store' ? business.store : b.audience === 'services' ? business.services : true));
+/** Los bloques con datos que solo hay en automatizaciones (0.84.0): el producto visto, el carrito, el pedido, la cita, la cotización y el evento. */
+export const AUTOMATION_BLOCKS = ['igr-product', 'igr-cart', 'igr-order', 'igr-appointment', 'igr-quote', 'igr-event'];
+
+/**
+ * Los bloques que ve un negocio: sin tienda no hay carrito, cupón, puntos ni pedidos; sin servicios, ni citas ni cotizaciones. En una
+ * campaña no van los de automatizaciones: a todas las personas les saldrían vacíos.
+ */
+export function blocksFor(business: { store: boolean; services: boolean }, scope: MessageScope = 'library'): EmailBlock[] {
+    return EMAIL_BLOCKS.filter((b) => (b.audience === 'store' ? business.store : b.audience === 'services' ? business.services : true)).filter(
+        (b) => scope !== 'campaign' || !AUTOMATION_BLOCKS.includes(b.id),
+    );
 }

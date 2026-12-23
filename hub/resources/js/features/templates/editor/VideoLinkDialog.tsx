@@ -5,6 +5,7 @@ import { Callout } from '@/components/ui/callout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FieldError } from '@/components/ui/misc';
 import { isMissingThumbnail, parseVideoLink, youtubeThumbnails } from './video';
 
 /*
@@ -89,7 +90,7 @@ export function VideoLinkDialog({ open, onOpenChange, onPick }: { open: boolean;
                             onChange={(e) => setRaw(e.target.value)}
                             aria-invalid={typed && !link}
                         />
-                        {typed && !link ? <p className="igr:text-xs igr:text-danger">{t('templates.video.invalid')}</p> : null}
+                        <FieldError message={typed && !link ? t('templates.video.invalid') : undefined} />
                     </div>
                     <div className="igr:space-y-1.5">
                         <Label htmlFor="igr-video-title">{t('templates.video.heading')}</Label>
@@ -106,7 +107,7 @@ export function VideoLinkDialog({ open, onOpenChange, onPick }: { open: boolean;
                                     ▶
                                 </span>
                             </div>
-                            <figcaption className="igr:text-xs igr:text-muted-foreground">
+                            <figcaption className="igr:text-caption igr:text-muted-foreground">
                                 {thumb.loading ? t('templates.video.loadingThumb') : thumb.url ? t('templates.video.youtubeThumb') : t('templates.video.noThumb')}
                             </figcaption>
                         </figure>
@@ -115,7 +116,7 @@ export function VideoLinkDialog({ open, onOpenChange, onPick }: { open: boolean;
                             {t('templates.video.other')}
                         </Callout>
                     ) : null}
-                    <p className="igr:text-xs igr:text-muted-foreground">{t('templates.video.why')}</p>
+                    <p className="igr:text-caption igr:text-muted-foreground">{t('templates.video.why')}</p>
                     <DialogFooter>
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {t('templates.video.later')}

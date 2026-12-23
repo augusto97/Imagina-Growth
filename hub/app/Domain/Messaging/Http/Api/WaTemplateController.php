@@ -16,6 +16,7 @@ use App\Domain\Quotes\Models\QuoteCalculator;
 use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Queries\TemplateUsage;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Ids\PrefixedId;
@@ -240,6 +241,9 @@ final class WaTemplateController
             'components' => $t->components,
             'form' => is_array($t->form) ? ['kind' => $t->form['kind'], 'source' => PrefixedId::encode($t->form['kind'] === 'quote' ? QuoteCalculator::ID_PREFIX : LeadQualificationSet::ID_PREFIX, (string) $t->form['source_id'])] : null,
             'rejected_reason' => $t->rejected_reason,
+            // En palabras y con qué cambiar (0.84.0): el panel nunca muestra el código de Meta.
+            'rejected_text' => $t->rejected_reason !== null ? WhatsAppApproval::reason((string) $t->rejected_reason) : null,
+            'rejected_advice' => $t->rejected_reason !== null ? WhatsAppApproval::advice((string) $t->rejected_reason) : null,
             'synced_at' => $t->synced_at?->toIso8601String(),
         ];
     }

@@ -2,6 +2,7 @@
 
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Support\CommercialCalendar;
+use App\Domain\Contacts\Models\Contact;
 use App\Domain\Intelligence\Insights\InsightEngine;
 use App\Domain\Intelligence\Models\Insight;
 use App\Domain\Messaging\Models\ChannelAccount;
@@ -14,6 +15,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /*
  * Calendario comercial por país (rediseño v2 §11.5, modulos.md M10): fechas por año y país, a quién aplica cada momento,
@@ -167,8 +169,10 @@ it('avisa unas semanas antes con la campaña lista y deja de avisar cuando ya la
     $this->travelTo($now);
     app(InsightEngine::class)->run($this->ws, $now, only: ['commercial_moment']);
     $insight = app(CurrentWorkspace::class)->run($this->ws, fn () => Insight::query()->where('detector_key', 'commercial_moment')->where('fingerprint', 'commercial_moment:dia_madre:2026')->sole());
-    expect($insight->title)->toBe('En 25 días es Día de la Madre: tu campaña ya está lista para revisar')
-        ->and($insight->facts)->toMatchArray(['moment' => 'dia_madre', 'days_left' => 25, 'send_on' => '2026-04-25', 'for' => 'health'])
+    // Con la fecha y no con los días que faltan: el título se guarda y mañana ya serían otros (0.84.0, R13).
+    expect($insight->title)->toBe('Día de la Madre, 10 de mayo: tu campaña ya está lista para revisar')
+        ->and($insight->facts)->toBe(['moment_name' => 'Día de la Madre', 'date' => '2026-05-10', 'send_on' => '2026-04-25', 'channel' => 'email'])
+        ->and($insight->impact_assumptions['notes'])->toBe(['Sugerimos enviarla el 25 de abril. La campaña queda en borrador: revísala, ajusta el texto y apruébala.'])
         ->and($insight->recommended_action)->toMatchArray(['kind' => 'calendar_campaign', 'payload' => ['moment' => 'dia_madre', 'year' => 2026]])
         ->and($insight->estimated_impact_ws)->toBeNull();
 
@@ -182,6 +186,25 @@ it('avisa unas semanas antes con la campaña lista y deja de avisar cuando ya la
     $this->travelTo($early);
     app(InsightEngine::class)->run($this->ws, $early, only: ['commercial_moment']);
     expect(app(CurrentWorkspace::class)->run($this->ws, fn () => Insight::query()->where('fingerprint', 'commercial_moment:dia_madre:2026')->where('status', 'new')->count()))->toBe(0);
+});
+
+it('el aviso sigue siendo cierto aunque una noche no se revise, y se va el día de la fecha (0.84.0, R13)', function () {
+    $this->travelTo($now = CarbonImmutable::parse('2026-05-08 03:00:00', 'America/Bogota'));
+    app(InsightEngine::class)->run($this->ws, $now, only: ['commercial_moment']);
+    $list = fn (string $status = 'open') => collect($this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/insights?status={$status}")->assertOk()->json('data'))
+        ->firstWhere('title', 'Día de la Madre, 10 de mayo: tu campaña ya está lista para revisar');
+    $first = $list();
+    // El día que sugerimos (25 de abril) ya pasó: no se le propone una fecha vieja.
+    expect($first['assumptions'])->toBe(['Ya es buen momento para enviarla. La campaña queda en borrador: revísala, ajusta el texto y apruébala.'])
+        ->and($first['facts'])->toBe(['moment_name' => 'Día de la Madre', 'date' => '2026-05-10', 'send_on' => '2026-04-25', 'channel' => 'Correo']);
+
+    // Al día siguiente, sin la revisión de la noche: dice lo mismo y sigue siendo verdad.
+    $this->travelTo($now->addDay()->setTime(9, 0));
+    expect($list())->not->toBeNull();
+
+    // El Día de la Madre ya no se ofrece preparar la campaña: pasa a «Vencidas» aunque la revisión no haya corrido.
+    $this->travelTo($now->addDays(2)->setTime(8, 0));
+    expect($list())->toBeNull()->and($list('expired'))->not->toBeNull();
 });
 
 it('aislamiento y permisos: otro espacio de trabajo no ve el calendario ni crea campañas; un lector solo ve', function () {
@@ -205,8 +228,8 @@ it('con un número oficial de WhatsApp las fechas proponen WhatsApp y la campañ
 
     $res = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/calendar?days=120")->assertOk();
     $mother = collect($res->json('data'))->firstWhere('key', 'dia_madre');
-    expect($res->json('sending'))->toBe(['channel' => 'whatsapp', 'notice' => null])
-        ->and($mother['campaign'])->toMatchArray(['channel' => 'whatsapp', 'template_key' => 'wa_gal_promotion', 'template_name' => 'Galería · promoción (WhatsApp)', 'subject' => null]);
+    expect($res->json('sending'))->toMatchArray(['channel' => 'whatsapp', 'notice' => null])
+        ->and($mother['campaign'])->toMatchArray(['channel' => 'whatsapp', 'template_key' => 'wa_gal_promotion', 'template_name' => 'Promoción', 'subject' => null]);
 
     $created = $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/calendar/dia_madre/campaign")->assertCreated();
     expect($created->json())->toMatchArray(['channel' => 'whatsapp', 'status' => 'draft', 'created' => true]);
@@ -228,13 +251,13 @@ it('un WhatsApp no oficial no manda campañas: correo si está conectado y, sin 
     calendarAccount($this, 'whatsapp', 'imagina_whats', ['api_key' => 'clave']);
     $url = "/api/w/{$this->ws->publicId()}/calendar?days=120";
     $res = $this->actingAs($this->owner)->getJson($url)->assertOk();
-    expect($res->json('sending'))->toBe(['channel' => 'email', 'notice' => 'unofficial'])
+    expect($res->json('sending'))->toMatchArray(['channel' => 'email', 'notice' => 'unofficial'])
         ->and(collect($res->json('data'))->firstWhere('key', 'dia_madre')['campaign'])->toMatchArray(['channel' => 'email', 'template_key' => 'gal_promotion']);
 
     // Sin correo: sin canal, con el motivo; la campaña no se crea y el aviso lleva a Conexiones.
     app(CurrentWorkspace::class)->run($this->ws, fn () => $this->email->forceFill(['status' => 'disconnected'])->save());
     $res = $this->actingAs($this->owner)->getJson($url)->assertOk();
-    expect($res->json('sending'))->toBe(['channel' => null, 'notice' => 'unofficial'])
+    expect($res->json('sending'))->toMatchArray(['channel' => null, 'notice' => 'unofficial'])
         ->and(collect($res->json('data'))->firstWhere('key', 'dia_madre')['campaign']['channel'])->toBeNull();
     $this->actingAs($this->owner)->postJson("/api/w/{$this->ws->publicId()}/calendar/dia_madre/campaign")
         ->assertUnprocessable()->assertJsonPath('errors.channel.0', fn (string $m) => str_contains($m, 'número oficial de WhatsApp o un correo'));
@@ -242,12 +265,33 @@ it('un WhatsApp no oficial no manda campañas: correo si está conectado y, sin 
 
     app(InsightEngine::class)->run($this->ws, CarbonImmutable::now(), only: ['commercial_moment']);
     $insight = app(CurrentWorkspace::class)->run($this->ws, fn () => Insight::query()->where('fingerprint', 'commercial_moment:dia_madre:2026')->sole());
-    expect($insight->title)->toContain('conecta WhatsApp o un correo')
+    expect($insight->title)->toBe('Día de la Madre, 10 de mayo: conecta WhatsApp o un correo para enviar tu campaña')
+        ->and($insight->impact_assumptions['notes'])->toBe(['Cuando lo conectes, te la dejamos en borrador para que la revises. Sugerimos enviarla el 25 de abril.'])
         ->and($insight->facts['channel'])->toBeNull()
         ->and($insight->recommended_action)->toMatchArray(['to' => 'conexiones?tarjeta=whatsapp'])
         ->and($insight->recommended_action)->not->toHaveKey('kind');
 
     // Sin WhatsApp ni correo: lo mismo, con el motivo de que no hay WhatsApp.
     app(CurrentWorkspace::class)->run($this->ws, fn () => ChannelAccount::query()->where('channel', 'whatsapp')->update(['status' => 'disconnected']));
-    expect($this->actingAs($this->owner)->getJson($url)->json('sending'))->toBe(['channel' => null, 'notice' => 'no_whatsapp']);
+    expect($this->actingAs($this->owner)->getJson($url)->json('sending'))->toMatchArray(['channel' => null, 'notice' => 'no_whatsapp']);
+});
+
+it('todas las fechas van a quienes aceptaron promociones y el calendario dice cuántas personas son (0.84.0, revisión M22)', function () {
+    foreach (CommercialCalendar::COUNTRIES as $country) {
+        foreach (CommercialCalendar::forYear(2026, $country) as $moment) {
+            foreach ($moment['campaigns'] as $campaign) {
+                expect($campaign['segment'] ?? null)->toBeNull("{$country} / {$moment['key']}");
+            }
+        }
+    }
+    $this->travelTo(CarbonImmutable::parse('2026-04-20 09:00:00', 'America/Bogota'));
+    app(CurrentWorkspace::class)->run($this->ws, function () {
+        foreach (['granted', 'granted', 'revoked'] as $status) {
+            $contact = Contact::query()->create(['workspace_id' => $this->ws->id, 'first_name' => 'Ana', 'country' => 'CO', 'lifecycle_stage' => 'customer']);
+            DB::table('contact_consents')->insert(['id' => strtoupper((string) Str::ulid()), 'workspace_id' => $this->ws->id, 'contact_id' => $contact->id,
+                'channel' => 'email', 'purpose' => 'marketing', 'status' => $status, 'source' => 'checkout', 'granted_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        }
+    });
+    $sending = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/calendar")->assertOk()->json('sending');
+    expect($sending)->toMatchArray(['channel' => 'email', 'people' => 2]);
 });

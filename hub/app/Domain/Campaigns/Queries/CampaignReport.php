@@ -10,7 +10,6 @@ use App\Domain\Campaigns\Actions\CampaignSender;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Campaigns\Models\CampaignRecipient;
 use App\Domain\Campaigns\Support\CampaignCoupon;
-use App\Domain\Consent\Policy\PolicyDecision;
 use App\Domain\Messaging\Queries\MessageCosts;
 use App\Domain\Messaging\Queries\ReplySales;
 use App\Domain\Workspaces\Models\Workspace;
@@ -62,8 +61,8 @@ final class CampaignReport
             $byStatus['queued'] = $waiting;
         }
         $reasons = CampaignRecipient::query()->where('campaign_id', $campaign->id)
-            // Los omitidos por la hora límite también dicen por qué (0.78.0).
-            ->where(fn ($q) => $q->whereIn('status', [CampaignRecipient::DENIED, CampaignRecipient::DEFERRED, CampaignRecipient::FAILED])->orWhere('reason', PolicyDecision::TOO_LATE))
+            // Quienes quedaron por fuera también dicen por qué: hora límite (0.78.0), grupo de control, cancelada o unida con otro perfil (0.84.0).
+            ->whereIn('status', [CampaignRecipient::DENIED, CampaignRecipient::DEFERRED, CampaignRecipient::FAILED, CampaignRecipient::SKIPPED])->whereNotNull('reason')
             ->selectRaw('status, reason, COUNT(*) AS n')->groupBy('status', 'reason')->get()
             ->map(fn ($r) => ['status' => (string) $r->getAttribute('status'), 'reason' => (string) $r->getAttribute('reason'), 'count' => (int) $r->getAttribute('n')])->values()->all();
 

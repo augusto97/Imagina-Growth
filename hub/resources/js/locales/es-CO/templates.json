@@ -1,20 +1,15 @@
 {
     "templates": {
         "title": "Plantillas",
-        "description": "Los correos, WhatsApp y SMS que usan tus automatizaciones y campañas. Las de WhatsApp las aprueba Meta antes de poder enviarlas.",
+        "description": "Los mensajes de WhatsApp, correo y SMS que usan tus campañas y automatizaciones.",
         "new": "Nueva plantilla",
         "more": "Más acciones",
-        "newTitle": "Nueva plantilla de {{channel}}",
-        "newHelp": "Ponle un nombre que la distinga en las automatizaciones y las campañas. Luego la diseñas en el editor.",
-        "create": "Crear y abrir",
-        "phase": "próximamente",
-        "fromLibrary": "De la galería",
         "duplicated": "Plantilla duplicada",
         "archived": "Plantilla archivada. Las automatizaciones y campañas que la usan la conservan.",
+        "undo": "Deshacer",
         "restored": "Plantilla restaurada como borrador",
         "tabs": {
             "mine": "Tus plantillas",
-            "library": "Biblioteca",
             "gallery": "Galería"
         },
         "channels": {
@@ -37,7 +32,15 @@
             "channel": "Canal",
             "allChannels": "Todos los canales",
             "status": "Estado",
-            "active": "Borradores y listas"
+            "active": "Sin archivar",
+            "label": "Qué plantillas ver",
+            "all": "Todas",
+            "draft": "Borradores",
+            "ready": "Listas",
+            "archived": "Archivadas",
+            "open": "Filtros",
+            "clear": "Quitar filtros",
+            "done": "Listo"
         },
         "columns": {
             "name": "Nombre",
@@ -58,8 +61,7 @@
             "title": "Todavía no tienes plantillas",
             "help": "Empieza con una de la galería: están escritas en español para tu tipo de negocio y ya traen el pie legal.",
             "cta": "Ver la galería",
-            "filteredTitle": "Ninguna plantilla coincide",
-            "filteredHelp": "Prueba con otro canal, estado o nombre."
+            "filteredTitle": "Ninguna plantilla coincide"
         },
         "fields": {
             "name": "Nombre",
@@ -73,9 +75,9 @@
             "looksLike": "Así se ve:"
         },
         "variables": {
-            "insert": "Variable",
-            "insertIn": "Insertar variable en {{field}}",
-            "copied": "Variable copiada: haz doble clic en un texto del correo y pégala.",
+            "insert": "Agregar un dato",
+            "insertIn": "Agregar un dato en «{{field}}»",
+            "copied": "Dato copiado: haz doble clic en un texto del correo y pégalo.",
             "example": "Ej.: {{value}}",
             "groups": {
                 "contacto": {
@@ -97,6 +99,9 @@
                 "producto": {
                     "help": "En avisos de stock y de productos vistos."
                 },
+                "envio": {
+                    "help": "En automatizaciones de envíos: el estado, la guía y el enlace para seguirlo."
+                },
                 "recomendaciones": {
                     "help": "Productos sugeridos para cada persona."
                 },
@@ -106,9 +111,12 @@
                 "cita": {
                     "help": "En automatizaciones de citas: siempre la hora actual de la cita, aunque la hayan reprogramado."
                 },
+                "paquete": {
+                    "help": "En automatizaciones de paquetes de sesiones: lo que le queda ese día."
+                },
                 "lead": {
                     "label": "Solicitud (lead)",
-                    "help": "Lo que pidió la persona en su formulario o chat."
+                    "help": "En automatizaciones de solicitudes: lo que pidió la persona en su formulario o chat."
                 },
                 "cotizacion": {
                     "help": "Cuando le enviaste una cotización o propuesta."
@@ -135,21 +143,24 @@
             }
         },
         "editor": {
-            "notFound": "Esta plantilla no existe o se eliminó",
+            "namePlaceholder": "Nombre de la plantilla",
+            "nameMissing": "Ponle un nombre para reconocerla después.",
+            "bodyMissing": "Escribe el mensaje.",
+            "actions": "Acciones de la plantilla",
+            "backTo": {
+                "flow": "Volver a la automatización",
+                "campaign": "Volver a la campaña",
+                "other": "Volver"
+            },
             "saved": "Plantilla guardada",
             "markedReady": "Plantilla lista para usar en automatizaciones y campañas",
             "markReady": "Marcar como lista",
             "unsaved": "Cambios sin guardar",
             "saveShortcut": "Guardar (Ctrl+S)",
             "canvasHelp": "Arrastra un bloque al correo. Las fichas de color son datos de cada contacto (nombre, carrito, cita…): en cada envío se reemplazan por los suyos.",
-            "phoneTitle": "Diseñar es más cómodo en una pantalla grande",
-            "phoneHelp": "Desde el celular puedes cambiar textos, ver la vista previa y enviarte una prueba. Para armar el correo con bloques, usa un computador o una tableta.",
+            "phoneHelp": "Desde aquí puedes cambiar textos, ver cómo queda y enviarte una prueba. Para armar el correo con bloques, usa un computador o una tableta.",
             "colorChoose": "Elegir",
             "colorCancel": "Cancelar",
-            "leaveTitle": "¿Salir sin guardar?",
-            "leaveDescription": "Tienes cambios sin guardar en esta plantilla. Si sales, se pierden.",
-            "stay": "Seguir editando",
-            "leave": "Salir sin guardar",
             "notFoundTitle": "No encontramos esta plantilla",
             "notFoundHelp": "Puede que se haya eliminado, que la dirección esté incompleta o que sea de otro espacio de trabajo.",
             "backToList": "Volver a plantillas",
@@ -203,23 +214,25 @@
             }
         },
         "checks": {
-            "title": "Revisión",
-            "help": "Lo que revisamos antes de usar la plantilla. Los errores impiden marcarla como lista.",
-            "liveHelp": "Revisión rápida mientras editas. Al guardar se hace la revisión completa.",
+            "title": "Por revisar",
+            "toFix": "Falta para poder usarla",
+            "toReview": "Antes de enviarla, revisa",
+            "fillProfile": "Completar los datos",
+            "notReady": "Todavía no la podemos dejar lista",
             "ok": "Todo en orden",
             "error": "Error",
             "warning": "Aviso",
             "codes": {
                 "subject_missing": "Falta el asunto.",
                 "subject_long": "El asunto tiene más de 80 caracteres: en el celular se corta.",
-                "preheader_long": "El preheader tiene más de 120 caracteres.",
-                "unsubscribe_missing": "Falta el enlace para darse de baja ({{ enlaces.baja }}). Es obligatorio en los correos de marketing.",
+                "preheader_long": "El texto junto al asunto tiene más de 120 caracteres.",
+                "unsubscribe_missing": "Falta el enlace para darse de baja: agrega el bloque «Pie legal». Es obligatorio en los correos de marketing.",
                 "body_missing": "La plantilla está vacía.",
-                "sms_too_long": "No cabe en un SMS con las variables a su largo máximo: acórtalo (o pide al dueño permitir 2 partes).",
+                "sms_too_long": "No cabe en un SMS con los datos a su largo máximo: acórtalo (o pide al dueño permitir 2 partes).",
                 "sms_unicode": "Hay letras que bajan el límite del SMS a 70 caracteres.",
                 "sms_optout_missing": "Los SMS de marketing deben decir cómo darse de baja (por ejemplo: «Responde BAJA para no recibir más»).",
                 "wa_template_missing": "Elige una plantilla aprobada de WhatsApp.",
-                "wa_variables_missing": "Falta asignar una variable a uno o más parámetros.",
+                "wa_variables_missing": "Falta elegir qué dato va en una o más partes del mensaje.",
                 "placeholder_image": "Todavía hay imágenes de muestra: cámbialas por las tuyas antes de enviar.",
                 "email_heavy": "El correo pesa más de 90 KB: Gmail corta los de más de 102 KB y esconde el final, con el enlace para darse de baja. Quita bloques o imágenes pegadas en el código."
             }
@@ -251,15 +264,15 @@
         },
         "sms": {
             "title": "Texto del SMS",
-            "help": "Hasta 160 caracteres es un solo mensaje. Las variables {{ }} se cuentan con su largo máximo, así nunca se parte al enviarlo.",
+            "help": "Hasta 160 caracteres es un solo mensaje.",
             "text": "Mensaje",
             "counter_one": "{{length}} de {{limit}} caracteres · {{count}} mensaje",
             "counter_other": "{{length}} de {{limit}} caracteres · {{count}} mensajes",
-            "counterWorst_one": "Hasta {{length}} de {{limit}} caracteres con las variables a su largo máximo · {{count}} mensaje",
-            "counterWorst_other": "Hasta {{length}} de {{limit}} caracteres con las variables a su largo máximo · {{count}} mensajes",
+            "counterWorst_one": "Hasta {{length}} de {{limit}} caracteres con los datos a su largo máximo · {{count}} mensaje",
+            "counterWorst_other": "Hasta {{length}} de {{limit}} caracteres con los datos a su largo máximo · {{count}} mensajes",
             "previewCounter_one": "{{length}} caracteres · {{count}} mensaje · {{encoding}}",
             "previewCounter_other": "{{length}} caracteres · {{count}} mensajes · {{encoding}}",
-            "variablesNote": "Cada variable cuenta con su largo máximo: un nombre, 20; un enlace, {{link}} (el enlace corto que sale); el nombre del negocio, {{store}}.",
+            "variablesNote": "Cada dato cuenta con su largo máximo: un nombre, 20; un enlace, {{link}} (el enlace corto que sale); el nombre del negocio, {{store}}.",
             "tooLongTitle": "No cabe en un SMS",
             "tooLong": "Sobran {{over}} caracteres para el límite de {{limit}}. Acórtalo: así no se guarda ni se envía partido.",
             "unicodeTitle": "{{chars}} baja el límite a 70 caracteres",
@@ -271,17 +284,14 @@
             "allowMultipartOwner": "Solo el dueño del negocio puede activarlo, porque cada parte se cobra.",
             "previewTitle": "Así le llega",
             "previewEmpty": "Escribe el mensaje para verlo aquí.",
-            "previewHelp": "Con datos de ejemplo en lugar de las variables."
+            "previewHelp": "Con datos de ejemplo"
         },
         "wa": {
-            "title": "Plantilla de WhatsApp",
-            "help": "Elige una plantilla aprobada por Meta y dile a cada parámetro qué dato usar.",
+            "title": "Una plantilla aprobada en Meta",
+            "help": "Elígela y di qué dato de cada persona va en cada parte.",
             "source": "Plantilla aprobada",
             "choose": "Elige una plantilla",
             "noneTitle": "No hay plantillas de WhatsApp sincronizadas",
-            "noneHelp": "Conecta tu número en Canales y sincroniza o crea las plantillas allí. Luego vuelve para mapear sus variables.",
-            "newHelp": "Después de crearla, elige la plantilla aprobada por Meta y asigna una variable a cada parámetro.",
-            "notChosen": "Sin plantilla de WhatsApp elegida",
             "status": {
                 "approved": "aprobada",
                 "pending": "en revisión",
@@ -295,16 +305,15 @@
                 "document": "documento"
             },
             "headerMedia": "Encabezado ({{kind}}): enlace del archivo",
-            "headerParam": "Encabezado {{key}}",
-            "bodyParam": "Cuerpo {{key}}",
+            "headerParam": "Dato {{key}} del encabezado",
+            "bodyParam": "Dato {{key}} del mensaje",
             "buttonUrl": "Botón «{{text}}»: final del enlace",
             "buttonCode": "Botón «{{text}}»: código del cupón",
             "buttonPayload": "Botón «{{text}}»: respuesta (opcional)",
-            "missing": "Falta la variable de este parámetro.",
-            "noParams": "Esta plantilla no tiene parámetros: se envía tal cual.",
+            "missing": "Falta elegir este dato.",
+            "noParams": "Sale igual para todos: no lleva datos de cada persona.",
             "approvedText": "Texto aprobado",
-            "approvedHelp": "Así lo aprobó Meta. Para cambiarlo, edítalo en Canales y espera la nueva aprobación.",
-            "placeholder": "Elige una variable con { } o escribe Liquid",
+            "placeholder": "Escribe un texto o agrega un dato",
             "compose": {
                 "friendly": {
                     "name": "Nombre del cliente"
@@ -335,9 +344,12 @@
                     "URL": "Enlace",
                     "VOICE_CALL": "Llamar por WhatsApp"
                 },
+                "buttonGroup": "Botón {{n}}",
                 "buttonText": "Texto del botón {{n}}",
                 "buttonTextPlaceholder": "Ver mi carrito",
                 "buttonUrl": "Enlace del botón {{n}}",
+                "addLink": "Usar un enlace de tus datos en el botón {{n}}",
+                "urlHelp": "Escribe una dirección que empiece por https:// o elige un enlace de tus datos.",
                 "removeButton": "Quitar el botón {{n}}",
                 "addButton": "Agregar un botón",
                 "calls": {
@@ -363,7 +375,7 @@
                 "aiHelp": "Dile qué quieres lograr. El texto llega al editor con los datos de cada cliente; la IA no inventa precios ni cifras.",
                 "aiGoal": "¿Qué quieres lograr?",
                 "aiGoalPlaceholder": "Que vuelvan a comprar antes del fin de semana",
-                "aiOffer": "Oferta (opcional)",
+                "aiOffer": "Oferta",
                 "aiOfferPlaceholder": "10 % de descuento con el cupón VUELVE10",
                 "aiCategory": "Tipo de mensaje",
                 "aiFailed": "La IA no pudo escribirlo. Intenta otra vez en un momento.",
@@ -393,13 +405,10 @@
                 "text_onlyHelp": "Tu WhatsApp no es el oficial: el mensaje sale tal cual, sin la aprobación de Meta."
             },
             "editor": {
-                "back": "Volver",
                 "testMe": "Enviarme una prueba",
                 "submit": "Enviar a Meta",
                 "saveReady": "Guardar y dejar lista",
-                "pendingTitle": "Meta la está revisando: espera su respuesta para cambiarla",
-                "textOnlyTitle": "Tu WhatsApp no necesita la aprobación de Meta",
-                "textOnlyHelp": "Con un WhatsApp no oficial (como Imagina Whats) el mensaje sale tal cual por tu número. Guárdalo y queda listo para tus automatizaciones y campañas.",
+                "textOnlyHelp": "Tu WhatsApp no necesita la aprobación de Meta: déjala lista y ya la puedes usar.",
                 "haveApproved": "¿Ya tienes una plantilla aprobada en Meta?",
                 "useApproved": "Usarla",
                 "writeNew": "Escribir un mensaje nuevo en lugar de usar una aprobada",
@@ -408,7 +417,6 @@
                 "categoryTitle": "Parece un mensaje de marketing",
                 "sendAnyway": "Enviar igual",
                 "makeMarketing": "Cambiar a marketing",
-                "newHelp": "Escribe el mensaje (o pídeselo a la IA), míralo como en el celular y envíalo a Meta desde el editor.",
                 "toast": {
                     "submitted": "Enviada a Meta: tus automatizaciones y campañas la usan solas cuando la apruebe",
                     "textOnly": "Guardada y lista para usar",
@@ -417,8 +425,7 @@
                 }
             },
             "usage": {
-                "in": "Se usa en {{list}}",
-                "none": "Sin usar todavía",
+                "in": "En {{list}}",
                 "flows_one": "{{count}} automatización",
                 "flows_other": "{{count}} automatizaciones",
                 "campaigns_one": "{{count}} campaña",
@@ -431,15 +438,10 @@
                 "advanced": "Crear en Meta (avanzado)",
                 "empty": "Tu número todavía no tiene plantillas en Meta.",
                 "use": "Usar",
-                "asksCallPermission": "Pide permiso para llamar: úsala para pedirlo con la ventana cerrada."
-            },
-            "newName": {
-                "email": "Correo nuevo",
-                "sms": "SMS nuevo",
-                "whatsapp": "WhatsApp nuevo"
+                "asksCallPermission": "Pide permiso para llamar: úsala para pedirlo con la ventana cerrada.",
+                "more": "Más acciones de «{{name}}»"
             },
             "newRoute": {
-                "creating": "Creando la plantilla…",
                 "noPermission": "Tu rol no puede crear plantillas. Pídeselo a quien administra el negocio."
             },
             "number": {
@@ -765,7 +767,7 @@
         "business": {
             "open": "Datos del negocio",
             "title": "Datos del negocio",
-            "description": "Van en el pie legal de los correos de marketing (quién envía y cómo contactarlo) y en las variables {{ tienda.* }}.",
+            "description": "Van al pie de tus correos: quién los envía y cómo contactarte.",
             "saved": "Datos del negocio guardados",
             "readOnly": "Solo el dueño o un administrador puede cambiarlos.",
             "fields": {
@@ -791,8 +793,6 @@
         },
         "gallery": {
             "fromGallery": "Desde la galería",
-            "title": "Galería de plantillas",
-            "description": "Mensajes listos por objetivo, escritos para tu tipo de negocio. Se instalan en un clic; las de WhatsApp se envían a revisión de Meta.",
             "scope": "Qué plantillas ver",
             "scopeMine": "Para tu negocio",
             "scopeMine_store": "Para tu tienda",
@@ -810,14 +810,13 @@
                 "review": "Pedir reseña",
                 "follow_up": "Seguimiento"
             },
-            "install": "Instalar",
-            "installWa": "Instalar y enviar a Meta",
+            "install": "Usar",
+            "installWa": "Usar y enviar a Meta",
             "preview": "Ver",
             "installed": "«{{name}}» quedó en tus plantillas",
             "inUse": "Ya la tienes",
-            "installedDraft": "Instalada: falta la aprobación de Meta",
+            "installedDraft": "Falta que Meta la apruebe",
             "empty": "No hay plantillas con ese filtro",
-            "emptyHelp": "Prueba con otro objetivo, canal o tipo de negocio.",
             "waPreviewHelp": "Con datos de ejemplo. Es de {{category}}: Meta la revisa antes de que puedas enviarla (suele tardar de minutos a un día).",
             "previewNamed": "Ver «{{name}}»"
         },
@@ -832,6 +831,10 @@
                 "submit": "Lista para enviar a revisión de Meta",
                 "choose": "Falta elegir la plantilla aprobada en Meta"
             },
+            "short": {
+                "approved": "Aprobada",
+                "text_only": "Lista"
+            },
             "help": {
                 "approved": "Tus automatizaciones y campañas ya pueden usarla.",
                 "pending": "Meta suele responder en minutos, a veces hasta un día. Mientras tanto no sale ningún mensaje con ella; cuando la apruebe, se usa sola.",
@@ -840,7 +843,7 @@
                 "disabled": "Ya no se puede usar. Crea otra versión y envíala a revisión.",
                 "connect": "Las plantillas de WhatsApp se aprueban en tu número oficial. Conéctalo y la enviamos a revisión de Meta con un clic.",
                 "submit": "Todavía no está en Meta. Envíala a revisión: cuando la apruebe, tus automatizaciones y campañas la usan solas.",
-                "choose": "Elige abajo la plantilla aprobada en Meta y qué dato va en cada parámetro."
+                "choose": "Elige abajo la plantilla aprobada en Meta y qué dato va en cada parte."
             },
             "noReason": "Meta no dio el motivo",
             "action": {
@@ -857,7 +860,7 @@
                 "failed": "Meta no aceptó la plantilla"
             },
             "proposalTitle": "El texto que se envía a revisión de Meta",
-            "proposalHelp": "Con datos de ejemplo. Cuando Meta la apruebe, aquí eliges qué dato va en cada parámetro (ya viene llenado)."
+            "proposalHelp": "Con datos de ejemplo. Cuando Meta la apruebe, aquí eliges qué dato va en cada parte (ya viene llenado)."
         },
         "mock": {
             "businessAccount": "Cuenta de empresa",
@@ -930,9 +933,6 @@
             "list": "Lista"
         },
         "waGroups": {
-            "label": "Filtrar por la aprobación de Meta",
-            "all": "Todas",
-            "approved": "Aprobadas",
             "pending": "En revisión",
             "problem": "Con problemas",
             "draft": "Sin enviar a Meta"
@@ -993,6 +993,21 @@
             "again": "Otra versión",
             "use": "Usar este correo",
             "used": "Listo: el correo quedó en el lienzo. Cámbialo a tu gusto."
+        },
+        "data": {
+            "carrito": "un carrito",
+            "pedido": "un pedido",
+            "pago": "un pedido que espera el pago",
+            "producto": "un producto",
+            "envio": "un envío",
+            "cupon": "un cupón",
+            "cita": "una cita",
+            "paquete": "un paquete de sesiones",
+            "lead": "una solicitud",
+            "cotizacion": "una cotización",
+            "cobro": "un cobro por enlace",
+            "evento": "un evento",
+            "list": "{{list}} y {{last}}"
         }
     }
 }

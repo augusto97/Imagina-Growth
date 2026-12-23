@@ -7,6 +7,7 @@ namespace App\Domain\Flows\Actions;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Jobs\AdvanceFlowRun;
 use App\Domain\Flows\Models\Flow;
+use App\Support\Console\KeepGoing;
 use Illuminate\Support\Str;
 
 /**
@@ -26,13 +27,14 @@ final class EnrollContacts
     {
         $batch = (string) Str::ulid();
         $entered = 0;
-        foreach (Contact::query()->whereKey(array_slice($contactIds, 0, 1000))->get() as $contact) {
+        $people = Contact::query()->whereKey(array_slice($contactIds, 0, 1000))->get();
+        KeepGoing::each('flows.enroll', $people, function (Contact $contact) use ($flow, $source, $batch, $props, &$entered): void {
             $run = $this->enter->handle($flow, $contact->id, $source.':'.$batch.':'.$contact->id, ['trigger' => $source, 'props' => $props]);
             if ($run !== null) {
                 AdvanceFlowRun::dispatch($run->workspace_id, $run->id);
                 $entered++;
             }
-        }
+        }, fn (Contact $contact) => ['workspace' => $flow->workspace_id, 'flow' => $flow->id, 'contact' => $contact->id]);
 
         return $entered;
     }

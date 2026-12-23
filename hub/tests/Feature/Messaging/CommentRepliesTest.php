@@ -3,6 +3,7 @@
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Models\ConversationEvent;
 use App\Domain\Messaging\Comments\CommentReplies;
+use App\Domain\Messaging\Comments\Models\SocialComment;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Messaging\Models\Message;
@@ -10,6 +11,7 @@ use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -224,6 +226,51 @@ it('guarda la falla de Meta para el dueño y reintenta las temporales', function
     // Al salir una, la falla de antes deja de mostrarse.
     $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/channels/{$this->messenger->publicId()}/comment-replies")
         ->assertOk()->assertJsonPath('data.last_error', null);
+});
+
+/* «Escribirle por privado» (0.84.0): decía «Ya le escribiste…» durante 8 días sin que hubiera salido nada. */
+
+function privateByHand($test, string $comment)
+{
+    $row = ($test->in)(fn () => SocialComment::query()->where('external_id', $comment)->sole());
+
+    return $test->actingAs($test->owner)->postJson("/api/w/{$test->ws->publicId()}/inbox/comments/{$row->publicId()}/private", ['text' => 'Hola, te cuento por aquí.']);
+}
+
+it('si la respuesta automática no salió, el equipo sí puede escribirle, y una sola vez', function () {
+    $ok = $this->replyResponse;
+    $this->replyResponse = fn () => Http::response(['error' => ['message' => 'Error validating access token', 'code' => 190]], 401);
+    commentPost($this, fbComment('precio'))->assertOk();
+    expect(($this->in)(fn () => Message::query()->count()))->toBe(0);
+
+    $this->replyResponse = $ok;
+    $before = count(privateReplies($this));
+    privateByHand($this, '111_222')->assertOk();
+    expect(count(privateReplies($this)))->toBe($before + 1)
+        ->and(($this->in)(fn () => Message::query()->sole()->payload['text']))->toBe('Hola, te cuento por aquí.');
+    privateByHand($this, '111_222')->assertStatus(422)->assertJsonPath('reason', 'already');
+    commentPost($this, fbComment('precio'))->assertOk(); // Meta repite el aviso
+    expect(count(privateReplies($this)))->toBe($before + 1);
+});
+
+it('si comentó dos veces, la automática sale una vez y el equipo puede escribirle por la otra', function () {
+    commentPost($this, fbComment('precio'))->assertOk();
+    commentPost($this, fbComment('¿y el precio del galón?', '111_223'))->assertOk();
+    expect(privateReplies($this))->toHaveCount(1);
+
+    privateByHand($this, '111_223')->assertOk();
+    privateByHand($this, '111_222')->assertStatus(422)->assertJsonPath('reason', 'already');
+    expect(array_map(fn (array $g) => $g['body']['recipient']['comment_id'], privateReplies($this)))->toBe(['111_222', '111_223']);
+});
+
+it('una marca sin mensaje deja de bloquear a los dos minutos; mientras otro lo envía, no sale dos veces', function () {
+    commentPost($this, fbComment('buenas'))->assertOk(); // sin palabra clave: nada automático
+    $key = "ws:{$this->ws->id}:cmtreply:111_222";
+    Cache::put($key, now()->getTimestamp(), 600); // otro proceso lo está enviando ahora
+    privateByHand($this, '111_222')->assertStatus(422)->assertJsonPath('reason', 'already');
+    Cache::put($key, 1, 600); // la que dejaban las versiones anteriores
+    privateByHand($this, '111_222')->assertOk();
+    expect(privateReplies($this))->toHaveCount(1);
 });
 
 it('guarda las reglas, suscribe la página a los comentarios y audita sin los textos', function () {

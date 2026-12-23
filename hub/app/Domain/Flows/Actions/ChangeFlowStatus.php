@@ -45,15 +45,15 @@ final class ChangeFlowStatus
     {
         if ($status === Flow::ACTIVE) {
             if ($flow->current_version_id === null) {
-                throw new InvalidFlow(['status' => __('Publica el flujo antes de activarlo.')]);
+                throw new InvalidFlow(['status' => __('Publica la automatización antes de activarla.')]);
             }
             if (($flow->trigger['type'] ?? null) === null) {
-                throw new InvalidFlow(['trigger' => __('Elige el disparador antes de activarlo.')]);
+                throw new InvalidFlow(['trigger' => __('Elige cuándo empieza antes de activarla.')]);
             }
             $missing = FlowChannels::connected()->missing($flow->currentVersion()?->graph);
             if ($missing !== []) {
                 // Activo sin canal, cada envío salía denegado (`channel_unavailable`) sin que nadie lo notara.
-                throw new InvalidFlow(['channel' => __('Conecta :channels en Canales antes de activar este flujo.', ['channels' => implode(' y ', array_map(FlowChannels::name(...), $missing))])]);
+                throw new InvalidFlow(['channel' => __('Conecta :channels en Conexiones antes de activarla.', ['channels' => implode(' y ', array_map(FlowChannels::name(...), $missing))])]);
             }
             $templates = $this->templateIssues($flow);
             if ($templates !== []) {
@@ -68,7 +68,8 @@ final class ChangeFlowStatus
             }
             $flow->forceFill(['status' => Flow::ACTIVE, 'activated_at' => $flow->activated_at ?? now()])->save();
         } elseif ($status === Flow::PAUSED) {
-            $flow->forceFill(['status' => Flow::PAUSED])->save();
+            // La que esperaba a Meta para activarse no tiene nada publicado que pausar: vuelve a ser un borrador (0.84.0).
+            $flow->forceFill(['status' => $flow->current_version_id === null ? Flow::DRAFT : Flow::PAUSED, 'waiting_since' => null, 'waiting_reason' => null])->save();
         } elseif ($status === Flow::ARCHIVED) {
             $flow->forceFill(['status' => Flow::ARCHIVED])->save();
             $this->finishRuns($flow, 'manual');

@@ -214,7 +214,7 @@ final class CommercialCalendar
             'ideas_services' => ['Saludo de Navidad a tus clientes del año', 'Horario de atención de fin de año', 'Bono de regalo de última hora'],
             'audiences' => ['store', 'services'],
             'campaigns' => [
-                ['for' => 'store', 'template' => 'gal_promotion', 'segment' => 'rfm_hibernating', 'copy' => ['subject' => 'Regalos de Navidad: pide a tiempo', 'headline' => 'Que la Navidad llegue a tiempo', 'intro' => 'Elegimos los regalos favoritos de esta Navidad. Mira hasta cuándo puedes pedir para que lleguen.']],
+                ['for' => 'store', 'template' => 'gal_promotion', 'copy' => ['subject' => 'Regalos de Navidad: pide a tiempo', 'headline' => 'Que la Navidad llegue a tiempo', 'intro' => 'Elegimos los regalos favoritos de esta Navidad. Mira hasta cuándo puedes pedir para que lleguen.']],
                 ['for' => 'services', 'template' => 'gal_seasonal', 'copy' => ['subject' => 'Feliz Navidad de parte de {{ tienda.nombre }}', 'headline' => '¡Feliz Navidad, {{ contacto.nombre | default: "hola" }}!', 'intro' => 'Gracias por confiar en nosotros este año. Te deseamos una Navidad en familia.']],
             ]],
     ];

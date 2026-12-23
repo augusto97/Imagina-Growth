@@ -34,7 +34,7 @@ final class ChannelUsageController
         });
 
         $campaigns = Campaign::query()->where('channel', $account->channel->value)
-            ->whereIn('status', [Campaign::SCHEDULED, Campaign::SENDING, Campaign::PAUSED, Campaign::AWAITING_META])
+            ->whereIn('status', [Campaign::SCHEDULED, Campaign::PREPARING, Campaign::SENDING, Campaign::PAUSED, Campaign::AWAITING_META])
             ->where(function ($q) use ($account, $after): void {
                 $q->where('channel_account_id', $account->id);
                 if (! $after->has($account->channel->value)) {

@@ -40,7 +40,7 @@ export default function RenameChannelDialog({ account, onClose }: { account: Pic
                     <DialogTitle>{t('channels.rename.title')}</DialogTitle>
                     <DialogDescription>{t('channels.rename.description')}</DialogDescription>
                 </DialogHeader>
-                <form id="igr-channel-name-form" onSubmit={submit} className="igr:space-y-1">
+                <form id="igr-channel-name-form" onSubmit={submit} className="igr:space-y-1.5">
                     <Label htmlFor="channel-name">{t('channels.rename.label')}</Label>
                     <Input id="channel-name" required maxLength={120} value={name} placeholder={t('channels.rename.placeholder')} onChange={(e) => setName(e.target.value)} />
                     <FieldError message={error} />

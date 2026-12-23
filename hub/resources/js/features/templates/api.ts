@@ -46,6 +46,10 @@ export interface TemplateSummary {
     campaign_id?: string | null;
     /** En cuántas automatizaciones y campañas se usa (solo en la lista). */
     usage?: { flows: number; campaigns: number } | null;
+    /** De qué habla, qué necesita y si es solo para automatizaciones (0.84.0, `TemplateNeeds`; solo en la lista). */
+    about?: string[];
+    needs?: string[];
+    automation_only?: boolean;
     created_at: string | null;
     updated_at: string | null;
 }
@@ -219,6 +223,29 @@ export function useTemplate(ws: string, id: string) {
         queryKey: keys.one(ws, id),
         queryFn: ({ signal }) => api.get<TemplateDetail>(`${base(ws)}/${id}`, signal),
         staleTime: Infinity,
+    });
+}
+
+/** Lo que el editor necesita para empezar una en blanco (los números de WhatsApp, los topes del SMS), sin crear nada (0.84.0). */
+export function useBlankTemplate(ws: string, channel: TemplateChannel) {
+    return useQuery({
+        queryKey: ['ws', ws, 'templates', 'blank', channel],
+        queryFn: ({ signal }) => api.get<TemplateDetail>(`${base(ws)}/blank?channel=${channel}`, signal),
+        staleTime: Infinity,
+    });
+}
+
+/** Guarda la del editor: con `id` vacío (en blanco) la crea; después la cambia. */
+export function useSaveTemplate(ws: string) {
+    const qc = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, channel, data }: { id: string; channel: TemplateChannel; data: TemplateInput }) =>
+            id === '' ? api.post<TemplateDetail>(base(ws), { channel, ...data }) : api.patch<TemplateDetail>(`${base(ws)}/${id}`, data),
+        onSuccess: (t) => {
+            qc.setQueryData(keys.one(ws, t.id), t);
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'templates', 'list'] });
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'templates', 'library'] });
+        },
     });
 }
 
@@ -409,10 +436,11 @@ export function useWaSources(ws: string, enabled = true) {
     });
 }
 
-export function useBusinessProfile(ws: string) {
+export function useBusinessProfile(ws: string, enabled = true) {
     return useQuery({
         queryKey: ['ws', ws, 'templates', 'business-profile'],
         queryFn: ({ signal }) => api.get<BusinessProfile>(`${base(ws)}/business-profile`, signal),
+        enabled,
     });
 }
 

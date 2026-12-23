@@ -53,6 +53,9 @@ use Illuminate\Support\Facades\Redis;
  *
  * Los contadores de frecuencia viven en Redis por contacto y se reservan de forma
  * atómica (`checkAndReserve`), así dos envíos simultáneos no pasan los dos.
+ *
+ * El cupo es del día (de la persona) en que el mensaje **sale** (0.84.0): se aparta al prepararlo y, si sale otro día, el
+ * job de envío lo muda a ese día justo antes del proveedor (`onDeparture`) o lo hace esperar si ese día ya recibió otra.
  */
 final class SendPolicy
 {
@@ -86,6 +89,37 @@ final class SendPolicy
           redis.call('SADD', KEYS[3], ARGV[4]) redis.call('EXPIRE', KEYS[3], 1296000)
           redis.call('INCR', KEYS[4]) redis.call('EXPIRE', KEYS[4], 3456000)
         end
+        return 'ok'
+        LUA;
+
+    /**
+     * Muda el cupo de un mensaje al día en que sale (0.84.0). Solo mira y cuenta lo que cambia: si sigue en la misma semana o
+     * el mismo mes, ahí ya estaba contado. KEYS: día de antes y de ahora, semana de antes y de ahora, canales de la semana de
+     * ahora, mes de antes y de ahora. ARGV, como arriba. Devuelve ok, day, week, channel o pref.
+     */
+    private const MOVE_SCRIPT = <<<'LUA'
+        local function count(key) return tonumber(redis.call('GET', key) or '0') end
+        local week = KEYS[3] ~= KEYS[4]
+        local month = KEYS[6] ~= KEYS[7]
+        if count(KEYS[2]) >= tonumber(ARGV[1]) then return 'day' end
+        if week and count(KEYS[4]) >= tonumber(ARGV[2]) then return 'week' end
+        if week and ARGV[3] == '1' then
+          for _, c in ipairs(redis.call('SMEMBERS', KEYS[5])) do
+            if c ~= ARGV[4] then return 'channel' end
+          end
+        end
+        local perMonth = tonumber(ARGV[5])
+        if month and perMonth > 0 and count(KEYS[7]) >= perMonth then return 'pref' end
+        local function move(from, to, ttl)
+          if count(from) > 0 then redis.call('DECR', from) end
+          redis.call('INCR', to) redis.call('EXPIRE', to, ttl)
+        end
+        move(KEYS[1], KEYS[2], 691200)
+        if week then
+          move(KEYS[3], KEYS[4], 1296000)
+          redis.call('SADD', KEYS[5], ARGV[4]) redis.call('EXPIRE', KEYS[5], 1296000)
+        end
+        if month then move(KEYS[6], KEYS[7], 3456000) end
         return 'ok'
         LUA;
 
@@ -138,8 +172,46 @@ final class SendPolicy
     }
 
     /**
-     * Devuelve el cupo de frecuencia reservado si el envío no llegó al proveedor
-     * (por ejemplo, la plantilla falló). `reservedAt` es el momento de la reserva.
+     * El mensaje ya va a salir y su cupo se apartó en `$reservedAt` (0.84.0): si hoy es otro día para la persona, el cupo pasa
+     * a hoy. Lo que se preparó el martes y sale el miércoles —por la noche, el tope de un dominio nuevo o del número, o una
+     * campaña en pausa que se reanudó— cuenta el miércoles, y ese día no le llega otra promoción.
+     *
+     * null: no hay nada que mudar (sale el mismo día, no es comercial o es una prueba). `allow`: el cupo ya está en hoy; quien
+     * llama guarda la fecha (`Message::quota_at`) para devolverlo bien. `defer`: hoy, o esa semana, ya recibió lo suyo; el
+     * cupo se queda donde estaba y el mensaje espera hasta `until`, no se pierde.
+     */
+    public function onDeparture(PolicyRequest $request, CarbonImmutable $reservedAt): ?PolicyDecision
+    {
+        if ($request->isTest) {
+            return null;
+        }
+        [$from, $to] = [$this->localTime($request, $reservedAt), $this->localTime($request, $request->at())];
+        if ($from->toDateString() === $to->toDateString()) {
+            return null;
+        }
+        if ($request->channel === Channel::Push) {
+            $sub = ShopperPush::find($request->workspace->id, $request->to);
+
+            return $sub === null ? null : $this->frequencyDecision($request, PushCaps::move($request->workspace->id, $sub->id, $from, $to), 'normal');
+        }
+        if ($request->contact === null || ! $request->kind->isCommercial()) {
+            return null;
+        }
+        $limits = $this->frequencyLimits($request);
+        $old = $this->frequencyKeys($request, $reservedAt);
+        $new = $this->frequencyKeys($request, $request->at());
+        $result = (string) Redis::connection()->eval(
+            self::MOVE_SCRIPT, 7,
+            $old['day'], $new['day'], $old['week'], $new['week'], $new['channels'], $old['month'], $new['month'],
+            $limits['day'], $limits['week'], $limits['one_channel'] ? '1' : '0', $request->channel->value, $limits['month'],
+        );
+
+        return $this->frequencyDecision($request, $result, $limits['preference']);
+    }
+
+    /**
+     * Devuelve el cupo de frecuencia reservado si el envío no llegó al proveedor (por ejemplo, la plantilla falló).
+     * `reservedAt` es el momento al que está cargado: el de la reserva o, si salió otro día, ese (`Message::quotaAt`).
      */
     public function release(PolicyRequest $request, CarbonImmutable $reservedAt): void
     {
@@ -467,14 +539,8 @@ final class SendPolicy
         if (! $window->allowed()) {
             return $window;
         }
-        [$country, $tz] = $this->locale($request);
-        $at = $request->at();
 
-        return match (PushCaps::check($request->workspace->id, $sub->id, $this->localTime($request, $at), $reserve)) {
-            'ok' => PolicyDecision::allow(),
-            'day' => PolicyDecision::defer(LegalWindow::nextDayOpen($country, $at, $tz), PolicyDecision::FREQUENCY_DAY),
-            default => PolicyDecision::defer(LegalWindow::nextWeekOpen($country, $at, $tz), PolicyDecision::FREQUENCY_WEEK),
-        };
+        return $this->frequencyDecision($request, PushCaps::check($request->workspace->id, $sub->id, $this->localTime($request, $request->at()), $reserve), 'normal');
     }
 
     /** Lo que impide un aviso a este navegador, sin mirar horario ni topes, o null. */
@@ -534,23 +600,43 @@ final class SendPolicy
 
     private function frequency(PolicyRequest $request, bool $reserve): PolicyDecision
     {
-        $at = $request->at();
-        /** @var array{marketing_per_day?: int, marketing_per_week?: int, one_channel_per_week?: bool} $limits */
-        $limits = (array) $request->workspace->setting('frequency', []);
-        $perDay = max(1, (int) ($limits['marketing_per_day'] ?? 1));
-        $perWeek = max(1, (int) ($limits['marketing_per_week'] ?? 3));
-        $preference = $request->contact !== null
-            ? (string) (DB::table('contact_preferences')->where('contact_id', $request->contact->id)->value('frequency') ?? 'normal')
-            : 'normal';
-        if ($preference === 'weekly') {
-            $perWeek = 1;
-        }
-        $keys = $this->frequencyKeys($request, $at);
+        $limits = $this->frequencyLimits($request);
+        $keys = $this->frequencyKeys($request, $request->at());
         $result = (string) Redis::connection()->eval(
             self::FREQUENCY_SCRIPT, 4,
             $keys['day'], $keys['week'], $keys['channels'], $keys['month'],
-            $perDay, $perWeek, ! empty($limits['one_channel_per_week']) ? '1' : '0', $request->channel->value, $preference === 'monthly' ? 1 : 0, $reserve ? '1' : '0',
+            $limits['day'], $limits['week'], $limits['one_channel'] ? '1' : '0', $request->channel->value, $limits['month'], $reserve ? '1' : '0',
         );
+
+        return $this->frequencyDecision($request, $result, $limits['preference']);
+    }
+
+    /**
+     * Los topes de esta persona: los del negocio y su preferencia (una a la semana o una al mes; `month` 0 = sin tope).
+     *
+     * @return array{day: int, week: int, month: int, one_channel: bool, preference: string}
+     */
+    private function frequencyLimits(PolicyRequest $request): array
+    {
+        /** @var array{marketing_per_day?: int, marketing_per_week?: int, one_channel_per_week?: bool} $limits */
+        $limits = (array) $request->workspace->setting('frequency', []);
+        $preference = $request->contact !== null
+            ? (string) (DB::table('contact_preferences')->where('contact_id', $request->contact->id)->value('frequency') ?? 'normal')
+            : 'normal';
+
+        return [
+            'day' => max(1, (int) ($limits['marketing_per_day'] ?? 1)),
+            'week' => $preference === 'weekly' ? 1 : max(1, (int) ($limits['marketing_per_week'] ?? 3)),
+            'month' => $preference === 'monthly' ? 1 : 0,
+            'one_channel' => ! empty($limits['one_channel_per_week']),
+            'preference' => $preference,
+        ];
+    }
+
+    /** Lo que respondió el contador (`ok`, `day`, `week`, `channel` o `pref`) como decisión, con cuándo vuelve a haber cupo. */
+    private function frequencyDecision(PolicyRequest $request, string $result, string $preference): PolicyDecision
+    {
+        $at = $request->at();
         [$country, $tz] = $this->locale($request);
 
         return match ($result) {

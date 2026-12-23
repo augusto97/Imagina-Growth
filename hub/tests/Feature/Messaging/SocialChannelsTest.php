@@ -245,6 +245,33 @@ it('conecta una página de Messenger y una cuenta de Instagram comprobándolas c
         ->assertUnprocessable()->assertJsonValidationErrors('page_id');
 });
 
+it('Instagram a mano sin el ID de la cuenta (0.84.0): la toma de la página, y si no hay una vinculada lo dice', function () {
+    $api = "/api/w/{$this->ws->publicId()}/channels";
+    ($this->in)(fn () => ChannelAccount::query()->where('provider', 'meta_instagram')->update(['status' => 'disconnected', 'is_default' => false]));
+    $linked = ['id' => '179012', 'username' => 'pinturasla14'];
+    $this->graphHandler = function (HttpRequest $r) use (&$linked) {
+        $path = (string) parse_url($r->url(), PHP_URL_PATH);
+
+        return match (true) {
+            str_ends_with($path, '/subscribed_apps') => Http::response(['success' => true]),
+            str_ends_with($path, '/600123') => Http::response(array_filter(['id' => '600123', 'name' => 'Pinturas La 14', 'instagram_business_account' => $linked])),
+            default => Http::response(['error' => ['code' => 190, 'message' => 'Token inválido']], 400),
+        };
+    };
+    $body = ['page_id' => '600123', 'page_access_token' => 'EAAP-bueno-0123456789'];
+
+    $linked = null;
+    $this->actingAs($this->owner)->postJson("{$api}/instagram", $body)->assertUnprocessable()->assertJsonValidationErrors('page_access_token')
+        ->assertJsonPath('errors.page_access_token.0', fn (string $m) => str_contains($m, 'no tiene una cuenta de Instagram vinculada'));
+
+    $linked = ['id' => '179012', 'username' => 'pinturasla14'];
+    $this->actingAs($this->owner)->postJson("{$api}/instagram", $body)->assertCreated()->assertJsonPath('data.identity', '@pinturasla14');
+    ($this->in)(function () {
+        $account = ChannelAccount::query()->where('provider', 'meta_instagram')->where('status', 'active')->sole();
+        expect($account->external_id)->toBe('179012')->and($account->config['ig_user_id'] ?? null)->toBe('179012');
+    });
+});
+
 it('a mano (0.52.1): el token del usuario del sistema se cambia por el de la página, y la página se comprueba con /me', function () {
     $api = "/api/w/{$this->ws->publicId()}/channels";
     ($this->in)(fn () => ChannelAccount::query()->whereIn('provider', ['meta_messenger', 'meta_instagram'])->update(['status' => 'disconnected', 'is_default' => false]));

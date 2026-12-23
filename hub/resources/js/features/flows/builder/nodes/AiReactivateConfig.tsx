@@ -48,11 +48,11 @@ export function AiReactivateConfig({
 
     return (
         <>
-            <p className="igr:text-[12px] igr:text-muted-foreground">{t('reactivation.help')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('reactivation.help')}</p>
             <fieldset className="igr:space-y-1">
-                <legend className="igr:text-[13px] igr:font-medium">{t('reactivation.channels')}</legend>
+                <legend className="igr:text-support igr:font-medium">{t('reactivation.channels')}</legend>
                 {CHANNELS.map((ch) => (
-                    <label key={ch} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                    <label key={ch} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                         <input
                             type="checkbox"
                             checked={channels.includes(ch)}
@@ -74,7 +74,7 @@ export function AiReactivateConfig({
                             </option>
                         ))}
                     </Select>
-                    <p className="igr:text-[11.5px] igr:text-muted-foreground">
+                    <p className="igr:text-caption igr:text-muted-foreground">
                         {t('reactivation.templateHelp')} <code className="igr:rounded igr:bg-muted igr:px-1">{'{{ reactivacion.mensaje }}'}</code>
                     </p>
                 </div>
@@ -90,7 +90,7 @@ export function AiReactivateConfig({
                     disabled={readOnly}
                     onChange={(e) => onChange({ offer: e.target.value })}
                 />
-                <p className="igr:text-[11.5px] igr:text-muted-foreground">{t('reactivation.offerHelp')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('reactivation.offerHelp')}</p>
             </div>
             <div className="igr:space-y-1">
                 <Label htmlFor={id('lookback')}>{t('reactivation.lookback')}</Label>

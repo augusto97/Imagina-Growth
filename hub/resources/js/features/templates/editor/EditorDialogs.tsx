@@ -75,7 +75,7 @@ export function PreviewDialog({
                     {preview.isPending && !result ? (
                         <Skeleton className="igr:h-[420px]" />
                     ) : preview.isError ? (
-                        <div role="alert" className="igr:rounded-md igr:border igr:border-destructive/40 igr:bg-destructive/5 igr:p-3 igr:text-[13px] igr:text-destructive">
+                        <div role="alert" className="igr:rounded-md igr:border igr:border-destructive-line igr:bg-destructive-soft igr:p-3 igr:text-support igr:text-destructive">
                             {errorMessage(preview.error, t)}
                         </div>
                     ) : result ? (

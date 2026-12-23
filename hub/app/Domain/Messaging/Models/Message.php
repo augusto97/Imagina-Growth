@@ -6,8 +6,10 @@ namespace App\Domain\Messaging\Models;
 
 use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Enums\MessageKind;
+use App\Domain\Messaging\Inbound\InboundHandler;
 use App\Support\Ids\HasPrefixedUlid;
 use App\Support\Tenancy\BelongsToWorkspace;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 
@@ -37,6 +39,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $cost_currency
  * @property array<string, mixed>|null $payload
  * @property CarbonInterface|null $queued_at
+ * @property CarbonInterface|null $quota_at
  * @property CarbonInterface|null $sent_at
  * @property CarbonInterface|null $delivered_at
  * @property CarbonInterface|null $read_at
@@ -63,7 +66,7 @@ class Message extends Model
     protected $fillable = [
         'workspace_id', 'contact_id', 'channel_account_id', 'channel', 'provider', 'provider_message_id', 'direction', 'kind',
         'source_type', 'source_id', 'flow_id', 'campaign_id', 'template_id', 'idempotency_key', 'status', 'policy_reason',
-        'deferred_until', 'cost_estimated', 'cost_currency', 'payload', 'queued_at', 'sent_at', 'delivered_at', 'read_at',
+        'deferred_until', 'cost_estimated', 'cost_currency', 'payload', 'queued_at', 'quota_at', 'sent_at', 'delivered_at', 'read_at',
         'opened_at', 'clicked_at', 'replied_at', 'failed_reason', 'error_code', 'conversation_id',
     ];
 
@@ -77,6 +80,7 @@ class Message extends Model
             'payload' => 'encrypted:array',
             'deferred_until' => 'datetime',
             'queued_at' => 'datetime',
+            'quota_at' => 'datetime',
             'sent_at' => 'datetime',
             'delivered_at' => 'datetime',
             'read_at' => 'datetime',
@@ -84,6 +88,21 @@ class Message extends Model
             'clicked_at' => 'datetime',
             'replied_at' => 'datetime',
         ];
+    }
+
+    /** Lo que se muestra: uno que todavía termina de entrar (0.84.0, `InboundHandler::RECEIVING`) ya se recibió. */
+    public function shownStatus(): string
+    {
+        return $this->status === InboundHandler::RECEIVING ? 'received' : (string) $this->status;
+    }
+
+    /**
+     * El momento al que está cargado su cupo de frecuencia (0.84.0): cuando se preparó o, si salió otro día, ese. Es la fecha
+     * que se le da a `SendPolicy::release` para devolver el cupo del día correcto.
+     */
+    public function quotaAt(): CarbonImmutable
+    {
+        return CarbonImmutable::instance($this->quota_at ?? $this->queued_at ?? now());
     }
 
     /**

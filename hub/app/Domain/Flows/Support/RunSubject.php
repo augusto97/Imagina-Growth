@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Flows\Support;
+
+use App\Domain\Flows\Models\FlowRun;
+
+/**
+ * De qué es un recorrido (0.84.0): la cita, el pedido, el envío o la suscripción por la que empezó.
+ *
+ * «Una persona nunca va dos veces a la vez por la misma automatización» también dejaba sin mensaje a lo que era distinto: la
+ * segunda cita, el segundo pedido contraentrega, la segunda guía. Con uno de esos disparadores la regla es por la cosa y no
+ * por la persona: cada una tiene su recorrido, y lo que pase con una no cierra el de la otra (`FlowSignals`). Con los demás
+ * disparadores (visitas, leads, grupos, fechas) `of()` devuelve null y sigue siendo uno por persona.
+ */
+final readonly class RunSubject
+{
+    /** Dónde trae el evento el número de cada cosa. El de un pedido es de su tienda: dos tiendas pueden repetirlo. */
+    private const IDS = [
+        'appointment' => ['appointment_id'],
+        'shipment' => ['shipment_id'],
+        'subscription' => ['subscription_id'],
+        'order' => ['order.order_id', 'order_id'],
+    ];
+
+    /** Con estos avisos la cosa ya terminó: lo que venga después de ese tipo es de otra (volvió a agendar, volvió a comprar). */
+    private const ENDED = ['appointment.completed', 'appointment.no_show', 'appointment.cancelled', 'order.completed', 'order.cancelled', 'order.refunded'];
+
+    /** Avisos de una cosa nueva: puede ser lo que el recorrido esperaba («que vuelva a comprar») aunque no sea la suya. */
+    private const FRESH = ['appointment.booked', 'order.created', 'order.paid', 'order.completed', 'subscription.created'];
+
+    private function __construct(public string $type, public string $id, public ?string $site) {}
+
+    /**
+     * La cosa del disparador, o null si ese evento es de la persona.
+     *
+     * @param  array<mixed>  $props
+     */
+    public static function of(string $event, array $props, ?string $site = null): ?self
+    {
+        $type = explode('.', $event)[0];
+
+        return isset(self::IDS[$type]) ? self::named($type, $props, $site) : null;
+    }
+
+    public static function ofRun(FlowRun $run): ?self
+    {
+        $context = (array) ($run->context ?? []);
+
+        return self::of((string) ($context['trigger'] ?? ''), (array) ($context['props'] ?? []), $run->siteId());
+    }
+
+    public function key(): string
+    {
+        return $this->type.':'.($this->site ?? '').':'.$this->id;
+    }
+
+    public function is(?self $other): bool
+    {
+        return $other !== null && $other->type === $this->type && $other->id === $this->id
+            // Los recorridos de antes de la 0.84.0 no guardan la tienda.
+            && ($this->site === null || $other->site === null || $this->site === $other->site);
+    }
+
+    /** ¿Dos recorridos de una misma automatización no pueden ir a la vez? Solo pueden si cada uno es de una cosa distinta. */
+    public static function clash(?self $a, ?self $b): bool
+    {
+        return $a === null || $b === null || $a->is($b);
+    }
+
+    /**
+     * ¿El evento es de esta misma cosa?
+     *
+     * @param  array<mixed>  $props
+     */
+    public function isIn(array $props, ?string $site): bool
+    {
+        return $this->is(self::named($this->type, $props, $site));
+    }
+
+    /**
+     * ¿El evento le cambió algo a otra cosa del mismo tipo? Se confirmó otra cita o se canceló otro pedido: no es de este recorrido.
+     *
+     * @param  array<mixed>  $props
+     */
+    public static function belongsToAnother(FlowRun $run, string $event, array $props, ?string $site): bool
+    {
+        $own = self::ofRun($run);
+        $theirs = $own !== null ? self::named($own->type, $props, $site) : null;
+
+        return $own !== null && $theirs !== null && ! $own->is($theirs) && ! in_array($event, self::FRESH, true)
+            && ! in_array(($run->context ?? [])['trigger'] ?? null, self::ENDED, true);
+    }
+
+    /** @param array<mixed> $props */
+    private static function named(string $type, array $props, ?string $site): ?self
+    {
+        foreach (self::IDS[$type] as $path) {
+            $id = data_get($props, $path);
+            if (is_scalar($id) && (string) $id !== '') {
+                return new self($type, (string) $id, $type === 'order' ? $site : null);
+            }
+        }
+
+        return null;
+    }
+}

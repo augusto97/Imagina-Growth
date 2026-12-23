@@ -44,7 +44,7 @@ final class PublishFlow
     {
         $draft = $flow->draftVersion() ?? throw new InvalidFlow(['graph' => [__('No hay cambios para publicar.')]]);
         $graph = $draft->parsed();
-        $errors = $this->validator->validate($graph, $flow->workspace_id);
+        $errors = $this->validator->validate($graph, $flow->workspace_id, (array) ($flow->editing()['trigger'] ?? []));
         if ($errors !== []) {
             $out = [];
             foreach ($errors as $node => $messages) {

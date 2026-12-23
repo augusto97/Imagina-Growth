@@ -25,12 +25,14 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { FigureItem, FigureStrip } from '@/components/ui/figures';
 import { HelpTip } from '@/components/ui/help-tip';
 import { IconTile, type IconTone } from '@/components/ui/icon-tile';
 import { Input, Textarea } from '@/components/ui/input';
@@ -38,17 +40,19 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, FieldError, PageHeader } from '@/components/ui/misc';
 import { MoreMenu } from '@/components/ui/more-menu';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Sparkline, StatCard, StatCardSkeleton, StatGrid } from '@/components/ui/stat-card';
+import { Sparkline } from '@/components/ui/stat-card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useMedia } from '@/hooks/useMedia';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { formatMoney, formatNumber, formatPercent } from '@/lib/format';
+import { formatChange, formatMoney, formatNumber } from '@/lib/format';
 import { toast } from '@/stores/toast';
 import { CreateWithAiButton } from '@/features/copilot/CopilotDialog';
 import { useArchivedFlows, useCreateFlow, useDuplicateFlow, useFlowLibrary, useFlowOptions, useFlows, useFlowStatus, useUpdateFlow } from './api';
+import { AttentionBadge, AttentionNote } from './Attention';
 import { useActivateFlow } from './EntryDialog';
+import { PHONE_QUERY } from './builder/prefs';
 import { businessKind, servesAudience } from './business';
 import { triggerText } from './catalog';
 import { LibraryCard, LibraryGallery, sortLibrary } from './LibraryGallery';
@@ -59,6 +63,7 @@ import { WaitingForMetaBadge } from './WaitingForMeta';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { SectionStrategies } from '@/features/strategies/SectionStrategies';
 import { repliesLine } from '@/features/campaigns/money';
+import { blockedByError } from '@/lib/staleQuery';
 
 const STATUS_ICON = { active: CirclePlay, paused: CirclePause, draft: FileEdit, archived: FileEdit } as const;
 const STATUS_VARIANT = { active: 'success', paused: 'warning', draft: 'secondary', archived: 'outline' } as const;
@@ -89,7 +94,7 @@ export function goalWord(event: string | null | undefined): string {
  * biblioteca (`?tab=biblioteca`) como galería por objetivo y tipo de negocio, con «desde cero».
  *
  * Desde la 0.34.0 (revisión de módulos M8): debajo de la lista, tres automatizaciones sugeridas con lo que está en juego
- * y «Activar» (`SectionStrategies` de la sección `automations`); en cada fila, el recorrido del mes en personas
+ * y «Prender» (`SectionStrategies` de la sección `automations`); en cada fila, el recorrido del mes en personas
  * («entraron → recibieron → compraron») y «Medir con grupo de control» en un clic para las que no lo tienen.
  *
  * Desde la 0.61.0: las cifras del mes se comparan con el mismo tramo del mes anterior, «Entraron» trae la minigráfica
@@ -100,9 +105,13 @@ export function FlowsPage() {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const [params, setParams] = useSearchParams();
-    const tab = params.get('tab') === 'biblioteca' ? 'library' : 'mine';
+    // «Ver la automatización» de un informe o de un aviso abre esa de la biblioteca (`?biblioteca=CLAVE`, 0.84.0).
+    const preview = params.get('biblioteca');
+    const tab = params.get('tab') === 'biblioteca' || preview !== null ? 'library' : 'mine';
     const canManage = useCan('manageMarketing');
     const [creating, setCreating] = useState(false);
+    // Los pasos se arman en una computadora: en el celular no se ofrece empezar en blanco (0.84.0, revisión M18).
+    const phone = useMedia(PHONE_QUERY);
     const kind = businessKind(workspace);
     const openLibrary = () => setParams({ tab: 'biblioteca' }, { replace: true });
 
@@ -135,11 +144,15 @@ export function FlowsPage() {
                         {t('flows.tabs.library')}
                     </TabsTrigger>
                 </TabsList>
-                <TabsContent value="mine" className="igr:mt-5">
+                <TabsContent value="mine">
                     <MyFlows onLibrary={openLibrary} />
                 </TabsContent>
-                <TabsContent value="library" className="igr:mt-5">
-                    <LibraryGallery onFromScratch={canManage ? () => setCreating(true) : undefined} />
+                <TabsContent value="library">
+                    <LibraryGallery
+                        preview={preview}
+                        onPreview={(key) => setParams(key === null ? { tab: 'biblioteca' } : { tab: 'biblioteca', biblioteca: key }, { replace: true })}
+                        onFromScratch={canManage && !phone ? () => setCreating(true) : undefined}
+                    />
                 </TabsContent>
             </Tabs>
             <NewFlowDialog open={creating} onOpenChange={setCreating} />
@@ -155,20 +168,14 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
     const store = kind !== 'services';
     const [status, setStatus] = useState<StatusFilter>('all');
     const [query, setQuery] = useState('');
-    // En el celular la tarjeta es angosta: la minigráfica no cabe junto a «Entraron» (está en cada fila).
-    const roomy = useMedia('(min-width: 640px)');
 
-    if (flows.isError) {
+    if (blockedByError(flows)) {
         return <ErrorState error={flows.error} onRetry={() => void flows.refetch()} />;
     }
     if (flows.isPending) {
         return (
             <div className="igr:space-y-5" aria-busy="true">
-                <StatGrid className={store ? undefined : 'igr:lg:grid-cols-3'}>
-                    {Array.from({ length: store ? 4 : 3 }, (_, i) => (
-                        <StatCardSkeleton key={i} />
-                    ))}
-                </StatGrid>
+                <Skeleton className="igr:h-24 igr:rounded-lg" />
                 <Skeleton className="igr:h-64 igr:rounded-xl" />
             </div>
         );
@@ -196,51 +203,49 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
     const replies = totals ? repliesLine(t, 'flows.money', store ? totals : { ...totals, chat_sales: { revenue: '0', orders: 0 } }, locale) : null;
     const counts = statusCounts(list);
     const visible = filterFlows(list, status, query);
-    // «+12 %» frente al mismo tramo del mes anterior; sin dato de entonces, el texto de apoyo de siempre.
-    const compare = (current: number, before: number | string | undefined) => {
+    // «+12 % vs. mes pasado», frente al mismo tramo; sin dato de entonces no hay con qué comparar.
+    const compare = (current: number, before: number | string | undefined): string | null => {
         const change = changeVs(current, before === undefined ? null : Number(before));
-        return change === null
-            ? {}
-            : { change, changeLabel: `${change > 0 ? '+' : ''}${formatPercent(change, locale)}`, compareLabel: t('flows.list.summary.vsPrevious') };
+        return change === null ? null : `${formatChange(change, locale)} ${t('flows.list.summary.vsPrevious')}`;
     };
-    const revenueChange = compare(revenue, previous?.revenue);
-    const conversionsChange = compare(conversions, previous?.conversions);
-    const enteredChange = compare(entered, previous?.entered);
+    const quiet = revenue === 0 && conversions === 0 && entered === 0 && messages === 0;
 
     return (
         <div className="igr:space-y-6">
-            <StatGrid className={store ? undefined : 'igr:lg:grid-cols-3'}>
-                {store ? (
-                    <StatCard
-                        label={t('flows.list.summary.revenue')}
-                        value={formatMoney(revenue, meta?.currency ?? workspace.currency, locale)}
-                        help={t('flows.list.summary.revenueHelp')}
-                        {...revenueChange}
-                        hint={revenueChange.change === undefined ? t('flows.list.summary.revenueHint', { count: orders }) : undefined}
+            <StaleLine query={flows} />
+            {quiet ? (
+                // Con todo en cero no van cifras (0.84.0): qué falta para que empiece.
+                <p className="igr:text-support igr:text-muted-foreground" data-testid="flows-quiet">
+                    {t(counts.active === 0 ? 'flows.list.quiet.noneActive' : 'flows.list.quiet.active')}
+                </p>
+            ) : (
+                <FigureStrip label={t('flows.list.columns.month')}>
+                    {store ? (
+                        <FigureItem
+                            size="lg"
+                            label={t('flows.list.summary.revenue')}
+                            value={formatMoney(revenue, meta?.currency ?? workspace.currency, locale)}
+                            help={t('flows.list.summary.revenueHelp')}
+                            hint={compare(revenue, previous?.revenue) ?? t('flows.list.summary.revenueHint', { count: orders })}
+                        />
+                    ) : null}
+                    <FigureItem
+                        size="lg"
+                        label={t('flows.list.summary.conversions')}
+                        value={formatNumber(conversions, locale)}
+                        help={t('flows.list.summary.conversionsHelp', { days: meta?.window_days ?? 5 })}
+                        hint={compare(conversions, previous?.conversions) ?? t('flows.list.summary.thisMonth')}
                     />
-                ) : null}
-                <StatCard
-                    label={t('flows.list.summary.conversions')}
-                    value={formatNumber(conversions, locale)}
-                    help={t('flows.list.summary.conversionsHelp', { days: meta?.window_days ?? 5 })}
-                    {...conversionsChange}
-                    hint={conversionsChange.change === undefined ? t('flows.list.summary.thisMonth') : undefined}
-                />
-                <StatCard
-                    label={t('flows.list.summary.entered')}
-                    value={formatNumber(entered, locale)}
-                    help={t('flows.list.summary.enteredHelp')}
-                    trend={roomy && hasTrend(totals?.daily) ? totals.daily : undefined}
-                    {...enteredChange}
-                    hint={enteredChange.change === undefined ? t('flows.list.summary.thisMonth') : undefined}
-                />
-                <StatCard
-                    label={t('flows.list.summary.messages')}
-                    value={formatNumber(messages, locale)}
-                    help={`${t('flows.list.summary.messagesHelp')} ${t('flows.money.repliedHelp', { days: meta?.window_days ?? 5 })}`}
-                    hint={replies ?? t('flows.list.summary.thisMonth')}
-                />
-            </StatGrid>
+                    <FigureItem size="lg" label={t('flows.list.summary.entered')} value={formatNumber(entered, locale)} help={t('flows.list.summary.enteredHelp')} hint={compare(entered, previous?.entered) ?? t('flows.list.summary.thisMonth')} />
+                    <FigureItem
+                        size="lg"
+                        label={t('flows.list.summary.messages')}
+                        value={formatNumber(messages, locale)}
+                        help={`${t('flows.list.summary.messagesHelp')} ${t('flows.money.repliedHelp', { days: meta?.window_days ?? 5 })}`}
+                        hint={replies ?? t('flows.list.summary.thisMonth')}
+                    />
+                </FigureStrip>
+            )}
             <section aria-label={t('flows.tabs.mine')} className="igr:space-y-3">
                 {list.length > 1 ? (
                     <div className="igr:flex igr:flex-col igr:gap-3 igr:md:flex-row igr:md:items-center igr:md:justify-between">
@@ -253,7 +258,7 @@ function MyFlows({ onLibrary }: { onLibrary: () => void }) {
                         </ChipGroup>
                         {list.length > 4 ? (
                             <div className="igr:relative igr:w-full igr:md:max-w-xs">
-                                <Search className="igr:pointer-events-none igr:absolute igr:top-2.5 igr:left-3 igr:size-4 igr:text-muted-foreground" aria-hidden />
+                                <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-3 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
                                 <Input
                                     type="search"
                                     className="igr:pl-9"
@@ -372,6 +377,7 @@ const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareT
 function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMeta | undefined; store: boolean }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    const canManage = useCan('manageMarketing');
     const options = useFlowOptions(workspace.id);
     const navigate = useNavigate();
     const to = `/w/${workspace.id}/flujos/${f.id}`;
@@ -380,6 +386,7 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
     const revenue = Number(month?.revenue ?? 0);
     const word = goalWord(f.goal?.event);
     const daily = month?.daily;
+    const moving = month !== null && (month.conversions > 0 || month.messages > 0);
     // «respondieron 84 → 12 ventas en el chat» este mes (M6); sin tienda, solo las respuestas.
     const replies = month
         ? repliesLine(t, 'flows.money', { replied: month.replied ?? 0, chat_sales: store ? (month.chat_sales ?? { revenue: '0', orders: 0 }) : { revenue: '0', orders: 0 } }, workspace.locale)
@@ -399,6 +406,7 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                         </Link>
                         <StatusBadge status={f.status} />
                         <WaitingForMetaBadge waiting={f.waiting} />
+                        <AttentionBadge attention={f.attention} />
                         {(f.missing_channels ?? []).map((c) => (
                             <Badge key={c} variant="warning" title={t('flows.list.missing.help')}>
                                 <TriangleAlert className="igr:size-3" aria-hidden />
@@ -408,6 +416,7 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                         ))}
                     </div>
                     <p className="igr:mt-0.5 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{sentence}</p>
+                    <AttentionNote attention={f.attention} />
                     <div className="igr:mt-1.5 igr:flex igr:flex-wrap igr:items-center igr:gap-x-3 igr:gap-y-1 igr:text-caption igr:text-muted-foreground">
                         {(f.channels ?? []).length > 0 ? (
                             <span className="igr:inline-flex igr:items-center igr:gap-1.5">
@@ -418,54 +427,58 @@ function FlowRow({ flow: f, meta, store }: { flow: FlowSummary; meta: FlowListMe
                             </span>
                         ) : null}
                         {f.steps ? <span>{t('flows.list.steps', { count: f.steps })}</span> : null}
-                        {f.strategy ? (
-                            <Link
-                                to={`/w/${workspace.id}/estrategias/${encodeURIComponent(f.strategy)}`}
-                                className="igr:inline-flex igr:items-center igr:gap-1 igr:font-medium igr:text-primary igr:hover:underline"
-                                onClick={(e) => e.stopPropagation()}
-                            >
-                                <Rocket className="igr:size-3" aria-hidden />
-                                {t('flows.list.strategy')}
-                            </Link>
-                        ) : null}
                     </div>
                 </div>
             </div>
-            <div className="igr:hidden igr:lg:block">
-                {hasTrend(daily) ? (
-                    <>
-                        <Sparkline values={daily} className="igr:h-8 igr:w-28" />
-                        <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{t('flows.list.trendCount', { count: lastDays(daily, 30), n: formatNumber(lastDays(daily, 30), workspace.locale) })}</p>
-                    </>
-                ) : (
-                    <p className="igr:text-caption igr:text-muted-foreground">{t('flows.list.noTrend')}</p>
-                )}
-            </div>
-            <div className="igr:pl-12 igr:lg:pl-0">
-                {store && revenue > 0 ? (
-                    <p className="igr:font-semibold igr:text-foreground igr:tabular-nums">{t('flows.list.revenue', { amount: formatMoney(revenue, meta?.currency ?? workspace.currency, workspace.locale) })}</p>
-                ) : null}
-                <p className={cn('igr:text-support igr:tabular-nums', store && revenue > 0 ? 'igr:text-muted-foreground' : 'igr:text-foreground')}>
-                    {month && month.conversions > 0
-                        ? t(`flows.list.goalDone.${word}`, { count: month.conversions })
-                        : store && revenue > 0
-                          ? t('flows.list.summary.revenueHint', { count: month?.orders ?? 0 })
-                          : month && month.messages > 0
-                          ? t('flows.list.sent', { count: month.messages })
-                          : f.status === 'active'
-                            ? t('flows.list.waiting')
-                            : f.status === 'draft'
-                              ? t('flows.list.notStarted')
-                              : f.status === 'paused'
-                                ? t('flows.list.pausedNow')
-                                : t('flows.list.nothingYet')}
-                </p>
-                {month && (month.entered ?? 0) > 0 ? <Funnel month={month} word={word} /> : null}
-            </div>
-            <div className="igr:pl-12 igr:text-support igr:lg:pl-0">
-                <ControlText flow={f} meta={meta} />
-                {replies !== null ? <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">{replies}</p> : null}
-            </div>
+            {f.status === 'draft' ? (
+                // Un borrador solo necesita prenderse: sus cifras y su grupo de control vienen después (0.84.0).
+                <div className="igr:pl-12 igr:lg:col-span-3 igr:lg:pl-0">
+                    {canManage && !(f.waiting && !f.waiting.reason) ? (
+                        <Button asChild size="sm" variant="soft">
+                            <Link to={`${to}?activar=1`} onClick={(e) => e.stopPropagation()} aria-label={t('flows.activate.reviewOf', { name: f.name })}>
+                                <Play />
+                                {t('flows.activate.review')}
+                            </Link>
+                        </Button>
+                    ) : null}
+                </div>
+            ) : (
+                <>
+                    <div className="igr:hidden igr:lg:block">
+                        {hasTrend(daily) ? (
+                            <>
+                                <Sparkline values={daily} className="igr:h-8 igr:w-28" />
+                                <p className="igr:mt-0.5 igr:text-caption igr:text-muted-foreground igr:tabular-nums">
+                                    {t('flows.list.trendCount', { count: lastDays(daily, 30), n: formatNumber(lastDays(daily, 30), workspace.locale) })}
+                                </p>
+                            </>
+                        ) : null}
+                    </div>
+                    <div className="igr:pl-12 igr:lg:pl-0">
+                        {store && revenue > 0 ? (
+                            <p className="igr:font-semibold igr:text-foreground igr:tabular-nums">{t('flows.list.revenue', { amount: formatMoney(revenue, meta?.currency ?? workspace.currency, workspace.locale) })}</p>
+                        ) : null}
+                        <p className={cn('igr:text-support igr:tabular-nums', moving && !(store && revenue > 0) ? 'igr:text-foreground' : 'igr:text-muted-foreground')}>
+                            {month && month.conversions > 0
+                                ? t(`flows.list.goalDone.${word}`, { count: month.conversions })
+                                : store && revenue > 0
+                                  ? t('flows.list.summary.revenueHint', { count: month?.orders ?? 0 })
+                                  : month && month.messages > 0
+                                    ? t('flows.list.sent', { count: month.messages })
+                                    : f.status === 'active'
+                                      ? t('flows.list.waiting')
+                                      : f.status === 'paused'
+                                        ? t('flows.list.pausedNow')
+                                        : t('flows.list.nothingYet')}
+                        </p>
+                        {month && (month.entered ?? 0) > 0 ? <Funnel month={month} word={word} /> : null}
+                    </div>
+                    <div className="igr:pl-12 igr:text-support igr:max-lg:empty:hidden igr:lg:pl-0">
+                        {f.holdout_pct > 0 ? <ControlText flow={f} meta={meta} /> : null}
+                        {replies !== null ? <p className="igr:text-caption igr:text-muted-foreground igr:tabular-nums">{replies}</p> : null}
+                    </div>
+                </>
+            )}
             <div className="igr:absolute igr:top-3.5 igr:right-3 igr:lg:static" onClick={(e) => e.stopPropagation()}>
                 <RowMenu flow={f} to={to} />
             </div>
@@ -521,7 +534,8 @@ function ArchivedDialog({ onClose }: { onClose: () => void }) {
                     <DialogTitle>{t('flows.archived.title')}</DialogTitle>
                     <DialogDescription>{t('flows.archived.help')}</DialogDescription>
                 </DialogHeader>
-                {archived.isError ? <ErrorState error={archived.error} onRetry={() => void archived.refetch()} /> : null}
+                <StaleLine query={archived} />
+                {blockedByError(archived) ? <ErrorState error={archived.error} onRetry={() => void archived.refetch()} /> : null}
                 {archived.isPending ? <Skeleton className="igr:h-24 igr:rounded-lg" /> : null}
                 {archived.data ? (
                     archived.data.data.length === 0 ? (
@@ -587,6 +601,8 @@ function RowMenu({ flow: f, to }: { flow: FlowSummary; to: string }) {
     const pause = () => status.mutate({ action: 'pause' }, { onSuccess: () => toast.success(t('flows.builder.paused')), onError: failed });
     const activation = useActivateFlow(f.id, { onDone: () => toast.success(t('flows.builder.activated')), onError: failed });
     const duplicate = useDuplicate();
+    const update = useUpdateFlow(workspace.id, f.id);
+    const measure = () => update.mutate({ holdout_pct: QUICK_HOLDOUT_PCT }, { onSuccess: () => toast.success(t('flows.list.control.started', { pct: QUICK_HOLDOUT_PCT })), onError: failed });
     return (
         <>
             <MoreMenu label={t('flows.list.more', { name: f.name })} size="sm" className="igr:border-transparent igr:bg-transparent igr:shadow-none igr:hover:border-border">
@@ -606,6 +622,12 @@ function RowMenu({ flow: f, to }: { flow: FlowSummary; to: string }) {
                     <DropdownMenuItem disabled={activation.pending} onSelect={activation.start}>
                         <Play />
                         {t('flows.builder.activate')}
+                    </DropdownMenuItem>
+                ) : null}
+                {canManage && f.holdout_pct === 0 && f.has_published && f.status !== 'archived' ? (
+                    <DropdownMenuItem disabled={update.isPending} onSelect={measure}>
+                        <FlaskConical />
+                        {t('flows.list.control.measure')}
                     </DropdownMenuItem>
                 ) : null}
                 {canManage ? (
@@ -653,41 +675,11 @@ export function Funnel({ month, word }: { month: NonNullable<FlowSummary['month'
 /** Porcentaje del grupo de control al medir con un clic (el mismo que sugiere el constructor). */
 export const QUICK_HOLDOUT_PCT = 10;
 
-/** El grupo de control en palabras: sin él (con «Medir con grupo de control»), midiendo o la diferencia frente a quienes no recibieron mensajes. */
+/** El grupo de control en palabras: midiendo o la diferencia frente a quienes no recibieron mensajes. */
 function ControlText({ flow: f, meta }: { flow: FlowSummary; meta: FlowListMeta | undefined }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const canManage = useCan('manageMarketing');
-    const update = useUpdateFlow(workspace.id, f.id);
     const c = f.month?.control;
-    if (f.holdout_pct === 0) {
-        if (!canManage || f.status === 'archived') {
-            return <span className="igr:text-muted-foreground">{t('flows.list.control.none')}</span>;
-        }
-        return (
-            <span className="igr:flex igr:flex-col igr:items-start igr:gap-0.5">
-                <span className="igr:text-muted-foreground">{t('flows.list.control.none')}</span>
-                <button
-                    type="button"
-                    className="igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-primary igr:hover:underline igr:disabled:opacity-60"
-                    disabled={update.isPending}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        update.mutate(
-                            { holdout_pct: QUICK_HOLDOUT_PCT },
-                            {
-                                onSuccess: () => toast.success(t('flows.list.control.started', { pct: QUICK_HOLDOUT_PCT })),
-                                onError: (err) => toast.error(isApiError(err) ? err.message : t('flows.builder.saveFailed')),
-                            },
-                        );
-                    }}
-                >
-                    <FlaskConical className="igr:size-3.5" aria-hidden />
-                    {t('flows.list.control.measure')}
-                </button>
-            </span>
-        );
-    }
     if (!c || !c.enough || c.difference === null) {
         return (
             <span className="igr:inline-flex igr:items-center igr:gap-1.5 igr:text-muted-foreground">

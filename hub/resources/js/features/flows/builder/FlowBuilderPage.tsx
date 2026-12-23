@@ -18,29 +18,35 @@ import {
 import { Archive, ArchiveRestore, ArrowLeft, BarChart3, Copy, Ellipsis, FlaskConical, Keyboard, Library, Maximize2, Minimize2, Pause, Play, Route, Save, SearchX, Send, Settings2, Wand2, X } from 'lucide-react';
 import { type CSSProperties, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EditConflictDialog, isEditConflict } from '@/components/ui/edit-conflict';
-import { LeaveDialog } from '@/components/ui/leave-dialog';
 import { EmptyState, ErrorState } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useDebounced } from '@/hooks/useDebounced';
+import { useUnsaved } from '@/hooks/useUnsaved';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatDateTime } from '@/lib/format';
+import { dropUnsaved } from '@/lib/unsaved';
 import { toast } from '@/stores/toast';
 import { useEffectiveTheme } from '@/stores/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCreateTemplate } from '@/features/templates/api';
-import { fetchFlow, fetchFlowEntry, flowKeys, useFlow, useFlowAnalytics, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useRotateFlowWebhook, useUpdateFlow } from '../api';
+import { blockedByError } from '@/lib/staleQuery';
+import { ActivateSheet, readyToActivate } from '../ActivateSheet';
+import { fetchFlow, fetchFlowEntry, flowKeys, useFlow, useFlowAnalytics, useFlowCheck, useFlowOptions, useFlowStatus, usePublishFlow, useRestoreVersion, useRotateFlowWebhook, useUpdateFlow } from '../api';
 import { metaOf } from '../catalog';
 import { EntryDialog, useActivateFlow } from '../EntryDialog';
 import { StatusBadge, useDuplicate } from '../FlowsPage';
 import { branchOf, edgeId, type FlowCanvasNode, freeBranch, fromCanvas, handleOf, nextNodeId, pruneEdges, toCanvas } from '../graph';
 import type { FlowDetail, FlowEntry, FlowOptions, GraphNode } from '../types';
+import { WaitingForMetaBadge } from '../WaitingForMeta';
 import { CanvasToolbar, MOD } from './CanvasToolbar';
 import { CanvasContext, type CanvasContextValue } from './context';
 import { addAt, appendAfter, type CanvasGraph, connectedHandles, insertOnEdge } from './edit';
@@ -50,6 +56,7 @@ import { emptyHistory, type History, record, redo, undo } from './history';
 import { IssuesMenu } from './IssuesMenu';
 import { hasOverlap, layoutGraph, NODE_HEIGHT, NODE_WIDTH, readableViewport } from './layout';
 import { backPath, editorPath, newTemplateInput, type StepChannel, withTemplate } from './messagePreview';
+import { CATEGORY_TONE } from './categoryTone';
 import { MobileFlowView } from './MobileFlowView';
 import { NodePanel } from './NodePanel';
 import { Palette, ShortcutLabel, STEP_MIME } from './Palette';
@@ -65,6 +72,21 @@ const NODE_TYPES = { flow: FlowNode };
 const EDGE_TYPES = { flow: FlowEdge };
 const DEFAULT_EDGE = { type: 'flow', markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 } };
 const EDGE_COLORS = { '--xy-edge-stroke': 'var(--muted-foreground)', '--xy-edge-stroke-selected': 'var(--primary)' } as CSSProperties;
+/** La cabecera del panel dice qué paso está abierto, con su ícono y su color del lienzo. */
+function StepTitle({ type }: { type: string }) {
+    const { t } = useTranslation();
+    const meta = metaOf(type);
+    const Icon = meta.icon;
+    return (
+        <h2 className="igr:flex igr:min-w-0 igr:items-center igr:gap-2 igr:text-body igr:font-semibold">
+            <span className={cn('igr:flex igr:size-6 igr:shrink-0 igr:items-center igr:justify-center igr:rounded-md', CATEGORY_TONE[meta.category])} aria-hidden>
+                <Icon className="igr:size-3.5" />
+            </span>
+            <span className="igr:truncate">{t(`flows.nodes.${type}`, { defaultValue: type })}</span>
+        </h2>
+    );
+}
+
 /** Por debajo de este zoom el texto de los pasos no se lee: se muestra el comienzo del flujo y se desplaza. */
 const READABLE_ZOOM = 0.9;
 
@@ -77,7 +99,7 @@ export function FlowBuilderPage() {
     const phone = useMedia(PHONE_QUERY);
 
     // Una dirección vieja o mal escrita (0.61.0): lo dice en palabras y lleva de vuelta, en vez de «Algo salió mal».
-    if (flow.isError && isApiError(flow.error, 'not_found')) {
+    if (blockedByError(flow) && isApiError(flow.error, 'not_found')) {
         return (
             <div className="igr:flex igr:flex-1 igr:items-center igr:justify-center igr:p-6">
                 <EmptyState
@@ -107,15 +129,21 @@ export function FlowBuilderPage() {
     if (flow.isPending || options.isPending) {
         return <Skeleton className="igr:m-4 igr:h-[70vh]" />;
     }
-    if (flow.isError || options.isError) {
-        return <ErrorState error={flow.error ?? options.error} onRetry={() => void (flow.isError ? flow.refetch() : options.refetch())} />;
+    if (blockedByError(flow) || blockedByError(options)) {
+        return <ErrorState error={flow.error ?? options.error} onRetry={() => void (blockedByError(flow) ? flow.refetch() : options.refetch())} />;
     }
     // En el celular el lienzo no se puede usar: lista de pasos en solo lectura.
     if (phone) {
-        return <MobileFlowView flow={flow.data} options={options.data} />;
+        return (
+            <>
+                <StaleLine query={[flow, options]} />
+                <MobileFlowView flow={flow.data} options={options.data} />
+            </>
+        );
     }
     return (
         <ReactFlowProvider>
+            <StaleLine query={[flow, options]} className="igr:m-2 igr:mb-0" />
             <Builder key={flow.data.id} flow={flow.data} options={options.data} />
         </ReactFlowProvider>
     );
@@ -183,6 +211,10 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         }
         return flow.trigger.type === null ? 'trigger' : null;
     });
+    // «Revisar y activar» de la lista (`?activar=1`, 0.84.0): abre la hoja si no le falta nada.
+    const [dialog, setDialog] = useState<'test' | 'runs' | 'publish' | 'activate' | 'archive' | 'shortcuts' | null>(() =>
+        params.get('activar') !== null && canManage && ['draft', 'paused'].includes(flow.status) && readyToActivate(flow) ? 'activate' : null,
+    );
     const [dirty, setDirty] = useState(false);
     // El aviso al salir lee esto al navegar (después de guardar ya está en false) y `edits` dice si algo cambió mientras se guardaba.
     const dirtyRef = useRef(false);
@@ -192,13 +224,12 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     const [conflict, setConflict] = useState<{ overwrite: () => void } | null>(null);
     const [entry, setEntry] = useState<FlowEntry | null>(null);
     const [busy, setBusy] = useState(false);
-    const [issues, setIssues] = useState<Record<string, string[]>>(flow.issues);
+    const [savedIssues, setIssues] = useState<Record<string, string[]>>(flow.issues);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [showResults, setShowResults] = useState(false);
     // «Paso a paso» al lado del lienzo mientras se ven los resultados y no hay un paso abierto (0.61.0).
     const [stepsOpen, setStepsOpen] = useState(true);
     const [days, setDays] = useState(30);
-    const [dialog, setDialog] = useState<'test' | 'runs' | 'publish' | 'archive' | 'shortcuts' | null>(null);
     const [migrate, setMigrate] = useState(false);
     const [fullscreen, setFullscreen] = useState(false);
     const [overlapDismissed, setOverlapDismissed] = useState(false);
@@ -264,6 +295,20 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         }
     }, []);
     const graphNodes = useMemo(() => nodes.map((n) => n.data.node), [nodes]);
+    // El recorrido como se guarda: el paso de envío mira si hay un cupón antes para ordenar los mensajes (0.84.0).
+    const currentGraph = useMemo(() => fromCanvas(nodes, edges), [nodes, edges]);
+
+    // Los avisos, al día mientras se edita (0.84.0): se revisa lo que hay en el lienzo sin guardarlo. Mover un paso no lo cambia.
+    const editing = useDebounced(
+        useMemo(() => (dirty && !readOnly ? { trigger: settings.trigger, graph: { ...currentGraph, nodes: currentGraph.nodes.map(({ id, type, config }) => ({ id, type, config })) } } : null), [dirty, readOnly, settings.trigger, currentGraph]),
+        700,
+    );
+    const check = useFlowCheck(workspace.id, flow.id, editing);
+    const issues = dirty && check.data ? check.data.issues : savedIssues;
+    const waitsForMeta = dirty && check.data ? check.data.waits_for_meta : flow.waits_for_meta === true;
+    const pending = dirty || flow.has_draft || flow.current_version === null;
+    // Un borrador pasa siempre por la hoja que muestra qué va a salir, también uno ya publicado que nunca se activó.
+    const firstTime = pending || flow.status === 'draft';
 
     // Deshacer / rehacer: se guarda el estado de antes de cada cambio.
     const checkpoint = (key?: string) => {
@@ -341,7 +386,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     }, []);
 
     const save = useCallback(
-        ({ onSaved, onFailed, withNodes, overwrite = false }: { onSaved?: (next: FlowDetail) => void; onFailed?: () => void; withNodes?: FlowCanvasNode[]; overwrite?: boolean } = {}) => {
+        ({ onSaved, withNodes, overwrite = false }: { onSaved?: (next: FlowDetail) => void; withNodes?: FlowCanvasNode[]; overwrite?: boolean } = {}) => {
             if (readOnly) {
                 return;
             }
@@ -378,7 +423,6 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                 return;
                             }
                             setConflict(null);
-                            onFailed?.();
                             handleError(e, t('flows.builder.saveFailed'));
                         },
                     },
@@ -412,7 +456,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                     setEntry(null);
                     toast.success(
                         t('flows.builder.published', { version: next.current_version?.version ?? '' }),
-                        next.migrated ? t('flows.builder.migrated', { count: next.migrated }) : undefined,
+                        next.status !== 'active' ? t('flows.activate.stillOff') : next.migrated ? t('flows.builder.migrated', { count: next.migrated }) : undefined,
                     );
                 },
                 onError: (e) => {
@@ -455,12 +499,41 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         }
     };
 
+    /** «Publicar y activar»: guarda lo que falte y, si está completa, muestra qué va a salir; si no, lleva a lo que falta. */
+    const review = (current: FlowDetail) => {
+        const [first] = Object.entries(current.issues);
+        if (first && !readyToActivate(current)) {
+            focusNode(first[0] === '' ? 'trigger' : first[0]);
+            toast.error(t('flows.activate.missing'), first[1][0]);
+            return;
+        }
+        setDialog('activate');
+    };
+    const startActivate = () => (dirty ? save({ onSaved: review }) : review(flow));
+    const onActivated = (next: FlowDetail) => {
+        applyFlow(next);
+        setDialog(null);
+        toast.success(t(next.activated ? 'flows.builder.activated' : 'flows.activate.waiting'), next.activated ? undefined : t('flows.library.waitingHint'));
+    };
+    const onActivateFailed = (e: unknown) => {
+        setDialog(null);
+        if (isEditConflict(e)) {
+            setConflict({ overwrite: () => save({ onSaved: review, overwrite: true }) });
+            return;
+        }
+        handleError(e, t('flows.activate.failed'));
+    };
+
     const changeStatus = (action: 'pause' | 'archive' | 'unarchive') => {
         status.mutate(
             { action },
             {
                 onSuccess: () => {
-                    toast.success(action === 'unarchive' ? t('flows.archived.restored', { name: flow.name }) : t(action === 'pause' ? 'flows.builder.paused' : 'flows.builder.archived'));
+                    toast.success(
+                        action === 'unarchive'
+                            ? t('flows.archived.restored', { name: flow.name })
+                            : t(action === 'archive' ? 'flows.builder.archived' : flow.current_version === null ? 'flows.activate.notYet' : 'flows.builder.paused'),
+                    );
                     setDialog(null);
                 },
                 onError: (e) => handleError(e, t('flows.builder.saveFailed')),
@@ -470,41 +543,36 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
     const duplicate = useDuplicate();
     const activation = useActivateFlow(flow.id, {
         onDone: () => toast.success(t('flows.builder.activated')),
-        onError: (e) => handleError(e, t('flows.builder.saveFailed')),
+        onError: (e) => handleError(e, t('flows.activate.failed')),
     });
 
     // Salir con cambios sin guardar pregunta (0.78.0): la flecha de volver o el menú los perdían sin decir nada.
-    const blocker = useBlocker(({ currentLocation, nextLocation }) => dirtyRef.current && currentLocation.pathname !== nextLocation.pathname);
+    useUnsaved(dirty && !readOnly, () => save());
 
-    // Avisa al cerrar la pestaña con cambios sin guardar.
+    // El `?paso=` de la vuelta ya abrió el panel y `?activar=`, la hoja: se quitan de la URL.
+    const arrived = returnTo !== null || params.get('activar') !== null;
     useEffect(() => {
-        if (!dirty) {
-            return;
-        }
-        const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-        window.addEventListener('beforeunload', onUnload);
-        return () => window.removeEventListener('beforeunload', onUnload);
-    }, [dirty]);
-
-    // El `?paso=` de la vuelta ya abrió el panel: se quita de la URL.
-    useEffect(() => {
-        if (returnTo === null) {
+        if (!arrived) {
             return;
         }
         setParams(
             (p) => {
                 p.delete('paso');
+                p.delete('activar');
                 return p;
             },
             { replace: true },
         );
-    }, [returnTo, setParams]);
+    }, [arrived, setParams]);
 
     // «Editar mensaje» y «Crear mensaje» del paso: se guarda el flujo y se abre el editor, que vuelve a este paso.
     const navigate = useNavigate();
     const createTemplate = useCreateTemplate(workspace.id);
     const openTemplate = (nodeId: string, templateId: string, withNodes?: FlowCanvasNode[]) => {
-        const go = () => void navigate(editorPath(workspace.id, templateId, backPath(workspace.id, flow.id, nodeId)));
+        const go = () => {
+            dropUnsaved();
+            void navigate(editorPath(workspace.id, templateId, backPath(workspace.id, flow.id, nodeId)));
+        };
         if (readOnly || (!dirty && withNodes === undefined)) {
             go();
             return;
@@ -826,13 +894,21 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
         <div className={cn('igr:flex igr:flex-col igr:bg-background', fullscreen ? 'igr:fixed igr:inset-0 igr:z-40 igr:pt-[env(safe-area-inset-top)] igr:pb-[env(safe-area-inset-bottom)]' : 'igr:min-h-0 igr:flex-1')}>
             {/* Barra superior: una sola línea con nombre, estado, validación y las acciones. */}
             <header className="igr:@container igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:gap-2 igr:border-b igr:px-2">
+                {/* Con el teclado, directo a los pasos: antes había que pasar por toda la barra y la lista de pasos (0.84.0, revisión M28). */}
+                <button
+                    type="button"
+                    className="igr:sr-only igr:focus:not-sr-only igr:focus:absolute igr:focus:top-2 igr:focus:left-2 igr:focus:z-50 igr:focus:rounded-lg igr:focus:bg-primary igr:focus:px-4 igr:focus:py-2 igr:focus:text-body igr:focus:font-medium igr:focus:text-primary-foreground igr:focus:shadow-lg"
+                    onClick={() => canvasRef.current?.querySelector<HTMLElement>('.react-flow__node')?.focus()}
+                >
+                    {t('flows.canvas.skipToSteps')}
+                </button>
                 <Button asChild variant="ghost" size="icon" className="igr:shrink-0">
                     <Link to={`/w/${workspace.id}/flujos`} aria-label={t('flows.builder.back')}>
                         <ArrowLeft />
                     </Link>
                 </Button>
                 <div className="igr:flex igr:min-w-0 igr:flex-1 igr:items-center igr:gap-2">
-                    <h1 className="igr:min-w-0 igr:text-[15px] igr:font-semibold">
+                    <h1 className="igr:min-w-0 igr:text-heading igr:font-semibold">
                         <Tooltip
                             content={
                                 <>
@@ -853,80 +929,71 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                     <span className="igr:shrink-0">
                         <StatusBadge status={flow.status} />
                     </span>
-                    {versionText ? <span className="igr:hidden igr:shrink-0 igr:text-xs igr:text-muted-foreground igr:@6xl:inline">{versionText}</span> : null}
-                    <IssuesMenu issues={issues} nodes={graphNodes} onFocus={focusNode} />
+                    {versionText ? <span className="igr:hidden igr:shrink-0 igr:text-caption igr:text-muted-foreground igr:@6xl:inline">{versionText}</span> : null}
+                    <WaitingForMetaBadge waiting={flow.waiting} />
+                    <IssuesMenu issues={issues} nodes={graphNodes} waits={waitsForMeta} ready={pending} onFocus={focusNode} />
                     {dirty ? (
-                        <span className="igr:hidden igr:shrink-0 igr:items-center igr:gap-1.5 igr:text-xs igr:font-medium igr:text-warning igr:@6xl:inline-flex">
-                            <span className="igr:size-1.5 igr:rounded-full igr:bg-warning" aria-hidden />
+                        <span className="igr:hidden igr:shrink-0 igr:items-center igr:gap-1.5 igr:text-caption igr:font-medium igr:text-warning igr:@6xl:inline-flex">
+                            <span className="igr:size-1.5 igr:rounded-full igr:bg-warning-icon" aria-hidden />
                             {t('flows.builder.unsaved')}
                         </span>
                     ) : null}
                 </div>
                 <div className="igr:flex igr:shrink-0 igr:items-center igr:gap-1.5">
-                    <Button
-                        variant={showResults ? 'secondary' : 'ghost'}
-                        size="sm"
-                        aria-pressed={showResults}
-                        aria-label={t('flows.builder.results')}
-                        onClick={() => {
-                            setShowResults((v) => !v);
-                            setStepsOpen(true);
-                            refit();
-                        }}
-                    >
-                        <BarChart3 />
-                        <span className="igr:hidden igr:@4xl:inline">{t('flows.builder.results')}</span>
-                    </Button>
+                    {flow.current_version !== null ? (
+                        <Button
+                            variant={showResults ? 'secondary' : 'ghost'}
+                            size="sm"
+                            aria-pressed={showResults}
+                            aria-label={t('flows.builder.results')}
+                            onClick={() => {
+                                setShowResults((v) => !v);
+                                setStepsOpen(true);
+                                refit();
+                            }}
+                        >
+                            <BarChart3 />
+                            <span className="igr:hidden igr:@4xl:inline">{t('flows.builder.results')}</span>
+                        </Button>
+                    ) : null}
                     {canManage ? (
                         <>
                             <Button variant="outline" size="sm" onClick={() => setDialog('test')}>
                                 <FlaskConical />
                                 {t('flows.builder.test')}
                             </Button>
-                            <Tooltip content={<ShortcutLabel text={dirty ? t('flows.builder.unsaved') : t('flows.builder.save')} keys={`${MOD} S`} />}>
-                                <span className="igr:inline-flex">
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={readOnly || !dirty}
-                                        loading={update.isPending && dialog === null}
-                                        onClick={() => save()}
-                                        className="igr:relative"
-                                    >
-                                        <Save />
-                                        {t('flows.builder.save')}
-                                        {dirty ? (
-                                            <span className="igr:absolute igr:-top-1 igr:-right-1 igr:size-2.5 igr:rounded-full igr:border-2 igr:border-background igr:bg-warning igr:@6xl:hidden">
-                                                <span className="igr:sr-only">{t('flows.builder.unsaved')}</span>
-                                            </span>
-                                        ) : null}
-                                    </Button>
-                                </span>
-                            </Tooltip>
-                            <Button size="sm" disabled={readOnly || (!dirty && !flow.has_draft)} onClick={() => setDialog('publish')}>
-                                <Send />
-                                {t('flows.builder.publish')}
-                            </Button>
+                            {/* Un solo botón lleno (0.84.0): «Publicar» en una activa con cambios; en las demás, activarla. */}
+                            {dirty && !readOnly ? (
+                                <Tooltip content={<ShortcutLabel text={t('flows.builder.unsaved')} keys={`${MOD} S`} />}>
+                                    <span className="igr:inline-flex">
+                                        <Button variant="outline" size="sm" loading={update.isPending && dialog === null} onClick={() => save()}>
+                                            <Save />
+                                            {t('flows.builder.save')}
+                                        </Button>
+                                    </span>
+                                </Tooltip>
+                            ) : null}
+                            {!readOnly && flow.current_version !== null && pending ? (
+                                <Button variant={flow.status === 'active' ? 'default' : 'outline'} size="sm" onClick={() => setDialog('publish')}>
+                                    <Send />
+                                    {t('flows.builder.publish')}
+                                </Button>
+                            ) : null}
                             {flow.status === 'active' ? (
                                 <Button variant="outline" size="sm" loading={status.isPending} onClick={() => changeStatus('pause')}>
                                     <Pause />
                                     {t('flows.builder.pause')}
                                 </Button>
-                            ) : flow.status !== 'archived' ? (
-                                <Tooltip content={flow.current_version === null ? t('flows.builder.publishHelp') : t('flows.builder.activate')}>
-                                    <span className="igr:inline-flex">
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={flow.current_version === null || dirty}
-                                            loading={activation.pending}
-                                            onClick={activation.start}
-                                        >
-                                            <Play />
-                                            {t('flows.builder.activate')}
-                                        </Button>
-                                    </span>
-                                </Tooltip>
+                            ) : flow.waiting && !flow.waiting.reason && !dirty ? (
+                                <Button variant="outline" size="sm" loading={status.isPending} onClick={() => changeStatus('pause')}>
+                                    <Pause />
+                                    {t('flows.activate.stopWaiting')}
+                                </Button>
+                            ) : !readOnly ? (
+                                <Button size="sm" loading={activation.pending || (update.isPending && dialog === null)} onClick={firstTime ? startActivate : activation.start}>
+                                    <Play />
+                                    {t(pending ? 'flows.activate.publish' : 'flows.builder.activate')}
+                                </Button>
                             ) : null}
                         </>
                     ) : null}
@@ -951,7 +1018,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuLabel>{t('flows.builder.versions')}</DropdownMenuLabel>
-                            {flow.versions.length === 0 ? <div className="igr:px-2 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{t('flows.canvas.noVersions')}</div> : null}
+                            {flow.versions.length === 0 ? <div className="igr:px-2 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('flows.canvas.noVersions')}</div> : null}
                             {flow.versions.map((v) => (
                                 <DropdownMenuItem
                                     key={v.id}
@@ -967,11 +1034,11 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                 >
                                     <span className="igr:flex-1">
                                         {t('flows.builder.version', { version: v.version })}
-                                        <span className="igr:block igr:text-[11px] igr:text-muted-foreground">
+                                        <span className="igr:block igr:text-caption igr:text-muted-foreground">
                                             {formatDateTime(v.published_at, workspace.locale, workspace.timezone)}
                                         </span>
                                     </span>
-                                    <span className="igr:text-[11px] igr:text-muted-foreground">{t('flows.builder.restore')}</span>
+                                    <span className="igr:text-caption igr:text-muted-foreground">{t('flows.builder.restore')}</span>
                                 </DropdownMenuItem>
                             ))}
                             {canManage ? (
@@ -991,7 +1058,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                             ) : null}
                             {canManage && flow.status !== 'archived' ? (
                                 <>
-                                    <DropdownMenuItem onSelect={() => setDialog('archive')} className="igr:text-destructive igr:[&_svg]:text-destructive">
+                                    <DropdownMenuItem onSelect={() => setDialog('archive')} className="igr:text-destructive igr:[&_svg]:text-destructive-icon">
                                         <Archive />
                                         {t('flows.builder.archive')}
                                     </DropdownMenuItem>
@@ -1014,7 +1081,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             </header>
             {showResults ? <ResultsBar data={analytics.data} days={days} onDays={setDays} loading={analytics.isFetching} /> : null}
             {readOnly && !canManage ? (
-                <p className="igr:border-b igr:bg-muted/50 igr:px-3 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{t('flows.builder.readOnly')}</p>
+                <p className="igr:border-b igr:bg-muted/50 igr:px-3 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('flows.builder.readOnly')}</p>
             ) : null}
 
             <div className="igr:flex igr:min-h-0 igr:flex-1">
@@ -1030,19 +1097,19 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                     onDrop={onDrop}
                 >
                     {issues[''] ? (
-                        <div className="igr:absolute igr:top-3 igr:left-3 igr:z-10 igr:max-w-md igr:rounded-md igr:border igr:border-destructive/40 igr:bg-card igr:px-3 igr:py-2 igr:text-xs igr:text-destructive igr:shadow-sm">
+                        <div className="igr:absolute igr:top-3 igr:left-3 igr:z-10 igr:max-w-md igr:rounded-md igr:border igr:border-destructive-line igr:bg-card igr:px-3 igr:py-2 igr:text-caption igr:text-destructive igr:shadow-sm">
                             {issues[''].join(' ')}
                         </div>
                     ) : null}
                     {!readOnly && nodes.length <= 1 ? (
-                        <p className="igr:absolute igr:top-3 igr:left-1/2 igr:z-10 igr:max-w-sm igr:-translate-x-1/2 igr:rounded-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-center igr:text-[12.5px] igr:text-muted-foreground igr:shadow-sm">
+                        <p className="igr:absolute igr:top-3 igr:left-1/2 igr:z-10 igr:max-w-sm igr:-translate-x-1/2 igr:rounded-md igr:border igr:bg-card igr:px-3 igr:py-2 igr:text-center igr:text-support igr:text-muted-foreground igr:shadow-sm">
                             {t('flows.canvas.emptyHint')}
                         </p>
                     ) : null}
                     {!readOnly && overlapping && !overlapDismissed ? (
                         <div
                             role="status"
-                            className="igr:absolute igr:top-3 igr:right-3 igr:z-10 igr:flex igr:max-w-[calc(100%-1.5rem)] igr:items-center igr:gap-2 igr:rounded-md igr:border igr:bg-card igr:py-1.5 igr:pr-1 igr:pl-3 igr:text-[12.5px] igr:shadow-sm"
+                            className="igr:absolute igr:top-3 igr:right-3 igr:z-10 igr:flex igr:max-w-[calc(100%-1.5rem)] igr:items-center igr:gap-2 igr:rounded-md igr:border igr:bg-card igr:py-1.5 igr:pr-1 igr:pl-3 igr:text-support igr:shadow-sm"
                         >
                             {t('flows.canvas.overlap')}
                             <Button size="sm" variant="outline" onClick={arrange}>
@@ -1148,9 +1215,11 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                         className="igr:flex igr:w-[360px] igr:shrink-0 igr:flex-col igr:border-l igr:bg-background igr:2xl:w-[440px]"
                     >
                         <div className="igr:flex igr:h-12 igr:shrink-0 igr:items-center igr:justify-between igr:gap-2 igr:border-b igr:pr-1.5 igr:pl-4">
-                            <span className="igr:truncate igr:text-support igr:font-semibold igr:text-foreground">
-                                {panel === 'trigger' ? t('flows.canvas.flowPanel') : t('flows.canvas.stepPanel')}
-                            </span>
+                            {selectedNode === null ? (
+                                <h2 className="igr:truncate igr:text-body igr:font-semibold">{t('flows.canvas.flowPanel')}</h2>
+                            ) : (
+                                <StepTitle type={selectedNode.type} />
+                            )}
                             <Tooltip content={<ShortcutLabel text={t('flows.canvas.closePanel')} keys="Esc" />}>
                                 <Button variant="ghost" size="icon" className="igr:size-7" aria-label={t('flows.canvas.closePanel')} onClick={() => setPanel(null)}>
                                     <X />
@@ -1185,6 +1254,8 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                                     key={selectedNode.id}
                                     node={selectedNode}
                                     options={options}
+                                    trigger={settings.trigger}
+                                    graph={currentGraph}
                                     issues={issues[selectedNode.id] ?? []}
                                     readOnly={readOnly}
                                     webhookSecret={flow.webhook_secret}
@@ -1201,7 +1272,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             </div>
 
             <TestDialog flowId={flow.id} open={dialog === 'test'} onOpenChange={(o) => setDialog(o ? 'test' : null)} nodes={graphNodes} />
-            <RunsDialog flowId={flow.id} open={dialog === 'runs'} onOpenChange={(o) => setDialog(o ? 'runs' : null)} nodes={graphNodes} />
+            <RunsDialog flowId={flow.id} open={dialog === 'runs'} onOpenChange={(o) => setDialog(o ? 'runs' : null)} nodes={graphNodes} options={options} />
             <ShortcutsDialog open={dialog === 'shortcuts'} onOpenChange={(o) => setDialog(o ? 'shortcuts' : null)} />
             <Dialog open={dialog === 'publish'} onOpenChange={(o) => setDialog(o ? 'publish' : null)}>
                 <DialogContent>
@@ -1210,7 +1281,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                         <DialogDescription>{t(flow.current_version !== null ? 'flows.builder.publishHelpAgain' : 'flows.builder.publishHelp')}</DialogDescription>
                     </DialogHeader>
                     {flow.current_version !== null ? (
-                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-[13px]">
+                        <label className="igr:flex igr:items-start igr:gap-2 igr:text-support">
                             <input type="checkbox" className="igr:mt-0.5" checked={migrate} onChange={(e) => setMigrate(e.target.checked)} />
                             {t('flows.builder.migrate')}
                         </label>
@@ -1224,6 +1295,7 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
                 </DialogContent>
             </Dialog>
             {activation.dialog}
+            {dialog === 'activate' ? <ActivateSheet flow={flow} options={options} onClose={() => setDialog(null)} onDone={onActivated} onError={onActivateFailed} /> : null}
             {entry ? (
                 <EntryDialog
                     entry={entry}
@@ -1237,19 +1309,9 @@ function Builder({ flow, options }: { flow: FlowDetail; options: FlowOptions }) 
             <EditConflictDialog
                 open={conflict !== null}
                 loading={busy || update.isPending}
-                onReload={() => {
-                    blocker.reset?.();
-                    reload();
-                }}
+                onReload={reload}
                 onOverwrite={() => conflict?.overwrite()}
                 onClose={() => setConflict(null)}
-            />
-            <LeaveDialog
-                open={blocker.state === 'blocked' && conflict === null}
-                saving={update.isPending}
-                onSave={() => save({ onSaved: () => blocker.proceed?.(), onFailed: () => blocker.reset?.() })}
-                onLeave={() => blocker.proceed?.()}
-                onStay={() => blocker.reset?.()}
             />
             <Dialog open={dialog === 'archive'} onOpenChange={(o) => setDialog(o ? 'archive' : null)}>
                 <DialogContent>

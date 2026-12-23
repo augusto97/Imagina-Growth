@@ -42,7 +42,8 @@ final class TriggerOrder
         if (in_array($context['last_event']['event'] ?? null, self::CLOSING, true)) {
             return false;
         }
-        $status = (string) Order::query()->where('contact_id', $run->contact_id)->where('external_id', (string) $id)->orderByDesc('created_at')->value('status');
+        $status = (string) Order::query()->where('contact_id', $run->contact_id)->when($run->siteId() !== null, fn ($q) => $q->where('site_id', $run->siteId()))
+            ->where('external_id', (string) $id)->orderByDesc('created_at')->value('status');
         // Un pago rechazado sigue esperando: el enlace del recordatorio sirve para reintentar (0.75.0).
         if ($status === 'failed' && $trigger === 'order.payment_pending') {
             return false;

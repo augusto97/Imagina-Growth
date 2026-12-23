@@ -58,7 +58,7 @@ export function SendPushConfig({ nodeId, config, options, readOnly, onChange }: 
                         </option>
                     ))}
                 </Select>
-                <p className="igr:text-[11.5px] igr:text-muted-foreground">{t(`flows.pushNode.linkHelp.${cfg.link}`)}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t(`flows.pushNode.linkHelp.${cfg.link}`)}</p>
             </div>
             {cfg.link === 'url' ? (
                 <div className="igr:space-y-1">
@@ -74,14 +74,14 @@ export function SendPushConfig({ nodeId, config, options, readOnly, onChange }: 
                         aria-invalid={badUrl ? true : undefined}
                         onChange={(e) => onChange({ url: e.target.value.trim() })}
                     />
-                    {badUrl ? <p className="igr:text-[11.5px] igr:text-destructive">{t('flows.pushNode.urlInvalid')}</p> : null}
+                    {badUrl ? <p className="igr:text-caption igr:text-destructive">{t('flows.pushNode.urlInvalid')}</p> : null}
                 </div>
             ) : null}
             <div className="igr:space-y-1.5">
-                <p className="igr:text-[13px] igr:font-medium">{t('flows.pushNode.preview')}</p>
+                <p className="igr:text-support igr:font-medium">{t('flows.pushNode.preview')}</p>
                 <NotificationPreviewPanel title={cfg.title || titlePlaceholder} body={cfg.body || bodyPlaceholder} image={cfg.link === 'product'} limits={limits} />
             </div>
-            <p className="igr:text-[11.5px] igr:text-muted-foreground">{t('flows.pushNode.rules')}</p>
+            <p className="igr:text-caption igr:text-muted-foreground">{t('flows.pushNode.rules')}</p>
         </>
     );
 }

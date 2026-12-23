@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VariableGroup } from '../api';
-import { bracketMeanings, buildDictionary, extendDictionary, insertToken, sampleText, toLiquid, toTokens, usedTokens, waIssues } from './tokens';
+import { bracketMeanings, buildDictionary, extendDictionary, findToken, insertToken, sampleText, toLiquid, toTokens, usedTokens, waIssues } from './tokens';
 
 const groups: VariableGroup[] = [
     {
@@ -44,6 +44,16 @@ describe('fichas de WhatsApp', () => {
         const tokens = toTokens(liquid, extended);
         expect(tokens).toBe('Hola [Nombre del cliente 2] y [Nombre del cliente] de [otra.cosa]');
         expect(toLiquid(tokens, extended)).toBe("Hola {{ contacto.nombre | default: 'amigo' }} y {{ contacto.nombre | default: 'hola' }} de {{ otra.cosa }}");
+    });
+
+    it('un dato con otro respaldo se llama igual si el texto no usa los dos (0.84.0)', () => {
+        const liquid = "¡Gracias, {{ contacto.nombre | default: 'amigo' }}!";
+        const extended = extendDictionary(dict, liquid);
+        expect(toTokens(liquid, extended)).toBe('¡Gracias, [Nombre del cliente]!');
+        expect(toLiquid('¡Gracias, [Nombre del cliente]!', extended)).toBe(liquid);
+        // Elegirlo en el selector pone el que el texto ya tiene, no uno nuevo.
+        expect(findToken(extended, "{{ contacto.nombre | default: 'hola' }}")?.expr).toBe("{{ contacto.nombre | default: 'amigo' }}");
+        expect(findToken(extended, '{{ otra.cosa }}')).toBeUndefined();
     });
 
     it('un corchete que no es un dato queda como texto', () => {

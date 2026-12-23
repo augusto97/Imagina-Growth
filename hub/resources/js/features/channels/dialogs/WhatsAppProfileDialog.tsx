@@ -10,6 +10,7 @@ import { FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import type { ChannelAccount } from '../api';
 import { fieldError } from '../shared';
@@ -49,7 +50,7 @@ export default function WhatsAppProfileDialog({ account, onClose }: { account: C
                         <Skeleton className="igr:h-24" />
                         <Skeleton className="igr:h-24" />
                     </div>
-                ) : query.isError || !data || !account ? (
+                ) : blockedByError(query) || !data || !account ? (
                     <Callout tone="danger" title={t('channels.waProfile.loadFailed')}>
                         {isApiError(query.error) ? (query.error.fieldErrors.account ?? query.error.message) : null}
                     </Callout>
@@ -143,12 +144,12 @@ function ProfileForm({ account, data, onClose }: { account: ChannelAccount; data
                                 <MessageCircle className="igr:size-5 igr:text-muted-foreground" />
                             </span>
                         )}
-                        <div className="igr:space-y-1">
+                        <div className="igr:space-y-1.5">
                             <Button type="button" size="sm" variant="outline" loading={upload.isPending} onClick={() => fileRef.current?.click()}>
                                 <ImageUp aria-hidden />
                                 {t('channels.waProfile.photo.change')}
                             </Button>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('channels.waProfile.photo.help', { min: limits.photo_min_side })}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('channels.waProfile.photo.help', { min: limits.photo_min_side })}</p>
                             <input ref={fileRef} type="file" accept="image/jpeg,image/png" className="igr:hidden" aria-label={t('channels.waProfile.photo.change')} onChange={pickPhoto} />
                         </div>
                     </div>
@@ -165,8 +166,8 @@ function ProfileForm({ account, data, onClose }: { account: ChannelAccount; data
                             <Clock aria-hidden />
                             {t('channels.waProfile.addHours')}
                         </Button>
-                        <p className="igr:text-xs igr:text-muted-foreground">{hours ? t('channels.waProfile.hoursHelp', { line: hours }) : t('channels.waProfile.noHours')}</p>
-                        {hoursNote ? <p className="igr:text-xs igr:text-destructive">{hoursNote}</p> : null}
+                        <p className="igr:text-caption igr:text-muted-foreground">{hours ? t('channels.waProfile.hoursHelp', { line: hours }) : t('channels.waProfile.noHours')}</p>
+                        {hoursNote ? <p className="igr:text-caption igr:text-destructive">{hoursNote}</p> : null}
                     </div>
 
                     <Field id="wa-address" label={t('channels.waProfile.address')} count={form.address.trim().length} max={limits.address} error={problem('address')}>
@@ -194,8 +195,8 @@ function ProfileForm({ account, data, onClose }: { account: ChannelAccount; data
 
                 <div className="igr:space-y-3">
                     <div>
-                        <h3 className="igr:text-[13px] igr:font-semibold">{t('channels.waProfile.prompts.title')}</h3>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('channels.waProfile.prompts.help', { max: limits.prompts })}</p>
+                        <h3 className="igr:text-support igr:font-semibold">{t('channels.waProfile.prompts.title')}</h3>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('channels.waProfile.prompts.help', { max: limits.prompts })}</p>
                     </div>
                     {form.prompts.map((p, i) => (
                         <Field key={`prompt-${i}`} id={`wa-prompt-${i}`} label={t('channels.waProfile.prompts.label', { n: i + 1 })} count={p.trim().length} max={limits.prompt} error={problem(`prompts.${i}`)}>
@@ -204,10 +205,10 @@ function ProfileForm({ account, data, onClose }: { account: ChannelAccount; data
                     ))}
                     {prompts.length > 0 ? (
                         <div className="igr:space-y-1.5 igr:rounded-lg igr:bg-muted igr:p-3" aria-label={t('channels.waProfile.prompts.preview')}>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('channels.waProfile.prompts.preview')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('channels.waProfile.prompts.preview')}</p>
                             <ul className="igr:flex igr:flex-col igr:gap-1.5">
                                 {prompts.map((p) => (
-                                    <li key={p} className="igr:rounded-full igr:border igr:bg-background igr:px-3 igr:py-1 igr:text-center igr:text-xs igr:text-primary">
+                                    <li key={p} className="igr:rounded-full igr:border igr:bg-background igr:px-3 igr:py-1 igr:text-center igr:text-caption igr:text-primary">
                                         {p}
                                     </li>
                                 ))}
@@ -238,7 +239,7 @@ function Field({ id, label, count, max, error, children }: { id: string; label: 
             <div className="igr:flex igr:items-baseline igr:justify-between igr:gap-2">
                 <Label htmlFor={id}>{label}</Label>
                 {max !== undefined && count !== undefined ? (
-                    <span className={count > max ? 'igr:text-xs igr:text-destructive igr:tabular-nums' : 'igr:text-xs igr:text-muted-foreground igr:tabular-nums'}>
+                    <span className={count > max ? 'igr:text-caption igr:text-destructive igr:tabular-nums' : 'igr:text-caption igr:text-muted-foreground igr:tabular-nums'}>
                         {t('channels.waProfile.count', { count, max })}
                     </span>
                 ) : null}

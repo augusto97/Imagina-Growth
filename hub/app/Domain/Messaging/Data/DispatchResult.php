@@ -31,6 +31,8 @@ final class DispatchResult
         public readonly ?string $messageId = null,
         public readonly ?CarbonImmutable $until = null,
         public readonly ?string $reason = null,
+        /** Qué le faltó al mensaje, en palabras, si no se pudo armar (0.84.0). */
+        public readonly ?string $detail = null,
     ) {}
 
     public static function queued(string $messageId): self
@@ -43,9 +45,9 @@ final class DispatchResult
         return new self(self::DEFERRED, null, $until, $reason);
     }
 
-    public static function denied(string $reason): self
+    public static function denied(string $reason, ?string $detail = null): self
     {
-        return new self(self::DENIED, null, null, $reason);
+        return new self(self::DENIED, null, null, $reason, $detail);
     }
 
     public static function duplicate(string $messageId): self

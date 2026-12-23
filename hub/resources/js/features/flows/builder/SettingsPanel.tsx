@@ -6,6 +6,7 @@ import { Input, Select, Textarea } from '@/components/ui/input';
 import { FieldError } from '@/components/ui/misc';
 import { MoneyInput } from '@/components/ui/money-input';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { businessGroups, businessKind } from '../business';
 import type { Filter, FlowOptions, Goal, ReentryPolicy, Trigger } from '../types';
 import { FilterRows } from './FilterRows';
 import { EventSelect, Field } from './NodePanel';
@@ -64,22 +65,21 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
     const trigger = value.trigger;
     const setTrigger = (patch: Partial<Trigger>) => set({ trigger: { ...trigger, ...patch } as Trigger });
     const err = (...keys: string[]) => keys.map((k) => errors[k]).find((m) => m !== undefined);
+    // Solo los grupos de su tipo de negocio (0.84.0): una clínica no elige «Nunca usan cupón».
+    const groups = businessGroups(options.segments, businessKind(workspace), trigger.type === 'segment' && trigger.segment_id ? [trigger.segment_id] : []);
 
     return (
         <div className="igr:space-y-4">
-            <h2 className="igr:text-[13px] igr:font-semibold">{t('flows.builder.settings')}</h2>
-            <Field label={t('flows.name')} htmlFor="flow-set-name">
-                <Input id="flow-set-name" maxLength={160} value={value.name} disabled={readOnly} onChange={(e) => set({ name: e.target.value })} />
-                <FieldError message={err('name')} />
-            </Field>
-            <Field label={t('flows.descriptionLabel')} htmlFor="flow-set-desc">
-                <Textarea id="flow-set-desc" className="igr:min-h-14" maxLength={500} value={value.description} disabled={readOnly} onChange={(e) => set({ description: e.target.value })} />
-            </Field>
-
-            <section className="igr:space-y-3 igr:border-t igr:pt-3">
-                {active && !readOnly ? <p className="igr:text-xs igr:text-muted-foreground">{t('flows.builder.pendingHelp')}</p> : null}
+            <h2 className="igr:text-support igr:font-semibold">{t('flows.builder.settings')}</h2>
+            <section className="igr:space-y-3">
+                {active && !readOnly ? <p className="igr:text-caption igr:text-muted-foreground">{t('flows.builder.pendingHelp')}</p> : null}
                 <Field label={t('flows.settings.triggerType')} htmlFor="flow-set-trigger">
                     <Select id="flow-set-trigger" value={trigger.type ?? ''} disabled={readOnly} onChange={(e) => set({ trigger: defaultTrigger(e.target.value as (typeof TRIGGER_TYPES)[number]) })}>
+                        {trigger.type === null ? (
+                            <option value="" disabled>
+                                {t('flows.settings.pickTrigger')}
+                            </option>
+                        ) : null}
                         {TRIGGER_TYPES.map((type) => (
                             <option key={type} value={type}>
                                 {t(`flows.settings.types.${type}`)}
@@ -105,7 +105,7 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
                         <Field label={t('flows.settings.segment')} htmlFor="flow-set-segment">
                             <Select id="flow-set-segment" value={trigger.segment_id ?? ''} disabled={readOnly} onChange={(e) => setTrigger({ segment_id: e.target.value || null })}>
                                 <option value="">—</option>
-                                {options.segments.map((s) => (
+                                {groups.map((s) => (
                                     <option key={s.id} value={s.id}>
                                         {s.name}
                                     </option>
@@ -182,7 +182,7 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
                 ) : null}
                 {trigger.type === 'webhook' ? (
                     <Field label={t('flows.settings.webhookUrl')} help={t('flows.settings.webhookHelp')}>
-                        {webhookUrl ? <code className="igr:block igr:break-all igr:rounded-md igr:bg-muted igr:px-2 igr:py-1 igr:text-[11.5px]">{webhookUrl}</code> : <span className="igr:text-xs igr:text-muted-foreground">—</span>}
+                        {webhookUrl ? <code className="igr:block igr:break-all igr:rounded-md igr:bg-muted igr:px-2 igr:py-1 igr:text-caption">{webhookUrl}</code> : <span className="igr:text-caption igr:text-muted-foreground">—</span>}
                         {webhookUrl && onRotateWebhook && !readOnly ? (
                             <>
                                 <Button type="button" size="sm" variant="outline" className="igr:mt-2" onClick={() => setConfirmRotate(true)}>
@@ -209,14 +209,14 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
 
             <section className="igr:space-y-3 igr:border-t igr:pt-3">
                 <Field label={t('flows.settings.goal')} htmlFor="flow-set-goal" help={t('flows.settings.goalHelp')}>
-                    <Select id="flow-set-goal" value={value.goal?.event ?? ''} disabled={readOnly} onChange={(e) => set({ goal: e.target.value === '' ? null : { event: e.target.value, filters: [] } })}>
-                        <option value="">{t('flows.settings.noGoal')}</option>
-                        {options.events.map((ev) => (
-                            <option key={ev} value={ev}>
-                                {t(`flows.events.${ev.replace(/\./g, '_')}`, { defaultValue: ev })}
-                            </option>
-                        ))}
-                    </Select>
+                    <EventSelect
+                        id="flow-set-goal"
+                        value={value.goal?.event ?? ''}
+                        events={options.events}
+                        disabled={readOnly}
+                        empty={t('flows.settings.noGoal')}
+                        onChange={(event) => set({ goal: event === '' ? null : { event, filters: [] } })}
+                    />
                     <FieldError message={err('goal')} />
                 </Field>
                 <Field label={t('flows.settings.reentry')} htmlFor="flow-set-reentry">
@@ -251,11 +251,11 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
                 </Field>
                 <Field label={t('flows.settings.exclusions')}>
                     <div className="igr:max-h-28 igr:space-y-1 igr:overflow-y-auto igr:rounded-md igr:border igr:p-2">
-                        {options.flows.filter((f) => f.id !== flowId).length === 0 ? <span className="igr:text-xs igr:text-muted-foreground">—</span> : null}
+                        {options.flows.filter((f) => f.id !== flowId).length === 0 ? <span className="igr:text-caption igr:text-muted-foreground">—</span> : null}
                         {options.flows
                             .filter((f) => f.id !== flowId)
                             .map((f) => (
-                                <label key={f.id} className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                                <label key={f.id} className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                     <input
                                         type="checkbox"
                                         checked={value.exclusions.includes(f.id)}
@@ -281,9 +281,19 @@ export function SettingsPanel({ flowId, value, options, readOnly, errors, active
                             disabled={readOnly}
                             onChange={(e) => set({ holdout_pct: Number(e.target.value) })}
                         />
-                        <span className="igr:w-10 igr:text-right igr:text-[13px] igr:tabular-nums">{value.holdout_pct}%</span>
+                        <span className="igr:w-10 igr:text-right igr:text-support igr:tabular-nums">{value.holdout_pct}%</span>
                     </div>
                     <FieldError message={err('holdout_pct')} />
+                </Field>
+            </section>
+
+            <section className="igr:space-y-3 igr:border-t igr:pt-3">
+                <Field label={t('flows.name')} htmlFor="flow-set-name">
+                    <Input id="flow-set-name" maxLength={160} value={value.name} disabled={readOnly} onChange={(e) => set({ name: e.target.value })} />
+                    <FieldError message={err('name')} />
+                </Field>
+                <Field label={t('flows.descriptionLabel')} htmlFor="flow-set-desc">
+                    <Textarea id="flow-set-desc" className="igr:min-h-14" maxLength={500} value={value.description} disabled={readOnly} onChange={(e) => set({ description: e.target.value })} />
                 </Field>
             </section>
         </div>

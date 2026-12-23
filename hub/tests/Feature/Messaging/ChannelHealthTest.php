@@ -120,6 +120,28 @@ it('las fallas de la persona, de la plantilla y los tropiezos de Meta no son de 
     expect($this->wa->refresh())->problem->toBeNull()->send_failures->toBe(0)->and(healthMails('problem'))->toBe(0);
 })->with(['sin WhatsApp' => [131026, 400], 'plantilla en pausa' => [132015, 400], 'caída de Meta' => [131000, 500], 'velocidad' => [130429, 429]]);
 
+it('un aviso automático que Meta devuelve porque pausó la plantilla espera y sale cuando la reactiva', function () {
+    $this->error = [132015, 400];
+    $message = healthSend($this, 'pausada', 'flow');
+    expect($message->refresh())->status->toBe('deferred')->policy_reason->toBe('template_problem')->deferred_until->not->toBeNull()
+        ->and($this->wa->refresh()->problem)->toBeNull();
+    $this->error = null;
+    $this->travel(16)->minutes();
+    $this->artisan('igr:messages:requeue')->assertSuccessful();
+    expect($message->refresh()->status)->toBe('sent')->and($this->sends)->toBe(2);
+
+    // Lo que ya no se arregla solo (desactivada) falla como siempre, y al día deja de esperar.
+    $this->error = [132016, 400];
+    expect(healthSend($this, 'desactivada', 'flow')->refresh()->status)->toBe('failed');
+    $this->error = [132015, 400];
+    $late = healthSend($this, 'tarde', 'flow');
+    foreach (range(1, 3) as $_) {
+        $this->travel(9)->hours();
+        $this->artisan('igr:messages:requeue')->assertSuccessful();
+    }
+    expect($late->refresh()->status)->toBe('failed');
+});
+
 it('una falla que puede ser de un mensaje cuenta a la tercera seguida, y un envío bueno la borra', function () {
     $this->error = [10, 403];
     healthSend($this, 'a');

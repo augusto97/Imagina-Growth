@@ -269,6 +269,10 @@ describe('resumen de cada paso', () => {
             { options },
         );
         expect(consent.summary).toBe('¿Acepta WhatsApp?');
+        // Como venía «Navegación abandonada» (0.84.0, M9): sin filtros ni medida rompía la pantalla entera.
+        const bare = describeNode(t, n('c', 'condition', { mode: 'segment', definition: { op: 'and', conditions: [{ type: 'event', event: 'product.viewed', operator: 'count_gte', value: 2, window: { kind: 'last_days', days: 3 } }] } }), { options });
+        expect(bare.incomplete).toBe(false);
+        expect(bare.summary).toContain('3');
         const context = describeNode(t, n('c', 'condition', { mode: 'context', path: 'last_event.props.button_payload', operator: 'eq', value: 'cod_confirm', exit_if_no: true }), {
             options,
         });

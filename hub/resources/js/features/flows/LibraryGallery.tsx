@@ -1,17 +1,14 @@
 import {
     BellRing,
     CalendarCheck,
+    ChevronRight,
     CircleAlert,
-    Eye,
-    Flag,
     Heart,
     Mail,
     MessageCircle,
     MessageSquareText,
     PencilRuler,
-    Plus,
     Repeat,
-    Rocket,
     Search,
     SearchX,
     ShoppingCart,
@@ -21,11 +18,12 @@ import {
     UserPlus,
     type LucideIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
+import { StaleLine } from '@/components/StaleLine';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Card } from '@/components/ui/card';
 import { Chip, ChipGroup } from '@/components/ui/chip';
@@ -37,10 +35,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { useCreateFromLibrary, useFlowLibrary } from './api';
 import { businessKind, servesAudience } from './business';
-import { eventLabel } from './catalog';
 import { plain } from './listView';
 import { MiniDiagram } from './MiniDiagram';
 import { LibraryPreviewSheet } from './LibraryPreviewSheet';
@@ -58,8 +56,8 @@ export const GOAL_ICON: Record<LibraryGoal, { icon: LucideIcon; tone: IconTone }
 
 const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: MessageSquareText, push: BellRing } as const;
 
-/** La rejilla de la galería: dos, tres y, en pantallas anchas, cuatro por fila. */
-const GRID = 'igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3 igr:min-[1800px]:grid-cols-4';
+/** Las recomendadas, hasta tres: una al lado de la otra. */
+const GRID = 'igr:grid igr:gap-4 igr:md:grid-cols-2 igr:xl:grid-cols-3';
 
 /** El orden de la galería: las recomendadas para la vertical primero, luego las de su tipo de negocio y el número. */
 export function sortLibrary(flows: LibraryFlow[], kind: 'store' | 'services' | 'both'): LibraryFlow[] {
@@ -70,17 +68,25 @@ export function sortLibrary(flows: LibraryFlow[], kind: 'store' | 'services' | '
 
 /**
  * La biblioteca como galería (rediseño v2 §11.4): por objetivo y para el tipo de negocio (en servicios, primero los de
- * servicios), con «Recomendadas para ti» según la vertical, la vista previa del recorrido y los mensajes antes de crear
- * y la opción «desde cero». Las que son parte de una estrategia enlazan a ella.
+ * servicios), con «Recomendadas para ti» en tarjetas según la vertical y el resto en filas (0.84.0), la vista previa del
+ * recorrido y los mensajes antes de crear y la opción «desde cero». Las que son parte de una estrategia enlazan a ella.
  */
-export function LibraryGallery({ onFromScratch }: { onFromScratch?: (() => void) | undefined }) {
+export function LibraryGallery({
+    preview,
+    onPreview,
+    onFromScratch,
+}: {
+    /** La automatización que se está viendo antes de crearla (su clave, en la dirección: se puede compartir). */
+    preview: string | null;
+    onPreview: (key: string | null) => void;
+    onFromScratch?: (() => void) | undefined;
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const library = useFlowLibrary(workspace.id);
     const kind = businessKind(workspace);
     const [goal, setGoal] = useState<LibraryGoal | 'all'>('all');
     const [scope, setScope] = useState<'mine' | 'all'>(kind === 'both' ? 'all' : 'mine');
-    const [preview, setPreview] = useState<string | null>(null);
     const [query, setQuery] = useState('');
 
     const visible = useMemo(() => {
@@ -97,7 +103,7 @@ export function LibraryGallery({ onFromScratch }: { onFromScratch?: (() => void)
         );
     }, [library.data, scope, goal, kind, query]);
 
-    if (library.isError) {
+    if (blockedByError(library)) {
         return <ErrorState error={library.error} onRetry={() => void library.refetch()} />;
     }
     if (library.isPending) {
@@ -105,10 +111,11 @@ export function LibraryGallery({ onFromScratch }: { onFromScratch?: (() => void)
             <div className="igr:space-y-4" aria-busy="true">
                 <Skeleton className="igr:h-9 igr:w-full igr:max-w-2xl" />
                 <div className={GRID}>
-                    {Array.from({ length: 6 }, (_, i) => (
-                        <Skeleton key={i} className="igr:h-80 igr:rounded-xl" />
+                    {Array.from({ length: 3 }, (_, i) => (
+                        <Skeleton key={i} className="igr:h-44 igr:rounded-xl igr:md:h-72" />
                     ))}
                 </div>
+                <Skeleton className="igr:h-96 igr:rounded-xl" />
             </div>
         );
     }
@@ -123,11 +130,11 @@ export function LibraryGallery({ onFromScratch }: { onFromScratch?: (() => void)
 
     return (
         <div className="igr:space-y-5">
-            <div className="igr:flex igr:flex-col igr:gap-3 igr:lg:flex-row igr:lg:items-end igr:lg:justify-between">
-                <div className="igr:min-w-0">
-                    <h2 className="igr:text-section igr:font-semibold">{t('flows.library.title')}</h2>
-                    <p className="igr:mt-0.5 igr:text-support igr:text-muted-foreground">{t('flows.library.description', { count: library.data.flows.length })}</p>
-                </div>
+            <StaleLine query={library} />
+            <div className="igr:flex igr:flex-col igr:gap-3 igr:lg:flex-row igr:lg:items-center igr:lg:justify-between">
+                {/* La pestaña ya dice «Biblioteca»: el título queda para el lector de pantalla. La cuenta es la de lo que se ve. */}
+                <h2 className="igr:sr-only">{t('flows.library.title')}</h2>
+                <p className="igr:min-w-0 igr:text-support igr:text-muted-foreground">{t('flows.library.description', { count: inScope.length })}</p>
                 {kind !== 'both' ? (
                     <SegmentedControl
                         label={t('flows.library.scope.label')}
@@ -156,7 +163,7 @@ export function LibraryGallery({ onFromScratch }: { onFromScratch?: (() => void)
                     })}
                 </ChipGroup>
                 <div className="igr:relative igr:w-full igr:shrink-0 igr:lg:w-64">
-                    <Search className="igr:pointer-events-none igr:absolute igr:top-2.5 igr:left-3 igr:size-4 igr:text-muted-foreground" aria-hidden />
+                    <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-3 igr:size-4 igr:-translate-y-1/2 igr:text-muted-foreground" aria-hidden />
                     <Input
                         type="search"
                         className="igr:pl-9"
@@ -188,7 +195,7 @@ export function LibraryGallery({ onFromScratch }: { onFromScratch?: (() => void)
                     </h3>
                     <div className={GRID}>
                         {recommended.map((f) => (
-                            <LibraryCard key={f.key} flow={f} highlight showAudience={scope === 'all'} onPreview={() => setPreview(f.key)} />
+                            <LibraryCard key={f.key} flow={f} highlight showAudience={scope === 'all'} onPreview={() => onPreview(f.key)} />
                         ))}
                     </div>
                 </section>
@@ -204,34 +211,143 @@ export function LibraryGallery({ onFromScratch }: { onFromScratch?: (() => void)
                         </Button>
                     </div>
                 ) : null}
-                <div className={GRID}>
-                    {onFromScratch && !searching ? <FromScratchCard onClick={onFromScratch} /> : null}
-                    {rest.map((f) => (
-                        <LibraryCard key={f.key} flow={f} showAudience={scope === 'all'} onPreview={() => setPreview(f.key)} />
-                    ))}
-                </div>
+                {rest.length > 0 || (onFromScratch && !searching) ? (
+                    <ul className="igr:divide-y igr:overflow-hidden igr:rounded-xl igr:border igr:bg-card igr:shadow-xs">
+                        {onFromScratch && !searching ? (
+                            <Row
+                                icon={PencilRuler}
+                                tone="slate"
+                                name={t('flows.library.fromScratch.title')}
+                                description={t('flows.library.fromScratch.description')}
+                                action={t('flows.library.fromScratch.action')}
+                                onClick={onFromScratch}
+                            />
+                        ) : null}
+                        {rest.map((f) => (
+                            <LibraryRow key={f.key} flow={f} showAudience={scope === 'all'} onPreview={() => onPreview(f.key)} />
+                        ))}
+                    </ul>
+                ) : null}
             </section>
-            <LibraryPreviewSheet flow={selected} onClose={() => setPreview(null)} />
+            <LibraryPreviewSheet flow={selected} onClose={() => onPreview(null)} />
         </div>
     );
 }
 
-function FromScratchCard({ onClick }: { onClick: () => void }) {
-    const { t } = useTranslation();
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            className="igr:flex igr:min-h-72 igr:flex-col igr:items-center igr:justify-center igr:gap-2 igr:rounded-xl igr:border igr:border-dashed igr:bg-card/60 igr:p-5 igr:text-center igr:transition-colors igr:hover:border-primary/50 igr:hover:bg-brand-soft/40 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring"
-        >
-            <IconTile icon={PencilRuler} tone="slate" />
-            <span className="igr:font-semibold igr:text-foreground">{t('flows.library.fromScratch.title')}</span>
-            <span className="igr:max-w-60 igr:text-support igr:text-muted-foreground">{t('flows.library.fromScratch.description')}</span>
-            <span className="igr:mt-1 igr:inline-flex igr:items-center igr:gap-1 igr:text-support igr:font-medium igr:text-primary">
-                <Plus className="igr:size-3.5" aria-hidden />
-                {t('flows.library.fromScratch.action')}
+/**
+ * Una fila de la biblioteca (0.84.0, guía v5: filas en vez de tarjetas repetidas). Toda la fila es un solo botón o enlace: en el
+ * computador muestra su acción a la derecha y, en el celular, basta con tocarla.
+ */
+function Row({
+    icon,
+    tone,
+    name,
+    badge,
+    description,
+    meta,
+    action,
+    to,
+    onClick,
+}: {
+    icon: LucideIcon;
+    tone: IconTone;
+    name: string;
+    badge?: ReactNode;
+    description: string;
+    meta?: ReactNode;
+    action: string;
+    /** A dónde lleva; sin él, `onClick`. */
+    to?: string | null;
+    onClick?: () => void;
+}) {
+    const id = useId();
+    const described = { 'aria-labelledby': `${id}-name ${id}-action`, 'aria-describedby': `${id}-text` };
+    const style =
+        'igr:group igr:flex igr:w-full igr:items-center igr:gap-3 igr:px-4 igr:py-3.5 igr:text-left igr:transition-colors igr:hover:bg-muted/50 igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-inset';
+    const body = (
+        <>
+            <IconTile icon={icon} tone={tone} className="igr:max-sm:self-start" />
+            <span className="igr:min-w-0 igr:flex-1">
+                <span className="igr:flex igr:flex-wrap igr:items-center igr:gap-x-2 igr:gap-y-1">
+                    <span id={`${id}-name`} className="igr:font-medium igr:text-foreground">
+                        {name}
+                    </span>
+                    {badge}
+                </span>
+                <span id={`${id}-text`} className="igr:mt-0.5 igr:block">
+                    <span className="igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{description}</span>
+                    {meta}
+                </span>
             </span>
-        </button>
+            <span id={`${id}-action`} className={cn(buttonVariants({ variant: 'soft', size: 'sm' }), 'igr:shrink-0 igr:max-md:hidden')}>
+                {action}
+            </span>
+            <ChevronRight className="igr:size-4 igr:shrink-0 igr:text-muted-foreground igr:md:hidden" aria-hidden />
+        </>
+    );
+    return (
+        <li>
+            {to ? (
+                <Link to={to} className={style} {...described}>
+                    {body}
+                </Link>
+            ) : (
+                <button type="button" onClick={onClick} className={style} {...described}>
+                    {body}
+                </button>
+            )}
+        </li>
+    );
+}
+
+function LibraryRow({ flow: f, onPreview, showAudience }: { flow: LibraryFlow; onPreview: () => void; showAudience: boolean }) {
+    const { t } = useTranslation();
+    const { workspace } = useWorkspace();
+    const canManage = useCan('manageMarketing');
+    const spec = GOAL_ICON[f.goal];
+    const own = f.module ? `/w/${workspace.id}/${f.module}` : f.created_flow_id ? `/w/${workspace.id}/flujos/${f.created_flow_id}` : null;
+    return (
+        <Row
+            icon={spec.icon}
+            tone={spec.tone}
+            name={f.name}
+            badge={f.created_flow_id ? <Badge variant="success">{t('flows.library.inUse')}</Badge> : null}
+            description={f.description}
+            meta={<LibraryMeta flow={f} showAudience={showAudience} className="igr:mt-1" />}
+            action={t(f.module ? 'flows.library.configure' : f.created_flow_id ? 'flows.library.open' : canManage ? 'flows.library.review' : 'flows.library.preview')}
+            to={own}
+            onClick={onPreview}
+        />
+    );
+}
+
+/** Por dónde escribe, cuántos mensajes, el cupón que da y lo que le falta: igual en la tarjeta y en la fila. */
+function LibraryMeta({ flow: f, showAudience, className }: { flow: LibraryFlow; showAudience: boolean; className?: string }) {
+    const { t } = useTranslation();
+    const words = [
+        f.channels.length > 0 ? t('flows.library.messagesCount', { count: f.messages }) : null,
+        // El descuento se dice antes de abrirla: es plata de cada venta (0.84.0).
+        f.channels.length > 0 && f.discount !== null ? t('flows.library.givesCoupon', { percent: f.discount }) : null,
+        showAudience && f.audience !== 'both' ? t(`flows.library.audience.${f.audience}`) : null,
+    ].filter(Boolean);
+    return (
+        <>
+            {words.length > 0 ? (
+                <span className={cn('igr:flex igr:flex-wrap igr:items-center igr:gap-x-1.5 igr:gap-y-1 igr:text-caption igr:text-muted-foreground', className)}>
+                    {f.channels.map((c) => {
+                        const Icon = CHANNEL_ICON[c];
+                        return <Icon key={c} className="igr:size-3.5" aria-label={t(`flows.channels.${c}`)} role="img" />;
+                    })}
+                    <span>{words.join(' · ')}</span>
+                </span>
+            ) : null}
+            {f.missing_templates.length > 0 && !f.created_flow_id ? (
+                <span className="igr:mt-1.5 igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-warning">
+                    <CircleAlert className="igr:mt-px igr:size-3.5 igr:shrink-0" aria-hidden />
+                    <span>{t('flows.library.missingShort', { count: f.missing_templates.length })}</span>
+                </span>
+            ) : null}
+        </>
     );
 }
 
@@ -241,18 +357,25 @@ export function useRunLibraryFlow() {
     const { workspace } = useWorkspace();
     const create = useCreateFromLibrary(workspace.id);
     const navigate = useNavigate();
-    const run = (flow: Pick<LibraryFlow, 'key'>, activate: boolean, done?: () => void) =>
+    /** `discount`: el porcentaje que puso la persona (0, sin descuento); null deja el de la biblioteca. */
+    const run = (flow: Pick<LibraryFlow, 'key'>, activate: boolean, done?: () => void, discount: number | null = null) =>
         create.mutate(
-            { key: flow.key, activate },
+            { key: flow.key, activate, ...(discount === null ? {} : { discount }) },
             {
                 onSuccess: (detail) => {
                     done?.();
+                    if (detail.existing) {
+                        // La creó otra persona u otra pestaña mientras tanto: se abre esa en vez de dejar dos iguales.
+                        toast.info(t(detail.activated ? 'flows.library.alreadyActive' : 'flows.library.already', { name: detail.name }));
+                        void navigate(`/w/${workspace.id}/flujos/${detail.id}`);
+                        return;
+                    }
                     if (activate && detail.activated) {
                         toast.success(t('flows.library.activated', { name: detail.name }));
                         return;
                     }
                     if (activate) {
-                        // Sin el canal conectado, el motivo exacto («Conecta WhatsApp en Canales…»).
+                        // Sin el canal conectado, el motivo exacto («Conecta WhatsApp en Conexiones…»).
                         toast.info(t('flows.library.createdDraft', { name: detail.name }), detail.issues.channel?.[0]);
                     }
                     void navigate(`/w/${workspace.id}/flujos/${detail.id}`);
@@ -267,16 +390,14 @@ export function LibraryCard({ flow: f, onPreview, highlight = false, showAudienc
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
-    const { run, pending, variables } = useRunLibraryFlow();
     const spec = GOAL_ICON[f.goal];
-    const busy = (activate: boolean) => pending && variables?.key === f.key && variables.activate === activate;
     const Goal = spec.icon;
 
     return (
         <Card className={cn('igr:group igr:flex igr:flex-col igr:overflow-hidden igr:transition-shadow igr:hover:shadow-md', highlight && 'igr:border-primary/30 igr:ring-1 igr:ring-primary/10')}>
-            {/* La miniatura del recorrido: abre «Ver recorrido». Las que hace su módulo no tienen pasos aquí. */}
+            {/* La miniatura del recorrido abre lo que va a salir; en el celular basta el botón. Las que hace su módulo no tienen pasos aquí. */}
             {f.module ? (
-                <div className="igr:relative igr:flex igr:h-28 igr:items-center igr:justify-center igr:gap-3 igr:border-b igr:bg-muted/50 igr:px-4">
+                <div className="igr:relative igr:flex igr:h-28 igr:items-center igr:justify-center igr:gap-3 igr:border-b igr:bg-muted/50 igr:px-4 igr:max-md:hidden">
                     <IconTile icon={spec.icon} tone={spec.tone} size="lg" />
                     <p className="igr:max-w-44 igr:text-caption igr:text-muted-foreground">{t('flows.library.moduleThumb')}</p>
                 </div>
@@ -285,13 +406,9 @@ export function LibraryCard({ flow: f, onPreview, highlight = false, showAudienc
                     type="button"
                     onClick={onPreview}
                     aria-label={t('flows.library.previewOf', { name: f.name })}
-                    className="igr:relative igr:flex igr:h-28 igr:items-center igr:justify-center igr:border-b igr:bg-muted/50 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-muted igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-inset"
+                    className="igr:relative igr:flex igr:h-28 igr:items-center igr:justify-center igr:border-b igr:max-md:hidden igr:bg-muted/50 igr:px-4 igr:py-3 igr:transition-colors igr:hover:bg-muted igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring igr:focus-visible:ring-inset"
                 >
                     <MiniDiagram shape={f.shape} className="igr:max-h-full" />
-                    <span className="igr:absolute igr:right-2 igr:bottom-2 igr:inline-flex igr:items-center igr:gap-1 igr:rounded-md igr:bg-card/90 igr:px-1.5 igr:py-0.5 igr:text-caption igr:font-medium igr:text-muted-foreground igr:opacity-0 igr:shadow-xs igr:transition-opacity igr:group-hover:opacity-100">
-                        <Eye className="igr:size-3" aria-hidden />
-                        {t('flows.library.preview')}
-                    </span>
                 </button>
             )}
             <div className="igr:flex igr:flex-1 igr:flex-col igr:p-4">
@@ -300,40 +417,12 @@ export function LibraryCard({ flow: f, onPreview, highlight = false, showAudienc
                         <Goal className="igr:size-3.5 igr:shrink-0" aria-hidden />
                         <span className="igr:truncate">{t(`flows.library.goals.${f.goal}`)}</span>
                     </p>
-                    {f.created_flow_id ? <Badge variant="success">{t('flows.library.inUse')}</Badge> : f.module ? <Badge variant="outline">{t('flows.library.byModule')}</Badge> : null}
+                    {f.created_flow_id ? <Badge variant="success">{t('flows.library.inUse')}</Badge> : null}
                 </div>
-                <h4 className="igr:mt-1 igr:font-semibold igr:leading-snug igr:text-foreground">{f.name}</h4>
-                <p className="igr:mt-1 igr:line-clamp-2 igr:text-support igr:text-muted-foreground">{f.description}</p>
-                <dl className="igr:mt-3 igr:space-y-1 igr:text-caption igr:text-muted-foreground">
-                    {f.goal_event ? (
-                        <div className="igr:flex igr:items-start igr:gap-1.5">
-                            <dt className="igr:sr-only">{t('flows.library.endsLabel')}</dt>
-                            <Flag className="igr:mt-px igr:size-3.5 igr:shrink-0" aria-hidden />
-                            <dd>{t('flows.library.endsWhen', { event: eventLabel(t, f.goal_event) })}</dd>
-                        </div>
-                    ) : null}
-                    {f.channels.length > 0 ? (
-                        <div className="igr:flex igr:items-center igr:gap-1.5">
-                            <dt className="igr:sr-only">{t('flows.library.channelsLabel')}</dt>
-                            <dd className="igr:inline-flex igr:items-center igr:gap-1.5">
-                                {f.channels.map((c) => {
-                                    const Icon = CHANNEL_ICON[c];
-                                    return <Icon key={c} className="igr:size-3.5" aria-label={t(`flows.channels.${c}`)} role="img" />;
-                                })}
-                                <span>{t('flows.library.messagesCount', { count: f.messages })}</span>
-                                {f.steps > 0 ? <span>· {t('flows.list.steps', { count: f.steps })}</span> : null}
-                            </dd>
-                        </div>
-                    ) : null}
-                    {showAudience && f.audience !== 'both' ? <dd>{t(`flows.library.audience.${f.audience}`)}</dd> : null}
-                </dl>
-                {f.missing_templates.length > 0 && !f.created_flow_id ? (
-                    <p className="igr:mt-2 igr:flex igr:items-start igr:gap-1.5 igr:text-caption igr:text-warning">
-                        <CircleAlert className="igr:mt-px igr:size-3.5 igr:shrink-0" aria-hidden />
-                        <span>{t('flows.library.missingShort', { count: f.missing_templates.length })}</span>
-                    </p>
-                ) : null}
-                <div className="igr:mt-auto igr:flex igr:flex-wrap igr:items-center igr:gap-2 igr:pt-4">
+                <h4 className="igr:mt-1 igr:leading-snug igr:font-semibold igr:text-foreground">{f.name}</h4>
+                <p className="igr:mt-1 igr:line-clamp-3 igr:text-support igr:text-muted-foreground">{f.description}</p>
+                <LibraryMeta flow={f} showAudience={showAudience} className="igr:mt-3" />
+                <div className="igr:mt-auto igr:pt-4">
                     {f.module ? (
                         <Button asChild size="sm" variant="outline">
                             <Link to={`/w/${workspace.id}/${f.module}`}>{t('flows.library.configure')}</Link>
@@ -342,32 +431,12 @@ export function LibraryCard({ flow: f, onPreview, highlight = false, showAudienc
                         <Button asChild size="sm" variant="outline">
                             <Link to={`/w/${workspace.id}/flujos/${f.created_flow_id}`}>{t('flows.library.open')}</Link>
                         </Button>
-                    ) : canManage ? (
-                        f.missing_templates.length > 0 ? (
-                            <Button size="sm" variant="soft" loading={busy(false)} onClick={() => run(f, false)}>
-                                {t('flows.library.customize')}
-                            </Button>
-                        ) : (
-                            <Button size="sm" variant="soft" loading={busy(true)} onClick={() => run(f, true)}>
-                                {t('flows.library.activate')}
-                            </Button>
-                        )
-                    ) : null}
-                    {!f.module ? (
-                        <Button size="sm" variant="ghost" onClick={onPreview}>
-                            <Eye />
-                            {t('flows.library.preview')}
+                    ) : (
+                        // Nunca se activa de un toque: primero se ve qué va a salir, cuándo y con qué descuento (0.84.0, M14).
+                        <Button size="sm" variant="soft" onClick={onPreview}>
+                            {t(canManage ? 'flows.library.review' : 'flows.library.preview')}
                         </Button>
-                    ) : null}
-                    {f.strategy ? (
-                        <Link
-                            to={`/w/${workspace.id}/estrategias/${encodeURIComponent(f.strategy)}`}
-                            className="igr:ml-auto igr:inline-flex igr:items-center igr:gap-1 igr:text-caption igr:font-medium igr:text-primary igr:hover:underline"
-                        >
-                            <Rocket className="igr:size-3" aria-hidden />
-                            {t('flows.library.strategy')}
-                        </Link>
-                    ) : null}
+                    )}
                 </div>
             </div>
         </Card>

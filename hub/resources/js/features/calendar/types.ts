@@ -88,6 +88,8 @@ export type CalendarNotice = 'official_incomplete' | 'unofficial' | 'no_whatsapp
 export interface CalendarSending {
     channel: 'whatsapp' | 'email' | null;
     notice: CalendarNotice | null;
+    /** A cuántas personas les llega: las que aceptaron promociones por ese canal (0.84.0). */
+    people?: number | null;
 }
 
 export interface CalendarResponse {

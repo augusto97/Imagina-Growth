@@ -4,7 +4,7 @@
         "description": "Mensajes que salen solos en el momento justo: recuperan ventas, traen de vuelta a tus clientes y respetan el consentimiento y el horario legal.",
         "new": "Nueva automatización",
         "newTitle": "Empieza desde cero",
-        "newHelp": "Ponle un nombre y arma los pasos en el constructor. Si prefieres, la biblioteca tiene 35 listas para usar.",
+        "newHelp": "Ponle un nombre y arma sus pasos. Si prefieres, empieza con una de la biblioteca, que ya viene lista.",
         "name": "Nombre",
         "namePlaceholder": "Ej.: Agradecer la segunda compra",
         "descriptionLabel": "Qué hace (opcional)",
@@ -24,7 +24,7 @@
         },
         "stepMessage": {
             "title": "Mensaje",
-            "empty": "Este paso todavía no tiene mensaje. Créalo aquí y vuelves al flujo al terminar.",
+            "empty": "Este paso todavía no tiene mensaje. Créalo aquí y vuelves a este paso al terminar.",
             "create": "Crear mensaje",
             "creating": "Creando…",
             "createOther": "Crear uno nuevo",
@@ -157,7 +157,6 @@
                 "measure": "Medir con grupo de control",
                 "started": "Listo: el {{pct}} % de quienes entren desde ahora no recibirá mensajes para comparar"
             },
-            "notStarted": "Borrador: actívala para que empiece",
             "pausedNow": "Pausada: no entra nadie nuevo",
             "funnel": {
                 "entered_one": "{{n}} entró",
@@ -178,11 +177,18 @@
             "trendHelp": "Cuántas personas entraron cada día en los últimos 30 días, sin el grupo de control ni las pruebas.",
             "trendCount_one": "{{n}} entrada",
             "trendCount_other": "{{n}} entradas",
-            "noTrend": "Nadie entró en 30 días",
             "steps_one": "{{count}} paso",
             "steps_other": "{{count}} pasos",
             "more": "Más acciones de «{{name}}»",
             "open": "Abrir en el constructor",
+            "attention": {
+                "badge": "Revisar",
+                "fix": {
+                    "template": "Revisar la plantilla",
+                    "channel": "Ir a Conexiones",
+                    "webhook": "Revisar el paso"
+                }
+            },
             "missing": {
                 "whatsapp": "Le falta WhatsApp",
                 "email": "Le falta el correo",
@@ -190,6 +196,10 @@
                 "messenger": "Le falta Messenger",
                 "instagram": "Le falta Instagram",
                 "help": "No está enviando esos mensajes. Conecta el canal otra vez en Conexiones, o quita esos pasos."
+            },
+            "quiet": {
+                "noneActive": "Ninguna está activa todavía. Activa una y aquí ves cuántas personas entran y qué lograste.",
+                "active": "Nadie ha entrado este mes. Los mensajes salen apenas pase lo que espera cada una."
             }
         },
         "empty": {
@@ -198,26 +208,28 @@
             "action": "Ver la biblioteca",
             "title_services": "Prende tu primera automatización: responde al instante a cada contacto",
             "description_services": "Cada persona que te escribe o llena un formulario recibe respuesta enseguida y un seguimiento los días siguientes, sin que nadie se te olvide.",
-            "step1": "Elige una de las 35 listas, por objetivo, y mira sus mensajes antes de crearla.",
+            "step1": "Elige una de la biblioteca, por objetivo, y mira sus mensajes antes de crearla.",
             "step2": "Actívala en un clic o personalízala en el constructor.",
             "step3": "Cada mes ves aquí cuánto generó y cuántos lograron el objetivo.",
             "starters": "Recomendadas para empezar",
             "allLibrary": "Ver las {{count}} de la biblioteca"
         },
         "library": {
-            "description": "{{count}} automatizaciones listas, en español y pensadas para LATAM. Mira el recorrido y los mensajes antes de crearla.",
+            "description": "{{count}} automatizaciones listas. Mira qué va a salir y cuándo antes de activarla.",
             "activate": "Activar",
             "customize": "Personalizar",
+            "review": "Ver y activar",
             "open": "Abrir",
             "activated": "«{{name}}» quedó activa",
+            "already": "Ya tienes «{{name}}»: aquí está",
+            "alreadyActive": "«{{name}}» ya estaba activa",
             "createdDraft": "«{{name}}» quedó en borrador: completa lo pendiente para activarla",
-            "noWhatsapp": "No tienes WhatsApp conectado, así que se crean sin sus pasos de WhatsApp. Cuando lo conectes, crea la automatización otra vez para sumarlos.",
-            "configure": "Configurar en su módulo",
+            "noWhatsapp": "No tienes WhatsApp conectado, así que se crean sin sus pasos de WhatsApp. Cuando lo conectes, archiva la que tengas y créala otra vez para sumarlos.",
+            "configure": "Configurar",
             "moduleHelp": "Esta automatización la hace su propio módulo, con su horario y su tope, para no escribirle dos veces a nadie por lo mismo.",
             "title": "Biblioteca de automatizaciones",
-            "preview": "Ver recorrido",
+            "preview": "Ver",
             "inUse": "Ya la tienes",
-            "byModule": "La hace su módulo",
             "recommended": "Recomendadas para tu negocio",
             "more": "Todas las de este objetivo",
             "allLabel": "Biblioteca",
@@ -229,6 +241,7 @@
             "strategy": "Ver la estrategia",
             "messagesCount_one": "{{count}} mensaje",
             "messagesCount_other": "hasta {{count}} mensajes",
+            "givesCoupon": "con un cupón del {{percent}} %",
             "goals": {
                 "all": "Todas",
                 "recover_sales": "Recuperar ventas",
@@ -256,18 +269,20 @@
                 "action": "Empezar en blanco"
             },
             "previewSheet": {
-                "starts": "Empieza:",
-                "ends": "Termina:",
-                "goal": "cuando «{{event}}» (cuenta como logrado)",
-                "noGoal": "al recorrer todos los pasos",
-                "repeat": "Se repite:",
-                "once": "una sola vez por persona",
-                "always": "cada vez que pasa (nunca dos recorridos a la vez)",
-                "every_one": "como máximo cada {{count}} día por persona",
-                "every_other": "como máximo cada {{count}} días por persona",
-                "journey": "El recorrido, paso a paso",
-                "sample": "Los mensajes llevan datos de ejemplo de tu país. Todo se puede cambiar después en el constructor.",
-                "noWhatsapp": "Sin WhatsApp conectado, el recorrido va solo por correo.",
+                "starts": "Empieza",
+                "ends": "Termina",
+                "goal": "Cuando pasa «{{event}}» o al recorrer todos los pasos",
+                "noGoal": "Al recorrer todos los pasos",
+                "repeat": "Se repite",
+                "once": "No: una sola vez por persona",
+                "always": "Cada vez que pasa",
+                "every_one": "Como máximo cada {{count}} día por persona",
+                "every_other": "Como máximo cada {{count}} días por persona",
+                "journey": "Ver el recorrido completo",
+                "hideJourney": "Ocultar el recorrido",
+                "sample": "Con datos de ejemplo de tu país. Los textos se cambian al personalizarla o después.",
+                "noWhatsapp": "No tienes WhatsApp conectado: estos mensajes salen solo por correo.",
+                "approval": "Meta revisa estos mensajes antes del primer envío. Se activa sola cuando los apruebe, casi siempre en minutos.",
                 "chosenTemplate": "Una plantilla de WhatsApp aprobada por Meta en tu cuenta: la eliges al personalizar."
             },
             "moreAll": "Más automatizaciones",
@@ -279,11 +294,8 @@
             "clearSearch": "Borrar la búsqueda",
             "diagram_one": "Recorrido de {{count}} paso",
             "diagram_other": "Recorrido de {{count}} pasos",
-            "previewOf": "Ver el recorrido de «{{name}}»",
-            "moduleThumb": "La hace su propio módulo, con su horario y su tope.",
-            "endsLabel": "Termina",
-            "endsWhen": "Logrado cuando: {{event}}",
-            "channelsLabel": "Canales"
+            "previewOf": "Ver qué va a salir con «{{name}}»",
+            "moduleThumb": "La hace su propio módulo, con su horario y su tope."
         },
         "builder": {
             "back": "Automatizaciones",
@@ -450,8 +462,6 @@
                     "timeout": "No lo envió"
                 }
             },
-            "mobileTitle": "Esta automatización se edita en una computadora",
-            "mobileHelp": "En el celular puedes ver sus resultados y revisar sus pasos. Para cambiarlos, ábrela desde una computadora o una tableta grande.",
             "stepNumber": "Paso {{number}}",
             "gotoStep": "Sigue en el paso {{number}}",
             "branchEnds": "Aquí termina.",
@@ -472,7 +482,10 @@
             "dateBranches": {
                 "yes": "Sí, falta más",
                 "no": "No, es muy pronto"
-            }
+            },
+            "firstStart": "Primero: elige cuándo empieza",
+            "firstStep": "Ahora agrega el primer paso",
+            "skipToSteps": "Saltar a los pasos"
         },
         "categories": {
             "trigger": "Cuándo empieza",
@@ -587,6 +600,39 @@
             "untilDateExact": "Espera hasta {{anchor}}",
             "dateCondition": "¿Falta más de {{duration}} para {{anchor}}?",
             "libraryText": "Un texto de la biblioteca"
+        },
+        "moments": {
+            "title": "Qué va a salir",
+            "none": "No le escribe a nadie: solo hace lo que dicen sus pasos.",
+            "start": "Apenas empieza",
+            "after": "{{duration}} después",
+            "afterEvent": "{{duration}} después de «{{event}}»",
+            "atTime": "A las {{time}}",
+            "afterTime": "{{duration}} después de las {{time}}",
+            "onDate": "Cuando llega {{anchor}}",
+            "beforeDate": "{{duration}} antes de {{anchor}}",
+            "afterDate": "{{duration}} después de {{anchor}}",
+            "orElse": "{{first}} o, si no se puede, {{others}}",
+            "otherwise": "Si no se puede, {{channel}}:",
+            "choice": "según el caso",
+            "withCoupon": "Con el {{coupon}}",
+            "coupon": {
+                "percent": "cupón del {{amount}} %",
+                "fixed": "cupón de {{amount}}",
+                "shipping": "cupón de envío gratis"
+            },
+            "byAi": "Lo escribe la IA en el momento, con lo que sabe de la persona.",
+            "noText": "Falta el mensaje",
+            "sends": {
+                "whatsapp": "WhatsApp",
+                "email": "correo",
+                "sms": "SMS",
+                "push": "aviso del navegador",
+                "followup": "seguimiento con IA",
+                "reactivate": "mensaje de la IA",
+                "reply": "respuesta en el chat",
+                "form": "formulario en el chat"
+            }
         },
         "triggerText": {
             "event": "Cuando pasa «{{event}}»",
@@ -824,7 +870,7 @@
             "customer_registered": "Se registró",
             "customer_logged_in": "Inició sesión",
             "form_submitted": "Envió un formulario",
-            "review_submitted": "Dejó una reseña",
+            "review_submitted": "Dejó una reseña en tu tienda",
             "segment_entered": "Entró a un grupo de clientes",
             "segment_exited": "Salió de un grupo de clientes",
             "consent_granted": "Dio consentimiento",
@@ -870,7 +916,7 @@
             "referral_shared": "Compartió su enlace de referido",
             "referral_converted": "Un referido suyo compró",
             "review_requested": "Se le pidió una reseña",
-            "review_collected": "Dejó una reseña",
+            "review_collected": "Dejó una reseña con tu enlace",
             "product_watch_created": "Pidió que le avisen (stock o precio)",
             "product_watch_notified": "Se le avisó del stock o el precio",
             "wallet_credited": "Recibió saldo a favor",
@@ -890,7 +936,9 @@
             "widget_closed": "Cerró un popup",
             "page_engaged": "Leyó una página con atención",
             "identify": "Se identificó en la web",
-            "custom": "Evento personalizado"
+            "custom": "Evento personalizado",
+            "recommendation_clicked": "Hizo clic en un producto recomendado",
+            "banner_clicked": "Hizo clic en un banner"
         },
         "config": {
             "remove": "Quitar",
@@ -927,6 +975,8 @@
             "channelsHelp": "Sale por el primer canal disponible para el contacto (consentimiento, dirección y política de envío).",
             "template": "Plantilla",
             "pickTemplate": "Elige una plantilla",
+            "needsOther": "Necesitan datos que esta automatización no tiene",
+            "needsOtherOption": "{{name}} (necesita {{data}})",
             "noTemplates": "No hay plantillas de este canal. Créalas en Plantillas.",
             "libraryKey": "De la biblioteca: «$t(flows.templateKeys.{{key}}, {\"defaultValue\": \"un texto de la biblioteca\"})»",
             "kind": "Tipo de mensaje",
@@ -1003,7 +1053,8 @@
             "ifPastContinue": "Seguir con el siguiente paso de una vez",
             "ifPastExit": "Terminar la automatización",
             "moreThan": "¿Falta más de…?",
-            "moreThanHelp": "«Sí» si falta más de ese tiempo. «No» si falta menos, si la fecha ya pasó o si la cita se canceló."
+            "moreThanHelp": "«Sí» si falta más de ese tiempo. «No» si falta menos, si la fecha ya pasó o si la cita se canceló.",
+            "durationValue": "Tiempo"
         },
         "settings": {
             "triggerType": "Cuándo empieza",
@@ -1039,20 +1090,22 @@
             "reentry": "¿Puede volver a entrar?",
             "reentryOnce": "Una sola vez por persona",
             "reentryDays": "Sí, cada cierto número de días",
-            "reentryAlways": "Siempre (nunca dos recorridos a la vez)",
+            "reentryAlways": "Siempre (nunca dos recorridos a la vez por lo mismo)",
             "days": "Días",
             "exclusions": "No entra si ya va en",
             "holdout": "Grupo de control",
             "holdoutHelp": "Este porcentaje de personas recorre la automatización sin recibir mensajes, para medir cuánto vende de verdad frente a lo que habría pasado igual.",
-            "apply": "Aplicar"
+            "apply": "Aplicar",
+            "pickTrigger": "Elige cuándo empieza",
+            "pickEvent": "Elige qué pasa"
         },
         "test": {
             "title": "Probar la automatización",
-            "description": "Recorre el borrador sin esperas con los datos de un contacto real. Los mensajes llegan a tu correo y al teléfono que escribas; no cuenta en los resultados ni crea cupones reales.",
-            "contact": "Con los datos de (opcional)",
-            "contactHelp": "Búscala por nombre, WhatsApp o correo. Si no eliges a nadie, usa el contacto más reciente.",
+            "description": "Recorre los pasos sin esperas con los datos de una persona real. Los mensajes te llegan a ti: a tu correo y al WhatsApp que escribas. No cuenta en los resultados ni crea cupones reales.",
+            "contact": "Con los datos de",
+            "contactHelp": "Si no eliges a nadie, usa a la última persona que tuvo actividad.",
             "phone": "Tu WhatsApp para la prueba",
-            "run": "Correr la prueba",
+            "run": "Probar",
             "result": "Resultado",
             "outcomes": {
                 "continue": "Siguió",
@@ -1062,22 +1115,45 @@
                 "failed": "Falló",
                 "exit": "Salió",
                 "wait": "Esperando",
-                "wait_event": "Esperando un evento",
-                "deferred": "Aplazado"
+                "wait_event": "Esperando a que pase algo",
+                "deferred": "Aplazado",
+                "skipped": "Se saltó"
             },
             "reasons": {
-                "sms_too_long": "el SMS no cabe en un mensaje, ni sin tildes",
-                "no_template": "sin plantilla",
-                "no_test_recipient": "falta tu teléfono o tu correo de prueba",
-                "template": "la plantilla no se pudo armar",
-                "no_consent": "sin consentimiento",
-                "already_bought": "ya compró",
-                "order_closed": "el pedido se canceló o se borró",
-                "expired": "venció antes de poder salir",
-                "no_address": "sin teléfono o correo",
-                "channel_unavailable": "sin cuenta activa del canal",
-                "template_other_number": "la plantilla no está aprobada en el número que envía"
-            }
+                "sms_too_long": "El SMS no cabe en un mensaje, ni sin tildes",
+                "no_template": "No tiene un mensaje elegido",
+                "no_test_recipient": "Falta tu WhatsApp o tu correo para la prueba",
+                "template": "El mensaje no se pudo armar: revisa su texto y sus datos",
+                "template_error": "El mensaje no se pudo armar: revisa su texto y sus datos",
+                "no_text": "Al paso le falta el texto",
+                "no_contact": "No hay una persona con quien probar",
+                "no_channel": "No hay un canal conectado por dónde escribirle",
+                "no_open_chat": "Esa persona no tiene un chat abierto",
+                "chat_busy": "Alguien está atendiendo ese chat",
+                "no_open_lead": "Esa persona no está en el embudo",
+                "stage_not_in_pipeline": "Esa etapa ya no está en el embudo",
+                "not_a_member": "La persona elegida ya no está en tu equipo",
+                "nothing_to_assign": "No tiene chats ni solicitudes para asignar",
+                "no_recipients": "No hay a quién avisarle en tu equipo",
+                "not_sent": "El aviso no le llegó a nadie",
+                "no_push": "No tiene los avisos del navegador activos",
+                "push_cap": "Ya recibió los avisos del navegador de hoy",
+                "already_customer": "Ya es cliente: el cupón es solo para la primera compra",
+                "coupon_failed": "Tu tienda no pudo crear el cupón",
+                "no_coupon": "No había un cupón para mostrar: el mensaje habría salido con el código en blanco",
+                "connection": "El otro sistema no contestó",
+                "http": "El otro sistema respondió con un error",
+                "unsupported_node": "Este paso ya no existe: quítalo o cámbialo",
+                "form": "El formulario no se pudo mandar",
+                "plan_no_platform_email": "Tu plan no incluye enviar correos por la plataforma",
+                "order_closed": "El pedido se canceló o se borró",
+                "no_consent": "No aceptó recibir promociones por ese canal",
+                "no_address": "No tiene WhatsApp o correo",
+                "other": "No se pudo enviar"
+            },
+            "phoneHelp": "Como lo marcas: 300 123 4567.",
+            "again": "Probar otra vez",
+            "step": "Paso"
         },
         "analytics": {
             "period": "Periodo",
@@ -1111,7 +1187,7 @@
             "nodeHelp": "Los números de cada paso no incluyen el grupo de control.",
             "daysShort_one": "{{count}} día",
             "daysShort_other": "{{count}} días",
-            "nobody": "Nadie entró en este periodo. Cuando alguien cumpla el disparador, aquí verás cuántos llegan a cada paso y cuántos logran la meta.",
+            "nobody": "Nadie entró en este periodo. Cuando a alguien le pase lo que la inicia, aquí verás cuántos llegan a cada paso y cuántos logran la meta.",
             "steps": {
                 "title": "Paso a paso",
                 "people_one": "{{n}} persona",
@@ -1125,11 +1201,7 @@
         },
         "runs": {
             "title": "Recorridos",
-            "contact": "Contacto",
             "status": "Estado",
-            "node": "Paso",
-            "started": "Empezó",
-            "next": "Siguiente paso",
             "holdout": "Control",
             "empty": "Nadie ha entrado todavía.",
             "statuses": {
@@ -1151,7 +1223,14 @@
                 "unsubscribed": "Se dio de baja",
                 "merged": "Se unió con otro perfil que ya la recibía"
             },
-            "all": "Todos"
+            "all": "Todos",
+            "description": "Quién ha entrado, en qué paso va y por qué salió.",
+            "emptyHelp": "Cuando alguien cumpla lo que la inicia, aquí ves en qué paso va.",
+            "emptyStatus": "Nadie está en ese estado.",
+            "enteredOn": "Entró el {{date}}",
+            "inStep": "Paso: {{step}}",
+            "continuesOn": "sigue el {{date}}",
+            "page": "Página {{page}} de {{pages}}"
         },
         "templateKeys": {
             "wa_welcome_coupon": "Bienvenida · cupón por WhatsApp",
@@ -1184,9 +1263,9 @@
             "wa_enrollment_deadline": "Inscripciones · fecha límite",
             "wa_property_interest": "Propiedad · gracias por tu interés",
             "wa_property_visit": "Propiedad · ¿agendamos la visita?",
-            "wa_lost_lead_revival": "Lead perdido · novedad",
+            "wa_lost_lead_revival": "Lead perdido · ¿retomamos?",
             "wa_new_client_welcome": "Cliente nuevo · bienvenida",
-            "wa_services_reactivation": "Reactivación · una razón para volver",
+            "wa_services_reactivation": "Reactivación · te esperamos",
             "wa_delivery_check": "Pedido · ¿llegó bien?",
             "wa_first_purchase_anniversary": "Aniversario · un detalle",
             "wa_renewal_failed": "Suscripción · el cobro no pasó",
@@ -1196,7 +1275,7 @@
             "wa_shipment_exception": "Envío · con novedad",
             "wa_subscription_retention": "Suscripción · ¿qué pasó?",
             "welcome_1": "Bienvenida · regalo inmediato",
-            "welcome_2": "Bienvenida · nuestra historia",
+            "welcome_2": "Bienvenida · quiénes somos",
             "welcome_3": "Bienvenida · más vendidos",
             "abandoned_cart_1": "Carrito abandonado · recordatorio",
             "abandoned_cart_2": "Carrito abandonado · con incentivo",
@@ -1222,7 +1301,7 @@
             "renewal_reminder": "Renovación",
             "lead_nurture_1": "Nutrición · cómo trabajamos",
             "lead_nurture_2": "Nutrición · preguntas frecuentes",
-            "lead_nurture_3": "Nutrición · casos reales",
+            "lead_nurture_3": "Nutrición · cuéntanos tu caso",
             "lead_nurture_4": "Nutrición · el siguiente paso",
             "quote_followup_1": "Cotización · ¿pudiste revisarla? (correo)",
             "quote_followup_2": "Cotización · resolvemos tus dudas",
@@ -1235,14 +1314,14 @@
             "event_reminder": "Evento · recordatorio (correo)",
             "event_recording": "Evento · grabación",
             "enrollment_info": "Inscripciones · información (correo)",
-            "enrollment_testimonials": "Inscripciones · testimonios",
+            "enrollment_testimonials": "Inscripciones · conoce a otros estudiantes",
             "enrollment_deadline": "Inscripciones · fecha límite (correo)",
             "property_interest": "Propiedad · gracias por tu interés (correo)",
             "property_similar": "Propiedad · opciones parecidas",
             "property_visit": "Propiedad · ¿agendamos la visita? (correo)",
-            "lost_lead_revival": "Lead perdido · novedad (correo)",
+            "lost_lead_revival": "Lead perdido · ¿retomamos? (correo)",
             "new_client_welcome": "Cliente nuevo · bienvenida (correo)",
-            "services_reactivation": "Reactivación · una razón para volver (correo)",
+            "services_reactivation": "Reactivación · te esperamos (correo)",
             "cross_sell": "Venta cruzada · lo que combina",
             "delivery_check": "Pedido · ¿llegó bien? (correo)",
             "first_purchase_anniversary": "Aniversario · un detalle (correo)",
@@ -1298,11 +1377,12 @@
             "pauseHelp": "Mientras esté en pausa no entra nadie nuevo y no sale ningún mensaje. Al activarla de nuevo decides si sigues con quienes quedaron a medias.",
             "resumeHelp": "Está en pausa: no entra nadie nuevo y no sale ningún mensaje. Al activarla decides si sigues con quienes quedaron a medias.",
             "activateHelp": "Todavía no está activa. Al activarla, empieza a recibir personas desde ese momento.",
-            "publishFirst": "Para activarla, primero publícala desde una computadora: ahí se revisan sus pasos en el lienzo.",
             "resultsTitle": "Resultados",
-            "noResultsYet": "Los resultados aparecen cuando la automatización esté publicada y activa.",
             "measuring": "Midiendo con el {{pct}} % en el grupo de control: el incremento aparece cuando haya suficientes personas en los dos grupos.",
-            "stepsTitle": "Sus pasos"
+            "stepsTitle": "Sus pasos",
+            "missing_one": "Le falta una cosa para poder activarla: está marcada en sus pasos. Complétala desde una computadora.",
+            "missing_other": "Le faltan {{count}} cosas para poder activarla: están marcadas en sus pasos. Complétalas desde una computadora.",
+            "editElsewhere": "Para cambiarlos, ábrela en una computadora."
         },
         "pushNode": {
             "title": "Título",
@@ -1355,6 +1435,34 @@
             "allCost": "Un mensaje de WhatsApp a {{n}} que lo aceptó cuesta unos {{amount}}.",
             "allCost_other": "Un mensaje de WhatsApp a las {{n}} que lo aceptaron cuesta unos {{amount}}.",
             "titlePublish": "Antes de publicar"
+        },
+        "activate": {
+            "help": "Revisa qué va a salir antes de activarla.",
+            "publish": "Publicar y activar",
+            "review": "Revisar y activar",
+            "gives": "Un {{coupon}}.",
+            "missing": "Falta algo para activarla",
+            "failed": "No se pudo activar",
+            "waiting": "Lista: se activa sola cuando Meta apruebe sus mensajes",
+            "stopWaiting": "No activarla todavía",
+            "notYet": "Quedó en borrador: no se activa hasta que lo pidas",
+            "stillOff": "Sigue apagada: actívala cuando quieras.",
+            "inReview": "Meta está revisando sus mensajes",
+            "reviewOf": "Revisar y activar «{{name}}»",
+            "connect": "Ir a Conexiones",
+            "connectHelp": "Conecta lo que falta y vuelve para activarla. Lo que armaste queda guardado."
+        },
+        "eventGroups": {
+            "orders": "Pedidos",
+            "cart": "Carrito y pago",
+            "subscriptions": "Suscripciones",
+            "appointments": "Citas y paquetes",
+            "leads": "Solicitudes y cobros",
+            "messages": "Mensajes y chat",
+            "loyalty": "Puntos, niveles y referidos",
+            "opinions": "Reseñas y encuestas",
+            "site": "Tu sitio web",
+            "person": "Sus datos"
         }
     }
 }

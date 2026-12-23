@@ -53,20 +53,15 @@ final class MetaInstagramDriver extends MetaSocialDriver
     }
 
     /** «Message text must be UTF-8 and be 1,000 bytes or less» (Instagram Messaging, Send a Message): se miden bytes. */
-    protected function textTooLong(string $text): bool
+    protected function countsBytes(): bool
     {
-        return strlen($text) > self::MAX_TEXT_BYTES;
+        return true;
     }
 
     /** Recortado por bytes sin partir una letra ni un emoji (`mb_strcut` corta en el borde de un carácter UTF-8). */
     protected function fitText(string $text): string
     {
         return mb_strcut($text, 0, self::MAX_TEXT_BYTES, 'UTF-8');
-    }
-
-    protected function tooLongMessage(): string
-    {
-        return (string) __('El mensaje es muy largo para Instagram: admite menos de 1.000 bytes y las tildes y los emojis ocupan más de uno. Acórtalo un poco.');
     }
 
     public function supportsHumanAgentTag(): bool
@@ -137,10 +132,13 @@ final class MetaInstagramDriver extends MetaSocialDriver
             $linked = $account->successful() ? $account->json('id') : null;
             $username = $account->successful() ? $account->json('username') : null;
         }
-        if (! is_scalar($linked) || (string) $linked !== $igId) {
+        if ($igId === '' && ! is_scalar($linked)) {
+            throw new RuntimeException(__('Esa página no tiene una cuenta de Instagram vinculada, o el token no deja verla. Vincúlala en Meta Business Suite, revisa los permisos de Instagram del token o escribe el ID de la cuenta.'));
+        }
+        if (! is_scalar($linked) || ($igId !== '' && (string) $linked !== $igId)) {
             throw new RuntimeException(__('Esa cuenta de Instagram no está vinculada a la página. Revisa en Meta Business Suite que esté conectada a esta página y que la conexión tenga los permisos de Instagram.'));
         }
 
-        return ['name' => is_string($username) && $username !== '' ? '@'.$username : 'Instagram', 'external_id' => $igId];
+        return ['name' => is_string($username) && $username !== '' ? '@'.$username : 'Instagram', 'external_id' => (string) $linked];
     }
 }

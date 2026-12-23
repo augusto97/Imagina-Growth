@@ -2,6 +2,7 @@ import { Mail, MessageCircle, Smartphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useVariableExamples } from '@/features/templates/api';
 import { readableExcerpt } from '@/features/templates/content';
+import { SMS_SCREEN, SMS_SURFACE, WA_CHAT, WA_SURFACE } from '@/features/templates/waColors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import type { CampaignChannel, ListMessage } from './types';
@@ -44,9 +45,9 @@ export function MessageThumb({ channel, message, examples, className }: { channe
         );
     }
     return (
-        <div className={cn(base, channel === 'whatsapp' ? 'igr:bg-[#efeae2]' : 'igr:bg-white igr:dark:bg-slate-100', 'igr:p-1.5', className)} aria-hidden>
-            <div className={cn('igr:max-w-full igr:rounded-md igr:px-1.5 igr:py-1 igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]', channel === 'whatsapp' ? 'igr:rounded-tl-none igr:bg-white' : 'igr:rounded-bl-sm igr:bg-slate-200')}>
-                <p className="igr:line-clamp-4 igr:text-[8px] igr:leading-[10px] igr:break-words igr:text-[#111b21]">{text || message.name}</p>
+        <div className={cn(base, channel === 'whatsapp' ? WA_CHAT : SMS_SCREEN, 'igr:p-1.5', className)} aria-hidden>
+            <div className={cn('igr:max-w-full igr:rounded-md igr:px-1.5 igr:py-1 igr:shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]', channel === 'whatsapp' ? cn('igr:rounded-tl-none', WA_SURFACE) : cn('igr:rounded-bl-sm', SMS_SURFACE))}>
+                <p className="igr:line-clamp-4 igr:text-[8px] igr:leading-[10px] igr:break-words">{text || message.name}</p>
             </div>
         </div>
     );

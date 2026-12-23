@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { funnelSteps } from './CampaignDetailPage';
+import { audienceToForm, formToAudience } from './audience';
+import { funnelSteps } from './report';
 import { defaultChannel } from './CampaignsPage';
-import { audienceToForm, formToAudience } from './CampaignWizardPage';
 import { describeWindow, hourLabel } from './sendWindow';
 import { statusVariant } from './labels';
 import { isoToWall, wallToIso } from './time';

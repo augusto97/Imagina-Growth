@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { InlineFold } from '@/components/ui/fold';
 import { Progress } from '@/components/ui/progress';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
@@ -107,7 +108,7 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
                 </span>
                 <div className="igr:min-w-0 igr:flex-1">
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
-                        <h3 className="igr:truncate igr:text-[13px] igr:font-semibold">{account.display_name}</h3>
+                        <h3 className="igr:truncate igr:text-support igr:font-semibold">{account.display_name}</h3>
                         {account.problem && isConnected(account) ? <Badge variant="destructive">{t('channels.status.problem')}</Badge> : <StatusBadge status={account.status} />}
                         {account.is_default && (
                             <Badge variant="secondary">
@@ -122,7 +123,7 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
                             </Badge>
                         )}
                     </div>
-                    <p className="igr:mt-0.5 igr:truncate igr:text-xs igr:text-muted-foreground">
+                    <p className="igr:mt-0.5 igr:truncate igr:text-caption igr:text-muted-foreground">
                         {t(`channels.provider.${account.provider}`)}
                         {account.identity ? ` · ${account.identity}` : ''}
                         {account.channel === 'email' && account.from_email ? ` · ${account.from_email}` : ''}
@@ -198,22 +199,22 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
             {account.channel === 'whatsapp' ? <CapabilityNotes caps={account.capabilities} /> : null}
             {warmup && (
                 <div className="igr:space-y-1">
-                    <p className="igr:text-xs igr:text-muted-foreground">
+                    <p className="igr:text-caption igr:text-muted-foreground">
                         {warmup.limit === null ? t('channels.warmupDone') : t('channels.warmup', { day: warmup.day, sent: formatNumber(warmup.sent_today), limit: formatNumber(warmup.limit) })}
                     </p>
                     {warmup.limit !== null && <Progress value={Math.min(100, (warmup.sent_today / Math.max(1, warmup.limit)) * 100)} label={t('channels.warmup', { day: warmup.day, sent: warmup.sent_today, limit: warmup.limit })} />}
                 </div>
             )}
             {account.webhook_subscription && (
-                <div className="igr:space-y-1 igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-xs igr:text-muted-foreground">
+                <div className="igr:space-y-1 igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-caption igr:text-muted-foreground">
                     <p>{t('channels.social.webhook', { object: account.webhook_subscription.object, url: account.webhook_url ?? '' })}</p>
-                    <p className="igr:font-mono igr:text-[11px]">{account.webhook_subscription.fields.join(', ')}</p>
+                    <p className="igr:font-mono igr:text-caption">{account.webhook_subscription.fields.join(', ')}</p>
                     <p>{t(account.channel === 'messenger' ? 'channels.social.messenger.rules' : 'channels.social.instagram.rules')}</p>
                 </div>
             )}
-            {account.status === 'paused' || account.status === 'reconnecting' ? <p className="igr:rounded-md igr:bg-warning/10 igr:p-2 igr:text-xs igr:text-warning">{t(`channels.statusHelp.${account.status}`)}</p> : null}
+            {account.status === 'paused' || account.status === 'reconnecting' ? <p className="igr:rounded-md igr:bg-warning-soft igr:p-2 igr:text-caption igr:text-warning">{t(`channels.statusHelp.${account.status}`)}</p> : null}
             <AccountProblem account={account} checking={sync.isPending} onCheck={check} onToken={changeToken ? () => setToken(true) : undefined} onReconnect={onReconnect} />
-            {lastError && <p className="igr:rounded-md igr:bg-destructive/10 igr:p-2 igr:text-xs igr:text-destructive">{lastError}</p>}
+            {lastError && <p className="igr:rounded-md igr:bg-destructive-soft igr:p-2 igr:text-caption igr:text-destructive">{lastError}</p>}
             {lastError ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
                     {changeToken ? (
@@ -226,7 +227,7 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
             ) : null}
             {hook && !hook.manual ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                    {lastError ? null : <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.webhookSetup.missing')}</p>}
+                    {lastError ? null : <p className="igr:flex-1 igr:text-caption igr:text-muted-foreground">{t('channels.webhookSetup.missing')}</p>}
                     {canMarketing ? (
                         <Button
                             size="sm"
@@ -245,15 +246,18 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
                 </div>
             ) : null}
             {hook?.url ? (
-                <details open={hook.missing} className="igr:group igr:rounded-md igr:bg-muted igr:p-2.5">
-                    <summary className="igr:cursor-pointer igr:text-xs igr:font-medium">{t('channels.webhookSetup.summary', { provider: t(`channels.provider.${account.provider}`) })}</summary>
+                <InlineFold
+                    defaultOpen={hook.missing}
+                    className="igr:rounded-md igr:bg-muted igr:p-2.5"
+                    label={<span className="igr:text-caption igr:font-medium">{t('channels.webhookSetup.summary', { provider: t(`channels.provider.${account.provider}`) })}</span>}
+                >
                     <div className="igr:mt-2">
                         <ProviderWebhook provider={account.provider} url={hook.url} accountId={hook.secret ? account.id : undefined} />
                     </div>
-                </details>
+                </InlineFold>
             ) : null}
             {sms ? (
-                <p className="igr:text-xs igr:text-muted-foreground">
+                <p className="igr:text-caption igr:text-muted-foreground">
                     {[
                         sms.seenAt ? t('channels.sms.seen', { provider: t(`channels.provider.${account.provider}`), when: formatRelative(sms.seenAt, workspace.locale) }) : null,
                         sms.balance
@@ -266,10 +270,10 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
                         .join(' · ')}
                 </p>
             ) : null}
-            {sms?.balance?.low ? <p className="igr:rounded-md igr:bg-warning/10 igr:p-2 igr:text-xs igr:text-warning">{t('channels.sms.low', { provider: t(`channels.provider.${account.provider}`) })}</p> : null}
+            {sms?.balance?.low ? <p className="igr:rounded-md igr:bg-warning-soft igr:p-2 igr:text-caption igr:text-warning">{t('channels.sms.low', { provider: t(`channels.provider.${account.provider}`) })}</p> : null}
             {retry ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                    {retry === 'missing' && !lastError ? <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.webhookMissing')}</p> : null}
+                    {retry === 'missing' && !lastError ? <p className="igr:flex-1 igr:text-caption igr:text-muted-foreground">{t('channels.imaginaWhats.webhookMissing')}</p> : null}
                     <Button
                         size="sm"
                         variant="outline"
@@ -291,7 +295,7 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
             {retry && manual ? <IwManualWebhook account={account} onSaved={() => setManual(false)} /> : null}
             {zenderMissing ? (
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-2">
-                    <p className="igr:flex-1 igr:text-xs igr:text-muted-foreground">{t('channels.zender.webhook.missing')}</p>
+                    <p className="igr:flex-1 igr:text-caption igr:text-muted-foreground">{t('channels.zender.webhook.missing')}</p>
                     <Button size="sm" variant="outline" aria-expanded={zenderForm} onClick={() => setZenderForm((v) => !v)}>
                         {t('channels.zender.webhook.open')}
                     </Button>
@@ -299,12 +303,12 @@ export function AccountCard({ account, onTest, onDns, onReconnect }: { account: 
             ) : null}
             {zenderMissing && zenderForm ? <ZenderWebhook account={account} onSaved={() => setZenderForm(false)} /> : null}
             {seen === 'seen' ? (
-                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.seen', { when: formatRelative(account.webhook_seen_at, workspace.locale) })}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('channels.imaginaWhats.seen', { when: formatRelative(account.webhook_seen_at, workspace.locale) })}</p>
             ) : seen === 'waiting' ? (
-                <p className="igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-xs igr:text-muted-foreground">{t('channels.imaginaWhats.manual.waiting')}</p>
+                <p className="igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-caption igr:text-muted-foreground">{t('channels.imaginaWhats.manual.waiting')}</p>
             ) : null}
             {namesNotice ? (
-                <p className="igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-xs igr:text-muted-foreground">{t(`channels.imaginaWhats.namesCard.${namesNotice}`, { ability: CONTACTS_ABILITY })}</p>
+                <p className="igr:rounded-md igr:bg-muted igr:p-2.5 igr:text-caption igr:text-muted-foreground">{t(`channels.imaginaWhats.namesCard.${namesNotice}`, { ability: CONTACTS_ABILITY })}</p>
             ) : null}
 
             {profile ? (

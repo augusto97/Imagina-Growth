@@ -58,7 +58,7 @@ export function ZenderWebhook({ account, onSaved }: { account: Pick<ChannelAccou
                     onChange={(e) => setSecret(e.target.value)}
                 />
                 <FieldError message={fieldError(save.error, 'secret')} />
-                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.zender.webhook.secretHelp')}</p>
+                <p className="igr:text-caption igr:text-muted-foreground">{t('channels.zender.webhook.secretHelp')}</p>
             </div>
             <Button type="submit" size="sm" disabled={!zenderSecretOk(secret)} loading={save.isPending}>
                 {t('channels.zender.webhook.save')}

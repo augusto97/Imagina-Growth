@@ -6,14 +6,19 @@ namespace App\Domain\Flows\Actions;
 
 use App\Domain\Flows\Library\FlowLibrary;
 use App\Domain\Flows\Library\LibraryAdapter;
+use App\Domain\Flows\Library\LibraryDiscount;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Support\InvalidFlow;
+use App\Domain\Flows\Support\LibraryCopies;
 use App\Domain\Flows\Support\TemplateRef;
 use App\Domain\Flows\Support\WaitingForMeta;
 use App\Domain\Templates\Library\InstallLibraryTemplate;
 use App\Domain\Templates\Library\TemplateLibrary;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Tenancy\CurrentWorkspace;
+use App\Support\Tenancy\RedisKey;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -30,6 +35,9 @@ use Throwable;
  * envían a revisión de Meta (InstallLibraryTemplate) y, si se pidió activar, el flujo queda esperando
  * (`waiting_since`) y se activa solo cuando Meta los aprueba (ActivateWaitingFlows); con un WhatsApp no oficial
  * (Imagina Whats, Zender) quedan listos al instante y el flujo se activa de una vez.
+ *
+ * Una por negocio (0.84.0, revisión M11): si ya existe (sin archivar), se devuelve esa tal como está (`existing`), también si
+ * dos personas la piden a la vez. Otra a propósito se hace con «Duplicar» (DuplicateFlow).
  */
 final class CreateFlowFromLibrary
 {
@@ -55,26 +63,53 @@ final class CreateFlowFromLibrary
 
     /**
      * `waiting`: no se activó porque Meta todavía revisa sus textos de WhatsApp; se activa solo cuando los aprueba.
+     * `existing`: ya la tenía; no se creó ni se cambió nada.
      *
+     * @param  int|array<string, mixed>|null  $discount  el porcentaje del cupón, o el cupón entero (`{kind, amount, expires_in_days}`); 0, sin
+     *                                                   descuento; null, el de la biblioteca (LibraryDiscount)
+     * @return array{flow: Flow, issues: array<string, list<string>>, activated: bool, waiting: bool, existing: bool}
+     *
+     * @throws InvalidFlow
+     */
+    public function handle(string $key, bool $activate, ?string $userId = null, ?bool $whatsapp = null, int|array|null $discount = null): array
+    {
+        $definition = FlowLibrary::find($key);
+        if ($definition === null || $definition['graph'] === null) {
+            throw new InvalidFlow(['key' => __('Esa automatización de la biblioteca todavía no está disponible.')]);
+        }
+        $workspace = $this->current->get();
+        try {
+            // Mirar si ya existe y crearla, bajo el mismo candado: dos clics o dos pestañas no dejan dos.
+            return Cache::lock(RedisKey::for($workspace->id, "flow-library:{$key}"), 60)->block(15, function () use ($workspace, $key, $definition, $activate, $userId, $whatsapp, $discount): array {
+                $flow = LibraryCopies::find($key);
+
+                return $flow === null
+                    ? $this->create($workspace, $definition, $activate, $userId, $whatsapp, $discount) + ['existing' => false]
+                    : ['flow' => $flow, 'issues' => [], 'activated' => $flow->isActive(), 'waiting' => $flow->waiting_since !== null, 'existing' => true];
+            });
+        } catch (LockTimeoutException) {
+            throw new InvalidFlow(['key' => __('Esta automatización se está creando en este momento. Espera unos segundos y vuelve a intentarlo.')]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     * @param  int|array<string, mixed>|null  $discount
      * @return array{flow: Flow, issues: array<string, list<string>>, activated: bool, waiting: bool}
      *
      * @throws InvalidFlow
      */
-    public function handle(string $key, bool $activate, ?string $userId = null, ?bool $whatsapp = null): array
+    private function create(Workspace $workspace, array $definition, bool $activate, ?string $userId, ?bool $whatsapp, int|array|null $discount): array
     {
-        $definition = FlowLibrary::find($key);
-        if ($definition === null || $definition['graph'] === null) {
-            throw new InvalidFlow(['key' => __('Ese flujo de la biblioteca no está disponible todavía.')]);
-        }
-        $workspace = $this->current->get();
         $definition = LibraryAdapter::forWorkspace($definition, $workspace->id, $whatsapp === false ? false : null);
+        $definition['graph'] = LibraryDiscount::apply((array) $definition['graph'], $discount);
         foreach ((array) $definition['graph']['nodes'] as $node) {
-            $key = $node['config']['template_key'] ?? null;
+            $template = $node['config']['template_key'] ?? null;
             $channel = $node['type'] === 'send_email' ? 'email' : ($node['type'] === 'send_sms' ? 'sms' : ($node['type'] === 'notify_team' ? (string) ($node['config']['channel'] ?? 'email') : null));
-            if (is_string($key) && $channel !== null && LibraryAdapter::installable($key) && TemplateRef::resolve($workspace->id, $channel, null, $key) === null) {
-                TemplateLibrary::install($workspace, $key, null, $userId);
-            } elseif (is_string($key) && $node['type'] === 'send_whatsapp') {
-                $this->whatsapp($workspace, $key, $userId);
+            if (is_string($template) && $channel !== null && LibraryAdapter::installable($template) && TemplateRef::resolve($workspace->id, $channel, null, $template) === null) {
+                TemplateLibrary::install($workspace, $template, null, $userId);
+            } elseif (is_string($template) && $node['type'] === 'send_whatsapp') {
+                $this->whatsapp($workspace, $template, $userId);
             }
         }
         $result = $this->save->handle(null, [

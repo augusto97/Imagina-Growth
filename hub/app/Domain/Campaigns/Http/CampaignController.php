@@ -13,6 +13,7 @@ use App\Domain\Campaigns\Actions\WaitForMetaApproval;
 use App\Domain\Campaigns\Audience\AudienceQuery;
 use App\Domain\Campaigns\Audience\AudienceReach;
 use App\Domain\Campaigns\Models\Campaign;
+use App\Domain\Campaigns\Queries\CampaignList;
 use App\Domain\Campaigns\Queries\CampaignListDetails;
 use App\Domain\Campaigns\Queries\CampaignListResults;
 use App\Domain\Campaigns\Queries\CampaignProgress;
@@ -20,12 +21,14 @@ use App\Domain\Campaigns\Queries\CampaignReport;
 use App\Domain\Campaigns\Support\CampaignCoupon;
 use App\Domain\Campaigns\Support\CampaignMessages;
 use App\Domain\Campaigns\Support\CommercialCalendar;
+use App\Domain\Campaigns\Support\SendSchedule;
 use App\Domain\Campaigns\Support\SendWindowExplainer;
 use App\Domain\Campaigns\Support\WaRateCard;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Messaging\Support\WhatsAppSender;
+use App\Domain\Segments\Library\SegmentLibrary;
 use App\Domain\Segments\Models\Segment;
 use App\Domain\Templates\Http\TemplatePresenter;
 use App\Domain\Templates\Models\Template;
@@ -51,40 +54,42 @@ final class CampaignController
 {
     public function __construct(private readonly CurrentWorkspace $current) {}
 
-    /** GET campaigns?status= */
-    public function index(Request $request, CampaignListResults $results, CampaignListDetails $details): JsonResponse
+    /**
+     * GET campaigns?group=&channel=&q=&page=: la página con sus cifras, el total del mes y cuántas hay en cada grupo.
+     * `basic=1` las trae sin cifras (el calendario comercial, «Repetir una que ya salió»).
+     */
+    public function index(Request $request, CampaignList $list, CampaignListResults $results, CampaignListDetails $details): JsonResponse
     {
         Gate::authorize('ws.viewDashboards');
-        $status = $request->query('status');
-        $campaigns = Campaign::query()
-            ->when(is_string($status) && $status !== '', fn ($q) => $q->where('status', $status))
-            ->orderByRaw("FIELD(status, 'sending', 'scheduled', 'paused', 'draft', 'sent', 'cancelled')")
-            ->orderByDesc('updated_at')->limit(500)->get();
-        // Para las que ya empezaron: destinatarios reales (sin el grupo de control) y enviados, en una consulta.
-        $counts = DB::table('campaign_recipients')->where('workspace_id', $this->current->id())
-            ->whereIn('campaign_id', $campaigns->whereNotNull('started_at')->pluck('id')->all())
-            ->groupBy('campaign_id')
-            ->selectRaw("campaign_id, SUM(CASE WHEN is_holdout = 0 THEN 1 ELSE 0 END) AS recipients, SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent")
-            ->get()->keyBy('campaign_id');
-        // Dinero, respuestas y ventas en el chat de cada una y el total del mes (M6), en lote.
+        $basic = $request->boolean('basic');
+        $data = $request->validate([
+            'status' => ['nullable', 'string', 'max:20'],
+            'group' => ['nullable', Rule::in(['all', ...array_keys(CampaignList::GROUPS), CampaignList::ARCHIVED])],
+            'channel' => ['nullable', Rule::in(['all', ...Campaign::CHANNELS])],
+            'q' => ['nullable', 'string', 'max:80'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:'.($basic ? CampaignList::MAX_BASIC : CampaignList::MAX_PER_PAGE)],
+            'basic' => ['nullable', 'boolean'],
+        ]);
+        $page = $list->page($data);
+        $campaigns = collect($page->items());
+        $meta = ['total' => $page->total(), 'page' => $page->currentPage(), 'per_page' => $page->perPage()];
+        if ($basic) {
+            return response()->json(['data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c))->values(), 'meta' => $meta]);
+        }
         $ws = $this->current->get();
-        $started = array_values(array_map(strval(...), $campaigns->whereNotNull('started_at')->pluck('id')->all()));
-        $money = $results->handle($ws, $started, array_values(array_map(strval(...), Campaign::query()->whereNotNull('started_at')->pluck('id')->all())));
-        // A quién va, el mensaje y cómo le fue al envío (0.61.0): para la miniatura y las tasas de la lista.
+        // Destinatarios, envío, dinero, respuestas y ventas en el chat de las que ya empezaron (M6), en lote.
+        $figures = $results->figures($ws, $campaigns);
+        // A quién va y el mensaje (0.61.0), para la miniatura.
         $described = $details->describe($ws, $campaigns);
-        $delivery = $details->delivery($ws, $started);
         $progress = app(CampaignProgress::class)->handle($ws, $campaigns);
 
         return response()->json([
-            'data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c) + [
-                'recipients' => isset($counts[$c->id]) ? (int) $counts[$c->id]->recipients : null,
-                'sent' => isset($counts[$c->id]) ? (int) $counts[$c->id]->sent : null,
-                'money' => $money['campaigns'][(string) $c->id] ?? null,
-                'delivery' => $delivery[(string) $c->id] ?? null,
-                'progress' => $progress[(string) $c->id] ?? null,
-            ] + ($described[(string) $c->id] ?? ['audience' => null, 'message' => null]))->values(),
-            'meta' => ['currency' => (string) ($ws->currency ?: 'COP'), 'month' => $money['month'], 'window_days' => $money['window_days'],
-                'previous' => $money['previous'], 'sent' => $money['sent']],
+            'data' => $campaigns->map(fn (Campaign $c) => CampaignPresenter::make($c)
+                + ($figures[(string) $c->id] ?? ['recipients' => null, 'sent' => null, 'money' => null, 'delivery' => null])
+                + ['progress' => $progress[(string) $c->id] ?? null]
+                + ($described[(string) $c->id] ?? ['audience' => null, 'message' => null]))->values(),
+            'meta' => $meta + $list->summary($data['channel'] ?? null) + ['currency' => (string) ($ws->currency ?: 'COP')] + $results->month($ws),
         ]);
     }
 
@@ -121,9 +126,7 @@ final class CampaignController
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
-        if (! $model->isEditable()) {
-            throw ValidationException::withMessages(['status' => __('La campaña ya empezó a enviarse: no se puede editar.')]);
-        }
+        self::assertEditable($model);
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:160'],
             'channel' => ['sometimes', Rule::in(Campaign::CHANNELS)],
@@ -205,6 +208,7 @@ final class CampaignController
         $user = $request->user();
         $model = DB::transaction(function () use ($model, $data, $user): Campaign {
             $locked = Campaign::query()->lockForUpdate()->findOrFail($model->id);
+            self::assertEditable($locked); // pudo empezar a enviarse desde que se leyó (0.84.0)
             $renamed = isset($data['name']) && $data['name'] !== $locked->name;
             if ($renamed) {
                 $locked->name = (string) $data['name']; // las copias de abajo ya nacen con el nombre nuevo
@@ -226,7 +230,7 @@ final class CampaignController
             if ($locked->status === Campaign::AWAITING_META || array_intersect(['channel', 'channel_account_id', 'template_id', 'variants'], array_keys($data)) !== []) {
                 $locked->meta_wait = null; // deja de esperar a Meta, o cambió el contenido que Meta rechazó
             }
-            if (in_array($locked->status, [Campaign::SCHEDULED, Campaign::AWAITING_META], true)) {
+            if (in_array($locked->status, [Campaign::SCHEDULED, Campaign::PREPARING, Campaign::AWAITING_META], true)) {
                 $locked->status = Campaign::DRAFT; // otra aprobación con la revisión nueva
             }
             $locked->save();
@@ -241,21 +245,54 @@ final class CampaignController
         return response()->json(CampaignPresenter::make($model, true));
     }
 
-    /** DELETE campaigns/{campaign} (solo borradores) */
+    /** DELETE campaigns/{campaign}: un borrador o una cancelada que no envió nada (0.84.0, revisión M29) */
     public function destroy(string $campaign, RecordAuditLog $audit): JsonResponse
     {
         Gate::authorize('ws.manageMarketing');
         $model = $this->find($campaign);
-        if ($model->status !== Campaign::DRAFT) {
-            throw ValidationException::withMessages(['status' => __('Solo se pueden borrar las campañas en borrador.')]);
+        if (! $model->isDeletable()) {
+            throw ValidationException::withMessages(['status' => $model->isArchivable()
+                ? __('Ya envió mensajes: archívala para quitarla de la lista. Sus resultados siguen contando.')
+                : __('Cancélala primero: solo se borran los borradores y las canceladas que no enviaron nada.')]);
         }
         $audit->handle('campaign.deleted', $model, ['name' => $model->name], $this->current->id());
         DB::transaction(function () use ($model): void {
+            DB::table('campaign_recipients')->where('workspace_id', $model->workspace_id)->where('campaign_id', $model->id)->delete();
             $model->delete();
             Template::query()->where('campaign_id', $model->id)->delete(); // sus mensajes se van con ella
         });
 
         return response()->json(['ok' => true]);
+    }
+
+    /** POST campaigns/{campaign}/archive | restore: la quita de la lista (o la vuelve a mostrar); sus resultados siguen contando (M29). */
+    public function archive(string $campaign, RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+        $model = $this->find($campaign);
+        if (! $model->isArchivable()) {
+            throw ValidationException::withMessages(['status' => __('Solo se archivan las que ya terminaron o se cancelaron.')]);
+        }
+
+        return $this->setArchived($model, true, $audit);
+    }
+
+    public function restore(string $campaign, RecordAuditLog $audit): JsonResponse
+    {
+        Gate::authorize('ws.manageMarketing');
+
+        return $this->setArchived($this->find($campaign), false, $audit);
+    }
+
+    private function setArchived(Campaign $model, bool $archived, RecordAuditLog $audit): JsonResponse
+    {
+        if (($model->archived_at !== null) !== $archived) {
+            // Sin tocar `updated_at`: al volver a mostrarla queda en su lugar de la lista.
+            Campaign::query()->whereKey($model->id)->toBase()->update(['archived_at' => $archived ? now() : null]);
+            $audit->handle($archived ? 'campaign.archived' : 'campaign.restored', $model, ['name' => $model->name], $this->current->id());
+        }
+
+        return response()->json(CampaignPresenter::make($model->refresh()));
     }
 
     /** POST campaigns/{campaign}/duplicate */
@@ -398,8 +435,9 @@ final class CampaignController
     {
         Gate::authorize('ws.viewDashboards');
         $ws = $this->current->get();
+        // `audience` (0.84.0): para tiendas, para servicios o para los dos; el asistente muestra solo los del tipo de negocio.
         $segments = Segment::query()->orderBy('is_system')->orderBy('name')->get()
-            ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'member_count' => $s->member_count, 'is_system' => $s->is_system, 'folder' => $s->folder])->values();
+            ->map(fn (Segment $s) => ['id' => $s->publicId(), 'name' => $s->name, 'member_count' => $s->member_count, 'is_system' => $s->is_system, 'folder' => $s->folder, 'audience' => SegmentLibrary::audienceOf($s->system_key)])->values();
         // `wa_status`: el estado en Meta de una de WhatsApp (null sin enlazar), para elegir solo aprobadas o escribir una nueva (0.28.0).
         $templates = DB::table('templates')->leftJoin('wa_templates', function ($j) use ($ws) {
             $j->on('wa_templates.id', '=', 'templates.wa_template_id')->where('wa_templates.workspace_id', '=', $ws->id);
@@ -465,18 +503,19 @@ final class CampaignController
         $sender = app(CampaignSender::class);
         $held = $action === 'resume' ? HoldCampaign::state($model) : null;
         $heldBy = is_string($held['account_id'] ?? null) ? ChannelAccount::query()->find($held['account_id']) : null;
-        match ($action) {
-            'pause' => in_array($model->status, [Campaign::SCHEDULED, Campaign::SENDING], true)
-                ? $model->forceFill(['status' => Campaign::PAUSED])->save()
-                : throw ValidationException::withMessages(['status' => __('Solo se pausa una campaña programada o en envío.')]),
-            // Reanudar olvida las fallas de la tienda con los cupones (0.34.0): vuelve a intentar ya.
-            'resume' => $model->status === Campaign::PAUSED
-                ? $model->forceFill(['status' => $model->started_at !== null ? Campaign::SENDING : Campaign::SCHEDULED, 'stats' => HoldCampaign::clear(CampaignSender::withoutCouponPause($model))])->save()
-                : throw ValidationException::withMessages(['status' => __('La campaña no está pausada.')]),
-            default => in_array($model->status, [Campaign::SCHEDULED, Campaign::SENDING, Campaign::PAUSED], true)
-                ? $sender->cancel($model)
-                : throw ValidationException::withMessages(['status' => __('Esta campaña ya no se puede cancelar.')]),
+        // Lo decide la base (0.84.0, `Campaign::moveTo`): la campaña pudo cambiar de estado mientras la persona tocaba el botón.
+        $done = match ($action) {
+            'pause' => $model->moveTo(Campaign::PAUSED, [Campaign::SCHEDULED, Campaign::PREPARING, Campaign::SENDING]),
+            'resume' => $this->resumeFrom($model, $sender),
+            default => $sender->cancel($model),
         };
+        if (! $done) {
+            throw ValidationException::withMessages(['status' => match ($action) {
+                'pause' => __('Solo se pausa una campaña programada o en envío.'),
+                'resume' => __('La campaña no está pausada.'),
+                default => __('Esta campaña ya no se puede cancelar.'),
+            }]);
+        }
         if ($action === 'resume') {
             if ($heldBy !== null) {
                 app(ChannelHealth::class)->retry($heldBy); // la detuvo un problema del canal (0.77.0): quien reanuda dice que ya lo arregló
@@ -486,6 +525,29 @@ final class CampaignController
         $audit->handle('campaign.'.($action === 'pause' ? 'paused' : ($action === 'resume' ? 'resumed' : 'cancelled')), $model, [], $this->current->id());
 
         return response()->json(CampaignPresenter::make($model->refresh(), true));
+    }
+
+    /**
+     * Sigue donde iba: enviándose, o preparándose si todavía no había empezado y ya le toca. Olvida las fallas de la tienda con los
+     * cupones (0.34.0): vuelve a intentar ya.
+     */
+    private function resumeFrom(Campaign $campaign, CampaignSender $sender): bool
+    {
+        $changes = ['stats' => HoldCampaign::clear(CampaignSender::withoutCouponPause($campaign))];
+        if ($campaign->started_at !== null) {
+            return $campaign->moveTo(Campaign::SENDING, [Campaign::PAUSED], $changes);
+        }
+
+        return SendSchedule::materializeAt($campaign)->isFuture()
+            ? $campaign->moveTo(Campaign::SCHEDULED, [Campaign::PAUSED], $changes)
+            : $sender->start($campaign, [Campaign::PAUSED], $changes);
+    }
+
+    private static function assertEditable(Campaign $campaign): void
+    {
+        if (! $campaign->isEditable()) {
+            throw ValidationException::withMessages(['status' => __('La campaña ya empezó a enviarse: no se puede editar.')]);
+        }
     }
 
     /**

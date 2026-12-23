@@ -22,6 +22,25 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
+it('una rechazada dice en palabras por qué y qué cambiar, y su idioma se lee', async () => {
+    const rejected = { ...template, status: 'REJECTED', rejected_reason: 'INVALID_FORMAT', rejected_text: 'el formato no es válido', rejected_advice: 'Revisa que no empiece ni termine con un dato.' };
+    vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/wa-templates') ? { data: [rejected] } : { data: [number] }));
+    render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <MemoryRouter>
+                <WorkspaceContext.Provider value={{ me, workspace }}>
+                    <MetaTemplatesSection />
+                </WorkspaceContext.Provider>
+            </MemoryRouter>
+        </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Meta la rechazó: el formato no es válido. Revisa que no empiece ni termine con un dato.')).toBeInTheDocument();
+    expect(screen.queryByText(/INVALID_FORMAT/)).toBeNull();
+    expect(screen.getByText('Marketing · Español (Colombia)')).toBeInTheDocument();
+    // Rechazada no se puede usar: solo queda corregirla o eliminarla.
+    expect(screen.queryByRole('button', { name: 'Usar' })).toBeNull();
+});
+
 it('muestra por qué Meta no borró la plantilla y no la quita de la lista', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'get').mockImplementation((url: string) => Promise.resolve(url.includes('/wa-templates') ? { data: [template] } : { data: [number] }));
@@ -35,7 +54,8 @@ it('muestra por qué Meta no borró la plantilla y no la quita de la lista', asy
             </MemoryRouter>
         </QueryClientProvider>,
     );
-    await user.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    await user.click(await screen.findByRole('button', { name: 'Más acciones de «Oferta»' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Eliminar' }));
     const dialog = screen.getByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: /^Eliminar/ }));
     expect(remove).toHaveBeenCalledWith('/api/w/ws_1/wa-templates/wat_1');

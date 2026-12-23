@@ -36,6 +36,10 @@ beforeEach(function () {
         DB::table('messages')->insert($cols + ['id' => $id, 'workspace_id' => $w->ws->id, 'contact_id' => $a->contact->id, 'channel_account_id' => $a->account->id,
             'channel' => 'whatsapp', 'direction' => $direction, 'kind' => 'service', 'source_type' => 'inbox', 'status' => 'delivered',
             'sent_at' => $direction === 'out' ? $at : null, 'created_at' => $at, 'updated_at' => $at]);
+        if (isset($cols['campaign_id'])) {
+            DB::table('campaign_recipients')->insert(['workspace_id' => $w->ws->id, 'campaign_id' => $cols['campaign_id'], 'contact_id' => $a->contact->id,
+                'status' => 'sent', 'message_id' => $id, 'created_at' => $at, 'updated_at' => $at]);
+        }
 
         return $id;
     };

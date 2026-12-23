@@ -9,6 +9,7 @@ import { FieldError } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/lib/format';
+import { blockedByError } from '@/lib/staleQuery';
 import { toast } from '@/stores/toast';
 import { enrollableFlows, useEnrollContacts, useEnrollFlows } from './enroll';
 import { errorMessage } from './errors';
@@ -98,9 +99,9 @@ export default function EnrollFlowDialog({
                             <p className="igr:text-caption igr:text-muted-foreground">{t('contacts.enroll.help')}</p>
                         </div>
                     )}
-                    <FieldError message={enroll.isError ? errorMessage(enroll.error, t) : flows.isError ? errorMessage(flows.error, t) : undefined} />
+                    <FieldError message={enroll.isError ? errorMessage(enroll.error, t) : blockedByError(flows) ? errorMessage(flows.error, t) : undefined} />
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {t('common.cancel')}
                         </Button>
                         <Button type="submit" loading={enroll.isPending} disabled={flowId === '' || count === 0}>

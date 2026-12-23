@@ -70,7 +70,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
 
     return (
         <Dialog open onOpenChange={(o) => (o ? undefined : onClose())}>
-            <DialogContent className="igr:top-[4dvh] igr:max-h-[92dvh] igr:sm:max-w-3xl">
+            <DialogContent dirty={false} className="igr:top-[4dvh] igr:max-h-[92dvh] igr:sm:max-w-3xl">
                 <DialogHeader>
                     <DialogTitle>{t('consent.policyGuide.title')}</DialogTitle>
                     <DialogDescription>{t('consent.policyGuide.description')}</DialogDescription>
@@ -95,11 +95,11 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
                                 onChange={(e) => setContact(e.target.value)}
                             />
                             {problem === 'invalid' ? <FieldError message={t('consent.policyGuide.contactInvalid')} /> : null}
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('consent.policyGuide.contactHelp')}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('consent.policyGuide.contactHelp')}</p>
                         </div>
                         <fieldset className="igr:space-y-2">
-                            <legend className="igr:text-sm igr:font-medium">{t('consent.policyGuide.purposesTitle')}</legend>
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('consent.policyGuide.purposesHelp')}</p>
+                            <legend className="igr:text-body igr:font-medium">{t('consent.policyGuide.purposesTitle')}</legend>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('consent.policyGuide.purposesHelp')}</p>
                             {POLICY_PURPOSES.map((p) => (
                                 <Switch
                                     key={p}
@@ -112,7 +112,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
                         </fieldset>
                     </div>
                     <section aria-labelledby={`${businessId}-preview`} className="igr:min-w-0">
-                        <h3 id={`${businessId}-preview`} className="igr:mb-2 igr:text-sm igr:font-medium">
+                        <h3 id={`${businessId}-preview`} className="igr:mb-2 igr:text-body igr:font-medium">
                             {t('consent.policyGuide.preview')}
                         </h3>
                         {ready ? (

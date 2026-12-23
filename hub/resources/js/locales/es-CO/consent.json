@@ -21,17 +21,30 @@
         },
         "mode": {
             "title": "Modo de consentimiento",
-            "description": "Cómo se mide a los visitantes antes y después de que respondan al aviso de cookies. El plugin lo aplica en cada sitio.",
+            "description": "Qué se mide de quien visita tu sitio antes y después de responder al aviso de cookies.",
             "strict": "Estricto",
-            "strictHelp": "Sin aceptar la analítica no se guarda el identificador del navegador: solo se cuentan vistas sin identificar. Sin aceptar el marketing no se envían conversiones a los anuncios. Si el sitio no tiene aviso de cookies, el plugin muestra uno ligero propio para que el visitante pueda aceptar.",
+            "strictHelp": "Sin permiso solo se cuentan visitas sin identificar y no se envía nada a los anuncios. Si el sitio no tiene aviso de cookies, el plugin muestra uno.",
             "informed": "Informado",
-            "informedHelp": "Se mide desde la primera visita con un identificador propio y se respeta si el visitante lo rechaza. El marketing y los píxeles de anuncios siguen necesitando que lo acepte.",
+            "informedHelp": "Se mide desde la primera visita y se deja de hacer si la persona dice que no. Los anuncios siguen necesitando su permiso.",
             "recommended": "Recomendado",
             "current": "Actual",
-            "relaxWarning": "El modo informado relaja la protección: mide antes de que el visitante responda. Úsalo solo si tu política de privacidad lo informa. El cambio queda en la auditoría.",
+            "relaxWarning": "Así se mide antes de que la persona responda. Úsalo solo si tu política de privacidad lo dice. El cambio queda registrado.",
             "saved": "Modo de consentimiento guardado",
             "auto": "Según el sitio",
-            "autoHelp": "Estricto en los sitios que tienen aviso de cookies e informado en los que no. Es lo que pasa si no eliges nada."
+            "autoHelp": "Estricto en los sitios que tienen aviso de cookies e informado en los que no."
+        },
+        "cookies": {
+            "title": "En tus sitios",
+            "yes": "Usa {{banner}}:",
+            "own": "Muestra nuestro aviso:",
+            "strict": "medimos solo a quien acepta.",
+            "informed": "medimos a todos menos a quien dice que no.",
+            "none": "No vemos un aviso de cookies: medimos todas las visitas.",
+            "share": "En {{days}} días fue el {{pct}} de las páginas vistas.",
+            "oldPlugin": "Si tiene uno, actualiza el plugin de Imagina Growth para reconocerlo.",
+            "unreadable": "No podemos leer lo que responden en {{banner}}, así que no medimos a nadie.",
+            "unreadableHelp": "Instala en ese WordPress el plugin gratuito WP Consent API. O quita ese aviso y elige «Estricto» para mostrar el nuestro.",
+            "seePlugin": "Ver el plugin"
         },
         "policy": {
             "title": "Política de privacidad",
@@ -172,7 +185,9 @@
                 "added_one": "{{n}} nuevo",
                 "added_other": "{{n}} nuevos",
                 "removed_one": "{{n}} se dio de baja",
-                "removed_other": "{{n}} se dieron de baja"
+                "removed_other": "{{n}} se dieron de baja",
+                "onlyAdded": "En 30 días: {{added}} y ninguna baja.",
+                "onlyRemoved": "En 30 días: {{removed}} y nadie nuevo."
             },
             "weeksLabel": "Altas (verde) y bajas (rojo) de las últimas ocho semanas",
             "weekTitle": "Semana del {{date}}: {{added}} altas y {{removed}} bajas",
@@ -225,7 +240,8 @@
             },
             "legendAdded": "Nuevos",
             "legendRemoved": "Bajas",
-            "legendWeeks": "Por semana"
+            "legendWeeks": "Por semana",
+            "sourcesOne": "Todos llegaron por: {{source}}."
         },
         "policyGuide": {
             "open": "Armar la política con una guía",

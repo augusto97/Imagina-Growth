@@ -149,7 +149,7 @@ it('arma los parámetros de WhatsApp en el formato de la Cloud API', function ()
         ]);
 
     // Un parámetro vacío es un error (WhatsApp lo rechazaría); una plantilla sin aprobar también.
-    expect(fn () => templatesRender($this, $t, ['producto' => ['imagen' => 'x'], 'carrito' => ['subtotal' => '1']]))->toThrow(TemplateRenderException::class, 'quedó vacía');
+    expect(fn () => templatesRender($this, $t, ['producto' => ['imagen' => 'x'], 'carrito' => ['subtotal' => '1']]))->toThrow(TemplateRenderException::class, 'No hay nada para el botón 1');
     DB::table('wa_templates')->where('id', $waId)->update(['status' => 'PENDING']);
     expect(fn () => templatesRender($this, $t))->toThrow(TemplateRenderException::class, 'no está aprobada');
 });

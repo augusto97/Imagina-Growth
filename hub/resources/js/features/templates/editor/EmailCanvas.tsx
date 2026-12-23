@@ -34,6 +34,7 @@ import { DOC_DEFAULTS, type DocSnapshot, type DocStyle, blockLook, hasEdits, pla
 import './email-editor.css';
 import { LIQUID_ATTR, type Translate, liquidChip, normalizeMjml, wrapLiquid } from './liquid';
 import { type PathItem, SelectionPath } from './SelectionPath';
+import { useMessageScope } from '../scope';
 import { VariablePicker } from './VariablePicker';
 
 /*
@@ -278,7 +279,7 @@ function PickHint({ children }: { children: ReactNode }) {
             <span className="igr:flex igr:size-10 igr:items-center igr:justify-center igr:rounded-xl igr:bg-muted igr:text-muted-foreground">
                 <MousePointerClick className="igr:size-5" aria-hidden />
             </span>
-            <p className="igr:max-w-[240px] igr:text-[13px] igr:leading-relaxed igr:text-muted-foreground">{children}</p>
+            <p className="igr:max-w-[240px] igr:text-support igr:leading-relaxed igr:text-muted-foreground">{children}</p>
         </div>
     );
 }
@@ -286,6 +287,8 @@ function PickHint({ children }: { children: ReactNode }) {
 export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCanvas({ mjml, readOnly = false, business, brand, category = 'marketing', onSubjectLines, onChange }, ref) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
+    // En una campaña, sin los bloques de automatizaciones (0.84.0).
+    const scope = useMessageScope();
     // «Crear con IA» solo con permiso de usar la IA y la IA disponible para este negocio.
     const canAi = useCan('useAi') && !readOnly;
     const copilot = useCopilotStatus(workspace.id, canAi);
@@ -384,7 +387,7 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
         // El contexto de los bloques sigue el estilo del correo (`retheme`): uno nuevo no desentona con el resto.
         let ctx: BlockContext = { brand: brandColor, onBrand: textOn(brandColor), origin: window.location.origin, t: translate };
         ctxRef.current = ctx;
-        const offered = blocksFor(business ?? { store: true, services: true });
+        const offered = blocksFor(business ?? { store: true, services: true }, scope);
         rethemeRef.current = (snapshot, style) => {
             const look = blockLook(snapshot, style, brandColor);
             ctx = { ...ctx, ...look };
@@ -702,7 +705,7 @@ export const EmailCanvas = forwardRef<EmailCanvasHandle, Props>(function EmailCa
                     </TabsList>
                     {/* Los paneles de GrapesJS viven siempre montados (se ocultan); sin el bloque elegido, una ayuda. */}
                     <TabsContent value="blocks" forceMount className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0 igr:data-[state=inactive]:hidden">
-                        <p className="igr:px-4 igr:pt-3 igr:pb-1 igr:text-xs igr:leading-relaxed igr:text-muted-foreground">{t('templates.editor.canvasHelp')}</p>
+                        <p className="igr:px-4 igr:pt-3 igr:pb-1 igr:text-caption igr:leading-relaxed igr:text-muted-foreground">{t('templates.editor.canvasHelp')}</p>
                         <div ref={blocksEl} />
                     </TabsContent>
                     <TabsContent value="style" forceMount className="igr:min-h-0 igr:flex-1 igr:overflow-y-auto igr:pt-0 igr:data-[state=inactive]:hidden">

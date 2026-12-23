@@ -1,14 +1,15 @@
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { wsPath } from '@/api/queries';
 import { api } from '@/lib/api';
-import type { FlowAnalytics, FlowDetail, FlowEntry, FlowListMeta, FlowOptions, FlowRunRow, FlowSummary, Graph, LibraryFlow, LibraryFlowPreview, LibraryMeta, TestResult } from './types';
+import { isStale } from './entryRules';
+import type { FlowAnalytics, FlowDetail, FlowEntry, FlowListMeta, FlowOptions, FlowRunRow, FlowSummary, Graph, LibraryFlow, LibraryFlowPreview, LibraryMeta, TestResult, Trigger } from './types';
 
 export const flowKeys = {
     all: (ws: string) => ['ws', ws, 'flows'] as const,
     one: (ws: string, id: string) => ['ws', ws, 'flows', id] as const,
     options: (ws: string) => ['ws', ws, 'flows', 'options'] as const,
     library: (ws: string) => ['ws', ws, 'flows', 'library'] as const,
-    libraryPreview: (ws: string, key: string) => ['ws', ws, 'flows', 'library', key] as const,
+    libraryPreview: (ws: string, key: string, discount: number | null) => ['ws', ws, 'flows', 'library', key, discount] as const,
     analytics: (ws: string, id: string, days: number) => ['ws', ws, 'flows', id, 'analytics', days] as const,
     runs: (ws: string, id: string, status: string, page: number) => ['ws', ws, 'flows', id, 'runs', status, page] as const,
 };
@@ -49,13 +50,14 @@ export function useFlowLibrary(ws: string) {
     });
 }
 
-/** El recorrido y los mensajes de un flujo listo antes de crearlo. */
-export function useLibraryFlowPreview(ws: string, key: string | null) {
+/** El recorrido y los mensajes de un flujo listo antes de crearlo; con `discount`, con otro porcentaje (0: sin descuento). */
+export function useLibraryFlowPreview(ws: string, key: string, discount: number | null) {
     return useQuery({
-        queryKey: flowKeys.libraryPreview(ws, key ?? ''),
-        queryFn: ({ signal }) => api.get<LibraryFlowPreview>(`${base(ws)}/library/${encodeURIComponent(key ?? '')}`, signal),
-        enabled: key !== null && key !== '',
+        queryKey: flowKeys.libraryPreview(ws, key, discount),
+        queryFn: ({ signal }) => api.get<LibraryFlowPreview>(`${base(ws)}/library/${encodeURIComponent(key)}${discount === null ? '' : `?discount=${discount}`}`, signal),
         staleTime: 5 * 60_000,
+        // Mientras llega con el descuento nuevo, sigue a la vista el anterior.
+        placeholderData: keepPreviousData,
     });
 }
 
@@ -117,7 +119,7 @@ export function useUpdateFlow(ws: string, id: string) {
 }
 
 export function usePublishFlow(ws: string, id: string) {
-    return useFlowMutation(ws, (vars: { migrate: boolean; only_new?: boolean; base_revision?: string }) => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/publish`, vars));
+    return useFlowMutation(ws, (vars: { migrate?: boolean; activate?: boolean; waiting?: 'finish'; only_new?: boolean; base_revision?: string }) => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/publish`, vars));
 }
 
 export function useFlowStatus(ws: string, id: string) {
@@ -136,6 +138,29 @@ export function fetchFlowEntry(ws: string, id: string) {
     return api.get<FlowEntry>(`${base(ws)}/${encodeURIComponent(id)}/entry`);
 }
 
+/** Lo mismo para «Revisar y activar» (0.84.0): lo que se guardó por última vez decide a quién le escribiría. */
+export function useFlowEntry(ws: string, id: string, revision: string) {
+    return useQuery({
+        queryKey: [...flowKeys.one(ws, id), 'entry', revision] as const,
+        queryFn: () => fetchFlowEntry(ws, id).then((entry) => ({ ...entry, stale: isStale(entry) })),
+        staleTime: 0,
+        gcTime: 0,
+    });
+}
+
+/** Lo que le falta a lo que se está editando, sin guardarlo (0.84.0): los avisos del constructor quedan al día. */
+export function useFlowCheck(ws: string, id: string, draft: { trigger: Trigger; graph: Graph } | null) {
+    return useQuery({
+        queryKey: ['ws', ws, 'flow-check', id, draft] as const,
+        queryFn: () => api.post<{ issues: Record<string, string[]>; waits_for_meta: boolean }>(`${base(ws)}/${encodeURIComponent(id)}/check`, draft),
+        enabled: draft !== null,
+        placeholderData: keepPreviousData,
+        staleTime: 60_000,
+        gcTime: 60_000,
+        retry: false,
+    });
+}
+
 /** 0.67.0: «Regenerar la URL» del webhook de entrada; la de antes deja de servir. */
 export function useRotateFlowWebhook(ws: string, id: string) {
     return useFlowMutation(ws, () => api.post<FlowDetail>(`${base(ws)}/${encodeURIComponent(id)}/webhook-token`));
@@ -146,9 +171,7 @@ export function useRestoreVersion(ws: string, id: string) {
 }
 
 export function useCreateFromLibrary(ws: string) {
-    return useFlowMutation(ws, (vars: { key: string; activate: boolean }) =>
-        api.post<FlowDetail>(`${base(ws)}/library/${encodeURIComponent(vars.key)}`, { activate: vars.activate }),
-    );
+    return useFlowMutation(ws, ({ key, ...vars }: { key: string; activate: boolean; discount?: number }) => api.post<FlowDetail>(`${base(ws)}/library/${encodeURIComponent(key)}`, vars));
 }
 
 /** Las archivadas (0.81.0), al abrir la lista. */

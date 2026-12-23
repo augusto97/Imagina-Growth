@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FieldGroup } from '@/components/ui/field-group';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldError } from '@/components/ui/misc';
+import { WA_CHAT, WA_FAINT, WA_LINK, WA_SURFACE } from '@/features/templates/waColors';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { isApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -14,6 +16,7 @@ import { toast } from '@/stores/toast';
 import { type WaTemplate, type WaTemplateForm, useSaveWaTemplate } from './api';
 import { ChatFormPicker } from './ChatFormPicker';
 import { TEMPLATE_FORM_KINDS, VOICE_CALL_DAYS, VOICE_CALL_DEFAULT_DAYS, VOICE_CALL_TEXT_MAX, buttonTypes, emptyForm, fill, formErrors, formFromTemplate, marketingWords, newButton, slugName, variables } from './templates';
+import { waLanguageName } from './waLanguage';
 
 const LANGUAGES = ['es', 'es_CO', 'es_MX', 'es_AR', 'en_US', 'pt_BR'];
 const BUTTON_ICONS = { URL: Link2, QUICK_REPLY: Reply, PHONE_NUMBER: Phone, COPY_CODE: X, VOICE_CALL: PhoneCall, FLOW: ClipboardList } as const;
@@ -28,19 +31,19 @@ function changeType(button: WaTemplateForm['buttons'][number], type: WaTemplateF
 export function WaPreview({ form }: { form: WaTemplateForm }) {
     const { t } = useTranslation();
     return (
-        <div className="igr:rounded-xl igr:bg-[#e5ddd5] igr:p-4 igr:dark:bg-[#0b141a]" aria-label={t('channels.wa_editor.preview')}>
-            <div className="igr:max-w-[300px] igr:rounded-lg igr:rounded-tl-none igr:bg-white igr:p-2.5 igr:text-[13px] igr:text-[#111b21] igr:shadow-sm igr:dark:bg-[#202c33] igr:dark:text-[#e9edef]">
+        <div className={cn('igr:rounded-xl igr:p-4', WA_CHAT)} aria-label={t('channels.wa_editor.preview')}>
+            <div className={cn('igr:max-w-[300px] igr:rounded-lg igr:rounded-tl-none igr:p-2.5 igr:text-support igr:shadow-sm', WA_SURFACE)}>
                 {form.header.format === 'TEXT' && form.header.text && <p className="igr:mb-1 igr:font-semibold">{form.header.text}</p>}
                 {form.header.format !== 'NONE' && form.header.format !== 'TEXT' && (
-                    <div className="igr:mb-2 igr:flex igr:h-28 igr:items-center igr:justify-center igr:rounded-md igr:bg-black/10 igr:text-xs igr:text-black/50 igr:dark:bg-white/10 igr:dark:text-white/50">
+                    <div className="igr:mb-2 igr:flex igr:h-28 igr:items-center igr:justify-center igr:rounded-md igr:bg-black/10 igr:text-caption igr:text-black/50 igr:dark:bg-white/10 igr:dark:text-white/50">
                         {t(`channels.wa_editor.headerFormat.${form.header.format}`)}
                     </div>
                 )}
                 <p className="igr:whitespace-pre-wrap igr:break-words">{fill(form.body.text, form.body.examples) || '…'}</p>
-                {form.footer.text && <p className="igr:mt-1 igr:text-[11px] igr:text-black/45 igr:dark:text-white/45">{form.footer.text}</p>}
+                {form.footer.text && <p className={cn('igr:mt-1 igr:text-caption', WA_FAINT)}>{form.footer.text}</p>}
             </div>
             {form.call_permission && (
-                <div className="igr:mt-1 igr:flex igr:max-w-[300px] igr:items-center igr:justify-center igr:gap-1.5 igr:rounded-lg igr:bg-white igr:py-2 igr:text-[13px] igr:font-medium igr:text-[#027eb5] igr:shadow-sm igr:dark:bg-[#202c33] igr:dark:text-[#53bdeb]">
+                <div className={cn('igr:mt-1 igr:flex igr:max-w-[300px] igr:items-center igr:justify-center igr:gap-1.5 igr:rounded-lg igr:py-2 igr:text-support igr:font-medium igr:shadow-sm', WA_SURFACE, WA_LINK)}>
                     <PhoneCall className="igr:size-3.5" aria-hidden="true" />
                     {t('channels.wa_editor.permissionPreview')}
                 </div>
@@ -50,7 +53,7 @@ export function WaPreview({ form }: { form: WaTemplateForm }) {
                     {form.buttons.map((b, i) => {
                         const Icon = BUTTON_ICONS[b.type];
                         return (
-                            <div key={i} className="igr:flex igr:items-center igr:justify-center igr:gap-1.5 igr:rounded-lg igr:bg-white igr:py-2 igr:text-[13px] igr:font-medium igr:text-[#027eb5] igr:shadow-sm igr:dark:bg-[#202c33] igr:dark:text-[#53bdeb]">
+                            <div key={i} className={cn('igr:flex igr:items-center igr:justify-center igr:gap-1.5 igr:rounded-lg igr:py-2 igr:text-support igr:font-medium igr:shadow-sm', WA_SURFACE, WA_LINK)}>
                                 <Icon className="igr:size-3.5" aria-hidden="true" />
                                 {b.type === 'COPY_CODE' ? t('channels.wa_editor.buttonTypes.COPY_CODE') : b.text || '…'}
                             </div>
@@ -114,7 +117,7 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                                 <div className="igr:space-y-1 igr:sm:col-span-3">
                                     <Label htmlFor="tpl-name">{t('channels.wa_editor.name')}</Label>
                                     <Input id="tpl-name" value={form.name ?? ''} onChange={(e) => set({ name: slugName(e.target.value) })} placeholder="carrito_abandonado" />
-                                    <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.nameHelp')}</p>
+                                    <p className="igr:text-caption igr:text-muted-foreground">{t('channels.wa_editor.nameHelp')}</p>
                                     <FieldError message={err('name')} />
                                 </div>
                                 <div className="igr:space-y-1 igr:sm:col-span-2">
@@ -126,14 +129,14 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                                             </option>
                                         ))}
                                     </Select>
-                                    <p className="igr:text-xs igr:text-muted-foreground">{t(`channels.wa_editor.categoryHelp.${form.category ?? 'MARKETING'}`)}</p>
+                                    <p className="igr:text-caption igr:text-muted-foreground">{t(`channels.wa_editor.categoryHelp.${form.category ?? 'MARKETING'}`)}</p>
                                 </div>
                                 <div className="igr:space-y-1">
                                     <Label htmlFor="tpl-lang">{t('channels.templates.language')}</Label>
                                     <Select id="tpl-lang" value={form.language} onChange={(e) => set({ language: e.target.value })}>
                                         {LANGUAGES.map((l) => (
                                             <option key={l} value={l}>
-                                                {l}
+                                                {waLanguageName(l)}
                                             </option>
                                         ))}
                                     </Select>
@@ -141,7 +144,7 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                             </div>
                         )}
                         <fieldset className="igr:space-y-2">
-                            <legend className="igr:text-[13px] igr:font-semibold">{t('channels.wa_editor.header')}</legend>
+                            <legend className="igr:text-support igr:font-semibold">{t('channels.wa_editor.header')}</legend>
                             <Select aria-label={t('channels.wa_editor.header')} value={form.header.format} onChange={(e) => set({ header: { ...form.header, format: e.target.value as WaTemplateForm['header']['format'] } })}>
                                 {(['NONE', 'TEXT', 'IMAGE', 'VIDEO', 'DOCUMENT'] as const).map((f) => (
                                     <option key={f} value={f}>
@@ -153,7 +156,7 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                             {form.header.format !== 'NONE' && form.header.format !== 'TEXT' && (
                                 <>
                                     <Input aria-label={t('channels.wa_editor.headerExample')} aria-describedby="tpl-header-example-help" placeholder={t('channels.wa_editor.headerExample')} type="url" value={form.header.example} onChange={(e) => set({ header: { ...form.header, example: e.target.value } })} />
-                                    <p id="tpl-header-example-help" className="igr:text-xs igr:text-muted-foreground">
+                                    <p id="tpl-header-example-help" className="igr:text-caption igr:text-muted-foreground">
                                         {t(`channels.wa_editor.headerExampleHelp.${form.header.format}`)}
                                     </p>
                                     <FieldError message={err('header.example')} />
@@ -170,7 +173,7 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                                 </Button>
                             </div>
                             <Textarea id="tpl-body" rows={5} maxLength={1024} value={form.body.text} onChange={(e) => set({ body: { ...form.body, text: e.target.value } })} />
-                            <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.bodyHelp', { v1: '{{1}}', v2: '{{2}}' })}</p>
+                            <p className="igr:text-caption igr:text-muted-foreground">{t('channels.wa_editor.bodyHelp', { v1: '{{1}}', v2: '{{2}}' })}</p>
                             <FieldError message={err('body.text')} />
                         </div>
                         {vars.length > 0 && (
@@ -198,19 +201,18 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                             <FieldError message={err('footer.text')} />
                         </div>
                         {(calls || form.call_permission) && (
-                            <fieldset className="igr:space-y-1 igr:rounded-lg igr:border igr:p-3">
-                                <legend className="igr:px-1 igr:text-[13px] igr:font-semibold">{t('channels.wa_editor.calls')}</legend>
-                                <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                            <FieldGroup title={t('channels.wa_editor.calls')} contentClassName="igr:space-y-1">
+                                <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                     <input type="checkbox" checked={Boolean(form.call_permission)} onChange={(e) => set({ call_permission: e.target.checked, ...(e.target.checked ? { buttons: [] } : {}) })} />
                                     {t('channels.wa_editor.permission')}
                                 </label>
-                                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.permissionHelp')}</p>
+                                <p className="igr:text-caption igr:text-muted-foreground">{t('channels.wa_editor.permissionHelp')}</p>
                                 <FieldError message={err('call_permission')} />
-                            </fieldset>
+                            </FieldGroup>
                         )}
                         <fieldset className="igr:space-y-2">
-                            <legend className="igr:text-[13px] igr:font-semibold">{t('channels.wa_editor.buttons')}</legend>
-                            {form.call_permission && <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.permissionNoButtons')}</p>}
+                            <legend className="igr:text-support igr:font-semibold">{t('channels.wa_editor.buttons')}</legend>
+                            {form.call_permission && <p className="igr:text-caption igr:text-muted-foreground">{t('channels.wa_editor.permissionNoButtons')}</p>}
                             {form.buttons.map((b, i) => (
                                 <div key={i} className="igr:grid igr:gap-2 igr:rounded-lg igr:border igr:p-2 igr:sm:grid-cols-[180px_1fr_auto]">
                                     <Select aria-label={t('channels.wa_editor.buttons')} value={b.type} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? changeType(x, e.target.value as typeof b.type, t('channels.wa_editor.voiceCallDefault')) : x)) })}>
@@ -226,7 +228,7 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                                         )}
                                         {b.type === 'URL' && (
                                             <>
-                                                <label className="igr:flex igr:items-center igr:gap-2 igr:text-xs">
+                                                <label className="igr:flex igr:items-center igr:gap-2 igr:text-caption">
                                                     <input type="checkbox" checked={b.tracked} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, tracked: e.target.checked } : x)) })} />
                                                     {t('channels.wa_editor.tracked')}
                                                 </label>
@@ -243,13 +245,13 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                                                         </option>
                                                     ))}
                                                 </Select>
-                                                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.voiceCallHelp')}</p>
+                                                <p className="igr:text-caption igr:text-muted-foreground">{t('channels.wa_editor.voiceCallHelp')}</p>
                                             </>
                                         )}
                                         {b.type === 'FLOW' && (
                                             <>
                                                 <ChatFormPicker id={`tpl-form-${i}`} kinds={TEMPLATE_FORM_KINDS} value={b.form ?? null} onChange={(ref) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, form: ref } : x)) })} />
-                                                <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.formHelp')}</p>
+                                                <p className="igr:text-caption igr:text-muted-foreground">{t('channels.wa_editor.formHelp')}</p>
                                             </>
                                         )}
                                         {b.type === 'COPY_CODE' && <Input aria-label={t('channels.wa_editor.code')} placeholder="CUPON10" maxLength={20} value={b.example} onChange={(e) => set({ buttons: form.buttons.map((x, j) => (j === i ? { ...x, example: e.target.value } : x)) })} />}
@@ -270,14 +272,14 @@ export function WaTemplateEditor({ open, onClose, account, template, linksBase, 
                         </fieldset>
                     </form>
                     <aside className="igr:space-y-3 igr:self-start igr:md:sticky igr:md:top-0">
-                        <h3 className={cn('igr:flex igr:items-center igr:gap-1.5 igr:text-[13px] igr:font-semibold')}>
+                        <h3 className={cn('igr:flex igr:items-center igr:gap-1.5 igr:text-support igr:font-semibold')}>
                             <MessageCircle className="igr:size-4 igr:text-muted-foreground" aria-hidden="true" />
                             {t('channels.wa_editor.preview')}
                         </h3>
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('channels.wa_editor.previewHelp')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('channels.wa_editor.previewHelp')}</p>
                         <WaPreview form={form} />
                         {(words.length > 0 || err('category')) && (
-                            <div role="alert" className="igr:space-y-2 igr:rounded-lg igr:border igr:border-warning/40 igr:bg-warning/10 igr:p-3 igr:text-[13px]">
+                            <div role="alert" className="igr:space-y-2 igr:rounded-lg igr:border igr:border-warning-line igr:bg-warning-soft igr:p-3 igr:text-support">
                                 <p className="igr:flex igr:items-center igr:gap-1.5 igr:font-semibold igr:text-warning">
                                     <TriangleAlert className="igr:size-4" aria-hidden="true" />
                                     {t('channels.wa_editor.warningTitle')}

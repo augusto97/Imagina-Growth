@@ -27,3 +27,17 @@ export function businessKind(workspace: Pick<Workspace, 'business_type' | 'capab
 export function servesAudience(kind: BusinessKind, audience: 'store' | 'services' | 'both'): boolean {
     return audience === 'both' || kind === 'both' || audience === kind;
 }
+
+interface GroupOption {
+    id: string;
+    is_system: boolean;
+    audience?: 'store' | 'services' | null;
+}
+
+/**
+ * Los grupos que se ofrecen para elegir (0.84.0, U24): los propios y los automáticos del tipo de negocio, en el orden en que
+ * llegan. Uno ya elegido (`keep`) sale siempre, para poder quitarlo.
+ */
+export function businessGroups<T extends GroupOption>(groups: readonly T[], kind: BusinessKind, keep: readonly string[] = []): T[] {
+    return groups.filter((g) => keep.includes(g.id) || servesAudience(kind, g.audience ?? 'both'));
+}

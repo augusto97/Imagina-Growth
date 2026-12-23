@@ -22,8 +22,8 @@ export function PreviewView({ result, channel, waBody }: { result: PreviewResult
             <div className="igr:space-y-3">
                 <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                     <div className="igr:min-w-0">
-                        <p className="igr:truncate igr:text-[13px] igr:font-semibold">{result.subject}</p>
-                        <p className="igr:truncate igr:text-xs igr:text-muted-foreground">{result.preheader}</p>
+                        <p className="igr:truncate igr:text-support igr:font-semibold">{result.subject}</p>
+                        <p className="igr:truncate igr:text-caption igr:text-muted-foreground">{result.preheader}</p>
                     </div>
                     <div className="igr:flex igr:gap-1" role="group" aria-label={t('templates.preview.device')}>
                         <Button type="button" size="sm" variant={tab === 'html' && device === 'desktop' ? 'secondary' : 'ghost'} onClick={() => { setTab('html'); setDevice('desktop'); }} aria-pressed={tab === 'html' && device === 'desktop'}>
@@ -49,7 +49,7 @@ export function PreviewView({ result, channel, waBody }: { result: PreviewResult
                         />
                     </div>
                 ) : (
-                    <pre className="igr:max-h-[620px] igr:overflow-auto igr:whitespace-pre-wrap igr:rounded-lg igr:bg-muted/50 igr:p-4 igr:font-sans igr:text-[13px]">{result.text}</pre>
+                    <pre className="igr:max-h-[620px] igr:overflow-auto igr:whitespace-pre-wrap igr:rounded-lg igr:bg-muted/50 igr:p-4 igr:font-sans igr:text-support">{result.text}</pre>
                 )}
             </div>
         );
@@ -100,11 +100,11 @@ export function PreviewContactPicker({ contact, onChange }: { contact: { id: str
     const results = useContactSearch(workspace.id, debounced, canSee && contact === null);
 
     if (!canSee) {
-        return <p className="igr:text-xs igr:text-muted-foreground">{t('templates.preview.sampleOnly')}</p>;
+        return <p className="igr:text-caption igr:text-muted-foreground">{t('templates.preview.sampleOnly')}</p>;
     }
     if (contact) {
         return (
-            <div className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+            <div className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                 <UserRound className="igr:size-4 igr:text-muted-foreground" />
                 <span>{t('templates.preview.asContact', { name: contact.name })}</span>
                 <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)} aria-label={t('templates.preview.useSample')}>
@@ -116,14 +116,14 @@ export function PreviewContactPicker({ contact, onChange }: { contact: { id: str
     }
     return (
         <div className="igr:relative igr:w-full igr:max-w-sm">
-            <Search className="igr:pointer-events-none igr:absolute igr:top-2.5 igr:left-2.5 igr:size-3.5 igr:text-muted-foreground" />
+            <Search className="igr:pointer-events-none igr:absolute igr:top-1/2 igr:left-2.5 igr:size-3.5 igr:-translate-y-1/2 igr:text-muted-foreground" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('templates.preview.searchContact')} className="igr:pl-8" aria-label={t('templates.preview.searchContact')} />
             {debounced.trim().length >= 2 && (
                 <div className="igr:absolute igr:z-20 igr:mt-1 igr:w-full igr:rounded-md igr:border igr:bg-popover igr:p-1 igr:shadow-md">
                     {results.isPending ? (
                         <Skeleton className="igr:h-8" />
                     ) : (results.data ?? []).length === 0 ? (
-                        <p className="igr:px-2 igr:py-1.5 igr:text-xs igr:text-muted-foreground">{t('templates.preview.noContacts')}</p>
+                        <p className="igr:px-2 igr:py-1.5 igr:text-caption igr:text-muted-foreground">{t('templates.preview.noContacts')}</p>
                     ) : (
                         (results.data ?? []).map((c) => (
                             <button
@@ -133,10 +133,10 @@ export function PreviewContactPicker({ contact, onChange }: { contact: { id: str
                                     onChange({ id: c.id, name: c.name });
                                     setQ('');
                                 }}
-                                className="igr:flex igr:w-full igr:flex-col igr:rounded-sm igr:px-2 igr:py-1.5 igr:text-left igr:text-[13px] igr:hover:bg-accent"
+                                className="igr:flex igr:w-full igr:flex-col igr:rounded-sm igr:px-2 igr:py-1.5 igr:text-left igr:text-support igr:hover:bg-accent"
                             >
                                 <span>{c.name}</span>
-                                <span className="igr:text-xs igr:text-muted-foreground">{[c.email, c.city].filter(Boolean).join(' · ')}</span>
+                                <span className="igr:text-caption igr:text-muted-foreground">{[c.email, c.city].filter(Boolean).join(' · ')}</span>
                             </button>
                         ))
                     )}

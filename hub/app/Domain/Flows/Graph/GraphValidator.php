@@ -9,6 +9,7 @@ use App\Domain\Flows\Engine\Handlers\ChatReplyHandler;
 use App\Domain\Flows\Engine\Handlers\SendPushHandler;
 use App\Domain\Flows\Support\FlowDates;
 use App\Domain\Flows\Support\TemplateRef;
+use App\Domain\Flows\Support\TriggerData;
 use App\Domain\Inbox\Support\QuickReplyContent;
 use App\Domain\Messaging\Push\PushPayload;
 use App\Domain\Quotes\Models\QuoteCalculator;
@@ -19,6 +20,7 @@ use App\Domain\Services\Leads\Support\LeadDefaults;
 use App\Domain\Templates\Liquid\LiquidSandbox;
 use App\Domain\Templates\Models\Template;
 use App\Domain\Templates\Support\TemplateChecks;
+use App\Domain\Templates\Support\TemplateNeeds;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Ingest\Schema\SchemaRegistry;
@@ -41,32 +43,39 @@ final class GraphValidator
     /** @var array<string, list<string>> */
     private array $errors = [];
 
+    /** @var array<string, string> la plantilla de cada paso de envío que tiene una */
+    private array $templates = [];
+
     public function __construct(
         private readonly SchemaRegistry $schemas,
         private readonly DefinitionValidator $definitions,
     ) {}
 
-    /** @return array<string, list<string>> */
-    public function validate(Graph $graph, string $workspaceId): array
+    /**
+     * @param  array<string, mixed>|null  $trigger  cómo empieza (0.84.0): con él se revisa que cada mensaje tenga los datos que muestra
+     * @return array<string, list<string>>
+     */
+    public function validate(Graph $graph, string $workspaceId, ?array $trigger = null): array
     {
         $this->errors = [];
+        $this->templates = [];
         if (count($graph->nodes) > self::MAX_NODES) {
-            $this->add('', __('Un flujo puede tener como máximo :max nodos.', ['max' => self::MAX_NODES]));
+            $this->add('', __('Una automatización puede tener hasta :max pasos.', ['max' => self::MAX_NODES]));
         }
         $triggers = $graph->nodesOfType(NodeTypes::TRIGGER);
         if (count($triggers) !== 1) {
-            $this->add('', __('El flujo necesita exactamente un disparador.'));
+            $this->add('', __('Una automatización tiene un solo comienzo.'));
         }
         if (count($graph->nodes) <= 1) {
-            $this->add('', __('Agrega al menos un paso después del disparador.'));
+            $this->add('', __('Agrega al menos un paso.'));
         }
 
         foreach ($graph->nodes as $id => $node) {
             if (preg_match(self::ID, $id) !== 1) {
-                $this->add($id, __('El identificador del nodo no es válido.'));
+                $this->add($id, __('Este paso no se reconoce: quítalo y agrégalo otra vez.'));
             }
             if (! NodeTypes::exists($node['type'])) {
-                $this->add($id, __('Tipo de nodo desconocido.'));
+                $this->add($id, __('Este paso ya no existe: quítalo.'));
 
                 continue;
             }
@@ -76,8 +85,35 @@ final class GraphValidator
         $this->edges($graph);
         $this->reachability($graph);
         $this->cycles($graph);
+        if ($trigger !== null) {
+            if (($trigger['type'] ?? null) === null) {
+                $this->add((string) ($triggers[0]['id'] ?? ''), __('Elige cuándo empieza.'));
+            }
+            $this->messageData($graph, $workspaceId, $trigger);
+        }
 
         return $this->errors;
+    }
+
+    /**
+     * Un mensaje que muestra un carrito, un pedido o un cupón en una automatización que no los tiene (0.84.0): WhatsApp no acepta
+     * datos vacíos y un correo salía con huecos. Antes decía «Listo para publicar» y no le llegaba a nadie.
+     *
+     * @param  array<string, mixed>  $trigger
+     */
+    private function messageData(Graph $graph, string $workspaceId, array $trigger): void
+    {
+        $needs = $this->templates === [] ? [] : TemplateNeeds::forWorkspace($workspaceId, array_values(array_unique($this->templates)));
+        foreach ($this->templates as $node => $template) {
+            $missing = TriggerData::missing($needs[$template]['needs'] ?? [], $trigger, $graph, (string) $node);
+            if ($missing === []) {
+                continue;
+            }
+            $name = (string) DB::table('templates')->where('workspace_id', $workspaceId)->where('id', $template)->value('name');
+            $this->add((string) $node, $missing === ['cupon']
+                ? __('«:name» muestra un cupón y antes de este paso no se crea ninguno. Agrega un paso «Cupón» antes o elige otro mensaje.', ['name' => $name])
+                : __('«:name» necesita :data, y esta automatización no lo tiene por cómo empieza. Elige otro mensaje o cambia «Cuándo empieza».', ['name' => $name, 'data' => TemplateNeeds::words($missing)]));
+        }
     }
 
     private function add(string $node, string $message): void
@@ -99,7 +135,7 @@ final class GraphValidator
                 continue;
             }
             if ($to['type'] === NodeTypes::TRIGGER) {
-                $this->add($edge['to'], __('Nada puede volver al disparador.'));
+                $this->add($edge['to'], __('Ningún paso puede volver al comienzo.'));
             }
             if ($edge['from'] === $edge['to']) {
                 $this->add($edge['from'], __('Un paso no puede conectarse consigo mismo.'));
@@ -109,9 +145,9 @@ final class GraphValidator
             }
             $valid = NodeTypes::branches($from['type'], $from['config']);
             if ($valid === []) {
-                $this->add($edge['from'], __('La salida termina el flujo: no puede tener pasos después.'));
+                $this->add($edge['from'], __('«Terminar» es el final: no puede tener pasos después.'));
             } elseif (! in_array($edge['branch'], $valid, true)) {
-                $this->add($edge['from'], __('Rama no válida para este paso: :b.', ['b' => $edge['branch'] ?? __('siguiente')]));
+                $this->add($edge['from'], __('Este paso no tiene la salida «:b»: vuelve a conectarlo.', ['b' => $edge['branch'] ?? __('siguiente')]));
             }
             $key = $edge['from'].'|'.($edge['branch'] ?? '');
             if (isset($seen[$key])) {
@@ -120,8 +156,8 @@ final class GraphValidator
             $seen[$key] = true;
         }
         $trigger = $graph->triggerId();
-        if ($trigger !== null && $graph->next($trigger) === null) {
-            $this->add($trigger, __('Conecta el disparador con el primer paso.'));
+        if ($trigger !== null && count($graph->nodes) > 1 && $graph->next($trigger) === null) {
+            $this->add($trigger, __('Conecta «Cuándo empieza» con el primer paso.'));
         }
     }
 
@@ -144,7 +180,7 @@ final class GraphValidator
         }
         foreach (array_keys($graph->nodes) as $id) {
             if (! isset($seen[$id])) {
-                $this->add($id, __('Este paso no está conectado al flujo.'));
+                $this->add($id, __('Este paso está suelto: conéctalo o quítalo.'));
             }
         }
     }
@@ -171,7 +207,7 @@ final class GraphValidator
                         }
                     }
                     if (! $hasWait) {
-                        $this->add($to, __('Este ciclo no tiene ninguna espera: agrega una antes de volver.'));
+                        $this->add($to, __('Este recorrido se repite sin ninguna espera: agrega una antes de volver.'));
                     }
                 } elseif (($state[$to] ?? 0) === 0) {
                     $visit($to);
@@ -290,7 +326,7 @@ final class GraphValidator
         } elseif ($link === 'url') {
             $url = trim((string) ($c['url'] ?? ''));
             if (filter_var($url, FILTER_VALIDATE_URL) === false || ! str_starts_with(strtolower($url), 'https://')) {
-                $this->add($id, __('Escribe una URL completa con https://.'));
+                $this->add($id, __('Escribe la dirección completa, con https://.'));
             } elseif (($problem = SafeUrl::problem($url)) !== null) {
                 $this->add($id, $problem);
             }
@@ -352,7 +388,7 @@ final class GraphValidator
             $exists = $exists || in_array($stage, array_column(LeadDefaults::STAGES, 'key'), true);
         }
         if (! $exists) {
-            $this->add($id, __('Elige una etapa de tus pipelines de leads.'));
+            $this->add($id, __('Elige una etapa de tus embudos.'));
         }
         if (mb_strlen((string) ($c['lost_reason'] ?? '')) > 120) {
             $this->add($id, __('El motivo de pérdida tiene máximo 120 caracteres.'));
@@ -484,7 +520,7 @@ final class GraphValidator
         }
         if (($c['mode'] ?? 'segment') === 'context') {
             if (! Filters::valid([['prop' => $c['path'] ?? '', 'operator' => $c['operator'] ?? '', 'value' => $c['value'] ?? null]])) {
-                $this->add($id, __('La condición sobre los datos del disparador no es válida.'));
+                $this->add($id, __('Completa la pregunta: qué dato se mira y con qué se compara.'));
             }
 
             return;
@@ -503,7 +539,7 @@ final class GraphValidator
         $keys = array_map(fn ($v) => is_array($v) ? ($v['key'] ?? null) : null, $variants);
         $sum = array_sum(array_map(fn ($v) => is_array($v) ? (int) ($v['weight'] ?? 0) : 0, $variants));
         if (count($variants) < 2 || count($variants) > 4 || array_diff($keys, NodeTypes::AB_KEYS) !== [] || count(array_unique($keys)) !== count($keys) || $sum !== 100) {
-            $this->add($id, __('La división A/B necesita de 2 a 4 variantes cuyos pesos sumen 100.'));
+            $this->add($id, __('La prueba A/B necesita de 2 a 4 versiones que sumen 100 %.'));
         }
     }
 
@@ -520,6 +556,9 @@ final class GraphValidator
     private function sendConfig(string $id, string $channel, array $c, string $workspaceId): void
     {
         $template = TemplateRef::resolve($workspaceId, $channel, $c['template_id'] ?? null, $c['template_key'] ?? null);
+        if ($template !== null) {
+            $this->templates[$id] = $template;
+        }
         $issue = $channel === 'whatsapp' ? TemplateRef::whatsappIssue($workspaceId, $c['template_id'] ?? null, $c['template_key'] ?? null, $c['channel_account_id'] ?? null) : null;
         if ($issue !== null) {
             // Pendiente, rechazada o pausada en Meta: activo, cada envío quedaba `template_error` (revisión E4).
@@ -576,7 +615,7 @@ final class GraphValidator
     private function attributeConfig(string $id, array $c): void
     {
         if (preg_match('/^[a-z][a-z0-9_]{0,39}$/', (string) ($c['key'] ?? '')) !== 1 || ! (is_scalar($c['value'] ?? null) || ($c['value'] ?? null) === null)) {
-            $this->add($id, __('Elige el atributo personalizado y su valor.'));
+            $this->add($id, __('Elige qué dato se guarda y su valor.'));
         }
     }
 
@@ -614,7 +653,7 @@ final class GraphValidator
         $url = (string) ($c['url'] ?? '');
         $secureOnly = ! app()->environment('local', 'testing');
         if (filter_var($url, FILTER_VALIDATE_URL) === false || ($secureOnly && ! str_starts_with($url, 'https://'))) {
-            $this->add($id, __('Escribe una URL completa con https://.'));
+            $this->add($id, __('Escribe la dirección completa, con https://.'));
         } elseif (($problem = SafeUrl::problem($url)) !== null) {
             $this->add($id, $problem);
         }

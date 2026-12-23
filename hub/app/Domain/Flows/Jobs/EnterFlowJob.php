@@ -6,6 +6,7 @@ namespace App\Domain\Flows\Jobs;
 
 use App\Domain\Flows\Actions\EnterFlow;
 use App\Domain\Flows\Models\Flow;
+use App\Domain\Flows\Support\RunSubject;
 use App\Support\Tenancy\RedisKey;
 use App\Support\Tenancy\SetWorkspaceContext;
 use App\Support\Tenancy\WorkspaceAware;
@@ -21,7 +22,9 @@ use Illuminate\Queue\InteractsWithQueue;
  * propiedades ya vienen sin datos personales (EventProps); igual va cifrado.
  *
  * Único por flujo y contacto mientras espera o corre (0.42.0): una ráfaga de eventos del mismo contacto (vistas de
- * producto) deja un solo job en la cola; los demás no habrían entrado igual (nunca dos runs vivos del mismo flujo).
+ * producto) deja un solo job en la cola; los demás no habrían entrado igual (nunca dos runs vivos del mismo flujo). Con una
+ * cita, un pedido, un envío o una suscripción, es único por esa cosa (0.84.0, `RunSubject`): dos guías que salen a la vez
+ * dejan dos.
  */
 final class EnterFlowJob implements ShouldBeEncrypted, ShouldBeUnique, ShouldQueue, WorkspaceAware
 {
@@ -29,8 +32,14 @@ final class EnterFlowJob implements ShouldBeEncrypted, ShouldBeUnique, ShouldQue
 
     public int $tries = 3;
 
+    /** @var list<int> Un tropiezo de Redis o de la base no pierde la entrada: `trigger_key` impide que entre dos veces (0.84.0). */
+    public array $backoff = [5, 30];
+
     /** Respaldo del candado de único si el proceso muere sin soltarlo. */
     public int $uniqueFor = 120;
+
+    /** La tienda del evento (0.84.0). Fuera del constructor: los jobs que ya estaban en la cola no la traen. */
+    public ?string $siteId = null;
 
     /** @param array<string, mixed> $props */
     public function __construct(
@@ -40,7 +49,9 @@ final class EnterFlowJob implements ShouldBeEncrypted, ShouldBeUnique, ShouldQue
         public string $event,
         public string $eventId,
         public array $props,
+        ?string $siteId = null,
     ) {
+        $this->siteId = $siteId;
         $this->onQueue('triggers');
     }
 
@@ -51,7 +62,9 @@ final class EnterFlowJob implements ShouldBeEncrypted, ShouldBeUnique, ShouldQue
 
     public function uniqueId(): string
     {
-        return RedisKey::for($this->workspaceIdValue, 'enterflow:'.$this->flowId.':'.$this->contactId);
+        $subject = RunSubject::of($this->event, $this->props, $this->siteId);
+
+        return RedisKey::for($this->workspaceIdValue, 'enterflow:'.$this->flowId.':'.$this->contactId.($subject !== null ? ':'.$subject->key() : ''));
     }
 
     /** @return list<object> */
@@ -74,7 +87,7 @@ final class EnterFlowJob implements ShouldBeEncrypted, ShouldBeUnique, ShouldQue
             'trigger' => $this->event,
             'event_id' => $this->eventId,
             'props' => $this->props,
-        ]);
+        ] + ($this->siteId !== null ? ['site_id' => $this->siteId] : []));
         if ($run !== null) {
             AdvanceFlowRun::dispatch($run->workspace_id, $run->id);
         }

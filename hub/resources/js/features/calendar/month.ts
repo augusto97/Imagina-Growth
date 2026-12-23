@@ -14,7 +14,7 @@ export function calendarView(raw: string | null): CalendarView {
 }
 
 /** Lo que una campaña muestra en el mes: las borradas o canceladas no. */
-const SHOWN: readonly CampaignSummary['status'][] = ['draft', 'scheduled', 'sending', 'sent', 'paused', 'awaiting_meta'];
+const SHOWN: readonly CampaignSummary['status'][] = ['draft', 'scheduled', 'preparing', 'sending', 'sent', 'paused', 'awaiting_meta'];
 
 export interface MonthCell {
     /** Y-m-d. */

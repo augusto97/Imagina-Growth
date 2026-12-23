@@ -23,6 +23,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Message;
 use App\Domain\Messaging\Support\ChannelFault;
 use App\Domain\Messaging\Support\ChatBlock;
+use App\Domain\Messaging\Support\LongText;
 use App\Domain\Messaging\Support\MetaPageSubscription;
 use App\Domain\Messaging\Support\SharedContent;
 use App\Domain\Messaging\Support\SocialIdentity;
@@ -91,22 +92,16 @@ abstract class MetaSocialDriver implements BlocksPeople, ChannelDriver, ShowsSee
     /** Largo máximo del texto de un mensaje en el canal [verificar]. */
     abstract protected function maxTextLength(): int;
 
-    /** Si el texto no cabe en un mensaje del canal (Messenger cuenta caracteres; Instagram, bytes). */
-    protected function textTooLong(string $text): bool
+    /** ¿El tope del texto cuenta bytes y no letras? */
+    protected function countsBytes(): bool
     {
-        return mb_strlen($text) > $this->maxTextLength();
+        return false;
     }
 
     /** El texto recortado para que quepa (la respuesta privada a un comentario). */
     protected function fitText(string $text): string
     {
         return mb_substr($text, 0, $this->maxTextLength());
-    }
-
-    /** El motivo en palabras cuando el texto no cabe. */
-    protected function tooLongMessage(): string
-    {
-        return (string) __('El mensaje supera los :max caracteres que permite el canal.', ['max' => $this->maxTextLength()]);
     }
 
     /** Si el canal acepta la etiqueta `HUMAN_AGENT` fuera de la ventana. */
@@ -145,9 +140,6 @@ abstract class MetaSocialDriver implements BlocksPeople, ChannelDriver, ShowsSee
         if ($text === '' && $media === null) {
             return SendResult::failed(__('El mensaje está vacío.'), 'empty');
         }
-        if ($this->textTooLong($text)) {
-            return SendResult::failed($this->tooLongMessage(), 'too_long');
-        }
         if ($media !== null && (! in_array($media['type'], $this->mediaTypes(), true) || ! str_starts_with(strtolower($media['url']), 'https://'))) {
             return SendResult::failed(__('Este canal no permite enviar ese tipo de archivo.'), 'media_not_supported');
         }
@@ -157,20 +149,21 @@ abstract class MetaSocialDriver implements BlocksPeople, ChannelDriver, ShowsSee
             'tag' => $message->messagingTag,
         ], fn ($v) => $v !== null);
 
-        if ($media === null) {
-            return $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => self::textBody($text, $message)]);
+        // El pie va aparte del archivo, y un texto que no cabe sale en varios mensajes (0.84.0). El chat ya los manda separados
+        // (`SendTextParts`): aquí llegan juntos los de lo automático y los que crecieron con el enlace rastreado.
+        $bodies = $media !== null ? [['attachment' => ['type' => self::ATTACHMENT_TYPES[$media['type']], 'payload' => ['url' => $media['url'], 'is_reusable' => false]]]] : [];
+        $parts = $text !== '' ? LongText::parts($text, $this->maxText(), $this->countsBytes()) : [];
+        foreach ($parts as $n => $part) {
+            $bodies[] = $n === count($parts) - 1 ? self::textBody($part, $message) : ['text' => $part];
         }
-        $sent = $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => ['attachment' => [
-            'type' => self::ATTACHMENT_TYPES[$media['type']],
-            'payload' => ['url' => $media['url'], 'is_reusable' => false],
-        ]]]);
-        if (! $sent->ok || $text === '') {
-            return $sent;
-        }
-        // El pie va aparte. Si no sale, el archivo ya salió: no se reintenta (se duplicaría) y queda en el registro.
-        $caption = $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => self::textBody($text, $message)]);
-        if (! $caption->ok) {
-            Log::warning('igr.messaging.meta_social_caption_failed', ['provider' => $this->provider(), 'code' => $caption->errorCode]);
+        $sent = $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => $bodies[0]]);
+        foreach ($sent->ok ? array_slice($bodies, 1) : [] as $body) {
+            $next = $this->post($account, $message->to, $pageId, $token, $envelope + ['message' => $body]);
+            if (! $next->ok) {
+                // Lo primero ya salió: no se reintenta (se duplicaría) y queda en el registro.
+                Log::warning('igr.messaging.meta_social_caption_failed', ['provider' => $this->provider(), 'code' => $next->errorCode]);
+                break;
+            }
         }
 
         return $sent;
@@ -676,7 +669,7 @@ abstract class MetaSocialDriver implements BlocksPeople, ChannelDriver, ShowsSee
         return new ChannelCapabilities(
             official: true, marketing: false, templates: false, freeText: true, buttons: false, lists: false,
             templateButtons: false, templateMediaHeader: false, media: $this->mediaTypes(), location: false, contactCard: false, reactions: false,
-            window24h: true, maxText: $this->maxText(), ratePerSecond: 20,
+            window24h: true, maxText: $this->maxText(), ratePerSecond: 20, maxCaption: 0, textBytes: $this->countsBytes(),
         );
     }
 

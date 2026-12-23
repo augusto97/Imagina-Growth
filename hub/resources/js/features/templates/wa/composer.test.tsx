@@ -7,6 +7,8 @@ import type { Ability, Me, Workspace } from '@/api/types';
 import { WorkspaceContext } from '@/hooks/useWorkspace';
 import { api } from '@/lib/api';
 import type { TemplateSummary, VariableGroup } from '../api';
+import { LiquidField } from '../editor/EmailFields';
+import { SmsEditor } from '../editor/SmsEditor';
 import { safeReturn, withReturn } from '../returnTo';
 import { waStateOf } from '../WaStatus';
 import { EMPTY_COMPOSE, WaComposer, type WaComposeValue } from './WaComposer';
@@ -14,7 +16,14 @@ import { WaRejection } from './WaRejection';
 
 const groups: VariableGroup[] = [
     { key: 'contacto', label: 'Contacto', items: [{ expr: "{{ contacto.nombre | default: 'hola' }}", label: 'Nombre (con respaldo)', example: 'Laura' }] },
-    { key: 'tienda', label: 'Tu negocio', items: [{ expr: '{{ tienda.nombre }}', label: 'Nombre del negocio', example: 'Pinturas del Eje' }] },
+    {
+        key: 'tienda',
+        label: 'Tu negocio',
+        items: [
+            { expr: '{{ tienda.nombre }}', label: 'Nombre del negocio', example: 'Pinturas del Eje' },
+            { expr: '{{ tienda.url }}', label: 'Página del negocio', example: 'https://pinturas.co' },
+        ],
+    },
 ];
 
 const workspace = (abilities: Ability[]): Workspace => ({
@@ -107,6 +116,43 @@ describe('editor de WhatsApp (0.28.0)', () => {
         expect(screen.getByLabelText<HTMLTextAreaElement>('Texto del mensaje').value).toBe('[Nombre del negocio] te espera.');
     });
 
+    it('el enlace de un botón se lee con el nombre del dato y se guarda en Liquid (0.84.0)', () => {
+        const onChange = vi.fn();
+        function Link() {
+            const [value, setValue] = useState<WaComposeValue>({ body_text: 'Hola.', category: 'marketing', wa_compose: { footer: null, buttons: [{ type: 'URL', text: 'Ver', url: '{{ tienda.url }}/ofertas' }] } });
+            return (
+                <WaComposer
+                    value={value}
+                    onChange={(patch) => {
+                        onChange(patch.wa_compose?.buttons[0]?.url);
+                        setValue((v) => ({ ...v, ...patch }));
+                    }}
+                />
+            );
+        }
+        wrap(<Link />);
+        const url = screen.getByLabelText<HTMLInputElement>('Enlace del botón 1');
+        expect(url.value).toBe('[Página del negocio]/ofertas');
+        expect(document.body.textContent).not.toContain('{{');
+        // Con los datos de ejemplo, a dónde lleva.
+        expect(screen.getByText('https://pinturas.co/ofertas')).toBeTruthy();
+
+        fireEvent.change(url, { target: { value: '[Página del negocio]/nuevo' } });
+        expect(onChange).toHaveBeenLastCalledWith('{{ tienda.url }}/nuevo');
+        fireEvent.change(url, { target: { value: 'https://otra.co/' } });
+        expect(onChange).toHaveBeenLastCalledWith('https://otra.co/');
+
+        // El selector del enlace solo ofrece direcciones (un nombre ahí no abre nada).
+        fireEvent.keyDown(screen.getByRole('button', { name: 'Usar un enlace de tus datos en el botón 1' }), { key: 'Enter' });
+        expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([expect.stringContaining('Página del negocio')]);
+    });
+
+    it('el botón de los datos se llama igual a la vista y para el lector de pantalla (0.84.0)', () => {
+        wrap(<Harness initial="Hola" onBody={vi.fn()} />);
+        const button = screen.getByRole('button', { name: 'Agregar un dato' });
+        expect(button.textContent).toBe('Agregar un dato');
+    });
+
     it('la burbuja usa los datos de un cliente real del negocio', async () => {
         wrap(<Harness initial="Hola {{ contacto.nombre | default: 'hola' }}, te esperamos." onBody={vi.fn()} />);
         await waitFor(() => expect(screen.getByText('Con los datos de Andrea Ríos, un cliente real')).toBeTruthy());
@@ -126,6 +172,28 @@ describe('editor de WhatsApp (0.28.0)', () => {
         expect(screen.getByText('Cámbiala a marketing.')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: /Corregir con IA/ }));
         await waitFor(() => expect(onFix).toHaveBeenCalledWith('Hola {{ contacto.nombre }}, ¿cómo vas?'));
+    });
+});
+
+describe('los datos se leen con su nombre en todos los campos (0.84.0)', () => {
+    afterEach(cleanup);
+
+    it('en el SMS y en el asunto de un correo, y se guardan en Liquid', () => {
+        const sms = vi.fn();
+        wrap(<SmsEditor text="{{ tienda.nombre }}: tu pedido salió" allowMultipart={false} limits={null} canEdit onChange={sms} />);
+        const text = screen.getByLabelText<HTMLTextAreaElement>('Mensaje');
+        expect(text.value).toBe('[Nombre del negocio]: tu pedido salió');
+        fireEvent.change(text, { target: { value: '[Nombre del negocio]: hola, [Nombre del cliente]' } });
+        expect(sms).toHaveBeenLastCalledWith({ body_text: "{{ tienda.nombre }}: hola, {{ contacto.nombre | default: 'hola' }}" });
+        cleanup();
+
+        const subject = vi.fn();
+        wrap(<LiquidField id="asunto" label="Asunto" value="¡Gracias, {{ contacto.nombre }}!" onChange={subject} disabled={false} max={80} />);
+        const input = screen.getByLabelText<HTMLInputElement>('Asunto');
+        expect(input.value).toBe('¡Gracias, [Nombre del cliente]!');
+        // Se escribió sin el respaldo del catálogo: al guardar queda como estaba.
+        fireEvent.change(input, { target: { value: '¡Gracias por venir, [Nombre del cliente]!' } });
+        expect(subject).toHaveBeenLastCalledWith('¡Gracias por venir, {{ contacto.nombre }}!');
     });
 });
 

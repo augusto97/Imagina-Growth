@@ -47,7 +47,7 @@ export const FlowEdge = memo(function FlowEdge({
                 {label !== null ? (
                     <div
                         className={cn(
-                            'igr:absolute igr:max-w-40 igr:truncate igr:rounded-full igr:border igr:bg-card igr:px-2 igr:py-0.5 igr:text-[11px] igr:font-medium igr:leading-tight igr:shadow-xs',
+                            'igr:absolute igr:max-w-40 igr:truncate igr:rounded-full igr:border igr:bg-card igr:px-2 igr:py-0.5 igr:text-caption igr:font-medium igr:leading-tight igr:shadow-xs',
                             selected ? 'igr:border-primary igr:text-primary' : 'igr:text-muted-foreground',
                         )}
                         style={{ transform: `translate(-50%, -50%) translate(${labelPos.x}px, ${labelPos.y}px)`, pointerEvents: 'none' }}

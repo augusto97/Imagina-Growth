@@ -54,18 +54,27 @@ export function buildDictionary(groups: VariableGroup[], friendly: Record<string
 
 /**
  * Suma al diccionario las expresiones del texto que no están en el catálogo (p. ej. otro respaldo del nombre), con el
- * nombre de su dato si se conoce, así siempre se vuelve a la misma expresión.
+ * nombre de su dato si se conoce, así siempre se vuelve a la misma expresión. Si el texto usa ese dato de una sola manera, se
+ * llama igual que en el catálogo (0.84.0): «[Nombre del cliente 2]» solo sale si de verdad hay dos distintos.
  */
 export function extendDictionary(dict: WaToken[], liquid: string): WaToken[] {
     const out = [...dict];
     const taken = new Set(out.map((d) => d.label));
-    for (const raw of liquid.match(EXPR) ?? []) {
-        const expr = normExpr(raw);
+    const used = new Set((liquid.match(EXPR) ?? []).map(normExpr));
+    for (const expr of used) {
         if (out.some((d) => d.expr === expr)) continue;
-        const same = out.find((d) => exprPath(d.expr) === exprPath(expr));
-        out.push({ label: unique(same?.label ?? (exprPath(expr) || expr), taken), expr, example: same?.example ?? '' });
+        const i = out.findIndex((d) => exprPath(d.expr) === exprPath(expr));
+        const same = out[i];
+        if (same && !used.has(same.expr)) out[i] = { ...same, expr };
+        else out.push({ label: unique(same?.label ?? (exprPath(expr) || expr), taken), expr, example: same?.example ?? '' });
     }
     return out;
+}
+
+/** La ficha de un dato del selector: la misma expresión o, si el texto ya usa ese dato con otro respaldo, la que tiene. */
+export function findToken(dict: WaToken[], expr: string): WaToken | undefined {
+    const norm = normExpr(expr);
+    return dict.find((d) => d.expr === norm) ?? dict.find((d) => exprPath(norm) !== '' && exprPath(d.expr) === exprPath(norm));
 }
 
 /** Liquid → texto con fichas. Lo que no está en el diccionario queda tal cual. */

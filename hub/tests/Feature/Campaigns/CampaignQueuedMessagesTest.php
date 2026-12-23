@@ -187,7 +187,7 @@ it('la revisión del estado a mitad del lote detiene los que faltaban', function
     config(['igr-messaging.warmup' => []]);
     $this->people = array_map(fn (int $i) => $this->contact('Otra '.$i, ['email']), range(1, 40));
     $campaign = $this->readyCampaign([$this->segmentOf('Cuarenta', $this->people)], [], 'email');
-    $campaign->forceFill(['status' => Campaign::SENDING, 'started_at' => now()])->save();
+    $campaign->forceFill(['status' => Campaign::SCHEDULED])->save();
     $this->inWs(function () use ($campaign) {
         app(CampaignSender::class)->materialize($this->ws, $campaign);
         $done = 0;

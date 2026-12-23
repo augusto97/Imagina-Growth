@@ -8,6 +8,7 @@ use App\Domain\Flows\Graph\Filters;
 use App\Domain\Flows\Jobs\EnterFlowJob;
 use App\Domain\Flows\Support\EventProps;
 use App\Domain\Flows\Support\LiveRunHint;
+use App\Domain\Flows\Support\RunSubject;
 use App\Domain\Flows\Support\TriggerOrder;
 use App\Domain\Flows\Triggers\FlowSignals;
 use App\Domain\Flows\Triggers\TriggerIndex;
@@ -26,11 +27,17 @@ use Throwable;
  * por evento) los atiende. Nunca rompe la ingesta: los errores se reportan y se sigue.
  *
  * Contra las ráfagas (p. ej. `product.viewed` del abandono de navegación, 0.42.0): no encola si la persona ya tiene
- * un run vivo en ese flujo (`LiveRunHint`), y `EnterFlowJob` es único por flujo y contacto mientras espera en la cola.
+ * un run vivo en ese flujo (`LiveRunHint`), y `EnterFlowJob` es único por flujo y contacto mientras espera en la cola. Con
+ * una cita, un pedido, un envío o una suscripción, las dos cosas son por eso y no por la persona (0.84.0, `RunSubject`).
+ *
+ * Lo que la tienda manda más de tres días tarde no empieza nada (0.84.0, `EventIngested::lateBy`); sí detiene o despierta lo
+ * que ya iba.
  */
 final class RouteFlowTriggers
 {
     private const PAYMENT_METHOD = 'order.payment_method.id';
+
+    private const MAX_LATE_HOURS = 72;
 
     public function __construct(
         private readonly TriggerIndex $index,
@@ -56,14 +63,16 @@ final class RouteFlowTriggers
                 return;
             }
             $clean = null;
-            foreach ($lookup['triggers'] as $trigger) {
+            $site = $event->siteId !== '' ? $event->siteId : null;
+            $subject = RunSubject::of($event->event, $props, $site);
+            foreach ($event->lateBy(self::MAX_LATE_HOURS) ? [] : $lookup['triggers'] as $trigger) {
                 // Ya va por ese flujo: EnterFlow lo negaría (nunca dos runs vivos); no se encola (0.42.0).
-                if (LiveRunHint::has($event->workspaceId, (string) $trigger['flow'], $event->contactId)) {
+                if (LiveRunHint::has($event->workspaceId, (string) $trigger['flow'], $event->contactId, $subject)) {
                     continue;
                 }
                 if (Filters::matches((array) $trigger['filters'], $props) || $this->matchesCod((array) $trigger['filters'], $props, $event)) {
                     $clean ??= EventProps::of($event->event, $props);
-                    EnterFlowJob::dispatch($event->workspaceId, $trigger['flow'], $event->contactId, $event->event, $event->eventId, $clean);
+                    EnterFlowJob::dispatch($event->workspaceId, $trigger['flow'], $event->contactId, $event->event, $event->eventId, $clean, $site);
                 }
             }
             if ($lookup['wake']) {
@@ -71,7 +80,7 @@ final class RouteFlowTriggers
                 if ($workspace !== null) {
                     $contactId = $event->contactId;
                     $at = is_string($event->envelope['occurred_at'] ?? null) ? CarbonImmutable::parse($event->envelope['occurred_at']) : null;
-                    $this->current->run($workspace, fn () => $this->signals->onEvent($contactId, $event->event, $event->eventId, $props, $at));
+                    $this->current->run($workspace, fn () => $this->signals->onEvent($contactId, $event->event, $event->eventId, $props, $at, $site));
                 }
             }
         } catch (Throwable $e) {

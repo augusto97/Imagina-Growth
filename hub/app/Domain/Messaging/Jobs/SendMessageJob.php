@@ -15,6 +15,8 @@ use App\Domain\Contacts\Models\Contact;
 use App\Domain\Flows\Support\PurchaseSinceTrigger;
 use App\Domain\Flows\Support\TriggerOrder;
 use App\Domain\Inbox\Realtime\ChatPulse;
+use App\Domain\Inbox\Support\ChatOrder;
+use App\Domain\Inbox\Support\TeamStepsIn;
 use App\Domain\Messaging\Channels\Data\OutgoingMessage;
 use App\Domain\Messaging\Channels\DriverRegistry;
 use App\Domain\Messaging\Channels\UsesOwnMessageId;
@@ -58,7 +60,8 @@ use Throwable;
  * 1. Revisa otra vez la ventana legal justo antes del proveedor: si la cola se
  *    demoró y ya cerró, el mensaje queda `deferred` hasta la siguiente apertura
  *    (lo vuelve a encolar `igr:messages:requeue`, cada minuto).
- * 2. Topes de la cuenta: calentamiento del dominio y topes fijos del WhatsApp no oficial.
+ * 2. Lo de un chat sale en orden (0.84.0, `ChatOrder`): si el de antes sigue en la fila, lo espera. Después, los topes de la
+ *    cuenta: calentamiento del dominio y topes fijos del WhatsApp no oficial.
  * 3. Límite de velocidad por cuenta (Redis).
  * 4. Pasa a `sending` de forma atómica (un reintento nunca envía dos veces) y
  *    llama al driver. Un error transitorio vuelve a `queued` con espera; uno
@@ -69,6 +72,8 @@ use Throwable;
  *    el ID queda en `provider_message_id` al pasar a `sending`: si su reporte
  *    llega durante la llamada y ya dejó el mensaje entregado o fallido, la
  *    respuesta del envío no lo pisa.
+ *    Ya tomado, su cupo pasa al día en que sale (0.84.0, `waitsForQuota`): si se preparó otro día y hoy la persona ya
+ *    recibió otra promoción, espera al siguiente día con cupo.
  * 5. Si la falla es de la cuenta y no de la persona (0.77.0, `ChannelFault`), se anota en `ChannelHealth` y el mensaje no se
  *    pierde: espera a que la cuenta vuelva (`HoldMessage`). Con la cuenta con problemas sale uno de prueba cada pocos minutos.
  * 6. Si se envió y el proveedor no contestó (0.78.0, `LostAnswer`), marketing no se repite y lo demás se repite una vez.
@@ -213,6 +218,13 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             return;
         }
 
+        // El de antes de este chat todavía no sale: se le espera, para que no lleguen en otro orden (0.84.0).
+        if (ChatOrder::waits($message)) {
+            $this->release(1);
+
+            return;
+        }
+
         // 2. Topes de la cuenta (calentamiento, WhatsApp no oficial). Una respuesta del chat a quien escribió en las
         // últimas 24 h no cuenta para los topes del número no oficial (0.10.3).
         $capped = ! SendCaps::exempt($account, $message);
@@ -247,6 +259,11 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         }
         $claimed = array_diff_key($claim, ['updated_at' => true]);
         $message->forceFill($claimed)->syncOriginalAttributes(array_keys($claimed));
+        if ($this->waitsForQuota($workspace, $message, $policy, $request)) {
+            $this->releaseCap($account, $capped);
+
+            return;
+        }
         try {
             $result = $driver->send($account, new OutgoingMessage(
                 $message->publicId(),
@@ -324,7 +341,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         if ($result->retryable && $attempts < self::MAX_PROVIDER_ATTEMPTS) {
             $payload['attempts'] = $attempts;
             $message->forceFill(['status' => 'queued', 'payload' => $payload, 'failed_reason' => $result->error, 'error_code' => $result->errorCode])->save();
-            $this->release(self::BACKOFF[min($attempts - 1, count(self::BACKOFF) - 1)]);
+            $waits = in_array($message->source_type, ChatPulse::LIVE_SOURCES, true) ? ChatOrder::BACKOFF : self::BACKOFF;
+            $this->release($waits[min($attempts - 1, count($waits) - 1)]);
 
             return;
         }
@@ -338,6 +356,8 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
             // La plantilla no sirve para nadie: la campaña queda en pausa y este espera con los demás.
             $message->forceFill(['status' => 'deferred', 'deferred_until' => null, 'policy_reason' => PolicyDecision::CAMPAIGN_PAUSED, 'failed_reason' => $result->error, 'error_code' => $result->errorCode])->save();
 
+            return;
+        } elseif ($hold->pausedTemplate($workspace, $message, $account, $result->errorCode, $result->error)) {
             return;
         }
         $this->fail($message, $policy, $request, $events, (string) $result->error, $result->errorCode);
@@ -381,6 +401,10 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
                 return PolicyDecision::CAMPAIGN_PAUSED;
             }
         }
+        // La IA lo escribió y, mientras esperaba, alguien del equipo respondió, tomó el chat o la apagó (0.84.0).
+        if (TeamStepsIn::whileQueued($message)) {
+            return PolicyDecision::TEAM_FIRST;
+        }
         // Un aviso del navegador vale lo que dice su `ttl` (un día; el del carrito, 12 horas). Uno más viejo se descarta: así
         // los que se acumularon cuando nadie atendía `messages:push` no llegan de golpe.
         if ($message->channel === Channel::Push) {
@@ -400,6 +424,29 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         }
 
         return $request->kind->isCommercial() && PurchaseSinceTrigger::happened($message) ? PolicyDecision::ALREADY_BOUGHT : null;
+    }
+
+    /**
+     * Una promoción al día, contada el día en que sale (0.84.0, `SendPolicy::onDeparture`). El mensaje ya es de este proceso: si
+     * se preparó otro día, su cupo pasa a hoy; si hoy la persona ya recibió otra, vuelve a esperar y el motivo queda a la
+     * vista. Devuelve true si no debe salir todavía.
+     */
+    private function waitsForQuota(Workspace $workspace, Message $message, SendPolicy $policy, PolicyRequest $request): bool
+    {
+        $quota = $policy->onDeparture($request, $message->quotaAt());
+        if ($quota === null) {
+            return false;
+        }
+        if ($quota->allowed()) {
+            $message->forceFill(['quota_at' => now()])->save();
+
+            return false;
+        }
+        $message->forceFill(['status' => 'deferred', 'deferred_until' => $quota->until, 'policy_reason' => $quota->reason])->save();
+        DeferralLog::record($workspace, $quota->reason);
+        ChatPulse::delivery($message);
+
+        return true;
     }
 
     /** El contacto del mensaje; si se fusionó mientras esperaba, el que quedó. */
@@ -426,7 +473,7 @@ final class SendMessageJob implements ShouldQueue, WorkspaceAware
         $message->forceFill(['status' => 'failed', 'failed_reason' => mb_substr($reason, 0, 500), 'error_code' => $code])->save();
         ChatPulse::delivery($message);
         if ($releaseQuota) {
-            $policy->release($request, CarbonImmutable::instance($message->queued_at ?? now()));
+            $policy->release($request, $message->quotaAt());
         }
         $workspace = Workspace::query()->findOrFail($message->workspace_id);
         $events->emit($workspace, $message, 'message.failed', ['reason' => mb_substr($reason, 0, 500), 'error_code' => $code]);

@@ -32,6 +32,11 @@ function moneyMessage($test, Contact $contact, string $direction, string $at, ar
         'source_type' => $direction === 'out' ? 'campaign' : 'inbox', 'status' => $direction === 'out' ? 'delivered' : 'received',
         'sent_at' => $direction === 'out' ? $at : null, 'created_at' => $at, 'updated_at' => $at,
     ]);
+    // Como al enviar de verdad: el mensaje de una campaña es el de su destinatario.
+    if ($direction === 'out' && isset($cols['campaign_id'])) {
+        DB::table('campaign_recipients')->insert(['workspace_id' => $test->ws->id, 'campaign_id' => $cols['campaign_id'], 'contact_id' => $contact->id,
+            'status' => 'sent', 'message_id' => $id, 'created_at' => $at, 'updated_at' => $at]);
+    }
 
     return $id;
 }
@@ -155,7 +160,8 @@ it('la lista y el reporte de automatizaciones traen respuestas y ventas en el ch
     $month = collect($res->json('data'))->firstWhere('name', 'Recompra')['month'];
     expect($month)->toMatchArray(['revenue' => '80000.00', 'orders' => 1, 'replied' => 1, 'chat_sales' => ['revenue' => '25000.00', 'orders' => 1]])
         ->and($res->json('meta.totals'))->toMatchArray(['revenue' => '80000.00', 'orders' => 1, 'replied' => 1, 'chat_sales' => ['revenue' => '25000.00', 'orders' => 1], 'messages' => 1])
-        ->and($res->json('meta.totals.previous'))->toMatchArray(['revenue' => '0.00', 'orders' => 0]);
+        // Su primera venta es del 12 de noviembre: no hay un tramo con qué comparar (0.84.0).
+        ->and($res->json('meta.totals'))->toMatchArray(['previous' => null]);
 
     $summary = $this->actingAs($this->owner)->getJson("/api/w/{$this->ws->publicId()}/flows/{$flow->publicId()}/analytics?days=30")->assertOk()->json('summary');
     expect($summary)->toMatchArray(['attributed_orders' => 1, 'attributed_revenue' => '80000.00', 'replied' => 1,

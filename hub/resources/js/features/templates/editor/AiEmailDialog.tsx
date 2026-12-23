@@ -82,7 +82,7 @@ export function AiEmailDialog({ open, onOpenChange, category, business, compose,
                         }}
                     >
                         <div className="igr:space-y-1.5">
-                            <p className="igr:text-[13px] igr:font-medium">{t('templates.ai.kindLabel')}</p>
+                            <p className="igr:text-support igr:font-medium">{t('templates.ai.kindLabel')}</p>
                             <ChipGroup label={t('templates.ai.kindLabel')}>
                                 {AI_EMAIL_KINDS.map((kind) => (
                                     <Chip key={kind} pressed={form.kind === kind} disabled={write.isPending} onClick={() => setForm((f) => ({ ...f, kind }))}>
@@ -127,9 +127,9 @@ export function AiEmailDialog({ open, onOpenChange, category, business, compose,
                                 />
                             </div>
                         </div>
-                        <p className="igr:text-xs igr:leading-relaxed igr:text-muted-foreground">{t(utility ? 'templates.ai.utilityNote' : 'templates.ai.offerHelp')}</p>
+                        <p className="igr:text-caption igr:leading-relaxed igr:text-muted-foreground">{t(utility ? 'templates.ai.utilityNote' : 'templates.ai.offerHelp')}</p>
                         {write.isPending ? (
-                            <p className="igr:flex igr:items-center igr:gap-2 igr:rounded-lg igr:bg-brand-soft igr:px-3 igr:py-2 igr:text-[13px] igr:text-brand-soft-foreground" role="status">
+                            <p className="igr:flex igr:items-center igr:gap-2 igr:rounded-lg igr:bg-brand-soft igr:px-3 igr:py-2 igr:text-support igr:text-brand-soft-foreground" role="status">
                                 <Sparkles className="igr:size-4 igr:shrink-0 igr:animate-pulse" aria-hidden />
                                 {t('templates.ai.writing')}
                             </p>
@@ -140,7 +140,7 @@ export function AiEmailDialog({ open, onOpenChange, category, business, compose,
                     <div className="igr:space-y-3">
                         <div className="igr:flex igr:items-center igr:justify-between igr:gap-2">
                             <AiBadge />
-                            <span className="igr:text-xs igr:text-muted-foreground">{t('templates.ai.sampleData')}</span>
+                            <span className="igr:text-caption igr:text-muted-foreground">{t('templates.ai.sampleData')}</span>
                         </div>
                         {shown !== null ? (
                             <EmailMock business={business} subject={preview.data?.subject ?? lines?.subject ?? null} preheader={preview.data?.preheader ?? lines?.preheader ?? null} html={shown} htmlHeight={400} />
@@ -157,12 +157,12 @@ export function AiEmailDialog({ open, onOpenChange, category, business, compose,
                             </Callout>
                         ) : null}
                         {canFillSubject ? (
-                            <label className="igr:flex igr:items-center igr:gap-2 igr:text-[13px]">
+                            <label className="igr:flex igr:items-center igr:gap-2 igr:text-support">
                                 <Checkbox checked={withSubject} onChange={(e) => setWithSubject(e.target.checked)} />
                                 {t('templates.ai.useSubject')}
                             </label>
                         ) : null}
-                        <p className="igr:text-xs igr:text-muted-foreground">{t('templates.ai.replaceNote')}</p>
+                        <p className="igr:text-caption igr:text-muted-foreground">{t('templates.ai.replaceNote')}</p>
                         <FieldError message={write.isError ? copilotError(write.error, t('copilot.errors.generic')) : undefined} />
                     </div>
                 )}

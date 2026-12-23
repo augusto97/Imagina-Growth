@@ -1,20 +1,14 @@
-import { ChevronDown, Lightbulb, Mail, MessageCircle, PlugZap, Smartphone, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { InlineFold } from '@/components/ui/fold';
 import { errorMessage } from '@/features/contacts/errors';
 import { useCan, useWorkspace } from '@/hooks/useWorkspace';
 import { cn } from '@/lib/cn';
 import { toast } from '@/stores/toast';
 import { useCreateCalendarCampaign } from './api';
-import { campaignAudienceLine, campaignChannelLine } from './channel';
 import { DateBadge } from './DateBadge';
-import { KIND_STYLE, momentKind } from './kinds';
 import type { CalendarMoment } from './types';
-
-const CHANNEL_ICON = { whatsapp: MessageCircle, email: Mail, sms: Smartphone } as const;
 
 /** «lunes, 7 de diciembre» de una fecha Y-m-d (sin zona). */
 export function momentDate(ymd: string, locale: string, withWeekday = false): string {
@@ -53,77 +47,50 @@ export function useCreateMomentCampaign() {
 }
 
 /**
- * Un momento del calendario comercial con su campaña sugerida: cuándo es, cuántos días faltan, cuándo conviene
- * enviarla, por qué canal, con qué plantilla y a quién, las ideas y el botón para dejarla lista en un clic.
+ * Una fecha del calendario en una fila (0.84.0): cuándo es, cuántos días faltan y cuándo conviene enviarla, las ideas y el botón para
+ * dejar la campaña lista. Por qué canal sale y a cuántas personas se dice una sola vez, arriba de la lista.
  */
-export function MomentCard({ moment: m, compact = false }: { moment: CalendarMoment; compact?: boolean }) {
+export function MomentRow({ moment: m }: { moment: CalendarMoment }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const canManage = useCan('manageMarketing');
     const { run, pending, key } = useCreateMomentCampaign();
-    const Icon = m.campaign.channel === null ? PlugZap : CHANNEL_ICON[m.campaign.channel];
-    const range = m.ends !== m.date ? t('campaigns.moments.range', { from: momentDate(m.date, workspace.locale), to: momentDate(m.ends, workspace.locale) }) : momentDate(m.date, workspace.locale, true);
-    const soon = m.days_left <= 14;
+    const range = m.ends !== m.date ? t('campaigns.moments.range', { from: momentDate(m.date, workspace.locale), to: momentDate(m.ends, workspace.locale) }) : null;
+    const now = m.days_left <= 0;
 
     return (
-        <Card className={cn('igr:flex igr:flex-col igr:p-4', soon && 'igr:border-primary/30')}>
-            <div className="igr:flex igr:items-start igr:gap-3">
-                <DateBadge ymd={m.date} kind={momentKind(m.key)} />
-                <div className="igr:min-w-0 igr:flex-1">
-                    <h3 className="igr:font-semibold igr:leading-snug igr:text-foreground">{m.name}</h3>
-                    <p className="igr:text-support igr:text-muted-foreground">
-                        <span className={cn('igr:font-medium', KIND_STYLE[momentKind(m.key)].text)}>{t(`campaigns.moments.kind.${momentKind(m.key)}`)}</span> · {range}
-                    </p>
-                </div>
-                <Badge variant={m.days_left <= 0 ? 'success' : soon ? 'brand' : 'secondary'} className="igr:shrink-0 igr:tabular-nums">
-                    {m.days_left <= 0 ? t('campaigns.moments.now') : t('campaigns.moments.daysLeft', { count: m.days_left })}
-                </Badge>
+        <li className="igr:flex igr:flex-wrap igr:items-start igr:gap-x-4 igr:gap-y-3 igr:p-4 igr:sm:flex-nowrap">
+            <DateBadge ymd={m.date} />
+            <div className="igr:min-w-0 igr:flex-1 igr:basis-48 igr:space-y-0.5">
+                <h3 className="igr:text-body igr:font-medium igr:text-foreground">{m.name}</h3>
+                <p className="igr:text-support igr:text-muted-foreground">
+                    <span className={cn('igr:tabular-nums', now && 'igr:font-medium igr:text-success')}>{now ? t('campaigns.moments.now') : t('campaigns.moments.daysLeft', { count: m.days_left })}</span>
+                    {range ? <> · {range}</> : null}
+                </p>
+                <p className="igr:text-support igr:text-muted-foreground">{sendOnText(t, m.send_on, workspace.locale, workspace.timezone)}</p>
+                {m.ideas.length > 0 ? (
+                    <InlineFold className="igr:pt-1" label={<span className="igr:font-medium igr:text-primary">{t('campaigns.moments.ideas', { count: m.ideas.length })}</span>}>
+                        <ul className="igr:mt-1 igr:list-disc igr:space-y-0.5 igr:pl-5 igr:text-support igr:text-muted-foreground">
+                            {m.ideas.map((idea) => (
+                                <li key={idea}>{idea}</li>
+                            ))}
+                        </ul>
+                    </InlineFold>
+                ) : null}
             </div>
-            <dl className="igr:mt-3 igr:space-y-1.5 igr:rounded-lg igr:bg-muted/40 igr:p-3 igr:text-support">
-                <div className="igr:flex igr:gap-2">
-                    <dt className="igr:sr-only">{t('campaigns.moments.sendOnLabel')}</dt>
-                    <dd className="igr:font-medium igr:text-foreground">{sendOnText(t, m.send_on, workspace.locale, workspace.timezone)}</dd>
-                </div>
-                <div className="igr:flex igr:items-start igr:gap-2">
-                    <dt className="igr:sr-only">{t('campaigns.moments.channelLabel')}</dt>
-                    <Icon className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                    <dd className="igr:min-w-0 igr:text-muted-foreground">{campaignChannelLine(t, m.campaign)}</dd>
-                </div>
-                <div className="igr:flex igr:items-start igr:gap-2">
-                    <dt className="igr:sr-only">{t('campaigns.moments.audienceLabel')}</dt>
-                    <Users className="igr:mt-0.5 igr:size-3.5 igr:shrink-0 igr:text-muted-foreground" aria-hidden />
-                    <dd className="igr:min-w-0 igr:text-muted-foreground">{campaignAudienceLine(t, m.campaign)}</dd>
-                </div>
-            </dl>
-            {!compact && m.ideas.length > 0 ? (
-                <details className="igr:group igr:mt-2">
-                    <summary className="igr:inline-flex igr:cursor-pointer igr:list-none igr:items-center igr:gap-1 igr:rounded-sm igr:text-caption igr:font-medium igr:text-primary igr:focus-visible:outline-none igr:focus-visible:ring-2 igr:focus-visible:ring-ring">
-                        <Lightbulb className="igr:size-3.5" aria-hidden />
-                        {t('campaigns.moments.ideas', { count: m.ideas.length })}
-                        <ChevronDown className="igr:size-3.5 igr:transition-transform igr:group-open:rotate-180" aria-hidden />
-                    </summary>
-                    <ul className="igr:mt-1.5 igr:list-disc igr:space-y-0.5 igr:pl-5 igr:text-caption igr:text-muted-foreground">
-                        {m.ideas.map((idea) => (
-                            <li key={idea}>{idea}</li>
-                        ))}
-                    </ul>
-                </details>
-            ) : null}
-            <div className="igr:mt-auto igr:flex igr:flex-wrap igr:gap-2 igr:pt-4">
+            <div className="igr:w-full igr:pl-16 igr:sm:w-auto igr:sm:pl-0">
                 {m.campaign_id ? (
-                    <Button asChild size="sm" variant="outline">
-                        <Link to={`/w/${workspace.id}/campanas/${m.campaign_id}`}>{t('campaigns.moments.open')}</Link>
+                    <Button asChild size="sm" variant="ghost">
+                        <Link to={`/w/${workspace.id}/campanas/${m.campaign_id}`} aria-label={t('campaigns.listV2.openMoment', { name: m.name })}>
+                            {t('campaigns.moments.open')}
+                        </Link>
                     </Button>
-                ) : canManage && m.campaign.channel === null ? (
-                    <Button asChild size="sm" variant="outline">
-                        <Link to={`/w/${workspace.id}/conexiones`}>{t('campaigns.calendarWa.connect')}</Link>
-                    </Button>
-                ) : canManage ? (
-                    <Button size="sm" loading={pending && key === m.key} onClick={() => run(m)}>
+                ) : canManage && m.campaign.channel !== null ? (
+                    <Button size="sm" variant="soft" loading={pending && key === m.key} onClick={() => run(m)} aria-label={t('campaigns.listV2.createMoment', { name: m.name })}>
                         {t('campaigns.moments.create')}
                     </Button>
                 ) : null}
             </div>
-        </Card>
+        </li>
     );
 }

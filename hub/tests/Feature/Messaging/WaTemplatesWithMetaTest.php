@@ -114,6 +114,12 @@ it('cuando Meta pausa o rechaza una plantilla, se enteran todos los números que
     $post('REJECTED', 'ABUSIVE_CONTENT');
     expect([wtmStatus($first), wtmStatus($second)])->toBe(['REJECTED', 'REJECTED'])
         ->and(WaTemplate::withoutWorkspaceScope()->whereKey($second->id)->value('rejected_reason'))->toBe('ABUSIVE_CONTENT');
+
+    // La lista lo dice en palabras y con qué cambiar, no con el código de Meta (0.84.0).
+    $listed = collect($this->actingAs($this->owner)->getJson("{$this->api}/wa-templates?account_id={$this->wa->publicId()}")->assertOk()->json('data'))->keyBy('id');
+    expect($listed[$first->publicId()])->toMatchArray(['rejected_text' => 'el contenido no cumple las políticas'])
+        ->and($listed[$first->publicId()]['rejected_advice'])->toStartWith('Escribe el mensaje más claro y directo')
+        ->and($listed[$other->publicId()])->toMatchArray(['rejected_text' => null, 'rejected_advice' => null]);
 });
 
 it('una vez al día se ponen al día con Meta: la que ya no está queda «Ya no está en Meta» y un número que falla no frena a los demás', function () {

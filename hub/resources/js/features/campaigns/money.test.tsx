@@ -100,6 +100,16 @@ describe('la lista de campañas', () => {
         expect(screen.getByText('Vendieron este mes')).toBeInTheDocument();
         expect(screen.getByText('3 ventas')).toBeInTheDocument();
         expect(screen.getByText('Te respondieron este mes')).toBeInTheDocument();
-        expect(screen.getByText(/respondieron 84 → 12 ventas en el chat · .*600\.000 vendidos en el chat/)).toBeInTheDocument();
+        // Sin repetir cuántas respondieron, que ya es la cifra (0.84.0).
+        expect(screen.getByText(/^12 ventas en el chat: .*600\.000$/)).toBeInTheDocument();
+    });
+
+    it('con el mes en cero no sale ninguna cifra, y sin dato anterior no se compara (0.84.0)', () => {
+        const zero = { currency: 'COP', window_days: 5, month: { from: '2026-12-01', to: '2026-12-31', revenue: '0.00', orders: 0, replied: 0, chat_sales: { revenue: '0.00', orders: 0 } }, sent: { month: 0, previous: 0 } };
+        const { container, rerender } = render(wrap(<MonthSummary meta={zero} store />));
+        expect(container.querySelector('dl')).toBeNull();
+        rerender(wrap(<MonthSummary meta={{ ...zero, month: { ...zero.month, replied: 2 } }} store />));
+        expect(container.querySelector('dl')).not.toBeNull();
+        expect(container.textContent).not.toMatch(/mes anterior|respondieron 2/);
     });
 });

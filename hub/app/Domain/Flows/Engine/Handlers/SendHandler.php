@@ -21,6 +21,8 @@ use App\Domain\Messaging\Enums\MessageKind;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\ChannelHealth;
 use App\Domain\Templates\Exceptions\TemplateRenderException;
+use App\Domain\Templates\Support\TemplateNeeds;
+use App\Domain\Templates\Support\WhatsAppApproval;
 use App\Support\Ids\PrefixedId;
 use Carbon\CarbonImmutable;
 
@@ -34,6 +36,12 @@ use Carbon\CarbonImmutable;
  *
  * Con el canal caído (0.77.0) el paso espera y vuelve a intentar cada `RETRY_MINUTES` hasta un día; antes seguía por «falló» y el
  * mensaje se perdía. Si una persona quitó el canal o lo puso en pausa, no espera.
+ *
+ * Con la plantilla de WhatsApp en pausa, rechazada o en revisión en Meta (0.84.0) espera igual, porque suele volver en horas. Si el
+ * paso tiene salida «falló» (un correo de respaldo), sigue por ahí de una vez: la persona recibe su mensaje sin esperar.
+ *
+ * Un mensaje que muestra un cupón no sale con el código en blanco (0.84.0): si la tienda no lo creó, o el recorrido no tiene el paso
+ * que lo crea, este paso falla con `no_coupon` y el recorrido sigue.
  */
 final class SendHandler implements NodeHandler
 {
@@ -56,9 +64,18 @@ final class SendHandler implements NodeHandler
         if ($state->isHoldout()) {
             return $state->skipHoldout($channel, $kind);
         }
+        // Ya esperaba por la plantilla: se mira antes de volver a armar el mensaje.
+        if (isset($state->stepDetails()['template_down_since']) && ($wait = self::waitForTemplate($state, $node, $channel)) !== null) {
+            return $wait;
+        }
         $templateId = TemplateRef::resolve($state->workspace->id, $channel->value, $config['template_id'] ?? null, $config['template_key'] ?? null);
         if ($templateId === null) {
-            return Outcome::next('failed', 'failed', ['reason' => 'no_template'], fallback: true);
+            return self::waitForTemplate($state, $node, $channel) ?? Outcome::next('failed', 'failed', ['reason' => 'no_template'], fallback: true);
+        }
+
+        $context = TemplateContext::build($state);
+        if (! isset($context['cupon']) && in_array('cupon', TemplateNeeds::forWorkspace($state->workspace->id, [$templateId])[$templateId]['needs'] ?? [], true)) {
+            return Outcome::next('failed', 'failed', ['reason' => 'no_coupon'], fallback: true);
         }
 
         $to = null;
@@ -78,7 +95,7 @@ final class SendHandler implements NodeHandler
                 sourceType: 'flow',
                 sourceId: $state->flow->id,
                 templateId: $templateId,
-                context: TemplateContext::build($state),
+                context: $context,
                 idempotencyKey: $state->idempotencyKey($node['id']),
                 flowId: $state->flow->id,
                 to: $to,
@@ -92,18 +109,49 @@ final class SendHandler implements NodeHandler
         }
 
         if ($result->status === DispatchResult::DENIED && $result->reason === PolicyDecision::CHANNEL_UNAVAILABLE && ! $state->isTest()) {
-            $since = $state->stepDetails()['channel_down_since'] ?? null;
-            $since = is_int($since) ? CarbonImmutable::createFromTimestamp($since) : $state->now;
+            $since = self::since($state, 'channel_down_since');
             if (ChannelHealth::stillHolds($since) && self::channelDown($channel, self::number($channel, $config['channel_account_id'] ?? null))) {
                 return Outcome::deferred($state->now->addMinutes(self::RETRY_MINUTES), PolicyDecision::CHANNEL_PROBLEM, ['channel_down_since' => $since->getTimestamp()]);
             }
+        }
+        if ($result->status === DispatchResult::DENIED && in_array($result->reason, ['template_error', PolicyDecision::TEMPLATE_OTHER_NUMBER], true)
+            && ($wait = self::waitForTemplate($state, $node, $channel)) !== null) {
+            return $wait;
         }
 
         return match ($result->status) {
             DispatchResult::QUEUED, DispatchResult::DUPLICATE => Outcome::next(record: 'sent', details: ['message_id' => $result->messageId, 'template_id' => $templateId, 'channel' => $channel->value]),
             DispatchResult::DEFERRED => Outcome::deferred($result->until ?? $state->now->addHour(), (string) $result->reason),
-            default => Outcome::next('failed', 'denied', ['reason' => $result->reason, 'channel' => $channel->value], fallback: true),
+            default => Outcome::next('failed', 'denied', array_filter(['reason' => $result->reason, 'channel' => $channel->value, 'error' => $result->detail]), fallback: true),
         };
+    }
+
+    /**
+     * Espera a que la plantilla de WhatsApp se pueda enviar, o null si no es eso, si ya pasó un día o si el paso tiene por dónde
+     * seguir cuando falla.
+     *
+     * @param  array{id: string, type: string, config: array<string, mixed>, position?: array{x: float, y: float}}  $node
+     */
+    private static function waitForTemplate(RunState $state, array $node, Channel $channel): ?Outcome
+    {
+        if ($channel !== Channel::WhatsApp || $state->isTest() || $state->graph->next($node['id'], 'failed') !== null) {
+            return null;
+        }
+        $since = self::since($state, 'template_down_since');
+        $problem = ChannelHealth::stillHolds($since) ? TemplateRef::whatsappProblem($state->workspace->id, $node['config']['template_id'] ?? null,
+            $node['config']['template_key'] ?? null, $node['config']['channel_account_id'] ?? null) : null;
+
+        return $problem !== null && in_array($problem['code'], WhatsAppApproval::CAN_RECOVER, true)
+            ? Outcome::deferred($state->now->addMinutes(self::RETRY_MINUTES), PolicyDecision::TEMPLATE_PROBLEM, ['template_down_since' => $since->getTimestamp()])
+            : null;
+    }
+
+    /** Desde cuándo espera el paso por ese motivo; si todavía no esperaba, desde ahora. */
+    private static function since(RunState $state, string $key): CarbonImmutable
+    {
+        $since = $state->stepDetails()[$key] ?? null;
+
+        return is_int($since) ? CarbonImmutable::createFromTimestamp($since) : $state->now;
     }
 
     /** ¿El canal se cayó solo? El número elegido en el paso o, sin elegir, alguno de ese canal. */

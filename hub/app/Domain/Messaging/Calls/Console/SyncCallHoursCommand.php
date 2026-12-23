@@ -8,6 +8,7 @@ use App\Domain\Messaging\Calls\Actions\SyncCallingSettings;
 use App\Domain\Messaging\Calls\Support\CallingAccount;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Console\KeepGoing;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Console\Command;
 
@@ -31,9 +32,10 @@ final class SyncCallHoursCommand extends Command
         }
         $ids = ChannelAccount::withoutWorkspaceScope()->where('provider', 'meta_cloud')->where('status', 'active')->distinct()->pluck('workspace_id');
         $sent = 0;
-        foreach (Workspace::query()->whereIn('id', $ids)->get() as $workspace) {
-            $sent += (int) $current->run($workspace, fn () => $sync->resync($workspace));
-        }
+        KeepGoing::each('calls.sync_hours', $ids, function (string $id) use ($current, $sync, &$sent): void {
+            $workspace = Workspace::query()->find($id);
+            $sent += $workspace === null ? 0 : (int) $current->run($workspace, fn () => $sync->resync($workspace));
+        }, fn (string $id): array => ['workspace' => $id]);
         $this->info("Horarios enviados: {$sent}");
 
         return self::SUCCESS;

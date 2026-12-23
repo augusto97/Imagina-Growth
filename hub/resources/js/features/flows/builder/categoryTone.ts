@@ -7,7 +7,7 @@ import type { Category } from '../catalog';
  */
 export const CATEGORY_TONE: Record<Category, string> = {
     trigger: 'igr:bg-primary igr:text-primary-foreground',
-    wait: 'igr:bg-warning/15 igr:text-warning',
+    wait: 'igr:bg-warning-soft igr:text-warning',
     logic: 'igr:bg-primary/10 igr:text-primary',
     action: 'igr:bg-accent igr:text-accent-foreground',
     control: 'igr:bg-muted igr:text-muted-foreground',

@@ -8,9 +8,10 @@ import { WorkspaceContext } from '@/hooks/useWorkspace';
 import '@/lib/i18n';
 import { NewTemplateRoute } from '@/features/templates/NewTemplateRoute';
 import { TemplateEditorPage } from '@/features/templates/TemplateEditorPage';
-import { CampaignDetailPage, reportTemplate, SendingProgress, stepConversion } from './CampaignDetailPage';
+import { CampaignDetailPage, SendingProgress } from './CampaignDetailPage';
 import { CampaignWizardPage } from './CampaignWizardPage';
 import { channelParam } from './NewCampaignPage';
+import { reportTemplate, stepConversion } from './report';
 import { workspaceRoutes } from './routes';
 
 const workspace: Workspace = {
@@ -73,10 +74,10 @@ describe('direcciones de campañas', () => {
 
 describe('cuánto lleva una campaña (0.75.0)', () => {
     afterEach(cleanup);
-    const show = (paused: boolean, next: string | null = '2026-11-18T12:00:00Z') =>
+    const show = (paused: boolean, next: string | null = '2026-11-18T12:00:00Z', reason = 'account_cap') =>
         render(
             <WorkspaceContext.Provider value={{ workspace, me }}>
-                <SendingProgress progress={{ sent: 200, total: 5000, waiting: 4800, reason: next ? 'account_cap' : null, next_at: next }} paused={paused} />
+                <SendingProgress progress={{ sent: 200, total: 5000, waiting: 4800, reason: next ? reason : null, next_at: next }} paused={paused} />
             </WorkspaceContext.Provider>,
         );
 
@@ -85,6 +86,11 @@ describe('cuánto lleva una campaña (0.75.0)', () => {
         expect(screen.getByText('Van 200 de 5.000')).toBeTruthy();
         expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('4');
         expect(screen.getByText(/Hoy ya salieron los que tu cuenta permite por día/)).toBeTruthy();
+    });
+
+    it('si quienes faltan ya recibieron otra promoción hoy, dice por qué esperan (0.84.0)', () => {
+        show(false, '2026-11-18T12:00:00Z', 'frequency_day');
+        expect(screen.getByText(/ya recibieron otra promoción.*18 de nov/)).toBeTruthy();
     });
 
     it('en pausa dice que no sale ninguno más', () => {

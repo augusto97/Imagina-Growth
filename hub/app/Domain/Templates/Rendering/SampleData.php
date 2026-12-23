@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Templates\Rendering;
 
+use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Workspaces\Models\Workspace;
+use Carbon\CarbonImmutable;
 
 /**
  * Datos de ejemplo para la vista previa sin contacto real (y para documentar
@@ -84,7 +86,7 @@ final class SampleData
             'cupon' => ['codigo' => 'VUELVE-7K2Q9XAB', 'descuento' => '10%', 'vence' => now()->addDays(7)->toDateString()],
             'pedido' => ['numero' => '10620', 'total' => $subtotal, 'estado' => 'Pendiente de pago', 'metodo_pago' => $place['metodo_pago'], 'url_pago' => $base.'/pagar/10620', 'datos_pago' => $place['datos_pago'], 'url' => $base.'/mi-cuenta/pedidos/10620'],
             'producto' => ['nombre' => 'Pintura Azul Cielo 1 galón', 'precio' => (string) $price['oferta'], 'precio_anterior' => (string) $price['pintura'], 'imagen' => '', 'url' => $base.'/producto/pintura-azul'],
-            'cita' => ['servicio' => 'Valoración inicial', 'fecha' => now()->addDay()->toDateString(), 'hora' => '10:30 a. m.', 'duracion' => '30', 'lugar' => $place['direccion'], 'enlace' => $base.'/cita/ejemplo', 'calendario' => $base.'/cita/ejemplo/calendario.ics', 'url_reprogramar' => $base.'/citas', 'reunion' => 'https://meet.google.com/abc-defg-hij', 'saldo' => (string) $price['pintura'], 'paquete' => __('Es la 4 de 10 de tu paquete.')],
+            'cita' => ['servicio' => 'Valoración inicial', 'fecha' => PublicBooking::es(CarbonImmutable::now()->addDay())->isoFormat('dddd D [de] MMMM'), 'hora' => '10:30 am', 'duracion' => '30', 'lugar' => $place['direccion'], 'enlace' => $base.'/cita/ejemplo', 'calendario' => $base.'/cita/ejemplo/calendario.ics', 'url_reprogramar' => $base.'/citas', 'reunion' => 'https://meet.google.com/abc-defg-hij', 'saldo' => (string) $price['pintura'], 'paquete' => __('Es la 4 de 10 de tu paquete.')],
             'paquete' => ['nombre' => '10 clases de yoga', 'sesiones' => '10', 'quedan' => '1', 'vence' => '21 de marzo'],
             'lead' => ['servicio' => 'Valoración inicial', 'valor' => (string) (10 * $price['pintura']), 'etapa' => 'Contactado'],
             'envio' => ['estado' => __('Despachado'), 'transportadora' => 'Servientrega', 'guia' => '2154876932', 'url' => $base.'/envio/ejemplo', 'url_transportadora' => 'https://www.servientrega.com/', 'novedad' => ''],

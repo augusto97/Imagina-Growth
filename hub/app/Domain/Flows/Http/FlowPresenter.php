@@ -7,7 +7,9 @@ namespace App\Domain\Flows\Http;
 use App\Domain\Flows\Actions\SaveFlow;
 use App\Domain\Flows\Models\Flow;
 use App\Domain\Flows\Models\FlowVersion;
+use App\Domain\Flows\Support\FlowChannels;
 use App\Domain\Flows\Support\FlowSecrets;
+use App\Domain\Flows\Support\WaitingForMeta;
 
 /** Forma JSON de un flujo para la SPA. Los IDs internos de exclusiones salen como públicos. */
 final class FlowPresenter
@@ -60,6 +62,10 @@ final class FlowPresenter
             'current_version' => $current === null ? null : ['id' => $current->publicId(), 'version' => $current->version, 'published_at' => $current->published_at?->toIso8601String()],
             'versions' => $versions->map(fn (FlowVersion $v) => ['id' => $v->publicId(), 'version' => $v->version, 'published_at' => $v->published_at?->toIso8601String()])->values()->all(),
             'issues' => (object) $issues,
+            // Sin activar todavía, los canales que le faltan por conectar (0.84.0): se dicen antes de activarla, no con un error después.
+            'missing_channels' => $flow->status === Flow::ACTIVE ? [] : FlowChannels::connected()->missing(($draft ?? $current)?->graph),
+            // Al borrador solo le falta que Meta apruebe sus mensajes (0.84.0): no hay nada que corregir y se activa solo.
+            'waits_for_meta' => $flow->status === Flow::DRAFT && WaitingForMeta::isAllThatIsLeft($flow->workspace_id, ($draft ?? $current)->graph ?? [], $issues),
             'webhook' => $canManage && in_array('webhook', [$flow->trigger['type'] ?? null, $editing['trigger']['type'] ?? null], true)
                 ? ['url' => rtrim((string) config('app.url'), '/').'/webhooks/flows/'.FlowSecrets::inboundToken($flow)]
                 : null,

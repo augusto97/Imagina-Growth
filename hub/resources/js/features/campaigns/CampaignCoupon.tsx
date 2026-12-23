@@ -48,7 +48,7 @@ export function CouponFields({
     const set = (patch: Partial<CouponDraft>) => onChange({ ...draft, ...patch });
 
     return (
-        <section className="igr:space-y-3 igr:rounded-lg igr:border igr:p-3" aria-labelledby="coupon-title">
+        <section className="igr:space-y-3 igr:px-4 igr:py-4 igr:sm:px-5" aria-labelledby="coupon-title">
             <h3 id="coupon-title" className="igr:sr-only">
                 {t('campaigns.coupon.title')}
             </h3>
