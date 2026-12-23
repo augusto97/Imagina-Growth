@@ -33,7 +33,7 @@ beforeEach(function () {
         }
 
         return $this->meta['fails']
-            ? Http::response(['error' => ['message' => 'Demasiadas plantillas', 'code' => 80008]], 400)
+            ? Http::response(['error' => ['message' => 'Invalid parameter', 'error_user_msg' => 'Ya tienes demasiadas plantillas.', 'code' => 80008]], 400)
             : Http::response(['id' => (string) (9000 + ++$sent), 'status' => $this->meta['status'], 'category' => 'MARKETING']);
     }]);
 });
@@ -205,10 +205,10 @@ it('sin un WhatsApp oficial completo no se ofrece y pedirlo dice qué falta, sin
     'oficial a medias' => ['meta_cloud', ['waba_id' => '', 'access_token' => ''], 'vuelve a conectarlo'],
 ]);
 
-it('si Meta no la acepta lo dice, y al reintentar manda la misma', function () {
+it('si Meta no la acepta dice el motivo que Meta escribió para la persona, y al reintentar manda la misma', function () {
     dateNumber($this);
     $this->meta['fails'] = true;
-    prepareDate($this, 'navidad')->assertUnprocessable()->assertJsonPath('errors.whatsapp.0', fn (string $m) => str_contains($m, 'Meta no aceptó la plantilla'));
+    prepareDate($this, 'navidad')->assertUnprocessable()->assertJsonPath('errors.whatsapp.0', 'Meta no aceptó la plantilla: Ya tienes demasiadas plantillas.');
     $row = dateRow($this, 'navidad');
     expect($row['whatsapp']['status'])->toBe('missing')->and($row['whatsapp']['template_id'])->toStartWith('tpl_');
     $this->meta['fails'] = false;
