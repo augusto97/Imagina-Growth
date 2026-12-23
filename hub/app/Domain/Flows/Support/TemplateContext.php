@@ -8,6 +8,9 @@ use App\Domain\Bookings\Actions\AppointmentNotifier;
 use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Models\PackagePurchase;
+use App\Domain\Bookings\Packages\PackageFigures;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Commerce\Models\Cart;
 use App\Domain\Commerce\Shipping\ShipmentStatus;
 use App\Domain\Commerce\Support\CartRestoreLink;
@@ -28,7 +31,7 @@ use Throwable;
  * `carrito` del disparador (con el enlace para restaurarlo y el cupón si ya se
  * generó), el `pedido`, el `producto` visto y el `cupon`. Para servicios: la
  * `cita` del disparador con su hora actual (servicio, fecha, hora, lugar y el
- * enlace para reprogramar), el `lead` (servicio, valor y etapa), la `cotizacion`
+ * enlace para reprogramar), el `paquete` de sesiones (0.83.0), el `lead` (servicio, valor y etapa), la `cotizacion`
  * (servicio y valor) y el `evento` de un formulario de inscripción (los campos
  * `event_name`, `event_date`, `event_url` y `recording_url`). `contacto`,
  * `tienda` y `enlaces` los pone el renderizador o el despachador. En la reposición (disparador por fecha de
@@ -84,6 +87,9 @@ final class TemplateContext
             if ($cita !== null) {
                 $vars['cita'] = $cita;
             }
+        }
+        if (str_starts_with((string) ($context['trigger'] ?? ''), 'package.') && is_string($props['purchase_id'] ?? null)) {
+            $vars['paquete'] = self::package($state, $props['purchase_id']);
         }
         if (is_string($props['lead_id'] ?? null)) {
             $lead = self::lead($props['lead_id']);
@@ -147,6 +153,18 @@ final class TemplateContext
         $service = $appointment !== null ? BookingService::query()->find($appointment->service_id) : null;
 
         return $appointment !== null && $service !== null ? AppointmentNotifier::vars($state->workspace, $appointment, $service) : null;
+    }
+
+    /** @return array<string, string> el paquete de sesiones del disparador (0.83.0) con lo que le queda hoy, no lo que decía el evento */
+    private static function package(RunState $state, string $publicId): array
+    {
+        $purchase = PackagePurchase::findByPublicId($publicId);
+        $f = $purchase !== null ? PackageFigures::of($purchase) : null;
+
+        return $purchase === null || $f === null ? [] : array_filter([
+            'nombre' => $purchase->name, 'sesiones' => (string) $f['total'], 'quedan' => (string) $f['available'],
+            'vence' => $purchase->expires_at !== null ? PackageTexts::date($state->workspace, $purchase->expires_at) : '',
+        ], fn ($v) => $v !== '');
     }
 
     /** @return array<string, string>|null */

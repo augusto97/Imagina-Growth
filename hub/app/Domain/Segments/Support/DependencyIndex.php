@@ -112,7 +112,8 @@ final class DependencyIndex
             str_starts_with($event, 'consent.') => in_array('consent', $kinds, true),
             str_starts_with($event, 'message.') || $event === 'whatsapp.inbound' || $event === 'social.inbound' => in_array('messaging', $kinds, true),
             str_starts_with($event, 'lead.') => in_array('lead', $kinds, true),
-            str_starts_with($event, 'appointment.') => in_array('service', $kinds, true),
+            // Con `package.changed` (0.83.0): ajustar, devolver o cambiarle la fecha a un paquete no es un evento.
+            str_starts_with($event, 'appointment.') || str_starts_with($event, 'package.') => in_array('service', $kinds, true),
             self::isLoyaltyEvent($event) => in_array('loyalty', $kinds, true),
             default => false,
         };

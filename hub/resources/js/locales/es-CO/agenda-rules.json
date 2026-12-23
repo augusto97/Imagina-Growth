@@ -132,6 +132,7 @@
                 "pays": "Paga {{amount}} para agendarlo.",
                 "paysPart": "Paga {{amount}} para agendarlo y quedan {{balance}} para después.",
                 "free": "No lo paga: {{because}}.",
+                "package": "Usa una sesión de su paquete «{{name}}».",
                 "no": {
                     "usedOn": "No: ya lo usó el {{date}}.",
                     "max_reached": "No: ya llegó al máximo por persona.",
@@ -139,7 +140,9 @@
                     "payment_off": "No: falta conectar tu cuenta de cobros.",
                     "plan": "No: tu plan no incluye la agenda.",
                     "inactive": "No: el servicio está apagado.",
-                    "place": "No: ahí no se ofrece."
+                    "place": "No: ahí no se ofrece.",
+                    "package_expires": "No: su paquete vence antes de esa fecha.",
+                    "package_used": "No: ya no le quedan sesiones en su paquete."
                 }
             },
             "link": {

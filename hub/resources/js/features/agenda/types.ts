@@ -46,14 +46,15 @@ export interface ServiceDeposit {
 export type ServiceIssue = 'payment_off' | 'missing_rule';
 
 /** Por qué una persona no puede agendar un servicio (`BookingDecision` del hub). */
-export type BookingBlock = 'inactive' | 'plan' | 'restricted' | 'place' | 'max_reached' | 'payment_off';
+/** `package_expires` y `package_used` (0.83.0): su paquete vence antes de esa hora o ya no le quedan sesiones. */
+export type BookingBlock = 'inactive' | 'plan' | 'restricted' | 'place' | 'max_reached' | 'payment_off' | 'package_expires' | 'package_used';
 
 /** Si una persona puede agendar un servicio y si lo paga. */
 export interface BookingDecision {
     allowed: boolean;
     reason: BookingBlock | null;
-    /** `none` no se cobra, `before` paga antes, `free` se cobra pero esta persona no paga. */
-    payment: 'none' | 'before' | 'free';
+    /** `none` no se cobra, `before` paga antes, `free` se cobra pero esta persona no paga, `package` usa una sesión de su paquete (0.83.0). */
+    payment: 'none' | 'before' | 'free' | 'package';
     /** Lo que paga ahora. */
     amount: string | null;
     currency: string | null;
@@ -63,6 +64,10 @@ export interface BookingDecision {
     hold_minutes: number;
     /** La etiqueta o el grupo que le dio el acceso o la gratuidad. */
     because: string | null;
+    /** Con `package`: de cuál sale, lo que le queda ya en palabras y hasta cuándo puede quedar la cita (null: sin límite). */
+    package?: { id: string; name: string; left_text: string; available: number; bookable_until: string | null } | null;
+    /** Con `package`: lo que pasaría si se cobra aparte. */
+    without_package?: { payment: 'none' | 'before' | 'free'; amount: string | null; currency: string | null } | null;
 }
 
 /** Un servicio para una persona (`GET bookings/services/for/{contact}`, «Probar con una persona» y las acciones del chat). */
@@ -113,8 +118,8 @@ export interface BookingHold {
     payment?: AppointmentPayment | null;
 }
 
-/** null: la cita no se cobraba antes. */
-export type PaymentStatus = 'waived' | 'paid' | 'refund_due' | 'refunded';
+/** null: la cita no se cobraba antes. `package`: usó una sesión de un paquete (0.83.0), sin precio ni saldo. */
+export type PaymentStatus = 'waived' | 'paid' | 'refund_due' | 'refunded' | 'package';
 
 /** El pago de una cita, para su ficha. */
 export interface AppointmentPayment {
@@ -388,6 +393,8 @@ export interface Appointment {
     payment_status?: PaymentStatus | null;
     /** Se reservó con un anticipo (0.82.0): cuánto vale, cuánto pagó y cuánto falta; null si pagó todo o no paga. */
     balance?: BookingBalance | null;
+    /** El paquete del que salió la sesión (`pku_…`, 0.83.0). */
+    package_purchase_id?: string | null;
     /** La movieron o la borraron en el calendario y falta decidir (0.80.0); `new_link`: si se deja, el cliente recibe otro enlace. */
     calendar_change?: { kind: 'moved' | 'deleted'; start: string | null; end: string | null; at: string; new_link: boolean } | null;
     /** Solo en el calendario: la hora apartada que se pinta entre las citas (`holdItem`). */
@@ -407,6 +414,24 @@ export interface AppointmentDetail extends Appointment {
     balance?: BalanceDetail | null;
     /** Lo que hay que devolver (0.82.0); null si no hay nada por devolver. */
     refund?: AppointmentRefund | null;
+    /** La sesión del paquete que usó (0.83.0); null si no es de uno. */
+    package?: AppointmentPackage | null;
+}
+
+/** «Es la 4 de 10 de su paquete · le quedan 6»: las cifras las da el servidor (`PackagePresenter::forAppointment`). */
+export interface AppointmentPackage {
+    purchase_id: string;
+    name: string;
+    status: 'pending' | 'active' | 'used' | 'expired' | 'refunded';
+    /** Qué sesión es; null si ya volvió al paquete. */
+    session: number | null;
+    total: number;
+    available: number;
+    expires_at: string | null;
+    returned: boolean;
+    /** No asistió o canceló tarde: el equipo puede devolverle la sesión. */
+    can_return: boolean;
+    returns_if_contact_cancels: boolean;
 }
 
 export interface Slot {
@@ -435,7 +460,7 @@ export interface BookingMetrics {
     by_channel: { channel: string; count: number }[];
     /**
      * Lo de las citas que se pagan antes (0.79.0); `collected` es null para quien no ve los tableros. `due` (0.82.0): lo que
-     * falta de las que ya se cumplieron, de cualquier fecha.
+     * falta de las que ya se cumplieron, de cualquier fecha. `packages` (0.83.0): lo vendido en paquetes, aparte y solo si hay ventas.
      */
-    payments?: { paid: number; collected: string | null; due?: string | null; currency: string; unpaid: number };
+    payments?: { paid: number; collected: string | null; due?: string | null; currency: string; unpaid: number; packages?: { count: number; sold: string | null } };
 }

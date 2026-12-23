@@ -100,6 +100,16 @@ final class VariableCatalog
                 // Con un anticipo (0.82.0). Vacía si no debe nada: con el valor de respaldo sirve en una plantilla de WhatsApp,
                 // que no acepta variables vacías. Se paga en el enlace de la cita.
                 ['expr' => "{{ cita.saldo | moneda | default: '\$0' }}", 'label' => __('Lo que falta por pagar ($0 si no debe nada)'), 'example' => $money($price['pintura']), 'phase' => 5],
+                // Con un paquete de sesiones (0.83.0): la frase completa, porque sin paquete no hay nada que decir. Con el respaldo sirve en
+                // una plantilla de WhatsApp.
+                ['expr' => "{{ cita.paquete | default: '".__('Te esperamos.')."' }}", 'label' => __('Qué sesión de su paquete es (o «Te esperamos.»)'), 'example' => __('Es la 4 de 10 de tu paquete.'), 'phase' => 5],
+            ]],
+            // En las automatizaciones de un paquete de sesiones (0.83.0).
+            ['key' => 'paquete', 'label' => __('Paquete de sesiones'), 'items' => [
+                ['expr' => "{{ paquete.nombre | default: 'tu paquete' }}", 'label' => __('Nombre del paquete'), 'example' => '10 clases de yoga', 'phase' => 5],
+                ['expr' => '{{ paquete.sesiones }}', 'label' => __('Cuántas sesiones trae'), 'example' => '10', 'phase' => 5],
+                ['expr' => '{{ paquete.quedan }}', 'label' => __('Cuántas le quedan'), 'example' => '1', 'phase' => 5],
+                ['expr' => "{{ paquete.vence | default: '".__('sin fecha límite')."' }}", 'label' => __('Hasta cuándo le sirve (o «sin fecha límite»)'), 'example' => '21 de marzo', 'phase' => 5],
             ]],
             ['key' => 'lead', 'label' => __('Lead'), 'items' => [
                 ['expr' => "{{ lead.servicio | default: 'tu solicitud' }}", 'label' => __('Lo que pidió'), 'example' => 'Valoración inicial', 'phase' => 5],

@@ -316,7 +316,7 @@
             "messaging": "Recibió, abrió, leyó, hizo clic o respondió; interacción",
             "loyalty": "Nivel VIP, puntos, saldo y referidos",
             "lead": "Tiene un lead abierto, etapa, temperatura, puntaje, servicio o fuente",
-            "service": "Citas de la agenda: próximas, cumplidas, canceladas o sin asistencia, por servicio o fecha.",
+            "service": "Citas próximas, cumplidas, canceladas o sin asistencia, por servicio o fecha, y paquetes de sesiones.",
             "chat": "Escribió por un canal, intención, tema, etiqueta, si lo atendió la IA, calificación o «preguntó y no compró»"
         },
         "fields": {
@@ -514,6 +514,18 @@
             "has_appointment_is_true": "Ha agendado alguna cita",
             "has_appointment_is_false": "Nunca ha agendado una cita",
             "serviceWith": "Tiene una cita: {{condition}}",
+            "has_package_is_true": "Tiene un paquete vigente",
+            "has_package_is_false": "No tiene un paquete vigente",
+            "package_left_lte_one": "Le queda {{count}} sesión o menos en su paquete",
+            "package_left_lte_other": "Le quedan {{count}} sesiones o menos en su paquete",
+            "package_left_eq_one": "Le queda {{count}} sesión en su paquete",
+            "package_left_eq_other": "Le quedan {{count}} sesiones en su paquete",
+            "package_left_gte_one": "Le queda {{count}} sesión o más en su paquete",
+            "package_left_gte_other": "Le quedan {{count}} sesiones o más en su paquete",
+            "package_expires_one": "Su paquete vence en {{count}} día o menos",
+            "package_expires_other": "Su paquete vence en {{count}} días o menos",
+            "package_finished_is_true": "Ya terminó su paquete",
+            "package_finished_is_false": "No ha terminado su paquete",
             "chat_wrote": "Escribió",
             "chat_never": "Nunca escribió",
             "chat_intent_in": "Su chat es de: {{value}}",
@@ -734,7 +746,11 @@
             "appointment_status": "Estado de la cita",
             "service": "Servicio de la cita",
             "booking_channel": "Cómo se agendó",
-            "starts_at": "Fecha de la cita"
+            "starts_at": "Fecha de la cita",
+            "has_package": "Tiene un paquete vigente",
+            "package_left": "Sesiones que le quedan en su paquete",
+            "package_expires": "Cuándo vence su paquete",
+            "package_finished": "Ya terminó su paquete"
         },
         "list": {
             "descriptionStore": "Agrupa a tus clientes por lo que hacen y escríbele a cada grupo a su manera. Se actualizan solos.",

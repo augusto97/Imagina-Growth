@@ -220,3 +220,17 @@ describe('pantalla «Cobros»', () => {
         expect(screen.getByText('Tu rol no ve los cobros')).toBeTruthy();
     });
 });
+
+describe('un cobro de un paquete de sesiones (0.83.0)', () => {
+    it('dice qué paquete es y abre su detalle; los demás se ven igual', async () => {
+        reply = () => [200, page([charge({ concept: 'Paquete: 10 clases de yoga', conversation_id: null, sent_by: { kind: 'booking', name: null }, origin: 'booking', package: { purchase_id: 'pku_1' } }), charge({ id: 'pyl_2', package: null })])];
+        show();
+        const row = within(await screen.findByTestId('charge-pyl_1'));
+        expect(row.getByText('Paquete · 10 clases de yoga')).toBeInTheDocument();
+        expect(row.getByText(/Lo pidió en tu página/)).toBeInTheDocument();
+        expect(row.getByRole('link', { name: 'Ver el paquete' })).toHaveAttribute('href', '/w/ws_1/agenda?paquete=pku_1');
+        const other = within(screen.getByTestId('charge-pyl_2'));
+        expect(other.getByText('Consulta de valoración')).toBeInTheDocument();
+        expect(other.queryByRole('link', { name: 'Ver el paquete' })).toBeNull();
+    });
+});

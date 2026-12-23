@@ -42,8 +42,11 @@ export function chargesPayload(c: ChargeSettings): ChargeSettings {
     };
 }
 
-/** Lo que falta por fila (`0.concept`, `0.amount`) o en la lista (`items`), con la clave de `agent.charges.problems`. */
-export function chargeProblems(c: ChargeSettings): Record<string, 'none' | 'concept' | 'amount'> {
+/**
+ * Lo que falta por fila (`0.concept`, `0.amount`) o en la lista (`items`), con la clave de `agent.charges.problems`. Con paquetes en
+ * venta (0.83.0) la lista puede quedar vacía: ya tiene algo que cobrar.
+ */
+export function chargeProblems(c: ChargeSettings, packages: readonly string[] = []): Record<string, 'none' | 'concept' | 'amount'> {
     const out: Record<string, 'none' | 'concept' | 'amount'> = {};
     c.items.forEach((i, n) => {
         const amount = Number(i.amount);
@@ -51,7 +54,7 @@ export function chargeProblems(c: ChargeSettings): Record<string, 'none' | 'conc
         if (!empty && i.concept.trim() === '') out[`${String(n)}.concept`] = 'concept';
         if (!empty && !(amount > 0 && amount <= CHARGE_LIMITS.amount)) out[`${String(n)}.amount`] = 'amount';
     });
-    if (c.enabled && chargesPayload(c).items.length === 0) out.items = 'none';
+    if (c.enabled && packages.length === 0 && chargesPayload(c).items.length === 0) out.items = 'none';
     return out;
 }
 

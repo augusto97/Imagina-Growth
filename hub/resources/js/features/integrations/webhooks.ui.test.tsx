@@ -145,5 +145,6 @@ describe('webhooks', () => {
         }
         expect(texts.integrations.groups.chats).toBe('Chats');
         expect(texts.integrations.groups.payments).toBe('Cobros por enlace');
+        expect(texts.integrations.groups.packages).toBe('Paquetes de sesiones');
     });
 });

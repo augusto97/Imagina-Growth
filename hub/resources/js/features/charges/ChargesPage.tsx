@@ -1,4 +1,4 @@
-import { Ban, BellRing, CalendarClock, Check, CreditCard, Download, MessageCircle, Search, Target } from 'lucide-react';
+import { Ban, BellRing, CalendarClock, Check, CreditCard, Download, MessageCircle, Search, Target, Ticket } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -206,7 +206,7 @@ function ChargeRow({ charge: c }: { charge: Charge }) {
                     </p>
                     <p className="igr:text-support igr:break-words igr:text-muted-foreground">
                         {c.kind !== 'payment' ? `${t(`payments.kinds.${c.kind}`)} · ` : ''}
-                        {conceptOf(c.kind, c.concept)}
+                        {c.package ? t('chargeList.package', { name: c.concept.replace(/^Paquete: /, '') }) : conceptOf(c.kind, c.concept)}
                     </p>
                 </div>
                 <div className="igr:shrink-0 igr:text-right">
@@ -227,7 +227,7 @@ function ChargeRow({ charge: c }: { charge: Charge }) {
             {c.kind === 'balance' && c.status === 'refunded' ? <p className="igr:text-support igr:text-muted-foreground">{t('chargeList.balanceRefunded')}</p> : null}
             <p className="igr:text-caption igr:text-muted-foreground">
                 {[
-                    t(c.manual ? `chargeList.recordedBy.${author === 'user' ? 'user' : 'team'}` : `chargeList.sentBy.${author}`, { name: c.sent_by.name ?? '', when: c.created_at ? when(c.created_at) : '' }),
+                    t(c.manual ? `chargeList.recordedBy.${author === 'user' ? 'user' : 'team'}` : c.package && (author === 'booking' || author === 'chat_booking') ? `chargeList.packageBy.${author}` : `chargeList.sentBy.${author}`, { name: c.sent_by.name ?? '', when: c.created_at ? when(c.created_at) : '' }),
                     c.booking ? t('chargeList.booking', { when: when(c.booking.starts_at) }) : null,
                     c.manual ? t(c.payment_method ? 'chargeList.paidHereWith' : 'chargeList.paidHere', { method: c.payment_method ?? '' }) : c.status === 'paid' && c.paid_at ? (c.payment_method ? t('chargeList.paidWith', { when: when(c.paid_at), method: c.payment_method }) : t('chargeList.paid', { when: when(c.paid_at) })) : null,
                     c.status === 'pending' && c.expires_at ? t(canPay ? 'chargeList.until' : 'chargeList.expiredOn', { when: when(c.expires_at) }) : null,
@@ -267,6 +267,14 @@ function ChargeRow({ charge: c }: { charge: Charge }) {
                         <Link to={`${base}/agenda?fecha=${c.booking.date}${c.booking.appointment_id ? `&cita=${c.booking.appointment_id}` : ''}`}>
                             <CalendarClock aria-hidden />
                             {t('chargeList.openBooking')}
+                        </Link>
+                    </Button>
+                ) : null}
+                {c.package ? (
+                    <Button asChild size="sm" variant="outline">
+                        <Link to={`${base}/agenda?paquete=${c.package.purchase_id}`}>
+                            <Ticket aria-hidden />
+                            {t('chargeList.openPackage')}
                         </Link>
                     </Button>
                 ) : null}

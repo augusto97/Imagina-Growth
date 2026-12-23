@@ -572,3 +572,11 @@ export function fromOverrides(list: DateOverride[]): { exceptions: AvailabilityE
     }
     return { exceptions, error: null };
 }
+
+const CITIES: Record<string, string> = { Bogota: 'Bogotá', 'Mexico City': 'Ciudad de México', Merida: 'Mérida', Cancun: 'Cancún' };
+
+/** «America/Bogota» → «Bogotá», como lo dice la página de reservas (`PublicBooking::zone`). */
+export function zoneCity(tz: string): string {
+    const city = (tz.split('/').pop() ?? tz).replace(/_/g, ' ');
+    return CITIES[city] ?? city;
+}

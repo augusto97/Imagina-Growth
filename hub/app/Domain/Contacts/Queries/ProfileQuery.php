@@ -16,6 +16,7 @@ use App\Domain\Contacts\Support\ContactFieldValues;
 use App\Domain\Intelligence\Predictions\Models\PredictionRun;
 use App\Domain\Intelligence\Predictions\Support\Reliability;
 use App\Domain\Messaging\Push\ShopperPush;
+use App\Domain\Payments\Support\PaymentTexts;
 use App\Domain\Privacy\Actions\ExportContactData;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
@@ -48,7 +49,9 @@ final class ProfileQuery
         'servicios' => ['lead.created', 'lead.stage_changed', 'lead.won', 'lead.lost', 'appointment.booked', 'appointment.confirmed', 'appointment.rescheduled',
             'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'quote.requested', 'quote.sent',
             // Los cobros por enlace (0.80.0), también los de una tienda.
-            'payment_link.paid', 'payment_link.expired'],
+            'payment_link.paid', 'payment_link.expired',
+            // Sus paquetes de sesiones (0.83.0).
+            'package.purchased', 'package.used', 'package.expiring', 'package.finished', 'package.expired'],
     ];
 
     /** @return array<string, mixed> */
@@ -275,10 +278,11 @@ final class ProfileQuery
             'cta' => isset($p['kind']) && $event === 'cta.clicked' ? $p['kind'] : null,
             'order_number' => $order['number'] ?? ($p['order_id'] ?? null),
             'status' => $order['status'] ?? ($p['to'] ?? null),
-            'total' => $order['totals']['total'] ?? ($p['amount'] ?? null),
+            // El saldo a favor ya dice su valor en `wallet`: aquí salía repetido (0.83.0).
+            'total' => $order['totals']['total'] ?? (str_starts_with($event, 'wallet.') ? null : ($p['amount'] ?? null)),
             'currency' => $order['currency'] ?? ($row['currency'] ?: null),
             'items' => $order !== null ? count((array) ($order['items'] ?? [])) : null,
-            'payment' => $order['payment_method']['title'] ?? ($p['payment_method'] ?? null),
+            'payment' => $order['payment_method']['title'] ?? (isset($p['payment_method']) && str_starts_with($event, 'payment_link.') ? PaymentTexts::method((string) $p['payment_method']) : ($p['payment_method'] ?? null)),
             'form' => $p['form_name'] ?? null,
             'rating' => $p['rating'] ?? null,
             'answer' => $p['answer'] ?? null,
@@ -303,7 +307,12 @@ final class ProfileQuery
             'service' => str_starts_with($event, 'lead.') || str_starts_with($event, 'appointment.') ? ($p['service_name'] ?? ($p['service'] ?? null)) : null,
             'appointment_at' => str_starts_with($event, 'appointment.') ? ($p['starts_at'] ?? null) : null,
             'lead_value' => $event === 'lead.won' ? ($p['value'] ?? null) : null,
-            'charge' => str_starts_with($event, 'payment_link.') ? ($p['amount'] ?? null) : null,
+            // Paquetes de sesiones: cuál, cuántas trae, le quedan o perdió, y en cuántos días vence.
+            'package' => str_starts_with($event, 'package.') ? ($p['package_name'] ?? null) : null,
+            'sessions' => $event === 'package.purchased' ? ($p['sessions'] ?? null) : null,
+            'sessions_left' => $event === 'package.used' || $event === 'package.expiring' ? ($p['sessions_left'] ?? null) : null,
+            'sessions_lost' => $event === 'package.expired' ? ($p['sessions_lost'] ?? null) : null,
+            'days_left' => $event === 'package.expiring' ? ($p['days_left'] ?? null) : null,
             'calculator' => str_starts_with($event, 'quote.') ? ($p['calculator_name'] ?? null) : null,
             'estimate_min' => $event === 'quote.requested' ? ($p['estimate_min'] ?? null) : null,
             'estimate_max' => $event === 'quote.requested' ? ($p['estimate_max'] ?? null) : null,

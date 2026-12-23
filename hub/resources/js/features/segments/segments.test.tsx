@@ -182,6 +182,17 @@ describe('textos', () => {
         expect(summarize(t, null)).toBe('Lista fija de personas (no cambia sola).');
     });
 
+    it('describe los paquetes de sesiones (0.83.0)', () => {
+        void i18n.changeLanguage('es-CO');
+        const say = (field: string, operator: string, value?: number) => summarize(t, { op: 'and', conditions: [{ type: 'service', field, operator, value }] });
+        expect(say('has_package', 'is_true')).toBe('Tiene un paquete vigente');
+        expect(say('package_left', 'lte', 2)).toBe('Le quedan 2 sesiones o menos en su paquete');
+        expect(say('package_left', 'eq', 1)).toBe('Le queda 1 sesión en su paquete');
+        expect(say('package_expires', 'within_next_days', 15)).toBe('Su paquete vence en 15 días o menos');
+        expect(say('package_finished', 'is_true')).toBe('Ya terminó su paquete');
+        for (const f of ['has_package', 'package_left', 'package_expires', 'package_finished']) expect(has(`segments.serviceFields.${f}`)).toBe(true);
+    });
+
     it('describe mensajería y fidelización', () => {
         void i18n.changeLanguage('es-CO');
         const definition: Group = {

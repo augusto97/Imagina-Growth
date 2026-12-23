@@ -24,7 +24,7 @@ final class ContactTables
         // Servicios: leads, tareas, citas, cotizaciones y lo que respondió en formularios y páginas.
         'leads', 'lead_tasks', 'lead_ad_leads', 'appointments', 'quotes', 'landing_submissions', 'form_submissions',
         // La agenda con reglas y pago (0.79.0): las horas apartadas y los enlaces personales.
-        'booking_holds', 'booking_access_links',
+        'booking_holds', 'booking_access_links', 'package_purchases',
         // Ventas y fidelización. Las filas del libro de puntos pasan enteras: así no se pierden ni lo pendiente ni el vencimiento.
         'carts', 'coupons_issued', 'payment_links', 'loyalty_ledger', 'affiliates', 'product_watches', 'reviews', 'review_requests',
         // Captación y automatizaciones.

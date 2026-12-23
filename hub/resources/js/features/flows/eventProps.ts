@@ -22,6 +22,8 @@ export interface EventProp {
 const CHANNELS = ['whatsapp', 'email', 'sms', 'messenger', 'instagram'] as const;
 const BY = { kind: 'choice', values: ['contact', 'staff', 'system'], labels: 'appointment_by' } as const;
 
+const PACKAGE: EventProp = { prop: 'package_name', kind: 'text' };
+
 const ORDER: EventProp[] = [
     { prop: 'order.totals.total', kind: 'money' },
     { prop: 'order.payment_method.id', kind: 'choice', from: 'payment_methods' },
@@ -113,6 +115,11 @@ const PROPS: Record<string, EventProp[]> = {
         { prop: 'price', kind: 'money' },
         { prop: 'paid', kind: 'yesno' },
     ],
+    'package.purchased': [PACKAGE, { prop: 'amount', kind: 'money' }, { prop: 'sessions', kind: 'number' }],
+    'package.used': [PACKAGE, { prop: 'sessions_left', kind: 'number' }],
+    'package.expiring': [PACKAGE, { prop: 'days_left', kind: 'number' }, { prop: 'sessions_left', kind: 'number' }],
+    'package.finished': [PACKAGE],
+    'package.expired': [PACKAGE],
     'appointment.confirmed': [{ prop: 'by', ...BY }],
     'appointment.cancelled': [{ prop: 'by', ...BY }],
     'appointment.rescheduled': [{ prop: 'by', ...BY }],

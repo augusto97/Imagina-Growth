@@ -14,6 +14,7 @@ import { api } from '@/lib/api';
 import { toast } from '@/stores/toast';
 import { ContactPicker, type ContactHit } from '@/features/contacts/ContactPicker';
 import { errorMessage } from '@/features/contacts/errors';
+import { PackageChoice, pastPackage } from '@/features/packages/PackageChoice';
 import { useAgendaMutations, useSlots } from './api';
 import { localDate, localTime, money, untilLabel } from './model';
 import { decisionText, holdLabel, serviceDeposit } from './rules';
@@ -33,12 +34,15 @@ export function slotInHour(slot: string, at: string): boolean {
  *
  * Con las reglas del servicio (0.79.0, docs/diseno/acciones-chat-citas-pago.md §4.7): si se paga antes, aparta la hora y le
  * manda el enlace; agendar sin cobrar o a quien no cumple la regla es del dueño y los administradores.
+ *
+ * A quien tiene un paquete para ese servicio (0.83.0) se le descuenta una sesión, o se le cobra aparte.
  */
 export function BookDialog({
     data,
     tz,
     today,
     initialContactId,
+    initialServiceId = null,
     initialStart = null,
     onClose,
 }: {
@@ -46,6 +50,8 @@ export function BookDialog({
     tz: string;
     today: string;
     initialContactId: string | null;
+    /** El servicio con que se abre: el de un paquete, desde su detalle. */
+    initialServiceId?: string | null;
     initialStart?: string | null;
     onClose: () => void;
 }) {
@@ -53,7 +59,9 @@ export function BookDialog({
     const { workspace } = useWorkspace();
     const { book } = useAgendaMutations(workspace.id);
     const active = data.services.filter((s) => s.active);
-    const [service, setService] = useState(active[0]?.id ?? '');
+    const asked = active.find((s) => s.id === initialServiceId)?.id;
+    const [service, setService] = useState(asked ?? active[0]?.id ?? '');
+    const [chosen, setChosen] = useState(asked !== undefined);
     const [staff, setStaff] = useState('');
     const [start, setStart] = useState('');
     const [chosenStaff, setChosenStaff] = useState<string | null>(null);
@@ -65,19 +73,30 @@ export function BookDialog({
     const canManage = useCan('manageServices');
     const [waive, setWaive] = useState(false);
     const [reason, setReason] = useState('');
+    const [apart, setApart] = useState(false);
     // La hora quedó apartada, pero el enlace no salió: se muestra para copiarlo.
     const [held, setHeld] = useState<BookingHold | null>(null);
     const rules = useServicesFor(workspace.id, contact?.id ?? null);
+    // Se abrió para una persona con un paquete: empieza en un servicio que cubre, si todavía no se ha elegido nada.
+    const covered = initialContactId === null || chosen || start !== '' || other ? undefined : rules.data?.data.find((r) => r.decision.allowed && r.decision.payment === 'package' && active.some((s) => s.id === r.service.id))?.service.id;
+    if (covered !== undefined) {
+        setChosen(true);
+        setService(covered);
+    }
     const picked = active.find((s) => s.id === service) ?? null;
     const rule = contact === null ? null : (rules.data?.data.find((r) => r.service.id === service) ?? null);
     const blocked = rule !== null && !rule.decision.allowed ? rule : null;
     const skip = blocked !== null && canManage && (blocked.decision.reason === 'restricted' || blocked.decision.reason === 'max_reached');
-    const paid = picked?.payment_mode === 'before' && rule?.decision.payment !== 'free' && (blocked === null || skip);
+    // Con un paquete: usa una sesión y no paga nada, o se cobra aparte con lo que valga ese servicio sin él.
+    const packaged = rule?.decision.payment === 'package' ? rule.decision : null;
+    const payment = packaged === null ? rule?.decision.payment : apart ? (packaged.without_package?.payment ?? 'none') : 'package';
+    const paid = picked?.payment_mode === 'before' && payment !== 'free' && payment !== 'package' && (blocked === null || skip);
     const firstDate = initialStart === null ? today : localDate(initialStart, tz);
     const preferredSlots = useSlots(workspace.id, service, firstDate, staff, initialStart !== null);
     const preferred = initialStart === null ? null : (preferredSlots.data?.data.find((s) => slotInHour(s.start, initialStart)) ?? null);
     const chosenStart = start !== '' || other ? start : (preferred?.start ?? '');
     const chosenStaffId = start !== '' ? chosenStaff : (preferred?.staff_id ?? null);
+    const tooLate = packaged !== null && !apart && pastPackage(packaged, chosenStart);
     const busyHour = initialStart !== null && !other && start === '' && preferredSlots.isSuccess && preferred === null;
     const assignable = data.staff.filter((s) => s.active && (data.services.find((x) => x.id === service)?.staff_ids.length === 0 || data.services.find((x) => x.id === service)?.staff_ids.includes(s.id)));
 
@@ -98,6 +117,11 @@ export function BookDialog({
         };
     }, [initialContactId, workspace.id]);
 
+    const pickContact = (next: ContactHit | null) => {
+        setContact(next);
+        setApart(false);
+    };
+
     const submit = () => {
         if (contact === null) return;
         book.mutate(
@@ -108,7 +132,8 @@ export function BookDialog({
                 staff_id: other ? staff || null : chosenStaffId,
                 notes: notes.trim() === '' ? undefined : notes.trim(),
                 ...(other ? { other_time: true } : {}),
-                ...(skip ? { skip_rule: true } : {}),
+                ...(skip || tooLate ? { skip_rule: true } : {}),
+                ...(packaged !== null && apart ? { use_package: false } : {}),
                 ...(paid && waive ? { waive: true, waive_reason: reason.trim() } : {}),
             },
             {
@@ -118,7 +143,7 @@ export function BookDialog({
                         return;
                     }
                     const via = 'sent_via' in made ? made.sent_via : null;
-                    toast.success(t(via === 'chat' ? 'agenda.pay.book.sentChat' : via === 'email' ? 'agenda.pay.book.sentEmail' : 'agenda.book.done'));
+                    toast.success(t(via === 'chat' ? 'agenda.pay.book.sentChat' : via === 'email' ? 'agenda.pay.book.sentEmail' : packaged !== null && !apart ? 'packages.book.done' : 'agenda.book.done'));
                     onClose();
                 },
                 onError: (e) => {
@@ -141,7 +166,7 @@ export function BookDialog({
                 <div className="igr:space-y-3.5">
                     <div>
                         <Label htmlFor="book-contact">{t('agenda.book.contact')}</Label>
-                        <ContactPicker id="book-contact" value={contact} onChange={setContact} canAdd={canAddPerson} />
+                        <ContactPicker id="book-contact" value={contact} onChange={pickContact} canAdd={canAddPerson} />
                         {notLoaded && contact === null ? (
                             <p role="alert" className="igr:mt-1.5 igr:text-support igr:text-warning">
                                 {t('agenda.book.contactNotLoaded')}
@@ -157,6 +182,8 @@ export function BookDialog({
                                 value={service}
                                 onChange={(e) => {
                                     setService(e.target.value);
+                                    setChosen(true);
+                                    setApart(false);
                                     setStart('');
                                     setOther(false);
                                 }}
@@ -200,7 +227,8 @@ export function BookDialog({
                     {picked?.payment_mode === 'before' && rule?.decision.allowed && rule.decision.payment === 'free' ? (
                         <p className="igr:text-support igr:text-success">{t('agenda.pay.book.free', { because: rule.decision.because ?? '' })}</p>
                     ) : null}
-                    {paid ? <PaidChoice service={picked} decision={rule?.decision ?? null} canWaive={canManage} waive={waive} onWaive={setWaive} reason={reason} onReason={setReason} /> : null}
+                    {packaged !== null && (blocked === null || skip) ? <PackageChoice decision={packaged} apart={apart} onApart={setApart} tooLate={tooLate} canManage={canManage} /> : null}
+                    {paid ? <PaidChoice service={picked} decision={packaged === null ? (rule?.decision ?? null) : null} canWaive={canManage} waive={waive} onWaive={setWaive} reason={reason} onReason={setReason} /> : null}
                     <div>
                         <p className="igr:mb-1.5 igr:text-[13px] igr:font-medium">{t('agenda.book.when')}</p>
                         {busyHour ? <p className="igr:mb-2 igr:text-support igr:text-warning">{t('agenda.book.hourBusy', { time: localTime(initialStart, tz, i18n.language) })}</p> : null}
@@ -232,9 +260,9 @@ export function BookDialog({
                     <Button
                         onClick={submit}
                         loading={book.isPending}
-                        disabled={contact === null || chosenStart === '' || (blocked !== null && !skip) || (paid && waive && reason.trim() === '')}
+                        disabled={contact === null || chosenStart === '' || (blocked !== null && !skip) || (tooLate && !canManage) || (paid && waive && reason.trim() === '')}
                     >
-                        {t(skip ? 'agenda.pay.book.submitAnyway' : paid && !waive ? 'agenda.pay.book.submitHold' : 'agenda.book.submit')}
+                        {t(skip || tooLate ? 'agenda.pay.book.submitAnyway' : paid && !waive ? 'agenda.pay.book.submitHold' : 'agenda.book.submit')}
                     </Button>
                 </DialogFooter>
             </DialogContent>

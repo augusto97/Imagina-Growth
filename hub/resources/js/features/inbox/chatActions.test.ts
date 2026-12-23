@@ -30,7 +30,7 @@ import type { ChatActions, ChatQuestionSet, ChatTask, QuickReply } from './types
 const local = { charges: true, forms: false, task: null };
 const reply = (shortcut: string, title = shortcut): QuickReply => ({ id: `qr_${shortcut}`, shortcut, title, body: 'Hola' });
 const set = (shortcut: string, name: string, active = true): ChatQuestionSet => ({ id: `qs_${shortcut}`, shortcut, name, intro: null, outro: null, questions: [], active });
-const NAMES: Record<string, string> = { booking: 'Agendar una cita', questions: 'Pedir datos', charge: 'Cobrar', access_link: 'Enviar su enlace para agendar', form: 'Formulario de WhatsApp' };
+const NAMES: Record<string, string> = { booking: 'Agendar una cita', questions: 'Pedir datos', charge: 'Cobrar', package: 'Vender un paquete', access_link: 'Enviar su enlace para agendar', form: 'Formulario de WhatsApp' };
 const label = (i: { key: string; set: { name: string } | null }) => i.set?.name ?? NAMES[i.key] ?? '';
 
 describe('el menú de acciones', () => {
@@ -43,6 +43,12 @@ describe('el menú de acciones', () => {
         ]);
         const data = { actions: [{ key: 'booking', available: false, reason: 'no_services' }] } as unknown as ChatActions;
         expect(actionItems(data, local)).toEqual([{ key: 'booking', command: 'agendar', available: false, reason: 'no_services', by: null, set: null }]);
+    });
+
+    it('«Vender un paquete» solo sale si el hub dice que hay alguno en venta', () => {
+        const data = { actions: ['form', 'package', 'charge'].map((key) => ({ key, available: true, reason: null })) } as unknown as ChatActions;
+        expect(actionItems(data, local).map((i) => `${i.key}:${i.command}`)).toEqual(['charge:cobrar', 'package:paquete', 'form:formulario']);
+        expect(matchActions(actionItems(data, local), [], 'paq', label).map((i) => i.key)).toEqual(['package']);
     });
 
     it('con una acción en curso, agendar y pedir datos salen en gris con quién la inició, aunque la respuesta sea de antes', () => {
@@ -109,6 +115,9 @@ describe('qué pasa con esta persona', () => {
         expect(part?.key).toBe('chatActions.service.beforePart');
         expect(part?.values).toMatchObject({ amount: expect.stringMatching(/24\.000/) as string, balance: expect.stringMatching(/56\.000/) as string });
         expect(decisionLine(decision({ payment: 'before', amount: '80000.00', total: null, balance: '0.00', currency: 'COP' }), 'es-CO')?.key).toBe('chatActions.service.before');
+        // Con su paquete (0.83.0) no paga: usa una sesión.
+        const pack = { id: 'pku_1', name: '10 clases', left_text: 'Te quedan 4 de 10.', available: 4, bookable_until: null };
+        expect(decisionLine(decision({ payment: 'package', package: pack }), 'es-CO')).toEqual({ key: 'chatActions.service.package', values: { name: '10 clases' } });
         expect(decisionLine(decision({ allowed: false, reason: 'max_reached' }), 'es-CO')?.key).toBe('chatActions.service.blocked.max_reached');
     });
 

@@ -193,7 +193,7 @@ export interface AgentSettingsResponse {
     /** El único horario de Tu negocio, un horario por día (0.34.0, `features/settings/hours.ts`); null si no lo han definido. */
     business_hours?: BusinessHours | null;
     /** Servicios: preguntas de calificación de Leads y servicios de la agenda que puede ofrecer en el chat. */
-    services?: { qualification: { sets: number; active: number }; booking: { module: boolean; services: number } };
+    services?: { qualification: { sets: number; active: number }; booking: { module: boolean; services: number; packages?: string[] } };
     /** Lo que falta publicar (0.17.0). */
     draft?: DraftSummary;
 }

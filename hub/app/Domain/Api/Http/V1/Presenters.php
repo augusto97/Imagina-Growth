@@ -8,6 +8,7 @@ use App\Domain\Bookings\Balance\AppointmentMoney;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Campaigns\Models\Campaign;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Commerce\Models\OrderItem;
@@ -252,6 +253,8 @@ final class Presenters
             'payment_status' => $a->payment_status,
             // Lo que vale, lo que ha pagado y lo que falta (0.82.0).
             ...AppointmentMoney::of($a),
+            // El paquete de sesiones que usó (0.83.0): `payment_status` es `package` y la cita no lleva dinero.
+            'package_purchase_id' => $a->package_purchase_id !== null ? PrefixedId::encode(PackagePurchase::ID_PREFIX, $a->package_purchase_id) : null,
             'notes' => $a->notes === null || $pii ? $a->notes : Pii::scrub($a->notes),
             'created_at' => self::date($a->getAttribute('created_at')),
             'updated_at' => self::date($a->getAttribute('updated_at')),

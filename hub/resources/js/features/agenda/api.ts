@@ -24,6 +24,8 @@ export interface BookPayload {
     skip_rule?: boolean;
     waive?: boolean;
     waive_reason?: string;
+    /** «Cobrarla aparte» (0.83.0): no usa la sesión de su paquete. */
+    use_package?: boolean;
 }
 
 const base = (ws: string) => `${wsPath(ws)}/bookings`;

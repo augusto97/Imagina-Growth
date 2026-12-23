@@ -42,6 +42,7 @@ import {
     viewRange,
     weekStart,
     weekSummary,
+    zoneCity,
 } from './model';
 import { emailMode, pageSettingsPayload, withEmailMode } from './pageModel';
 import type { Appointment, AvailabilityRow, BookingSettings } from './types';
@@ -61,6 +62,12 @@ const appt = (over: Partial<Appointment>): Appointment => ({
 });
 
 const row = (over: Partial<AvailabilityRow>): AvailabilityRow => ({ id: 'ba_1', staff_id: null, weekday: 1, start: '09:00', end: '17:00', exceptions: [], ...over });
+
+describe('zoneCity', () => {
+    it('dice la ciudad como la página de reservas', () => {
+        expect(['America/Bogota', 'America/Mexico_City', 'America/Caracas', 'America/New_York', 'UTC'].map(zoneCity)).toEqual(['Bogotá', 'Ciudad de México', 'Caracas', 'New York', 'UTC']);
+    });
+});
 
 describe('fechas de la agenda', () => {
     it('calcula la semana ISO, los meses y el comienzo del día en cada zona', () => {

@@ -18,7 +18,18 @@ import type { AgentSettings, ChargeItem, ChargeSettings } from './types';
  * «Cómo atiende» → «Cobros» (0.80.0, inteligencia.md §6.21): la lista de lo que el agente puede cobrar con Mercado Pago o
  * Wompi. Los valores los escribe el negocio; la IA solo elige de la lista. Apagado de fábrica y para todos los agentes.
  */
-export function ChargesPart({ s, set, errors = {} }: { s: AgentSettings; set: (patch: Partial<AgentSettings>) => void; errors?: Record<string, string> }) {
+export function ChargesPart({
+    s,
+    set,
+    errors = {},
+    packages = [],
+}: {
+    s: AgentSettings;
+    set: (patch: Partial<AgentSettings>) => void;
+    errors?: Record<string, string>;
+    /** Los paquetes de sesiones que se venden por el chat (0.83.0): también los puede cobrar, con su precio. */
+    packages?: readonly string[];
+}) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
     const payments = usePayments(workspace.id);
@@ -30,7 +41,7 @@ export function ChargesPart({ s, set, errors = {} }: { s: AgentSettings; set: (p
     // Los valores quedan en la moneda de la cuenta con la que se cobra: así no se confunden pesos con dólares.
     const setItems = (items: ChargeItem[]) => update({ items, currency });
     const setItem = (n: number, patch: Partial<ChargeItem>) => setItems(c.items.map((i, j) => (j === n ? { ...i, ...patch } : i)));
-    const problems = chargeProblems(c);
+    const problems = chargeProblems(c, packages);
     const problemAt = (path: string): string | undefined => {
         const server = errors[path === 'items' ? 'charges.items' : `charges.items.${path}`];
         const own = problems[path];
@@ -60,7 +71,7 @@ export function ChargesPart({ s, set, errors = {} }: { s: AgentSettings; set: (p
                 {s.default_mode === 'assist' ? <Callout tone="warning">{t('agent.charges.assistOnly')}</Callout> : null}
                 <Switch
                     checked={c.enabled}
-                    onCheckedChange={(enabled) => update({ enabled, ...(enabled ? { currency: c.currency ?? currency, items: c.items.length === 0 ? [blankCharge()] : c.items } : {}) })}
+                    onCheckedChange={(enabled) => update({ enabled, ...(enabled ? { currency: c.currency ?? currency, items: c.items.length === 0 && packages.length === 0 ? [blankCharge()] : c.items } : {}) })}
                     label={t('agent.charges.enabled')}
                 />
                 <p className="igr:text-xs igr:text-muted-foreground">{t('agent.charges.safe')}</p>
@@ -118,6 +129,7 @@ export function ChargesPart({ s, set, errors = {} }: { s: AgentSettings; set: (p
                         );
                     })}
                     <FieldError message={problemAt('items')} />
+                    {packages.length > 0 ? <p className="igr:text-sm igr:text-muted-foreground">{t('agent.charges.packages', { names: packages.join(', ') })}</p> : null}
                     <Button type="button" size="sm" variant="outline" disabled={c.items.length >= CHARGE_LIMITS.items} onClick={() => setItems([...c.items, blankCharge()])}>
                         <Plus aria-hidden />
                         {t('agent.charges.add')}

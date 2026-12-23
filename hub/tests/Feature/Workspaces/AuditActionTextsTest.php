@@ -17,6 +17,7 @@ const AGN_DYNAMIC_AUDIT_ACTIONS = [
     'Domain/Billing/Http/PlatformInvoicesController.php' => ['platform.invoice_send', 'platform.invoice_paid', 'platform.invoice_void', 'platform.invoice_undo'],
     'Domain/Billing/Http/PlatformPlansController.php' => ['platform.plan_archived', 'platform.plan_restored'],
     'Domain/Bookings/Http/BookingController.php' => ['appointment.confirm', 'appointment.complete', 'appointment.no-show', 'appointment.cancel', 'appointment.reschedule'],
+    'Domain/Bookings/Http/PackagePurchaseController.php' => ['package.adjusted', 'package.expiry', 'package.returned'],
     'Domain/Campaigns/Http/CampaignController.php' => ['campaign.paused', 'campaign.resumed', 'campaign.cancelled'],
     'Domain/Contacts/Http/ProfileController.php' => ['consent.granted_by_admin', 'consent.revoked_by_admin'],
     'Domain/Intelligence/Http/InsightController.php' => ['insight.dismissed', 'insight.actioned', 'insight.seen', 'insight.snoozed'],

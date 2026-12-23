@@ -20,6 +20,8 @@ final class WebhookEvents
         'contacts' => ['contact.created', 'customer.registered', 'customer.updated', 'form.submitted', 'widget.submitted', 'consent.granted', 'consent.revoked'],
         'leads' => ['lead.created', 'lead.stage_changed', 'lead.won', 'lead.lost'],
         'appointments' => ['appointment.booked', 'appointment.confirmed', 'appointment.rescheduled', 'appointment.cancelled', 'appointment.completed', 'appointment.no_show', 'quote.requested', 'quote.sent'],
+        // Paquetes de sesiones (0.83.0).
+        'packages' => ['package.purchased', 'package.used', 'package.expiring', 'package.finished', 'package.expired'],
         'messages' => ['message.sent', 'message.delivered', 'message.read', 'message.clicked', 'message.replied', 'message.failed', 'message.bounced', 'message.complained', 'message.opened', 'message.unsubscribed', 'whatsapp.inbound', 'social.inbound'],
         'reviews' => ['review.submitted', 'review.updated', 'review.collected', 'nps.answered', 'survey.answered'],
         'loyalty' => ['points.earned', 'points.redeemed', 'points.expired', 'tier.changed', 'referral.converted', 'wallet.credited', 'wallet.debited'],

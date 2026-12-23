@@ -223,6 +223,7 @@ export function decisionText({ decision: d, last_at }: ServiceForContact, ws: { 
             return Number(d.balance ?? 0) > 0 ? t('agenda.rules.try.paysPart', { amount, balance }) : t('agenda.rules.try.pays', { amount });
         }
         if (d.payment === 'free') return t('agenda.rules.try.free', { because: d.because ?? '' });
+        if (d.payment === 'package') return t('agenda.rules.try.package', { name: d.package?.name ?? '' });
         return d.because === null ? t('agenda.rules.try.yes') : t('agenda.rules.try.yesBecause', { because: d.because });
     }
     if (d.reason === 'max_reached' && last_at) return t('agenda.rules.try.no.usedOn', { date: formatDate(last_at, ws.locale, ws.timezone) });

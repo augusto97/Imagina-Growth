@@ -22,6 +22,7 @@ import type { NonBusiness } from '@/features/contacts/relationship';
 import { APPOINTMENT_TONE, AppointmentDue } from '@/features/contacts/profile/ServicesTab';
 import { localDate } from '@/features/agenda/model';
 import { ChatPeek } from '@/features/inbox/ChatPeek';
+import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
 import { ChargesCard } from '@/features/payments/ChargesCard';
 import { useAddNote, useLead, useLeadReviewActions, useLeadSettings, useMoveLead, useTeam, useUpdateLead } from './api';
 import { useLeadNotices } from '@/features/notices/api';
@@ -248,6 +249,9 @@ function Detail({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
 
                 {/* Cobros (0.51.0): «Cobrar» con Mercado Pago o Wompi y los enlaces de la persona. */}
                 {lead.charges ? <ChargesCard source={{ kind: 'lead', id: lead.id }} charges={lead.charges} hasChat={!!lead.chat?.conversation_id} /> : null}
+
+                {/* Sus paquetes de sesiones (0.83.0): no sale si el negocio no los usa. */}
+                {lead.contact ? <ContactPackagesCard key={lead.contact.id} contact={lead.contact} /> : null}
 
                 <section>
                     <h3 className="igr:mb-2 igr:text-[13px] igr:font-medium">{t('leads.drawer.contact')}</h3>

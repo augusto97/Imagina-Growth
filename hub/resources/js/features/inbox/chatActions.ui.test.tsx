@@ -320,6 +320,25 @@ describe('el botón «Acciones»', () => {
         expect(await screen.findByRole('dialog', { name: 'Pedir datos' })).toBeTruthy();
     });
 
+    it('«Vender un paquete» deja elegir los que se venden por el chat y lo manda por este', async () => {
+        const user = userEvent.setup();
+        actions = chatActions({ actions: [{ key: 'charge', available: true, reason: null }, { key: 'package', available: true, reason: null }] });
+        const pack = (id: string, name: string, patch: object = {}) => ({ id, name, services: [], sessions: 10, price: '450000.00', currency: 'COP', per_session: '45000.00', savings: null, state: 'on_sale', issue: null, on_page: true, on_chat: true, ...patch });
+        const list = [pack('pkg_a', 'Solo en la página', { on_chat: false }), pack('pkg_b', '10 clases de yoga'), pack('pkg_c', 'En pausa', { state: 'paused' })];
+        const get = vi.mocked(api.get).getMockImplementation();
+        vi.mocked(api.get).mockImplementation((path: string, ...rest) => (path.endsWith('/bookings/packages') ? Promise.resolve({ data: list, currency: 'COP', can_manage: false }) : (get?.(path, ...rest) ?? Promise.resolve({}))));
+        const c = detail();
+        mount(<Composer c={c} />);
+        await user.click(screen.getByRole('button', { name: 'Acciones' }));
+        await user.click(await screen.findByRole('menuitem', { name: /Vender un paquete/ }));
+        const dialog = await screen.findByRole('dialog', { name: 'Vender un paquete' });
+        expect((await within(dialog).findAllByRole('option')).map((o) => o.textContent)).toEqual(['10 clases de yoga']);
+        expect(within(dialog).getByText(/450\.000/)).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: 'Mandar por el chat' }));
+        await waitFor(() => expect(toasts()).toContain('Listo: le mandamos el enlace por el chat.'));
+        expect(posted.find((p) => p.path.endsWith('/bookings/packages/pkg_b/sell'))?.body).toMatchObject({ contact: 'cnt_1', send: true, conversation: c.id, client_id: expect.any(String) as string });
+    });
+
     it('cada motivo tiene su texto', () => {
         for (const reason of ['window_closed', 'human_agent', 'plan', 'no_services', 'no_payments', 'channel_down', 'running', 'runningBy', 'unsupported']) {
             expect(i18n.exists(`chatActions.reasons.${reason}`), reason).toBe(true);

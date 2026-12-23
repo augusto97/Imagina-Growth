@@ -541,6 +541,11 @@ final class SegmentCompiler
     private function service(Builder $q, array $c, CompileContext $ctx): void
     {
         $field = (string) $c['field'];
+        if (isset(Fields::PACKAGE_FIELDS[$field])) {
+            $this->package($q, $field, $c);
+
+            return;
+        }
         $base = fn (Builder $s): Builder => $s->from('appointments as ap')->selectRaw('1')
             ->whereColumn('ap.workspace_id', 'c.workspace_id')
             ->whereColumn('ap.contact_id', 'c.id');
@@ -565,6 +570,38 @@ final class SegmentCompiler
             }
             $this->column($s, $def['column'], $def['type'], $c, $ctx);
         });
+    }
+
+    /**
+     * Paquetes de sesiones (0.83.0): «vigente» es la misma regla de `PackagePurchase::scopeUsable()`. Las sesiones que le quedan son
+     * las de todos sus paquetes vigentes: quien ya compró otro no entra a «le quedan pocas». El vencimiento usa los días de calendario
+     * de `PackageExpiry::days()`, los que muestra la pantalla.
+     *
+     * @param  array<string, mixed>  $c
+     */
+    private function package(Builder $q, string $field, array $c): void
+    {
+        $now = CarbonImmutable::now('UTC');
+        $mine = fn (Builder $s): Builder => $s->from('package_purchases as pp')->selectRaw('1')->whereColumn('pp.workspace_id', 'c.workspace_id')->whereColumn('pp.contact_id', 'c.id');
+        $usable = fn (Builder $s): Builder => $mine($s)->where('pp.status', 'active')->where('pp.remaining', '>', 0)
+            ->where(fn (Builder $x) => $x->whereNull('pp.expires_at')->orWhere('pp.expires_at', '>', $now));
+        $yes = ($c['operator'] ?? 'is_true') === 'is_true';
+        $value = (int) (is_numeric($c['value'] ?? null) ? $c['value'] : 0);
+
+        match ($field) {
+            'has_package' => $yes ? $q->whereExists($usable) : $q->whereNotExists($usable),
+            'package_left' => $q->whereExists(fn (Builder $s) => $usable($s)->groupBy('pp.contact_id')
+                ->havingRaw('SUM(pp.remaining) '.match ($c['operator'] ?? 'lte') {
+                    'eq' => '=', 'gte' => '>=', default => '<='
+                }.' ?', [$value])),
+            'package_expires' => $q->whereExists(fn (Builder $s) => $usable($s)->where('pp.expires_at', '<', $now->addDays($value + 1))),
+            'package_finished' => $q->where(function (Builder $x) use ($mine, $usable, $now, $yes): void {
+                $over = fn (Builder $s): Builder => $mine($s)->where(fn (Builder $y) => $y->whereIn('pp.status', ['used', 'expired'])
+                    ->orWhere(fn (Builder $z) => $z->where('pp.status', 'active')->where('pp.expires_at', '<=', $now)));
+                $yes ? $x->whereExists($over)->whereNotExists($usable) : $x->whereNotExists($over)->orWhereExists($usable);
+            }),
+            default => $q->whereRaw('1 = 0'),
+        };
     }
 
     /**

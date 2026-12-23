@@ -9,13 +9,14 @@ import type { ChatAction, ChatActionBlock, ChatActionKey, ChatActions, ChatQuest
  * la hora apartada y de los juegos de preguntas. Si se puede o no, y qué paga cada persona, lo decide el hub.
  */
 
-export const CHAT_ACTIONS: readonly ChatActionKey[] = ['booking', 'questions', 'charge', 'access_link', 'form'];
+export const CHAT_ACTIONS: readonly ChatActionKey[] = ['booking', 'questions', 'charge', 'package', 'access_link', 'form'];
 
 /** El comando de cada acción (sin `/`). */
 export const ACTION_COMMAND: Record<ChatActionKey, string> = {
     booking: 'agendar',
     questions: 'pedir-datos',
     charge: 'cobrar',
+    package: 'paquete',
     access_link: 'enlace-agenda',
     form: 'formulario',
 };
@@ -38,7 +39,8 @@ export interface ActionItem {
 export function actionItems(data: ChatActions | undefined, local: { charges: boolean; forms: boolean; task: ChatTask | null | undefined }): ActionItem[] {
     const known: ChatAction[] =
         data?.actions ??
-        CHAT_ACTIONS.filter((key) => (key === 'charge' ? local.charges : key === 'form' ? local.forms : true)).map((key) => ({ key, available: true, reason: null }));
+        // Si vende paquetes (0.83.0) solo lo sabe el hub: esa sale cuando responde.
+        CHAT_ACTIONS.filter((key) => (key === 'charge' ? local.charges : key === 'form' ? local.forms : key !== 'package')).map((key) => ({ key, available: true, reason: null }));
     const running = local.task?.status === 'running' ? local.task : null;
     return CHAT_ACTIONS.flatMap((key) => {
         const action = known.find((a) => a.key === key);
@@ -131,6 +133,8 @@ export function decisionLine(d: BookingDecision, locale: string): { key: string;
             ? { key: 'chatActions.service.beforePart', values: { amount: show(d.amount), balance: show(d.balance ?? '0') } }
             : { key: 'chatActions.service.before', values: { amount: show(d.amount) } };
     }
+    // Usa una sesión de su paquete (0.83.0): no paga nada.
+    if (d.payment === 'package') return { key: 'chatActions.service.package', values: { name: d.package?.name ?? '' } };
     if (d.payment !== 'free') return null;
     return d.because ? { key: 'chatActions.service.freeBecause', values: { because: d.because } } : { key: 'chatActions.service.free', values: {} };
 }

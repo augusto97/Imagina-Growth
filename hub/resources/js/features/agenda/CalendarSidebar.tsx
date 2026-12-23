@@ -218,6 +218,8 @@ export function AgendaSummary({ metrics }: { metrics: BookingMetrics | undefined
                   { key: 'unpaid', value: pay.unpaid },
               ]
             : []),
+        // Lo vendido en paquetes (0.83.0): su propia cifra, nunca sumada a lo cobrado por citas.
+        ...(pay?.packages ? [{ key: 'packages', value: pay.packages.sold !== null ? money(pay.packages.sold, pay.currency, workspace.locale) : pay.packages.count }] : []),
         { key: 'noShowRate', value: metrics ? (metrics.no_show_rate === null ? '—' : `${Math.round(metrics.no_show_rate * 100)} %`) : undefined },
     ];
     return (
@@ -226,7 +228,7 @@ export function AgendaSummary({ metrics }: { metrics: BookingMetrics | undefined
             <dl className="igr:space-y-1" role="group" aria-label={t('agenda.summary.label')}>
                 {rows.map((r) => (
                     <div key={r.key} className="igr:flex igr:items-baseline igr:justify-between igr:gap-2 igr:text-support">
-                        <dt className="igr:truncate igr:text-muted-foreground">{t(['paid', 'collected', 'due', 'unpaid'].includes(r.key) ? `agenda.pay.summary.${r.key}` : `agenda.summary.${r.key}`)}
+                        <dt className="igr:truncate igr:text-muted-foreground">{t(['paid', 'collected', 'due', 'unpaid', 'packages'].includes(r.key) ? `agenda.pay.summary.${r.key}` : `agenda.summary.${r.key}`)}
                             {r.key === 'due' ? <HelpTip className="igr:ml-1 igr:align-[-2px]" content={t('agenda.pay.summary.dueHelp')} label={t('agenda.pay.summary.dueWhat')} /> : null}
                         </dt>
                         <dd className="igr:font-semibold igr:tabular-nums">{r.value ?? '…'}</dd>

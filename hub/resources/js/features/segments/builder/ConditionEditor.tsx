@@ -601,6 +601,9 @@ function LeadEditor({ c, onChange }: { c: LeadCondition; onChange: (c: Condition
     );
 }
 
+/** Con qué empiezan las de paquetes (0.83.0): «le quedan 0» no encuentra a nadie, y 15 días es el «por vencer» de la agenda. */
+const PACKAGE_START: Record<string, number> = { package_left: 2, package_expires: 15 };
+
 /** Citas (M18): el mismo patrón que los leads, sobre las citas del contacto. */
 function ServiceEditor({ c, onChange }: { c: ServiceCondition; onChange: (c: Condition) => void }) {
     const { t } = useTranslation();
@@ -612,7 +615,7 @@ function ServiceEditor({ c, onChange }: { c: ServiceCondition; onChange: (c: Con
         const next = fields.find((f) => f.key === key);
         if (next) {
             const op = firstOperator(next);
-            onChange({ type: 'service', field: key, operator: op, value: defaultValue(next.type, op) });
+            onChange({ type: 'service', field: key, operator: op, value: PACKAGE_START[key] ?? defaultValue(next.type, op) });
         }
     };
 

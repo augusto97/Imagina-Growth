@@ -72,6 +72,7 @@ export function AppointmentList({
                                                 {a.hold ? ` · ${holdText(a.hold, tz, i18n.language, t)}` : staff ? ` · ${staff}` : ''}
                                             </span>
                                             {due !== null ? <span className="igr:block igr:text-caption igr:font-medium igr:text-warning igr:tabular-nums">{due}</span> : null}
+                                            {a.payment_status === 'package' ? <span className="igr:block igr:text-caption igr:text-muted-foreground">{t('agenda.pay.badge.package')}</span> : null}
                                         </span>
                                         {a.hold || a.payment_status === 'refund_due' ? (
                                             <Badge variant="warning" className="igr:shrink-0 igr:max-sm:hidden">

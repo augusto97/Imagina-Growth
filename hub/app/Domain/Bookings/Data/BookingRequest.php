@@ -20,9 +20,10 @@ final readonly class BookingRequest
      * @param  bool  $confirmedInChat  la confirmación ya sale por el chat: solo se manda el correo
      * @param  bool  $teamSlots  los horarios del equipo: sin anticipación mínima ni tope del día (el panel, 0.78.0). No se deduce de `identity`: en una acción del chat responde el equipo por quién es, pero la hora la elige el cliente
      * @param  bool  $otherTime  con `teamSlots`, cualquier hora que no choque, aunque esté fuera del horario de atención (0.78.0)
-     * @param  bool  $skipRule  «Agendar de todas formas»: salta la restricción y el máximo por persona. Quien llama ya revisó `manageServices`
-     * @param  bool  $waive  «Agendar sin cobrar». Quien llama ya revisó `manageServices`
+     * @param  bool  $skipRule  «Agendar de todas formas»: salta la restricción, el máximo por persona y el vencimiento de su paquete (0.83.0). Quien llama ya revisó `manageServices`
+     * @param  bool  $waive  «Agendar sin cobrar». Quien llama ya revisó `manageServices`. Tampoco gasta una sesión de su paquete (0.83.0)
      * @param  string|null  $waiveReason  por qué no se cobra (obligatorio con `waive`)
+     * @param  bool  $usePackage  false: no gastar una sesión de su paquete (0.83.0); se agenda y se cobra como si no lo tuviera
      */
     public function __construct(
         public string $identity,
@@ -40,6 +41,7 @@ final readonly class BookingRequest
         public bool $skipRule = false,
         public bool $waive = false,
         public ?string $waiveReason = null,
+        public bool $usePackage = true,
     ) {}
 
     /**

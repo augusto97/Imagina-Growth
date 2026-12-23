@@ -84,6 +84,11 @@ final class ContactDataPdf
             self::section(__('Horas que apartaste sin confirmar'), [__('Fecha'), __('Servicio'), __('Valor'), __('Lo que respondiste')], array_map(fn (array $h) => [
                 $time($h['starts_at'] ?? null), self::plain($h['service'] ?? ''), $money($h['price'] ?? null, $h['currency'] ?? null), self::answers($h['answers'] ?? []),
             ], $list('held_times'))),
+            self::section(__('Paquetes de sesiones'), [__('Fecha'), __('Paquete'), __('Sesiones'), __('Valor')], array_map(fn (array $p) => [
+                $day($p['paid_at'] ?? null), self::plain($p['name'] ?? ''),
+                (string) __(':used usadas de :total. Disponibles: :available.', ['used' => (int) ($p['used'] ?? 0), 'total' => (int) ($p['total'] ?? 0), 'available' => (int) ($p['available'] ?? 0)]),
+                $money($p['price'] ?? null, $p['currency'] ?? null),
+            ], $list('packages'))),
             self::section(__('Preguntas que respondiste por el chat'), [__('Fecha'), __('Preguntas'), __('Lo que respondiste')], array_map(fn (array $q) => [
                 $day($q['created_at'] ?? null), self::plain($q['name'] ?? ''), self::answers($q['answers'] ?? []),
             ], $list('chat_questions'))),

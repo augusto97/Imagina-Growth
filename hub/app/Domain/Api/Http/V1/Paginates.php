@@ -24,11 +24,25 @@ trait Paginates
      */
     protected function paginate(Builder $query, Request $request, callable $map, array $extra = []): JsonResponse
     {
+        return $this->paginateMany($query, $request, fn (array $items): array => array_map($map, $items), $extra);
+    }
+
+    /**
+     * Igual, pero arma la página completa de una vez (lo que se calcula para varias filas en una sola consulta).
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @param  callable(list<TModel>): array<int, array<string, mixed>>  $map
+     * @param  array<string, mixed>  $extra
+     */
+    protected function paginateMany(Builder $query, Request $request, callable $map, array $extra = []): JsonResponse
+    {
         $limit = max(1, min(100, (int) $request->query('limit', '25')));
         $page = $query->orderByDesc($query->getModel()->getQualifiedKeyName())->cursorPaginate($limit);
 
         return new JsonResponse([
-            'data' => array_map($map, $page->items()),
+            'data' => $map(array_values($page->items())),
             'next_cursor' => $page->nextCursor()?->encode(),
         ] + $extra);
     }

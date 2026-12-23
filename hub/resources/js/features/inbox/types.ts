@@ -139,7 +139,7 @@ export interface ChatTask {
 }
 
 /** Las acciones del menú de un chat (`/agendar`, `/pedir-datos`, `/cobrar`, `/enlace-agenda`, `/formulario`). */
-export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'access_link' | 'form';
+export type ChatActionKey = 'booking' | 'questions' | 'charge' | 'package' | 'access_link' | 'form';
 /** Por qué una acción no se puede ahora (sale en gris con su texto). */
 export type ChatActionBlock = 'window_closed' | 'human_agent' | 'plan' | 'no_services' | 'no_payments' | 'channel_down' | 'running' | 'unsupported';
 

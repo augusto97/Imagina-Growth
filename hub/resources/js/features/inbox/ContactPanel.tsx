@@ -20,6 +20,7 @@ import { HighlightsCard } from '@/features/contacts/HighlightsCard';
 import { type HighlightKey, shownHighlightKeys } from '@/features/contacts/highlights';
 import { useHighlights } from '@/features/contacts/highlightsApi';
 import { ChargesCard } from '@/features/payments/ChargesCard';
+import { ContactPackagesCard } from '@/features/packages/ContactPackagesCard';
 import { OptInAsk } from '@/features/contacts/OptInAsk';
 import { cn } from '@/lib/cn';
 import { useContactPanel, useConversationActions, useConversationSnapshot, useForgetAiMemory } from './api';
@@ -128,6 +129,8 @@ export function ContactPanel({ id }: { id: string }) {
             {d.lead ? <LeadSection lead={d.lead} conversationId={id} /> : null}
             {/* Cobros (0.51.0): los enlaces de Mercado Pago o Wompi de la persona y «Cobrar». */}
             {d.charges ? <ChargesCard source={{ kind: 'chat', id }} charges={d.charges} hasChat /> : null}
+            {/* Sus paquetes de sesiones (0.83.0): no sale si el negocio no los usa. */}
+            <ContactPackagesCard key={c.id} contact={c} />
             {d.ai_memory ? <AiMemorySection id={id} memory={d.ai_memory} /> : null}
             <FormAnswers forms={d.form_answers} />
             {/* Compras en el local (0.56.0): con el programa de puntos activo y la opción encendida. */}

@@ -723,7 +723,7 @@ function SettingsStudio({
                                 </div>
                             ) : null}
                             {attendPart === 'acciones' && !forAgent ? <ActionsPart s={s} set={set} /> : null}
-                            {attendPart === 'cobros' ? <ChargesPart s={s} set={set} errors={errors} /> : null}
+                            {attendPart === 'cobros' ? <ChargesPart s={s} set={set} errors={errors} packages={data.services?.booking.packages} /> : null}
                             {attendPart === 'ordenar' ? <OrganizePart s={s} set={set} errors={errors} /> : null}
                             {attendPart === 'seguimiento' && !forAgent ? <FollowUpSection s={s} set={set} /> : null}
                         </>

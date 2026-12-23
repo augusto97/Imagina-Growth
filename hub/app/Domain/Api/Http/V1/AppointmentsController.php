@@ -17,6 +17,8 @@ use App\Domain\Bookings\Exceptions\PaymentLinkFailed;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Bookings\Packages\PackagePresenter;
+use App\Domain\Bookings\Packages\PackageReturn;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
@@ -89,7 +91,8 @@ final class AppointmentsController
      *
      * Filtros: `from` y `to` (por la hora de la cita), `status`, `contact_id` y `updated_since`. `total` es lo que vale la cita,
      * `paid` lo que ha pagado (sin lo devuelto) y `balance_due` lo que falta por cobrar si se reservó con un anticipo; los dos
-     * últimos van en null si la agenda no la cobra. Requiere `appointments:read`.
+     * últimos van en null si la agenda no la cobra. Una cita de un paquete de sesiones lleva `payment_status: package` y el
+     * `package_purchase_id` que usó, sin dinero. Requiere `appointments:read`.
      */
     public function index(Request $request): JsonResponse
     {
@@ -121,7 +124,8 @@ final class AppointmentsController
     /**
      * Ver una cita
      *
-     * Con su pago: `total`, `paid` y `balance_due`, como en la lista. Requiere `appointments:read`.
+     * Con su pago: `total`, `paid` y `balance_due`, como en la lista. Si usó un paquete de sesiones, `package` dice qué número de
+     * sesión es, cuántas le quedan y si la sesión ya volvió (`returned`). Requiere `appointments:read`.
      */
     public function show(Request $request, string $appointment): JsonResponse
     {
@@ -136,7 +140,8 @@ final class AppointmentsController
      * `start` es uno de los horarios libres del servicio. Se avisa a la persona como cuando agenda en la página, y la cita sale en
      * la agenda del equipo. Si no se puede: 409 `slot_taken` (el horario ya no está), 422 `not_allowed` (la regla del servicio no
      * lo permite para esa persona) o 409 `payment_required` (el servicio se paga antes: agéndalo desde la agenda o la página de
-     * reservas). Requiere `appointments:write`. Acepta `Idempotency-Key`.
+     * reservas). Si la persona tiene un paquete de sesiones que sirve para ese servicio, la cita usa una. Requiere
+     * `appointments:write`. Acepta `Idempotency-Key`.
      */
     public function store(Request $request, ScheduleAppointment $schedule, BookingRules $rules, Entitlements $entitlements): JsonResponse
     {
@@ -256,6 +261,8 @@ final class AppointmentsController
             'plan' => RequirePlanModule::message('bookings'),
             'inactive' => __('«:service» está apagado.', ['service' => $service]),
             'max_reached' => __('Esta persona ya llegó al máximo de citas de «:service».', ['service' => $service]),
+            'package_expires' => __('El paquete de esta persona vence antes de esa fecha.'),
+            'package_used' => __('Esta persona ya usó todas las sesiones de su paquete.'),
             'payment_off' => __('«:service» se paga antes, pero no se puede cobrar: revisa la cuenta de cobros y el precio en Servicios.', ['service' => $service]),
             'restricted' => __('Esta persona no cumple la regla de quién puede agendar «:service».', ['service' => $service]),
             default => __('«:service» no se puede agendar para esta persona.', ['service' => $service]),
@@ -264,7 +271,16 @@ final class AppointmentsController
 
     private function present(Request $request, Appointment $a, int $status = 200): JsonResponse
     {
-        return new JsonResponse(['data' => Presenters::appointment($a, ApiContext::can($request, 'contacts:pii'))], $status);
+        return new JsonResponse(['data' => Presenters::appointment($a, ApiContext::can($request, 'contacts:pii')) + ['package' => self::package($a)]], $status);
+    }
+
+    /** @return array{purchase_id: string, name: string, session: int|null, sessions_total: int, sessions_left: int, expires_at: string|null, returned: bool}|null */
+    private static function package(Appointment $a): ?array
+    {
+        $p = PackagePresenter::forAppointment($a);
+
+        return $p === null ? null : ['purchase_id' => $p['purchase_id'], 'name' => $p['name'], 'session' => $p['session'], 'sessions_total' => $p['total'], 'sessions_left' => $p['available'],
+            'expires_at' => Presenters::date(PackageReturn::purchase($a)?->expires_at), 'returned' => $p['returned']];
     }
 
     private static function missing(): JsonResponse

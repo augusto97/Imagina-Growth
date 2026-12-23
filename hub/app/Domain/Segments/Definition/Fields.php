@@ -176,6 +176,21 @@ final class Fields
         'service' => ['type' => 'string', 'operators' => ['eq', 'contains', 'starts_with', 'in'], 'column' => 'bs.name'],
         'booking_channel' => ['type' => 'enum', 'operators' => ['eq', 'in', 'not_in'], 'column' => 'ap.channel', 'values' => ['page', 'inbox', 'agent', 'manual', 'api']],
         'starts_at' => ['type' => 'date', 'operators' => ['before', 'after', 'between', 'within_last_days', 'more_than_days_ago'], 'column' => 'ap.starts_at'],
+        ...self::PACKAGE_FIELDS,
+    ];
+
+    /**
+     * Paquetes de sesiones (0.83.0), dentro de las condiciones de citas: tiene uno vigente, cuántas sesiones le quedan entre los
+     * vigentes, alguno vence en N días o menos, y ya terminó el suyo (los usó o venció) sin tener otro. El constructor los ofrece solo
+     * si el negocio tiene paquetes.
+     *
+     * @var array<string, array{type: string, operators: list<string>}>
+     */
+    public const PACKAGE_FIELDS = [
+        'has_package' => ['type' => 'bool', 'operators' => ['is_true', 'is_false']],
+        'package_left' => ['type' => 'number', 'operators' => ['lte', 'eq', 'gte']],
+        'package_expires' => ['type' => 'date', 'operators' => ['within_next_days']],
+        'package_finished' => ['type' => 'bool', 'operators' => ['is_true', 'is_false']],
     ];
 
     /** Por dónde escribió la persona (K5): los canales de la bandeja. */

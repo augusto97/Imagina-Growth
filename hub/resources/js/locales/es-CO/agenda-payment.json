@@ -19,7 +19,8 @@
                 "paidAmount": "Pagada {{amount}}",
                 "waived": "Sin cobro",
                 "refund_due": "Por devolver",
-                "refunded": "Pago devuelto"
+                "refunded": "Pago devuelto",
+                "package": "Con paquete"
             },
             "filters": {
                 "label": "Pagos por resolver",
@@ -184,7 +185,8 @@
                 "due": "Por cobrar",
                 "dueWhat": "Qué es «Por cobrar»",
                 "dueHelp": "Lo que falta pagar de las citas que ya se cumplieron y se reservaron con un anticipo.",
-                "unpaid": "Apartadas que no pagaron"
+                "unpaid": "Apartadas que no pagaron",
+                "packages": "Vendido en paquetes"
             }
         }
     }

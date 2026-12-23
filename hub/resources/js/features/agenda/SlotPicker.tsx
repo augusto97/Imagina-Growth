@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { useSlots } from './api';
-import { addDays, hhmmToMinutes, localDate, localTime, localToUtc } from './model';
+import { addDays, hhmmToMinutes, localDate, localTime, localToUtc, zoneCity } from './model';
 import type { Slot } from './types';
 
 /**
@@ -162,7 +162,7 @@ export function SlotPicker({
             <div className="igr:flex igr:flex-wrap igr:items-center igr:justify-between igr:gap-2">
                 <p className="igr:flex igr:items-center igr:gap-1.5 igr:text-caption igr:text-muted-foreground">
                     <Globe className="igr:size-3.5" aria-hidden />
-                    {t('agenda.slots.tz', { tz })}
+                    {t('agenda.slots.tz', { tz: zoneCity(tz) })}
                 </p>
                 <Button type="button" variant="ghost" size="sm" onClick={() => write({ date: day ?? from, time: '' })}>
                     <Clock />

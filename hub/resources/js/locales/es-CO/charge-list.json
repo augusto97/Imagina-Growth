@@ -62,6 +62,12 @@
             "booking": "Reservó en tu página el {{when}}",
             "chat_booking": "Reservó por el chat el {{when}}"
         },
+        "package": "Paquete · {{name}}",
+        "packageBy": {
+            "booking": "Lo pidió en tu página el {{when}}",
+            "chat_booking": "Lo pidió por el chat el {{when}}"
+        },
+        "openPackage": "Ver el paquete",
         "recordedBy": {
             "user": "Lo registró {{name}} el {{when}}",
             "team": "Lo registró el equipo el {{when}}"

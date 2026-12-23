@@ -213,6 +213,14 @@
         "timeline": {
             "title": "Actividad",
             "filter": "Filtrar la actividad",
+            "sessions_one": "{{count}} sesión",
+            "sessions_other": "{{count}} sesiones",
+            "sessionsLeft_one": "le queda {{count}} sesión",
+            "sessionsLeft_other": "le quedan {{count}} sesiones",
+            "packageDays_one": "vence en {{count}} día",
+            "packageDays_other": "vence en {{count}} días",
+            "sessionsLost_one": "perdió {{count}} sesión",
+            "sessionsLost_other": "perdió {{count}} sesiones",
             "all": "Todo",
             "groups": {
                 "navegacion": "Navegación",
@@ -357,7 +365,12 @@
             "quote_requested": "Pidió una cotización",
             "quote_sent": "Le enviaron una cotización",
             "payment_link_paid": "Pagó un cobro por enlace",
-            "payment_link_expired": "Se le venció un cobro sin pagar"
+            "payment_link_expired": "Se le venció un cobro sin pagar",
+            "package_purchased": "Compró un paquete",
+            "package_used": "Usó una sesión de su paquete",
+            "package_expiring": "Su paquete vence pronto",
+            "package_finished": "Terminó su paquete",
+            "package_expired": "Venció su paquete"
         },
         "notes": {
             "title": "Notas internas",

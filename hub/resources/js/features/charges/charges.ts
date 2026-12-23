@@ -39,6 +39,8 @@ export interface Charge extends PaymentLink {
     /** Se pagó en el negocio y lo registró una persona (0.82.0): no pasó por una pasarela. */
     manual?: boolean;
     booking: { appointment_id: string | null; starts_at: string; date: string } | null;
+    /** El paquete de sesiones que se pagó con este enlace (0.83.0). */
+    package?: { purchase_id: string } | null;
     lead_id: string | null;
     conversation_id: string | null;
     reminded_at: string | null;

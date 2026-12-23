@@ -17,7 +17,7 @@ const workspace = { id: 'ws_1', currency: 'COP', locale: 'es-CO', timezone: 'Ame
 const me = { user: { id: 'usr_1' }, workspaces: [workspace], require_two_factor: false } as never;
 const account = (currency: string) => ({ id: 'pya_1', provider: 'wompi', provider_label: 'Wompi', name: 'X', mode: 'production', currency, is_default: true, status: 'active', last_error: null, last_event_at: null, webhook_url: null });
 
-function open(charges: unknown, accounts: unknown[] = [account('COP')]) {
+function open(charges: unknown, accounts: unknown[] = [account('COP')], packages?: string[]) {
     vi.spyOn(api, 'get').mockResolvedValue({ data: { accounts, currency: 'COP', stats: null } });
     const last = { charges };
     function Harness() {
@@ -25,6 +25,7 @@ function open(charges: unknown, accounts: unknown[] = [account('COP')]) {
         return (
             <ChargesPart
                 s={s}
+                packages={packages}
                 set={(patch) => {
                     setS((v) => ({ ...v, ...patch }));
                     last.charges = patch.charges;
@@ -76,6 +77,15 @@ describe('los cobros del agente', () => {
         fireEvent.change(screen.getByLabelText('Qué cobra'), { target: { value: 'Consulta inicial' } });
         fireEvent.change(await screen.findByLabelText('Valor (COP)'), { target: { value: '80.000' } });
         expect(last.charges).toMatchObject({ enabled: true, currency: 'COP', items: [{ concept: 'Consulta inicial', amount: '80000', kind: 'payment' }] });
+    });
+
+    it('con paquetes en venta no obliga a escribir una lista, y dice cuáles puede vender', () => {
+        const last = open({ enabled: false, items: [] }, [account('COP')], ['10 clases', 'Bono de 5']);
+        fireEvent.click(screen.getByRole('switch', { name: 'El agente puede enviar cobros' }));
+        expect(last.charges).toMatchObject({ enabled: true, items: [] });
+        expect(screen.getByText('También puede vender tus paquetes, con su precio: 10 clases, Bono de 5.')).toBeTruthy();
+        expect(screen.queryByText('Agrega al menos un cobro con su valor.')).toBeNull();
+        expect(chargeProblems(normalizeCharges({ enabled: true }), ['10 clases'])).toEqual({});
     });
 
     it('avisa si no hay cuenta o si la cuenta cobra en otra moneda', async () => {

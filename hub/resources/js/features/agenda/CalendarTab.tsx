@@ -68,7 +68,7 @@ function remember(key: string, value: string) {
  *
  * Las horas apartadas (0.79.0) se pintan entre las citas; `?pago=unplaced|refund_due|held|balance` deja solo los pagos por resolver.
  */
-export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOverview; bookFor: string | null; onBookClosed: () => void }) {
+export function CalendarTab({ data, bookFor, bookService = null, onBookClosed }: { data: BookingOverview; bookFor: string | null; bookService?: string | null; onBookClosed: () => void }) {
     const { t, i18n } = useTranslation();
     const { workspace } = useWorkspace();
     const phone = useMedia(PHONE_QUERY);
@@ -354,6 +354,7 @@ export function CalendarTab({ data, bookFor, onBookClosed }: { data: BookingOver
                     tz={tz}
                     today={today}
                     initialContactId={bookFor}
+                    initialServiceId={bookService}
                     initialStart={booking?.at ?? null}
                     onClose={() => {
                         setBooking(null);

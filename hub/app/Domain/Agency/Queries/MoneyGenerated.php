@@ -615,7 +615,8 @@ final class MoneyGenerated
         // Citas pagadas (0.79.0): la que apartó el agente en su chat la vendió la IA; la que inició un asesor, el equipo. La venta es
         // de quien consiguió la reserva: quién cobró después el saldo no la cambia (0.82.0).
         $booked = $won->isEmpty() ? [] : DB::table('payment_links as p')->join('conversations as c', 'c.id', '=', 'p.conversation_id')->where('p.workspace_id', $ws)->where('p.status', 'paid')
-            ->where('p.created_via', 'booking')->where('p.kind', '!=', PaymentLink::BALANCE)->whereIn('p.lead_id', $won->pluck('id')->all())->get(['p.lead_id', 'p.created_by', 'c.ai_agent_id'])->keyBy('lead_id')->all();
+            // Un paquete de sesiones (0.83.0) también es de la agenda, lo mande quien lo mande.
+            ->where(fn ($q) => $q->where('p.created_via', 'booking')->orWhereNotNull('p.package_purchase_id'))->where('p.kind', '!=', PaymentLink::BALANCE)->whereIn('p.lead_id', $won->pluck('id')->all())->get(['p.lead_id', 'p.created_by', 'c.ai_agent_id'])->keyBy('lead_id')->all();
         foreach ($won as $lead) {
             $booking = $booked[(string) $lead->id] ?? null;
             yield ['kind' => 'lead', 'id' => (string) $lead->id, 'number' => null, 'contact_id' => $lead->contact_id !== null ? (string) $lead->contact_id : null,
@@ -636,18 +637,20 @@ final class MoneyGenerated
             ->leftJoin('payment_links as d', fn ($j) => $j->on('d.workspace_id', '=', 'p.workspace_id')->on('d.id', '=', 'ap.payment_link_id'))
             ->leftJoin('conversations as c', 'c.id', '=', DB::raw('IF(p.balance_for IS NULL, p.conversation_id, d.conversation_id)'))
             ->leftJoin('channel_accounts as a', 'a.id', '=', 'c.channel_account_id')
-            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.created_via', 'a.channel', 'c.ai_agent_id',
+            ->get(['p.id', 'p.contact_id', 'p.paid_at', 'p.paid_amount', 'p.amount', 'p.created_via', 'p.package_purchase_id', 'p.provider', 'a.channel', 'c.ai_agent_id',
                 DB::raw('IF(p.balance_for IS NULL, p.conversation_id, d.conversation_id) AS conversation_id'), DB::raw('IF(p.balance_for IS NULL, p.created_by, d.created_by) AS created_by'),
                 DB::raw('IF(p.balance_for IS NULL, p.message_id, d.message_id) AS message_id')]);
         foreach ($charges as $charge) {
-            $booking = $charge->created_via === 'booking';
-            $byAi = $booking && $charge->conversation_id !== null && $charge->created_by === null;
+            $booking = $charge->created_via === 'booking' || $charge->package_purchase_id !== null;
+            $byAi = $booking && $charge->conversation_id !== null && $charge->created_by === null && $charge->created_via !== 'api';
+            // Un paquete que el equipo registró a mano se vendió por fuera (0.83.0): es una venta, pero no la generó la plataforma.
+            $byHand = $charge->package_purchase_id !== null && $charge->provider === PaymentLink::MANUAL;
             yield ['kind' => 'charge', 'id' => (string) $charge->id, 'number' => null, 'contact_id' => $charge->contact_id !== null ? (string) $charge->contact_id : null,
                 'at' => self::iso($charge->paid_at), 'amount' => Decimal::of((string) ($charge->paid_amount ?? $charge->amount ?? '0')),
-                'module' => match ($charge->created_via) {
-                    'lead' => 'leads', 'booking' => 'bookings', default => 'inbox'
+                'module' => match (true) {
+                    $byHand => null, $booking => 'bookings', $charge->created_via === 'lead' => 'leads', default => 'inbox'
                 }, 'source' => null,
-                'channel' => $booking && $charge->conversation_id === null ? 'web' : (self::MESSAGE_CHANNELS[(string) ($charge->channel ?? '')] ?? 'other'),
+                'channel' => $booking && ! $byHand && $charge->conversation_id === null ? 'web' : (self::MESSAGE_CHANNELS[(string) ($charge->channel ?? '')] ?? 'other'),
                 'conversation' => match (true) {
                     $charge->conversation_id === null => null, $byAi => 'ai', default => 'team'
                 },

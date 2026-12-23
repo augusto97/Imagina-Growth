@@ -11,6 +11,7 @@
         "tabs": {
             "calendario": "Calendario",
             "servicios": "Servicios",
+            "paquetes": "Paquetes",
             "personas": "Personas y horarios",
             "pagina": "Página de reservas"
         },

@@ -52,6 +52,7 @@ const GROUP_BY_PREFIX: [string, TimelineGroup][] = [
     ['appointment.', 'servicios'],
     ['quote.', 'servicios'],
     ['payment_link.', 'servicios'],
+    ['package.', 'servicios'],
 ];
 
 /** Los filtros de la actividad que tienen sentido para el negocio: sin carrito ni pedidos donde no hay tienda. */

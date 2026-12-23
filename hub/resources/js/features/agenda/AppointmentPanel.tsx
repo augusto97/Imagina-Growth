@@ -1,4 +1,4 @@
-import { ArrowLeft, Banknote, Bell, CalendarCheck, CalendarClock, Check, Clock, Link2, MapPin, MessageSquare, NotebookPen, Phone, UserRound, UserX, Video, X } from 'lucide-react';
+import { ArrowLeft, Banknote, Bell, CalendarCheck, CalendarClock, Check, Clock, Link2, MapPin, MessageSquare, NotebookPen, Phone, Ticket, UserRound, UserX, Video, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -18,6 +18,7 @@ import { errorMessage } from '@/features/contacts/errors';
 import { ContactChatPeek } from '@/features/inbox/ChatPeek';
 import { useAppointmentNotices } from '@/features/notices/api';
 import { NoticeLogList } from '@/features/notices/NoticeLogList';
+import { AppointmentPackageFact } from '@/features/packages/AppointmentPackageFact';
 import { useAgendaMutations, useAppointmentDetail } from './api';
 import { BalanceDialogs, type BalanceStep } from './BalanceDialogs';
 import { BalanceSummary } from './BalanceSummary';
@@ -34,7 +35,8 @@ const PLACE_ICON: Record<Location, typeof MapPin> = { onsite: MapPin, online: Vi
  * El detalle de una cita en un panel lateral (rediseño 0.59.0): cuándo, con quién, el lugar, la nota y las respuestas
  * a las preguntas del servicio, el enlace de la persona y, a la mano, confirmar, asistió, no asistió, reprogramar (ahí
  * mismo), cancelar y ver el chat o los avisos que salieron. Si se pagó antes (0.79.0), con qué, el número del pago y si hay
- * que devolverlo; si se reservó con un anticipo (0.82.0), cuánto falta y cómo cobrarlo, también al marcarla como cumplida.
+ * que devolverlo; si se reservó con un anticipo (0.82.0), cuánto falta y cómo cobrarlo, también al marcarla como cumplida; y si usó una
+ * sesión de un paquete (0.83.0), cuál es y cuántas le quedan, sin precio.
  */
 export function AppointmentPanel({
     appointment,
@@ -267,6 +269,11 @@ export function AppointmentPanel({
                                         <span className="igr:mt-1 igr:block igr:text-caption igr:text-warning">{t(`agenda.panel.meetingIssue.${detail.data.meeting_issue}`)}</span>
                                     ) : null}
                                 </Fact>
+                                {detail.data?.package ? (
+                                    <Fact icon={Ticket} label={t('packages.appointment.label')}>
+                                        <AppointmentPackageFact appointment={detail.data} item={detail.data.package} canManage={data.can_manage} />
+                                    </Fact>
+                                ) : null}
                                 {detail.data?.balance ? (
                                     <Fact icon={Banknote} label={t('agenda.pay.balance.label')}>
                                         <BalanceSummary detail={detail.data} balance={detail.data.balance} name={name} onStep={setBalanceStep} />
@@ -388,6 +395,7 @@ export function AppointmentPanel({
                             <ChoiceCard name="refund" size="sm" value="no" checked={!refund} onChange={() => setRefund(false)} title={t('agenda.pay.cancel.no')} description={t('agenda.pay.cancel.noHelp')} />
                         </fieldset>
                     ) : null}
+                    {a.payment_status === 'package' ? <p className="igr:text-body">{t(detail.data?.package?.status === 'refunded' ? 'packages.appointment.cancelClosed' : 'packages.appointment.cancelReturns')}</p> : null}
                 </ConfirmDialog>
                 {balance !== null ? <BalanceDialogs id={a.id} name={name} balance={balance} step={balanceStep} onStep={setBalanceStep} /> : null}
             </SheetContent>

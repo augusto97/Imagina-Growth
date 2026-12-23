@@ -26,6 +26,9 @@ final class SegmentSignals
     /** Dos perfiles que se unieron o se separaron (0.78.0): cambian sus compras, chats, leads y datos a la vez. */
     public const PROFILE_MERGED = 'profile.merged';
 
+    /** Seudoevento de los paquetes de sesiones (0.83.0): el equipo ajustó, devolvió o le cambió la fecha a uno, o volvió una sesión. */
+    public const PACKAGE_CHANGED = 'package.changed';
+
     private const ONE_BY_ONE = 100;
 
     public static function contact(string $workspaceId, ?string $contactId, string $event): void
@@ -57,6 +60,11 @@ final class SegmentSignals
     public static function profileChanged(string $workspaceId, ?string $contactId): void
     {
         self::contact($workspaceId, $contactId, self::PROFILE_CHANGED);
+    }
+
+    public static function packageChanged(string $workspaceId, ?string $contactId): void
+    {
+        self::contact($workspaceId, $contactId, self::PACKAGE_CHANGED);
     }
 
     public static function profileMerged(string $workspaceId, ?string $contactId): void

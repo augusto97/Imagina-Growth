@@ -278,8 +278,21 @@ function EventDetail({ event }: { event: TimelineEvent }) {
     if (s.appointment_at !== undefined) {
         parts.push(formatDateTime(String(s.appointment_at), workspace.locale, workspace.timezone));
     }
-    if (s.charge !== undefined) {
-        parts.push(money(s.charge) ?? '');
+    // Paquetes de sesiones (0.83.0): cuál y lo que le queda.
+    if (s.package !== undefined) {
+        parts.push(String(s.package));
+    }
+    if (s.sessions !== undefined) {
+        parts.push(t('contacts.timeline.sessions', { count: Number(s.sessions) }));
+    }
+    if (s.sessions_left !== undefined) {
+        parts.push(t('contacts.timeline.sessionsLeft', { count: Number(s.sessions_left) }));
+    }
+    if (s.days_left !== undefined) {
+        parts.push(t('contacts.timeline.packageDays', { count: Number(s.days_left) }));
+    }
+    if (s.sessions_lost !== undefined) {
+        parts.push(t('contacts.timeline.sessionsLost', { count: Number(s.sessions_lost) }));
     }
     if (s.lead_value !== undefined) {
         parts.push(money(s.lead_value) ?? '');

@@ -90,6 +90,10 @@ export function describeCondition(t: TFunction, c: Condition, names: Record<stri
             if (c.field === 'has_upcoming' || c.field === 'has_appointment') {
                 return t(`segments.describe.${c.field}_${c.operator}`);
             }
+            // Paquetes de sesiones (0.83.0): no hablan de una cita.
+            if (c.field === 'has_package' || c.field === 'package_finished') return t(`segments.describe.${c.field}_${c.operator}`);
+            if (c.field === 'package_left') return t(`segments.describe.package_left_${c.operator}`, { count: Number(c.value ?? 0) });
+            if (c.field === 'package_expires') return t('segments.describe.package_expires', { count: Number(c.value ?? 0) });
             const field = t(`segments.serviceFields.${c.field}`, { defaultValue: c.field });
             const values = Array.isArray(c.value) ? c.value.map((v) => t(`segments.enum.${c.field}.${String(v)}`, { defaultValue: String(v) })) : c.value;
             return t('segments.describe.serviceWith', { condition: t(`segments.op.${c.operator}`, { field, value: list(values, c.operator === 'between' ? t('segments.join.between') : ', ') }) });

@@ -7,6 +7,9 @@ namespace App\Domain\Privacy\Actions;
 use App\Analytics\Ch;
 use App\Domain\Bookings\Holds\HoldTeamNotice;
 use App\Domain\Bookings\Jobs\RemoveCalendarEvent;
+use App\Domain\Bookings\Models\PackagePurchase;
+use App\Domain\Bookings\Packages\PackagePrices;
+use App\Domain\Bookings\Packages\PackageTeamNotice;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
@@ -94,6 +97,9 @@ final class DeleteContactData
                 ->orWhere(fn ($q) => $q->whereNotNull('counts_in')->whereIn('balance_for', $refunds('id')))
                 ->orWhere(fn ($q) => $q->whereNotNull('balance_for')->where('review_reason', 'duplicate')))
             ->pluck('id')->all();
+        // Los paquetes de sesiones que pagó y no terminó (0.83.0): cuánto queda por devolverle, antes de borrarlos.
+        $unused = PackagePurchase::query()->whereIn('contact_id', $ids)->where('status', 'active')->where('remaining', '>', 0)->whereNotNull('payment_link_id')->get()
+            ->mapWithKeys(fn (PackagePurchase $p) => [(string) $p->payment_link_id => PackagePrices::refund($p)])->filter(fn (string $amount) => (float) $amount > 0)->all();
         $counts = DB::transaction(function () use ($workspace, $ids, $bidx, $anonymous, $webhookEventIds): array {
             $counts = [];
             foreach ($bidx as $row) {
@@ -275,6 +281,9 @@ final class DeleteContactData
             foreach (['booking_holds', 'chat_tasks', 'booking_access_links'] as $table) {
                 $counts[$table] = $ws($table)->whereIn('contact_id', $ids)->delete();
             }
+            // Sus paquetes de sesiones con su historia (0.83.0); el cobro queda sin sus datos.
+            $ws('package_movements')->whereIn('purchase_id', $ws('package_purchases')->select('id')->whereIn('contact_id', $ids))->delete();
+            $counts['package_purchases'] = $ws('package_purchases')->whereIn('contact_id', $ids)->delete();
             $counts['quotes'] = $ws('quotes')->where(function ($q) use ($ids, $anonymous): void {
                 $q->whereIn('contact_id', $ids);
                 if ($anonymous !== []) {
@@ -304,6 +313,9 @@ final class DeleteContactData
         $counts['calendar_events'] = $events->count();
         foreach (PaymentLink::query()->whereIn('id', $owed)->get() as $link) {
             HoldTeamNotice::orphan($workspace, $link);
+        }
+        foreach (PaymentLink::query()->whereIn('id', array_map('strval', array_keys($unused)))->get() as $link) {
+            PackageTeamNotice::orphan($workspace, $link, $unused[$link->id]);
         }
         $counts['audiences'] = $audiences;
         $counts['sites_erase_queued'] = $this->eraseOnSites($workspace, $local, $customerRefs);

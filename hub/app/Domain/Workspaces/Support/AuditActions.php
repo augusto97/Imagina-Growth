@@ -72,6 +72,7 @@ final class AuditActions
         'suppression' => 'contacts', 'data_request' => 'contacts', 'board' => 'contacts',
         'lead' => 'sales', 'leads' => 'sales', 'order' => 'sales', 'appointment' => 'sales', 'booking_service' => 'sales',
         'booking_staff' => 'sales', 'bookings' => 'sales', 'booking_hold' => 'sales', 'booking_access_link' => 'sales',
+        'package' => 'sales',
         'quote_calculator' => 'sales',
         'onsite_widget' => 'capture', 'onsite_commerce' => 'capture', 'landing_page' => 'capture',
         'whatsapp_link' => 'capture', 'lead_ads' => 'capture', 'loyalty' => 'capture', 'referrals' => 'capture',

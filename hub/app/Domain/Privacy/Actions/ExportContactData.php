@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Privacy\Actions;
 
 use App\Analytics\Ch;
+use App\Domain\Bookings\Models\PackageMovement;
+use App\Domain\Bookings\Models\PackagePurchase;
+use App\Domain\Bookings\Packages\PackageFigures;
 use App\Domain\Capture\Models\FormSubmission;
 use App\Domain\Capture\Models\LandingPage;
 use App\Domain\Capture\Models\LandingSubmission;
@@ -175,6 +178,8 @@ final class ExportContactData
                 ->where('h.workspace_id', $workspace->id)->whereIn('h.contact_id', $ids)->where('h.status', '!=', 'booked')->orderBy('h.created_at')
                 ->get(['s.name as service', 'h.starts_at', 'h.status', 'h.channel', 'h.price', 'h.total', 'h.currency', 'h.pay_until', 'h.created_at', 'h.answers'])
                 ->map(fn ($r) => ['answers' => self::answers($r->answers)] + array_diff_key((array) $r, ['answers' => true]))->all(),
+            // Sus paquetes de sesiones (0.83.0), con cada cambio.
+            'packages' => $this->packages($ids),
             // Lo que respondió cuando el equipo le pidió datos por el chat (0.79.0).
             'chat_questions' => ChatTask::query()->whereIn('contact_id', $ids)->where('kind', 'questions')->orderBy('created_at')->get()
                 ->map(fn (ChatTask $t) => ['name' => ((array) $t->data)['name'] ?? null, 'status' => $t->status, 'answers' => self::taskAnswers((array) $t->data), 'created_at' => $t->created_at?->toIso8601String()])->all(),
@@ -269,6 +274,24 @@ final class ExportContactData
         }
 
         return $out;
+    }
+
+    /**
+     * Los paquetes de sesiones que compró (0.83.0): lo que pagó, cuántas usó, cuántas le quedan y cada cambio con su fecha.
+     *
+     * @param  list<string>  $ids
+     * @return list<array<string, mixed>>
+     */
+    private function packages(array $ids): array
+    {
+        $rows = PackagePurchase::query()->whereIn('contact_id', $ids)->where('status', '!=', 'pending')->orderBy('created_at')->orderBy('id')->get();
+        $figures = PackageFigures::for($rows);
+        $movements = PackageMovement::query()->whereIn('purchase_id', $rows->pluck('id')->all())->orderBy('created_at')->orderBy('id')->get()->groupBy('purchase_id');
+
+        return array_values($rows->map(fn (PackagePurchase $p): array => ['name' => $p->name, 'status' => $p->status, 'price' => (string) $p->price, 'currency' => $p->currency,
+            'paid_at' => $p->paid_at?->toIso8601String(), 'expires_at' => $p->expires_at?->toIso8601String(), 'note' => $p->note] + $figures[$p->id] + [
+                'movements' => ($movements->get($p->id) ?? collect())->map(fn (PackageMovement $m): array => ['kind' => $m->kind, 'amount' => $m->amount, 'reason' => $m->reason, 'at' => $m->created_at?->toIso8601String()])->values()->all(),
+            ])->all());
     }
 
     /**

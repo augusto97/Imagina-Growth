@@ -16,16 +16,18 @@ import { PageTab } from './PageTab';
 import { pageOpens } from './rules';
 import { ServicesTab } from './ServicesTab';
 import { StaffTab } from './StaffTab';
+import { PackagesTab } from '@/features/packages/PackagesTab';
+import { LazyPurchasePanel } from '@/features/packages/LazyPackages';
 import { StrategyPendingSteps } from '@/features/strategies/PendingSteps';
 import { ConnectFailure, type Failure } from '@/features/connections/ConnectFailure';
 import { adminConsentNotice, calendarFailure, calendarReturn } from './meetings';
 
-const TABS = ['calendario', 'servicios', 'personas', 'pagina'] as const;
+const TABS = ['calendario', 'servicios', 'paquetes', 'personas', 'pagina'] as const;
 type Tab = (typeof TABS)[number];
 
 /**
  * Agenda de citas (modulos.md M18). Desde la 0.59.0 el encabezado es solo el título y el enlace a la página de reservas:
- * las cifras pasan a un resumen discreto en la columna del calendario.
+ * las cifras pasan a un resumen discreto en la columna del calendario. `?paquete=pku_…` abre esa compra (0.83.0).
  */
 export function AgendaPage() {
     const { t } = useTranslation();
@@ -37,13 +39,25 @@ export function AgendaPage() {
     // Por qué no se conectó el calendario se queda en pantalla con lo que hay que hacer (0.81.0): antes solo era un aviso que se iba.
     const [failure, setFailure] = useState<Failure | null>(() => calendarFailure(params));
     const raw = params.get('pestana');
-    const tab: Tab = (TABS as readonly string[]).includes(raw ?? '') ? (raw as Tab) : 'calendario';
+    const purchase = params.get('paquete');
+    const tab: Tab = (TABS as readonly string[]).includes(raw ?? '') ? (raw as Tab) : purchase !== null ? 'paquetes' : 'calendario';
     const setTab = (next: string) => {
         const p = new URLSearchParams(params);
         if (next === 'calendario') p.delete('pestana');
         else p.set('pestana', next);
+        // Los filtros de Paquetes son de esa pestaña.
+        if (next !== 'paquetes') ['paquete', 'ver', 'estado', 'de', 'q'].forEach((k) => p.delete(k));
         p.delete('google');
         p.delete('microsoft');
+        setParams(p, { replace: true });
+    };
+    // Al cerrar una compra se queda en «Vendidos», de donde se abrió o de donde sale (el aviso al equipo llega directo).
+    const showPurchase = (id: string | null) => {
+        const p = new URLSearchParams(params);
+        p.set('pestana', 'paquetes');
+        p.set('ver', 'vendidos');
+        if (id === null) p.delete('paquete');
+        else p.set('paquete', id);
         setParams(p, { replace: true });
     };
 
@@ -144,16 +158,21 @@ export function AgendaPage() {
                     <CalendarTab
                         data={data}
                         bookFor={bookFor}
+                        bookService={params.get('servicio')}
                         onBookClosed={() => {
                             if (bookFor === null) return;
                             const p = new URLSearchParams(params);
                             p.delete('nueva');
+                            p.delete('servicio');
                             setParams(p, { replace: true });
                         }}
                     />
                 </TabsContent>
                 <TabsContent value="servicios" className="igr:pt-4">
                     <ServicesTab data={data} />
+                </TabsContent>
+                <TabsContent value="paquetes" className="igr:pt-4">
+                    <PackagesTab services={data.services} onOpen={showPurchase} />
                 </TabsContent>
                 <TabsContent value="personas" className="igr:pt-4">
                     <StaffTab data={data} />
@@ -162,6 +181,7 @@ export function AgendaPage() {
                     <PageTab data={data} onServices={() => setTab('servicios')} />
                 </TabsContent>
             </Tabs>
+            <LazyPurchasePanel id={purchase} onClose={() => showPurchase(null)} />
         </>
     );
 }
