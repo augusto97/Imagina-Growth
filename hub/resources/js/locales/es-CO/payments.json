@@ -64,6 +64,7 @@
             "empty": "Todavía no le has cobrado.",
             "paid": "Pagó {{amount}} el {{when}}",
             "paidWith": "Pagó {{amount}} con {{method}} el {{when}}",
+            "refundedPart": "Se le devolvieron {{amount}}: quedan {{left}}.",
             "here": "Pagado en el negocio",
             "hereWith": "Con {{method}} el {{when}}",
             "hereOn": "El {{when}}",

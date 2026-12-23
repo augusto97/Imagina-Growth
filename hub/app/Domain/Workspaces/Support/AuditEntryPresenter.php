@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Workspaces\Support;
 
+use App\Domain\Commerce\Support\OrderActions;
 use App\Domain\Workspaces\Models\AuditLog;
 use App\Domain\Workspaces\Models\User;
 use App\Domain\Workspaces\Queries\AuditLogQuery;
@@ -256,8 +257,14 @@ final class AuditEntryPresenter
             }
         }
         $details = [];
+        $money = self::money($action, $changes);
         foreach ($changes as $key => $value) {
-            if (! is_string($key) || self::hidden($key) || self::looksLikeId($value) || (is_array($value) && self::isMap($value))) {
+            if (isset($money[$key])) {
+                $details[] = $money[$key];
+
+                continue;
+            }
+            if (! is_string($key) || self::hidden($key) || self::looksLikeId($value) || (is_array($value) && self::isMap($value)) || ($money !== [] && $key === 'currency')) {
                 continue;
             }
             $label = self::text('audit.fields.'.$key, [], '');
@@ -269,6 +276,26 @@ final class AuditEntryPresenter
         }
 
         return ['changes' => array_slice($rows, 0, self::MAX_CHANGES), 'more' => max(0, count($rows) - self::MAX_CHANGES), 'details' => $details];
+    }
+
+    /**
+     * El dinero que esa acción dice con su nombre y en la moneda del registro (0.85.0, `audit.money_of`): «Devuelto: $60.000».
+     *
+     * @param  array<string, mixed>  $changes
+     * @return array<string, array{label: string, value: string}>
+     */
+    private static function money(string $action, array $changes): array
+    {
+        $currency = $changes['currency'] ?? null;
+        $out = [];
+        foreach (is_string($currency) && $currency !== '' ? $changes : [] as $key => $value) {
+            $label = is_numeric($value) ? AuditActions::entry('money_of', $action.'.'.$key) : null;
+            if ($label !== null) {
+                $out[$key] = ['label' => $label, 'value' => OrderActions::money((string) $value, $currency)];
+            }
+        }
+
+        return $out;
     }
 
     /**

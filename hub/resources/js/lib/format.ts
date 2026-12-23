@@ -29,6 +29,11 @@ export function setBusinessTimeZone(timeZone: string | null | undefined): void {
 
 const ZERO_DECIMAL = new Set(['COP', 'CLP', 'PYG', 'JPY', 'VES']);
 
+/** Con cuántos decimales se ve un monto en esa moneda; en pesos colombianos, ninguno. */
+export function moneyDigits(currency: string): number {
+    return ZERO_DECIMAL.has(currency.toUpperCase()) ? 0 : 2;
+}
+
 /**
  * «$ 954.273» → «$954.273»: el símbolo pegado a la cifra, como se escribe en Colombia y como escribe el hub
  * (`Insights\Money::format`), así una tarjeta nunca mezcla los dos formatos (E21). Solo quita el espacio entre un
@@ -40,7 +45,7 @@ export function tightCurrency(formatted: string): string {
 
 export function formatMoney(value: string | number | null | undefined, currency: string, locale = 'es-CO'): string {
     const amount = typeof value === 'string' ? Number(value) : (value ?? 0);
-    const digits = ZERO_DECIMAL.has(currency.toUpperCase()) ? 0 : 2;
+    const digits = moneyDigits(currency);
     try {
         return tightCurrency(
             numberFormat(locale, {

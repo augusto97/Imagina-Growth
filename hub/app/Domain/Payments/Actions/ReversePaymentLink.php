@@ -299,7 +299,8 @@ final class ReversePaymentLink
         if ($conversation !== null) {
             ConversationEvent::record($conversation->workspace_id, $conversation->id, 'payment_link', 'system', [
                 'link' => $link->publicId(), 'status' => 'refunded', 'amount' => $amount, 'currency' => $link->currency,
-                'kind' => $link->kind, 'provider' => PaymentTexts::provider($link->provider), 'concept' => $link->concept,
+                // La línea dice «en :provider»: lo que se pagó en persona se devuelve «en el negocio» (0.85.0).
+                'kind' => $link->kind, 'provider' => $link->provider === PaymentLink::MANUAL ? __('el negocio') : PaymentTexts::provider($link->provider), 'concept' => $link->concept,
             ] + ($left !== null ? ['left' => $left] : []));
             event(new InboxUpdated($conversation->workspace_id, $conversation->publicId(), 'note', $conversation->assignee_id));
         }

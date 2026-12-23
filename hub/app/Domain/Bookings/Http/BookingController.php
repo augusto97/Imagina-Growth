@@ -455,7 +455,26 @@ final class BookingController
             // Lo que hay que devolver y por dónde entró cada pago; null si no hay nada por devolver.
             'refund' => $model->payment_status !== 'refund_due' ? null : ['amount' => RefundPolicy::pending($model), 'currency' => $model->currency,
                 'payments' => array_map(fn (PaymentLink $l) => HoldPresenter::payment('paid', $l, null, $model->currency) + ['kind' => $l->kind], RefundPolicy::payments($model))],
+            // Lo que se puede anotar con «Ya la devolví» (0.85.0): también en una cancelada que ya se cerró con una parte.
+            'returnable' => self::returnable($model),
         ] + self::appointment($model, Contact::query()->find($model->contact_id), $service));
+    }
+
+    /**
+     * La cuenta que muestra el diálogo de «Ya la devolví» (0.85.0): cuánto pagó, cuánto se le devolvió y cuánto queda (`left`, que vuelve como
+     * `expected`), con los pagos en el orden en que sale el dinero. Null si no hay nada que anotar.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function returnable(Appointment $a): ?array
+    {
+        if ($a->payment_status !== 'refund_due' && ($a->status !== 'cancelled' || ! in_array($a->payment_status, ['paid', 'refunded'], true))) {
+            return null;
+        }
+        $tally = RefundPolicy::tally($a);
+
+        return (float) $tally['left'] <= 0 ? null : [...$tally, 'currency' => $a->currency,
+            'payments' => array_map(fn (PaymentLink $l) => HoldPresenter::payment('paid', $l, null, $a->currency) + ['kind' => $l->balance_for !== null ? 'balance' : 'deposit'], $tally['payments'])];
     }
 
     /**

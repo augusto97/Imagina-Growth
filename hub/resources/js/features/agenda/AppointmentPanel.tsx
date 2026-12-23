@@ -23,13 +23,14 @@ import { NoticeLogList } from '@/features/notices/NoticeLogList';
 import { AppointmentPackageFact } from '@/features/packages/AppointmentPackageFact';
 import { blockedByError } from '@/lib/staleQuery';
 import { useAgendaMutations, useAppointmentDetail } from './api';
+import { AppointmentRefund, RefundNote } from './AppointmentRefund';
 import { BalanceDialogs, type BalanceStep } from './BalanceDialogs';
 import { BalanceSummary } from './BalanceSummary';
 import { CalendarChangeQuestion } from './CalendarChange';
 import { CalendarGlyph } from './CalendarGlyph';
 import { meetingLabel, safeMeetingUrl } from './meetings';
 import { actionsFor, dueText, durationLabel, localDate, localTime, money, statusTone } from './model';
-import { PaymentLine, RefundedButton } from './PaymentParts';
+import { PaymentLine } from './PaymentParts';
 import { SlotPicker } from './SlotPicker';
 import type { Appointment, AppointmentAction, BookingOverview, Location } from './types';
 
@@ -91,6 +92,8 @@ export function AppointmentPanel({
     const paidAmount = balance !== null ? balance.paid : (payment?.amount ?? null);
     const amount = paidAmount !== null ? money(paidAmount, balance?.currency ?? payment?.currency ?? workspace.currency, workspace.locale) : '';
     const due = dueText(balance, workspace.locale, t);
+    // Se le devolvió una parte y ya no se le debe más (0.85.0): ni «Pagada» ni «Pago devuelto».
+    const returnedPart = a.payment_status !== 'refund_due' && Number(detail.data?.returnable?.returned ?? 0) > 0;
 
     const act = (action: AppointmentAction, payload?: Parameters<typeof change.mutate>[0]['data']) =>
         change.mutate(
@@ -121,8 +124,12 @@ export function AppointmentPanel({
                     <div className="igr:flex igr:flex-wrap igr:items-center igr:gap-1.5">
                         <Badge variant={statusTone(a.status)}>{t(`agenda.status.${a.status}`)}</Badge>
                         {a.payment_status ? (
-                            <Badge variant={a.payment_status === 'refund_due' ? 'warning' : a.payment_status === 'paid' ? 'success' : 'outline'}>
-                                {a.payment_status === 'paid' && paidAmount !== null ? t('agenda.pay.badge.paidAmount', { amount }) : t(`agenda.pay.badge.${a.payment_status}`)}
+                            <Badge variant={a.payment_status === 'refund_due' ? 'warning' : a.payment_status === 'paid' && !returnedPart ? 'success' : 'outline'}>
+                                {returnedPart
+                                    ? t('agenda.pay.badge.refundedPart')
+                                    : a.payment_status === 'paid' && paidAmount !== null
+                                      ? t('agenda.pay.badge.paidAmount', { amount })
+                                      : t(`agenda.pay.badge.${a.payment_status}`)}
                             </Badge>
                         ) : null}
                         {due !== null ? <Badge variant="warning">{due}</Badge> : null}
@@ -275,23 +282,13 @@ export function AppointmentPanel({
                                     <Fact icon={Banknote} label={t('agenda.pay.balance.label')}>
                                         <BalanceSummary detail={detail.data} balance={detail.data.balance} name={name} onStep={setBalanceStep} />
                                     </Fact>
-                                ) : payment !== null ? (
-                                    <Fact icon={Banknote} label={t('agenda.pay.badge.paid')}>
-                                        {payment.status === 'waived' ? t('agenda.pay.waived') : <PaymentLine payment={payment} />}
-                                        {payment.status === 'refund_due' ? (
-                                            <span className="igr:mt-1 igr:block igr:text-warning">
-                                                {t('agenda.pay.refund.due', { amount })} {payment.provider !== null && payment.payment_id !== null ? t('agenda.pay.refund.dueHow', { provider: payment.provider }) : null}
-                                            </span>
-                                        ) : payment.status === 'refunded' ? (
-                                            <span className="igr:mt-1 igr:block igr:text-muted-foreground">{t('agenda.pay.refund.returned', { amount })}</span>
-                                        ) : payment.status === 'paid' && a.status === 'cancelled' ? (
-                                            <span className="igr:mt-1 igr:block igr:text-muted-foreground">{t('agenda.pay.refund.kept')}</span>
-                                        ) : null}
-                                        {payment.status === 'refund_due' || (payment.status === 'paid' && a.status === 'cancelled') ? (
-                                            <span className="igr:mt-2 igr:block">
-                                                <RefundedButton id={a.id} payment={payment} name={name} />
-                                            </span>
-                                        ) : null}
+                                ) : detail.data && payment !== null ? (
+                                    <Fact icon={Banknote} label={t('agenda.pay.balance.label')}>
+                                        <div className="igr:space-y-2">
+                                            {payment.status === 'waived' ? t('agenda.pay.waived') : <PaymentLine payment={payment} />}
+                                            <RefundNote detail={detail.data} />
+                                            <AppointmentRefund detail={detail.data} name={name} />
+                                        </div>
                                     </Fact>
                                 ) : null}
                                 <Fact icon={CalendarCheck} label={t('agenda.panel.origin')}>

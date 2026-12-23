@@ -216,7 +216,9 @@ describe('una cita pagada', () => {
     it('«Ya la devolví» es de quien administra', async () => {
         const user = userEvent.setup();
         const due = { ...paidAppointment, status: 'cancelled' as const, payment_status: 'refund_due' as const };
-        const post = mockApi({ detail: { ...due, payment: { ...payment, status: 'refund_due' } } }).mockResolvedValue({});
+        const back = { ...payment, status: 'refund_due' as const };
+        const returnable = { total: '80000.00', returned: '0.00', left: '80000.00', currency: 'COP', payments: [{ ...back, kind: 'deposit' }] };
+        const post = mockApi({ detail: { ...due, payment: back, returnable } }).mockResolvedValue({});
         panel(AGENT, due);
         expect(await screen.findByText(/Hay que devolverle \$80\.000/)).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Ya la devolví' })).toBeNull();
@@ -224,9 +226,10 @@ describe('una cita pagada', () => {
 
         panel(OWNER, due);
         await user.click(await screen.findByRole('button', { name: 'Ya la devolví' }));
-        const ask = await screen.findByRole('alertdialog', { name: '¿Ya le devolviste $80.000 a Andrea Gil?' });
-        await user.click(within(ask).getByRole('button', { name: 'Sí, ya la devolví' }));
-        expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/appointments/ap_1/refunded', {});
+        // Cuánto se devolvió se pregunta ahí mismo (0.85.0, refund.test.tsx).
+        const ask = await screen.findByRole('alertdialog', { name: '¿Cuánto le devolviste a Andrea Gil?' });
+        await user.click(within(ask).getByRole('button', { name: 'Anotar la devolución' }));
+        expect(post).toHaveBeenCalledWith('/api/w/ws_1/bookings/appointments/ap_1/refunded', { expected: '80000.00' });
     });
 });
 

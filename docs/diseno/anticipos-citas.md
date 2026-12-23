@@ -51,6 +51,7 @@ La lista de servicios muestra «Anticipo de $24.000» donde hoy dice «Se paga a
 | Confirmación (chat, correo y página) | «Pagaste $80.000.» | «Pagaste $24.000. Quedan $56.000 por pagar.» |
 | Su cita (`/cita/{token}`) | «Pagaste $80.000» | «Pagaste $24.000 de $80.000» y el botón **«Pagar lo que falta»** |
 | Al cancelar | «Te devolvemos $80.000…» | Lo que haya pagado hasta ese momento |
+| Cuando el equipo anota la devolución | «Te devolvimos $80.000» | Igual, o «Te devolvimos $60.000 de $80.000» si el negocio se quedó con una parte (0.85.0, §5.4) |
 
 El concepto del enlace del anticipo es «Anticipo · Nombre del servicio» y el del resto, «Saldo · Nombre del servicio».
 
@@ -145,7 +146,29 @@ total: no se le vuelve a pedir algo que ya pagó.
 `RefundPolicy` no cambia de regla: devuelve o no según la anticipación del servicio. Cambia **cuánto**: `price` + `balance_paid`.
 
 - Al cancelar, `balance_due` queda en 0 y se cierra el enlace del saldo.
-- «Ya la devolví» marca la cita y, una por una, las filas pagadas.
+- «Ya la devolví» marca la cita y, una por una, las filas pagadas. Desde la 0.85.0 pregunta cuánto se devolvió:
+  - **Por qué:** toda devolución se anotaba completa. Si el negocio se quedaba con una penalidad, esa parte desaparecía de sus ventas.
+  - **Todo** viene elegido y no hay que escribir nada. Con **una parte** se escribe cuánto, y el diálogo dice cuánto se queda el negocio y
+    que eso sigue en sus ventas. No se acepta 0, más de lo que queda ni algo que no sea un valor.
+  - **De dónde sale** (`Bookings\Holds\RefundAppointment`): primero de los pagos del saldo, del último al primero, y de último del que
+    reservó la cita. El que se devuelve entero queda `refunded`; el que se devuelve a medias sigue `paid` por lo que se quedó el negocio
+    (`ReversePaymentLink::part`, `refunded_amount`). Con varios pagos, el diálogo dice cuánto devolver por cada uno.
+  - **Cómo queda la cita:** `payment_status = paid` con `refunded_amount` (lo devuelto a medias de los pagos que siguen recibidos), igual que
+    con una devolución a medias que avisa la pasarela. Cuánto se devolvió en total, contando los pagos devueltos enteros, lo dice
+    `RefundPolicy::returned`. No hay un estado nuevo: una cita cancelada, pagada y con algo devuelto se lee «Devuelto en parte». Sale de
+    «Por devolver» en la agenda y en «Cobros». Queda `refunded` cuando no queda nada, o si el pago que la reservó ya se devolvió y lo que
+    queda es del saldo. Una cita cumplida a la que se le devuelve parte del saldo no lo vuelve a deber (`balance_waived`).
+  - **Devolver algo más después:** se anota otra vez, por lo que quede, hasta completar lo que pagó.
+  - **Ya salió una parte** (la pasarela avisó antes, lo más común con Mercado Pago): el botón dice «Cerrar la devolución» y pregunta qué pasa
+    con lo que queda, sin elegir por la persona: «Me quedo con ellos» (`keep`), «También se los devolví» o «Le devolví una parte».
+  - **Nada se descuenta dos veces.** La pantalla manda lo que quedaba al abrirla (`expected`). Si ya bajó justo en lo que se anota (doble
+    toque, otra persona, el aviso de la pasarela), solo se cierra; si cambió de otra forma, no se guarda nada y dice en qué va. Y el aviso
+    que llega después con esa misma devolución no la resta otra vez (`ReversePaymentLink::partly`). Todo va con la agenda, la cita y cada
+    cobro bloqueados.
+  - Un pago del saldo que llegó con de más se resuelve primero en «Cobros»: lo que sobra no es de la cita.
+  - Solo se anota. El dinero lo devuelve una persona por donde entró y el hub **nunca** se lo pide a la pasarela. Lo marcan el dueño y los
+    administradores; queda en la auditoría cuánto se devolvió y cuánto se quedó el negocio.
+  - Un pago que se quedó sin hora (`bookings/holds/{hold}/refunded`) se devuelve completo: no hubo cita ni penalidad.
 - Si la pasarela avisa solo la devolución del anticipo y el saldo se pagó con otro enlace, la cita sigue en `refund_due` hasta que se
   devuelvan los dos; el aviso dice cuál falta.
 - **Devuelven una parte (0.84.0):** la cita sigue y no vuelve a deber: ese pago cubre lo mismo y `appointments.refunded_amount` guarda lo
@@ -199,7 +222,8 @@ Migraciones nuevas (rango `2027_10_26_82NNNN`), todas agregan columnas con valor
 |---|---|
 | `POST bookings/services` y `PATCH bookings/services/{id}` | aceptan `deposit_type` y `deposit_value`; la respuesta trae `deposit: {type, value, amount, balance, above_price}` |
 | `GET bookings/appointments` | cada cita trae `balance` (`{total, reserved, paid, due, waived, currency}`, null sin anticipo); `payment=balance` y `counts.balance` son «Falta por cobrar» |
-| `GET bookings/appointments/{id}` | `balance` con el enlace vigente, cada pago y lo que puede hacer quien mira; `refund` con lo que hay que devolver y por dónde entró |
+| `GET bookings/appointments/{id}` | `balance` con el enlace vigente, cada pago y lo que puede hacer quien mira; `refund` con lo que hay que devolver y por dónde entró; `returnable` (0.85.0) con lo que se puede anotar como devuelto: `{total, returned, left, currency, payments}`, los pagos en el orden en que sale el dinero, null si no hay nada |
+| `POST …/appointments/{id}/refunded` | «Ya la devolví»: `amount` (0.85.0, cuánto se devolvió; sin él, todo lo que queda), `expected` (lo que quedaba al abrirla, `returnable.left`) y `keep` (no se devuelve más) |
 | `GET bookings/metrics` | `payments.collected` suma las dos partes; `payments.due` es «Por cobrar» |
 | `POST …/appointments/{id}/balance-link` | crea o devuelve el enlace vigente del saldo; `send: true` (con `client_id`) lo manda por el chat |
 | `POST …/appointments/{id}/balance-paid` | «Ya lo pagó aquí»: `amount`, `method` (`cash`, `transfer`, `card_reader`, `other`), `note`, `client_id` |
@@ -224,6 +248,8 @@ dice sí o no. `GET payments/links` suma `extra_amount`, lo que llegó de más p
 - Pago tardío, cambio de hora y pago que se muda, con anticipo.
 - Saldo con enlace, en el negocio, en dos partes, dos veces, deshecho; dos personas a la vez.
 - Cancelar con todo pagado, con solo el anticipo, con el saldo en proceso; devoluciones por separado.
+- Devolver una parte (0.85.0): con el precio completo, con anticipo y con el saldo en dos pagos; repetida, dos personas a la vez, y el aviso
+  de la pasarela antes y después. Las ventas, el lead, «Cobros», la cita y lo que lee el cliente dicen lo mismo.
 - Las ventas del mes: anticipo + saldo = total, una sola vez y cada uno en su fecha, en el lead, en «Cobros», en el Inicio y en el
   informe.
 - Borrar a la persona: las filas del saldo y las manuales quedan sin sus datos.

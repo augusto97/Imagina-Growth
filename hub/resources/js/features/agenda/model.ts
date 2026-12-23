@@ -369,6 +369,19 @@ export function dueText(b: BookingBalance | null | undefined, locale: string, t:
     return b && Number(b.due) > 0 ? t('agenda.pay.balance.due', { due: money(b.due, b.currency, locale) }) : null;
 }
 
+/**
+ * De qué pagos sale lo que se devuelve y cuánto de cada uno (0.85.0), en el orden que manda el servidor (`returnable.payments`): del último
+ * del saldo al que reservó la cita. Se cuenta en centavos para no arrastrar decimales.
+ */
+export function refundPlan<T extends { amount: string | null }>(payments: T[], amount: number): { payment: T; amount: number }[] {
+    let rest = Math.round(amount * 100);
+    return payments.flatMap((payment) => {
+        const here = Math.min(rest, Math.round(Number(payment.amount ?? 0) * 100));
+        rest -= here;
+        return here > 0 ? [{ payment, amount: here / 100 }] : [];
+    });
+}
+
 /** Pone o quita un valor de una lista de filtro. */
 export function toggle<T>(list: T[], value: T): T[] {
     return list.includes(value) ? list.filter((x) => x !== value) : [...list, value];

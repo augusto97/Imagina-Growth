@@ -185,7 +185,7 @@ final class BookingAgentTools
     /** @param bool $deposits si el negocio pide anticipos: también dice lo que falta por pagar (0.82.0) */
     private function mine(AgentRun $run, bool $deposits): AiTool
     {
-        return new AiTool('my_appointments', 'Las próximas citas de la persona de este chat (solo las suyas) y las horas que tiene apartadas mientras paga.'
+        return new AiTool('my_appointments', 'Las próximas citas de la persona de este chat (solo las suyas), las horas que tiene apartadas mientras paga y, de las que canceló hace poco, en qué quedó la devolución de su pago.'
             .($deposits ? ' También cuánto ha pagado y cuánto le falta (due) de las que reservó con un anticipo.' : ''), self::schema([]),
             function (array $in) use ($run, $deposits): array {
                 if ($run->contact === null) {
@@ -201,7 +201,7 @@ final class BookingAgentTools
                         'when' => ChatSlots::when($run->workspace, CarbonImmutable::instance($a->starts_at)),
                         'confirmed' => $a->status === 'confirmed',
                     ] + array_filter(['package_note' => PackageTexts::position($a)]) + BalanceAgentTool::facts($run, $a))->values()->all()]
-                    + ($deposits ? BalanceAgentTool::past($run, $run->contact->id) : []);
+                    + ($deposits ? BalanceAgentTool::past($run, $run->contact->id) : []) + BalanceAgentTool::refunds($run, $run->contact->id);
                 if ($deposits) {
                     $out['due_note'] = 'due es lo que falta por pagar de una cita: dilo tal cual, sin calcular nada. Si quiere pagarlo, usa '.BalanceAgentTool::NAME.'. Con due_status processing, la pasarela lo está procesando: que no pague otra vez.';
                 }

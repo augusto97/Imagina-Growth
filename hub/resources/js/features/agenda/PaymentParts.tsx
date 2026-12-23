@@ -60,18 +60,18 @@ export function PartBack({ refunded, left, currency }: { refunded: string | null
 }
 
 /**
- * «Ya la devolví» (dueño y administradores): la devolución se hace en la pasarela; aquí deja de contar como venta. Con un
- * anticipo (0.82.0), `total` es todo lo que pagó y `several`, si entró en varios pagos: cada uno se devuelve por donde llegó.
+ * «Ya la devolví» de un pago que se quedó sin hora (dueño y administradores): se devuelve completo en la pasarela y aquí deja de contar como
+ * venta. El de una cita, que puede ser una parte, es `AppointmentRefund`.
  */
-export function RefundedButton({ id, payment, name, total, several = false, onDone }: { id: string; payment: AppointmentPayment; name: string; total?: string; several?: boolean; onDone?: () => void }) {
+export function RefundedButton({ id, payment, name, onDone }: { id: string; payment: AppointmentPayment; name: string; onDone?: () => void }) {
     const { t } = useTranslation();
     const { workspace } = useWorkspace();
-    const { refunded } = useAgendaMutations(workspace.id);
+    const { refundedHold } = useAgendaMutations(workspace.id);
     const canManage = useCan('manageServices');
     const [asking, setAsking] = useState(false);
     if (!canManage) return null;
-    const amount = money(total ?? payment.amount, payment.currency ?? workspace.currency, workspace.locale);
-    const help = several ? 'agenda.pay.refund.helpSeveral' : payment.payment_id !== null ? 'agenda.pay.refund.help' : 'agenda.pay.refund.helpNoNumber';
+    const amount = money(payment.amount, payment.currency ?? workspace.currency, workspace.locale);
+    const help = payment.payment_id !== null ? 'agenda.pay.refund.help' : 'agenda.pay.refund.helpNoNumber';
     return (
         <>
             <Button size="sm" variant="outline" onClick={() => setAsking(true)}>
@@ -84,9 +84,9 @@ export function RefundedButton({ id, payment, name, total, several = false, onDo
                 title={t('agenda.pay.refund.title', { amount, name })}
                 description={t(help, { provider: payment.provider ?? '', id: payment.payment_id ?? '' })}
                 confirmLabel={t('agenda.pay.refund.confirm')}
-                loading={refunded.isPending}
+                loading={refundedHold.isPending}
                 onConfirm={() =>
-                    refunded.mutate(id, {
+                    refundedHold.mutate(id, {
                         onSuccess: () => {
                             toast.success(t('agenda.pay.refund.saved'));
                             setAsking(false);

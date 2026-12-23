@@ -109,7 +109,8 @@
                             @default <span class="badge">{{ __('Agendada') }}</span>
                         @endswitch
                         @if ($payment)
-                            <span class="badge {{ $payment['status'] === 'paid' ? 'ok' : '' }}">{{ match ($payment['status']) { 'paid' => $payment['total'] ? __('Pagaste :amount de :total', ['amount' => $payment['amount'], 'total' => $payment['total']]) : __('Pagaste :amount', ['amount' => $payment['amount']]), 'refund_due' => __('Te devolvemos :amount', ['amount' => $payment['amount']]), default => __('Te devolvimos :amount', ['amount' => $payment['amount']]) } }}</span>
+                            @if ($payment['returned'])<span class="badge">{{ __('Ya te devolvimos :amount', ['amount' => $payment['returned']]) }}</span>@endif
+                            <span class="badge {{ $payment['status'] === 'paid' ? 'ok' : '' }}">{{ match ($payment['status']) { 'paid' => $payment['total'] ? __('Pagaste :amount de :total', ['amount' => $payment['amount'], 'total' => $payment['total']]) : __('Pagaste :amount', ['amount' => $payment['amount']]), 'refund_due' => __('Te devolvemos :amount', ['amount' => $payment['amount']]), default => $payment['total'] ? __('Te devolvimos :amount de :total', ['amount' => $payment['amount'], 'total' => $payment['total']]) : __('Te devolvimos :amount', ['amount' => $payment['amount']]) } }}</span>
                         @endif
                     </div>
                 </div>

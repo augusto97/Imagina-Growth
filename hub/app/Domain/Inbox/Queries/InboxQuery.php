@@ -887,6 +887,8 @@ final class InboxQuery
                     'outcome' => $e->kind === 'chat_form' && is_string($data['outcome'] ?? null) ? $data['outcome'] : null,
                     'name' => in_array($e->kind, ['chat_form', 'chat_task'], true) && is_string($data['name'] ?? null) && $data['name'] !== '' ? $data['name'] : null,
                     'amount' => $e->kind === 'payment_link' && is_string($data['amount'] ?? null) ? $data['amount'] : null,
+                    // Lo que queda cobrado si devolvieron solo una parte (0.84.0): sin esto la línea decía que ya no cuenta como venta.
+                    'left' => $e->kind === 'payment_link' && is_string($data['left'] ?? null) ? $data['left'] : null,
                     'currency' => $e->kind === 'payment_link' && is_string($data['currency'] ?? null) ? $data['currency'] : null,
                     'provider' => $e->kind === 'payment_link' && is_string($data['provider'] ?? null) ? $data['provider'] : null,
                     'concept' => $e->kind === 'payment_link' && is_string($data['concept'] ?? null) ? $data['concept'] : null,

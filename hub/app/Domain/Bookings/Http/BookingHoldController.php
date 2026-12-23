@@ -8,8 +8,8 @@ use App\Domain\Bookings\Exceptions\BookingBusy;
 use App\Domain\Bookings\Holds\HoldNotifier;
 use App\Domain\Bookings\Holds\HoldPresenter;
 use App\Domain\Bookings\Holds\PlacePaidHold;
+use App\Domain\Bookings\Holds\RefundAppointment;
 use App\Domain\Bookings\Holds\RefundPaidBooking;
-use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Holds\ReleaseHold;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
@@ -23,6 +23,7 @@ use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Payments\Actions\ReversePaymentLink;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Support\Money\Decimal;
 use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -107,26 +108,31 @@ final class BookingHoldController
         return response()->json(['hold' => HoldPresenter::one($model->refresh())]);
     }
 
-    /** POST bookings/appointments/{appointment}/refunded — «Ya la devolví» de una cita que no se va a atender */
-    public function refundedAppointment(Request $request, string $appointment, ReversePaymentLink $reverse): JsonResponse
+    /**
+     * POST bookings/appointments/{appointment}/refunded {amount?, expected?, keep?} — «Ya la devolví» de una cita que no se va a atender.
+     * `amount` (0.85.0) es cuánto le devolvió; sin él, todo lo que queda. `expected`, lo que quedaba cuando la persona la abrió
+     * (`returnable.left`): si cambió desde entonces no se guarda nada. Con `keep` no le devuelve más y el negocio se queda con lo que queda.
+     */
+    public function refundedAppointment(Request $request, string $appointment, RefundAppointment $refund): JsonResponse
     {
         Gate::authorize('ws.manageServices');
         $model = Appointment::findByPublicId($appointment) ?? abort(404);
         $this->guard($model->contact_id);
-        if ($model->payment_status === 'paid' && $model->isActive()) {
-            throw ValidationException::withMessages(['status' => __('Primero cancela la cita.')]);
+        $needed = __('Escribe cuánto le devolviste: un valor mayor que cero.');
+        $data = $request->validate([
+            'amount' => ['sometimes', 'required', 'numeric', 'gt:0', 'max:999999999', 'prohibited_if_accepted:keep'],
+            'expected' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:999999999'], 'keep' => ['sometimes', 'boolean'],
+        ], ['amount' => $needed, 'amount.max' => __('Escribe un valor que no pase de lo que pagó.')]);
+        $amount = isset($data['amount']) ? Decimal::of((string) $data['amount']) : null;
+        if ($amount !== null && (float) $amount <= 0) {
+            throw ValidationException::withMessages(['amount' => $needed]); // menos de un centavo
         }
-        if (! in_array($model->payment_status, ['paid', 'refund_due'], true)) {
-            throw ValidationException::withMessages(['status' => __('Esa cita no tiene un pago por devolver.')]);
+        try {
+            $refund->handle($this->current->get(), $model, $amount, isset($data['expected']) ? Decimal::of((string) $data['expected']) : null,
+                (bool) ($data['keep'] ?? false), (string) self::userId($request));
+        } catch (BookingBusy|InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['status' => $e->getMessage()]);
         }
-        // Lo que pagó del saldo (0.82.0) se marca una por una, y de último el pago que la reservó: con ese la cita queda devuelta.
-        foreach (RefundPolicy::payments($model) as $payment) {
-            if ($payment->id !== $model->payment_link_id) {
-                $reverse->byTeam($payment, (string) self::userId($request));
-            }
-        }
-        $this->refund($request, $model->payment_link_id, $reverse);
-        $model->refresh();
 
         return response()->json(BookingController::appointment($model, Contact::query()->find($model->contact_id), BookingService::query()->find($model->service_id)));
     }
@@ -141,7 +147,7 @@ final class BookingHoldController
             ->whereNotIn('channel_account_id', ChannelAccount::query()->select('id')->where('channel', Channel::Web->value))->orderByDesc('last_inbound_at')->first();
     }
 
-    /** El cobro deja de contar como venta y la agenda queda al día en la misma respuesta. */
+    /** El pago de una hora que se quedó sin cita deja de contar como venta y la agenda queda al día en la misma respuesta. */
     private function refund(Request $request, ?string $linkId, ReversePaymentLink $reverse): void
     {
         $link = $linkId !== null ? PaymentLink::query()->find($linkId) : null;

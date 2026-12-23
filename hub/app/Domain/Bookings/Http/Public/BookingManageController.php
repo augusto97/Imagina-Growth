@@ -22,6 +22,7 @@ use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
 use App\Domain\Templates\Support\BusinessProfile;
 use App\Domain\Workspaces\Models\Workspace;
+use App\Support\Money\Decimal;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Request;
@@ -301,18 +302,31 @@ final class BookingManageController
     /**
      * Lo que la página dice del pago (0.79.0): cuánto pagó, si se le devuelve al cancelar (se advierte **antes**) y en qué va
      * la devolución. Null si no pagó por adelantado. Con un anticipo (0.82.0), `amount` es todo lo que ha pagado y `total`, lo que
-     * vale, mientras falte algo por pagar.
+     * vale, mientras falte algo por pagar. Si le devolvieron una parte y el negocio se quedó con lo demás (0.85.0), es una devolución:
+     * `amount` es lo que se le devolvió y `total`, lo que había pagado. Mientras el negocio no la cierra, `returned` es lo que ya salió y
+     * `amount`, lo que falta.
      *
-     * @return array{status: string, amount: string, refundable: bool, told: string|null, total: string|null}|null
+     * @return array{status: string, amount: string, refundable: bool, told: string|null, total: string|null, returned: string|null}|null
      */
     private static function payment(Appointment $appointment, ?BookingService $service): ?array
     {
-        return ! in_array($appointment->payment_status, ['paid', 'refund_due', 'refunded'], true) ? null : [
-            'status' => $appointment->payment_status,
-            'amount' => BookingPageParts::money($appointment->payment_status === 'refunded' ? RefundPolicy::returned($appointment) : RefundPolicy::pending($appointment), (string) $appointment->currency),
+        if (! in_array($appointment->payment_status, ['paid', 'refund_due', 'refunded'], true)) {
+            return null;
+        }
+        $money = fn (string $amount): string => BookingPageParts::money($amount, (string) $appointment->currency);
+        [$back, $left] = [RefundPolicy::returned($appointment), RefundPolicy::pending($appointment)];
+        $returned = $appointment->payment_status === 'refunded' || ($appointment->payment_status === 'paid' && ! $appointment->isActive() && (float) $back > 0);
+
+        return [
+            'status' => $returned ? 'refunded' : $appointment->payment_status,
+            'amount' => $money($returned ? $back : $left),
             'refundable' => RefundPolicy::onCancel($appointment, $service),
             'told' => RefundPolicy::told($appointment, $service),
-            'total' => (float) $appointment->balance_due > 0 ? BookingPageParts::money((string) $appointment->total, (string) $appointment->currency) : null,
+            'total' => match (true) {
+                $returned => (float) $left > 0 ? $money(Decimal::add($back, $left)) : null,
+                default => (float) $appointment->balance_due > 0 ? $money((string) $appointment->total) : null,
+            },
+            'returned' => $appointment->payment_status === 'refund_due' && (float) $back > 0 ? $money($back) : null,
         ];
     }
 
