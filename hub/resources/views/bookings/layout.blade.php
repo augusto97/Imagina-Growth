@@ -178,6 +178,21 @@
         .service .sub svg.i { width: 14px; height: 14px; }
         .service .text { color: var(--muted); font-size: 13.5px; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .service .go { color: var(--soft); }
+
+        /* Paquetes (0.83.0): los que se venden y los que ya tiene */
+        .packages { margin: 22px 0 0; }
+        .packages h2 { font-size: 17px; }
+        .packages > .muted { margin: 2px 0 10px; }
+        .mine { margin: 0 0 20px; }
+        .pack { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; margin: 0 0 8px; }
+        .mine .pack { border-color: var(--accent-line); background: var(--accent-soft); }
+        .pack .mark svg.i { width: 20px; height: 20px; color: var(--accent-ink); display: block; }
+        .pack .body { min-width: 0; flex: 1 1 220px; display: grid; gap: 2px; font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+        .mine .pack .body { flex-basis: 180px; }
+        .pack .body strong { font-size: 15.5px; color: var(--fg); }
+        .pack .body b { color: var(--fg); font-weight: 650; }
+        .pack .save { color: var(--ok); font-weight: 600; }
+        @media (max-width: 460px) { .pack .btn { flex: 1 1 100%; } }
         @media (prefers-reduced-motion: no-preference) { button, .btn { transition: filter .15s, background .15s; } button:hover:not(:disabled), .btn:not(.secondary):hover { filter: brightness(.96); } }
     </style>
     @yield('head')

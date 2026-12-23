@@ -4,6 +4,7 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Contacts\Models\ContactIdentity;
 use App\Domain\Inbox\Premium\ChatRecap;
+use App\Domain\Inbox\Premium\ContactHighlights;
 use App\Domain\Inbox\Premium\ContactRecap;
 use App\Domain\Inbox\Push\FakePushNotifier;
 use App\Domain\Inbox\Push\PushMessage;
@@ -390,6 +391,19 @@ it('el resumen sin IA dice hoy, ayer o hace N días, nunca «hace 0 días»', fu
     expect($line(0))->toBe('El último contacto fue hoy.')
         ->and($line(1))->toBe('El último contacto fue ayer.')
         ->and($line(9))->toBe('El último contacto fue hace 9 días.');
+});
+
+it('la próxima cita sale con el día del negocio y en palabras', function () {
+    $this->travelTo('2026-12-22 15:00:00');
+    // 7:00 p. m. del 30 en Bogotá: en UTC ya es 31.
+    $facts = fn (string $at, string $tz = 'America/Bogota') => ContactHighlights::facts(['kind' => 'services', 'items' => [['key' => 'next_appointment', 'value' => ['starts_at' => $at, 'service' => 'Limpieza']]]], $tz);
+    $line = fn (array $facts) => ContactRecap::template($facts, 'COP')[1];
+
+    expect($facts('2026-12-31T00:00:00+00:00')['proxima_cita'])->toBe('2026-12-30')
+        ->and($facts('2026-12-31T00:00:00+00:00', 'Europe/Madrid')['proxima_cita'])->toBe('2026-12-31')
+        ->and($line($facts('2026-12-31T00:00:00+00:00')))->toBe('Tiene una cita el 30 de diciembre.')
+        ->and($line($facts('2027-01-08T15:00:00+00:00')))->toBe('Tiene una cita el 8 de enero de 2027.')
+        ->and($line(['tipo' => 'tienda', 'pedidos' => 3, 'proxima_compra_esperada' => '2027-02-01']))->toBe('Se espera su próxima compra cerca del 1 de febrero de 2027.');
 });
 
 /*

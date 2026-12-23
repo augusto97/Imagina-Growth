@@ -81,6 +81,7 @@ final class BookingLinkController
         return $this->public->view('bookings.access', $workspace, $this->parts->brand($workspace, $key) + [
             'step' => $step, 'error' => $error, 'action' => BookingPageParts::base($key).'/reservar/mi-enlace', 'backUrl' => BookingPageParts::base($key).'/reservar',
             'stamp' => FormStamp::issue(BookingPageController::stampScope($workspace)),
+            'askPackages' => app(BookingRules::class)->packagesInUse(),
         ], $status);
     }
 }

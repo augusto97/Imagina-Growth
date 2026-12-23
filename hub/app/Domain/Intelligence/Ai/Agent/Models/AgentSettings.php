@@ -94,7 +94,7 @@ class AgentSettings extends Model
         // Pedidos desde el chat (0.48.0): cancelar o cambiar la dirección, siempre con la confirmación del cliente.
         'orders' => ['get_order_status', 'request_order_change'],
         'loyalty' => ['get_loyalty_balance'],
-        'booking' => ['list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'cancel_appointment', 'pay_appointment_balance', 'book_appointment'],
+        'booking' => ['list_booking_services', 'offer_appointment_slots', 'my_appointments', 'reschedule_appointment', 'cancel_appointment', 'pay_appointment_balance', 'my_packages', 'list_packages', 'send_package_link', 'book_appointment'],
         'qualification' => ['get_qualification', 'save_qualification_answer'],
         // Cotizar con el cotizador del negocio (0.33.0, K6).
         'quotes' => ['list_quote_calculators', 'calculate_quote'],

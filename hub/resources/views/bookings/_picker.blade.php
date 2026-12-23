@@ -39,7 +39,9 @@
                 @endforeach
             </tbody>
         </table>
-        @if ($monthEmpty)
+        @if (! empty($tooLate))
+            <p class="empty">{{ $tooLate }}</p>
+        @elseif ($monthEmpty)
             <p class="empty">{{ __('No hay horarios libres este mes.') }}@if ($nextUrl) <a href="{{ $nextUrl }}" data-nav>{{ __('Ver el mes siguiente') }}</a>@endif</p>
         @endif
         @unless ($selectedDay)

@@ -1,16 +1,20 @@
 <?php
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Bookings\Models\BookingPackage;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Models\PackagePurchase;
 use App\Domain\Contacts\Models\ContactField;
 use App\Domain\Inbox\Contracts\InboundClassifier;
 use App\Domain\Inbox\Models\ChatQuestionSet;
 use App\Domain\Inbox\Models\ChatTask;
 use App\Domain\Inbox\Support\HeuristicInboundClassifier;
 use App\Domain\Payments\Models\PaymentAccount;
+use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Workspaces\Enums\WorkspaceRole;
 use App\Domain\Workspaces\Models\Workspace;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
 
 require_once __DIR__.'/ChatActionsFixtures.php';
@@ -63,6 +67,35 @@ it('cada acción dice por qué no se puede, y «Cobrar» sigue en Messenger desp
     $this->chat = ctaChat($this, 'messenger', 'meta_messenger');
     ($this->in)(fn () => $this->chat->forceFill(['last_inbound_at' => now()->subHours(30), 'window_expires_at' => now()->subHours(6)])->save());
     expect($reasons())->toBe(['booking' => 'human_agent', 'questions' => 'human_agent', 'charge' => null, 'access_link' => null]);
+});
+
+it('«Vender un paquete» solo sale si hay alguno en venta por el chat, y se lo manda por ese chat', function () {
+    $keys = fn (): array => array_column(($this->actions)()['actions'], 'key');
+    $before = $keys();
+    $pack = ($this->in)(fn () => BookingPackage::query()->create(['workspace_id' => $this->ws->id, 'name' => '5 horas de soporte', 'service_ids' => [$this->hours->id], 'sessions' => 5, 'price' => '350000', 'on_chat' => false]));
+    expect($before)->toBe(['booking', 'questions', 'charge', 'access_link', 'form'])->and($keys())->toBe($before);
+    $pack->forceFill(['on_chat' => true])->save();
+    expect($keys())->toBe(['booking', 'questions', 'charge', 'package', 'access_link', 'form']);
+
+    // Con dos chats abiertos sale por el que tiene abierto el asesor, no por el más reciente.
+    $other = ctaChat($this, 'whatsapp', 'imagina_whats');
+    ($this->in)(fn () => $other->forceFill(['last_message_at' => now()->addMinute()])->save());
+    $url = "/api/w/{$this->ws->publicId()}/bookings/packages/{$pack->publicId()}/sell";
+    $sell = ['contact' => $this->contact->publicId(), 'send' => true, 'conversation' => $this->chat->publicId()];
+    $sent = $this->postJson($url, $sell + ['client_id' => (string) Str::uuid()])->assertCreated()->json();
+    expect(ctaSent($this))->toHaveCount(1)->and(ctaSent($this)[0])->toContain('5 horas de soporte')->toContain('$350.000')->and(ctaSent($this, $other))->toBe([]);
+    ($this->in)(function () use ($sent) {
+        expect(PaymentLink::query()->sole())->conversation_id->toBe($this->chat->id)->created_via->toBe('inbox')->publicId()->toBe($sent['link']['id'])
+            ->and(PackagePurchase::query()->sole()->status)->toBe('pending');
+    });
+
+    // El chat de otra persona no sirve, y pasadas las 24 horas dice que primero va una plantilla.
+    $stranger = ($this->in)(fn () => $this->contact->replicate(['email', 'email_bidx', 'phone', 'phone_bidx'])->forceFill(['first_name' => 'Luis']));
+    ($this->in)(fn () => $stranger->save());
+    $this->postJson($url, ['contact' => $stranger->publicId()] + $sell + ['client_id' => (string) Str::uuid()])->assertNotFound();
+    ($this->in)(fn () => expect(PackagePurchase::query()->count())->toBe(1));
+    ($this->in)(fn () => $this->chat->forceFill(['last_inbound_at' => now()->subHours(30), 'window_expires_at' => now()->subHours(6)])->save());
+    expect(collect(($this->actions)()['actions'])->firstWhere('key', 'package'))->toBe(['key' => 'package', 'available' => false, 'reason' => 'window_closed']);
 });
 
 it('inicia, dice qué corre y quién la inició, y la detiene', function () {

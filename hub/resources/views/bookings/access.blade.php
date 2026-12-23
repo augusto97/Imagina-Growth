@@ -8,7 +8,7 @@
                 @include('bookings._brand')
                 <span class="mark">@include('bookings._icon', ['name' => 'calendar'])</span>
                 <h1>{{ __('Pide tu enlace para agendar') }}</h1>
-                <p class="muted">{{ __('Si ya eres cliente y tienes citas incluidas o un precio especial, te mandamos a tu correo un enlace para agendar con eso.') }}</p>
+                <p class="muted">{{ ! empty($askPackages) ? __('Si tienes un paquete, citas incluidas o un precio especial, te mandamos a tu correo un enlace para agendar con eso.') : __('Si ya eres cliente y tienes citas incluidas o un precio especial, te mandamos a tu correo un enlace para agendar con eso.') }}</p>
                 @if ($error)<p class="alert" role="alert" style="text-align:left">@include('bookings._icon', ['name' => 'alert']){{ $error }}</p>@endif
                 <form method="post" action="{{ $action }}" class="form" style="margin:0 auto;text-align:left" data-once>
                     <input type="hidden" name="t" value="{{ $stamp }}">

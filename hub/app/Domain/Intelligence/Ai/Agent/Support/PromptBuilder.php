@@ -183,6 +183,13 @@ final class PromptBuilder
             $extra .= "\n{$n}. Si un servicio trae deposit, se reserva con un anticipo: di siempre las dos cifras, lo que paga ahora (deposit) y lo que queda para después (pay_later). Si pregunta cuánto le falta de su cita, responde con due de my_appointments, sin hacer cuentas; si quiere pagarlo, usa pay_appointment_balance y comparte el enlace que te da. No le cobres lo que falta si no lo pide.";
             $n++;
         }
+        // Paquetes de sesiones (0.83.0): solo si el negocio los usa.
+        if (in_array('my_packages', $tools, true)) {
+            $extra .= "\n{$n}. Paquetes de sesiones: si pregunta cuántas le quedan, hasta cuándo sirven o para qué, responde con my_packages tal cual, sin sumar ni restar. Si payment es package, usa una sesión de su paquete: no le cobres."
+                .(in_array('list_packages', $tools, true) ? ' Para ofrecer uno usa list_packages: escoge con offer_when y di cuántas sesiones trae, cuánto vale y hasta cuándo sirve; no insistas ni se lo ofrezcas a quien todavía tiene sesiones por usar.'
+                    .(in_array('send_package_link', $tools, true) ? ' Cuando diga que lo quiere, usa send_package_link y comparte el enlace.' : ' Si lo quiere, pásala al equipo (ready_to_buy) con el nombre del paquete: tú no mandas ese enlace.') : '');
+            $n++;
+        }
         if (in_array('get_qualification', $tools, true)) {
             $extra .= "\n{$n}. Cuando alguien pregunte por un servicio, llama a get_qualification y haz las preguntas pendientes de forma natural, una o dos por mensaje, sin sonar a formulario ni hablar de puntajes. Guarda cada respuesta con save_qualification_answer copiando las palabras exactas del cliente. Si la herramienta dice cómo seguir (next), hazlo.";
             $n++;

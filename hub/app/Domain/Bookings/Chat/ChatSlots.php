@@ -10,6 +10,8 @@ use App\Domain\Bookings\Http\Public\PublicBooking;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Packages\PackageReturn;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Commerce\Support\OrderActions;
@@ -30,7 +32,8 @@ use Illuminate\Database\Eloquent\Builder;
  * libre; si no, las más cercanas de ese día.
  *
  * Desde la 0.79.0 el mensaje para agendar (`offer`) termina siempre en «Ver otros días» (`bk1:m:`) y dice si se paga antes
- * y cuánto, con lo que decidió `BookingRules`. Lo usan el agente, `ChatBookingReply` y las acciones del chat.
+ * y cuánto, con lo que decidió `BookingRules`. Lo usan el agente, `ChatBookingReply` y las acciones del chat. A quien usa un
+ * paquete (0.83.0) no se le ofrece nada después de que vence; si por eso no queda ninguno, `tooLate` lo dice.
  */
 final class ChatSlots
 {
@@ -63,7 +66,7 @@ final class ChatSlots
         // Lo que se paga antes empieza cuando ya se acabó el tiempo para pagar: si no, la hora llegaría sin el pago.
         $earliest = $decision->payment === 'before' && $paid === null ? CarbonImmutable::now()->addMinutes($decision->holdMinutes) : null;
         $after = $after !== null && $earliest !== null ? $after->max($earliest) : ($after ?? $earliest);
-        $starts = $this->find($workspace, $service, $date, $part, $time, max: self::PER_OFFER, after: $after);
+        $starts = $this->find($workspace, $service, $date, $part, $time, max: self::PER_OFFER, after: $after, until: $paid === null ? $decision->bookableUntil() : null);
         if ($starts === []) {
             return null;
         }
@@ -77,6 +80,20 @@ final class ChatSlots
             });
 
         return ['text' => WhatsAppInteractive::asText($interactive), 'interactive' => $interactive, 'starts' => $starts];
+    }
+
+    /**
+     * Lo que se le dice si no hay más horarios porque su paquete vence antes del siguiente (0.83.0); null si es por otra cosa.
+     *
+     * @param  CarbonImmutable|null  $after  la última hora que ya vio («Ver otros días»)
+     */
+    public function tooLate(Workspace $workspace, BookingService $service, BookingDecision $decision, ?CarbonImmutable $after = null): ?string
+    {
+        [$until, $package] = [$decision->bookableUntil(), $decision->lastPackage()];
+        $next = $until !== null && $package !== null ? $this->find($workspace, $service, max: 1, after: $after ?? CarbonImmutable::now()) : [];
+
+        return $package === null || $next === [] || ! $next[0]->greaterThan($until) ? null
+            : ($after !== null ? PackageTexts::noMoreBefore($workspace, $package) : PackageTexts::noneBefore($workspace, $package));
     }
 
     /**
@@ -142,9 +159,10 @@ final class ChatSlots
     /**
      * @param  'any'|'morning'|'afternoon'|'evening'  $part
      * @param  CarbonImmutable|null  $after  solo inicios después de ese (0.79.0)
+     * @param  CarbonImmutable|null  $until  solo inicios hasta ese: su paquete vence (0.83.0). Al mover una cita de un paquete sale solo
      * @return list<CarbonImmutable> inicios en UTC
      */
-    public function find(Workspace $workspace, BookingService $service, ?string $date = null, string $part = 'any', ?string $time = null, ?Appointment $moving = null, int $max = WhatsAppInteractive::LIST_MAX_ROWS, ?int $perDay = null, ?CarbonImmutable $after = null): array
+    public function find(Workspace $workspace, BookingService $service, ?string $date = null, string $part = 'any', ?string $time = null, ?Appointment $moving = null, int $max = WhatsAppInteractive::LIST_MAX_ROWS, ?int $perDay = null, ?CarbonImmutable $after = null, ?CarbonImmutable $until = null): array
     {
         $tz = self::timezone($workspace);
         $now = CarbonImmutable::now();
@@ -154,12 +172,13 @@ final class ChatSlots
         }
         $from = $day ?? ($after !== null ? $after->max($now) : $now)->setTimezone($tz)->startOfDay();
         $finder = $moving !== null ? $this->finder->ignoring($moving) : $this->finder;
+        $until ??= $moving !== null ? PackageReturn::movableUntil($moving) : null;
         $slots = $finder->slots($workspace, $service, $from, $day !== null ? 1 : ($after !== null ? self::MORE_DAYS : self::SEARCH_DAYS), $moving !== null ? $this->finder->keeper($service, $moving->staff_id) : null, $now);
 
         $starts = [];
         foreach ($slots as $slot) {
             $local = $slot['start']->setTimezone($tz);
-            if (! self::inPart($local, $part) || ($after !== null && ! $slot['start']->greaterThan($after))) {
+            if (! self::inPart($local, $part) || ($after !== null && ! $slot['start']->greaterThan($after)) || ($until !== null && $slot['start']->greaterThan($until))) {
                 continue;
             }
             $starts[$slot['start']->getTimestamp()] = $slot['start'];
@@ -262,10 +281,14 @@ final class ChatSlots
         };
     }
 
-    /** «60 min · $80.000, se paga antes». */
+    /** «60 min · $80.000, se paga antes» o, si usa un paquete (0.83.0), «60 min · Con tu paquete». */
     private static function about(BookingService $service, BookingDecision $decision): string
     {
-        return $decision->payment === 'before' ? __(':min min', ['min' => $service->duration_min]).' · '.self::cost($decision) : __(':min min', ['min' => $service->duration_min]);
+        return __(':min min', ['min' => $service->duration_min]).match ($decision->payment) {
+            'before' => ' · '.self::cost($decision),
+            'package' => ' · '.__('Con tu paquete'),
+            default => '',
+        };
     }
 
     /** Lo que cuesta algo que se paga antes: «$80.000, se paga antes» o, con un anticipo (0.82.0), «$80.000, reservas con $24.000». */
@@ -305,12 +328,13 @@ final class ChatSlots
     /**
      * Los datos de una cita para el chat: qué, cuándo, dónde, por dónde se entra y cómo se cambia. Con Meet o Teams (o el
      * enlace fijo del servicio) lleva el enlace para entrar (0.79.0). Si se reservó con un anticipo, también cuánto queda y dónde
-     * se paga (0.82.0).
+     * se paga (0.82.0); si usa un paquete, cuántas sesiones le quedan (0.83.0).
      */
     public static function details(Workspace $workspace, BookingService $service, Appointment $appointment): string
     {
         $vars = AppointmentNotifier::vars($workspace, $appointment, $service);
         $detail = MeetingLinks::detail($appointment, $service);
+        $package = $appointment->payment_status === 'package' ? PackageReturn::purchase($appointment) : null;
         $join = $service->location === 'online' && $detail !== null && preg_match('#^https?://#i', $detail) === 1 ? $detail : null;
         $line = __(':service, el :when (:place).', [
             'service' => $service->name,
@@ -320,7 +344,8 @@ final class ChatSlots
 
         return $line.($join !== null ? ' '.__('Entra por aquí: :url', ['url' => $join]) : '')
             .' '.__('Si necesitas cambiarla o cancelarla, escríbenos por aquí o entra a :url', ['url' => $vars['enlace']])
-            .((float) $appointment->balance_due > 0 ? "\n".__('Quedan :left por pagar. Puedes pagarlos en ese mismo enlace o el día de la cita.', ['left' => self::money($appointment->balance_due, $appointment->currency)]) : '');
+            .((float) $appointment->balance_due > 0 ? "\n".__('Quedan :left por pagar. Puedes pagarlos en ese mismo enlace o el día de la cita.', ['left' => self::money($appointment->balance_due, $appointment->currency)]) : '')
+            .($package !== null ? "\n".__('Usa una sesión de tu paquete.').' '.PackageTexts::left($package) : '');
     }
 
     /** Una opción del formulario de agendar (0.52.0, hasta 30): «mié 17 dic · 10:00 am». */

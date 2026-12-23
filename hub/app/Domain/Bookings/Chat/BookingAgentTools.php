@@ -9,6 +9,8 @@ use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Packages\PackageReturn;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\BookingSettings;
@@ -19,6 +21,7 @@ use App\Domain\Messaging\Enums\Channel;
 use App\Domain\Messaging\Models\ChannelAccount;
 use App\Domain\Messaging\Support\WhatsAppInteractive;
 use App\Domain\Payments\Models\PaymentLink;
+use App\Domain\Workspaces\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
@@ -49,6 +52,7 @@ final class BookingAgentTools
         private readonly ChatSlots $slots,
         private readonly DriverRegistry $drivers,
         private readonly BalanceAgentTool $balance,
+        private readonly PackageAgentTools $packages,
     ) {}
 
     /** @return list<AiTool> */
@@ -62,7 +66,9 @@ final class BookingAgentTools
         // Lo que falta de una cita (0.82.0), solo si el negocio pide anticipos: si no, el agente ve lo mismo de siempre.
         $deposits = BalanceAgentTool::used();
 
-        return [$this->services($run), $this->offer($run), $this->mine($run, $deposits), $this->reschedule($run), $this->cancel($run), ...($deposits ? $this->balance->for($run) : [])];
+        return [$this->services($run), $this->offer($run), $this->mine($run, $deposits), $this->reschedule($run), $this->cancel($run), ...($deposits ? $this->balance->for($run) : []),
+            // Los paquetes de sesiones (0.83.0), solo si el negocio los usa.
+            ...$this->packages->for($run)];
     }
 
     private function services(AgentRun $run): AiTool
@@ -72,37 +78,40 @@ final class BookingAgentTools
                 $offered = array_slice(array_values(array_filter($this->rules->offered($run->workspace, $run->contact, self::identity($run), 'chat'),
                     fn (array $o) => $o['decision']->allowed)), 0, 20);
 
-                return ['services' => array_map(fn (array $o) => self::present($o['service'], $o['decision']), $offered)]
+                return ['services' => array_map(fn (array $o) => self::present($run->workspace, $o['service'], $o['decision']), $offered)]
                     + ($offered === [] ? ['note' => 'No hay servicios que esta persona pueda agendar por aquí. No menciones otros ni digas por qué: sigue la conversación o pásala a una persona.'] : [])
                     + $this->webNote($run);
             });
     }
 
     /** @return array<string, mixed> */
-    private static function present(BookingService $s, BookingDecision $decision): array
+    private static function present(Workspace $workspace, BookingService $s, BookingDecision $decision): array
     {
         return array_filter([
             'service_id' => $s->publicId(), 'name' => $s->name, 'duration_min' => $s->duration_min,
             'location' => __('booking.location.'.$s->location),
             'offer_when' => $s->offer_when !== null && trim($s->offer_when) !== '' ? mb_substr(trim($s->offer_when), 0, 300) : null,
             'description' => $s->description !== null ? mb_substr($s->description, 0, 300) : null,
-        ] + self::payment($s, $decision), fn ($v) => $v !== null);
+        ] + self::payment($workspace, $s, $decision), fn ($v) => $v !== null);
     }
 
     /**
      * Lo que paga esa persona: `none` (no se cobra al agendar; el precio va como información), `before` (paga antes) o `free`
      * (se cobra, pero ella no lo paga: el precio no va). Con un anticipo (0.82.0), `price` es lo que vale, `deposit` lo que paga
-     * para reservar y `pay_later` lo que queda: el modelo no hace ninguna cuenta.
+     * para reservar y `pay_later` lo que queda: el modelo no hace ninguna cuenta. `package` (0.83.0): usa una sesión de su paquete, no
+     * paga, `package_note` dice cuántas le quedan y `package_expires`, hasta cuándo puede agendar.
      *
      * @return array<string, mixed>
      */
-    private static function payment(BookingService $s, BookingDecision $decision): array
+    private static function payment(Workspace $workspace, BookingService $s, BookingDecision $decision): array
     {
         return match ($decision->payment) {
             'before' => (float) $decision->balance() > 0
                 ? ['payment' => 'before', 'price' => $decision->total, 'deposit' => $decision->amount, 'pay_later' => $decision->balance(), 'currency' => $decision->currency, 'pay_within_min' => $decision->holdMinutes]
                 : ['payment' => 'before', 'price' => $decision->amount, 'currency' => $decision->currency, 'pay_within_min' => $decision->holdMinutes],
             'free' => ['payment' => 'free'],
+            'package' => ['payment' => 'package', 'package' => $decision->package()?->name, 'package_note' => ($package = $decision->package()) !== null ? PackageTexts::left($package) : null]
+                + (($last = $decision->bookableUntil() !== null ? $decision->lastPackage() : null) !== null ? ['package_expires' => PackageTexts::expires($workspace, $last)] : []),
             default => ['payment' => 'none', 'price' => $s->price],
         };
     }
@@ -115,8 +124,8 @@ final class BookingAgentTools
      */
     private function webNote(AgentRun $run): array
     {
-        if (self::identity($run) !== 'typed' || ! BookingService::query()->where('active', true)
-            ->where(fn (Builder $q) => $q->where('access', '!=', 'public')->orWhereNotNull('free_rule'))->exists()) {
+        if (self::identity($run) !== 'typed' || ! (BookingService::query()->where('active', true)
+            ->where(fn (Builder $q) => $q->where('access', '!=', 'public')->orWhereNotNull('free_rule'))->exists() || $this->rules->packagesInUse())) {
             return [];
         }
 
@@ -146,9 +155,16 @@ final class BookingAgentTools
                 }
                 // El enlace de la página, solo si ahí podría agendar lo mismo y pagando lo mismo.
                 $page = $this->rules->decide($run->workspace, $service, null, 'typed', 'page');
-                $extra = ['service' => $service->name] + ($paid !== null ? ['payment' => 'already_paid'] + self::split($paid) : self::payment($service, $decision))
+                $extra = ['service' => $service->name] + ($paid !== null ? ['payment' => 'already_paid'] + self::split($paid) : self::payment($run->workspace, $service, $decision))
                     + ($paid === null && $page->allowed && $page->payment === $decision->payment ? ['booking_url' => BookingSettings::pageUrl($run->workspace, $service->slug)] : []);
                 $offer = $this->slots->offer($run->workspace, $service, $decision, self::str($in['date'] ?? null), self::part($in['part_of_day'] ?? null), self::str($in['time'] ?? null), paid: $paid);
+                if ($offer === null && isset($extra['package_expires'])) {
+                    // Su paquete no alcanza (0.83.0): se le dice hasta cuándo sirve.
+                    $late = $this->slots->tooLate($run->workspace, $service, $decision);
+
+                    return ['available' => false, 'message' => $late !== null ? 'No quedan horarios antes de que venza su paquete: dile lo de package_limit tal cual y ofrécele hablar con una persona.'
+                        : 'No hay horarios libres con eso. Su paquete solo sirve hasta la fecha de package_expires: ofrécele otro día antes de esa fecha.'] + ($late !== null ? ['package_limit' => $late] : []) + $extra;
+                }
                 if ($offer === null) {
                     return ['available' => false, 'message' => 'No hay horarios libres con eso. Ofrece otro día'.(isset($extra['booking_url']) ? ' o el enlace para ver todos.' : '.')] + $extra;
                 }
@@ -158,6 +174,7 @@ final class BookingAgentTools
                         : ' Se paga antes: dile cuánto cuesta y que, al elegir la hora, se la guardamos '.$decision->holdMinutes.' minutos y le llega el enlace para pagarla.',
                     'already_paid' => isset($extra['pay_later']) ? ' Ya pagó el anticipo (amount_paid) y sirve para la hora que elija: no se lo cobres otra vez. Le queda pay_later para después.'
                         : ' Su pago ya está hecho y sirve para la hora que elija: no le cobres otra vez.',
+                    'package' => ' Usa una sesión de su paquete: no le cobres. Dile lo de package_note tal cual, sin calcular nada.',
                     default => '',
                 };
 
@@ -183,7 +200,7 @@ final class BookingAgentTools
                         'service' => (string) BookingService::query()->whereKey($a->service_id)->value('name'),
                         'when' => ChatSlots::when($run->workspace, CarbonImmutable::instance($a->starts_at)),
                         'confirmed' => $a->status === 'confirmed',
-                    ] + BalanceAgentTool::facts($run, $a))->values()->all()]
+                    ] + array_filter(['package_note' => PackageTexts::position($a)]) + BalanceAgentTool::facts($run, $a))->values()->all()]
                     + ($deposits ? BalanceAgentTool::past($run, $run->contact->id) : []);
                 if ($deposits) {
                     $out['due_note'] = 'due es lo que falta por pagar de una cita: dilo tal cual, sin calcular nada. Si quiere pagarlo, usa '.BalanceAgentTool::NAME.'. Con due_status processing, la pasarela lo está procesando: que no pague otra vez.';
@@ -284,11 +301,11 @@ final class BookingAgentTools
             });
     }
 
-    /** Qué pasa con el pago si cancela ahora; null si la cita no está pagada. */
+    /** Qué pasa con el pago, o con la sesión de su paquete (0.83.0), si cancela ahora; null si la cita no está pagada. */
     private static function refund(Appointment $appointment, ?BookingService $service): ?string
     {
         if (! RefundPolicy::paid($appointment)) {
-            return null;
+            return PackageReturn::before($appointment);
         }
 
         return match (true) {

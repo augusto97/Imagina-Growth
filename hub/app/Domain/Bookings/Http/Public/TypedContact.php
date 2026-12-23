@@ -44,6 +44,14 @@ final class TypedContact
         };
     }
 
+    /** @return list<string>|null los que escribió quien tiene esa página (0.83.0, la compra de un paquete); null si no se sabe */
+    public static function of(Workspace $workspace, string $token): ?array
+    {
+        $typed = Cache::get(self::key($workspace, $token));
+
+        return is_array($typed) ? array_values(array_intersect(self::ALL, $typed)) : null;
+    }
+
     private static function key(Workspace $workspace, string $token): string
     {
         return 'igr-booking-typed:'.$workspace->id.':'.ManageToken::hash($token);

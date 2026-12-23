@@ -139,14 +139,14 @@ final class ChatForms
 
     /**
      * El servicio como sale en el formulario (0.79.0): «Soporte por horas · $80.000, se paga antes» (con un anticipo, «$80.000,
-     * reservas con $24.000»). El nombre se acorta para que el precio siempre se lea.
+     * reservas con $24.000») o, si usa uno, «Clase de yoga · Con tu paquete» (0.83.0). El nombre se acorta para que el precio siempre se lea.
      */
     public static function bookingName(BookingService $service, BookingDecision $decision): string
     {
-        if ($decision->payment !== 'before') {
+        if (! in_array($decision->payment, ['before', 'package'], true)) {
             return (string) $service->name;
         }
-        $price = ' · '.ChatSlots::cost($decision);
+        $price = ' · '.($decision->payment === 'package' ? __('Con tu paquete') : ChatSlots::cost($decision));
 
         return Str::limit((string) $service->name, max(10, FlowJson::SUBHEADING - mb_strlen($price) - 1), '…').$price;
     }

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Intelligence\Ai\Agent\Http;
 
 use App\Domain\Billing\Contracts\Entitlements;
+use App\Domain\Bookings\Models\BookingPackage;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Packages\PackageCatalog;
 use App\Domain\Intelligence\Ai\Agent\FollowUp\FollowUpRules;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProcedure;
 use App\Domain\Intelligence\Ai\Agent\Models\AgentProfile;
@@ -28,6 +30,7 @@ use App\Domain\Payments\Models\PaymentLink;
 use App\Domain\Services\Leads\Models\LeadQualificationSet;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Actions\RecordAuditLog;
+use App\Domain\Workspaces\Models\Workspace;
 use App\Domain\Workspaces\Support\BusinessHours;
 use App\Support\Tenancy\CurrentWorkspace;
 use Illuminate\Http\JsonResponse;
@@ -81,9 +84,16 @@ final class AgentSettingsController
                 'booking' => [
                     'module' => $entitlements->allows($ws, 'bookings'),
                     'services' => BookingService::query()->where('active', true)->count(),
-                ],
+                    // Los paquetes que el agente puede vender si cobra (0.83.0); sin ninguno no se manda.
+                ] + (($packages = self::packages($ws)) !== [] ? ['packages' => $packages] : []),
             ],
         ]);
+    }
+
+    /** @return list<string> los paquetes de sesiones que se venden por el chat (0.83.0) */
+    private static function packages(Workspace $ws): array
+    {
+        return array_map(fn (BookingPackage $p): string => $p->name, app(PackageCatalog::class)->offered($ws, 'chat'));
     }
 
     public function update(Request $request, RecordAuditLog $audit): JsonResponse
@@ -357,7 +367,8 @@ final class AgentSettingsController
             $charges = array_replace($settings->chargeRules(), array_intersect_key((array) $data['charges'], array_flip(['enabled', 'currency', 'per_person', 'per_day', 'items'])));
             $charges['currency'] ??= PaymentAccount::preferred()?->currency;
             $charges = AgentCharges::normalize($charges);
-            if ($charges['enabled'] && $charges['items'] === []) {
+            // Con paquetes en venta (0.83.0) tiene algo que cobrar aunque la lista esté vacía.
+            if ($charges['enabled'] && $charges['items'] === [] && self::packages($this->current->get()) === []) {
                 throw ValidationException::withMessages(['charges.items' => __('Escribe al menos un cobro con su valor.')]);
             }
             $settings->setAttribute('charges', $charges);

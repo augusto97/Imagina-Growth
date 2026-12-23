@@ -87,7 +87,7 @@ final class BookingTask
         $refuses = SpokenMoment::refuses($reply->text);
         $when = $refuses ? null : SpokenMoment::read($reply->text, $now);
         if ($picked !== null && ($when !== null || $asksService)) {
-            return $this->times($workspace, $contact, $picked, $data, $when ?? self::wanted($data, $now)) ?? self::none($picked, $data);
+            return $this->times($workspace, $contact, $picked, $data, $when ?? self::wanted($data, $now)) ?? $this->none($workspace, $contact, $picked, $data);
         }
         $names = $asksService ? array_map(fn (array $o) => (string) $o['service']->name, $offered) : [];
         $read = $this->reader->ai($workspace, $asksService ? __('¿Qué necesitas agendar? Elige una opción:') : __('¿Cuándo te sirve la cita de :service?', ['service' => (string) $service?->name]), $names, $reply->text);
@@ -98,7 +98,7 @@ final class BookingTask
         $picked ??= $read !== null && $read['value'] !== null ? self::named($offered, $read['value']) : null;
         $when = $read['moment'] ?? ($refuses ? new SpokenMoment(others: true) : null);
         if ($picked !== null && ($when !== null || $asksService)) {
-            return $this->times($workspace, $contact, $picked, $data, $when ?? self::wanted($data, $now)) ?? self::none($picked, $data);
+            return $this->times($workspace, $contact, $picked, $data, $when ?? self::wanted($data, $now)) ?? $this->none($workspace, $contact, $picked, $data);
         }
 
         return $this->unclear($workspace, $contact, $service, $data, $asksService);
@@ -169,7 +169,8 @@ final class BookingTask
         $from = $day !== null ? CarbonImmutable::parse($day, $tz)->startOfDay() : null;
         $offer = match (true) {
             $when->others && $starts !== [] => $this->slots->offer($workspace, $service, $decision, after: $starts[count($starts) - 1], paid: $paid)
-                ?? $this->slots->offer($workspace, $service, $decision, paid: $paid, intro: (string) __('No hay más horarios después de esos.')),
+                ?? $this->slots->offer($workspace, $service, $decision, paid: $paid,
+                    intro: ($paid === null ? $this->slots->tooLate($workspace, $service, $decision, $starts[count($starts) - 1]) : null) ?? (string) __('No hay más horarios después de esos.')),
             $when->until !== null && $from !== null => $this->pick($workspace, $service, $decision, $paid, $from, CarbonImmutable::parse($when->until, $tz), $when->part),
             $from === null && $when->time !== null => $this->pick($workspace, $service, $decision, $paid, null, null, 'any', $when->time),
             default => $this->slots->offer($workspace, $service, $decision, $day, $when->part, $when->time, paid: $paid),
@@ -200,7 +201,7 @@ final class BookingTask
     {
         $after = CarbonImmutable::now()->addMinutes($decision->payment === 'before' && $paid === null ? $decision->holdMinutes : 0);
         $after = $from !== null ? $after->max($from->subSecond()) : $after;
-        $starts = $this->slots->find($workspace, $service, null, $part, max: $time !== null ? 500 : ChatSlots::PER_OFFER, perDay: $time !== null ? 100 : null, after: $after);
+        $starts = $this->slots->find($workspace, $service, null, $part, max: $time !== null ? 500 : ChatSlots::PER_OFFER, perDay: $time !== null ? 100 : null, after: $after, until: $paid === null ? $decision->bookableUntil() : null);
         $tz = ChatTasks::timezone($workspace);
         $starts = array_slice(array_values(array_filter($starts, fn (CarbonImmutable $s) => ($until === null || $s->lessThan($until)) && ($time === null || $s->setTimezone($tz)->format('H:i') === $time))), 0, ChatSlots::PER_OFFER);
         if ($starts === []) {
@@ -233,7 +234,7 @@ final class BookingTask
         if ($asksService) {
             $ask = ChatSlots::services($this->offered($workspace, $contact), $lead ?? __('No te entendí bien.'));
 
-            return $ask !== null ? TaskTurn::unclear($ask['text'], $ask['interactive'], $data) : self::none($service, $data);
+            return $ask !== null ? TaskTurn::unclear($ask['text'], $ask['interactive'], $data) : $this->none($workspace, $contact, $service, $data);
         }
         $text = $lead ?? __('No te entendí bien. Toca uno de los horarios o dime qué día te sirve.');
         $starts = array_values(array_filter(self::starts($data), fn (CarbonImmutable $s) => $s->isFuture()));
@@ -246,11 +247,14 @@ final class BookingTask
     }
 
     /** @param array<string, mixed> $data */
-    private static function none(?BookingService $service, array $data): TaskTurn
+    private function none(Workspace $workspace, Contact $contact, ?BookingService $service, array $data): TaskTurn
     {
-        return TaskTurn::person($service !== null
+        // Su paquete vence antes del siguiente horario (0.83.0): se le dice hasta cuándo sirve.
+        $late = $service !== null && self::paid($contact, $service->id) === null ? $this->slots->tooLate($workspace, $service, $this->rules->decide($workspace, $service, $contact, 'team', 'chat')) : null;
+
+        return TaskTurn::person($late !== null ? $late.' '.__('Una persona del equipo te ayuda en breve.') : ($service !== null
             ? __('Por ahora no hay más horarios libres para :service. Una persona del equipo te ayuda en breve.', ['service' => $service->name])
-            : __('Por ahora no hay horarios libres. Una persona del equipo te ayuda en breve.'), $data);
+            : __('Por ahora no hay horarios libres. Una persona del equipo te ayuda en breve.')), $data);
     }
 
     /** @return list<array{service: BookingService, decision: BookingDecision}> */

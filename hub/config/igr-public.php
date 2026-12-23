@@ -70,6 +70,10 @@ return [
         // red, y cuántas pueden vencer sin pago en 24 horas (de la red o de la persona) antes de pedir que escriban.
         'booking_holds_per_network' => (int) env('IGR_BOOKING_HOLDS_PER_NETWORK', 2),
         'booking_unpaid_per_day' => (int) env('IGR_BOOKING_UNPAID_PER_DAY', 3),
+        // Paquetes de sesiones (0.83.0): compras empezadas desde una red al día en un negocio (cada una crea un enlace en su pasarela) y
+        // cuántas puede dejar sin pagar una misma persona en 24 horas antes de pedir que escriba.
+        'packages_per_network_per_day' => (int) env('IGR_PACKAGES_PER_NETWORK_DAY', 10),
+        'packages_unpaid_per_day' => (int) env('IGR_PACKAGES_UNPAID_PER_DAY', 3),
         // «Pide tu enlace para agendar» (0.79.0): pedidos de una red al día y correos a una misma persona al día.
         'booking_links_per_network_per_day' => (int) env('IGR_BOOKING_LINKS_PER_NETWORK_DAY', 20),
         'booking_links_per_person_per_day' => 3,

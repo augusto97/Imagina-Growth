@@ -3,6 +3,7 @@
 use App\Domain\Bookings\Http\Public\BookingLinkController;
 use App\Domain\Bookings\Http\Public\BookingManageController;
 use App\Domain\Bookings\Http\Public\BookingPageController;
+use App\Domain\Bookings\Http\Public\PackagePageController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -22,6 +23,13 @@ Route::post('p/{publicKey}/reservar/mi-enlace', [BookingLinkController::class, '
 Route::get('p/{publicKey}/reservar/mi/{token}', [BookingPageController::class, 'mine']);
 Route::get('p/{publicKey}/reservar/mi/{token}/{slug}', [BookingPageController::class, 'mineShow'])->where('slug', '[a-z0-9-]{1,80}');
 Route::post('p/{publicKey}/reservar/mi/{token}/{slug}', [BookingPageController::class, 'mineStore'])->where('slug', '[a-z0-9-]{1,80}');
+// Comprar un paquete (0.83.0) y la página de esa compra. Va dentro de `cita/` y de `reservar/mi/`, que Caddy no escribe en sus registros.
+Route::get('p/{publicKey}/reservar/mi/{token}/paquete/{package}', [PackagePageController::class, 'mine'])->where('package', 'pkg_[0-9A-Za-z]{26}');
+Route::post('p/{publicKey}/reservar/mi/{token}/paquete/{package}', [PackagePageController::class, 'mineStore'])->where('package', 'pkg_[0-9A-Za-z]{26}');
+Route::get('p/{publicKey}/reservar/paquete/{package}', [PackagePageController::class, 'show'])->where('package', 'pkg_[0-9A-Za-z]{26}');
+Route::post('p/{publicKey}/reservar/paquete/{package}', [PackagePageController::class, 'store'])->where('package', 'pkg_[0-9A-Za-z]{26}');
+Route::get('p/{publicKey}/cita/paquete/{purchase}', [PackagePageController::class, 'purchase'])->where('purchase', '[0-9A-Za-z]{1,100}');
+Route::get('p/{publicKey}/cita/paquete/{purchase}/estado', [PackagePageController::class, 'status'])->where('purchase', '[0-9A-Za-z]{1,100}');
 Route::get('p/{publicKey}/reservar/{slug}', [BookingPageController::class, 'show'])->where('slug', '[a-z0-9-]{1,80}');
 Route::post('p/{publicKey}/reservar/{slug}', [BookingPageController::class, 'store'])->where('slug', '[a-z0-9-]{1,80}');
 Route::get('p/{publicKey}/cita/{token}', [BookingManageController::class, 'manage']);

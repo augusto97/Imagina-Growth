@@ -10,12 +10,15 @@ use App\Domain\Bookings\Contracts\BookingChatMessages;
 use App\Domain\Bookings\Data\BookingRequest;
 use App\Domain\Bookings\Exceptions\BookingBusy;
 use App\Domain\Bookings\Exceptions\BookingNotAllowed;
+use App\Domain\Bookings\Exceptions\PackageExpires;
 use App\Domain\Bookings\Exceptions\PaymentLinkFailed;
 use App\Domain\Bookings\Holds\PlacePaidHold;
 use App\Domain\Bookings\Holds\RefundPolicy;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Packages\PackageReturn;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\BookingSettings;
@@ -268,10 +271,11 @@ final class ChatBookingReply implements ShouldQueue
         }
         $offer = ($after === null && $task !== null ? $this->booking->chosen($workspace, $contact, $service, $task) : null)
             ?? $this->slots->offer($workspace, $service, $decision, after: $after, paid: $paid)
-            ?? ($after !== null ? $this->slots->offer($workspace, $service, $decision, paid: $paid, intro: __('No hay más horarios después de esos.')) : null);
+            ?? ($after !== null ? $this->slots->offer($workspace, $service, $decision, paid: $paid,
+                intro: ($paid === null ? $this->slots->tooLate($workspace, $service, $decision, $after) : null) ?? __('No hay más horarios después de esos.')) : null);
 
         if ($offer === null) {
-            return self::noSlots($service);
+            return $this->noSlots($workspace, $service, $paid === null ? $decision : null);
         }
         ChatTasks::offered($conversation?->id, $service->id, $offer['starts']);
 
@@ -295,6 +299,8 @@ final class ChatBookingReply implements ShouldQueue
             return $this->takenMoving($workspace, $service, $start, $appointment);
         } catch (BookingBusy) {
             return self::busy(ChatBookingIds::reschedule($appointment->id, $start));
+        } catch (PackageExpires $e) {
+            return ['text' => $e->getMessage()]; // su paquete vence antes de esa hora (0.83.0)
         } catch (InvalidArgumentException) {
             return ['text' => __('Esa cita ya no se puede cambiar. Si quieres, agendamos una nueva.')];
         }
@@ -330,6 +336,7 @@ final class ChatBookingReply implements ShouldQueue
             'paid' => $service?->refund_hours !== null
                 ? __('Como faltaban menos de :hours horas, el pago no se devuelve.', ['hours' => $service->refund_hours])
                 : __('El pago no se devuelve.'),
+            'package' => (string) PackageReturn::after($appointment), // si recuperó la sesión y cuántas le quedan (0.83.0)
             default => __('Si quieres agendar otra, escríbenos por aquí.'),
         }];
     }
@@ -357,7 +364,7 @@ final class ChatBookingReply implements ShouldQueue
         $offer = $this->slots->offer($workspace, $service, $decision, $start->setTimezone(ChatSlots::timezone($workspace))->toDateString(), paid: $paid, intro: $intro)
             ?? $this->slots->offer($workspace, $service, $decision, paid: $paid, intro: $intro);
 
-        return $offer !== null ? ['text' => $offer['text'], 'interactive' => $offer['interactive']] : self::noSlots($service, $intro);
+        return $offer !== null ? ['text' => $offer['text'], 'interactive' => $offer['interactive']] : $this->noSlots($workspace, $service, $paid === null ? $decision : null, $intro);
     }
 
     /**
@@ -386,6 +393,14 @@ final class ChatBookingReply implements ShouldQueue
      */
     private function notAllowed(Workspace $workspace, string $contactId, BookingService $service, BookingDecision $decision): array
     {
+        // Es de su paquete (0.83.0): se le dice hasta cuándo puede o que ya no le quedan.
+        $package = $decision->lastPackage();
+        if ($package !== null && $decision->reason === 'package_expires') {
+            return ['text' => PackageTexts::tooLate($workspace, $package)];
+        }
+        if ($decision->reason === 'package_used') {
+            return ['text' => __('Ya usaste todas tus sesiones. Si quieres agendar otra, escríbenos por aquí.')];
+        }
         $next = $decision->reason === 'max_reached' ? Appointment::query()->where('contact_id', $contactId)->where('service_id', $service->id)
             ->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>', now())->orderBy('starts_at')->first() : null;
 
@@ -398,9 +413,17 @@ final class ChatBookingReply implements ShouldQueue
         return ['text' => __('Ese servicio ya no se puede agendar por aquí. Una persona del equipo te ayuda en breve.'), 'handoff' => true];
     }
 
-    /** @return Reply */
-    private static function noSlots(BookingService $service, ?string $intro = null): array
+    /**
+     * @param  BookingDecision|null  $decision  para decir hasta cuándo sirve su paquete, si es por eso (0.83.0)
+     * @return Reply
+     */
+    private function noSlots(Workspace $workspace, BookingService $service, ?BookingDecision $decision, ?string $intro = null): array
     {
+        $late = $decision !== null ? $this->slots->tooLate($workspace, $service, $decision) : null;
+        if ($late !== null) {
+            return ['text' => trim($intro.' '.$late.' '.__('Una persona del equipo te ayuda en breve.')), 'handoff' => true];
+        }
+
         return ['text' => trim($intro.' '.__('Por ahora no hay más horarios libres para :service. Una persona del equipo te ayuda en breve.', ['service' => $service->name])), 'handoff' => true];
     }
 

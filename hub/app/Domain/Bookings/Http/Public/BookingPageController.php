@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Bookings\Http\Public;
 
-use App\Domain\Bookings\Access\BookingAccessLinks;
 use App\Domain\Bookings\Access\BookingVisitor;
 use App\Domain\Bookings\Actions\ScheduleAppointment;
 use App\Domain\Bookings\Data\BookingRequest;
@@ -14,6 +13,8 @@ use App\Domain\Bookings\Exceptions\PaymentLinkFailed;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Bookings\Packages\PackageCatalog;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Bookings\Support\BookingImages;
@@ -21,16 +22,11 @@ use App\Domain\Bookings\Support\BookingPagePreview;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Bookings\Support\SlotTaken;
-use App\Domain\Contacts\Actions\CaptureContact;
-use App\Domain\Contacts\Data\CaptureInput;
-use App\Domain\Contacts\Models\Contact;
-use App\Domain\Onsite\Support\PublicWidgetConfig;
 use App\Domain\Sites\Models\Site;
 use App\Domain\Workspaces\Models\Workspace;
 use App\Support\Net\BotSignals;
 use App\Support\Net\ClientIp;
 use App\Support\Net\FormStamp;
-use App\Support\Tenancy\CurrentWorkspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -54,77 +50,50 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class BookingPageController
 {
-    private const CARRY = ['aid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid', 'ttclid'];
-
     public function __construct(
-        private readonly CurrentWorkspace $current,
+        private readonly BookingEntry $entry,
         private readonly PublicBooking $public,
         private readonly SlotFinder $finder,
         private readonly BookingPageParts $parts,
         private readonly BookingTicket $ticket,
-        private readonly BookingAccessLinks $links,
         private readonly UnpaidHolds $unpaid,
+        private readonly PackageCards $packages,
     ) {}
 
     /** GET /p/{key}/reservar — los servicios del negocio (con uno solo, ese) */
     public function index(Request $request, string $key): Response
     {
-        return $this->visit($request, $key, null, fn (Workspace $workspace, BookingVisitor $visitor): Response => $this->services($request, $workspace, $key, $visitor));
+        return $this->entry->visit($request, $key, null, fn (Workspace $workspace, BookingVisitor $visitor): Response => $this->services($request, $workspace, $key, $visitor));
     }
 
     /** GET /p/{key}/reservar/{slug}?mes=Y-m&dia=Y-m-d&hora=ISO&persona=sf_… */
     public function show(Request $request, string $key, string $slug): Response
     {
-        return $this->visit($request, $key, null, fn (Workspace $workspace, BookingVisitor $visitor): Response => $this->service($request, $workspace, $key, $slug, $visitor));
+        return $this->entry->visit($request, $key, null, fn (Workspace $workspace, BookingVisitor $visitor): Response => $this->service($request, $workspace, $key, $slug, $visitor));
     }
 
     /** GET /p/{key}/reservar/mi/{token} — con su enlace personal (0.79.0): lo que puede agendar, sin escribir sus datos */
     public function mine(Request $request, string $key, string $token): Response
     {
-        return $this->visit($request, $key, $token, fn (Workspace $workspace, BookingVisitor $visitor): Response => $this->services($request, $workspace, $key, $visitor));
+        return $this->entry->visit($request, $key, $token, fn (Workspace $workspace, BookingVisitor $visitor): Response => $this->services($request, $workspace, $key, $visitor));
     }
 
     /** GET /p/{key}/reservar/mi/{token}/{slug} */
     public function mineShow(Request $request, string $key, string $token, string $slug): Response
     {
-        return $this->visit($request, $key, $token, fn (Workspace $workspace, BookingVisitor $visitor): Response => $this->service($request, $workspace, $key, $slug, $visitor));
+        return $this->entry->visit($request, $key, $token, fn (Workspace $workspace, BookingVisitor $visitor): Response => $this->service($request, $workspace, $key, $slug, $visitor));
     }
 
     /** POST /p/{key}/reservar/{slug} (formulario) */
     public function store(Request $request, string $key, string $slug): Response
     {
-        return $this->visit($request, $key, null, fn (Workspace $workspace, BookingVisitor $visitor, ?Site $site): Response => $this->book($request, $workspace, $site, $key, $slug, $visitor), 'book', 10);
+        return $this->entry->visit($request, $key, null, fn (Workspace $workspace, BookingVisitor $visitor, ?Site $site): Response => $this->book($request, $workspace, $site, $key, $slug, $visitor), 'book', 10);
     }
 
     /** POST /p/{key}/reservar/mi/{token}/{slug} */
     public function mineStore(Request $request, string $key, string $token, string $slug): Response
     {
-        return $this->visit($request, $key, $token, fn (Workspace $workspace, BookingVisitor $visitor, ?Site $site): Response => $this->book($request, $workspace, $site, $key, $slug, $visitor), 'book', 10);
-    }
-
-    /**
-     * Lo común de cada entrada: el negocio, los topes, el plan y quién es. Un enlace personal vencido, anulado, inventado o de
-     * otro negocio responde lo mismo.
-     *
-     * @param  callable(Workspace, BookingVisitor, Site|null): Response  $answer
-     */
-    private function visit(Request $request, string $key, ?string $token, callable $answer, string $bucket = 'page', int $perMinute = 60): Response
-    {
-        $ctx = $this->public->resolve($key);
-        if ($ctx === null || $this->public->limited($request, $bucket, $perMinute)) {
-            return $this->public->missing(null, $ctx === null ? 404 : 429);
-        }
-        [$workspace, $site] = $ctx;
-        if (! $this->public->bookable($workspace)) {
-            return $this->public->missing($workspace);
-        }
-
-        return $this->current->run($workspace, function () use ($workspace, $site, $key, $token, $answer): Response {
-            $visitor = $token === null ? BookingVisitor::anyone() : $this->links->open($workspace, $token);
-
-            return $visitor !== null ? $answer($workspace, $visitor, $site) : $this->public->view('bookings.access', $workspace, $this->parts->brand($workspace, $key)
-                + ['step' => 'gone', 'askUrl' => self::askUrl($key)], 404);
-        });
+        return $this->entry->visit($request, $key, $token, fn (Workspace $workspace, BookingVisitor $visitor, ?Site $site): Response => $this->book($request, $workspace, $site, $key, $slug, $visitor), 'book', 10);
     }
 
     private function services(Request $request, Workspace $workspace, string $key, BookingVisitor $visitor): Response
@@ -137,26 +106,31 @@ final class BookingPageController
         // Con su enlace también ve lo que ya usó, con el porqué; a cualquiera solo le sale lo que puede agendar.
         $offered = app(BookingRules::class)->offered($workspace, $visitor->contact, $visitor->identity(), $visitor->place());
         $rows = array_values(array_filter($offered, fn (array $r) => $r['decision']->allowed || ($visitor->known() && $r['decision']->reason === 'max_reached')));
-        if ($rows === []) {
+        $carry = BookingContactForm::carry($request, $preview);
+        // Los paquetes que se venden aquí (0.83.0) y, con su enlace, los suyos. Sin paquetes, la página queda como siempre.
+        $packages = $this->packages->forSale($workspace, $key, $visitor, $carry);
+        $ask = $visitor->known() ? ['askUrl' => null] : BookingEntry::ask($key);
+        if ($rows === [] && $packages === []) {
             // Solo tiene servicios para algunas personas: se ofrece pedir el enlace.
-            return self::askUrl($key) !== null && ! $visitor->known()
+            return $ask['askUrl'] !== null
                 ? $this->public->view('bookings.access', $workspace, $this->parts->brand($workspace, $key) + ['step' => 'ask', 'preview' => $preview, 'error' => null,
-                    'action' => self::askUrl($key), 'backUrl' => null, 'stamp' => FormStamp::issue(self::stampScope($workspace))])
+                    'action' => $ask['askUrl'], 'backUrl' => null, 'stamp' => FormStamp::issue(self::stampScope($workspace))] + $ask)
                 : $this->public->missing($workspace);
         }
-        if ($preview && $request->query('paso') === 'confirmacion') {
+        if ($preview && $rows !== [] && $request->query('paso') === 'confirmacion') {
             return $this->sample($workspace, $key, $rows[0]['service']);
         }
-        if (count($rows) === 1 && ! $visitor->known()) {
+        // Con uno solo va directo a ese, salvo que también se venda un paquete que no lo incluye: ahí no saldría.
+        if (count($rows) === 1 && ! $visitor->known() && ! $this->sellsOthers($workspace, $rows[0]['service'], count($packages))) {
             return $this->page($request, $workspace, $key, $rows[0]['service'], $rows[0]['decision'], $visitor, [], [], 200, $preview);
         }
-        $carry = self::carryFields($request, $preview);
 
         return $this->public->view('bookings.services', $workspace, $this->parts->brand($workspace, $key) + [
             'settings' => $settings,
             'preview' => $preview,
             'visitor' => $visitor,
-            'askUrl' => $visitor->known() ? null : self::askUrl($key),
+            'packages' => $packages,
+            'mine' => $this->packages->mine($workspace, $key, $visitor, $offered),
             'services' => array_map(fn (array $r) => [
                 'name' => $r['service']->name, 'description' => $r['service']->description, 'duration' => $r['service']->duration_min,
                 'price' => BookingPageParts::price($workspace, $r['service'], $settings, $r['decision']),
@@ -164,7 +138,13 @@ final class BookingPageController
                 'color' => $r['service']->color,
                 'url' => $r['decision']->allowed ? BookingPageParts::base($key).$visitor->path($r['service']->slug).BookingPageParts::query($carry) : null,
             ], $rows),
-        ]);
+        ] + $ask);
+    }
+
+    /** ¿Se vende algún paquete que no incluye este servicio? */
+    private function sellsOthers(Workspace $workspace, BookingService $service, int $all): bool
+    {
+        return $all > 0 && count(app(PackageCatalog::class)->offered($workspace, 'page', $service)) < $all;
     }
 
     /** Un servicio que esta persona no puede agendar aquí responde lo mismo que uno que no existe. */
@@ -209,19 +189,13 @@ final class BookingPageController
         if ($age === null) {
             return $again(['form' => __('La página estuvo abierta mucho tiempo. Revisa tus datos y vuelve a enviarlos.')], $request->except('t'), 422);
         }
-        $phoneRule = $settings['require_phone'] ? 'required' : ($settings['require_email'] ? 'nullable' : 'required_without:email');
         $validator = Validator::make($request->all(), [
             'start' => ['required', 'date'],
             'persona' => ['nullable', 'string', 'max:40'],
             'notes' => ['nullable', 'string', 'max:500'],
             'answers' => ['nullable', 'array'],
-        ] + ($visitor->known() ? [] : [
-            'name' => ['required', 'string', 'min:2', 'max:80'],
-            'phone' => [$phoneRule, 'nullable', 'string', 'max:30'],
-            'email' => [$settings['require_email'] ? 'required' : 'nullable', 'email', 'max:255'],
-            'consent' => ['nullable', 'array'],
-        ]), [], ['start' => __('horario'), 'name' => __('nombre'), 'phone' => __('WhatsApp'), 'email' => __('correo'), 'notes' => __('nota')]);
-        $errors = $validator->fails() ? self::flat($validator->errors()->toArray()) : [];
+        ] + ($visitor->known() ? [] : BookingContactForm::rules($settings)), [], ['start' => __('horario'), 'notes' => __('nota')] + BookingContactForm::names());
+        $errors = $validator->fails() ? BookingContactForm::flat($validator->errors()->toArray()) : [];
         [$answers, $answerErrors] = self::answers($service, $request->input('answers'));
         $errors += $answerErrors;
         if ($errors !== []) {
@@ -247,7 +221,7 @@ final class BookingPageController
         // Con los datos que alguien escribió no se dice si esa persona ya nos conoce, cuántas citas tiene ni qué ha usado.
         $neutral = __('No pudimos agendar con esos datos. Si ya tienes una cita con nosotros, cámbiala desde su enlace; si no, escríbenos y te ayudamos.');
         try {
-            $contact = $visitor->contact ?? $this->capture($request, $workspace, $site, $settings);
+            $contact = $visitor->contact ?? BookingContactForm::capture($request, $workspace, $site, $settings);
             // Citas por venir de la misma persona (su WhatsApp o su correo): más que esto es alguien usando el dato
             // de otro o llenando la agenda (0.67.0, B7).
             if (! $visitor->known() && Appointment::query()->where('contact_id', $contact->id)->whereIn('status', Appointment::ACTIVE)->where('starts_at', '>', now())->count()
@@ -258,7 +232,7 @@ final class BookingPageController
                 return $again(['form' => $visitor->known() ? __('Escríbenos para agendar.') : $neutral], $request->all(), 422);
             }
             $outcome = app(ScheduleAppointment::class)->handle($workspace, $service, $start, $contact, new BookingRequest(
-                identity: $visitor->identity(), channel: 'page', staffId: $staff?->id, notes: $settings['ask_notes'] ? self::clean($request->input('notes')) : null,
+                identity: $visitor->identity(), channel: 'page', staffId: $staff?->id, notes: $settings['ask_notes'] ? BookingContactForm::clean($request->input('notes')) : null,
                 answers: $answers, source: self::source($request), siteId: $site?->id,
             ));
         } catch (InvalidArgumentException $e) {
@@ -269,6 +243,12 @@ final class BookingPageController
 
             return $again(['start' => $e->getMessage()], $request->except('start'), 409);
         } catch (BookingNotAllowed $e) {
+            $package = $e->decision->lastPackage();
+            if ($package !== null && in_array($e->decision->reason, ['package_expires', 'package_used'], true)) {
+                // Es de su paquete (0.83.0): se le dice hasta cuándo puede agendar o que ya no le quedan sesiones.
+                return $again($e->decision->reason === 'package_expires' ? ['start' => PackageTexts::tooLate($workspace, $package)] : ['form' => __('Ya usaste todas tus sesiones.')], $request->except('start'), 422);
+            }
+
             return $e->decision->reason === 'max_reached' && ! $visitor->known() ? $again(['form' => $neutral], $request->all(), 422)
                 : $this->refused($workspace, $key, $visitor, $e->decision);
         } catch (BookingBusy) {
@@ -282,39 +262,9 @@ final class BookingPageController
         }
 
         // La confirmación solo nombra los canales de los datos que escribió: lo demás diría que esa persona ya es cliente.
-        TypedContact::remember($workspace, $outcome->manageToken(), $visitor->known() ? TypedContact::ALL
-            : array_keys(array_filter(['whatsapp' => self::clean($request->input('phone')), 'email' => self::clean($request->input('email'))])));
+        TypedContact::remember($workspace, $outcome->manageToken(), $visitor->known() ? TypedContact::ALL : BookingContactForm::typed($request));
 
         return self::redirect(BookingPageParts::base($key).'/cita/'.$outcome->manageToken().($outcome->kind === 'booked' ? '?ok=nueva' : ''));
-    }
-
-    /**
-     * La persona que escribió sus datos, con sus casillas de consentimiento.
-     *
-     * @param  array<string, mixed>  $settings
-     */
-    private function capture(Request $request, Workspace $workspace, ?Site $site, array $settings): Contact
-    {
-        $offered = array_column(app(PublicWidgetConfig::class)->legalConsents($workspace), 'channel');
-        $consents = [];
-        foreach ((array) $settings['consent_channels'] as $channel) {
-            if (in_array($channel, $offered, true)) {
-                $consents[(string) $channel] = (bool) ($request->input('consent.'.$channel) ?? false);
-            }
-        }
-        [$first, $last] = self::splitName((string) $request->input('name'));
-
-        return app(CaptureContact::class)->handle($workspace, $site, new CaptureInput(
-            source: 'booking', email: self::clean($request->input('email')), phone: self::clean($request->input('phone')),
-            firstName: $first, lastName: $last, anonymousId: self::aid($request->input('aid')), consents: $consents,
-            pageUrl: $request->fullUrl(), ip: $request->ip(), userAgent: (string) $request->userAgent(),
-        ))->contact;
-    }
-
-    /** Dónde se pide el enlace personal; null si el negocio no tiene nada que solo abra ese enlace. */
-    private static function askUrl(string $key): ?string
-    {
-        return app(BookingRules::class)->usesLinks() ? BookingPageParts::base($key).'/reservar/mi-enlace' : null;
     }
 
     private static function redirect(string $url): Response
@@ -358,7 +308,7 @@ final class BookingPageController
     {
         $settings = BookingSettings::for($workspace);
         $tz = $workspace->timezone ?: 'America/Bogota';
-        $carry = self::carryFields($request, $preview);
+        $carry = BookingContactForm::carry($request, $preview);
         $selfUrl = BookingPageParts::base($key).$visitor->path($service->slug);
         $staffOptions = $this->parts->staffOptions($service);
         $persona = $request->query('persona', $old['persona'] ?? null);
@@ -377,6 +327,13 @@ final class BookingPageController
             $errors['start'] ??= $e->getMessage();
         }
         $after = $decision->payment === 'before' ? CarbonImmutable::now()->addMinutes($decision->holdMinutes) : null;
+        // Con un paquete (0.83.0) no se ofrecen fechas para las que ya no sirve.
+        $until = $decision->bookableUntil();
+        $package = $decision->lastPackage();
+        if ($chosen !== null && ! $posted && $until !== null && $package !== null && $chosen->isAfter($until)) {
+            $errors['start'] = PackageTexts::tooLate($workspace, $package);
+            $chosen = null;
+        }
         if ($chosen !== null && ! $posted && ($this->finder->freeAt($workspace, $service, $chosen, $staff?->id) === false || ($after !== null && $chosen->lessThanOrEqualTo($after)))) {
             $request->query->set('dia', $chosen->setTimezone($tz)->format('Y-m-d'));
             $errors['start'] = __('Ese horario ya no está disponible. Elige otro.');
@@ -387,8 +344,10 @@ final class BookingPageController
             'settings' => $settings,
             'preview' => $preview,
             'service' => $this->parts->serviceCard($workspace, $service, $settings, $decision),
-            'servicesUrl' => $visitor->known() || $this->hasMore($workspace) ? BookingPageParts::base($key).$visitor->path().BookingPageParts::query($carry) : null,
-            'askUrl' => $visitor->known() ? null : self::askUrl($key),
+            'servicesUrl' => $visitor->known() || $this->hasMore($workspace, $service) ? BookingPageParts::base($key).$visitor->path().BookingPageParts::query($carry) : null,
+            // Los paquetes que incluyen este servicio (0.83.0) y lo que le queda del que va a usar.
+            'packages' => $decision->payment === 'package' ? [] : $this->packages->forSale($workspace, $key, $visitor, $carry, $service),
+            'packageNote' => $decision->package() !== null ? implode(' ', array_filter([PackageTexts::left($decision->package()), PackageTexts::expires($workspace, $decision->package())])) : null,
             'who' => $visitor->known() ? $visitor->who() : null,
             'payment' => BookingPageParts::payment($service, $decision),
             'errors' => $errors,
@@ -396,19 +355,12 @@ final class BookingPageController
             'carry' => $carry,
             'persona' => $staff?->publicId(),
             'staffName' => $staff?->name,
-        ];
+        ] + ($visitor->known() ? ['askUrl' => null] : BookingEntry::ask($key));
         if ($chosen === null) {
             return $this->public->view('bookings.page', $workspace, $data + ['step' => 'pick']
-                + $this->parts->picker($request, $workspace, $service, $staff, $staffOptions, $selfUrl, $carry, after: $after), $status);
+                + $this->parts->picker($request, $workspace, $service, $staff, $staffOptions, $selfUrl, $carry, after: $after, until: $until, tooLate: $package !== null ? PackageTexts::noneBefore($workspace, $package) : null), $status);
         }
 
-        $consents = [];
-        $wantedChannels = $visitor->known() ? [] : (array) $settings['consent_channels']; // con su enlace no se vuelven a pedir
-        foreach (app(PublicWidgetConfig::class)->legalConsents($workspace) as $text) {
-            if (in_array($text['channel'], $wantedChannels, true)) {
-                $consents[] = $text;
-            }
-        }
         $end = $chosen->addMinutes($service->duration_min);
         $localDay = $chosen->setTimezone($tz)->format('Y-m-d');
 
@@ -420,15 +372,16 @@ final class BookingPageController
             'chosenTime' => PublicBooking::time($chosen, $tz).' – '.PublicBooking::time($end, $tz),
             'changeUrl' => $selfUrl.BookingPageParts::query($carry, ['mes' => substr($localDay, 0, 7), 'dia' => $localDay, 'persona' => $staff?->publicId()]),
             'questions' => $service->questionList(),
-            'consents' => $consents,
+            'consents' => $visitor->known() ? [] : BookingContactForm::consents($workspace, $settings), // con su enlace no se vuelven a pedir
             'stamp' => FormStamp::issue(self::stampScope($workspace)),
         ], $status);
     }
 
-    /** ¿Hay más de un servicio que cualquiera pueda agendar en la página? */
-    private function hasMore(Workspace $workspace): bool
+    /** ¿Hay más de un servicio que cualquiera pueda agendar en la página, o un paquete que no incluye este (0.83.0)? */
+    private function hasMore(Workspace $workspace, BookingService $service): bool
     {
-        return count(array_filter(app(BookingRules::class)->offered($workspace, null, 'typed', 'page'), fn (array $r) => $r['decision']->allowed)) > 1;
+        return count(array_filter(app(BookingRules::class)->offered($workspace, null, 'typed', 'page'), fn (array $r) => $r['decision']->allowed)) > 1
+            || $this->sellsOthers($workspace, $service, count(app(PackageCatalog::class)->offered($workspace, 'page')));
     }
 
     /** La confirmación de muestra para la vista previa del panel (`?vista=…&paso=confirmacion`). */
@@ -448,7 +401,7 @@ final class BookingPageController
         $answers = [];
         $errors = [];
         foreach ($service->questionList() as $q) {
-            $value = self::clean($input[$q['id']] ?? null);
+            $value = BookingContactForm::clean($input[$q['id']] ?? null);
             if ($value === null) {
                 if ($q['required']) {
                     $errors['answers.'.$q['id']] = __('Responde esta pregunta.');
@@ -468,29 +421,6 @@ final class BookingPageController
         return [$answers, $errors];
     }
 
-    /** @return array{0: string, 1: string|null} */
-    private static function splitName(string $name): array
-    {
-        $parts = preg_split('/\s+/', trim($name), 2) ?: [''];
-
-        return [(string) $parts[0], isset($parts[1]) && $parts[1] !== '' ? $parts[1] : null];
-    }
-
-    private static function clean(mixed $value): ?string
-    {
-        if (! is_string($value)) {
-            return null;
-        }
-        $value = trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $value) ?? '');
-
-        return $value === '' ? null : $value;
-    }
-
-    private static function aid(mixed $value): ?string
-    {
-        return is_string($value) && preg_match('/^[0-9a-f-]{36}$/i', $value) ? strtolower($value) : null;
-    }
-
     /** @return array<string, string> origen del lead: UTM y clics de anuncios que traía el enlace */
     private static function source(Request $request): array
     {
@@ -503,31 +433,5 @@ final class BookingPageController
         }
 
         return $out;
-    }
-
-    /** @return list<array{0: string, 1: string}> campos que viajan de una vista a la otra (UTM, aid y la vista previa) */
-    private static function carryFields(Request $request, bool $preview = false): array
-    {
-        $out = [];
-        foreach (self::CARRY as $field) {
-            $value = $request->input($field);
-            if (is_string($value) && $value !== '') {
-                $out[] = [$field, mb_substr($value, 0, 200)];
-            }
-        }
-        if ($preview) {
-            $out[] = ['vista', (string) $request->query('vista')];
-        }
-
-        return $out;
-    }
-
-    /**
-     * @param  array<string, array<int, string>>  $errors
-     * @return array<string, string>
-     */
-    private static function flat(array $errors): array
-    {
-        return array_map(fn (array $e) => (string) ($e[0] ?? ''), $errors);
     }
 }

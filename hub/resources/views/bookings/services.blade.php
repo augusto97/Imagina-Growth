@@ -15,7 +15,20 @@
             <p class="tz">@include('bookings._icon', ['name' => 'globe']){{ __('Horas de :zone', ['zone' => $zone]) }}</p>
         </aside>
         <section class="pane" aria-labelledby="pane-title">
+            @if (count($mine) > 0)
+                <div class="mine">
+                    @foreach ($mine as $p)
+                        <div class="pack">
+                            <span class="mark">@include('bookings._icon', ['name' => 'calendar'])</span>
+                            <span class="body"><strong>{{ $p['name'] }}</strong><span>{{ $p['left'] }}@if ($p['expires']) {{ $p['expires'] }}@endif</span>@unless ($p['url'])<span>{{ __('Por ahora no hay servicios para agendar con este paquete. Escríbenos.') }}</span>@endunless</span>
+                            @if ($p['url'])<a class="btn" href="{{ $p['url'] }}" aria-label="{{ __('Agendar con :package', ['package' => $p['name']]) }}">{{ __('Agendar') }}</a>@endif
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+            @if (count($services) > 0)
             <div class="pane-head"><h2 id="pane-title">{{ __('¿Qué servicio necesitas?') }}</h2></div>
+            @endif
             <div class="services">
                 @foreach ($services as $s)
                     <a class="service" @if ($s['url']) href="{{ $s['url'] }}" @else aria-disabled="true" @endif>
@@ -34,6 +47,7 @@
                     </a>
                 @endforeach
             </div>
+            @include('bookings._packages')
             @include('bookings._ask')
         </section>
     </div>

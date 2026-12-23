@@ -13,6 +13,8 @@ use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingHold;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Bookings\Packages\PackageReturn;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Support\AppointmentNoticeLog;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Bookings\Support\ManageToken;
@@ -149,6 +151,9 @@ final class BookingManageController
             if ($action === 'cancelar' && $request->input('devuelve') === '1' && ! RefundPolicy::onCancel($appointment, BookingService::query()->find($appointment->service_id))) {
                 return $this->managePage($request, $workspace, $key, $appointment, ['form' => __('Ya pasó el plazo para la devolución: si la cancelas ahora, el pago no se devuelve.')], 409);
             }
+            if ($action === 'cancelar' && $request->input('sesion') === '1' && ! PackageReturn::onCancel($appointment, PackageReturn::purchase($appointment))) {
+                return $this->managePage($request, $workspace, $key, $appointment, ['form' => __('Ya pasó el plazo: si la cancelas ahora, no recuperas la sesión de tu paquete.')], 409);
+            }
             try {
                 $ok = match ($action) {
                     'confirmar' => $change->mark($workspace, $appointment, 'confirmed', 'contact')->status === 'confirmed' ? 'confirmada' : null,
@@ -247,12 +252,19 @@ final class BookingManageController
             } catch (InvalidArgumentException) {
                 $newStart = null;
             }
+            // La cita de un paquete (0.83.0) no se puede mover más allá de lo que sirve; si el equipo la dejó después, hasta su hora de ahora.
+            $purchase = $appointment->payment_status === 'package' ? PackageReturn::purchase($appointment) : null;
+            $until = PackageReturn::movableUntil($appointment);
+            if ($purchase !== null && $until !== null && $newStart !== null && $newStart->isAfter($until)) {
+                $errors['start'] = PackageTexts::tooLate($workspace, $purchase);
+                $newStart = null;
+            }
             if ($newStart !== null && $this->finder->ignoring($appointment)->freeAt($workspace, $service, $newStart, $staff?->id) === false) {
                 $request->query->set('dia', $newStart->setTimezone($tz)->format('Y-m-d'));
                 $errors['start'] = __('Ese horario ya no está disponible. Elige otro.');
                 $newStart = null;
             }
-            $picker = $this->parts->picker($request, $workspace, $service, $staff, $staffOptions, $base, $carry, $appointment)
+            $picker = $this->parts->picker($request, $workspace, $service, $staff, $staffOptions, $base, $carry, $appointment, until: $until, tooLate: $purchase !== null ? PackageTexts::noneBefore($workspace, $purchase) : null)
                 + ['persona' => $staff !== null && count($staffOptions) > 1 ? $staff->publicId() : null];
         }
 
@@ -266,6 +278,7 @@ final class BookingManageController
                 default => null,
             },
             'payment' => self::payment($appointment, $service),
+            'package' => self::package($appointment),
             // Lo que falta si se reservó con un anticipo (0.82.0), y lo que acaba de pagar de eso.
             'balance' => BookingBalancePage::data($appointment),
             'balancePaid' => is_array($back) ? $back : null,
@@ -303,6 +316,21 @@ final class BookingManageController
             'refundable' => RefundPolicy::onCancel($appointment, $service),
             'told' => RefundPolicy::told($appointment, $service),
             'total' => (float) $appointment->balance_due > 0 ? BookingPageParts::money((string) $appointment->total, (string) $appointment->currency) : null,
+        ];
+    }
+
+    /**
+     * Lo que la página dice de una cita de un paquete (0.83.0): qué número es, si recupera la sesión al cancelar (se advierte **antes**)
+     * y si la recuperó. Null si no es de un paquete.
+     *
+     * @return array{position: string|null, returns: bool, before: string|null, after: string|null}|null
+     */
+    private static function package(Appointment $appointment): ?array
+    {
+        return $appointment->payment_status !== 'package' ? null : [
+            'position' => PackageTexts::position($appointment), 'returns' => PackageReturn::onCancel($appointment, PackageReturn::purchase($appointment)),
+            'before' => $appointment->isActive() ? PackageReturn::before($appointment) : null,
+            'after' => $appointment->status === 'cancelled' ? PackageReturn::after($appointment) : null,
         ];
     }
 

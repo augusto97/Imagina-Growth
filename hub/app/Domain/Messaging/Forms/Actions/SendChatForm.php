@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Forms\Actions;
 
 use App\Domain\Bookings\Chat\ChatSlots;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Contacts\Models\Contact;
 use App\Domain\Inbox\Actions\SendInboxMessage;
@@ -157,9 +158,12 @@ final class SendChatForm
         }
         // Lo que se paga antes empieza cuando ya se acabó el tiempo para pagar (0.79.0).
         $after = $decision->payment === 'before' ? CarbonImmutable::now()->addMinutes($decision->holdMinutes) : null;
-        $starts = $this->slots->find($workspace, $service, null, 'any', null, null, ChatForms::SLOT_MAX, ChatForms::SLOTS_PER_DAY, after: $after);
+        $starts = $this->slots->find($workspace, $service, null, 'any', null, null, ChatForms::SLOT_MAX, ChatForms::SLOTS_PER_DAY, after: $after, until: $decision->bookableUntil());
         if ($starts === []) {
-            throw new ChatFormFailed(__('No hay horarios libres para :service en los próximos días.', ['service' => (string) $service->name]), 'slots');
+            // Con un paquete (0.83.0) puede ser porque vence antes: quien lo manda lo sabe.
+            $package = $this->slots->tooLate($workspace, $service, $decision) !== null ? $decision->lastPackage() : null;
+            throw new ChatFormFailed($package?->expires_at !== null ? __('Su paquete vence el :date y no hay horarios libres antes.', ['date' => PackageTexts::date($workspace, $package->expires_at)])
+                : __('No hay horarios libres para :service en los próximos días.', ['service' => (string) $service->name]), 'slots');
         }
         $slots = array_map(fn (CarbonImmutable $s) => ['id' => (string) $s->getTimestamp(), 'title' => ChatSlots::title($workspace, $s)], $starts);
 

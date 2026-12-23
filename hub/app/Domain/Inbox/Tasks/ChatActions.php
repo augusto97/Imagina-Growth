@@ -8,6 +8,7 @@ use App\Domain\Billing\Contracts\Entitlements;
 use App\Domain\Bookings\Chat\ChatSlots;
 use App\Domain\Bookings\Http\BookingServiceController;
 use App\Domain\Bookings\Models\BookingService;
+use App\Domain\Bookings\Packages\PackageCatalog;
 use App\Domain\Bookings\Rules\BookingDecision;
 use App\Domain\Bookings\Rules\BookingRules;
 use App\Domain\Contacts\Models\Contact;
@@ -34,6 +35,7 @@ final class ChatActions
         private readonly QuestionsTask $questions,
         private readonly ChatForms $forms,
         private readonly Entitlements $entitlements,
+        private readonly PackageCatalog $packages,
     ) {}
 
     /** @return array<string, mixed> */
@@ -42,7 +44,7 @@ final class ChatActions
         $contact = $conversation->contact_id !== null ? Contact::query()->find($conversation->contact_id) : null;
         $account = ChannelAccount::query()->find($conversation->channel_account_id);
         $channel = StartChatTask::channelBlock($conversation, $account);
-        // «Cobrar» y «Enlace para agendar» los manda una persona: en Messenger e Instagram tiene 7 días.
+        // «Cobrar», «Vender un paquete» y «Enlace para agendar» los manda una persona: en Messenger e Instagram tiene 7 días.
         $written = $channel === 'human_agent' ? null : $channel;
         $booking = $this->start->blocked($workspace, $conversation, 'booking');
         $questions = $this->start->blocked($workspace, $conversation, 'questions');
@@ -51,6 +53,8 @@ final class ChatActions
             self::action('booking', $booking?->reason, $booking?->by),
             self::action('questions', $questions?->reason, $questions?->by),
             self::action('charge', $written ?? (PaymentAccount::preferred() === null ? 'no_payments' : null)),
+            // Sin paquetes en venta por el chat (0.83.0), la acción no aparece.
+            ...($contact !== null && $this->packages->offered($workspace, 'chat') !== [] ? [self::action('package', $written)] : []),
             self::action('access_link', $written ?? (! $this->entitlements->allows($workspace, 'bookings') ? 'plan' : ($services === [] ? 'no_services' : null))),
         ];
         // Sin formularios de WhatsApp en ese número, la acción no aparece.

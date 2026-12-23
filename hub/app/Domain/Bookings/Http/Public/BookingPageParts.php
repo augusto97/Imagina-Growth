@@ -34,13 +34,18 @@ final class BookingPageParts
      * @param  array<string, string>  $staffOptions
      * @param  list<array{0: string, 1: string}>  $carry
      * @param  CarbonImmutable|null  $after  solo horas después de este momento: las que empiezan antes de que se acabe el tiempo para pagar no se pueden apartar (0.79.0)
+     * @param  CarbonImmutable|null  $until  solo horas hasta este momento: la cita de un paquete no puede quedar después de que vence (0.83.0)
+     * @param  string|null  $tooLate  lo que se dice si por eso no queda ninguna
      * @return array<string, mixed>
      */
-    public function picker(Request $request, Workspace $workspace, BookingService $service, ?BookingStaff $staff, array $staffOptions, string $selfUrl, array $carry, ?Appointment $moving = null, ?CarbonImmutable $after = null): array
+    public function picker(Request $request, Workspace $workspace, BookingService $service, ?BookingStaff $staff, array $staffOptions, string $selfUrl, array $carry, ?Appointment $moving = null,
+        ?CarbonImmutable $after = null, ?CarbonImmutable $until = null, ?string $tooLate = null): array
     {
         $tz = $workspace->timezone ?: 'America/Bogota';
         $today = CarbonImmutable::now($tz)->startOfDay();
         $latest = CarbonImmutable::now($tz)->addDays($service->max_days_ahead)->startOfDay();
+        $cut = $until !== null && $until->lessThan($latest->endOfDay());
+        $latest = $cut ? $until->setTimezone($tz)->startOfDay()->max($today) : $latest;
         $wantedDay = self::date($request->query('dia'), $tz);
         $month = self::month($request->query('mes'), $tz) ?? $wantedDay?->startOfMonth() ?? self::date($request->query('desde'), $tz)?->startOfMonth();
         $auto = $month === null;
@@ -48,11 +53,11 @@ final class BookingPageParts
         $persona = $staff !== null && count($staffOptions) > 1 ? $staff->publicId() : null;
 
         $finder = $moving !== null ? $this->finder->ignoring($moving) : $this->finder;
-        $slots = $this->monthSlots($finder, $workspace, $service, $month, $today, $latest, $staff?->id, $after);
+        $slots = $this->monthSlots($finder, $workspace, $service, $month, $today, $latest, $staff?->id, $after, $until);
         if ($auto && $slots === [] && $month->addMonth()->lessThanOrEqualTo($latest)) {
             // Sin mes pedido y sin horarios en lo que queda de este: abre el siguiente.
             $month = $month->addMonth();
-            $slots = $this->monthSlots($finder, $workspace, $service, $month, $today, $latest, $staff?->id, $after);
+            $slots = $this->monthSlots($finder, $workspace, $service, $month, $today, $latest, $staff?->id, $after, $until);
         }
 
         $days = [];
@@ -101,6 +106,8 @@ final class BookingPageParts
             'selectedDayLabel' => $selected !== null ? Str::ucfirst(PublicBooking::day(CarbonImmutable::parse($selected, $tz), $tz)) : null,
             'times' => $times,
             'monthEmpty' => $days === [],
+            // No queda ninguna hora, ni en este mes ni en los que siguen, porque su paquete vence antes (0.83.0).
+            'tooLate' => $cut && $days === [] && $month->addMonth()->greaterThan($latest) ? $tooLate : null,
             'staffOptions' => $staffOptions,
             'persona' => $persona,
             'selfUrl' => $selfUrl,
@@ -109,7 +116,7 @@ final class BookingPageParts
     }
 
     /** @return list<array{start: CarbonImmutable, end: CarbonImmutable, staff_id: string|null}> */
-    private function monthSlots(SlotFinder $finder, Workspace $workspace, BookingService $service, CarbonImmutable $month, CarbonImmutable $today, CarbonImmutable $latest, ?string $staffId, ?CarbonImmutable $after): array
+    private function monthSlots(SlotFinder $finder, Workspace $workspace, BookingService $service, CarbonImmutable $month, CarbonImmutable $today, CarbonImmutable $latest, ?string $staffId, ?CarbonImmutable $after, ?CarbonImmutable $until): array
     {
         $from = $month->max($today);
         $to = $month->endOfMonth()->startOfDay()->min($latest);
@@ -119,7 +126,8 @@ final class BookingPageParts
 
         $slots = $finder->slots($workspace, $service, $from, (int) $from->diffInDays($to) + 1, $staffId);
 
-        return $after === null ? $slots : array_values(array_filter($slots, fn (array $s) => $s['start']->greaterThan($after)));
+        return $after === null && $until === null ? $slots
+            : array_values(array_filter($slots, fn (array $s) => ($after === null || $s['start']->greaterThan($after)) && ($until === null || $s['start']->lessThanOrEqualTo($until))));
     }
 
     /**
@@ -156,6 +164,7 @@ final class BookingPageParts
             ]),
             $decision?->payment === 'before' && $decision->amount !== null => self::money($decision->amount, (string) $decision->currency).' · '.__('se paga al agendar'),
             $decision?->payment === 'free' => (string) __('Sin costo para ti'),
+            $decision?->payment === 'package' => (string) __('Con tu paquete'),
             default => $settings['show_price'] && $service->price !== null ? self::money((string) $service->price, (string) $workspace->currency) : null,
         };
     }

@@ -14,6 +14,7 @@ use App\Domain\Api\Http\V1\EventsController;
 use App\Domain\Api\Http\V1\LeadsController;
 use App\Domain\Api\Http\V1\MeController;
 use App\Domain\Api\Http\V1\OrdersController;
+use App\Domain\Api\Http\V1\PackagesController;
 use App\Domain\Api\Http\V1\PaymentLinksController;
 use App\Domain\Api\Http\V1\SegmentsController;
 use App\Domain\Api\Http\V1\VitalsController;
@@ -73,6 +74,11 @@ Route::prefix('api/v1')
         Route::get('appointments/{appointment}', [AppointmentsController::class, 'show'])->middleware($scope('appointments:read'))->name('appointments.show');
         Route::post('appointments/{appointment}/reschedule', [AppointmentsController::class, 'reschedule'])->middleware([$scope('appointments:write'), Idempotent::class])->name('appointments.reschedule');
         Route::post('appointments/{appointment}/cancel', [AppointmentsController::class, 'cancel'])->middleware([$scope('appointments:write'), Idempotent::class])->name('appointments.cancel');
+
+        // Paquetes de sesiones (0.83.0): los que se venden y los ya comprados, solo para leer.
+        Route::get('booking-packages', [PackagesController::class, 'index'])->middleware($scope('appointments:read'))->name('booking-packages.index');
+        Route::get('package-purchases', [PackagesController::class, 'purchases'])->middleware($scope('appointments:read'))->name('package-purchases.index');
+        Route::get('package-purchases/{purchase}', [PackagesController::class, 'purchase'])->middleware($scope('appointments:read'))->name('package-purchases.show');
 
         Route::get('payment-links', [PaymentLinksController::class, 'index'])->middleware($scope('payments:read'))->name('payment-links.index');
         Route::post('payment-links', [PaymentLinksController::class, 'store'])->middleware([$scope('payments:write'), Idempotent::class])->name('payment-links.store');

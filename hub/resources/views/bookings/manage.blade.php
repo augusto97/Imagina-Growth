@@ -53,6 +53,7 @@
                     <div>
                         <h2 id="pane-title">{{ __('Tu cita quedó cancelada.') }}</h2>
                         @if ($payment)<p>{{ $payment['told'] }}</p>@endif
+                        @if ($package ?? null)<p>{{ $package['after'] }}</p>@endif
                         @if ($bookUrl)<p><a href="{{ $bookUrl }}">{{ __('Agendar otra cita') }}</a></p>@endif
                     </div>
                 </div>
@@ -148,9 +149,10 @@
                         <a class="btn secondary" href="{{ $live ? $base.'?reprogramar=1' : '#' }}">{{ __('Reprogramar') }}</a>
                         @php
                             // Si pagó, se le dice antes de cancelar si se le devuelve (0.79.0).
-                            $warning = ! $payment || $payment['status'] !== 'paid' ? null : ($payment['refundable'] ? __('Si la cancelas ahora, te devolvemos :amount.', ['amount' => $payment['amount']]) : __('Si la cancelas ahora, el pago no se devuelve.'));
+                            $warning = ($package ?? null) ? $package['before'] : null;
+                            $warning ??= ! $payment || $payment['status'] !== 'paid' ? null : ($payment['refundable'] ? __('Si la cancelas ahora, te devolvemos :amount.', ['amount' => $payment['amount']]) : __('Si la cancelas ahora, el pago no se devuelve.'));
                         @endphp
-                        <form method="post" action="{{ $base }}/cancelar" data-once data-confirm="{{ trim(__('¿Seguro que quieres cancelar tu cita?').' '.$warning) }}">@if ($payment && $payment['refundable'])<input type="hidden" name="devuelve" value="1">@endif<button type="submit" class="danger" @disabled($preview)>{{ __('Cancelar la cita') }}</button></form>
+                        <form method="post" action="{{ $base }}/cancelar" data-once data-confirm="{{ trim(__('¿Seguro que quieres cancelar tu cita?').' '.$warning) }}">@if ($payment && $payment['refundable'])<input type="hidden" name="devuelve" value="1">@endif @if (($package ?? null) && $package['returns'])<input type="hidden" name="sesion" value="1">@endif<button type="submit" class="danger" @disabled($preview)>{{ __('Cancelar la cita') }}</button></form>
                     </div>
                     @if ($warning)<p class="small muted" style="margin:8px 0 0">{{ $warning }}</p>@endif
                     @if ($whatsappUrl)

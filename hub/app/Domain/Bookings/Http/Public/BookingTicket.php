@@ -8,6 +8,7 @@ use App\Domain\Bookings\Calendars\MeetingLinks;
 use App\Domain\Bookings\Models\Appointment;
 use App\Domain\Bookings\Models\BookingService;
 use App\Domain\Bookings\Models\BookingStaff;
+use App\Domain\Bookings\Packages\PackageTexts;
 use App\Domain\Bookings\Support\BookingSettings;
 use App\Domain\Bookings\Support\SlotFinder;
 use App\Domain\Capture\Support\WhatsAppNumber;
@@ -25,6 +26,22 @@ final class BookingTicket
 {
     public function __construct(private readonly BookingPageParts $parts, private readonly SlotFinder $finder) {}
 
+    /**
+     * El precio como quedó en esta cita: con un paquete no hay nada que pagar (0.83.0) y a quien se le agendó sin costo no se le
+     * muestra lo que vale el servicio.
+     *
+     * @param  array<string, mixed>  $card
+     * @return array<string, mixed>
+     */
+    private static function priced(Appointment $appointment, array $card): array
+    {
+        return match ($appointment->payment_status) {
+            'package' => ['price' => (string) __('Con tu paquete'), 'price_note' => PackageTexts::position($appointment)] + $card,
+            'waived' => ['price' => null] + $card,
+            default => $card,
+        };
+    }
+
     /** @return array<string, mixed> los datos de la cita para la vista `bookings.manage` */
     public function data(Workspace $workspace, Appointment $appointment, ?BookingService $service, CarbonImmutable $start, CarbonImmutable $end, string $base): array
     {
@@ -41,7 +58,7 @@ final class BookingTicket
         $meeting = $appointment->meeting_url !== null ? MeetingLinks::label($appointment->meeting_provider) : null;
 
         return [
-            'service' => $service !== null ? $this->parts->serviceCard($workspace, $service, $settings) : [
+            'service' => $service !== null ? self::priced($appointment, $this->parts->serviceCard($workspace, $service, $settings)) : [
                 'name' => $serviceName, 'description' => null, 'duration' => null, 'price' => null,
                 'location' => Str::ucfirst((string) __('booking.location.onsite')), 'location_kind' => 'onsite', 'location_detail' => null, 'color' => null,
             ],

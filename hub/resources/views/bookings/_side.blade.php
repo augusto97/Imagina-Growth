@@ -9,7 +9,7 @@
         @if ($service['duration'])<li>@include('bookings._icon', ['name' => 'clock'])<span>{{ __(':min min', ['min' => $service['duration']]) }}</span></li>@endif
         <li>@include('bookings._icon', ['name' => $service['location_kind']])<span>{{ $service['location'] }}@if (! empty($service['location_detail']))<span class="sub">{{ $service['location_detail'] }}</span>@endif</span></li>
         @if (! empty($staffName))<li>@include('bookings._icon', ['name' => 'user'])<span>{{ __('Con :name', ['name' => $staffName]) }}</span></li>@endif
-        @if ($service['price'])<li>@include('bookings._icon', ['name' => 'tag'])<span class="price">{{ $service['price'] }}</span></li>@endif
+        @if ($service['price'])<li>@include('bookings._icon', ['name' => 'tag'])<span><span class="price">{{ $service['price'] }}</span>@if (! empty($service['price_note']))<span class="sub">{{ $service['price_note'] }}</span>@endif</span></li>@endif
     </ul>
     @isset($chosenBox)
         <div class="chosen">
