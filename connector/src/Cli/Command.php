@@ -47,6 +47,9 @@ final class Command {
 			return;
 		}
 		WP_CLI::line( 'Conexión:   ' . ( Connection::is_connected() ? 'conectado (' . Connection::site_id() . ')' : 'sin conectar' ) );
+		if ( 'ok' !== $report['connection']['address'] ) {
+			WP_CLI::line( 'Dirección:  ' . Connection::address() . ( 'copy' === $report['connection']['address'] ? ' es una copia de prueba: no se registra ni se envía nada' : ' espera la respuesta del dueño en el panel' ) );
+		}
 		$ws = $report['connection']['workspace'];
 		if ( is_array( $ws ) ) {
 			WP_CLI::line( 'Espacio:    ' . ( $ws['name'] ?? '' ) . ' (' . ( $ws['id'] ?? '' ) . ')' );
@@ -64,6 +67,18 @@ final class Command {
 	}
 
 	/**
+	 * Se detiene si no hay nada que enviar desde aquí: sin conexión o en una copia de prueba (0.1.30).
+	 */
+	private static function require_live(): void {
+		if ( ! Connection::is_connected() ) {
+			WP_CLI::error( 'El sitio no está conectado.' );
+		}
+		if ( Connection::is_copy() ) {
+			WP_CLI::error( 'Es una copia de prueba: aquí no se registra ni se envía nada.' );
+		}
+	}
+
+	/**
 	 * Envía ahora el outbox.
 	 *
 	 * ## OPTIONS
@@ -75,12 +90,10 @@ final class Command {
 	 * @param array<string, string> $assoc_args Opciones.
 	 */
 	public function flush( array $args, array $assoc_args ): void {
-		if ( ! Connection::is_connected() ) {
-			WP_CLI::error( 'El sitio no está conectado.' );
-		}
+		self::require_live();
 		$total = 0;
 		do {
-			$stats  = Flusher::run( 60 );
+			$stats  = Flusher::run( 60, true );
 			$total += $stats['sent'];
 			WP_CLI::line( sprintf( 'Lotes %d · enviados %d · fallidos %d · reintentos %d%s', $stats['batches'], $stats['sent'], $stats['dead'], $stats['retried'], $stats['error'] ? ' · error: ' . $stats['error'] : '' ) );
 		} while ( isset( $assoc_args['all'] ) && null === $stats['error'] && $stats['batches'] > 0 );
@@ -117,9 +130,7 @@ final class Command {
 	 * @param array<string, string> $assoc_args Opciones.
 	 */
 	public function backfill( array $args, array $assoc_args ): void {
-		if ( ! Connection::is_connected() ) {
-			WP_CLI::error( 'El sitio no está conectado.' );
-		}
+		self::require_live();
 		$from = $assoc_args['from'] ?? null;
 		Runner::start(
 			$from,
@@ -141,7 +152,7 @@ final class Command {
 			$state = Runner::step( false );
 			WP_CLI::line( sprintf( '  %-13s lote en %.2fs · %s', $state['phase'], microtime( true ) - $t, self::progress( $state ) ) );
 			if ( isset( $assoc_args['flush'] ) ) {
-				Flusher::run( 60 );
+				Flusher::run( 60, true );
 			}
 		} while ( in_array( $state['status'], array( 'queued', 'running' ), true ) );
 		Runner::report( $state );

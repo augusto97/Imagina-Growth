@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Connection;
 
+use ImaginaGrowth\Connector\Consent\ConsentState;
 use ImaginaGrowth\Connector\Support\Json;
 
 /**
@@ -26,13 +27,6 @@ final class Capabilities {
 		'jetformbuilder' => 'jetformbuilder/jet-form-builder.php',
 		'formidable'     => 'formidable/formidable.php',
 		'ninja_forms'    => 'ninja-forms/ninja-forms.php',
-	);
-
-	private const BANNERS = array(
-		'complianz'          => array( 'complianz-gdpr/complianz-gpdr.php', 'complianz-gdpr-premium/complianz-gpdr-premium.php' ),
-		'cookieyes'          => 'cookie-law-info/cookie-law-info.php',
-		'cookiebot'          => 'cookiebot/cookiebot.php',
-		'real_cookie_banner' => array( 'real-cookie-banner/index.php', 'real-cookie-banner-pro/index.php' ),
 	);
 
 	private const CACHES = array(
@@ -61,7 +55,7 @@ final class Capabilities {
 			'subscriptions'   => class_exists( 'WC_Subscriptions' ),
 			'cogs'            => 'yes' === get_option( 'woocommerce_feature_cost_of_goods_sold_enabled', 'no' ),
 			'forms'           => self::matches( self::FORMS, $active ),
-			'cookie_banner'   => function_exists( 'wp_has_consent' ) ? 'wp-consent-api' : ( self::matches( self::BANNERS, $active )[0] ?? null ),
+			'cookie_banner'   => self::cookie_banner(),
 			'cache'           => self::matches( self::CACHES, $active )[0] ?? null,
 			'gateways'        => $wc ? self::gateways() : array(),
 			'imagina_search'  => (bool) array_filter( $active, static fn( string $f ): bool => str_starts_with( $f, 'imagina-search/' ) ),
@@ -72,6 +66,19 @@ final class Capabilities {
 			$found['payment_methods'] = Json::obj( self::payment_methods() );
 		}
 		return $found;
+	}
+
+	/**
+	 * Aviso de cookies del sitio, con su clave (`cookie_notice`, `real_cookie_banner`…), `wp-consent-api` o, desde la 0.1.30,
+	 * `igr_banner` si se muestra el de Imagina Growth. Null: no hay ninguno.
+	 */
+	private static function cookie_banner(): ?string {
+		$banner = ConsentState::banner();
+		return match ( $banner ) {
+			'none'           => null,
+			'wp-consent-api' => $banner,
+			default          => str_replace( '-', '_', $banner ),
+		};
 	}
 
 	/**

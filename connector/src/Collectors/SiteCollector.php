@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace ImaginaGrowth\Connector\Collectors;
 
 use ImaginaGrowth\Connector\Connection\Capabilities;
+use ImaginaGrowth\Connector\Connection\Connection;
+use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Events\EventFactory;
 use ImaginaGrowth\Connector\Events\Recorder;
 use ImaginaGrowth\Connector\Outbox\Outbox;
@@ -112,6 +114,10 @@ final class SiteCollector {
 	 * WP-CLI, archivos copiados) no espera a la siguiente visita (0.1.26).
 	 */
 	public static function heartbeat(): void {
+		if ( Connection::is_copy() ) {
+			RemoteConfig::refresh(); // Una copia de prueba solo pregunta si el dueño cambió la respuesta (0.1.30).
+			return;
+		}
 		self::maybe_detect_changes();
 		$factory = EventFactory::current();
 		if ( null === $factory ) {

@@ -261,6 +261,150 @@ describe('chat de la web', () => {
         expect(stored()).toMatchObject({ token: 'tok_1' });
     });
 
+    it('«Hola» y enseguida la pregunta son una sola conversación: el segundo mensaje espera el código del chat (0.84.0, S5)', async () => {
+        fakeTracker(true);
+        const waiting: (() => void)[] = [];
+        const bodies: Record<string, unknown>[] = [];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn((_input: string, init?: RequestInit) => {
+                if (!init?.body) return Promise.resolve(new Response(JSON.stringify({ messages: [], cursor: 'msg_1', poll_ms: 8000, agent: { name: 'Sofía', kind: 'ai' } }), { status: 200 }));
+                const b = JSON.parse(String(init.body)) as Record<string, unknown>;
+                bodies.push(b);
+                const n = bodies.length;
+                return new Promise((ok) => waiting.push(() => ok(new Response(JSON.stringify({ chat_token: 'tok_1', message: { id: 'msg_' + n }, cursor: 'msg_' + n }), { status: 201 }))));
+            }),
+        );
+        const root = await mount();
+        $<HTMLButtonElement>(root, 'button.b').click();
+        type(root, 'Hola');
+        type(root, '¿Tienen envío a Cali?');
+        type(root, '¿Y a Pasto?');
+        await vi.advanceTimersByTimeAsync(0);
+        // Los tres se ven en el chat, pero solo salió el primero: sin el código, cada uno abriría una conversación.
+        expect(texts(root)).toEqual(['¡Hola! ¿En qué te ayudo?', 'Hola', '¿Tienen envío a Cali?', '¿Y a Pasto?']);
+        expect(bodies.map((b) => b['text'])).toEqual(['Hola']);
+
+        waiting.shift()?.();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(bodies.map((b) => [b['text'], b['chat_token']])).toEqual([
+            ['Hola', null],
+            ['¿Tienen envío a Cali?', 'tok_1'],
+        ]);
+        // Y en el orden en que los escribió.
+        waiting.shift()?.();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(bodies.map((b) => b['text'])).toEqual(['Hola', '¿Tienen envío a Cali?', '¿Y a Pasto?']);
+        expect(stored()).toMatchObject({ token: 'tok_1' });
+    });
+
+    it('si el primero falla, el siguiente sale igual y abre la conversación', async () => {
+        fakeTracker(true);
+        const bodies: Record<string, unknown>[] = [];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn((_input: string, init?: RequestInit) => {
+                if (!init?.body) return Promise.resolve(new Response(JSON.stringify({ messages: [], cursor: 'msg_1', poll_ms: 8000 }), { status: 200 }));
+                bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+                return bodies.length === 1 ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(new Response(JSON.stringify({ chat_token: 'tok_1', message: { id: 'msg_1' }, cursor: 'msg_1' }), { status: 201 }));
+            }),
+        );
+        const root = await mount();
+        $<HTMLButtonElement>(root, 'button.b').click();
+        type(root, 'Hola');
+        type(root, '¿Tienen envío a Cali?');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(bodies.map((b) => [b['text'], b['chat_token']])).toEqual([
+            ['Hola', null],
+            ['¿Tienen envío a Cali?', null],
+        ]);
+        expect(root.querySelectorAll('button.r')).toHaveLength(1);
+        // El que falló se reintenta dentro de la misma conversación.
+        $<HTMLButtonElement>(root, 'button.r').click();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(bodies[2]).toMatchObject({ text: 'Hola', chat_token: 'tok_1', client_id: bodies[0]?.['client_id'] });
+    });
+
+    it('con muchas personas en la misma red: confirma con un toque que es una persona y sigue, o se va a WhatsApp (0.84.0, S17)', async () => {
+        fakeTracker(true);
+        const calls = hubFetch({
+            '/chat/messages': (_u, b) => (!b ? poll([], 'msg_1') : b['human'] ? [201, { chat_token: 'tok_1', message: { id: 'msg_1' }, cursor: 'msg_1' }] : [429, { error: 'rate_limited', message: 'Espera un momento.', retry_after: 3600, verify: 'sello.123' }]),
+        });
+        const root = await mount();
+        $<HTMLButtonElement>(root, 'button.b').click();
+        type(root, 'Hola, ¿tienen envío a Cali?');
+        await vi.advanceTimersByTimeAsync(0);
+        const ask = $<HTMLButtonElement>(root, 'button.r');
+        expect(ask.textContent).toBe('Toca para confirmar que eres una persona');
+        // Todavía no hay conversación: WhatsApp a la vista, una sola vez.
+        expect(Array.from(root.querySelectorAll('.ls a.wg')).map((a) => a.textContent)).toEqual(['Seguir por WhatsApp']);
+
+        ask.click();
+        await vi.advanceTimersByTimeAsync(0);
+        const sent = posts(calls).map((c) => c.body as Record<string, unknown>);
+        expect(sent).toHaveLength(2);
+        expect(sent[0]).not.toHaveProperty('human');
+        expect(sent[1]).toMatchObject({ human: 'sello.123', client_id: sent[0]?.['client_id'], text: 'Hola, ¿tienen envío a Cali?' });
+        expect(root.querySelector('button.r')).toBeNull();
+        expect(root.querySelector('.ls a.wg')).toBeNull();
+        expect(stored()).toMatchObject({ token: 'tok_1' });
+    });
+
+    it('un tope sin confirmación pide esperar; con la conversación empezada no ofrece irse a WhatsApp', async () => {
+        fakeTracker(true);
+        localStorage.setItem(KEY, JSON.stringify({ token: 'tok_1', cursor: 'msg_1', unread: 0 }));
+        hubFetch({ '/chat/messages': (_u, b) => (b ? [429, { error: 'rate_limited', message: 'Espera un momento.', retry_after: 40, verify: null }] : poll([], 'msg_1')) });
+        const root = await mount();
+        await vi.advanceTimersByTimeAsync(0);
+        $<HTMLButtonElement>(root, 'button.b').click();
+        type(root, 'Hola');
+        await vi.advanceTimersByTimeAsync(0);
+        expect($(root, 'button.r').textContent).toBe('Espera un momento y toca para reintentar');
+        expect(root.querySelector('.ls a.wg')).toBeNull();
+    });
+
+    it('en el celular el cursor se queda dentro del chat a pantalla completa; en el computador, no (0.84.0, S25)', async () => {
+        fakeTracker(true);
+        hubFetch({});
+        let phone = true;
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.indexOf('max-width:600px') >= 0 && phone, addEventListener: () => undefined }));
+        const root = await mount();
+        $<HTMLButtonElement>(root, 'button.b').click();
+        const panel = $(root, '.p');
+        const first = $<HTMLButtonElement>(root, '.hd button.ib');
+        const last = $<HTMLAnchorElement>(root, '.ft a');
+        const tab = (shiftKey = false): boolean => {
+            const e = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, composed: true, cancelable: true });
+            (root.activeElement ?? panel).dispatchEvent(e);
+            return e.defaultPrevented;
+        };
+        expect(panel.getAttribute('aria-modal')).toBe('true');
+        last.focus();
+        expect(tab()).toBe(true);
+        expect(root.activeElement).toBe(first);
+        expect(tab(true)).toBe(true);
+        expect(root.activeElement).toBe(last);
+        // En el medio, el orden natural.
+        $<HTMLTextAreaElement>(root, 'textarea').focus();
+        expect(tab()).toBe(false);
+
+        phone = false;
+        $<HTMLButtonElement>(root, 'button.b').click();
+        $<HTMLButtonElement>(root, 'button.b').click();
+        expect(panel.getAttribute('aria-modal')).toBe('false');
+        last.focus();
+        expect(tab()).toBe(false);
+    });
+
+    it('la hora de los mensajes propios se lee sobre el color de la marca (0.84.0, S25)', async () => {
+        fakeTracker(true);
+        hubFetch({});
+        const root = await mount();
+        const css = root.querySelector('style')?.textContent ?? '';
+        // El texto de la burbuja ya se elige con 4,5:1 sobre el color: con transparencia bajaba a 4,26:1.
+        expect(/\.v \.tm\{opacity:1\}/.test(css)).toBe(true);
+    });
+
     it('un 401 al consultar empieza un chat nuevo; al enviar, reenvía el mensaje sin el token', async () => {
         fakeTracker(true);
         localStorage.setItem(KEY, JSON.stringify({ token: 'tok_viejo', cursor: 'msg_9', unread: 2 }));

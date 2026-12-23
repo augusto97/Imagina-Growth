@@ -12,6 +12,7 @@ namespace ImaginaGrowth\Connector\Tracking;
 use ImaginaGrowth\Connector\Collectors\Roles;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Connection\RemoteConfig;
+use ImaginaGrowth\Connector\Consent\Banners;
 use ImaginaGrowth\Connector\Consent\ConsentState;
 use ImaginaGrowth\Connector\Onsite\Account;
 use ImaginaGrowth\Connector\Support\Money;
@@ -106,6 +107,15 @@ final class PageData {
 			'pingUrl'     => home_url( '/?igr_ping=1' ),
 			'waRef'       => $trk['wa'] ?? array( 'enabled' => false ),
 		);
+		// 0.1.30: cómo leer el aviso de cookies del sitio (solo el que está activo) y el país de la tienda, para sus precios.
+		$rows = Banners::rows();
+		if ( array() !== $rows ) {
+			$cfg['consentCookies'] = $rows;
+		}
+		$country = function_exists( 'wc_get_base_location' ) ? (string) ( wc_get_base_location()['country'] ?? '' ) : (string) ( $trk['co'] ?? '' );
+		if ( 1 === preg_match( '/^[A-Z]{2}$/', $country ) ) {
+			$cfg['country'] = $country;
+		}
 		if ( '' !== ( $trk['cd'] ?? '' ) ) {
 			$cfg['cookieDomain'] = (string) $trk['cd'];
 		}

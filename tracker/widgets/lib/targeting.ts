@@ -48,7 +48,7 @@ export function hash(s: string): number {
  * consentimiento, la ya elegida en esta sesión (`stored`) o una al azar.
  */
 export function pickVariant(w: WidgetCfg, seed: string | null, stored?: string, rnd: () => number = Math.random): Variant | null {
-    const vs = (w.variants ?? []).filter((v) => v && typeof v.key === 'string');
+    const vs = (w.variants || []).filter((v) => v && typeof v.key === 'string');
     if (!vs.length) return null;
     const keep = stored ? vs.find((v) => v.key === stored) : undefined;
     if (keep) return keep;
@@ -60,49 +60,51 @@ export function pickVariant(w: WidgetCfg, seed: string | null, stored?: string, 
     }
     let n = (seed ? (hash(seed) % 10000) / 10000 : rnd()) * total;
     for (let i = 0; i < vs.length; i++) {
-        n -= weights[i] ?? 0;
+        n -= weights[i] || 0;
         if (n < 0) return vs[i] as Variant;
     }
     return vs[vs.length - 1] as Variant;
 }
 
-/** Vistas (`v`), última vista (`t`), cierre (`c`), envío (`s`) y variante (`k`). */
+/** Vistas (`v`), última vista (`t`), cierre (`c`), envío (`s`), variante (`k`) y «le toca otra vez» (`r`, 0.84.0). */
 export interface Freq {
     v?: number;
     t?: number;
     c?: number;
     s?: number;
     k?: string;
+    r?: number;
 }
 
 /**
- * Frecuencia: quien ya envió no lo vuelve a ver; `max_views` en total;
+ * Frecuencia: quien ya envió no lo vuelve a ver, salvo que se quedara sin su cupón (`r`); `max_views` en total;
  * `cooldown_days` desde la última vista. Sin regla, un cierre lo oculta un día.
  * El widget de WhatsApp y el chat de la web no tienen frecuencia (siempre están en la esquina).
  */
 export function freqAllows(f: Freq | undefined, t: Targeting | undefined, kind: string, now: number): boolean {
     if (kind === 'wa_widget' || kind === 'web_chat' || !f) return true;
     if (f.s) return false;
+    if (f.r) return true;
     const fq = t?.frequency;
-    if (fq?.max_views && (f.v ?? 0) >= fq.max_views) return false;
+    if (fq?.max_views && (f.v || 0) >= fq.max_views) return false;
     if (fq && fq.cooldown_days != null) return !(f.t && fq.cooldown_days > 0 && now - f.t < fq.cooldown_days * DAY);
     return !(f.c && now - f.c < DAY);
 }
 
 /** ¿Hace falta `visitor.json` para decidir? */
 export function needsVisitor(w: WidgetCfg): boolean {
-    const t = w.targeting ?? {};
+    const t = w.targeting || {};
     return !!((t.countries && t.countries.length) || (t.cities && t.cities.length) || (t.segments && t.segments.length) || t.hide_for_subscribers || t.no_buyers || (t.new_visitors !== null && t.new_visitors !== undefined) || w.kind === 'referral_welcome');
 }
 
 /** Reglas que se resuelven en el navegador. */
 export function staticMatch(w: WidgetCfg, env: Env): boolean {
-    const t = w.targeting ?? {};
+    const t = w.targeting || {};
     if (env.pageType === 'checkout') return false;
     if (t.page_types && t.page_types.length && t.page_types.indexOf(env.pageType) < 0) return false;
-    const inc = t.pages?.include ?? [];
+    const inc = t.pages?.include || [];
     if (inc.length && !inc.some((p) => glob(p, env.path))) return false;
-    if ((t.pages?.exclude ?? []).some((p) => glob(p, env.path))) return false;
+    if ((t.pages?.exclude || []).some((p) => glob(p, env.path))) return false;
     if (t.devices && t.devices.length && t.devices.indexOf(env.device) < 0 && !(env.device === 'tablet' && t.devices.indexOf('desktop') >= 0)) return false;
     if (t.utm) {
         for (const k in t.utm) {
@@ -117,7 +119,7 @@ export function staticMatch(w: WidgetCfg, env: Env): boolean {
 
 /** Una ciudad para comparar (0.55.0): recortada, en minúsculas y sin tildes («Bogotá » → «bogota»). */
 export function city(s: unknown): string {
-    return String(s ?? '')
+    return String(s || '')
         .trim()
         .toLowerCase()
         .normalize('NFD')
@@ -126,15 +128,15 @@ export function city(s: unknown): string {
 
 /** Reglas que necesitan `visitor.json`. Sin datos se cierran las que piden país, ciudad, segmento o visitante recurrente. */
 export function visitorMatch(w: WidgetCfg, v: Visitor): boolean {
-    const t = w.targeting ?? {};
+    const t = w.targeting || {};
     if (t.countries && t.countries.length && !(v.country && t.countries.some((c) => c.toUpperCase() === String(v.country).toUpperCase()))) return false;
     if (t.cities && t.cities.length && !(v.city && t.cities.some((c) => city(c) === city(v.city)))) return false;
-    if (t.segments && t.segments.length && !(v.segments ?? []).some((s) => t.segments?.indexOf(s) !== -1)) return false;
+    if (t.segments && t.segments.length && !(v.segments || []).some((s) => t.segments?.indexOf(s) !== -1)) return false;
     if (t.new_visitors === true && v.returning !== false) return false;
     if (t.new_visitors === false && v.returning !== true) return false;
     if (t.hide_for_subscribers) {
-        const subs = v.subscribed ?? {};
-        const channels = (w.content?.consents ?? []).map((c) => c.channel);
+        const subs = v.subscribed || {};
+        const channels = (w.content?.consents || []).map((c) => c.channel);
         if ((channels.length ? channels : Object.keys(subs)).some((c) => subs[c])) return false;
     }
     if ((w.kind === 'referral_welcome' && v.known) || (t.no_buyers && v.buyer)) return false;

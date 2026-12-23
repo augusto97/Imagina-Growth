@@ -55,6 +55,18 @@ final class Outbox {
 	/** Días que un evento del navegador puede esperar antes de que la purga lo borre (el hub ya no lo aprovecha). */
 	private const BROWSER_MAX_AGE_DAYS = 14;
 
+	/** Días que espera el resto (0.1.30): con el sitio sin conexión tanto tiempo, la tabla no puede crecer para siempre. */
+	private const MAX_AGE_DAYS = 45;
+
+	/** Filas que borra cada consulta de la purga. */
+	private const PURGE_BATCH = 10000;
+
+	/** Minutos entre dos escrituras del tope si no cambió nada: la opción carga en todas las páginas (0.1.30). */
+	private const GUARD_WRITE_MINUTES = 30;
+
+	/** Minutos sin revisar el tope para que lo cuente una visita: el envío no está corriendo. */
+	private const GUARD_STALE_MINUTES = 45;
+
 	private const PRIORITY_PREFIXES = array( 'order.', 'subscription.', 'shipment.', 'customer.', 'form.' );
 	private const BROWSER_PREFIXES  = array( 'cart.', 'checkout.', 'coupon.applied' );
 
@@ -156,19 +168,21 @@ final class Outbox {
 	/**
 	 * ¿Está la cola de eventos del navegador por encima del tope? Lo cuenta el envío de cada minuto (`Flusher`) y se lee
 	 * de una opción autocargada (sin consultas). Si las tareas programadas no corren, una petición lo cuenta como mucho
-	 * cada 10 minutos.
+	 * cada 45 minutos.
 	 */
 	public static function overflowing(): bool {
 		$guard = get_option( self::GUARD_OPTION, array() );
 		$guard = is_array( $guard ) ? $guard : array();
-		if ( time() - (int) ( $guard['checked'] ?? 0 ) >= 10 * MINUTE_IN_SECONDS && RateLimit::lock( 'outbox-guard', MINUTE_IN_SECONDS ) ) {
+		if ( time() - (int) ( $guard['checked'] ?? 0 ) >= self::GUARD_STALE_MINUTES * MINUTE_IN_SECONDS && RateLimit::lock( 'outbox-guard', MINUTE_IN_SECONDS ) ) {
 			$guard = self::refresh_guard();
 		}
 		return ! empty( $guard['since'] );
 	}
 
 	/**
-	 * Cuenta los eventos del navegador pendientes y prende o apaga el tope (con 10 % de margen para no oscilar).
+	 * Cuenta los eventos del navegador pendientes y prende o apaga el tope (con 10 % de margen para no oscilar). La opción
+	 * se escribe solo si el tope cambió o cada media hora (0.1.30): es autocargada, y escribirla cada minuto vaciaba la caché
+	 * de opciones de las tiendas con caché de objetos.
 	 *
 	 * @return array{checked:int, pending:int, since:int|null}
 	 */
@@ -179,7 +193,9 @@ final class Outbox {
 			? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status = %s AND lane = %d", self::STATUS_PENDING, self::LANE_BROWSER ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			: (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status = %s AND (event LIKE %s OR event LIKE %s OR event = %s)", self::STATUS_PENDING, 'cart.%', 'checkout.%', 'coupon.applied' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$old     = get_option( self::GUARD_OPTION, array() );
-		$since   = is_array( $old ) && ! empty( $old['since'] ) ? (int) $old['since'] : null;
+		$old     = is_array( $old ) ? $old : array();
+		$before  = ! empty( $old['since'] ) ? (int) $old['since'] : null;
+		$since   = $before;
 		$max     = self::max_pending();
 		if ( null === $since && $pending >= $max ) {
 			$since = time();
@@ -192,7 +208,9 @@ final class Outbox {
 			'pending' => $pending,
 			'since'   => $since,
 		);
-		update_option( self::GUARD_OPTION, $guard, true );
+		if ( $before !== $since || time() - (int) ( $old['checked'] ?? 0 ) >= self::GUARD_WRITE_MINUTES * MINUTE_IN_SECONDS ) {
+			update_option( self::GUARD_OPTION, $guard, true );
+		}
 		return $guard;
 	}
 
@@ -453,7 +471,7 @@ final class Outbox {
 	}
 
 	/**
-	 * Devuelve filas a pendientes sin contar un intento (lote partido por tamaño).
+	 * Devuelve filas a pendientes sin contar un intento (lote partido por tamaño o una falla de la conexión).
 	 *
 	 * @param list<int> $ids IDs.
 	 */
@@ -519,42 +537,80 @@ final class Outbox {
 	}
 
 	/**
-	 * Purga diaria: enviados de más de 7 días, muertos de más de 30 y eventos del navegador pendientes de más de 14.
+	 * Rescata lo que murió sin que el hub lo hubiera rechazado (0.1.30): los plugins de antes gastaban sus 10 intentos con el
+	 * hub caído, sin internet o con un cortafuegos en el camino. Lo que el hub no quiso por su contenido se queda como está.
+	 *
+	 * @param int $limit Máximo de filas por vez.
+	 * @return int Filas rescatadas.
 	 */
-	public static function purge(): int {
+	public static function revive( int $limit = 2000 ): int {
 		global $wpdb;
-		$table    = self::table();
-		$deleted  = (int) $wpdb->query(
+		$table = self::table();
+		return (int) $wpdb->query(
 			$wpdb->prepare(
-				"DELETE FROM {$table} WHERE status = %s AND sent_at < %s LIMIT 10000", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				self::STATUS_SENT,
-				Dates::mysql_utc( time() - 7 * DAY_IN_SECONDS )
-			)
-		);
-		$deleted += (int) $wpdb->query(
-			$wpdb->prepare(
-				"DELETE FROM {$table} WHERE status = %s AND created_at < %s LIMIT 10000", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				self::STATUS_DEAD,
-				Dates::mysql_utc( time() - 30 * DAY_IN_SECONDS )
-			)
-		);
-		// Eventos del navegador que esperan hace más de 14 días (G1): el hub ya no los aprovecha. Nunca un pedido.
-		$stale = (int) $wpdb->query(
-			$wpdb->prepare(
-				"DELETE FROM {$table} WHERE status = %s AND created_at < %s AND (event LIKE %s OR event LIKE %s OR event = %s) LIMIT 10000", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"UPDATE {$table} SET status = %s, attempts = 0, next_attempt_at = %s WHERE status = %s AND (last_error IS NULL OR (last_error NOT LIKE %s AND last_error NOT LIKE %s AND last_error NOT LIKE %s AND last_error NOT LIKE %s AND last_error <> %s)) LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				self::STATUS_PENDING,
-				Dates::mysql_utc( time() - self::BROWSER_MAX_AGE_DAYS * DAY_IN_SECONDS ),
-				'cart.%',
-				'checkout.%',
-				'coupon.applied'
+				Dates::mysql_utc(),
+				self::STATUS_DEAD,
+				'rejected:%',
+				'HTTP 400 %',
+				'HTTP 413%',
+				'HTTP 422 %',
+				'too_large',
+				$limit
 			)
 		);
-		if ( $stale > 0 ) {
-			Logger::warning( 'Se borraron datos de carritos que llevaban más de 14 días sin poder enviarse.', array( 'count' => $stale ) );
+	}
+
+	/**
+	 * Purga diaria: enviados de más de 7 días, muertos de más de 30, eventos del navegador pendientes de más de 14 y el resto
+	 * de los pendientes de más de 45. Repite por tandas hasta terminar o hasta gastar el tiempo (0.1.30): una tienda grande
+	 * genera más filas al día de las que cabían en una sola.
+	 *
+	 * @param int $budget_seconds Tiempo máximo; siempre hace al menos una tanda.
+	 * @return int Filas borradas.
+	 */
+	public static function purge( int $budget_seconds = 20 ): int {
+		$until   = microtime( true ) + $budget_seconds;
+		$deleted = self::delete_where( 'status = %s AND sent_at < %s', array( self::STATUS_SENT, Dates::mysql_utc( time() - 7 * DAY_IN_SECONDS ) ), $until );
+		if ( 0 === $deleted || microtime( true ) < $until ) {
+			$deleted += self::delete_where( 'status = %s AND created_at < %s', array( self::STATUS_DEAD, Dates::mysql_utc( time() - 30 * DAY_IN_SECONDS ) ), $until );
+			// Eventos del navegador que esperan hace más de 14 días (G1): el hub ya no los aprovecha. Nunca un pedido.
+			$stale = self::delete_where(
+				'status = %s AND created_at < %s AND (event LIKE %s OR event LIKE %s OR event = %s)',
+				array( self::STATUS_PENDING, Dates::mysql_utc( time() - self::BROWSER_MAX_AGE_DAYS * DAY_IN_SECONDS ), 'cart.%', 'checkout.%', 'coupon.applied' ),
+				$until
+			);
+			if ( $stale > 0 ) {
+				Logger::warning( 'Se borraron datos de carritos que llevaban más de 14 días sin poder enviarse.', array( 'count' => $stale ) );
+			}
+			$lost = self::delete_where( 'status = %s AND created_at < %s', array( self::STATUS_PENDING, Dates::mysql_utc( time() - self::MAX_AGE_DAYS * DAY_IN_SECONDS ) ), $until );
+			if ( $lost > 0 ) {
+				Logger::error( 'Se borraron datos que llevaban más de 45 días sin poder enviarse. Al volver a conectar el sitio, importa el historial para recuperar los pedidos.', array( 'count' => $lost ) );
+			}
+			$deleted += $stale + $lost;
 		}
 		RateLimit::purge();
 		self::refresh_guard();
-		return $deleted + $stale;
+		return $deleted;
+	}
+
+	/**
+	 * Borra por tandas las filas que cumplen una condición.
+	 *
+	 * @param string       $where Condición con marcadores.
+	 * @param list<string> $args  Valores.
+	 * @param float        $until Hasta cuándo (`microtime`).
+	 * @return int Filas borradas.
+	 */
+	private static function delete_where( string $where, array $args, float $until ): int {
+		global $wpdb;
+		$total = 0;
+		do {
+			$deleted = (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table() . ' WHERE ' . $where . ' LIMIT ' . self::PURGE_BATCH, $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- La condición es fija y lleva sus marcadores.
+			$total  += $deleted;
+		} while ( $deleted >= self::PURGE_BATCH && microtime( true ) < $until );
+		return $total;
 	}
 
 	/**
@@ -573,15 +629,24 @@ final class Outbox {
 	}
 
 	/**
-	 * Adelanta los pendientes que esperaban un reintento: quedan listos para enviarse ya (envío forzado desde el admin).
+	 * Adelanta los pendientes que esperaban: quedan listos para enviarse ya (envío forzado desde el admin).
 	 *
+	 * @param bool $only_connection Solo los que esperaban por una falla de la conexión, cuando el hub vuelve a aceptar (0.1.30).
+	 *                              Lo que espera a propósito (el correo que la persona todavía escribe en el pago) y lo que
+	 *                              el hub no entendió siguen esperando su turno.
 	 * @return int Eventos adelantados.
 	 */
-	public static function expedite(): int {
+	public static function expedite( bool $only_connection = false ): int {
 		global $wpdb;
 		$table = self::table();
 		$now   = Dates::mysql_utc();
-		return (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET next_attempt_at = %s WHERE status = %s AND next_attempt_at > %s", $now, self::STATUS_PENDING, $now ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$sql   = "UPDATE {$table} SET next_attempt_at = %s WHERE status = %s AND next_attempt_at > %s";
+		$args  = array( $now, self::STATUS_PENDING, $now );
+		if ( $only_connection ) {
+			$sql .= ' AND attempts > 0 AND (last_error IS NULL OR (last_error NOT LIKE %s AND last_error NOT LIKE %s))';
+			array_push( $args, 'HTTP 400 %', 'HTTP 422 %' );
+		}
+		return (int) $wpdb->query( $wpdb->prepare( $sql, $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Lleva sus marcadores.
 	}
 
 	/**

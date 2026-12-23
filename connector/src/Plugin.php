@@ -101,7 +101,7 @@ final class Plugin {
 		add_action( Scheduler::FLUSH, array( self::class, 'flush' ) );
 		add_action( Scheduler::FLUSH_NOW, array( self::class, 'flush' ) );
 		add_action( Scheduler::HEARTBEAT, array( SiteCollector::class, 'heartbeat' ) );
-		add_action( Scheduler::PURGE, array( Outbox::class, 'purge' ) );
+		add_action( Scheduler::PURGE, array( Outbox::class, 'purge' ), 10, 0 );
 		add_action( Scheduler::CONFIG, array( RemoteConfig::class, 'refresh' ) );
 		add_action( Scheduler::RECONCILE, array( CatalogSync::class, 'queue' ) );
 		add_action( Scheduler::RECONCILE_STEP, array( self::class, 'reconcile_step' ) );
@@ -115,19 +115,30 @@ final class Plugin {
 		ServiceSlots::register();
 		add_action( 'init', array( Account::class, 'sync_rewrite' ), 99 );
 
-		if ( Connection::is_connected() ) {
+		if ( self::collects() ) {
 			$this->register_collectors();
+		} elseif ( Connection::is_connected() ) {
+			// Una copia de prueba: sin nadie que la atienda, Action Scheduler dejaría de programar esta tarea para siempre.
+			add_action( Scheduler::PENDING, '__return_null' );
 		}
 
 		if ( is_admin() ) {
 			AdminPage::register();
 			Admin\SyncNow::register();
 			Admin\UpdateNotice::register();
+			Admin\AddressNotice::register();
 		}
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'igr', Cli\Command::class );
 		}
+	}
+
+	/**
+	 * ¿Se registra lo que pasa en este sitio? Conectado, y no en una copia de prueba (0.1.30).
+	 */
+	public static function collects(): bool {
+		return Connection::is_connected() && ! Connection::is_copy();
 	}
 
 	/**

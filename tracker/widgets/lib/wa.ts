@@ -20,11 +20,11 @@ export function shortToken(len = 5): string {
  * corta; envía `cta.clicked` (con `wa_ref`) y devuelve el enlace para abrirlo.
  */
 export function waLink(x: Ctx, number: string, text: string, label: string): string {
-    const conf = x.waRef ?? {};
+    const conf = x.waRef || {};
     let token: string | null = null;
     if ((conf.widgets ?? conf.enabled) !== false) {
         token = shortToken(5);
-        text = (conf.format ?? '{text} (ref: {token})').replace('{text}', text).replace('{token}', token).trim();
+        text = (conf.format || '{text} (ref: {token})').replace('{text}', text).replace('{token}', token).trim();
     }
     const href = 'https://wa.me/' + number + (text ? '?text=' + encodeURIComponent(text) : '');
     const props: Record<string, unknown> = { kind: 'whatsapp', target: href.slice(0, 2048), label: label.slice(0, 300) };
@@ -52,7 +52,7 @@ export function waGreeting(h: WaHours, now = Date.now()): string {
             const day = p['year'] + '-' + p['month'] + '-' + p['day'];
             const min = i ? -1 : Number(p['hour']) * 60 + Number(p['minute']);
             if (h.days.indexOf(new Date(day).getUTCDay() || 7) >= 0 && h.off.indexOf(day) < 0 && min < h.end) {
-                return min >= h.start ? h.open : (h.closed[i > 2 ? 2 : i] ?? '').replace('{d}', new Intl.DateTimeFormat('es', { weekday: 'long', timeZone: h.tz }).format(t));
+                return min >= h.start ? h.open : (h.closed[i > 2 ? 2 : i] || '').replace('{d}', new Intl.DateTimeFormat('es', { weekday: 'long', timeZone: h.tz }).format(t));
             }
         }
     } catch {

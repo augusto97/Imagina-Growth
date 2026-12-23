@@ -3,7 +3,7 @@
  * Sin dependencias, ≤ 6 KB gzip, nunca lanza errores hacia la página.
  */
 import { CONSENT_EVENTS, detectConsent } from './consent';
-import { adCookies, anonymousId, currentTouch, readSources, refCode, session, touchSession, updateSources, type Sources } from './ids';
+import { adCookies, anonymousId, currentTouch, forget, readSources, refCode, session, touchSession, updateSources, type Sources } from './ids';
 import { enqueue, flush, initTransport, retryPending } from './transport';
 import type { Config, Consent, Envelope, OrderData, PageData, Props, Touch } from './types';
 import { cleanUrl, cut, idle, shortToken, store, uuid7 } from './util';
@@ -39,22 +39,18 @@ let pixelsLoaded = false;
 let self: unknown;
 
 function page(): PageData {
-    return W.igrPage ?? {};
+    return W.igrPage || {};
 }
 
 function pageType(): string {
-    const t = page().type ?? 'other';
+    const t = page().type as string;
     return PAGE_TYPES.indexOf(t) >= 0 ? t : 'other';
 }
 
 function touchCtx(t: Touch | undefined): Record<string, unknown> | undefined {
     if (!t) return undefined;
     const o: Record<string, unknown> = {};
-    if (t.utm) o['utm'] = t.utm;
-    if (t.click_ids) o['click_ids'] = t.click_ids;
-    if (t.referrer) o['referrer'] = t.referrer;
-    if (t.landing) o['landing'] = t.landing;
-    if (t.referral_code) o['referral_code'] = t.referral_code;
+    for (const k of ['utm', 'click_ids', 'referrer', 'landing', 'referral_code'] as const) if (t[k]) o[k] = t[k];
     if (t.at) o['at'] = new Date(t.at).toISOString();
     return o;
 }
@@ -106,7 +102,7 @@ function track(name: string, props: Props = {}): Envelope | undefined {
         event_id: uuid7(),
         event: name,
         occurred_at: new Date().toISOString(),
-        source: { type: 'browser', platform: cfg.platform ?? 'woocommerce', site_id: cfg.siteId, sdk: 'tracker/' + __VERSION__ },
+        source: { type: 'browser', platform: cfg.platform || 'woocommerce', site_id: cfg.siteId, sdk: 'tracker/' + __VERSION__ },
         identity,
         context: context(),
         properties: props,
@@ -144,16 +140,16 @@ function pageView(): void {
     track('page.viewed', props);
     const pr = p.product;
     if (t === 'product' && pr && pr.price) {
-        const prop: Props = { product_id: String(pr.id), name: cut(pr.name, 300), price: pr.price, currency: pr.currency ?? cfg.currency, in_stock: pr.inStock !== false };
+        const prop: Props = { product_id: String(pr.id), name: cut(pr.name, 300), price: pr.price, currency: pr.currency || cfg.currency, in_stock: pr.inStock !== false };
         if (pr.variationId) prop['variation_id'] = String(pr.variationId);
         if (pr.sku) prop['sku'] = cut(pr.sku, 100);
         if (pr.categories) prop['category_ids'] = pr.categories.map(String);
         track('product.viewed', prop);
     }
     if (t === 'category' && p.objectId != null) track('category.viewed', { category_id: String(p.objectId), name: cut(p.name, 200) });
-    const q = p.search?.query ?? new URL(location.href).searchParams.get('s');
+    const q = p.search?.query || new URL(location.href).searchParams.get('s');
     if (q) {
-        const sp: Props = { query: cut(q, 300), engine: p.search?.engine ?? (t === 'search' ? 'wp' : 'wc') };
+        const sp: Props = { query: cut(q, 300), engine: p.search?.engine || (t === 'search' ? 'wp' : 'wc') };
         if (p.search?.results != null) sp['results_count'] = p.search.results;
         track('search.performed', sp);
     }
@@ -213,7 +209,7 @@ export function waNumber(href: string): string | null {
     if (!m) return null;
     if (m[1]) return m[1];
     try {
-        return (new URL(href).searchParams.get('phone') ?? '').replace(/\D/g, '');
+        return (new URL(href).searchParams.get('phone') || '').replace(/\D/g, '');
     } catch {
         return '';
     }
@@ -225,11 +221,11 @@ export function waNumber(href: string): string | null {
  */
 export function addWaRef(a: HTMLAnchorElement | { href: string }, conf: Config['waRef']): string | null {
     const num = waNumber(a.href);
-    if (!conf?.enabled || !num || !(conf.numbers ?? []).some((n) => n.replace(/\D/g, '') === num)) return null;
+    if (!conf?.enabled || !num || !(conf.numbers || []).some((n) => n.replace(/\D/g, '') === num)) return null;
     const url = new URL(a.href);
     const token = shortToken(5);
-    const text = url.searchParams.get('text') ?? '';
-    url.searchParams.set('text', (conf.format ?? '{text} (ref: {token})').replace('{text}', text).replace('{token}', token).trim());
+    const text = url.searchParams.get('text') || '';
+    url.searchParams.set('text', (conf.format || '{text} (ref: {token})').replace('{text}', text).replace('{token}', token).trim());
     a.href = url.href;
     return token;
 }
@@ -242,10 +238,10 @@ export function addWaRef(a: HTMLAnchorElement | { href: string }, conf: Config['
 export function addBookingContext(a: HTMLAnchorElement | { href: string }, id: string, src: Sources = readSources(), hub = cfg && cfg.widgetsUrl): void {
     const url = new URL(a.href);
     if (!hub || new URL(hub, location.href).origin != url.origin) return;
-    const t = src.l ?? src.f;
+    const t = src.l || src.f;
     if (id) url.searchParams.set('aid', id);
-    for (const [k, v] of Object.entries(t?.utm ?? {})) url.searchParams.set('utm_' + k, v);
-    for (const [k, v] of Object.entries(t?.click_ids ?? {})) url.searchParams.set(k, v);
+    for (const [k, v] of Object.entries(t?.utm || {})) url.searchParams.set('utm_' + k, v);
+    for (const [k, v] of Object.entries(t?.click_ids || {})) url.searchParams.set(k, v);
     a.href = url.href;
 }
 
@@ -253,9 +249,9 @@ export function addBookingContext(a: HTMLAnchorElement | { href: string }, id: s
 export function classify(el: Element): { kind: string; target: string; label: string; anchor?: HTMLAnchorElement } | null {
     const custom = el.closest('[data-igr-cta]');
     const a = el.closest('a[href]') as HTMLAnchorElement | null;
-    const label = cut(((custom ?? a)?.textContent ?? '').replace(/\s+/g, ' ').trim() || (custom ?? a)?.getAttribute('aria-label'), 300);
+    const label = cut(((custom || a)?.textContent || '').replace(/\s+/g, ' ').trim() || (custom || a)?.getAttribute('aria-label'), 300);
     if (a) {
-        const href = a.getAttribute('href') ?? '';
+        const href = a.getAttribute('href') || '';
         if (waNumber(a.href) !== null) return { kind: 'whatsapp', target: cut(a.href, 2048), label, anchor: a };
         if (/^tel:/i.test(href)) return { kind: 'phone', target: cut(href, 2048), label };
         if (/^mailto:/i.test(href)) return { kind: 'email', target: cut(href.split('?')[0], 2048), label };
@@ -290,7 +286,7 @@ function clicks(): void {
 /** Renueva `_igr_aid` desde el servidor como mucho cada 6 días (Safari ITP). */
 function ping(force: boolean): void {
     if (!cfg.pingUrl) return;
-    const last = Number(store('l', '_igr_pt') ?? 0);
+    const last = Number(store('l', '_igr_pt'));
     if (!force && Date.now() - last < 6 * 86400000) return;
     store('l', '_igr_pt', String(Date.now()));
     fetch(cfg.pingUrl, { credentials: 'same-origin', cache: 'no-store' }).catch(() => store('l', '_igr_pt', null));
@@ -311,8 +307,11 @@ function loadScript(src: string): void {
 function widgets(): void {
     const t = pageType();
     if (!cfg.widgetsUrl || !cfg.widgetsJs || t === 'checkout') return;
-    fetch(cfg.widgetsUrl + '?page_type=' + t + '&path=' + encodeURIComponent(location.pathname), { credentials: 'omit' })
-        .then((r) => (r.ok ? r.json() : null))
+    // Si no llega en 6 s, los espacios de la página no se quedan esperando (0.84.0).
+    Promise.race([
+        fetch(cfg.widgetsUrl + '?page_type=' + t + '&path=' + encodeURIComponent(location.pathname), { credentials: 'omit' }).then((r) => (r.ok ? r.json() : null)),
+        new Promise((ok) => setTimeout(ok, 6e3)),
+    ])
         .catch(() => null)
         .then((data: { widgets?: unknown[]; rewards?: unknown } | null) => {
             if ((data && ((data.widgets && data.widgets.length) || (data.rewards && cfg.account))) || document.querySelector('[data-igr-slot]')) {
@@ -370,30 +369,32 @@ function applyConsent(next: Consent): void {
         startIds();
         retryPending();
     }
+    if (had && !consent.analytics) forget(cfg.cookieDomain);
     pixels();
 }
 
 function command(c: unknown): void {
     if (!Array.isArray(c) || typeof c[0] !== 'string') return;
     const [name, a, b] = c as Cmd;
-    if (name === 'track' && typeof a === 'string') track(a, (b as Props) ?? {});
+    if (name === 'track' && typeof a === 'string') track(a, (b as Props) || {});
     else if (name === 'page') pageView();
     else if (name === 'identify') identify((a as { token?: unknown } | undefined)?.token);
     else if (name === 'consent' && a && typeof a === 'object') {
         const v = a as Partial<Consent>;
-        applyConsent({ analytics: !!v.analytics, marketing: !!v.marketing, source: cut(v.source ?? 'api', 40) });
+        applyConsent({ analytics: !!v.analytics, marketing: !!v.marketing, source: cut(v.source || 'api', 40) });
     } else if (name === 'flush') flush();
 }
 
 function main(): void {
     const c = W.igrConfig;
     if (!c || !c.siteKey || !c.siteId || !c.endpoint) return;
-    const q = (W.igr = W.igr ?? ([] as unknown as NonNullable<IgrWindow['igr']>));
+    const q = (W.igr = W.igr || ([] as unknown as NonNullable<IgrWindow['igr']>));
     if (q.__igr) return;
     q.__igr = true;
     self = q;
     cfg = c;
-    consent = detectConsent(c.consent ?? { analytics: c.consentMode !== 'strict', marketing: false, source: 'none' });
+    const unknown = c.consent || { analytics: c.consentMode !== 'strict', marketing: false, source: 'none' };
+    consent = detectConsent(unknown, c.consentCookies);
     initTransport(c.endpoint, c.siteKey, () => consent.analytics);
 
     refc = refCode();
@@ -413,6 +414,9 @@ function main(): void {
     if (consent.analytics) {
         startIds();
         retryPending();
+    } else if (consent !== unknown && !/^wp/.test(consent.source)) {
+        // Un «no» leído de su cookie. La WP Consent API dice lo mismo antes de responder: ahí se espera a que cambie.
+        forget(c.cookieDomain);
     }
     const pre = q.splice(0, q.length);
     for (const cmd of pre) if (Array.isArray(cmd) && cmd[0] === 'consent') safe(command)(cmd);
@@ -431,8 +435,11 @@ function main(): void {
     q.consent = (): Consent => consent;
     q.flush = flush;
 
-    const refresh = safe(() => applyConsent(detectConsent(consent)));
+    const refresh = safe(() => applyConsent(detectConsent(consent, c.consentCookies)));
     for (const ev of CONSENT_EVENTS) (ev.indexOf('Cookiebot') === 0 ? window : document).addEventListener(ev, refresh);
+    // Los avisos que se leen por su cookie no dicen cuándo respondieron: se mira después de cada toque (0.84.0). Así la
+    // página de llegada, con su anuncio, no se pierde.
+    if (c.consentCookies) document.addEventListener('click', () => setTimeout(refresh, 400), true);
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') flush();
     });

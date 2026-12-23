@@ -103,7 +103,13 @@ function lightbox(root: ShadowRoot, m: Media, r?: Review): void {
     const close = h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar' }, '×');
     const url = safeUrl(m.url) ?? '';
     const media = m.type === 'video' ? h('video', { src: url, controls: true, preload: 'metadata', playsinline: true }) : h('img', { src: url, alt: 'Foto de la reseña' });
-    const box = h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Reseña con foto', tabindex: '-1' }, close, media, r ? reviewItem(r, 'div') : null);
+    // El cursor no sale del visor: al pasar del final vuelve a la X, y antes de la X va al video, con sus controles (0.84.0).
+    const edge = (to: HTMLElement): HTMLElement => {
+        const s = h('span', { tabindex: '0' });
+        s.addEventListener('focus', () => to.focus());
+        return s;
+    };
+    const box = h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Reseña con foto', tabindex: '-1' }, edge(m.type === 'video' ? media : close), close, media, r ? reviewItem(r, 'div') : null, edge(close));
     const lb = h('div', { class: 'lb' }, box);
     const done = (): void => {
         lb.remove();
@@ -111,13 +117,7 @@ function lightbox(root: ShadowRoot, m: Media, r?: Review): void {
     };
     close.addEventListener('click', done);
     lb.addEventListener('click', (e) => e.target === lb && done());
-    lb.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') done();
-        if (e.key === 'Tab') {
-            e.preventDefault();
-            close.focus();
-        }
-    });
+    lb.addEventListener('keydown', (e) => e.key === 'Escape' && done());
     root.append(lb);
     close.focus();
 }
@@ -201,7 +201,9 @@ export function reviews(host: HTMLElement | null, x: Ctx, ctx: Record<string, un
         sort: ctx['sort'] === 'rating' ? 'rating' : 'recent',
     });
     void x.get<Page>('reviews', q(1)).then((r) => {
-        const list = r.status === 200 && Array.isArray(r.data.reviews) ? r.data.reviews : [];
+        // Sin respuesta del hub no se sabe si tiene reseñas: el espacio se recoge (0.84.0).
+        if (r.status !== 200) return collapse(host);
+        const list = Array.isArray(r.data.reviews) ? r.data.reviews : [];
         const root = shadow(host, CSS);
         const id = uid('v');
         const sec = h('section', { 'aria-labelledby': id }, h('h2', { id }, ctx['title'] ? String(ctx['title']) : layout === 'gallery' ? 'Fotos de nuestros clientes' : 'Opiniones de clientes'));

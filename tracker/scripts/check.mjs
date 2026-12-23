@@ -10,13 +10,17 @@ const limits = {
     // Widgets (Fase 3): el runtime y un paquete por familia, cada uno bajo demanda.
     // 0.67.0 (seguridad, G7): +256 porque la dirección de la página que los widgets mandan al hub pasa por el mismo
     // `cleanUrl` del tracker (sin la clave del pedido, tokens, contraseñas ni correos en la consulta).
-    'igr-widgets.js': 5376,
+    // 0.84.0: +512 por el tiempo máximo de cada petición (un botón se quedaba en «Enviando…»), los popups que esperan a que
+    // la persona termine con el aviso de cookies, el chat o lo que escribe, los botones de abajo que se apilan solos y
+    // volver a mostrar el widget a quien se quedó sin su cupón.
+    'igr-widgets.js': 5888,
     // Popup al nivel de Privy (0.30.0, W2–W4): hoja inferior en el celular, imagen al lado, «No, gracias», cuenta
     // regresiva, aplicar el cupón al carrito y «Recíbelo por WhatsApp». Solo cargan cuando un widget de captación aplica
     // y después de la página; el quiz comparte el formulario y la hoja inferior, sin lo demás (lib/popup.ts).
     // 0.34.0 (W11): +256 por los estilos de diseño (redondeado, recto, llamativo) en el formulario compartido; las formas
     // van como variables CSS del hub y el paquete solo las aplica.
-    'igr-w-capture.js': 8448,
+    // 0.84.0: +256 en la captación porque pregunta por el cupón que la tienda todavía está creando y lo muestra al llegar.
+    'igr-w-capture.js': 8704,
     'igr-w-wheel.js': 8448,
     // 0.34.0 (W12): +256 por la barra de progreso (con el camino más largo de las ramas), las opciones con imagen y el
     // resultado en rejilla; solo carga donde hay un quiz.
@@ -27,23 +31,30 @@ const limits = {
     'igr-w-wa.js': 3712,
     'igr-w-commerce.js': 6656, // 0.34.0 (W8): «Agregar al carrito» en cada tarjeta y «Llévalos juntos» con el total; solo carga donde hay un slot de comercio
     'igr-w-reviews.js': 5120,
-    'igr-w-loyalty.js': 6144, // 0.30.0 (W6): suma el botón flotante con su panel, la página del programa ([igr_program]), el historial y las formas de ganar, y el color de la tienda (W2); solo carga donde está el programa
+    // 0.30.0 (W6): suma el botón flotante con su panel, la página del programa ([igr_program]), el historial y las formas de
+    // ganar, y el color de la tienda (W2); solo carga donde está el programa. 0.84.0: +768 por «Tus cupones» con «Copiar» y
+    // «Usar ahora» (lib/coupon.ts), la pregunta antes de canjear y la espera del cupón que la tienda no alcanzó a crear.
+    'igr-w-loyalty.js': 6912,
     'igr-w-survey.js': 3072,
     'igr-w-quote.js': 5120, // un paso por pregunta, tarjetas y el precio animado; solo carga donde está el cotizador
     // Chat de la web (0.26.0): solo carga en sitios con el chat y después de la página (tracker/CLAUDE.md §8). 0.72.0: +256
-    // por la conexión abierta, que quita casi todas las consultas del navegador mientras el chat está a la vista.
-    'igr-w-chat.js': 12544,
+    // por la conexión abierta, que quita casi todas las consultas del navegador mientras el chat está a la vista. 0.84.0:
+    // +128 por los mensajes de a uno (dos seguidos abrían dos conversaciones), la confirmación de que es una persona y el
+    // cursor dentro del chat a pantalla completa.
+    'igr-w-chat.js': 12672,
     // Conversión en la tienda (0.55.0, plugin 0.1.18): la barra de envío gratis, «sale hoy» y cuenta regresiva (con la
     // barra de arriba que empuja la página, lib/pin.ts, compartida con la de captación), el botón de compra fijo, los
     // sugeridos con «Agregar» por la Store API y la popularidad. ≤ 6,25 KB porque son cuatro widgets en un paquete; solo
-    // carga en una tienda donde alguno de ellos aplica y después de la página.
-    'igr-w-store.js': 6400,
+    // carga en una tienda donde alguno de ellos aplica y después de la página. 0.84.0: +128 por el país de los precios
+    // cuando WordPress solo dice «es» y porque las barras cuentan el espacio que ya ocupa el aviso de cookies.
+    'igr-w-store.js': 6528,
     // El aviso por segmento (0.78.0, plugin 0.1.27): salió de igr-w-commerce.js porque el de arriba está en todas las
     // páginas. Trae la barra que empuja la página (lib/pin.ts) y el recuerdo del cierre; solo carga con un aviso activo.
     'igr-w-notice.js': 3584,
     // «Usar saldo» y, desde la 0.56.0 (plugin 0.1.19), el canje de puntos en el checkout (+256: la lista de recompensas
     // con «Canjear», el canje en el hub, aplicar el cupón por el plugin y sus mensajes); solo carga en el checkout con sesión.
-    'igr-wallet.js': 2304,
+    // 0.84.0: +512 por los cupones que la persona ya tiene («Usar»), la pregunta antes de canjear y la espera del cupón.
+    'igr-wallet.js': 2816,
     // Código único por visita de un afiliado (0.56.0, plugin 0.1.19): el plugin lo encola en todas las páginas públicas
     // cuando algún afiliado tiene códigos únicos, así que va con un límite propio y pequeño (objetivo < 1,5 KB). Sin
     // `?ref=` en la URL no hace nada.

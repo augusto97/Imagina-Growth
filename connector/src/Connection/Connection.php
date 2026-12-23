@@ -9,7 +9,12 @@ declare(strict_types=1);
 
 namespace ImaginaGrowth\Connector\Connection;
 
+use ImaginaGrowth\Connector\Backfill\Runner;
+use ImaginaGrowth\Connector\Outbox\Flusher;
+use ImaginaGrowth\Connector\Outbox\Outbox;
+use ImaginaGrowth\Connector\Scheduler;
 use ImaginaGrowth\Connector\Support\Crypto;
+use ImaginaGrowth\Connector\Support\Logger;
 
 /**
  * Lee y guarda `igr_connection` (autoload = no, secreto cifrado) y el estado mínimo
@@ -32,7 +37,7 @@ final class Connection {
 	/**
 	 * Estado mínimo autocargado.
 	 *
-	 * @return array{site_id?:string, db?:string, pv?:string, checked_at?:int}
+	 * @return array{site_id?:string, db?:string, pv?:string, checked_at?:int, cp?:string}
 	 */
 	public static function state(): array {
 		$state = get_option( self::STATE_OPTION, array() );
@@ -61,6 +66,66 @@ final class Connection {
 	 */
 	public static function is_connected(): bool {
 		return '' !== self::site_id();
+	}
+
+	/**
+	 * Dirección del sitio para compararla y mostrarla: sin esquema, `www.` ni barra final. Sale de la opción y no de
+	 * `home_url()`, que los plugins de idiomas cambian en cada petición.
+	 */
+	public static function address(): string {
+		$url = strtolower( trim( (string) get_option( 'home' ) ) );
+		return untrailingslashit( (string) preg_replace( '#^(?:https?://)?(?:www\.)?#', '', $url ) );
+	}
+
+	/**
+	 * ¿Es una copia de prueba de otro sitio? (0.1.30, docs/api-connector.md §4.3). Lo respondió el dueño en el hub para **esta**
+	 * dirección. Se guarda con la dirección: si la copia se publica encima del sitio real, o al revés, la marca no viaja con la
+	 * base de datos. Sin consultas: sale del estado autocargado.
+	 *
+	 * En una copia no se registra ni se envía nada y no se carga nada en el navegador; las claves siguen, para poder corregir la
+	 * respuesta, y cada hora se pregunta si cambió (`SiteCollector::heartbeat`).
+	 */
+	public static function is_copy(): bool {
+		$copy = self::state()['cp'] ?? '';
+		return '' !== $copy && self::address() === $copy;
+	}
+
+	/**
+	 * El hub dijo que esta dirección es una copia de prueba: se borra lo que alcanzó a registrarse y se deja de enviar.
+	 */
+	public static function mark_copy(): void {
+		if ( self::is_copy() ) {
+			return;
+		}
+		self::update_state( array( 'cp' => self::address() ) );
+		Outbox::clear();
+		Logger::info( 'Esta dirección es una copia de prueba del sitio conectado: aquí no se registra ni se envía nada.' );
+	}
+
+	/**
+	 * Ya no es una copia (o nunca lo fue en esta dirección): se vuelve a registrar y a enviar sin esperar.
+	 */
+	public static function clear_copy(): void {
+		if ( ! isset( self::state()['cp'] ) ) {
+			return;
+		}
+		self::update_state( array( 'cp' => null ) );
+		Flusher::forget_failures();
+		Scheduler::ensure_recurring();
+		Runner::continue_pending();
+	}
+
+	/**
+	 * Entorno de WordPress si no es producción (`staging`, `development` o `local`): ayuda al hub a reconocer una copia.
+	 */
+	public static function environment(): string {
+		/**
+		 * Permite corregir el entorno que se le dice al hub.
+		 *
+		 * @param string $environment `wp_get_environment_type()`.
+		 */
+		$environment = (string) apply_filters( 'igr_environment', function_exists( 'wp_get_environment_type' ) ? wp_get_environment_type() : '' );
+		return 'production' !== $environment && 1 === preg_match( '/^[a-z]{3,20}$/', $environment ) ? $environment : '';
 	}
 
 	/**
@@ -274,7 +339,12 @@ final class Connection {
 		);
 		update_option( self::OPTION, $data, false );
 		self::$cache = $data;
-		self::update_state( array( 'site_id' => $data['site_id'] ) );
+		self::update_state(
+			array(
+				'site_id' => $data['site_id'],
+				'cp'      => null,
+			)
+		);
 		\ImaginaGrowth\Connector\Tracking\TrackerConfig::rebuild();
 	}
 
@@ -330,6 +400,7 @@ final class Connection {
 			array(
 				'site_id' => null,
 				'trk'     => null,
+				'cp'      => null,
 			)
 		);
 	}

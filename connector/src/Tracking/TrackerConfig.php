@@ -67,6 +67,7 @@ final class TrackerConfig {
 					),
 					'cd'    => (string) $settings['cookie_domain'],
 					'cur'   => (string) ( $remote['workspace']['currency'] ?? '' ),
+					'co'    => (string) ( $remote['workspace']['country'] ?? '' ),
 					'ban'   => (bool) $settings['banner'],
 					'cm'    => in_array( $mode, array( 'strict', 'informed' ), true ) ? $mode : 'auto',
 					'forms' => (bool) $settings['forms'],
@@ -147,14 +148,15 @@ final class TrackerConfig {
 	}
 
 	/**
-	 * Copia guardada, o null si el tracker está apagado o el sitio desconectado.
+	 * Copia guardada, o null si el tracker está apagado, el sitio desconectado o es una copia de prueba (0.1.30): ahí un popup o el
+	 * chat crearían contactos y cupones de verdad.
 	 *
 	 * @return array<string, mixed>|null
 	 */
 	public static function get(): ?array {
 		$state = Connection::state();
 		$trk   = $state['trk'] ?? null;
-		return is_array( $trk ) && ! empty( $trk['site'] ) ? $trk : null;
+		return is_array( $trk ) && ! empty( $trk['site'] ) && ! Connection::is_copy() ? $trk : null;
 	}
 
 	/**

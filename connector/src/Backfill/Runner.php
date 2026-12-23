@@ -88,6 +88,15 @@ final class Runner {
 	}
 
 	/**
+	 * Vuelve a programar el paso de una importación en curso: al desactivar el plugin se cancelan sus tareas (0.1.30).
+	 */
+	public static function continue_pending(): void {
+		if ( in_array( self::state()['status'] ?? '', array( 'queued', 'running' ), true ) ) {
+			Scheduler::single( Scheduler::BACKFILL );
+		}
+	}
+
+	/**
 	 * Inicia (o reinicia) la importación. No hace HTTP: el primer paso corre en Action Scheduler.
 	 *
 	 * @param string|null $from    Fecha `Y-m-d` (por defecto, hoy − meses configurados).

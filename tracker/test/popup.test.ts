@@ -1,9 +1,11 @@
 /* Popup al nivel de Privy (0.30.0, revisión de módulos W2, W3 y W4): imagen según el diseño, «No, gracias», vencimiento,
  * «Aplicar a mi carrito» y «Recíbelo por WhatsApp». */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reset, setUrl } from './helpers';
 import { BASE, ctx, fakeTracker, hubFetch, overlay, renderer, tick, tracked } from './whelpers';
 import type { WidgetCfg } from '../widgets/lib/types';
+
+const W = window as unknown as Record<string, unknown>;
 
 beforeEach(() => {
     reset();
@@ -198,7 +200,7 @@ describe('popup que convierte (W2 y W4)', () => {
         expect(document.cookie).toContain('igr_cpn=BIENV-8');
         expect(root.querySelector('[role=status]')?.textContent).toContain('el descuento se aplica solo en tu carrito');
 
-        const { applyNow } = await import('../widgets/lib/popup');
+        const { applyNow } = await import('../widgets/lib/coupon');
         const link = document.createElement('link');
         link.rel = 'https://api.w.org/';
         link.href = 'https://tienda.co/?rest_route=/';
@@ -221,7 +223,7 @@ describe('popup que convierte (W2 y W4)', () => {
 describe('«Recíbelo por WhatsApp» (W3)', () => {
     const claim = { number: '573001112233', label: 'Recíbelo por WhatsApp', text: 'Hola, quiero mi cupón' };
 
-    it('abre WhatsApp con el código, avisa al hub con keepalive y cuenta como envío', async () => {
+    it('abre WhatsApp con el código y avisa al hub con keepalive; si no manda el mensaje, vuelve a salir después', async () => {
         const pushed = fakeTracker(true);
         document.cookie = '_igr_aid=aid-12345678; Path=/';
         const calls: { url: string; init?: RequestInit }[] = [];
@@ -251,7 +253,13 @@ describe('«Recíbelo por WhatsApp» (W3)', () => {
         const click = pushed.find((c) => c[1] === 'cta.clicked');
         expect(click?.[2]).toMatchObject({ kind: 'whatsapp', wa_ref: code, label: 'Recíbelo por WhatsApp' });
         expect(tracked(pushed)).toContain('widget.submitted');
-        expect(JSON.parse(localStorage.getItem('_igr_wf') ?? '{}')['wg_01'].s).toBeGreaterThan(0);
+        // Tocar no es enviar (0.84.0): cuenta como un cierre. Si el mensaje llega, el hub ya la reconoce y no se le muestra.
+        const f = JSON.parse(localStorage.getItem('_igr_wf') ?? '{}')['wg_01'] as { s?: number; c?: number };
+        expect(f.s).toBeUndefined();
+        expect(f.c).toBeGreaterThan(0);
+        const { freqAllows } = await import('../widgets/lib/targeting');
+        expect(freqAllows(f, undefined, 'popup', Date.now())).toBe(false);
+        expect(freqAllows(f, undefined, 'popup', Date.now() + 25 * 3600e3)).toBe(true);
         const ok = root.querySelector('[role=status]') as HTMLElement;
         expect(ok.textContent).toContain('Abrimos WhatsApp: envía el mensaje que preparamos y te llega tu cupón al instante.');
         expect((ok.querySelector('a.wa') as HTMLAnchorElement).href).toBe(a.href);
@@ -273,5 +281,124 @@ describe('«Recíbelo por WhatsApp» (W3)', () => {
         a.addEventListener('click', (e) => e.preventDefault());
         a.click();
         expect(root.querySelector('[role=status]')?.textContent).toContain('te llega tu premio al instante');
+    });
+});
+
+describe('el cupón que la tienda no alcanzó a crear (S2, 0.84.0)', () => {
+    const CPN = 'cpn_01JG2M7QABCDEFGHJKMNPQRSTV';
+    const wait = (by: string | null): Record<string, unknown> => ({ ok: true, message: 'Estamos creando tu cupón.', pending: { coupon: CPN, sent_by: by } });
+    const freq = (id = 'wg_01'): Record<string, unknown> => (JSON.parse(localStorage.getItem('_igr_wf') ?? '{}') as Record<string, Record<string, unknown>>)[id] ?? {};
+    const go = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+    const text = (root: ShadowRoot): string => root.querySelector('[role=status]')?.textContent ?? '';
+
+    beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+    afterEach(() => void vi.useRealTimers());
+
+    it('pregunta unos segundos más y, si la tienda lo creó, sale ahí mismo para copiarlo', async () => {
+        const pushed = fakeTracker(true);
+        let asked = 0;
+        const calls = hubFetch({
+            '/submit': () => [200, wait('whatsapp')],
+            ['/coupons/' + CPN]: () => (++asked < 3 ? [200, { status: 'pending' }] : [200, { status: 'ready', message: '¡Listo! Tu cupón es BIENV-9', coupon: { code: 'BIENV-9', description: '10 %' } }]),
+        });
+        const root = await open(base);
+        submit(root);
+        await go(20);
+        expect(text(root)).toBe('Estamos creando tu cupón.');
+        expect(tracked(pushed)).toEqual(['widget.submitted']);
+        await go(6500);
+        expect(calls.filter((c) => c.url.pathname.includes('/coupons/'))).toHaveLength(3);
+        expect(root.querySelector('[role=status] strong')?.textContent).toBe('BIENV-9');
+        expect(text(root)).toContain('¡Listo! Tu cupón es BIENV-9');
+        expect(freq()['s']).toBeGreaterThan(0);
+        // Ya lo tiene: no se pregunta más ni se cuenta otro envío.
+        await go(20000);
+        expect(asked).toBe(3);
+        expect(tracked(pushed)).toEqual(['widget.submitted']);
+    });
+
+    it('si le llega por WhatsApp o correo cuenta como enviado; se pregunta pocas veces y nunca con el popup cerrado', async () => {
+        fakeTracker(true);
+        let asked = 0;
+        hubFetch({ '/submit': () => [200, wait('email')], ['/coupons/' + CPN]: () => [200, (++asked, { status: 'pending' })] });
+        const root = await open(base);
+        submit(root);
+        await go(20);
+        expect(freq()['s']).toBeGreaterThan(0);
+        await go(60000);
+        expect(asked).toBe(5);
+
+        asked = 0;
+        const other = await open({ ...base, id: 'wg_02' });
+        const box = Array.from(document.querySelectorAll('[data-igr-w=popup]')).pop() as HTMLElement;
+        submit(box.shadowRoot as ShadowRoot);
+        await go(20);
+        (box.shadowRoot?.querySelector('.x') as HTMLButtonElement).click();
+        await go(60000);
+        expect(asked).toBe(0);
+        expect(other).toBeTruthy();
+    });
+
+    it('si no hay por dónde mandárselo, el popup le vuelve a salir, aunque ya sea suscriptor', async () => {
+        fakeTracker(true);
+        hubFetch({ '/submit': () => [200, wait(null)], ['/coupons/' + CPN]: () => [200, { status: 'pending' }] });
+        const root = await open(base);
+        submit(root);
+        await go(20);
+        expect(freq()['s']).toBeUndefined();
+        (root.querySelector('.x') as HTMLButtonElement).click();
+        const { freqAllows } = await import('../widgets/lib/targeting');
+        expect(freqAllows(freq() as never, { frequency: { max_views: 1, cooldown_days: 30 } }, 'popup', Date.now())).toBe(true);
+
+        // En la página siguiente sale con su disparador, sin mirar si ya está suscrito.
+        vi.resetModules();
+        const again = vi.fn();
+        hubFetch({ 'visitor.json': () => [200, { subscribed: { whatsapp: true } }] });
+        W['igrPage'] = { type: 'home' };
+        W['igrConfig'] = { widgetsUrl: BASE + 'widgets.json', widgetsJs: 'x' };
+        W['__igrWidgets'] = { widgets: [{ ...base, targeting: { trigger: { type: 'immediate' }, hide_for_subscribers: true, frequency: { max_views: 1, cooldown_days: 30 } } }] };
+        W['__igrW'] = { r: { popup: again } };
+        await import('../widgets/runtime');
+        await go(50);
+        expect(again).toHaveBeenCalledTimes(1);
+
+        // Si esta vez lo cierra, vuelve a la frecuencia de siempre.
+        (W['__igrW'] as { x: { mark: (w: unknown, what: string) => void } }).x.mark({ id: 'wg_01', kind: 'popup', variant: 'a' }, 'close');
+        expect(freqAllows(freq() as never, { frequency: { max_views: 1, cooldown_days: 30 } }, 'popup', Date.now())).toBe(false);
+    });
+
+    it('si ya no se va a poder, lo dice y lo puede pedir otra vez; igual si el hub responde sin cupón (`retry`)', async () => {
+        fakeTracker(true);
+        hubFetch({ '/submit': () => [200, wait('email')], ['/coupons/' + CPN]: () => [200, { status: 'failed' }] });
+        const root = await open(base);
+        submit(root);
+        await go(2100);
+        expect(text(root)).toBe('No pudimos crear tu cupón. Inténtalo de nuevo más tarde.');
+        expect(freq()['s']).toBeUndefined();
+        expect(freq()['r']).toBe(1);
+
+        localStorage.clear();
+        document.querySelectorAll('igr-w').forEach((e) => e.remove());
+        hubFetch({ '/submit': () => [200, { ok: true, message: 'No pudimos generar tu cupón en este momento.', retry: true }] });
+        const next = await open(base);
+        submit(next);
+        await go(20);
+        expect(text(next)).toBe('No pudimos generar tu cupón en este momento.');
+        expect(freq()['r']).toBe(1);
+    });
+
+    it('la ruleta gira al premio y después muestra el cupón que llegó mientras tanto', async () => {
+        fakeTracker(true);
+        hubFetch({
+            '/submit': () => [200, { ...wait('whatsapp'), prize: { key: '10', label: '10 % de descuento' } }],
+            ['/coupons/' + CPN]: () => [200, { status: 'ready', message: 'Ganaste', coupon: { code: 'RUL-1' } }],
+        });
+        const root = await open({ ...base, id: 'wg_s', kind: 'spin_wheel', content: { ...base.content, slices: [{ key: '5', label: '5 %' }, { key: '10', label: '10 %' }] } }, 'spin_wheel');
+        submit(root);
+        await go(2500);
+        expect(root.querySelector('[role=status]')).toBeNull();
+        await go(3000);
+        expect(root.querySelector('[role=status] strong')?.textContent).toBe('RUL-1');
+        expect(root.querySelector('[role=status] h3')?.textContent).toBe('10 % de descuento');
     });
 });

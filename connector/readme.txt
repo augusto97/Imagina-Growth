@@ -3,7 +3,7 @@ Contributors: imaginalaweb
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.1.29
+Stable tag: 0.1.30
 License: Propietaria
 
 Conecta tu sitio WordPress o tu tienda WooCommerce con Imagina Growth: datos de clientes, analítica, mensajería y fidelización, sin poner lento tu sitio.
@@ -15,6 +15,19 @@ El plugin envía a Imagina Growth lo que pasa en tu sitio (pedidos, carritos, cl
 La conexión se hace desde Ajustes → Imagina Growth con el código que te da la plataforma.
 
 == Changelog ==
+
+= 0.1.30 =
+Nada se pierde ni se mezcla (Imagina Growth 0.84.0). Funciona también con una plataforma anterior.
+
+* Si la conexión con Imagina Growth falla, lo que pasa en tu sitio espera y sale completo al volver, aunque hayan pasado días. Lo que se había quedado sin enviar por eso se recupera solo, y lo demás se puede volver a enviar desde la plataforma.
+* Una copia de prueba hecha con las mismas claves ya no mezcla sus datos con los de tu sitio: el plugin te pide decir si es una copia o tu dirección nueva. Una copia no registra, no envía y no muestra popups ni chat.
+* Se respeta la respuesta de más avisos de cookies: Cookie Notice, GDPR Cookie Compliance, Borlabs Cookie, iubenda, WP Cookie Consent y CookieYes. En los sitios que usan uno de ellos se mide solo a quien acepta, salvo que elijas «Informado» en Consentimiento.
+* Desactivar y volver a activar el plugin ya no detiene los envíos.
+* Un popup espera a que la persona termine de escribir, de chatear o de responder el aviso de cookies, y los botones flotantes ya no se tapan entre sí.
+* «Mis recompensas» muestra «Tus cupones», con «Copiar» y «Usar ahora», y pregunta antes de canjear.
+* El chat de la web envía los mensajes en orden: dos seguidos ya no abren dos conversaciones.
+* Los precios se escriben como en el país de la tienda, y el cotizador deja vacías las preguntas opcionales y se usa bien con el teclado.
+* La tabla de envíos ya no crece sin límite en tiendas grandes, y el plugin deja de escribir cada minuto una opción que WordPress carga en todas las páginas.
 
 = 0.1.29 =
 Detalles de la tienda (Imagina Growth 0.81.0). Funciona también con una plataforma anterior.

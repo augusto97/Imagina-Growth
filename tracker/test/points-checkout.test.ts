@@ -1,5 +1,5 @@
 /* Canje de puntos en el checkout (0.56.0, plugin 0.1.19): igr-wallet.js con `[data-igr-points]`. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reset, setUrl } from './helpers';
 import { hubFetch, tick } from './whelpers';
 
@@ -36,6 +36,13 @@ function buttons(s: HTMLElement): HTMLButtonElement[] {
     return Array.from(points(s).querySelectorAll('button'));
 }
 
+/** «Canjear» y, con la pregunta a la vista, «Sí, canjear» (0.84.0). */
+async function redeem(b?: HTMLButtonElement): Promise<void> {
+    b?.click();
+    await tick(420);
+    b?.click();
+}
+
 beforeEach(() => {
     reset();
     vi.resetModules();
@@ -46,6 +53,8 @@ beforeEach(() => {
     delete W['jQuery'];
     delete W['wp'];
 });
+
+afterEach(() => void vi.useRealTimers());
 
 describe('canje de puntos en el checkout', () => {
     it('formatea la compra mínima si llega como monto', async () => {
@@ -96,7 +105,7 @@ describe('canje de puntos en el checkout', () => {
         const s = slot();
         await import('../widgets/wallet');
         await tick();
-        buttons(s)[0]?.click();
+        await redeem(buttons(s)[0]);
         expect(buttons(s).every((b) => b.disabled)).toBe(true);
         await tick();
         expect(calls[0]?.url.href).toBe('https://hub.test/p/pk_x/me?token=' + encodeURIComponent(TOKEN));
@@ -119,23 +128,23 @@ describe('canje de puntos en el checkout', () => {
         await tick();
         const status = (): string | null | undefined => points(s).querySelector('[role=status]')?.textContent;
 
-        buttons(s)[1]?.click();
+        await redeem(buttons(s)[1]);
         await tick();
         expect(status()).toBe('No tienes puntos suficientes para esta recompensa.');
         expect(buttons(s).some((b) => b.disabled)).toBe(false);
 
         answer = [429, { ok: false, error: { code: 'rate_limited' } }];
-        buttons(s)[1]?.click();
+        await redeem(buttons(s)[1]);
         await tick();
         expect(status()).toBe('Estamos procesando otro canje. Inténtalo de nuevo en unos segundos.');
 
         answer = [422, { ok: false, error: { code: 'not_redeemed', message: 'Ya estamos procesando otro canje. Intenta de nuevo en un momento.' } }];
-        buttons(s)[1]?.click();
+        await redeem(buttons(s)[1]);
         await tick();
         expect(status()).toBe('Ya estamos procesando otro canje. Intenta de nuevo en un momento.');
 
         answer = [502, {}];
-        buttons(s)[1]?.click();
+        await redeem(buttons(s)[1]);
         await tick();
         expect(status()).toBe('No pudimos crear tu cupón ahora. Inténtalo de nuevo.');
         expect(buttons(s)).toHaveLength(2);
@@ -152,12 +161,87 @@ describe('canje de puntos en el checkout', () => {
         const s = slot();
         await import('../widgets/wallet');
         await tick();
-        buttons(s)[0]?.click();
+        await redeem(buttons(s)[0]);
         await tick();
         expect(points(s).querySelector('[role=status]')?.textContent).toBe(
             'El monto mínimo para este cupón es $50.000. Tu cupón es PUNTOS-AB12CD: escríbelo en el campo de cupón. Si no terminas la compra, el cupón queda en tu cuenta hasta el 5 de enero.',
         );
         expect(points(s).querySelector('ul')).toBeNull();
+    });
+
+    describe('sin gastar los puntos de más (0.84.0)', () => {
+        const mine = { id: 'cpn_1', code: 'PUNTOS-7K2Q', description: '$10.000 de descuento', expires_at: '2026-12-31', status: 'ready', reward_id: 'rw_desc' };
+
+        it('un toque pregunta; el doble toque no canjea y «No» lo deja como estaba', async () => {
+            const calls = hubFetch({ '/me/redeem': () => [200, { ok: true, balance: 750, coupon: { code: 'X-1' } }], '/me': () => [200, me], '/': () => [200, { ok: true }] });
+            const s = slot();
+            await import('../widgets/wallet');
+            await tick();
+            const status = (): string | null | undefined => points(s).querySelector('[role=status]')?.textContent;
+            const b = buttons(s)[0] as HTMLButtonElement;
+            b.click();
+            b.click();
+            await tick();
+            expect(calls).toHaveLength(1);
+            expect(status()).toBe('¿Canjear 500 puntos por $10.000 de descuento?');
+            expect(b.textContent).toBe('Sí, canjear');
+            buttons(s).find((x) => x.textContent === 'No')?.click();
+            expect(b.textContent).toBe('Canjear');
+            expect(status()).toBe('');
+            expect(buttons(s).map((x) => x.textContent)).toEqual(['Canjear', 'Canjear']);
+        });
+
+        it('los cupones que ya tiene se usan ahí mismo, aunque no le queden puntos, y esa recompensa no se ofrece', async () => {
+            const triggered: string[] = [];
+            W['jQuery'] = () => ({ trigger: (ev: string) => triggered.push(ev) });
+            const later = { ...mine, id: 'cpn_2', code: null, description: 'Envío gratis', status: 'pending', reward_id: 'rw_envio' };
+            const calls = hubFetch({ '/me': () => [200, { ...me, points: { ...me.points, balance: 0 }, rewards: [], coupons: [mine, later] }], '/': () => [200, { ok: true, message: 'Listo: aplicamos tu cupón.' }] });
+            const s = slot();
+            await import('../widgets/wallet');
+            await tick();
+            expect(points(s).hidden).toBe(false);
+            expect(points(s).textContent).toContain('Tus cupones');
+            expect(points(s).querySelector('li')?.textContent).toBe('$10.000 de descuento · vence el 31 de diciembre Usar');
+            expect(points(s).querySelectorAll('li')).toHaveLength(1);
+            expect(buttons(s)[0]?.getAttribute('aria-label')).toBe('Usar $10.000 de descuento');
+            buttons(s)[0]?.click();
+            await tick();
+            expect(calls[1]?.url.href).toBe(PLUGIN);
+            expect(calls[1]?.body).toEqual({ security: 'p456', code: 'PUNTOS-7K2Q' });
+            expect(points(s).querySelector('[role=status]')?.textContent).toBe('Listo: aplicamos tu cupón.');
+            expect(triggered).toEqual(['update_checkout']);
+
+            vi.resetModules();
+            hubFetch({ '/me': () => [200, { ...me, coupons: [mine] }] });
+            const both = slot();
+            await import('../widgets/wallet');
+            await tick();
+            expect(Array.from(points(both).querySelectorAll('li')).map((l) => l.textContent)).toEqual(['$10.000 de descuento · vence el 31 de diciembre Usar', 'Envío gratis · 800 puntos Canjear']);
+        });
+
+        it('si la tienda tarda en crear el cupón, lo espera y lo aplica solo', async () => {
+            let asked = 0;
+            const calls = hubFetch({
+                '/me/redeem': () => [200, { ok: true, balance: 750, pending: { coupon: 'cpn_1' }, message: 'Estamos creando tu cupón.' }],
+                '/me': () => [200, ++asked < 3 ? { ...me, coupons: asked > 1 ? [{ ...mine, code: null, status: 'pending' }] : [] } : { ...me, coupons: [mine] }],
+                '/': () => [200, { ok: true, message: 'Listo: aplicamos tu cupón.' }],
+            });
+            const s = slot();
+            await import('../widgets/wallet');
+            await tick();
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+            const b = buttons(s)[0] as HTMLButtonElement;
+            b.click();
+            await vi.advanceTimersByTimeAsync(450);
+            b.click();
+            await vi.advanceTimersByTimeAsync(10);
+            const status = (): string | null | undefined => points(s).querySelector('[role=status]')?.textContent;
+            expect(status()).toBe('Estamos creando tu cupón.');
+            await vi.advanceTimersByTimeAsync(7000);
+            vi.useRealTimers();
+            expect(calls.at(-1)?.body).toEqual({ security: 'p456', code: 'PUNTOS-7K2Q' });
+            expect(status()).toBe('Listo: aplicamos tu cupón. Si no terminas la compra, el cupón queda en tu cuenta hasta el 31 de diciembre.');
+        });
     });
 
     it('sin recompensas que alcancen, sin sesión o sin el canje en el slot no muestra nada', async () => {

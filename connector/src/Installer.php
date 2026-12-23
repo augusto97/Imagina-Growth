@@ -21,12 +21,18 @@ use ImaginaGrowth\Connector\Outbox\Outbox;
 final class Installer {
 
 	/**
-	 * Activación.
+	 * Activación. Desactivar y volver a activar es lo primero que recomienda cualquier soporte, y al desactivar se cancelan las
+	 * tareas: se programan de nuevo aquí mismo (0.1.30), sin esperar a que alguien entre al administrador, y una importación a
+	 * medias sigue donde iba.
 	 */
 	public static function activate(): void {
 		self::install();
 		if ( false === get_option( Connection::STATE_OPTION ) ) {
 			add_option( Connection::STATE_OPTION, array( 'db' => IGR_DB_VERSION ), '', true );
+		}
+		if ( Connection::is_connected() ) {
+			Scheduler::ensure_recurring();
+			Runner::continue_pending();
 		}
 	}
 

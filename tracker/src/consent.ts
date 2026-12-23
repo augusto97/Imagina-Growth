@@ -1,5 +1,4 @@
-import type { Consent } from './types';
-import { getCookie } from './util';
+import type { BannerRow, Consent } from './types';
 
 /** Eventos de los banners que avisan un cambio de consentimiento (tracker/CLAUDE.md §7). */
 export const CONSENT_EVENTS = [
@@ -18,13 +17,28 @@ interface ConsentWindow {
     Cookiebot?: { hasResponse?: boolean; consent?: { statistics?: boolean; marketing?: boolean } };
 }
 
+const KNOWN: BannerRow[] = [
+    ['complianz', 'cmplz_(statistics|marketing)=', 'cmplz_statistics=allow', 'cmplz_marketing=allow'],
+    ['cookieyes', 'cookieyes-consent=', 'cookieyes-consent=[^;]*analytics:yes', 'cookieyes-consent=[^;]*advertisement:yes'],
+];
+const OWN: BannerRow[] = [['igr-banner', '_igr_consent=', '_igr_consent=\\w*a1', '_igr_consent=\\w*m1']];
+
 /**
- * Estado de consentimiento del visitante, en este orden: WP Consent API,
- * Complianz, CookieYes, Cookiebot, el banner ligero propio y, si no hay
- * ninguna señal, el valor por defecto que calcula el connector.
+ * Estado de consentimiento del visitante. Si el plugin reconoció un aviso que se lee por su cookie
+ * (`igrConfig.consentCookies`, 0.84.0), solo vale ese: la WP Consent API dice «sí» a todo cuando el aviso no la usa. Si no,
+ * en este orden: WP Consent API, Complianz, CookieYes, Cookiebot y el banner ligero propio. Sin respuesta, el valor por
+ * defecto que calcula el connector.
  */
-export function detectConsent(fallback: Consent): Consent {
+export function detectConsent(fallback: Consent, rows: BannerRow[] = []): Consent {
     const w = window as unknown as ConsentWindow;
+    // `unescape` y no `decodeURIComponent`: una cookie ajena mal escrita no puede impedir leer la respuesta.
+    const c = unescape(document.cookie);
+    const has = (p: string): boolean => RegExp(p).test(c);
+    const read = (list: BannerRow[]): Consent | undefined => {
+        for (const [source, seen, a, m] of list) if (has(seen)) return { analytics: has(a), marketing: has(m), source };
+        return undefined;
+    };
+    if (rows[0]) return read(rows) || fallback;
     try {
         if (typeof w.wp_has_consent === 'function') {
             return { analytics: !!w.wp_has_consent('statistics'), marketing: !!w.wp_has_consent('marketing'), source: 'wp-consent-api' };
@@ -32,14 +46,11 @@ export function detectConsent(fallback: Consent): Consent {
     } catch {
         /* la API del banner falló: se sigue con las cookies */
     }
-    const cs = getCookie('cmplz_statistics');
-    const cm = getCookie('cmplz_marketing');
-    if (cs || cm) return { analytics: cs === 'allow', marketing: cm === 'allow', source: 'complianz' };
-    const cy = getCookie('cookieyes-consent');
-    if (cy) return { analytics: /analytics:yes/.test(cy), marketing: /advertisement:yes/.test(cy), source: 'cookieyes' };
     const cb = w.Cookiebot;
-    if (cb && cb.hasResponse && cb.consent) return { analytics: !!cb.consent.statistics, marketing: !!cb.consent.marketing, source: 'cookiebot' };
-    const own = getCookie('_igr_consent');
-    if (own) return { analytics: own.indexOf('a1') >= 0, marketing: own.indexOf('m1') >= 0, source: 'igr-banner' };
-    return fallback;
+    return (
+        read(KNOWN) ||
+        (cb && cb.hasResponse && cb.consent && { analytics: !!cb.consent.statistics, marketing: !!cb.consent.marketing, source: 'cookiebot' }) ||
+        read(OWN) ||
+        fallback
+    );
 }

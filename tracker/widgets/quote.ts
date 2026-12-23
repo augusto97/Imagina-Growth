@@ -104,6 +104,8 @@ function render(root: ShadowRoot, def: Def, x: Ctx): void {
     const cta = cap.cta || 'Ver mi cotización';
     const errs: Record<string, HTMLElement> = {};
     const steps: HTMLFieldSetElement[] = [];
+    // Las preguntas que se pueden dejar vacías (0.84.0); lo demás se responde.
+    const optional = fields.filter((f) => f.required === false).map((f) => 'answers.' + f.key);
     const fill = h('span', { class: 'fl' });
     const count = h('span', { class: 'sm', 'aria-live': 'polite' });
     const progress = h('div', { class: 'pg' }, h('span', { class: 'tr' }, fill), count);
@@ -111,7 +113,7 @@ function render(root: ShadowRoot, def: Def, x: Ctx): void {
     const err = (key: string): HTMLElement => (errs[key] = h('p', { class: 'e', id: uid('e'), 'aria-live': 'polite' }));
     const step = (key: string, type: string, legend: string, icon: string | undefined, ...kids: (Node | null)[]): HTMLElement => {
         const e = err(key);
-        const s = h('fieldset', { 'aria-describedby': e.id, 'data-t': type }, h('legend', null, icon ? icon + ' ' : '', legend), ...kids, e);
+        const s = h('fieldset', { 'aria-describedby': e.id, 'data-t': type, 'data-o': optional.indexOf(key) >= 0 }, h('legend', null, icon ? icon + ' ' : '', legend), ...kids, e);
         steps.push(s);
         form.append(s);
         return e;
@@ -185,25 +187,30 @@ function render(root: ShadowRoot, def: Def, x: Ctx): void {
         const t = s.dataset['t'];
         const i = s.querySelector('input') as HTMLInputElement;
         const v = Number(i.value.replace(',', '.'));
+        const skip = s.hasAttribute('data-o');
         const msg =
             t === 'number'
-                ? i.value.trim() === '' || isNaN(v) || v < Number(i.min) || (i.max !== '' && v > Number(i.max))
+                ? (i.value.trim() === '' ? !skip : isNaN(v) || v < Number(i.min) || (i.max !== '' && v > Number(i.max)))
                     ? 'Escribe un número' + (i.max ? ' entre ' + i.min + ' y ' + i.max : '') + '.'
                     : ''
-                : t === 'select' && !s.querySelector(':checked')
+                : t === 'select' && !skip && !s.querySelector(':checked')
                   ? 'Elige una opción para seguir.'
                   : '';
         if (t !== 'contact') (s.lastChild as HTMLElement).textContent = msg;
         return !msg;
     };
+    // Con las flechas se recorren las opciones, y cada una avisa un cambio: solo el dedo o el ratón pasan de pregunta (0.84.0).
+    let keys = false;
+    form.addEventListener('pointerdown', () => (keys = false));
     steps.forEach((s, k) =>
         s.addEventListener('change', (ev) => {
-            if (s.dataset['t'] === 'select' && (ev.target as HTMLInputElement).type === 'radio' && k < steps.length - 1) setTimeout(() => at === k && check(s) && show(k + 1, true), 200);
+            if (!keys && s.dataset['t'] === 'select' && (ev.target as HTMLInputElement).type === 'radio' && k < steps.length - 1) setTimeout(() => at === k && check(s) && show(k + 1, true), 200);
         }),
     );
     next.onclick = () => check(steps[at] as HTMLFieldSetElement) && show(at + 1, true);
     back.onclick = () => show(at - 1, true);
     form.addEventListener('keydown', (ev) => {
+        keys = true;
         if (ev.key === 'Enter' && !next.hidden) {
             ev.preventDefault();
             next.click();

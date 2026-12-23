@@ -6,7 +6,7 @@
 
 /** Luminancia relativa WCAG de un `#rrggbb`; NaN si no lo es. */
 export function lum(c?: string | null): number {
-    if (!/^#[0-9a-f]{6}$/i.test(c ?? '')) return NaN;
+    if (!/^#[0-9a-f]{6}$/i.test(c || '')) return NaN;
     const n = parseInt((c as string).slice(1), 16);
     return [16, 8, 0].reduce((s, k, i) => {
         const v = ((n >> k) & 255) / 255;
@@ -49,7 +49,7 @@ const SITE_VARS = ['--e-global-color-primary', '--ast-global-color-0', '--global
 export function siteColor(): string | null {
     try {
         const cs = getComputedStyle(document.body);
-        const meta = document.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? '';
+        const meta = document.querySelector('meta[name="theme-color"]')?.getAttribute('content') || '';
         for (const v of SITE_VARS.map((k) => cs.getPropertyValue(k)).concat(meta)) {
             const c = hexOf(v.trim());
             if (c && lum(c) < 0.8) return c.toLowerCase();
@@ -65,6 +65,6 @@ export function siteColor(): string | null {
  * hub (`theme`, con su texto ya legible) o, sin él, el del tema del sitio; vacío si no hay ninguno (queda el de `BASE`).
  */
 export function storeCss(t?: { accent?: string; accent_text?: string }): string {
-    const a = t && /^#[0-9a-f]{6}$/i.test(t.accent ?? '') ? (t.accent as string) : siteColor();
+    const a = t && /^#[0-9a-f]{6}$/i.test(t.accent || '') ? (t.accent as string) : siteColor();
     return a ? ':host{--a:' + a + ';--at:' + ink(a, t?.accent_text) + '}' : '';
 }

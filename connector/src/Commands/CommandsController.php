@@ -61,6 +61,8 @@ final class CommandsController {
 		'config.refresh'            => Handlers\ConfigRefresh::class,
 		// Hub 0.80.0: las tarifas de envío para el enlace de pago del chat.
 		'shipping.quote'            => Handlers\ShippingQuote::class,
+		// Hub 0.84.0 (plugin 0.1.30): volver a enviar, desde el panel, lo que no se pudo enviar.
+		'outbox.retry'              => Handlers\OutboxRetry::class,
 	);
 
 	/**

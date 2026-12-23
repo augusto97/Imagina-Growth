@@ -33,6 +33,8 @@ export interface Frame {
     box: HTMLElement;
     close: () => void;
     submitted: boolean;
+    /** Se quedó sin su cupón: al cerrar, el widget le vuelve a salir (0.84.0). */
+    again?: boolean;
 }
 
 /**
@@ -47,9 +49,12 @@ export function designVars(d: Design): string {
     return s;
 }
 
-/** Contenedor del widget: modal (centro o pantalla completa), esquina, barra o incrustado en un slot. */
-export function frame(live: Live, x: Ctx, layout: string, slot: HTMLElement | null, css = ''): Frame {
-    const host = slot ?? overlayHost(live.kind);
+/**
+ * Contenedor del widget: modal (centro o pantalla completa), esquina, barra o incrustado en un slot. El de esquina toma el
+ * cursor solo si lo pidió la persona (`asked`): si salió solo, se quedaba con lo que estaba escribiendo (0.84.0).
+ */
+export function frame(live: Live, x: Ctx, layout: string, slot: HTMLElement | null, css = '', asked?: unknown): Frame {
+    const host = slot || overlayHost(live.kind);
     const root = shadow(host, FORM_CSS + css);
     const d = live.design;
     const vars = designVars(d);
@@ -60,14 +65,13 @@ export function frame(live: Live, x: Ctx, layout: string, slot: HTMLElement | nu
     const f: Frame = { root, box: h('div'), close: () => undefined, submitted: false };
     f.close = (): void => {
         if (slot) return;
+        const back = modal || document.activeElement === host;
         host.remove();
         x.mark(live, 'close');
+        if (f.again) x.mark(live, 'again');
         if (!f.submitted) x.track('widget.closed', live);
-        try {
-            prev?.focus();
-        } catch {
-            /* sin foco previo */
-        }
+        // Donde estaba, sin mover la página.
+        if (back) prev?.focus?.({ preventScroll: true });
     };
     const closer = (): HTMLButtonElement => {
         const b = h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar' }, '×');
@@ -88,7 +92,7 @@ export function frame(live: Live, x: Ctx, layout: string, slot: HTMLElement | nu
         if (modal) wrap.addEventListener('click', (e) => e.target === wrap && f.close());
         root.append(wrap);
         box.append(closer());
-        setTimeout(() => box.focus(), 0);
+        if (modal || asked) setTimeout(() => box.focus(), 0);
     }
     root.addEventListener('keydown', (ev) => {
         const e = ev as KeyboardEvent;
@@ -113,8 +117,8 @@ export function frame(live: Live, x: Ctx, layout: string, slot: HTMLElement | nu
 
 /** Imagen, título y texto del widget. */
 export function head(f: Frame, title?: string, body?: string, image?: string | null): Node[] {
-    const id = f.box.getAttribute('data-title') ?? uid('t');
-    return [image ? h('img', { class: 'im', src: image, alt: '' }) : null, h('h2', { id }, title ?? ''), body ? h('p', null, body) : null].filter(Boolean) as Node[];
+    const id = f.box.getAttribute('data-title') || uid('t');
+    return [image ? h('img', { class: 'im', src: image, alt: '' }) : null, h('h2', { id }, title || ''), body ? h('p', null, body) : null].filter(Boolean) as Node[];
 }
 
 /** La imagen del primer paso según `image_layout` (W2): ninguna con `text_only`; sin el dato (un hub de antes), arriba. */
@@ -123,19 +127,19 @@ function picture(live: Live): string | null {
 }
 
 function fieldInput(fd: Field, id: string, err: string): HTMLElement {
-    const type = fd.type ?? 'text';
-    const common = { id, name: fd.key, required: !!fd.required, 'aria-required': fd.required ? 'true' : null, 'aria-describedby': err, placeholder: fd.placeholder ?? null };
+    const type = fd.type || 'text';
+    const common = { id, name: fd.key, required: !!fd.required, 'aria-required': fd.required ? 'true' : null, 'aria-describedby': err, placeholder: fd.placeholder || null };
     if (type === 'select') {
-        return h('select', common, h('option', { value: '' }, 'Elige una opción'), ...(fd.options ?? []).map((o) => h('option', { value: o.key }, o.label)));
+        return h('select', common, h('option', { value: '' }, 'Elige una opción'), ...(fd.options || []).map((o) => h('option', { value: o.key }, o.label)));
     }
     const auto: Record<string, string> = { email: 'email', tel: 'tel', phone: 'tel', first_name: 'given-name', last_name: 'family-name', name: 'name', birthday: 'bday' };
-    return h('input', { ...common, type: type === 'phone' ? 'tel' : type, inputmode: type === 'tel' || type === 'phone' ? 'tel' : null, autocomplete: auto[fd.key] ?? auto[type] ?? null, maxlength: 200 });
+    return h('input', { ...common, type: type === 'phone' ? 'tel' : type, inputmode: type === 'tel' || type === 'phone' ? 'tel' : null, autocomplete: auto[fd.key] || auto[type] || null, maxlength: 200 });
 }
 
 /** Valida en el navegador; el hub vuelve a validar. */
 function invalid(fd: Field, v: string): string | null {
     if (!v) return fd.required ? 'Este dato es obligatorio.' : null;
-    const t = fd.type ?? '';
+    const t = fd.type || '';
     if ((t === 'email' || fd.key === 'email') && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return 'Escribe un correo válido.';
     if ((t === 'tel' || t === 'phone' || fd.key === 'phone') && v.replace(/\D/g, '').length < 7) return 'Escribe un número válido.';
     return null;
@@ -179,9 +183,9 @@ export interface Extras {
 
 /** Mensaje final: cupón con «Copiar» y productos del quiz (el hub ya pide confirmar el correo en `message` con doble opt-in). */
 export function success(live: Live, x: Ctx, res: SubmitResult, products?: (res: SubmitResult) => Node | null, more?: Extras['coupon']): HTMLElement {
-    const code = res.coupon?.code ?? '';
+    const code = res.coupon?.code || '';
     const msg = res.message || (live.content.success || '¡Listo! Ya quedaste registrado.').replace(/\{\{\s*codigo\s*\}\}/g, code);
-    const rc = res.referral_coupon?.code ?? '';
+    const rc = res.referral_coupon?.code || '';
     return h(
         'div',
         { class: 'ok', role: 'status', tabindex: '-1' },
@@ -222,7 +226,7 @@ export function form(live: Live, x: Ctx, o: FormOpts): HTMLFormElement {
         el.append(h('div', { class: 'f' }, h('label', { for: id, class: 'l' }, fd.label ?? fd.key), input, err));
     }
     const boxes = o.consents.map((c) => {
-        const cb = h('input', { type: 'checkbox', name: 'consent_' + c.channel, value: '1', 'data-version': c.version ?? null });
+        const cb = h('input', { type: 'checkbox', name: 'consent_' + c.channel, value: '1', 'data-version': c.version || null });
         el.append(h('label', { class: 'ck' }, cb, h('span', null, c.label)));
         return { c, cb };
     });
@@ -240,7 +244,7 @@ export function form(live: Live, x: Ctx, o: FormOpts): HTMLFormElement {
             const v = input.value.trim();
             const msg = invalid(fd, v);
             err.hidden = !msg;
-            err.textContent = msg ?? '';
+            err.textContent = msg || '';
             input.setAttribute('aria-invalid', msg ? 'true' : 'false');
             if (msg && !bad) bad = input;
             if (v) fields[fd.key] = v.slice(0, 200);
@@ -254,14 +258,14 @@ export function form(live: Live, x: Ctx, o: FormOpts): HTMLFormElement {
         btn.disabled = true;
         void send(live, x, { step: o.step, fields, consents, answers: o.answers }).then((r) => {
             btn.disabled = false;
-            const d = r.data ?? {};
+            const d = r.data || {};
             if (r.status === 200 && d.ok !== false) {
                 o.done(d);
                 return;
             }
             if (r.status === 422 && d.errors) {
                 for (const { fd, input, err } of inputs) {
-                    const e = d.errors[fd.key] ?? d.errors['fields.' + fd.key];
+                    const e = d.errors[fd.key] || d.errors['fields.' + fd.key];
                     if (e) {
                         err.hidden = false;
                         err.textContent = Array.isArray(e) ? String(e[0]) : String(e);
@@ -292,8 +296,8 @@ export function send(live: Live, x: Ctx, b: Record<string, unknown>): Promise<Re
 /** Pasos del formulario (`content.steps` o uno solo con los campos del widget). */
 export function steps(live: Live): Step[] {
     const c = live.content;
-    const own = (c.steps ?? []).filter((s) => s && (s.fields?.length || s.consents?.length));
-    return own.length ? own : [{ title: c.title, body: c.body, fields: c.fields ?? [], consents: c.consents ?? [], cta: c.cta }];
+    const own = (c.steps || []).filter((s) => s && (s.fields?.length || s.consents?.length));
+    return own.length ? own : [{ title: c.title, body: c.body, fields: c.fields || [], consents: c.consents || [], cta: c.cta }];
 }
 
 /** Captura con uno o varios pasos y el mensaje final. */
@@ -304,12 +308,12 @@ export function capture(
     opts: { into?: HTMLElement; compact?: boolean; answers?: Record<string, string>; products?: (res: SubmitResult) => Node | null; after?: (res: SubmitResult, show: () => void) => void; extras?: Extras } = {},
 ): void {
     const all = steps(live);
-    const into = opts.into ?? f.box;
+    const into = opts.into || f.box;
     let got: SubmitResult = {};
     const keep = Array.from(into.children).filter((n) => n.classList.contains('x'));
     // El título se queda: el diálogo conserva su nombre accesible.
     const title = (): Node[] => {
-        const tid = f.box.getAttribute('data-title') ?? '';
+        const tid = f.box.getAttribute('data-title') || '';
         const t = live.content.title;
         return t ? [opts.compact ? h('p', { id: tid }, h('strong', null, t)) : h('h2', { id: tid }, t)] : [];
     };
@@ -318,11 +322,32 @@ export function capture(
         into.replaceChildren(...keep, ...title(), ...n);
     };
     const end = (): void => {
-        sent(f, live, x);
+        const p = got.coupon ? undefined : got.pending;
+        let out = false;
         const fin = (): void => {
+            out = true;
             show(success(live, x, got, opts.products, opts.extras && opts.extras.coupon));
             (into.querySelector('[role=status]') as HTMLElement | null)?.focus?.();
         };
+        // Con su cupón, o si le llega por WhatsApp o correo, cuenta como enviado; si no, le vuelve a salir (0.84.0).
+        const settle = (ok: unknown): void => x.mark(live, (f.again = !ok) ? 'again' : 'submit');
+        // La tienda no alcanzó a crearlo: se pregunta unos segundos más mientras la persona siga ahí.
+        const ask = (n: number): void =>
+            void setTimeout(() => {
+                if (!p || !into.isConnected) return;
+                void x.get<SubmitResult & { status?: string }>('coupons/' + p.coupon).then(({ data: d }) => {
+                    const ok = d.status === 'ready';
+                    if (ok || d.status === 'failed') {
+                        got = { ...got, ...(ok ? d : { message: 'No pudimos crear tu cupón. Inténtalo de nuevo más tarde.' }) };
+                        settle(ok);
+                        if (out) fin();
+                    } else if (n) ask(n - 1);
+                });
+            }, 2e3);
+        f.submitted = true;
+        settle(p ? p.sent_by : !got.retry);
+        x.track('widget.submitted', live);
+        if (p) ask(4);
         if (opts.after) opts.after(got, fin);
         else fin();
     };
@@ -333,19 +358,19 @@ export function capture(
         // Imagen al lado (W2): solo en el diálogo; en la ruleta y en un espacio de la página va arriba.
         const side = !!img && live.design.image_layout === 'image_left' && into === f.box && f.box.matches('.bd>*');
         if (!opts.compact) nodes.push(...head(f, i === 0 ? live.content.title : s.title ?? live.content.title, i === 0 ? live.content.body : s.body, side ? null : img));
-        else if (live.content.title) nodes.push(h('p', { id: f.box.getAttribute('data-title') ?? '' }, h('strong', null, live.content.title), live.content.body ? ' ' + live.content.body : ''));
+        else if (live.content.title) nodes.push(h('p', { id: f.box.getAttribute('data-title') || '' }, h('strong', null, live.content.title), live.content.body ? ' ' + live.content.body : ''));
         nodes.push(
             form(live, x, {
                 step: i + 1,
-                fields: s.fields ?? [],
-                consents: s.consents ?? [],
-                cta: s.cta ?? live.content.cta,
+                fields: s.fields || [],
+                consents: s.consents || [],
+                cta: s.cta || live.content.cta,
                 answers: opts.answers,
                 // Saltarse un paso posterior muestra el resultado de los anteriores (p. ej. el cupón del correo).
                 no: i > 0 ? s.no : undefined,
                 skip: end,
                 done: (res) => {
-                    got = { ...got, ...res, coupon: res.coupon ?? got.coupon, referral_coupon: res.referral_coupon ?? got.referral_coupon };
+                    got = { ...got, ...res, coupon: res.coupon || got.coupon, referral_coupon: res.referral_coupon || got.referral_coupon };
                     if (i + 1 < all.length) render(i + 1);
                     else end();
                 },

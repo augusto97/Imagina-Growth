@@ -72,7 +72,7 @@ export function readSources(): Sources {
 export function updateSources(touch: Touch | null, domain?: string, nowMs: number = Date.now()): Sources {
     const s = readSources();
     const landing = { landing: cut(location.origin + location.pathname, 300), at: nowMs };
-    if (!s.f || (s.f.at ?? 0) < nowMs - 90 * DAY * 1000) s.f = touch ?? landing;
+    if (!s.f || (s.f.at || 0) < nowMs - 90 * DAY * 1000) s.f = touch || landing;
     if (touch) s.l = touch;
     setCookie(SRC, JSON.stringify(s), 90 * DAY, domain);
     return s;
@@ -98,13 +98,13 @@ export function session(touch: Touch | null, domain?: string): { id: string; ent
     let id = getCookie(SID);
     let entry: Touch | null = null;
     try {
-        entry = JSON.parse(store('s', SE) ?? 'null') as Touch | null;
+        entry = JSON.parse(store('s', SE) as string) as Touch | null; // sin nada guardado, `null`
     } catch {
         entry = null;
     }
     const changed =
         !!touch && !!entry &&
-        ((touch.utm?.campaign ?? '') !== (entry.utm?.campaign ?? '') ||
+        (touch.utm?.campaign !== entry.utm?.campaign ||
             CLICKS.some((k) => !!touch.click_ids?.[k] && touch.click_ids[k] !== entry?.click_ids?.[k]));
     if (!id || !/^[A-Za-z0-9_.-]{4,64}$/.test(id) || changed) {
         id = 's_' + uuid4().replace(/-/g, '').slice(0, 20);
@@ -113,6 +113,14 @@ export function session(touch: Touch | null, domain?: string): { id: string; ent
     }
     setCookie(SID, id, 1800, domain);
     return { id, entry };
+}
+
+/** Quien retira su permiso (o ya había dicho que no) no se queda con nuestras cookies de medición (0.84.0). */
+export function forget(domain?: string): void {
+    for (const k of [AID, SID, SRC]) {
+        setCookie(k, '', 0, domain);
+        store('l', k, null);
+    }
 }
 
 /** Renueva la sesión (30 min deslizantes) en cada evento. */

@@ -1,8 +1,11 @@
 /*
  * Banner de cookies ligero y propio (cumplimiento.md §3.3, modo «informado»).
  * Solo se carga si el sitio no tiene otro banner y el dueño lo activó.
- * Guarda la decisión en `_igr_consent` (a1m1 = analítica sí, marketing sí).
+ * Guarda la decisión en `_igr_consent` (a1m1 = analítica sí, marketing sí). En una pantalla angosta ocupa todo el ancho:
+ * mientras está, los botones flotantes suben lo que mide (0.84.0) y los popups esperan la respuesta (widgets/runtime.ts).
  */
+import { low } from '../widgets/lib/pin';
+
 interface BannerConf {
     text: string;
     accept: string;
@@ -30,7 +33,7 @@ function render(b: BannerConf): void {
     const box = document.createElement('div');
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', b.text.slice(0, 60));
-    box.className = 'b';
+    box.className = innerWidth < 800 ? 'b bottom' : 'b';
     const p = document.createElement('p');
     p.textContent = b.text + ' ';
     if (b.privacyUrl) {
@@ -48,12 +51,13 @@ function render(b: BannerConf): void {
     no.onclick = () => decide(false, host);
     const style = document.createElement('style');
     style.textContent =
-        '.b{position:fixed;inset:auto 12px 12px 12px;z-index:2147483000;max-width:640px;margin:0 auto;background:#111827;color:#f9fafb;font:14px/1.45 system-ui,sans-serif;border-radius:10px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center;flex-wrap:wrap}' +
+        '.b{position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483000;max-width:640px;margin:0 auto;background:#111827;color:#f9fafb;font:14px/1.45 system-ui,sans-serif;border-radius:10px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center;flex-wrap:wrap}' +
         'p{margin:0;flex:1 1 260px}a{color:#bfdbfe}button{font:inherit;border-radius:8px;padding:8px 14px;cursor:pointer;border:1px solid #9ca3af;background:transparent;color:#f9fafb}' +
         'button.y{background:#f9fafb;color:#111827;border-color:#f9fafb}button:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}';
     box.append(p, no, yes);
     root.append(style, box);
     document.body.appendChild(host);
+    if (box.className !== 'b') low(box);
 }
 
 try {

@@ -38,7 +38,7 @@ export const BASE =
 
 /** Shadow DOM del host con los estilos base y los del widget. */
 export function shadow(host: HTMLElement, css: string): ShadowRoot {
-    const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
+    const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
     root.replaceChildren(h('style', null, BASE + css));
     return root;
 }
@@ -59,10 +59,14 @@ export function collapse(slot: HTMLElement | null): void {
     }
 }
 
-/** Los widgets hablan español: el idioma de la página si es español; si no, es-CO. */
+/**
+ * Los widgets hablan español: el de la página si dice de qué país. Con «es» a secas, lo más común en WordPress, u otro
+ * idioma, el del país de la tienda o el de su moneda: «es» solo escribe «291.400 COP» y no «$ 291.400» (0.84.0).
+ */
 export function loc(): string {
     const l = document.documentElement.lang || '';
-    return /^es([-_]|$)/i.test(l) ? l.replace('_', '-') : 'es-CO';
+    const c = (window as unknown as { igrConfig?: { country?: string; currency?: string } }).igrConfig || {};
+    return /^es[-_]./i.test(l) ? l.replace('_', '-') : 'es-' + (c.country || (c.currency || 'CO').slice(0, 2));
 }
 
 /** Monto en la moneda de la tienda, sin decimales si no los tiene («$ 150.000»). */
@@ -92,7 +96,7 @@ export const STARS_CSS = '.st{display:inline-flex;align-items:center;gap:2px}.sb
 /** Registra los renderizadores de un paquete en el runtime. */
 export function register(map: Record<string, Renderer>): void {
     const w = window as unknown as { __igrW?: { r: Record<string, Renderer> } };
-    const reg = (w.__igrW = w.__igrW ?? { r: {} });
+    const reg = (w.__igrW = w.__igrW || { r: {} });
     for (const k in map) reg.r[k] = map[k] as Renderer;
 }
 
@@ -136,7 +140,7 @@ export function productCard(
         { class: 'pc' },
         h(
             'a',
-            { href: safeUrl(p.url) ?? '#' },
+            { href: safeUrl(p.url) || '#' },
             safeUrl(p.image) ? h('img', { src: safeUrl(p.image), alt: '', loading: 'lazy', decoding: 'async', width: 300, height: 300 }) : h('span', { class: 'pi' }),
             h('span', { class: 'pn' }, p.name),
         ),

@@ -6,6 +6,12 @@ export interface Consent {
     source: string;
 }
 
+/**
+ * Cómo guarda su respuesta un aviso de cookies (0.84.0): su nombre y tres patrones que se buscan en las cookies ya legibles
+ * (respondió, aceptó analítica y aceptó marketing).
+ */
+export type BannerRow = [source: string, seen: string, analytics: string, marketing: string];
+
 export interface Config {
     siteId: string;
     siteKey: string;
@@ -13,6 +19,8 @@ export interface Config {
     platform?: 'woocommerce' | 'wordpress';
     consentMode?: 'strict' | 'informed';
     consent?: Consent;
+    /** El aviso que reconoció el plugin y no está en `consent.ts` (0.84.0). */
+    consentCookies?: BannerRow[];
     cookieDomain?: string;
     pingUrl?: string;
     waRef?: { enabled?: boolean; format?: string; numbers?: string[] };

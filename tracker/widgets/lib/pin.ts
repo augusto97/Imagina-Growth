@@ -13,7 +13,7 @@ export function pin(bar: HTMLElement): () => void {
     const moved: [HTMLElement, number, string][] = [];
     const seen: Element[] = [];
     for (const px of [8, innerWidth / 2, innerWidth - 8]) {
-        for (const hit of document.elementsFromPoint?.(px, base + 2) ?? []) {
+        for (const hit of document.elementsFromPoint?.(px, base + 2) || []) {
             for (let e: Element | null = hit; e && e !== document.body && e !== de && seen.indexOf(e) < 0; e = e.parentElement) {
                 seen.push(e);
                 const cs = getComputedStyle(e);
@@ -48,13 +48,13 @@ export function pin(bar: HTMLElement): () => void {
 /**
  * Una barra de abajo no tapa los botones flotantes (0.78.0): el chat, WhatsApp y los demás suben lo que mide la más alta que
  * se ve (`--igb` en `<html>`: sus estilos la heredan, sin importar qué paquete cargó primero). Se mira la página cada vez
- * porque la barra de la tienda y la de captación van en paquetes distintos.
+ * porque la barra de la tienda, la de captación y el aviso de cookies propio (0.84.0, con su margen) van en paquetes distintos.
  */
 export function lift(): void {
     let px = 0;
-    document.querySelectorAll('igr-w').forEach((w) => {
+    document.querySelectorAll('igr-w,[data-igr-banner]').forEach((w) => {
         const b = w.shadowRoot?.querySelector<HTMLElement>('.bottom,.sb.on');
-        if (b) px = Math.max(px, b.offsetHeight);
+        if (b) px = Math.max(px, b.offsetHeight + (parseFloat(getComputedStyle(b).bottom) || 0));
     });
     document.documentElement.style.setProperty('--igb', px + 'px');
 }

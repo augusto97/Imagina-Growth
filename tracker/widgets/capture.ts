@@ -9,7 +9,7 @@ import { h, linkUrl, overlayHost, register, shadow } from './lib/dom';
 import { FORM_CSS, capture, designVars, frame, sent, type Frame } from './lib/forms';
 import { low, pin } from './lib/pin';
 import { POPUP_CSS, extras } from './lib/popup';
-import type { Ctx, Live } from './lib/types';
+import type { Renderer } from './lib/types';
 
 const CSS =
     // Barra: fondo y texto del tema (como la vista previa del panel) y el botón con el acento; todo legible (designVars).
@@ -19,7 +19,7 @@ const CSS =
     // Celular: una sola línea (texto cortado, el botón y la X); el formulario se abre con el botón y el texto completo al tocarlo.
     '@media (max-width:600px){.br{flex-wrap:nowrap;justify-content:flex-start;gap:8px;padding:6px 44px 6px 12px;font-size:14px}.br>p{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.br .op,.br .go{display:inline-block;flex:none;padding:6px 12px}.br:not(.o) form{display:none}.br.o{flex-wrap:wrap}.br.o>p{white-space:normal}.br.o .op{display:none}.br.o form{flex:1 1 100%}.br .x{padding:6px 8px}}' +
-    '.tz{position:fixed;bottom:calc(16px + var(--igb,0px));left:16px;z-index:2147482999;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25)}.tz.right{left:auto;right:16px}' +
+    '.tz{position:fixed;bottom:calc(16px + var(--igb,0px) + var(--igs,0px));left:16px;z-index:2147482998;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25)}.tz.right{left:auto;right:16px}' +
     POPUP_CSS;
 
 /** La barra de arriba empuja la página (lib/pin.ts); la X y Esc (`f.close`) la devuelven. */
@@ -34,10 +34,9 @@ function pinFrame(f: Frame): void {
     };
 }
 
-function overlay(layout?: string): (host: HTMLElement | null, live: Live | null, x: Ctx) => void {
-    return (_host, live, x) => {
-        if (!live) return;
-        capture(frame(live, x, layout ?? live.design.layout ?? 'center', null, CSS), live, x, { extras });
+function overlay(layout?: string): Renderer {
+    return (_host, live, x, c) => {
+        if (live) capture(frame(live, x, layout || live.design.layout || 'center', null, CSS, c['asked']), live, x, { extras });
     };
 }
 
@@ -70,7 +69,7 @@ register({
             go?.addEventListener('click', () => {
                 sent(f, live, x);
             });
-            box.replaceChildren(...keep, h('p', { id: box.getAttribute('data-title') ?? '' }, h('strong', null, c.title ?? ''), c.body ? ' ' + c.body : ''), go ?? '');
+            box.replaceChildren(...keep, h('p', { id: box.getAttribute('data-title') || '' }, h('strong', null, c.title || ''), c.body ? ' ' + c.body : ''), go || '');
         }
         // Tocar el texto cortado lo muestra completo.
         box.addEventListener('click', (e) => {
@@ -87,9 +86,10 @@ register({
         // El botón con el acento de la marca y su texto legible.
         const tab = h('button', { type: 'button', class: 'tz' + pos, 'aria-haspopup': 'dialog', style: designVars(live.design) }, live.content.teaser || live.content.title || 'Ver oferta');
         root.append(tab);
+        x.stack(4, tab);
         tab.addEventListener('click', () => {
             host.remove();
-            capture(frame(live, x, live.design.layout ?? 'center', null, CSS), live, x, { extras });
+            capture(frame(live, x, live.design.layout || 'center', null, CSS, 1), live, x, { extras });
         });
     },
 });

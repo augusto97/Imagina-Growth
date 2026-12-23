@@ -53,14 +53,14 @@ export const CHUNKS: Record<string, string> = {
 function cookie(name: string): string | null {
     const m = document.cookie.match('(?:^|; )' + name + '=([^;]*)');
     try {
-        return m ? decodeURIComponent(m[1] ?? '') : null;
+        return m ? decodeURIComponent(m[1] as string) : null;
     } catch {
         return null;
     }
 }
 
 function reg(): NonNullable<RW['__igrW']> {
-    return (W.__igrW = W.__igrW ?? { r: {} });
+    return (W.__igrW = W.__igrW || { r: {} });
 }
 
 function consented(): boolean {
@@ -81,7 +81,7 @@ function freqStore(): Storage | null {
 }
 function freqAll(): Record<string, Freq> {
     try {
-        const v = JSON.parse(freqStore()?.getItem(FREQ) ?? '{}') as Record<string, Freq>;
+        const v = JSON.parse(freqStore()?.getItem(FREQ) || '{}') as Record<string, Freq>;
         return v && typeof v === 'object' ? v : {};
     } catch {
         return {};
@@ -90,7 +90,7 @@ function freqAll(): Record<string, Freq> {
 
 function touches(): { utm?: Record<string, string>; referral_code?: string }[] {
     try {
-        const s = JSON.parse(cookie('_igr_src') ?? '{}') as Record<string, { utm?: Record<string, string>; referral_code?: string }>;
+        const s = JSON.parse(cookie('_igr_src') || '{}') as Record<string, { utm?: Record<string, string>; referral_code?: string }>;
         return [s['l'], s['f']].filter(Boolean) as { utm?: Record<string, string>; referral_code?: string }[];
     } catch {
         return [];
@@ -110,7 +110,7 @@ export function env(): Env {
     });
     const lower = (u?: Record<string, string>): Record<string, string> => {
         const o: Record<string, string> = {};
-        for (const k in u ?? {}) o[k] = String(u?.[k]).toLowerCase();
+        for (const k in u || {}) o[k] = String(u?.[k]).toLowerCase();
         return o;
     };
     let coarse = false;
@@ -120,19 +120,54 @@ export function env(): Env {
         /* sin matchMedia */
     }
     return {
-        pageType: W.igrPage?.type ?? 'other',
+        pageType: W.igrPage?.type || 'other',
         path: location.pathname,
         device: device(innerWidth, coarse),
         utm: [now].concat(touches().map((t) => lower(t.utm))),
-        ref: urlRef() ?? touches().map((t) => t.referral_code).filter(Boolean)[0] ?? null,
+        ref: urlRef() || touches().map((t) => t.referral_code).filter(Boolean)[0] || null,
         cart: Number(cookie('_igr_ct')) || 0,
     };
 }
 
+/** Los botones flotantes de la página: su orden, el botón y lo más alto de su grupo (en WhatsApp, el de llamar). */
+const pile: [number, HTMLElement, HTMLElement][] = [];
+
+/**
+ * Los botones flotantes no se tapan (0.84.0): el que cae sobre otro sube lo justo con `--igs` en su `<igr-w>`, que suman sus
+ * estilos. El orden es fijo (chat, WhatsApp, recompensas, quiz, recordatorio) y no el de carga: no cambian de lugar entre
+ * páginas. Se mide con `offset*` porque las animaciones no lo mueven.
+ */
+function restack(): void {
+    const used: [number, number, number, number][] = [];
+    for (const [, el, top] of pile.sort((a, b) => a[0] - b[0])) {
+        const host = (el.getRootNode() as ShadowRoot).host as HTMLElement | undefined;
+        if (!host || !el.offsetHeight) continue;
+        host.style.setProperty('--igs', '0px');
+        const low = (e: HTMLElement): number => parseFloat(getComputedStyle(e).bottom) || 0;
+        const left = el.offsetLeft;
+        const right = left + el.offsetWidth;
+        const from = low(el);
+        const tall = low(top) + top.offsetHeight - from;
+        let at = from;
+        for (const u of used) if (u[0] < right + 8 && u[1] > left - 8 && u[2] < at + tall + 8 && u[3] > at - 8) at = u[3] + 10;
+        host.style.setProperty('--igs', at - from + 'px');
+        used.push([left, right, at, at + tall]);
+        used.sort((a, b) => a[2] - b[2]);
+    }
+}
+
+function stack(n: number, el: HTMLElement, top = el): void {
+    pile.push([n, el, top]);
+    // Avisa al pintarse, al cambiar de tamaño y al quitarse; el lado puede cambiar con el ancho de la ventana.
+    if (typeof ResizeObserver === 'function') new ResizeObserver(restack).observe(el);
+    else restack();
+    addEventListener('resize', restack);
+}
+
 /** Contexto que se comparte con los paquetes. */
 export function makeCtx(base: string): Ctx {
-    const cfg = W.igrConfig ?? {};
-    const data = W.__igrWidgets ?? {};
+    const cfg = W.igrConfig || {};
+    const data = W.__igrWidgets || {};
     const qs = (q: Record<string, unknown> = {}): string => {
         const p: string[] = [];
         for (const k in q) {
@@ -145,12 +180,23 @@ export function makeCtx(base: string): Ctx {
         r
             .json()
             .catch(() => null)
-            .then((d) => ({ status: r.status, data: (d ?? {}) as T }));
-    const fail = <T>(): Res<T> => ({ status: 0, data: {} as T });
+            .then((d) => ({ status: r.status, data: (d || {}) as T }));
+    // Con tiempo máximo (0.84.0): si el hub no contesta, responde como sin red y cada widget recoge su espacio.
+    const ask = <T>(path: string, ms: number, init?: RequestInit): Promise<Res<T>> => {
+        const c = new AbortController();
+        const t = setTimeout(() => c.abort(), ms);
+        return fetch(base + path, { credentials: 'omit', signal: c.signal, ...init })
+            .then((r) => parse<T>(r))
+            .catch(() => ({ status: 0, data: {} as T }))
+            .then((r) => {
+                clearTimeout(t);
+                return r;
+            });
+    };
     const x: Ctx = {
         base,
-        currency: cfg.currency ?? 'COP',
-        pageType: W.igrPage?.type ?? 'other',
+        currency: cfg.currency || 'COP',
+        pageType: W.igrPage?.type || 'other',
         aid: () => (consented() ? cookie('_igr_aid') : null),
         token: () => W.igrUser?.token,
         ref: () => env().ref,
@@ -163,14 +209,19 @@ export function makeCtx(base: string): Ctx {
         },
         mark: (w, what) => {
             const all = freqAll();
-            const f: Freq = all[w.id] ?? {};
+            let f: Freq = all[w.id] || {};
             const now = Date.now();
             if (what === 'view') {
-                f.v = (f.v ?? 0) + 1;
+                f.v = (f.v || 0) + 1;
                 f.t = now;
                 if (w.variant) f.k = w.variant;
-            } else if (what === 'close') f.c = now;
-            else f.s = now;
+            } else if (what === 'submit') f.s = now;
+            // Se quedó sin su cupón (0.84.0): le sale otra vez, y si entonces lo cierra vuelve a la frecuencia de siempre.
+            else if (what === 'again') f = { k: f.k, r: 1 };
+            else {
+                f.c = now;
+                delete f.r;
+            }
             all[w.id] = f;
             try {
                 freqStore()?.setItem(FREQ, JSON.stringify(all));
@@ -179,16 +230,16 @@ export function makeCtx(base: string): Ctx {
             }
             if (what === 'close' && MODAL.indexOf(w.kind) >= 0) busy = false;
         },
-        get: <T>(path: string, q?: Record<string, unknown>) => fetch(base + path + qs(q), { credentials: 'omit' }).then((r) => parse<T>(r), () => fail<T>()),
-        post: <T>(path: string, body: Record<string, unknown>) =>
-            fetch(base + path, { method: 'POST', body: JSON.stringify(body), credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=UTF-8' } }).then((r) => parse<T>(r), () => fail<T>()),
+        get: <T>(path: string, q?: Record<string, unknown>) => ask<T>(path + qs(q), 6e3),
+        post: <T>(path: string, body: Record<string, unknown>) => ask<T>(path, 2e4, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=UTF-8' } }),
+        stack,
         // Sin claves de pedido, tokens ni correos en la consulta, igual que el tracker (0.67.0, G7).
         pageUrl: () => (consented() ? cleanUrl(location.href).href : location.origin + location.pathname),
-        widget: (id) => (data.widgets ?? []).find((w) => w && w.id === id),
+        widget: (id) => (data.widgets || []).find((w) => w && w.id === id),
         live: (w): Live => {
             const aid = x.aid();
             const v = pickVariant(w, aid ? aid + ':' + w.id : null, freqAll()[w.id]?.k);
-            return { id: w.id, kind: w.kind, variant: v ? v.key : null, content: { ...(w.content ?? {}), ...(v?.content ?? {}) }, design: { ...(w.design ?? {}), ...(v?.design ?? {}) }, raw: w };
+            return { id: w.id, kind: w.kind, variant: v ? v.key : null, content: { ...(w.content || {}), ...(v?.content || {}) }, design: { ...(w.design || {}), ...(v?.design || {}) }, raw: w };
         },
         consents: Array.isArray(data.consents) ? data.consents : [],
         theme: data.theme,
@@ -210,7 +261,7 @@ const shown: Record<string, boolean> = {};
 const loading: Record<string, Promise<void>> = {};
 
 function chunkUrl(name: string): string {
-    const js = W.igrConfig?.widgetsJs ?? '';
+    const js = W.igrConfig?.widgetsJs || '';
     return js.replace(/igr-widgets\.js/, 'igr-w-' + name + '.js');
 }
 
@@ -221,7 +272,7 @@ export function need(kind: string): Promise<Renderer | undefined> {
     const name = CHUNKS[kind];
     if (!name) return Promise.resolve(undefined);
     loading[name] =
-        loading[name] ??
+        loading[name] ||
         new Promise<void>((ok) => {
             const s = document.createElement('script');
             s.async = true;
@@ -251,7 +302,7 @@ export function show(w: WidgetCfg, forced = false): void {
     shown[w.id] = true;
     if (modal) busy = true;
     const live = x.live(w);
-    void run(w.kind, null, live, {}).then((ok) => {
+    void run(w.kind, null, live, { asked: forced }).then((ok) => {
         if (ok) {
             x.mark(live, 'view');
             x.track('widget.shown', live);
@@ -262,7 +313,7 @@ export function show(w: WidgetCfg, forced = false): void {
 let visitorP: Promise<Visitor> | undefined;
 function visitor(): Promise<Visitor> {
     const aid = x.aid();
-    visitorP = visitorP ?? x.get<Visitor>('visitor.json', aid ? { aid } : {}).then((r) => (r.status === 200 && r.data ? r.data : {}));
+    visitorP = visitorP || x.get<Visitor>('visitor.json', aid ? { aid } : {}).then((r) => (r.status === 200 && r.data ? r.data : {}));
     return visitorP;
 }
 
@@ -279,9 +330,9 @@ function launcher(w: WidgetCfg): void {
     const css = document.createElement('style');
     const b = document.createElement('button');
     css.textContent =
-        ':host{all:initial;font-family:inherit}button{position:fixed;bottom:calc(16px + var(--igb,0px));' +
+        ':host{all:initial;font-family:inherit}button{position:fixed;bottom:calc(16px + var(--igb,0px) + var(--igs,0px));' +
         (d.position === 'right' ? 'right' : 'left') +
-        ':16px;z-index:2147482999;max-width:calc(100% - 32px);padding:12px 20px;border:0;border-radius:99px;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);background:' +
+        ':16px;z-index:2147482998;max-width:calc(100% - 32px);padding:12px 20px;border:0;border-radius:99px;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);background:' +
         (d.accent || '#1d4ed8') +
         ';color:' +
         (d.accent_text || '#fff') +
@@ -292,18 +343,39 @@ function launcher(w: WidgetCfg): void {
     host.setAttribute('data-igr-w', 'launcher');
     host.attachShadow({ mode: 'open' }).append(css, b);
     document.body.appendChild(host);
+    stack(3, b);
+}
+
+const t0 = Date.now();
+
+/**
+ * ¿Abrir algo encima estorba (0.84.0)? La persona escribe (en la página, en el chat o dentro de un `iframe`), tiene el chat
+ * abierto o le falta responder el aviso de cookies propio (hasta 15 segundos: hay quien no lo responde nunca). Un campo que
+ * el tema enfoca solo al cargar no cuenta: la persona todavía no ha tocado nada.
+ */
+function occupied(): boolean {
+    if (document.querySelector('[data-igr-banner]') && Date.now() - t0 < 15e3) return true;
+    if (document.querySelector('[data-igr-w=chat]')?.shadowRoot?.querySelector('.on')) return true;
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
+    let a = document.activeElement;
+    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+    return !!a && (/^(TEXTAREA|SELECT|IFRAME)$/.test(a.tagName) || (a.tagName === 'INPUT' && !/^(checkbox|radio|submit|button|reset|image|range|file|color)$/.test((a as HTMLInputElement).type)) || (a as HTMLElement).isContentEditable);
 }
 
 /** Disparadores: tiempo, scroll, intención de salida (escritorio) o de volver atrás (celular), inmediato o clic. */
 function arm(w: WidgetCfg, fire: () => void): void {
-    const tr = w.targeting?.trigger ?? {};
+    const tr = w.targeting?.trigger || {};
     const val = Number(tr.value) || 0;
     let once = false;
     const go = (): void => {
-        if (!once) {
-            once = true;
-            fire();
+        if (once) return;
+        // Un popup espera a que la persona termine; la intención de salida no se gasta: sirve la siguiente.
+        if (MODAL.indexOf(w.kind) >= 0 && occupied()) {
+            if (tr.type !== 'exit_intent') setTimeout(go, 2e3);
+            return;
         }
+        once = true;
+        fire();
     };
     if (tr.type === 'click') {
         const sel = typeof tr.value === 'string' ? tr.value.trim() : '';
@@ -359,8 +431,10 @@ function arm(w: WidgetCfg, fire: () => void): void {
 
 /** Evalúa un widget flotante y, si aplica, arma su disparador (el de clic, sin frecuencia: lo pidió la persona). */
 export function consider(w: WidgetCfg, e: Env = env()): void {
-    if (!staticMatch(w, e) || (w.targeting?.trigger?.type !== 'click' && !freqAllows(freqAll()[w.id], w.targeting, w.kind, Date.now()))) return;
-    if (!needsVisitor(w)) arm(w, () => show(w));
+    const f = freqAll()[w.id];
+    if (!staticMatch(w, e) || (w.targeting?.trigger?.type !== 'click' && !freqAllows(f, w.targeting, w.kind, Date.now()))) return;
+    // A quien se quedó sin su cupón no se le mira si ya es suscriptor: lo es porque lo pidió aquí.
+    if (f?.r || !needsVisitor(w)) arm(w, () => show(w));
     else
         void visitor().then((v) => {
             if (visitorMatch(w, v)) arm(w, () => show(w));
@@ -368,11 +442,11 @@ export function consider(w: WidgetCfg, e: Env = env()): void {
 }
 
 function slots(): void {
-    const list = W.__igrWidgets?.widgets ?? [];
+    const list = W.__igrWidgets?.widgets || [];
     document.querySelectorAll<HTMLElement>('[data-igr-slot]').forEach((slot) => {
         if (slot.getAttribute('data-igr-done')) return;
         slot.setAttribute('data-igr-done', '1');
-        const kind = slot.getAttribute('data-igr-slot') ?? '';
+        const kind = slot.getAttribute('data-igr-slot') || '';
         let ctx: Record<string, unknown> = {};
         try {
             ctx = JSON.parse(slot.getAttribute('data-igr-ctx') || '{}') as Record<string, unknown>;
@@ -380,13 +454,13 @@ function slots(): void {
             ctx = {};
         }
         if (kind === 'thankyou') {
-            const sv = list.find((w) => w && w.kind === 'hdyhau_survey' && (w.slot ?? 'thankyou') === 'thankyou');
+            const sv = list.find((w) => w && w.kind === 'hdyhau_survey' && (w.slot || 'thankyou') === 'thankyou');
             const rf = W.__igrWidgets?.referral;
             if (sv || rf) void run('thankyou', slot, null, { widget: sv, referral: rf });
             return;
         }
         if (kind === 'form' || kind === 'quiz') {
-            const w = x.widget(String(ctx['widgetId'] ?? ''));
+            const w = x.widget(String(ctx['widgetId'] || ''));
             if (!w) {
                 slot.style.minHeight = '0';
                 slot.hidden = true;
@@ -410,7 +484,7 @@ function slots(): void {
 export function start(): void {
     const cfg = W.igrConfig;
     const r = reg();
-    if (r.started || !cfg?.widgetsUrl || (W.igrPage?.type ?? '') === 'checkout') return;
+    if (r.started || !cfg?.widgetsUrl || (W.igrPage?.type || '') === 'checkout') return;
     r.started = true;
     x = r.x = makeCtx(cfg.widgetsUrl.replace(/widgets\.json(\?.*)?$/, ''));
     slots();
@@ -418,7 +492,7 @@ export function start(): void {
     const rw = W.__igrWidgets?.rewards;
     if (rw && cfg.account && !document.querySelector('[data-igr-slot=loyalty],[data-igr-slot=program]')) void run('rewards', null, null, rw);
     const e = env();
-    const floating = (W.__igrWidgets?.widgets ?? []).filter((w) => w && typeof w.id === 'string' && !w.slot && OVERLAY.indexOf(w.kind) >= 0);
+    const floating = (W.__igrWidgets?.widgets || []).filter((w) => w && typeof w.id === 'string' && !w.slot && OVERLAY.indexOf(w.kind) >= 0);
     // Una sola burbuja: con el chat de la web y WhatsApp dentro, el botón de WhatsApp aparte no se muestra.
     const chatWa = floating.some((w) => w.kind === 'web_chat' && w.content?.whatsapp && w.chat?.whatsapp_number && staticMatch(w, e));
     for (const w of floating) if (!(chatWa && w.kind === 'wa_widget')) consider(w, e);
@@ -426,7 +500,7 @@ export function start(): void {
     document.addEventListener('click', (ev) => {
         const el = ev.target instanceof Element ? ev.target : null;
         const t = el?.closest('[data-igr-open]');
-        let w = t ? x.widget(t.getAttribute('data-igr-open') ?? '') : undefined;
+        let w = t ? x.widget(t.getAttribute('data-igr-open') || '') : undefined;
         let stop = !!t;
         if (!w && el) {
             for (const [sel, cw] of clicks) {

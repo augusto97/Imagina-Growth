@@ -115,9 +115,16 @@ final class RemoteConfig {
 		}
 		$data               = $response->json;
 		$data['fetched_at'] = time();
+		$data['address']    = array_merge( is_array( $data['address'] ?? null ) ? $data['address'] : array(), array( 'here' => Connection::address() ) );
 		Connection::remember_hub_signature( $data['signature'] ?? null );
 		update_option( self::OPTION, $data, false );
 		self::$settings = null;
+		// La respuesta del dueño sobre esta dirección (0.1.30). Un hub que no la conoce no dice nada: se sigue como siempre.
+		if ( 'copy' === ( $data['address']['status'] ?? '' ) ) {
+			Connection::mark_copy();
+		} else {
+			Connection::clear_copy();
+		}
 		\ImaginaGrowth\Connector\Tracking\TrackerConfig::rebuild();
 		return true;
 	}
@@ -131,6 +138,27 @@ final class RemoteConfig {
 		$stored = get_option( self::OPTION, array() );
 		$known  = is_array( $stored ) && is_array( $stored['events'] ?? null ) ? ( $stored['events']['schema_version'] ?? null ) : null;
 		return min( EventFactory::SCHEMA_VERSION, is_int( $known ) && $known >= 16 ? $known : 16 );
+	}
+
+	/**
+	 * Lo que el hub sabe de la dirección de este sitio (`address` de `/v1/s/config`, docs/api-connector.md §4.3): `ok`; `pending`,
+	 * falta que el dueño responda si es una copia de prueba o si cambió de dirección; o `copy`. Una respuesta guardada para otra
+	 * dirección (la base de datos se copió) no vale.
+	 *
+	 * @return array{status:string, url:string, answer_url:string}
+	 */
+	public static function address(): array {
+		$stored  = get_option( self::OPTION, array() );
+		$address = is_array( $stored ) && is_array( $stored['address'] ?? null ) ? $stored['address'] : array();
+		$address = Connection::address() === ( $address['here'] ?? '' ) ? $address : array();
+		$status  = $address['status'] ?? '';
+		$url     = $address['url'] ?? '';
+		$answer  = $address['answer_url'] ?? '';
+		return array(
+			'status'     => in_array( $status, array( 'pending', 'copy' ), true ) ? $status : 'ok',
+			'url'        => is_string( $url ) ? $url : '',
+			'answer_url' => is_string( $answer ) && Connection::is_hub_url( $answer ) ? $answer : '',
+		);
 	}
 
 	/**

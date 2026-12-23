@@ -64,6 +64,45 @@ describe('tracker', () => {
         expect(custom?.context['ad_cookies']).toBeUndefined();
     });
 
+    it('al retirar el permiso borra las cookies de medición y su copia (0.84.0, S30)', async () => {
+        beacons();
+        await boot({ consentMode: 'strict', consent: { analytics: true, marketing: false, source: 'complianz' } });
+        expect(document.cookie).toContain('_igr_aid=');
+        expect(document.cookie).toContain('_igr_src=');
+        expect(localStorage.getItem('_igr_aid')).toBeTruthy();
+        // Quien ya no aceptaba y sigue sin aceptar no pierde nada más.
+        document.cookie = 'cmplz_statistics=deny';
+        document.dispatchEvent(new Event('cmplz_status_change'));
+        await new Promise((r) => setTimeout(r, 5));
+        expect(document.cookie).not.toMatch(/_igr_(aid|sid|src)=[^;]/);
+        expect(localStorage.getItem('_igr_aid')).toBeNull();
+        expect(document.cookie).toContain('cmplz_statistics=deny');
+    });
+
+    it('con un aviso reconocido, su «no» se respeta y se borra lo que había; sin respuesta no se toca (0.84.0, S4)', async () => {
+        const row = ['moove', 'moove_gdpr_popup=', '"thirdparty":"?1', '"advanced":"?1'];
+        const banner = { consentMode: 'strict', consent: { analytics: false, marketing: false, source: 'moove' }, consentCookies: [row] };
+        document.cookie = '_igr_aid=11111111-2222-4333-8444-555555555555; Path=/';
+        const b = beacons();
+        await boot(banner);
+        await settle();
+        expect(document.cookie).toContain('_igr_aid=1111');
+        expect(b.events()[0]?.identity).toEqual({});
+        const again = (answer: string): Promise<void> => {
+            document.cookie = 'moove_gdpr_popup=' + encodeURIComponent(answer);
+            delete (window as unknown as Record<string, unknown>)['igr'];
+            return boot(banner);
+        };
+        await again('{"strict":"1","thirdparty":"0","advanced":"0"}');
+        await settle();
+        expect(document.cookie).not.toMatch(/_igr_aid=[^;]/);
+        expect(b.events().every((e) => !e.identity['anonymous_id'])).toBe(true);
+        await again('{"strict":"1","thirdparty":"1","advanced":"0"}');
+        await settle();
+        expect(b.events().at(-1)?.identity['anonymous_id']).toBeTruthy();
+        expect(b.events().at(-1)?.context['consent']).toEqual({ analytics: true, marketing: false, source: 'moove' });
+    });
+
     it('no manda claves de pedido, tokens ni correos de la URL ni del referrer', async () => {
         setUrl(
             'https://tienda.co/checkout/order-received/123/?key=wc_order_Abc&utm_source=google&s=camisa&reset_token=t1&_wpnonce=n1&Email=x&nombre=ana%40ejemplo.com#access_token=zz',

@@ -52,7 +52,7 @@ export function save(events: Envelope[]): void {
     if (!canStore()) return;
     let kept: Envelope[] = [];
     try {
-        kept = JSON.parse(store('s', RETRY) ?? '[]') as Envelope[];
+        kept = JSON.parse(store('s', RETRY) || '[]') as Envelope[];
     } catch {
         kept = [];
     }

@@ -164,6 +164,67 @@ describe('cotizador', () => {
         expect(root.querySelector('input[name=c_phone]')).toBeNull();
     });
 
+    it('una pregunta opcional se puede dejar vacía; una fuera de los límites, no (0.84.0)', async () => {
+        fakeTracker(true);
+        const fields = [
+            { key: 'horas', label: 'Horas', type: 'number', required: false, min: 0, max: 200, step: 1, default: null },
+            { key: 'estilo', label: 'Estilo', type: 'select', required: false, options: [{ value: 'a', label: 'Clásico' }, { value: 'b', label: 'Moderno' }] },
+            { key: 'zona', label: 'Zona', type: 'select', required: true, options: [{ value: 'n', label: 'Norte' }, { value: 's', label: 'Sur' }] },
+        ];
+        const calls = hubFetch({
+            ['/quotes/' + ID]: () => [200, { ok: true, calculator: { ...definition.calculator, capture: { ...definition.calculator.capture, required: false }, definition: { fields, packages: [] } } }],
+            ['/quotes/' + ID + '/estimate']: () => [200, { ok: true, estimate: { text: '$1' } }],
+        });
+        const x = await ctx();
+        await import('../widgets/quote');
+        const s = slot('{}');
+        renderer('quote')(s, null, x, { calculatorId: ID });
+        await tick();
+        const root = s.shadowRoot as ShadowRoot;
+        const hours = root.querySelector('input[name=horas]') as HTMLInputElement;
+        hours.value = '300';
+        button(root, 'Siguiente').click();
+        expect(root.getElementById(hours.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Escribe un número entre 0 y 200.');
+        hours.value = '';
+        button(root, 'Siguiente').click();
+        expect(legend(root)).toBe('Estilo');
+        button(root, 'Siguiente').click();
+        expect(legend(root)).toBe('Zona');
+        (root.querySelector('input[name=zona]') as HTMLInputElement).checked = true;
+        (root.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+        await tick();
+        expect(calls.at(-1)?.body?.['answers']).toEqual({ horas: null, estilo: null, zona: 'n' });
+    });
+
+    it('con el teclado se recorren las opciones sin saltar de pregunta; Enter sigue (0.84.0)', async () => {
+        fakeTracker(true);
+        hubFetch({ ['/quotes/' + ID]: () => [200, { ok: true, calculator: { ...definition.calculator, definition: { ...definition.calculator.definition, fields: definition.calculator.definition.fields.slice(1) } } }] });
+        const x = await ctx();
+        await import('../widgets/quote');
+        const s = slot('{}');
+        renderer('quote')(s, null, x, { calculatorId: ID });
+        await tick();
+        const root = s.shadowRoot as ShadowRoot;
+        const esmalte = root.querySelector('input[name=tipo][value=esmalte]') as HTMLInputElement;
+        const pick = (): void => {
+            esmalte.checked = true;
+            esmalte.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        // La flecha elige la siguiente opción: el navegador avisa el cambio igual que con un clic.
+        esmalte.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        pick();
+        await wait(250);
+        expect(legend(root)).toBe('Tipo de pintura');
+        esmalte.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        expect(legend(root)).toBe('Extras');
+        button(root, 'Atrás').click();
+        // Con el dedo o el ratón, avanza solo como siempre.
+        esmalte.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        pick();
+        await wait(250);
+        expect(legend(root)).toBe('Extras');
+    });
+
     it('se recoge si el cotizador no existe o el ID no es válido', async () => {
         fakeTracker(true);
         hubFetch({ ['/quotes/' + ID]: () => [404, { ok: false, error: { code: 'unknown_calculator' } }] });

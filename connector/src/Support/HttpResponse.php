@@ -17,16 +17,18 @@ final class HttpResponse {
 	/**
 	 * Constructor.
 	 *
-	 * @param int               $status Código HTTP (0 si hubo error de red o timeout).
-	 * @param string            $body   Cuerpo.
-	 * @param array<mixed>|null $json   Cuerpo decodificado.
-	 * @param string|null       $error  Error de transporte.
+	 * @param int               $status      Código HTTP (0 si hubo error de red o timeout).
+	 * @param string            $body        Cuerpo.
+	 * @param array<mixed>|null $json        Cuerpo decodificado.
+	 * @param string|null       $error       Error de transporte.
+	 * @param int|null          $retry_after Segundos que pidió esperar el hub (`Retry-After`), si lo dijo (0.1.30).
 	 */
 	public function __construct(
 		public readonly int $status,
 		public readonly string $body,
 		public readonly ?array $json,
-		public readonly ?string $error = null
+		public readonly ?string $error = null,
+		public readonly ?int $retry_after = null
 	) {}
 
 	/**
@@ -34,6 +36,13 @@ final class HttpResponse {
 	 */
 	public function ok(): bool {
 		return $this->status >= 200 && $this->status < 300;
+	}
+
+	/**
+	 * Código del error que dio el hub (`signature`, `site_copy`…), o vacío si la respuesta no es suya (un cortafuegos).
+	 */
+	public function error_code(): string {
+		return is_array( $this->json ) && isset( $this->json['error'] ) && is_string( $this->json['error'] ) ? $this->json['error'] : '';
 	}
 
 	/**
@@ -50,7 +59,6 @@ final class HttpResponse {
 		if ( null !== $this->error ) {
 			return 'network: ' . $this->error;
 		}
-		$code = is_array( $this->json ) && isset( $this->json['error'] ) && is_string( $this->json['error'] ) ? ' ' . $this->json['error'] : '';
-		return 'HTTP ' . $this->status . $code;
+		return trim( 'HTTP ' . $this->status . ' ' . $this->error_code() );
 	}
 }

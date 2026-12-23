@@ -1,23 +1,14 @@
 /* Utilidades sin dependencias. Todo lo que toca el navegador tolera errores. */
 
-const C = typeof crypto !== 'undefined' ? crypto : undefined;
-
-function bytes(n: number): Uint8Array {
-    const a = new Uint8Array(n);
-    if (C && C.getRandomValues) {
-        C.getRandomValues(a);
-    } else {
-        for (let i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256);
-    }
-    return a;
-}
+/** Todo navegador que entiende este archivo (es2018) tiene `crypto.getRandomValues`, también sin HTTPS. */
+const bytes = (n: number): Uint8Array => crypto.getRandomValues(new Uint8Array(n));
 
 function uuidFrom(b: Uint8Array, version: number): string {
-    b[6] = ((b[6] ?? 0) & 15) | (version << 4);
-    b[8] = ((b[8] ?? 0) & 63) | 128;
-    let h = '';
-    for (let i = 0; i < 16; i++) h += ((b[i] ?? 0) < 16 ? '0' : '') + (b[i] ?? 0).toString(16);
-    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+    b[6] = ((b[6] as number) & 15) | (version << 4);
+    b[8] = ((b[8] as number) & 63) | 128;
+    return Array.from(b, (x) => (x + 256).toString(16).slice(1))
+        .join('')
+        .replace(/(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
 }
 
 /** UUID v4 para el ID anónimo. */
@@ -48,7 +39,7 @@ export function getCookie(name: string): string | null {
     const m = document.cookie.match('(?:^|; )' + name + '=([^;]*)');
     if (!m) return null;
     try {
-        return decodeURIComponent(m[1] ?? '');
+        return decodeURIComponent(m[1] as string);
     } catch {
         return null;
     }
@@ -81,7 +72,7 @@ export function cleanUrl(href: string): URL {
     const url = new URL(href);
     const q = url.searchParams;
     Array.from(q.keys()).forEach((k) => {
-        if (/^(_igr|key|order_key|auth|code|login|email|phone)$|token|nonce|secret|pass(word)?$|pwd$|sig(nature)?$/i.test(k) || /@/.test(q.get(k) ?? '')) q.delete(k);
+        if (/^(_igr|key|order_key|auth|code|login|email|phone)$|token|nonce|secret|pass(word)?$|pwd$|sig(nature)?$/i.test(k) || /@/.test(q.get(k) || '')) q.delete(k);
     });
     if (/[=@]/.test(url.hash)) url.hash = '';
     return url;

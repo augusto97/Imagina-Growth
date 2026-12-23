@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace ImaginaGrowth\Connector\Support;
 
 use ImaginaGrowth\Connector\Connection\Connection;
+use ImaginaGrowth\Connector\Scheduler;
 
 /**
  * Envoltura de `wp_remote_request` con firma HMAC y gzip (docs/api-connector.md §2).
@@ -71,7 +72,21 @@ final class Http {
 			$headers['X-IGR-Signature'] = Hmac::header( $secret, $wire );
 			$response                   = self::send( $method, $url, null === $body ? null : $wire, $headers, $timeout );
 		}
+		if ( 403 === $response->status && 'site_copy' === $response->error_code() && ! Connection::is_copy() ) {
+			// El dueño dijo que esta dirección es una copia de prueba (0.1.30): se para aquí y se lee de qué sitio lo es.
+			Connection::mark_copy();
+			Scheduler::next( Scheduler::CONFIG, 0 );
+		}
 		return $response;
+	}
+
+	/**
+	 * Quién llama (docs/api-connector.md §2): la versión, la dirección del sitio y, si no es producción, el entorno. Con la
+	 * dirección el hub reconoce una copia de prueba o un cambio de dominio (§4.3).
+	 */
+	private static function user_agent(): string {
+		$environment = Connection::environment();
+		return 'ImaginaGrowthConnector/' . IGR_VERSION . '; ' . home_url() . ( '' !== $environment ? '; ' . $environment : '' );
 	}
 
 	/**
@@ -90,7 +105,7 @@ final class Http {
 		if ( ! Connection::is_hub_url( $url ) ) {
 			return new HttpResponse( 0, '', null, 'url: la dirección no es del hub' );
 		}
-		$headers['User-Agent'] = 'ImaginaGrowthConnector/' . IGR_VERSION . '; ' . ( function_exists( 'home_url' ) ? home_url() : '' );
+		$headers['User-Agent'] = self::user_agent();
 		$args                  = array(
 			'method'      => $method,
 			'timeout'     => $timeout,
@@ -107,6 +122,7 @@ final class Http {
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		$raw    = (string) wp_remote_retrieve_body( $response );
-		return new HttpResponse( $status, $raw, Json::decode( $raw ) );
+		$wait   = wp_remote_retrieve_header( $response, 'retry-after' );
+		return new HttpResponse( $status, $raw, Json::decode( $raw ), null, is_string( $wait ) && ctype_digit( $wait ) ? (int) $wait : null );
 	}
 }

@@ -13,8 +13,9 @@ use ImaginaGrowth\Connector\Tracking\TrackerConfig;
 
 /**
  * Detecta el banner del sitio y lee la decisión del visitante desde sus cookies,
- * con la misma prioridad que el tracker: WP Consent API, Complianz, CookieYes,
- * Cookiebot, Real Cookie Banner (por la WP Consent API) y el banner ligero propio.
+ * con la misma prioridad que el tracker: los avisos que se leen por su cookie
+ * (`Banners`, 0.1.30), WP Consent API, Complianz, Cookiebot, Real Cookie Banner
+ * (por la WP Consent API) y el banner ligero propio.
  *
  * El modo lo elige el espacio de trabajo en el panel (cumplimiento.md §3.3):
  * «según el sitio» (`auto`, por defecto: estricto con banner, informado sin él),
@@ -27,20 +28,16 @@ final class ConsentState {
 	 * Banner activo en el sitio.
 	 */
 	public static function banner(): string {
+		$rows = Banners::rows();
+		if ( array() !== $rows ) {
+			return $rows[0][0]; // Antes que la WP Consent API: dice «sí» a todo cuando el aviso no la usa.
+		}
 		if ( function_exists( 'wp_has_consent' ) ) {
 			return 'wp-consent-api';
 		}
-		if ( defined( 'cmplz_plugin' ) || class_exists( 'COMPLIANZ' ) ) {
-			return 'complianz';
-		}
-		if ( defined( 'CLI_VERSION' ) || defined( 'CKY_APP_VERSION' ) || class_exists( 'Cookie_Law_Info' ) ) {
-			return 'cookieyes';
-		}
-		if ( defined( 'CYBOT_COOKIEBOT_VERSION' ) || class_exists( 'Cybot\\Cookiebot\\Lib\\Cookiebot_WP' ) || function_exists( 'cookiebot_active' ) ) {
-			return 'cookiebot';
-		}
-		if ( defined( 'RCB_VERSION' ) || class_exists( 'DevOwl\\RealCookieBanner\\Core' ) ) {
-			return 'real-cookie-banner';
+		$active = Banners::active();
+		if ( array() !== $active ) {
+			return Banners::source( $active[0] );
 		}
 		$trk = TrackerConfig::get();
 		if ( ! empty( $trk['ban'] ) ) {
@@ -60,14 +57,19 @@ final class ConsentState {
 	}
 
 	/**
-	 * Modo efectivo: el elegido en el panel; con `auto`, estricto si hay banner e informado si no.
+	 * Modo efectivo: el elegido en el panel; con `auto`, estricto si hay banner e informado si no. Con un aviso que no se puede
+	 * leer (`Banners::readable`) siempre estricto: no se sabría quién dijo que no (cumplimiento.md §3.3).
 	 */
 	public static function mode(): string {
+		$banner = self::banner();
+		if ( ! Banners::readable( $banner ) ) {
+			return 'strict';
+		}
 		$chosen = self::workspace_mode();
 		if ( 'auto' !== $chosen ) {
 			return $chosen;
 		}
-		return 'none' === self::banner() ? 'informed' : 'strict';
+		return 'none' === $banner ? 'informed' : 'strict';
 	}
 
 	/**
@@ -91,7 +93,11 @@ final class ConsentState {
 	 */
 	public static function from_request( ?array $cookies = null ): array {
 		$cookies = $cookies ?? $_COOKIE; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated
-		$get     = static function ( string $name ) use ( $cookies ): ?string {
+		$rows    = Banners::rows();
+		if ( array() !== $rows ) {
+			return Banners::read( $rows, $cookies ) ?? self::defaults();
+		}
+		$get = static function ( string $name ) use ( $cookies ): ?string {
 			$v = $cookies[ $name ] ?? null;
 			return is_string( $v ) && '' !== $v ? rawurldecode( wp_unslash( $v ) ) : null;
 		};

@@ -255,6 +255,10 @@ export interface SubmitResult {
     ok?: boolean;
     message?: string;
     coupon?: Coupon;
+    /** La tienda no alcanzó a crear el cupón (0.84.0): su ID, para preguntar por él, y por dónde le llega (`null`: por ningún lado). */
+    pending?: { coupon: string; sent_by?: string | null };
+    /** El widget da cupón y no se pudo crear (0.84.0): puede pedirlo otra vez. */
+    retry?: boolean;
     /** Regalo del amigo referido cuando el widget también da su propio cupón. */
     referral_coupon?: Coupon;
     prize?: { key: string; label: string };
@@ -296,10 +300,18 @@ export interface Ctx {
     token(): string | undefined;
     ref(): string | null;
     track(name: 'widget.shown' | 'widget.submitted' | 'widget.closed', w: Live): void;
-    /** Registra la vista, el cierre o el envío para la frecuencia. */
-    mark(w: Live, what: 'view' | 'close' | 'submit'): void;
+    /**
+     * Registra la vista, el cierre o el envío para la frecuencia. `claim` (0.84.0): abrió WhatsApp y falta que envíe el
+     * mensaje; cuenta como un cierre. `again`: se quedó sin su cupón y le sale otra vez.
+     */
+    mark(w: Live, what: 'view' | 'close' | 'submit' | 'claim' | 'again'): void;
     get<T>(path: string, q?: Record<string, unknown>): Promise<Res<T>>;
     post<T>(path: string, body: Record<string, unknown>): Promise<Res<T>>;
+    /**
+     * Botón flotante (0.84.0): los que caen en la misma esquina quedan uno encima del otro. `n` es su puesto (0 chat, 1
+     * WhatsApp, 2 recompensas, 3 quiz, 4 recordatorio) y `top`, lo más alto de su grupo. Sus estilos suman `--igs`.
+     */
+    stack(n: number, el: HTMLElement, top?: HTMLElement): void;
     pageUrl(): string;
     widget(id: string): WidgetCfg | undefined;
     live(w: WidgetCfg): Live;

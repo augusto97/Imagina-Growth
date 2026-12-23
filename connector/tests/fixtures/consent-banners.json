@@ -1,0 +1,34 @@
+{
+    "description": "Cómo guarda la respuesta cada aviso de cookies que el plugin reconoce y no viene en el script (0.1.30, auditoría 0.84.0 S4). Las filas son las de src/Consent/Banners.php; los casos los corren PHPUnit (ConsentBannersTest) y Vitest (tracker/test/consent-banners.test.ts): el sitio y el navegador tienen que leer lo mismo.",
+    "rows": {
+        "cookieyes": ["cookieyes", "cookieyes-consent=|viewed_cookie_policy=", "cookieyes-consent=[^;]*analytics:yes|^(?=.*viewed_cookie_policy=yes).*checkbox-(analytics|non-necessary)=yes", "cookieyes-consent=[^;]*advertisement:yes|^(?=.*viewed_cookie_policy=yes).*checkbox-advertisement=yes"],
+        "cookie_notice": ["cookie-notice", "cookie_notice_accepted=|hu-consent=", "cookie_notice_accepted=true|hu-consent=[^;]*\"3\":true", "cookie_notice_accepted=true|hu-consent=[^;]*\"4\":true"],
+        "moove": ["moove", "moove_gdpr_popup=", "moove_gdpr_popup=[^;]*\"thirdparty\":\"?1", "moove_gdpr_popup=[^;]*\"advanced\":\"?1"],
+        "borlabs": ["borlabs", "borlabs-cookie=", "borlabs-cookie=[^;]*\"statistics\":\\[\"", "borlabs-cookie=[^;]*\"marketing\":\\[\""],
+        "iubenda": ["iubenda", "_iub_cs-\\d+=", "_iub_cs-\\d+=(?:[^;]*\"4\":true|(?![^;]*\"purposes\")[^;]*\"consent\":true)", "_iub_cs-\\d+=(?:[^;]*\"5\":true|(?![^;]*\"purposes\")[^;]*\"consent\":true)"],
+        "wp_cookie_consent": ["wp-cookie-consent", "wpl_viewed_cookie=|wpl_user_preference=", "wpl_user_preference=[^;]*\"analytics\":\"yes\"", "wpl_user_preference=[^;]*\"marketing\":\"yes\""]
+    },
+    "cases": [
+        { "banner": "cookie_notice", "cookies": { "cookie_notice_accepted": "false" }, "analytics": false, "marketing": false },
+        { "banner": "cookie_notice", "cookies": { "cookie_notice_accepted": "true" }, "analytics": true, "marketing": true },
+        { "banner": "cookie_notice", "cookies": { "hu-consent": "{\"consent\":true,\"categories\":{\"1\":true,\"2\":true,\"3\":true,\"4\":false}}" }, "analytics": true, "marketing": false },
+        { "banner": "cookie_notice", "cookies": { "hu-consent": "{\"consent\":false,\"categories\":{\"1\":true,\"2\":false,\"3\":false,\"4\":false}}" }, "analytics": false, "marketing": false },
+        { "banner": "moove", "cookies": { "moove_gdpr_popup": "{\"strict\":\"1\",\"thirdparty\":\"0\",\"advanced\":\"0\"}" }, "analytics": false, "marketing": false },
+        { "banner": "moove", "cookies": { "moove_gdpr_popup": "{\"strict\":\"1\",\"thirdparty\":\"1\",\"advanced\":\"0\"}" }, "analytics": true, "marketing": false },
+        { "banner": "moove", "cookies": { "moove_gdpr_popup": "{\"strict\":1,\"thirdparty\":1,\"advanced\":1,\"performance\":0}" }, "analytics": true, "marketing": true },
+        { "banner": "borlabs", "cookies": { "borlabs-cookie": "{\"consents\":{\"essential\":[\"borlabs-cookie\"]},\"domainPath\":\"tienda.co/\",\"uid\":\"x\",\"version\":\"1\"}" }, "analytics": false, "marketing": false },
+        { "banner": "borlabs", "cookies": { "borlabs-cookie": "{\"consents\":{\"essential\":[\"borlabs-cookie\"],\"marketing\":[],\"statistics\":[\"google-analytics\"]},\"uid\":\"x\",\"v3\":true,\"version\":2}" }, "analytics": true, "marketing": false },
+        { "banner": "borlabs", "cookies": { "borlabs-cookie": "{\"consents\":{\"essential\":[\"borlabs-cookie\"],\"marketing\":[\"meta-pixel\"],\"statistics\":[\"google-analytics\"]},\"uid\":\"x\"}" }, "analytics": true, "marketing": true },
+        { "banner": "iubenda", "cookies": { "_iub_cs-31457280": "{\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"version\":\"1.60.0\",\"purposes\":{\"1\":true,\"2\":false,\"3\":false,\"4\":true,\"5\":false},\"id\":31457280}" }, "analytics": true, "marketing": false },
+        { "banner": "iubenda", "cookies": { "_iub_cs-31457280": "{\"version\":\"1.60.0\",\"consent\":true,\"purposes\":{\"1\":true,\"2\":false,\"3\":false,\"4\":false,\"5\":false},\"id\":31457280}" }, "analytics": false, "marketing": false },
+        { "banner": "iubenda", "cookies": { "_iub_cs-31457280": "{\"version\":\"1.2.4\",\"consent\":true,\"id\":31457280}" }, "analytics": true, "marketing": true },
+        { "banner": "iubenda", "cookies": { "_iub_cs-31457280": "{\"version\":\"1.2.4\",\"consent\":false,\"id\":31457280}" }, "analytics": false, "marketing": false },
+        { "banner": "wp_cookie_consent", "cookies": { "wpl_viewed_cookie": "no", "wpl_user_preference": "{\"necessary\":\"yes\",\"marketing\":\"no\",\"analytics\":\"no\"}" }, "analytics": false, "marketing": false },
+        { "banner": "wp_cookie_consent", "cookies": { "wpl_viewed_cookie": "yes", "wpl_user_preference": "{\"necessary\":\"yes\",\"marketing\":\"no\",\"analytics\":\"yes\"}" }, "analytics": true, "marketing": false },
+        { "banner": "cookieyes", "cookies": { "cookielawinfo-checkbox-necessary": "yes", "cookielawinfo-checkbox-analytics": "yes" }, "analytics": null, "marketing": null },
+        { "banner": "cookieyes", "cookies": { "cookielawinfo-checkbox-analytics": "yes", "cookielawinfo-checkbox-advertisement": "no", "viewed_cookie_policy": "yes" }, "analytics": true, "marketing": false },
+        { "banner": "cookieyes", "cookies": { "viewed_cookie_policy": "no", "cookielawinfo-checkbox-analytics": "yes" }, "analytics": false, "marketing": false },
+        { "banner": "cookieyes", "cookies": { "viewed_cookie_policy": "yes", "cookielawinfo-checkbox-necessary": "yes", "cookielawinfo-checkbox-non-necessary": "yes" }, "analytics": true, "marketing": false },
+        { "banner": "cookieyes", "cookies": { "cookieyes-consent": "consentid:x,consent:yes,necessary:yes,analytics:yes,advertisement:no" }, "analytics": true, "marketing": false }
+    ]
+}

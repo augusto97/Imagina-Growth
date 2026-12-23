@@ -13,6 +13,7 @@ use ImaginaGrowth\Connector\Backfill\Runner;
 use ImaginaGrowth\Connector\Commands\CommandPolicy;
 use ImaginaGrowth\Connector\Connection\Capabilities;
 use ImaginaGrowth\Connector\Connection\Connection;
+use ImaginaGrowth\Connector\Connection\RemoteConfig;
 use ImaginaGrowth\Connector\Outbox\Flusher;
 use ImaginaGrowth\Connector\Outbox\Outbox;
 use ImaginaGrowth\Connector\Support\Logger;
@@ -43,6 +44,8 @@ final class Diagnostics {
 				'workspace'    => $connection['workspace'] ?? null,
 				'connected_at' => isset( $connection['connected_at'] ) ? gmdate( 'c', (int) $connection['connected_at'] ) : null,
 				'rotated_at'   => isset( $connection['rotated_at'] ) ? gmdate( 'c', (int) $connection['rotated_at'] ) : null,
+				'address'      => Connection::is_copy() ? 'copy' : RemoteConfig::address()['status'],
+				'environment'  => Connection::environment(),
 			),
 			'capabilities'     => Capabilities::detect(),
 			'outbox'           => Outbox::stats(),

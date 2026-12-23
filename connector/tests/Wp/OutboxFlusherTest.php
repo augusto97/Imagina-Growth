@@ -89,17 +89,16 @@ final class OutboxFlusherTest extends WpTestCase {
 		$this->assertSame( 2, Outbox::stats()['sent'] );
 	}
 
-	public function test_5xx_y_red_se_reintentan_con_espera_y_mueren_a_los_10(): void {
+	public function test_un_dato_que_el_hub_no_entiende_se_reintenta_con_espera_y_muere_a_los_10(): void {
 		$this->connect();
-		$this->record( 2 );
+		$this->record( 1 );
 		$this->responder = static fn(): array => array(
-			'status' => 503,
-			'body'   => '',
+			'status' => 400,
+			'body'   => '{"error":"bad_request"}',
 		);
 		$stats           = Flusher::run( 5 );
-		$this->assertSame( 2, $stats['retried'] );
-		$s = Outbox::stats();
-		$this->assertSame( 2, $s['pending'] );
+		$this->assertSame( 1, $stats['retried'] );
+		$this->assertSame( 1, Outbox::stats()['pending'] );
 
 		global $wpdb;
 		$row = $wpdb->get_row( 'SELECT attempts, next_attempt_at FROM ' . Outbox::table() . ' LIMIT 1', ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
@@ -111,9 +110,9 @@ final class OutboxFlusherTest extends WpTestCase {
 		// Simula 9 fallos previos: el siguiente lo deja muerto.
 		$wpdb->query( $wpdb->prepare( 'UPDATE ' . Outbox::table() . ' SET attempts = 9, next_attempt_at = %s', gmdate( 'Y-m-d H:i:s', time() - 1 ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
 		Flusher::run( 5 );
-		$this->assertSame( 2, Outbox::stats()['dead'] );
-		$this->assertSame( 2, Outbox::retry_dead() );
-		$this->assertSame( 2, Outbox::stats()['pending'] );
+		$this->assertSame( 1, Outbox::stats()['dead'] );
+		$this->assertSame( 1, Outbox::retry_dead() );
+		$this->assertSame( 1, Outbox::stats()['pending'] );
 	}
 
 	public function test_sin_conexion_no_hace_http(): void {

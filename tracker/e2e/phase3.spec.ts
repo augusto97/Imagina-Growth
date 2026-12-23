@@ -208,8 +208,15 @@ test('Mis recompensas con el token: puntos, nivel, canje y enlace para invitar',
         await expect(page.locator('[data-igr-slot="banner"]').getByText('Eres cliente Plata: envío gratis este mes')).toBeVisible();
         const kit = slot.getByRole('listitem').filter({ hasText: 'Kit de brochas' });
         await expect(kit.getByRole('button', { name: 'Canjear' })).toBeDisabled();
-        await slot.getByRole('listitem').filter({ hasText: '$20.000 de descuento' }).getByRole('button', { name: 'Canjear' }).click();
-        await expect(slot.getByRole('status')).toContainText(/PUNTOS-[A-F0-9]{6}/);
+        const off = slot.getByRole('listitem').filter({ hasText: '$20.000 de descuento' });
+        await off.getByRole('button', { name: 'Canjear: $20.000 de descuento' }).click();
+        // Los puntos salen con el segundo toque: el primero pregunta, y un doble toque no cuenta (0.84.0).
+        await expect(off.getByText('¿Canjear 500 Puntos Prueba?')).toBeVisible();
+        expect((await hub()).redeems.filter((r) => r.ref === 'wc:' + user)).toEqual([]);
+        await page.waitForTimeout(450);
+        await off.getByRole('button', { name: 'Sí, canjear: $20.000 de descuento' }).click();
+        await expect(off.getByText('Listo. Siempre lo encuentras en «Tus cupones».')).toBeVisible();
+        const code = await off.getByText(/^PUNTOS-[A-F0-9]{6}$/).innerText();
         await expect(slot.getByText('1.032', { exact: true })).toBeVisible();
         const red = await waitHub((s) => s.redeems.find((r) => r.ref === 'wc:' + user));
         expect(red.reward_id).toBe('rw_01JF0REWARD000000000001');
@@ -220,6 +227,12 @@ test('Mis recompensas con el token: puntos, nivel, canje y enlace para invitar',
         const [popupPage] = await Promise.all([page.waitForEvent('popup'), share.click()]);
         await popupPage.close();
         await waitHub((s) => s.shares.find((x) => x.ref === 'wc:' + user && x.channel === 'whatsapp'));
+
+        // Al volver, el cupón sigue ahí.
+        await page.reload();
+        await ready(page);
+        await expect(slot.getByRole('heading', { name: 'Tus cupones' })).toBeVisible();
+        await expect(slot.getByText(code, { exact: true })).toBeVisible();
     } finally {
         php(`wp_delete_user(${user});`);
     }

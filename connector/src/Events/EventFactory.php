@@ -52,8 +52,8 @@ final class EventFactory {
 			return null;
 		}
 		$site_id = \ImaginaGrowth\Connector\Connection\Connection::site_id();
-		if ( '' === $site_id ) {
-			return null;
+		if ( '' === $site_id || \ImaginaGrowth\Connector\Connection\Connection::is_copy() ) {
+			return null; // Sin conexión, o una copia de prueba (0.1.30): no hay nada que contar.
 		}
 		return new self( $site_id, class_exists( 'WooCommerce' ) ? 'woocommerce' : 'wordpress', IGR_VERSION, RemoteConfig::schema_version() ); // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- Valor del contrato (source.platform).
 	}

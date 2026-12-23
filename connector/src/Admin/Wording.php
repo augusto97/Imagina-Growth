@@ -81,13 +81,23 @@ final class Wording {
 
 	/**
 	 * ¿El último envío falló porque la conexión ya no sirve? (0.1.28) Pasa cuando el sitio se desconectó desde Imagina Growth: las
-	 * claves de aquí quedaron viejas y la única salida es volver a conectar.
+	 * claves de aquí quedaron viejas y la única salida es volver a conectar. Un 401 o un 403 sin el código del hub no cuenta
+	 * (0.1.30): lo respondió un cortafuegos y reconectar no lo arregla.
 	 *
 	 * @param string $raw Error técnico.
 	 */
 	public static function needs_reconnect( string $raw ): bool {
-		$raw = trim( $raw );
-		return str_contains( $raw, 'site_disconnected' ) || 1 === preg_match( '/^HTTP 40[13]\b/', $raw );
+		return str_contains( $raw, 'site_disconnected' ) || str_starts_with( trim( $raw ), 'HTTP 401 signature' );
+	}
+
+	/**
+	 * Cuándo se vuelve a intentar después de una falla de la conexión (0.1.30).
+	 *
+	 * @param int $at Hora del próximo intento (0: sin pausa).
+	 */
+	public static function next_try( int $at ): string {
+		/* translators: %s: tiempo, p. ej. «5 minutos». */
+		return $at > time() ? sprintf( __( 'Se vuelve a intentar en %s.', 'imagina-growth' ), human_time_diff( time(), $at ) ) : '';
 	}
 
 	/**
@@ -100,14 +110,23 @@ final class Wording {
 		if ( '' === $raw ) {
 			return '';
 		}
-		if ( str_contains( $raw, 'site_disconnected' ) || str_starts_with( $raw, 'HTTP 403' ) ) {
+		if ( str_contains( $raw, 'site_disconnected' ) ) {
 			return __( 'Imagina Growth tiene este sitio como desconectado. Pulsa «Volver a conectar».', 'imagina-growth' );
 		}
-		if ( str_starts_with( $raw, 'HTTP 401' ) ) {
+		if ( str_starts_with( $raw, 'HTTP 401 signature' ) ) {
 			return __( 'Imagina Growth no reconoce la conexión de este sitio (la clave cambió o el reloj del servidor está desfasado). Vuelve a conectar el sitio; si sigue, avisa a soporte.', 'imagina-growth' );
+		}
+		if ( str_contains( $raw, 'address_pending' ) ) {
+			return __( 'Este sitio está en otra dirección e Imagina Growth espera que respondas si es una copia de prueba o si cambiaste de dirección. Mientras tanto, nada se pierde.', 'imagina-growth' );
+		}
+		if ( 1 === preg_match( '/^HTTP (200|3\d\d|400|401|403|404|405|406)$/', $raw ) ) {
+			return __( 'Algo en el camino no deja salir los datos: suele ser el cortafuegos de tu hosting o un plugin de seguridad. Pide a tu hosting que permita las conexiones con Imagina Growth. Mientras tanto, nada se pierde.', 'imagina-growth' );
 		}
 		if ( str_starts_with( $raw, 'HTTP 413' ) || 'too_large' === $raw ) {
 			return __( 'Un dato era demasiado grande para enviarse y se descartó. El resto sigue normal.', 'imagina-growth' );
+		}
+		if ( str_starts_with( $raw, 'HTTP 400' ) || str_starts_with( $raw, 'HTTP 422' ) ) {
+			return __( 'Imagina Growth no aceptó este dato (formato no válido). Si se repite, avisa a soporte.', 'imagina-growth' );
 		}
 		if ( str_starts_with( $raw, 'HTTP 429' ) ) {
 			return __( 'Imagina Growth pidió esperar un poco. El envío se reintenta solo.', 'imagina-growth' );

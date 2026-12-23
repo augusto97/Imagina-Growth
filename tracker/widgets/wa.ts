@@ -18,14 +18,15 @@ import { waGreeting, waLink, waProductText } from './lib/wa';
 
 const CSS =
     // 0.59.0 (plugin 0.1.21): tamaño, forma, sombra y separación como variables del hub, con lo de siempre de respaldo.
-    // `--igb` (0.78.0): lo que mide una barra de abajo mientras se ve (lib/pin.ts); sin ella, el margen queda en 0.
-    ':host{--y:var(--ob,20px);--x:var(--os,20px);--z:calc(var(--y) + var(--bs,56px) + 10px)}' +
-    'a{position:fixed;margin-bottom:var(--igb);bottom:var(--y);right:var(--x);z-index:2147482998;display:flex;align-items:center;gap:8px;min-width:var(--bs,56px);height:var(--bs,56px);padding:0 16px;border-radius:var(--br,999px);background:var(--b);color:var(--f);text-decoration:none;font-weight:600;box-shadow:var(--sh,0 6px 20px rgba(0,0,0,.25))}' +
+    // `--igb` (0.78.0): lo que mide una barra de abajo mientras se ve (lib/pin.ts). `--igs` (0.84.0): lo que sube si otro
+    // botón ya está en su esquina.
+    ':host{--g:calc(var(--igb,0px) + var(--igs,0px));--y:calc(var(--ob,20px) + var(--g));--x:var(--os,20px);--z:calc(var(--y) + var(--bs,56px) + 10px)}' +
+    'a{position:fixed;bottom:var(--y);right:var(--x);z-index:2147482998;display:flex;align-items:center;gap:8px;min-width:var(--bs,56px);height:var(--bs,56px);padding:0 16px;border-radius:var(--br,999px);background:var(--b);color:var(--f);text-decoration:none;font-weight:600;box-shadow:var(--sh,0 6px 20px rgba(0,0,0,.25))}' +
     '.left{right:auto;left:var(--x)}svg{height:50%;flex:none;fill:currentColor}a span{white-space:nowrap}.i{padding:0;justify-content:center}.i span{display:none}' +
-    'p{position:fixed;bottom:var(--z);right:var(--x);z-index:2147482998;margin:0 0 var(--igb);max-width:min(260px,calc(100vw - 40px));padding:10px 34px 10px 14px;border-radius:14px;background:#fff;color:#111827;font-size:14px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}' +
+    'p{position:fixed;bottom:var(--z);right:var(--x);z-index:2147482998;margin:0;max-width:min(260px,calc(100vw - 40px));padding:10px 34px 10px 14px;border-radius:14px;background:#fff;color:#111827;font-size:14px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.18);cursor:pointer}' +
     '.c{bottom:var(--z);min-width:44px;height:44px;padding:0;justify-content:center;font-size:20px}.u{bottom:calc(var(--z) + 56px)}' +
     'p button{position:absolute;top:4px;right:4px;width:26px;height:26px;border:0;border-radius:99px;background:none;color:#4b5563;font-size:18px;line-height:1;cursor:pointer}' +
-    '@media (max-width:600px){:host{--y:var(--obm,var(--ob,20px));--x:var(--osm,var(--os,20px))}a span{display:none}a{padding:0 14px}.ml{right:auto;left:var(--x)}.mr{left:auto;right:var(--x)}}' +
+    '@media (max-width:600px){:host{--y:calc(var(--obm,var(--ob,20px)) + var(--g));--x:var(--osm,var(--os,20px))}a span{display:none}a{padding:0 14px}.ml{right:auto;left:var(--x)}.mr{left:auto;right:var(--x)}}' +
     NUDGE_CSS;
 
 const ICON =
@@ -37,7 +38,7 @@ const SEEN = 'igr_wa_g';
 register({
     wa_widget: (_host, live, x) => {
         const wa = live?.raw.wa;
-        const number = String(wa?.number ?? '').replace(/\D/g, '');
+        const number = String(wa?.number || '').replace(/\D/g, '');
         if (!live || !wa || number.length < 8 || number.length > 15) throw new Error('wa');
         const d = live.design;
         const host = overlayHost('wa');
@@ -76,6 +77,7 @@ register({
         return appear(live, x, () => {
             root.append(a);
             if (ca) root.append(ca);
+            x.stack(1, a, ca || a);
             if (!greeting) return;
             const close = h('button', { type: 'button', 'aria-label': 'Cerrar' }, '×');
             const p = h('p', { role: 'status', class: (side + (call ? ' u' : '')).trim() }, greeting, close);

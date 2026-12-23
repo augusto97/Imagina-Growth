@@ -76,9 +76,10 @@ abstract class WpTestCase extends \WP_UnitTestCase {
 	 * @param mixed                $pre  Valor previo.
 	 * @param array<string, mixed> $args Argumentos.
 	 * @param string               $url  URL.
-	 * @return array<string, mixed>
+	 * @return array<string, mixed>|\WP_Error La respuesta de `$responder` (`status`, `body` y, si hace falta, `headers`), o con `error`,
+	 *                                        una falla de red.
 	 */
-	public function capture_http( mixed $pre, array $args, string $url ): array {
+	public function capture_http( mixed $pre, array $args, string $url ): array|\WP_Error {
 		$req          = array(
 			'method'  => (string) ( $args['method'] ?? 'GET' ),
 			'url'     => $url,
@@ -87,8 +88,11 @@ abstract class WpTestCase extends \WP_UnitTestCase {
 		);
 		$this->http[] = $req;
 		$res          = ( $this->responder )( $req );
+		if ( isset( $res['error'] ) ) {
+			return new \WP_Error( 'http_request_failed', (string) $res['error'] );
+		}
 		return array(
-			'headers'  => array(),
+			'headers'  => (array) ( $res['headers'] ?? array() ),
 			'body'     => (string) $res['body'],
 			'response' => array(
 				'code'    => (int) $res['status'],

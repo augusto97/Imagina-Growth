@@ -129,7 +129,7 @@ final class UpdateNotice {
 	/**
 	 * El aviso informativo solo en el Escritorio, en Plugins y en la página del plugin.
 	 */
-	private static function on_info_screen(): bool {
+	public static function on_info_screen(): bool {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		$id     = null !== $screen ? (string) $screen->id : '';
 		return in_array( $id, array( 'dashboard', 'plugins', 'toplevel_page_' . AdminPage::SLUG ), true );

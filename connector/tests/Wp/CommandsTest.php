@@ -11,6 +11,10 @@ namespace ImaginaGrowth\Connector\Tests\Wp;
 
 use ImaginaGrowth\Connector\Commands\CommandsController;
 use ImaginaGrowth\Connector\Connection\Connection;
+use ImaginaGrowth\Connector\Events\EventFactory;
+use ImaginaGrowth\Connector\Outbox\Flusher;
+use ImaginaGrowth\Connector\Outbox\Outbox;
+use ImaginaGrowth\Connector\Scheduler;
 use ImaginaGrowth\Connector\Support\Hmac;
 use ImaginaGrowth\Connector\Support\Logger;
 use ImaginaGrowth\Connector\Support\RateLimit;
@@ -58,6 +62,34 @@ final class CommandsTest extends WpTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		do_action( 'rest_api_init' );
+	}
+
+	public function test_volver_a_enviar_lo_que_fallo_desde_el_panel(): void {
+		$this->connect();
+		global $wpdb;
+		$f = new EventFactory( self::SITE_ID, 'wordpress' );
+		foreach ( array( 'rejected: schema', 'HTTP 503' ) as $reason ) {
+			Outbox::insert( $f->make( 'form.submitted', array( 'form_id' => '7' ) ) );
+			$wpdb->query( $wpdb->prepare( 'UPDATE ' . Outbox::table() . " SET status = 'dead', attempts = 10, last_error = %s WHERE status = 'pending'", $reason ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		}
+		update_option( Flusher::STATUS_OPTION, array( 'wait_until' => time() + 900 ), false );
+
+		$res = $this->call( $this->cmd( 'outbox.retry' ) );
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertSame(
+			array(
+				'retried' => 2,
+				'pending' => 2,
+				'dead'    => 0,
+			),
+			(array) $res->get_data()['data'],
+			'los dos: lo pidió una persona'
+		);
+		$this->assertTrue( as_has_scheduled_action( Scheduler::FLUSH_NOW, array(), Scheduler::GROUP ), 'sale enseguida' );
+		$this->assertSame( 0, Flusher::next_try(), 'sin esperar la pausa' );
+		$this->assertSame( array(), $this->http, 'la respuesta no espera el envío' );
+		Scheduler::unschedule_all();
+		delete_option( Flusher::STATUS_OPTION );
 	}
 
 	public function test_diagnostico_con_firma_valida(): void {

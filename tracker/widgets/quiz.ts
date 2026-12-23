@@ -42,13 +42,13 @@ function remaining(qs: Question[], id: string | undefined, memo: Record<string, 
 
 /** Quiz con ramas: cada opción lleva a `next` (o a la siguiente pregunta) y al final, al formulario o al resultado. */
 function quiz(f: Frame, live: Live, x: Ctx): void {
-    const qs: Question[] = live.raw.quiz?.questions ?? [];
+    const qs: Question[] = live.raw.quiz?.questions || [];
     const answers: Record<string, string> = {};
     const path: string[] = [];
     const memo: Record<string, number> = {};
     const keep = Array.from(f.box.children).filter((n) => n.classList.contains('x'));
     // El título se queda en cada paso: el diálogo o la sección conservan su nombre accesible.
-    const title = (): Node[] => (live.content.title ? [h('h2', { id: f.box.getAttribute('data-title') ?? '' }, live.content.title)] : []);
+    const title = (): Node[] => (live.content.title ? [h('h2', { id: f.box.getAttribute('data-title') || '' }, live.content.title)] : []);
     const finish = (): void => {
         const c = live.content;
         if (c.fields?.length || c.steps?.length) {
@@ -61,7 +61,7 @@ function quiz(f: Frame, live: Live, x: Ctx): void {
         void send(live, x, { step: 1, fields: {}, consents: {}, answers }).then((r) => {
             if (r.status === 200) {
                 sent(f, live, x);
-                f.box.replaceChildren(...keep, ...title(), success(live, x, r.data ?? {}, products(x)));
+                f.box.replaceChildren(...keep, ...title(), success(live, x, r.data || {}, products(x)));
             } else wait.textContent = 'No pudimos mostrar tu resultado.';
         });
     };
@@ -95,8 +95,8 @@ function quiz(f: Frame, live: Live, x: Ctx): void {
             if (prev) delete answers[prev];
             ask(prev);
         });
-        const nodes = path.length ? title() : head(f, live.content.title, live.content.body, live.content.image ?? live.design.image);
-        f.box.replaceChildren(...keep, ...nodes, h('p', { class: 'sm' }, label), bar, h('h3', { id: tid }, q.text), opts, back ?? '');
+        const nodes = path.length ? title() : head(f, live.content.title, live.content.body, live.content.image || live.design.image);
+        f.box.replaceChildren(...keep, ...nodes, h('p', { class: 'sm' }, label), bar, h('h3', { id: tid }, q.text), opts, back || '');
         (opts.querySelector('button') as HTMLElement | null)?.focus();
     };
     ask(qs[0]?.id);

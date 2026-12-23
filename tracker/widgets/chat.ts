@@ -61,6 +61,8 @@ interface Sent {
     chat_token?: string;
     message?: { id?: string };
     cursor?: string;
+    /** 0.84.0: muchas personas en la misma red; este sello vuelve en `human` cuando la persona lo confirma con un toque. */
+    verify?: string | null;
 }
 
 const W = window as unknown as {
@@ -108,7 +110,7 @@ const CSS =
     '.dy{align-self:center;margin:10px 0 4px;font-size:12px;font-weight:500;color:var(--mt)}' +
     '.nm{display:flex;align-items:center;gap:7px;margin:10px 0 2px;font-size:12.5px;color:var(--mt)}.nm .av{width:24px;height:24px;font-size:11px}' +
     '.m{align-self:flex-start;max-width:84%;padding:9px 13px;border-radius:18px 18px 18px 6px;background:var(--ab,var(--in));color:var(--af,var(--tx));font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere}' +
-    '.v{align-self:flex-end;border-radius:18px 18px 6px 18px;background:var(--vb,var(--c));color:var(--vf,var(--f))}.tm{float:right;margin:7px 0 -3px 10px;font-size:11px;line-height:1;opacity:.75}.f{opacity:.6}' +
+    '.v{align-self:flex-end;border-radius:18px 18px 6px 18px;background:var(--vb,var(--c));color:var(--vf,var(--f))}.tm{float:right;margin:7px 0 -3px 10px;font-size:11px;line-height:1;opacity:.75}.v .tm{opacity:1}.f{opacity:.6}' +
     '.mi{display:block;align-self:flex-start;max-width:72%;border-radius:16px;overflow:hidden;background:var(--in)}.mi img{display:block;max-width:100%;max-height:260px;object-fit:cover}' +
     '.fl{align-self:flex-start;display:flex;align-items:center;gap:8px;max-width:84%;padding:10px 14px;border:1px solid var(--bd);border-radius:14px;font-size:14px;text-decoration:none}.fl b{font-weight:500;overflow-wrap:anywhere}' +
     '.r{align-self:flex-end;font-size:12.5px;color:var(--er);text-decoration:underline}' +
@@ -341,6 +343,10 @@ register({
         let kf: HTMLElement | null = null;
         let rf: HTMLElement | null = null;
         let extras: HTMLElement[] = [];
+        /** «Seguir por WhatsApp» cuando el primer mensaje no pudo salir. */
+        let alt: HTMLElement | null = null;
+        /** Los mensajes salen de a uno y en orden: dos a la vez, sin el código del chat, abrían dos conversaciones (0.84.0). */
+        let line: Promise<void> = Promise.resolve();
         let ac: AudioContext | undefined;
         const seen: Record<string, 1> = {};
         const visible = (): boolean => !document.hidden;
@@ -617,7 +623,7 @@ register({
             });
         }
 
-        const send = (text: string, cid: string, el?: HTMLElement | null): void => {
+        const send = (text: string, cid: string, el?: HTMLElement | null, human?: string): void => {
             if (!el) {
                 el = add({ id: '', from: 'visitor', text, at: new Date().toISOString() });
                 el?.setAttribute('data-t', text);
@@ -628,35 +634,42 @@ register({
             const pg = W.igrPage ?? {};
             const product = pg.product?.id ?? (pg.objectType === 'product' ? pg.objectId : null);
             const page = { url: x.pageUrl().slice(0, 2048), title: pageTitle(), type: x.pageType, product_id: product != null ? String(product) : null };
-            void x.post<Sent>('chat/messages', { aid: x.aid(), widget_id: live.id, chat_token: S.token, user_token: x.token() ?? null, client_id: cid, text, page }).then((r) => {
-                const d2 = r.data;
-                if (r.status === 401 && S.token) {
-                    // Token vencido, de otro sitio o de una conversación borrada: empieza un chat nuevo con este mensaje.
-                    reset();
-                    list.append(node);
-                    return send(text, cid, node);
-                }
-                if (r.status === 200 || r.status === 201) {
-                    if (d2.message?.id) seen[d2.message.id] = 1;
-                    node.removeAttribute('data-t');
-                    if (!S.token) {
-                        S.cursor = d2.cursor || null;
-                        loaded = true;
+            const go = (): Promise<void> =>
+                x.post<Sent>('chat/messages', { aid: x.aid(), widget_id: live.id, chat_token: S.token, user_token: x.token() ?? null, client_id: cid, text, page, human }).then((r) => {
+                    const d2 = r.data;
+                    if (r.status === 401 && S.token) {
+                        // Token vencido, de otro sitio o de una conversación borrada: empieza un chat nuevo con este mensaje.
+                        reset();
+                        list.append(node);
+                        return go();
                     }
-                    S.token = d2.chat_token || S.token;
-                    save();
-                    paint();
-                    return schedule(1000);
-                }
-                // Sin red o con un límite: el mismo mensaje se reintenta con el mismo client_id (no se duplica).
-                node.classList.add('f');
-                const retry = h('button', { type: 'button', class: 'r' }, r.status === 429 ? 'Espera un momento y toca para reintentar' : 'No se envió. Toca para reintentar');
-                retry.addEventListener('click', () => {
-                    retry.remove();
-                    send(text, cid, node);
+                    if (r.status === 200 || r.status === 201) {
+                        if (d2.message?.id) seen[d2.message.id] = 1;
+                        node.removeAttribute('data-t');
+                        if (!S.token) {
+                            S.cursor = d2.cursor || null;
+                            loaded = true;
+                        }
+                        S.token = d2.chat_token || S.token;
+                        save();
+                        paint();
+                        return schedule(1000);
+                    }
+                    // Sin red o con un límite: el mismo mensaje se reintenta con el mismo client_id (no se duplica).
+                    node.classList.add('f');
+                    const ok = (r.status === 429 && d2.verify) || undefined;
+                    const retry = h('button', { type: 'button', class: 'r' }, ok ? 'Toca para confirmar que eres una persona' : r.status === 429 ? 'Espera un momento y toca para reintentar' : 'No se envió. Toca para reintentar');
+                    retry.addEventListener('click', () => {
+                        retry.remove();
+                        alt?.remove();
+                        send(text, cid, node, ok);
+                    });
+                    node.after(retry);
+                    // Todavía sin conversación: que no se quede sin salida.
+                    alt?.remove();
+                    if (!S.token && (alt = waA('bt wg'))) retry.after(alt);
                 });
-                node.after(retry);
-            });
+            line = line.then(go, go);
         };
         const say = (text: string): void => {
             unlock();
@@ -693,6 +706,7 @@ register({
         const toggle = (on: boolean, auto?: boolean): void => {
             open = on;
             panel.hidden = !on;
+            panel.setAttribute('aria-modal', String(on && small()));
             wrap.classList.toggle('on', on);
             bubble.setAttribute('aria-expanded', String(on));
             teaser?.remove();
@@ -829,7 +843,18 @@ register({
             paint();
         });
         root.addEventListener('keydown', (ev) => {
-            if ((ev as KeyboardEvent).key !== 'Escape') return;
+            const e = ev as KeyboardEvent;
+            if (e.key === 'Tab' && open && small()) {
+                // A pantalla completa la página no se ve: el cursor da la vuelta dentro del chat (0.84.0).
+                const els = panel.querySelectorAll<HTMLElement>('a,button:not([disabled]):not([hidden]),textarea');
+                const ends = [els[0], els[els.length - 1]];
+                if (e.shiftKey) ends.reverse();
+                if (root.activeElement === ends[1]) {
+                    e.preventDefault();
+                    ends[0]?.focus();
+                }
+            }
+            if (e.key !== 'Escape') return;
             if (!mu.hidden) {
                 menu(false);
                 more.focus();
@@ -884,6 +909,7 @@ register({
             x,
             () => {
                 bubble.hidden = false;
+                x.stack(0, bubble);
                 nudge(bubble, d.animation);
                 if (pr.enabled && pr.text && !once && x.pageType !== 'checkout' && types.indexOf(x.pageType) >= 0) {
                     setTimeout(

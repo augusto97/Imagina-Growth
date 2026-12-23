@@ -132,11 +132,9 @@ final class ConnectionManager {
 	 * Tareas tras conectar: programación, configuración e importación histórica.
 	 */
 	public static function after_connect(): void {
-		// El error del último envío era de las claves anteriores (0.1.28): sin esto la pantalla seguiría pidiendo reconectar.
-		$flush = get_option( Flusher::STATUS_OPTION, array() );
-		if ( is_array( $flush ) && ! empty( $flush['last_error'] ) ) {
-			update_option( Flusher::STATUS_OPTION, array_merge( $flush, array( 'last_error' => null ) ), false );
-		}
+		// Las fallas del envío eran de las claves anteriores (0.1.28): sin esto la pantalla seguiría pidiendo reconectar y lo
+		// pendiente esperaría la pausa.
+		Flusher::forget_failures();
 		Scheduler::ensure_recurring();
 		Scheduler::async( Scheduler::CONFIG );
 		Runner::start( null, true );

@@ -9,7 +9,7 @@
 export function cookie(name: string): string | null {
     const m = document.cookie.match('(?:^|; )' + name + '=([^;]*)');
     try {
-        return m ? decodeURIComponent(m[1] ?? '') : null;
+        return m ? decodeURIComponent(m[1] as string) : null;
     } catch {
         return null;
     }

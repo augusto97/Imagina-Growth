@@ -25,11 +25,18 @@
  * WhatsApp») responde 202 y guarda el toque en `wa_claims`.
  * 0.34.0 (W7): `widgets.json` de la página de gracias trae `referral` si la prueba lo pide (`POST /_config {"referral": …}`) y
  * `GET|POST /p/{pk}/referral/order` (token de igrOrder) da el enlace del comprador o guarda el toque en `order_shares`.
+ * 0.84.0: con `POST /_config {"slow_coupons": true}` la tienda «no alcanza» a crear el cupón: `submit` y `me/redeem` responden
+ * `pending` y `GET /p/{pk}/coupons/{id}` dice cómo va (`slow_coupons: false` lo deja listo; `"failed"`, sin poder crearse).
+ * `me` trae `coupons`, y canjear dos veces la misma recompensa devuelve el mismo cupón (`again`). `{"coupons_down": true}`: la
+ * tienda no los puede crear y `submit` responde `retry`. `{"address": "pending"|"full"|"copy"}` (§4.3): lo que llega se guarda
+ * aparte (202 con `address: pending`, cuenta en `held`), no cabe más (503 `address_pending`) o es una copia de prueba (403
+ * `site_copy`); `/v1/s/config` siempre responde y dice cuál. `{"chat_verify": true}`: una conversación nueva pide confirmar que es
+ * una persona (429 con `verify`, que se manda de vuelta en `human`).
  * Guarda agregados en `$MOCK_HUB_DATA/state.json` para que las pruebas los inspeccionen (`GET /_state`).
  * Como el hub, anuncia las versiones de la firma (`signature`, por defecto v1 y v2) y firma `coupon.create` en v2 si
  * el plugin es 0.1.4 o más nuevo. `/_state` cuenta las firmas por versión (`signature_versions`).
  * `POST /_config` reemplaza claves de primer nivel: la respuesta de `/v1/s/config` (`measurement`, `consent`, `plugin`, `early_capture`,
- * `onsite`, `signature`), los widgets (`widgets`), los productos de `reco` (`reco`) y el saldo (`wallet_balance`).
+ * `onsite`, `signature`), los widgets (`widgets`), los productos de `reco` (`reco`), el saldo (`wallet_balance`) y lo de la 0.84.0.
  *
  * @package ImaginaGrowth\Connector
  */
@@ -83,6 +90,7 @@ $state += array( 'submits' => array(), 'watches' => array(), 'redeems' => array(
 $state += array( 'quotes' => array() );
 $state += array( 'signature_versions' => array(), 'sig_nonces' => array() );
 $state += array( 'chats' => array(), 'chat_seq' => 0 );
+$state += array( 'late_coupons' => array(), 'held' => 0 );
 
 $respond = static function ( int $status, array $payload ) use ( &$state, $state_file, $lock ): void {
 	file_put_contents( $state_file, json_encode( $state ) );
@@ -92,6 +100,23 @@ $respond = static function ( int $status, array $payload ) use ( &$state, $state
 	echo json_encode( $payload, JSON_UNESCAPED_SLASHES );
 	exit;
 };
+
+// ¿La tienda tarda en crear los cupones? (`slow_coupons`) y el ID con el que se pregunta por cada uno.
+$coupons_late = (bool) ( $state['overrides']['slow_coupons'] ?? false );
+$cpn_id       = static fn( string $seed ): string => 'cpn_' . strtoupper( substr( hash( 'sha256', $seed ), 0, 26 ) );
+
+// «Tus cupones»: los que la persona canjeó. Mientras la tienda tarda, sin código.
+$my_coupons = static function ( string $ref ) use ( &$state, $coupons_late ): array {
+	$mine = array_filter( $state['redeems'], static fn( $r ): bool => $r['ref'] === $ref && isset( $r['code'] ) );
+	return array_values( array_map( static fn( $r ): array => array(
+		'id' => $r['id'], 'code' => $coupons_late ? null : $r['code'], 'description' => '$20.000 de descuento', 'expires_at' => $r['expires_at'],
+		'status' => $coupons_late ? 'pending' : 'ready', 'reward_id' => $r['reward_id'],
+	), $mine ) );
+};
+// Lo que responde el canje con ese cupón: el código, o que está en camino.
+$redeemed = static fn( array $c ): array => 'ready' === $c['status']
+	? array( 'coupon' => array( 'code' => $c['code'], 'description' => $c['description'], 'expires_at' => $c['expires_at'] ) )
+	: array( 'pending' => array( 'coupon' => $c['id'] ), 'message' => 'Estamos creando tu cupón. En unos minutos lo ves en «Tus cupones». Si no se puede, tus puntos vuelven solos.' );
 
 // Versiones de la firma que anuncia (y acepta) el hub simulado; se cambian con POST /_config {"signature": {...}}.
 $signature_versions = static function () use ( &$state ): array {
@@ -120,6 +145,18 @@ $verify = static function () use ( &$state, $body, $method, $signature_versions 
 	}
 	$state['signature_versions'][ 'v' . $verified['version'] ] = ( $state['signature_versions'][ 'v' . $verified['version'] ] ?? 0 ) + 1;
 	return true;
+};
+
+// Desde qué dirección llega (§4.3): `ok`, `pending`, `full` o `copy`. Fuera de `/v1/s` y `/v1/s/config` no se atiende a otra.
+$address = (string) ( $state['overrides']['address'] ?? 'ok' );
+$at_home = static function () use ( $address, $respond ): void {
+	if ( 'copy' === $address ) {
+		$respond( 403, array( 'error' => 'site_copy' ) );
+	}
+	if ( 'ok' !== $address ) {
+		header( 'Retry-After: 3600' );
+		$respond( 503, array( 'error' => 'address_pending' ) );
+	}
 };
 
 // Token de igrUser / igrOrder (api-connector.md §7.1): base64url(JSON) "." hex(HMAC-SHA256).
@@ -242,7 +279,18 @@ if ( 'POST' === $method && '/v1/s' === $path ) {
 	if ( ! is_array( $req ) || ! is_array( $req['events'] ?? null ) || count( $req['events'] ) > 500 ) {
 		$respond( 400, array( 'error' => 'bad_batch' ) );
 	}
+	if ( 'copy' === $address ) {
+		$respond( 403, array( 'error' => 'site_copy' ) );
+	}
+	if ( 'full' === $address ) {
+		header( 'Retry-After: 900' );
+		$respond( 503, array( 'error' => 'address_pending' ) );
+	}
 	++$state['batches'];
+	if ( 'pending' === $address ) {
+		$state['held'] += count( $req['events'] );
+		$respond( 202, array( 'accepted' => count( $req['events'] ), 'rejected' => array(), 'address' => 'pending' ) );
+	}
 	$schemas   = dirname( __DIR__, 3 ) . '/hub/resources/schemas/events';
 	$validator = new Validator();
 	$validator->resolver()->registerPrefix( 'https://growth.imagina.cloud/schemas/events/', $schemas );
@@ -314,6 +362,11 @@ if ( 'GET' === $method && '/v1/s/config' === $path ) {
 		200,
 		array(
 			'site_id'            => $state['site']['site_id'],
+			'address'            => array(
+				'status'     => 'full' === $address ? 'pending' : $address,
+				'url'        => rtrim( (string) strstr( (string) ( $state['site']['request']['rest_url'] ?? '' ), '/wp-json', true ), '/' ),
+				'answer_url' => $base . '/w/ws_01JD3QF0A1B2C3D4E5F6G7H8J9/sitios/' . $state['site']['site_id'],
+			),
 			'workspace'          => array( 'id' => 'ws_01JD3QF0A1B2C3D4E5F6G7H8J9', 'name' => 'Tienda de prueba', 'country' => 'CO', 'timezone' => 'America/Bogota', 'currency' => 'COP', 'locale' => 'es-CO' ),
 			'settings'           => array(
 				'paid_statuses'     => array( 'processing', 'completed' ),
@@ -350,6 +403,7 @@ if ( 'GET' === $method && '/v1/s/catalog/hashes' === $path ) {
 	if ( ! $verify() ) {
 		$respond( 401, array( 'error' => 'signature' ) );
 	}
+	$at_home();
 	$type  = $_GET['type'] ?? 'product';
 	$map   = 'category' === $type ? $state['categories'] : $state['products'];
 	$items = array();
@@ -363,6 +417,7 @@ if ( 'PUT' === $method && '/v1/s/backfill' === $path ) {
 	if ( ! $verify() ) {
 		$respond( 401, array( 'error' => 'signature' ) );
 	}
+	$at_home();
 	$state['backfill'] = json_decode( $body, true );
 	$respond( 200, array( 'ok' => true ) );
 }
@@ -371,6 +426,7 @@ if ( 'POST' === $method && '/v1/s/privacy/requests' === $path ) {
 	if ( ! $verify() ) {
 		$respond( 401, array( 'error' => 'signature' ) );
 	}
+	$at_home();
 	$req = json_decode( $body, true );
 	if ( ! is_array( $req ) || ! in_array( $req['kind'] ?? '', array( 'access', 'delete' ), true ) || ! filter_var( $req['email'] ?? '', FILTER_VALIDATE_EMAIL ) ) {
 		$respond( 422, array( 'error' => 'invalid' ) );
@@ -624,6 +680,8 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/(visitor\.json|reco|points|progra
 						array( 'id' => 'rw_01JF0REWARD000000000001', 'name' => '$20.000 de descuento', 'points' => 500, 'kind' => 'coupon_fixed', 'affordable' => $balance >= 500 ),
 						array( 'id' => 'rw_01JF0REWARD000000000002', 'name' => 'Kit de brochas', 'points' => 5000, 'kind' => 'product', 'affordable' => $balance >= 5000 ),
 					),
+					// 0.84.0: los que tiene sin usar y los que están en camino.
+					'coupons'  => $my_coupons( $ref ),
 					// 0.30.0 (W6): los últimos movimientos y cómo ganar más.
 					'history'      => array(
 						array( 'date' => '2026-11-28', 'label' => 'Compra #1042', 'points' => 282, 'state' => 'pending' ),
@@ -743,9 +801,40 @@ if ( 'POST' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/widgets/([A
 		$out['message']  = 'Esto es lo que te recomendamos';
 		$out['products'] = array_slice( $fixture_products(), 0, 2 );
 	}
+	// Como el hub (0.84.0): si la tienda no alcanza a crear el cupón, `pending` con su ID y por dónde le llega.
+	if ( isset( $out['coupon'] ) && $coupons_late ) {
+		$late                           = $cpn_id( $m[2] . $contact );
+		$sent_by                        = ! empty( $fields['phone'] ) ? 'whatsapp' : ( ! empty( $fields['email'] ) ? 'email' : null );
+		$state['late_coupons'][ $late ] = array( 'coupon' => $out['coupon'], 'success' => (string) ( $content['success'] ?? '¡Listo!' ) );
+		$out['pending']                 = array( 'coupon' => $late, 'sent_by' => $sent_by );
+		$out['message']                 = array(
+			'whatsapp' => 'Estamos creando tu cupón. Te lo enviamos por WhatsApp apenas esté listo.',
+			'email'    => 'Estamos creando tu cupón. Te lo enviamos a tu correo apenas esté listo.',
+		)[ $sent_by ?? '' ] ?? 'Estamos creando tu cupón. Vuelve en unos minutos, escribe los mismos datos y lo verás aquí.';
+		unset( $out['coupon'] );
+	}
+	// Como el hub (0.84.0): la tienda no lo pudo crear; `retry` deja que el popup le vuelva a salir.
+	if ( isset( $out['coupon'] ) && ! empty( $state['overrides']['coupons_down'] ) ) {
+		unset( $out['coupon'] );
+		$out['retry']   = true;
+		$out['message'] = 'Guardamos tus datos, pero no pudimos crear tu cupón. Inténtalo de nuevo en unos minutos.';
+	}
 	// Como el hub: `message` es el texto de éxito ya resuelto.
 	$out['message'] = $out['message'] ?? strtr( (string) ( $content['success'] ?? '¡Listo!' ), array( '{{codigo}}' => $out['coupon']['code'] ?? '', '{{premio}}' => $out['prize']['label'] ?? '' ) );
 	$respond( 200, $out );
+}
+
+// El cupón que la tienda no alcanzó a crear (0.84.0): el navegador pregunta por él unos segundos más.
+if ( 'GET' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/coupons/(cpn_[0-9A-Z]{26})$#', (string) $path, $m ) ) {
+	header( 'Cache-Control: private, no-store' );
+	$late = $state['late_coupons'][ $m[2] ] ?? null;
+	if ( ! $pk_ok( $m[1] ) || null === $late ) {
+		$respond( 404, array( 'error' => $pk_ok( $m[1] ) ? 'unknown_coupon' : 'unknown_site' ) );
+	}
+	if ( $coupons_late ) {
+		$respond( 200, array( 'status' => 'failed' === $state['overrides']['slow_coupons'] ? 'failed' : 'pending' ) );
+	}
+	$respond( 200, array( 'status' => 'ready', 'message' => strtr( $late['success'], array( '{{codigo}}' => $late['coupon']['code'] ) ), 'coupon' => $late['coupon'] ) );
 }
 
 // «Recíbelo por WhatsApp» (0.30.0): el hub guarda el código del toque y responde 202; el cupón sale en el chat.
@@ -902,6 +991,11 @@ if ( 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/chat/(messages|contact|rating)$#'
 		if ( '' === $text || mb_strlen( $text ) > 1000 || 1 !== preg_match( '/^[0-9a-f-]{8,64}$/i', (string) ( $req['client_id'] ?? '' ) ) ) {
 			$respond( 422, array( 'error' => 'invalid' ) );
 		}
+		// Como el hub (0.84.0): si muchas personas comparten la red, una conversación nueva pide un toque.
+		if ( null === $token && ! empty( $state['overrides']['chat_verify'] ) && 'persona' !== ( $req['human'] ?? null ) ) {
+			header( 'Retry-After: 3600' );
+			$respond( 429, array( 'error' => 'rate_limited', 'message' => 'Demasiados intentos. Espera un momento e inténtalo de nuevo.', 'retry_after' => 3600, 'verify' => 'persona' ) );
+		}
 		if ( null === $token ) {
 			$token                     = 'ct_' . bin2hex( random_bytes( 12 ) );
 			$state['chats'][ $token ] = array( 'widget_id' => $widget['id'], 'aid' => $req['aid'] ?? null, 'user' => $user_ref( $req['user_token'] ?? null ), 'messages' => array(), 'contacts' => array(), 'pages' => array(), 'agent' => array( 'name' => (string) ( $widget['chat']['agent_name'] ?? 'Sofía' ), 'kind' => 'ai' ) );
@@ -970,6 +1064,13 @@ if ( 'POST' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/(watch|me/r
 		$respond( 202, array( 'ok' => true ) );
 	}
 	$points = array( 'rw_01JF0REWARD000000000001' => 500, 'rw_01JF0REWARD000000000002' => 5000 )[ $req['reward_id'] ?? '' ] ?? null;
+	// Como el hub (0.84.0): si ya tiene ese cupón sin usar, es el mismo y no gasta más puntos.
+	foreach ( $my_coupons( $ref ) as $mine ) {
+		if ( ( $req['reward_id'] ?? '' ) === $mine['reward_id'] ) {
+			$balance = 1532 - array_sum( array_map( static fn( $r ) => $r['ref'] === $ref ? (int) $r['points'] : 0, $state['redeems'] ) );
+			$respond( 200, array( 'ok' => true, 'balance' => $balance, 'again' => true ) + $redeemed( $mine ) );
+		}
+	}
 	$spent  = array_sum( array_map( static fn( $r ) => $r['ref'] === $ref ? (int) $r['points'] : 0, $state['redeems'] ) );
 	if ( null === $points ) {
 		$respond( 422, array( 'ok' => false, 'error' => array( 'code' => 'unknown_reward', 'message' => 'Esta recompensa no está disponible.' ) ) );
@@ -977,8 +1078,10 @@ if ( 'POST' === $method && 1 === preg_match( '#^/p/(pk_[A-Za-z0-9]+)/(watch|me/r
 	if ( 1532 - $spent < $points ) {
 		$respond( 422, array( 'ok' => false, 'error' => array( 'code' => 'not_redeemed', 'message' => 'No tienes puntos suficientes.' ) ) );
 	}
-	$state['redeems'][] = array( 'ref' => $ref, 'reward_id' => $req['reward_id'], 'points' => $points );
-	$respond( 200, array( 'ok' => true, 'balance' => 1532 - $spent - $points, 'coupon' => array( 'code' => 'PUNTOS-' . strtoupper( bin2hex( random_bytes( 3 ) ) ), 'description' => '$20.000 de descuento', 'expires_at' => gmdate( 'Y-m-d', time() + 30 * 86400 ) ) ) );
+	$code               = 'PUNTOS-' . strtoupper( bin2hex( random_bytes( 3 ) ) );
+	$state['redeems'][] = array( 'ref' => $ref, 'reward_id' => $req['reward_id'], 'points' => $points, 'id' => $cpn_id( $code ), 'code' => $code, 'expires_at' => gmdate( 'Y-m-d', time() + 30 * 86400 ) );
+	$mine               = array_values( array_filter( $my_coupons( $ref ), static fn( $c ): bool => $c['id'] === $cpn_id( $code ) ) )[0];
+	$respond( 200, array( 'ok' => true, 'balance' => 1532 - $spent - $points, 'again' => false ) + $redeemed( $mine ) );
 }
 
 // Saldo a favor (§5.5): firmado; crea el cupón en el sitio con coupon.create antes de responder.
@@ -986,6 +1089,7 @@ if ( 'POST' === $method && '/v1/s/wallet/redeem' === $path ) {
 	if ( ! $verify() ) {
 		$respond( 401, array( 'error' => 'signature' ) );
 	}
+	$at_home();
 	$req     = json_decode( $body, true );
 	$balance = (float) ( $state['overrides']['wallet_balance'] ?? '35000.00' );
 	if ( ! is_array( $req ) || 1 !== preg_match( '/^wc:\d+$/', (string) ( $req['customer_ref'] ?? '' ) ) ) {
@@ -1027,6 +1131,7 @@ if ( 'POST' === $method && '/v1/s/wallet/release' === $path ) {
 	if ( ! $verify() ) {
 		$respond( 401, array( 'error' => 'signature' ) );
 	}
+	$at_home();
 	$req                        = (array) json_decode( $body, true );
 	$state['wallet_releases'][] = $req;
 	$respond( isset( $req['code'] ) ? 200 : 202, array( 'ok' => true, 'released' => isset( $req['code'] ) ) );

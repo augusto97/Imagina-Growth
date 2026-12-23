@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reset, setUrl } from './helpers';
-import { ctx, fakeTracker, hubFetch, renderer, tick } from './whelpers';
+import { ctx, fakeTracker, hubFetch, renderer, tick, type Call } from './whelpers';
 
 const W = window as unknown as Record<string, unknown>;
 
@@ -9,6 +9,13 @@ function slot(kind: string): HTMLElement {
     s.setAttribute('data-igr-slot', kind);
     document.body.append(s);
     return s;
+}
+
+/** El segundo toque de «Canjear», con la pregunta a la vista. */
+async function yes(b?: HTMLButtonElement): Promise<void> {
+    await tick(420);
+    b?.click();
+    await tick();
 }
 
 beforeEach(() => {
@@ -23,6 +30,8 @@ const page1 = {
     reviews: [{ id: 'rv_1', rating: 5, title: 'Excelente', body: 'Cubre muy bien', author: 'Ana R.', verified: true, media: [{ url: 'https://cdn.test/1.jpg', type: 'image', thumb: 'https://cdn.test/1t.jpg' }], created_at: '2026-11-01T10:00:00Z', reply: '¡Gracias, Ana!' }],
     next_page: 2,
 };
+
+afterEach(() => void vi.useRealTimers());
 
 describe('reseñas', () => {
     it('lista con resumen, compra verificada, fotos diferidas, respuesta y «ver más»', async () => {
@@ -144,6 +153,38 @@ const me = {
     ],
 };
 
+describe('el visor de fotos y videos de una reseña (0.84.0, S33)', () => {
+    it('Tab va del botón al video y vuelve, con Mayús también; Esc devuelve el cursor', async () => {
+        fakeTracker(true);
+        const video = { ...page1.reviews[0], media: [{ url: 'https://cdn.test/1.mp4', type: 'video', thumb: 'https://cdn.test/1t.jpg' }] };
+        hubFetch({ '/reviews': () => [200, { ...page1, reviews: [video], next_page: null }] });
+        const x = await ctx();
+        await import('../widgets/reviews');
+        const s = slot('reviews');
+        renderer('reviews')(s, null, x, { productId: '88', layout: 'list' });
+        await tick();
+        const root = s.shadowRoot as ShadowRoot;
+        const opener = root.querySelector('.rl button') as HTMLButtonElement;
+        opener.focus();
+        opener.click();
+        const box = root.querySelector('.lb') as HTMLElement;
+        expect(root.activeElement?.getAttribute('aria-label')).toBe('Cerrar');
+        // Entre el botón y los controles del video se mueve el navegador; los bordes devuelven el cursor al visor.
+        const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+        root.activeElement?.dispatchEvent(tab);
+        expect(tab.defaultPrevented).toBe(false);
+        const edges = box.querySelectorAll<HTMLElement>('span[tabindex="0"]');
+        expect(edges).toHaveLength(2);
+        edges[1]?.focus();
+        expect(root.activeElement?.getAttribute('aria-label')).toBe('Cerrar');
+        edges[0]?.focus();
+        expect(root.activeElement?.tagName).toBe('VIDEO');
+        root.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(root.querySelector('.lb')).toBeNull();
+        expect(root.activeElement).toBe(opener);
+    });
+});
+
 describe('Mis recompensas', () => {
     it('una recompensa de 1 punto lleva el nombre en singular (0.59.0)', async () => {
         fakeTracker(true);
@@ -213,8 +254,11 @@ describe('Mis recompensas', () => {
         expect(first?.disabled).toBe(false);
         expect(second?.disabled).toBe(true);
         expect(root.textContent).toContain('Te faltan 3.468.');
+        // Un toque pregunta; los puntos salen con el segundo (0.84.0).
         first?.click();
         await tick();
+        expect(calls.some((c) => c.url.pathname.endsWith('/me/redeem'))).toBe(false);
+        await yes(first);
         expect(calls.find((c) => c.url.pathname.endsWith('/me/redeem'))?.body).toEqual({ token: (W['igrUser'] as { token: string }).token, reward_id: 'rw_1' });
         expect(root.querySelector('.cp strong')?.textContent).toBe('PUNTOS-9X2K');
         expect(root.querySelector('.big')?.textContent).toBe('1.032');
@@ -251,14 +295,111 @@ describe('Mis recompensas', () => {
         const root = s.shadowRoot as ShadowRoot;
         const [first, second] = Array.from(root.querySelectorAll('.rw li button')) as HTMLButtonElement[];
         first?.click();
-        await tick();
+        await yes(first);
         expect(root.querySelector('.rw [role=status]')?.textContent).toContain('55.000');
         expect(root.querySelector('.big')?.textContent).toBe('1.032');
         second?.click();
-        await tick();
+        await yes(second);
         expect(root.textContent).toContain('Esta recompensa se agotó.');
         const href = decodeURIComponent((root.querySelector('a.wa') as HTMLAnchorElement).href);
         expect(href.split(link)).toHaveLength(2);
+    });
+
+    describe('canjear sin perder los puntos (0.84.0)', () => {
+        const TOKEN = 'eyJyZWYiOiJ3Yzo3NyJ9.' + 'a'.repeat(64);
+        const mine = { id: 'cpn_01JG2M7QABCDEFGHJKMNPQRSTV', code: 'PUNTOS-7K2Q', description: '$20.000 de descuento', expires_at: '2027-01-31', status: 'ready', reward_id: 'rw_1' };
+        const open = async (data: unknown, extra: Record<string, unknown> = {}, more: Parameters<typeof hubFetch>[0] = {}): Promise<{ root: ShadowRoot; calls: Call[] }> => {
+            fakeTracker(true);
+            W['igrUser'] = { ref: 'wc:77', token: TOKEN };
+            const calls = hubFetch({ '/me': () => [200, typeof data === 'function' ? (data as () => unknown)() : data], ...more });
+            const x = await ctx([], extra);
+            await import('../widgets/loyalty');
+            const s = slot('loyalty');
+            renderer('loyalty')(s, null, x, {});
+            await tick();
+            return { root: s.shadowRoot as ShadowRoot, calls };
+        };
+        const button = (root: ParentNode, t: string): HTMLButtonElement | undefined => Array.from(root.querySelectorAll('button')).find((b) => b.textContent === t);
+
+        it('pregunta con los puntos que cuesta, deja arrepentirse y no toma un doble toque como un sí', async () => {
+            const { root, calls } = await open(me, {}, { '/me/redeem': () => [200, { ok: true, coupon: { code: 'X-1' }, balance: 1032 }] });
+            const li = root.querySelector('.rw li') as HTMLElement;
+            const b = button(li, 'Canjear') as HTMLButtonElement;
+            expect(b.getAttribute('aria-label')).toBe('Canjear: $20.000 de descuento');
+            b.click();
+            b.click();
+            await tick();
+            expect(li.querySelector('[aria-live=polite]')?.textContent).toBe('¿Canjear 500 Puntos Pintor?');
+            expect(calls.some((c) => c.url.pathname.endsWith('/me/redeem'))).toBe(false);
+            expect(b.textContent).toBe('Sí, canjear');
+            button(li, 'No')?.click();
+            expect(b.textContent).toBe('Canjear');
+            expect(li.textContent).not.toContain('¿Canjear');
+            expect(button(li, 'No')).toBeUndefined();
+            await tick(420);
+            // Volver a tocar vuelve a preguntar.
+            b.click();
+            await tick();
+            expect(calls.some((c) => c.url.pathname.endsWith('/me/redeem'))).toBe(false);
+        });
+
+        it('«Tus cupones»: los que tiene sin usar, con «Copiar» y «Usar ahora»; esa recompensa no se canjea otra vez', async () => {
+            const other = { id: 'cpn_2', code: 'BIENV-3', description: '10 % de descuento', expires_at: null, status: 'ready', reward_id: null };
+            const { root, calls } = await open({ ...me, coupons: [mine, other] }, { platform: 'woocommerce' });
+            const box = Array.from(root.querySelectorAll('section')).find((s) => s.querySelector('h3')?.textContent === 'Tus cupones') as HTMLElement;
+            expect(Array.from(box.querySelectorAll('li')).map((l) => l.querySelector('strong')?.textContent)).toEqual(['PUNTOS-7K2Q', 'BIENV-3']);
+            expect(box.textContent).toContain('$20.000 de descuento');
+            expect(box.textContent).toContain('Vence el 31 de enero de 2027');
+            expect(box.textContent).not.toContain('Vence el .');
+            const li = root.querySelector('.rw li') as HTMLElement;
+            expect(li.textContent).toContain('Ya tienes este cupón.');
+            expect(li.querySelector('button')).toBeNull();
+            // «Usar ahora» lo deja listo en el carrito, con las mismas reglas de los popups.
+            button(box, 'Usar ahora')?.click();
+            await tick();
+            expect(document.cookie).toContain('igr_cpn=PUNTOS-7K2Q');
+            expect(box.textContent).toContain('el descuento se aplica solo en tu carrito');
+            expect(calls).toHaveLength(1);
+        });
+
+        it('fuera de WooCommerce el cupón se copia, y sin cupones no hay sección', async () => {
+            const { root } = await open({ ...me, coupons: [mine] }, { platform: 'wordpress' });
+            expect(button(root, 'Copiar')).toBeTruthy();
+            expect(button(root, 'Usar ahora')).toBeUndefined();
+            document.body.innerHTML = '';
+            const none = await open({ ...me, coupons: [] });
+            expect(none.root.textContent).not.toContain('Tus cupones');
+        });
+
+        it('si la tienda tarda, dice que lo está creando y aparece solo', async () => {
+            const wait = { ...mine, code: null, status: 'pending' };
+            let asked = 0;
+            const { root, calls } = await open(
+                () => (++asked < 3 ? { ...me, coupons: asked > 1 ? [wait] : [] } : { ...me, coupons: [mine] }),
+                {},
+                { '/me/redeem': () => [200, { ok: true, balance: 1032, again: false, pending: { coupon: mine.id }, message: 'Estamos creando tu cupón.' }] },
+            );
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+            const b = button(root, 'Canjear') as HTMLButtonElement;
+            b.click();
+            await vi.advanceTimersByTimeAsync(450);
+            b.click();
+            await vi.advanceTimersByTimeAsync(10);
+            expect(root.querySelector('.rw li')?.textContent).toContain('Estamos creando tu cupón.');
+            expect(root.querySelector('.big')?.textContent).toBe('1.032');
+            await vi.advanceTimersByTimeAsync(6500);
+            expect(root.querySelector('.rw .cp strong')?.textContent).toBe('PUNTOS-7K2Q');
+            await vi.advanceTimersByTimeAsync(30000);
+            expect(calls.filter((c) => c.url.pathname.endsWith('/me'))).toHaveLength(3);
+            vi.useRealTimers();
+        });
+
+        it('al volver con un cupón en camino lo dice en «Tus cupones»', async () => {
+            const { root } = await open({ ...me, coupons: [{ ...mine, code: null, status: 'pending' }] });
+            expect(root.textContent).toContain('Tus cupones');
+            expect(root.textContent).toContain('Lo estamos creando. Vuelve en unos minutos.');
+            expect(root.querySelector('.rw li')?.textContent).toContain('Ya tienes este cupón.');
+        });
     });
 
     it('sin token o con el token vencido lo dice', async () => {

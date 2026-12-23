@@ -18,6 +18,8 @@ use ImaginaGrowth\Connector\Backfill\Runner;
 use ImaginaGrowth\Connector\Collectors\Forms\FormCollector;
 use ImaginaGrowth\Connector\Connection\Connection;
 use ImaginaGrowth\Connector\Connection\ConnectionManager;
+use ImaginaGrowth\Connector\Connection\RemoteConfig;
+use ImaginaGrowth\Connector\Consent\Banners;
 use ImaginaGrowth\Connector\Consent\ConsentState;
 use ImaginaGrowth\Connector\Diagnostics;
 use ImaginaGrowth\Connector\Onsite\BrowserPush;
@@ -43,7 +45,7 @@ final class AdminPage {
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'menu' ) );
 		add_action( 'admin_init', array( self::class, 'maybe_handle_return' ) );
-		foreach ( array( 'connect', 'manual_code', 'disconnect', 'backfill', 'retry_dead', 'flush', 'settings', 'onsite' ) as $action ) {
+		foreach ( array( 'connect', 'manual_code', 'disconnect', 'backfill', 'retry_dead', 'flush', 'settings', 'onsite', 'address' ) as $action ) {
 			add_action( 'admin_post_igr_' . $action, array( self::class, 'action_' . $action ) );
 		}
 	}
@@ -132,6 +134,7 @@ final class AdminPage {
 	public static function action_retry_dead(): void {
 		self::guard( 'igr_retry_dead' );
 		Outbox::retry_dead();
+		Flusher::resume();
 		Scheduler::async( Scheduler::FLUSH_NOW );
 		self::redirect( array( 'igr_notice' => 'retry' ) );
 	}
@@ -141,8 +144,18 @@ final class AdminPage {
 	 */
 	public static function action_flush(): void {
 		self::guard( 'igr_flush' );
+		Flusher::resume();
 		Scheduler::async( Scheduler::FLUSH_NOW );
 		self::redirect( array( 'igr_notice' => 'flush' ) );
+	}
+
+	/**
+	 * Vuelve a preguntar al hub por la dirección (0.1.30): la persona cambió la respuesta y no quiere esperar la hora.
+	 */
+	public static function action_address(): void {
+		self::guard( 'igr_address' );
+		Scheduler::next( Scheduler::CONFIG, 0 ); // No `async`: ya hay una lectura diaria programada y no encolaría otra.
+		self::redirect( array( 'igr_notice' => 'address' ) );
 	}
 
 	/**
@@ -265,14 +278,22 @@ final class AdminPage {
 			echo '</div>';
 			return;
 		}
+		if ( Connection::is_copy() ) {
+			self::render_copy();
+			return;
+		}
 		$data      = Connection::data();
 		$workspace = is_array( $data['workspace'] ?? null ) ? $data['workspace'] : array();
+		$pending   = 'pending' === RemoteConfig::address()['status']; // El aviso de arriba pregunta por la dirección (AddressNotice).
 		$stats     = Outbox::stats();
-		$flush     = get_option( Flusher::STATUS_OPTION, array() );
-		$flush     = is_array( $flush ) ? $flush : array();
+		$flush     = Flusher::status();
 		$version   = UpdateNotice::state();
 		echo '<table class="widefat striped"><tbody>';
-		self::row( __( 'Conexión', 'imagina-growth' ), '<span style="color:#008a20">●</span> ' . ( Woo::active() ? esc_html__( 'Conectado: los datos de tu tienda llegan a Imagina Growth', 'imagina-growth' ) : esc_html__( 'Conectado: los datos de tu sitio llegan a Imagina Growth', 'imagina-growth' ) ) );
+		if ( $pending ) {
+			self::row( __( 'Conexión', 'imagina-growth' ), '<span style="color:#996800">●</span> ' . esc_html__( 'En espera de tu respuesta: los datos se guardan aparte.', 'imagina-growth' ) );
+		} else {
+			self::row( __( 'Conexión', 'imagina-growth' ), '<span style="color:#008a20">●</span> ' . ( Woo::active() ? esc_html__( 'Conectado: los datos de tu tienda llegan a Imagina Growth', 'imagina-growth' ) : esc_html__( 'Conectado: los datos de tu sitio llegan a Imagina Growth', 'imagina-growth' ) ) );
+		}
 		self::row( __( 'Cuenta de Imagina Growth', 'imagina-growth' ), esc_html( (string) ( $workspace['name'] ?? '—' ) ) );
 		self::row( __( 'Último envío', 'imagina-growth' ), esc_html( isset( $flush['last_success_at'] ) ? sprintf( /* translators: %s: tiempo, p. ej. «5 minutos». */ __( 'hace %s', 'imagina-growth' ), human_time_diff( (int) $flush['last_success_at'] ) ) : __( 'Todavía no', 'imagina-growth' ) ) );
 		self::row( __( 'Datos esperando para enviarse', 'imagina-growth' ), esc_html( number_format_i18n( $stats['pending'] + $stats['sending'] ) ) . ' <span class="description">' . esc_html__( 'Salen solos cada minuto.', 'imagina-growth' ) . '</span>' );
@@ -280,7 +301,7 @@ final class AdminPage {
 			self::row( __( 'Datos que no se pudieron enviar', 'imagina-growth' ), esc_html( number_format_i18n( $stats['dead'] ) ) . ' <span class="description">' . esc_html__( 'Puedes reintentarlos en Diagnóstico.', 'imagina-growth' ) . '</span>' );
 		}
 		if ( ! empty( $flush['last_error'] ) ) {
-			self::row( __( 'Aviso del último envío', 'imagina-growth' ), '<span style="color:#b32d2e">' . esc_html( Wording::error( (string) $flush['last_error'] ) ) . '</span>' );
+			self::row( __( 'Aviso del último envío', 'imagina-growth' ), '<span style="color:#b32d2e">' . esc_html( Wording::error( (string) $flush['last_error'] ) ) . '</span> ' . esc_html( Wording::next_try( Flusher::next_try() ) ) );
 		}
 		self::row(
 			__( 'Versión del plugin', 'imagina-growth' ),
@@ -313,6 +334,26 @@ final class AdminPage {
 			echo '</tbody></table>';
 		}
 		self::render_backfill();
+	}
+
+	/**
+	 * Pestaña Estado de una copia de prueba (0.1.30): qué es y cómo se corrige si no lo es.
+	 */
+	private static function render_copy(): void {
+		$address = RemoteConfig::address();
+		echo '<div class="card" style="max-width:none"><h2>' . esc_html__( 'Copia de prueba', 'imagina-growth' ) . '</h2><p>' . esc_html(
+			sprintf(
+				/* translators: %s: dirección del sitio real. */
+				__( 'Esta es una copia de prueba de %s: aquí no se registra ni se envía nada, y los popups y el chat no aparecen. Los datos reales no se tocan.', 'imagina-growth' ),
+				'' === $address['url'] ? __( 'tu sitio', 'imagina-growth' ) : AddressNotice::short( $address['url'] )
+			)
+		) . '</p>';
+		if ( '' !== $address['answer_url'] ) {
+			echo '<p>' . esc_html__( '¿No es una copia de prueba? Cambia la respuesta en Imagina Growth y vuelve a revisar aquí.', 'imagina-growth' ) . '</p>';
+			echo '<p><a class="button button-primary" href="' . esc_url( $address['answer_url'] ) . '">' . esc_html__( 'Cambiar la respuesta', 'imagina-growth' ) . '</a></p>';
+		}
+		self::form( 'igr_address', '<button class="button">' . esc_html__( 'Volver a revisar', 'imagina-growth' ) . '</button>' );
+		echo '<p class="description">' . esc_html__( 'Para hacer pruebas con datos aparte, desconéctala en Avanzado y conéctala como otro sitio.', 'imagina-growth' ) . '</p></div>';
 	}
 
 	/**
@@ -539,7 +580,7 @@ JS;
 			'informed' => __( 'Informado: se mide desde la primera visita y se respeta el rechazo', 'imagina-growth' ),
 		);
 		$inner .= '<p><strong>' . esc_html( $modes[ ConsentState::mode() ] ?? '' ) . '</strong><br><span class="description">' . esc_html(
-			'auto' === $chosen
+			'auto' === $chosen || ! Banners::readable( $banner )
 				? __( 'Según el sitio, como está elegido en el panel de Imagina Growth: estricto si hay aviso de cookies, informado si no.', 'imagina-growth' )
 				: __( 'Elegido en el panel de Imagina Growth (Consentimiento).', 'imagina-growth' )
 		) . '</span></p>';
@@ -550,8 +591,11 @@ JS;
 			$inner .= '<label><input type="checkbox" name="igr_banner" value="1"' . $checked( (bool) $s['banner'] ) . '> ' . esc_html__( 'Mostrar un aviso de cookies liviano de Imagina Growth', 'imagina-growth' ) . '</label><p class="description">' . esc_html__( 'Sin aviso, se mide la analítica y nunca se activan las cookies de anuncios.', 'imagina-growth' ) . '</p>';
 		} else {
 			$inner .= '<input type="hidden" name="igr_banner" value="' . ( $s['banner'] ? '1' : '' ) . '">';
-			/* translators: %s: plugin de cookies. */
-			$inner .= '<p>' . esc_html( sprintf( __( 'Se respeta la decisión del visitante en %s.', 'imagina-growth' ), $banner ) ) . '</p>';
+			$inner .= Banners::readable( $banner )
+				/* translators: %s: plugin de cookies. */
+				? '<p>' . esc_html( sprintf( __( 'Se respeta la decisión del visitante en %s.', 'imagina-growth' ), Banners::name( $banner ) ) ) . '</p>'
+				/* translators: %s: plugin de cookies. */
+				: '<p style="color:#b32d2e">' . esc_html( sprintf( __( 'Tu aviso de cookies (%s) no dice quién aceptó, así que no se mide a nadie. Instala el plugin gratuito WP Consent API, que lo conecta, o cambia tu aviso por el de Imagina Growth.', 'imagina-growth' ), Banners::name( $banner ) ) ) . '</p>';
 		}
 		$inner .= '</td></tr>';
 		$inner .= '<tr><th scope="row">' . esc_html__( 'Dominio de la cookie', 'imagina-growth' ) . '</th><td><input type="text" class="regular-text" name="igr_cookie_domain" value="' . esc_attr( (string) $s['cookie_domain'] ) . '" placeholder=".tienda.co"><p class="description">' . esc_html__( 'Solo si la tienda y el sitio usan subdominios distintos. Vacío = el dominio actual.', 'imagina-growth' ) . '</p></td></tr>';
@@ -666,6 +710,7 @@ JS;
 			'retry'        => __( 'Los datos que fallaron se volverán a intentar en el próximo envío.', 'imagina-growth' ),
 			'flush'        => __( 'El envío quedó en cola.', 'imagina-growth' ),
 			'saved'        => __( 'Los ajustes se guardaron.', 'imagina-growth' ),
+			'address'      => __( 'Se está revisando la respuesta. Recarga esta página en un minuto.', 'imagina-growth' ),
 		);
 		if ( isset( $messages[ $notice ] ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $messages[ $notice ] ) . '</p></div>';

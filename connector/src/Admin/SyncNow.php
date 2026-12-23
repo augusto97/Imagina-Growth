@@ -50,6 +50,9 @@ final class SyncNow {
 		if ( ! Connection::is_connected() ) {
 			wp_send_json_error( array( 'message' => __( 'El sitio no está conectado a Imagina Growth.', 'imagina-growth' ) ), 409 );
 		}
+		if ( Connection::is_copy() ) {
+			wp_send_json_error( array( 'message' => __( 'Esta es una copia de prueba: aquí no se envía nada.', 'imagina-growth' ) ), 409 );
+		}
 		$first = ! empty( $_POST['first'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- check_ajax_referer() arriba.
 		wp_send_json_success( self::run( $first ) );
 	}
@@ -87,11 +90,11 @@ final class SyncNow {
 			$state = Runner::step( false );
 			++$steps;
 		}
-		$flush = Flusher::run( max( 3, (int) floor( $deadline - microtime( true ) ) ) );
+		$flush = Flusher::run( max( 3, (int) floor( $deadline - microtime( true ) ) ), true );
 		$stats = Outbox::stats();
 
 		$busy    = self::BUSY === $flush['error'];
-		$error   = $busy ? null : $flush['error'];
+		$error   = $busy || null === $flush['error'] ? null : Wording::error( $flush['error'] );
 		$pending = $stats['pending'] + $stats['sending'];
 		if ( null === $error && 'failed' === ( $state['status'] ?? '' ) ) {
 			$error = (string) ( $state['error'] ?? __( 'La importación falló.', 'imagina-growth' ) );
