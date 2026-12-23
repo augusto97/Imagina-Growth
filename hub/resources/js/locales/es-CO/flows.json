@@ -906,7 +906,7 @@
             "lead_lost": "Se perdió la solicitud",
             "quote_requested": "Pidió una cotización",
             "quote_sent": "Recibió una cotización",
-            "payment_link_paid": "Pagó un cobro por enlace",
+            "payment_link_paid": "Pagó un cobro",
             "payment_link_expired": "Se venció un cobro sin pagar",
             "nps_answered": "Respondió la encuesta de recomendación",
             "tier_changed": "Cambió de nivel",

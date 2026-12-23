@@ -39,7 +39,7 @@ export function SummaryTab({
     const origin = activity ?? <OriginCard profile={profile} servicesOnly={servicesOnly} />;
     const count = (n: number) => (n > 0 ? formatNumber(n, locale) : null);
 
-    // Lo que pagó por enlace (0.80.0) no son pedidos: va aparte y solo si pagó alguno.
+    // Los cobros que pagó (0.80.0), por enlace o anotados a mano, no son pedidos: van aparte y solo si pagó alguno.
     const charges: Figure = {
         label: t('contacts.profile.stats.charges'),
         value: (s.charges_count ?? 0) > 0 ? formatMoney(s.charges_total ?? '0', profile.currency, locale) : null,

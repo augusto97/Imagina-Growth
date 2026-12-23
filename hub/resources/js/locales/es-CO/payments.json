@@ -61,7 +61,7 @@
             "charge": "Cobrar",
             "notReady": "No hay Mercado Pago ni Wompi conectados.",
             "connect": "Conectar",
-            "empty": "Todavía no le has cobrado por enlace.",
+            "empty": "Todavía no le has cobrado.",
             "paid": "Pagó {{amount}} el {{when}}",
             "paidWith": "Pagó {{amount}} con {{method}} el {{when}}",
             "here": "Pagado en el negocio",

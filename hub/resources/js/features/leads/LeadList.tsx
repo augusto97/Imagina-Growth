@@ -82,14 +82,16 @@ export function LeadList({ filters, onOpen, onChange }: { filters: LeadFilters; 
                                     <span className="igr:min-w-0 igr:flex-1">
                                         <span className="igr:block igr:truncate igr:font-medium">{l.contact?.name ?? t('leads.noName')}</span>
                                         <span className="igr:block igr:truncate igr:text-caption igr:text-muted-foreground">
-                                            {[stageLabel(l.stage), l.service ?? t('leads.noService'), l.value !== null ? formatMoney(l.value, l.currency, workspace.locale) : null, paidPart(l)]
-                                                .filter(Boolean)
-                                                .join(' · ')}
+                                            {[stageLabel(l.stage), paidPart(l), l.service ?? t('leads.noService')].filter(Boolean).join(' · ')}
                                         </span>
                                     </span>
-                                    <TemperatureTag value={l.temperature} title={t('leads.card.score', { score: l.score })}>
-                                        {t(`leads.temperature.${l.temperature}`)}
-                                    </TemperatureTag>
+                                    {/* El valor va aparte (0.85.0): al final de la línea salía cortado. */}
+                                    <span className="igr:flex igr:shrink-0 igr:flex-col igr:items-end">
+                                        {l.value !== null ? <span className="igr:font-medium igr:tabular-nums">{formatMoney(l.value, l.currency, workspace.locale)}</span> : null}
+                                        <TemperatureTag value={l.temperature} title={t('leads.card.score', { score: l.score })}>
+                                            {t(`leads.temperature.${l.temperature}`)}
+                                        </TemperatureTag>
+                                    </span>
                                 </button>
                             </li>
                         ))}
