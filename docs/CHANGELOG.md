@@ -1,5 +1,40 @@
 # Historial de la especificación y de las fases
 
+## 2026-12-23 — Versión 0.82.0: anticipos
+
+Ahora una persona puede reservar pagando solo una parte y dejar el resto para después. Se instala con el botón de actualizar.
+**Nada cambia por sí solo:** cada servicio sigue cobrando como hasta hoy hasta que elijas otra cosa. El plugin de tus sitios no cambia.
+
+**Para pedir un anticipo**
+- **En Agenda → Servicios,** enciende «Se paga antes de confirmar» y elige **«Cuánto paga para reservar»**: todo, un porcentaje o un valor
+  fijo. Mientras lo escribes ves la cuenta: «Paga $24.000 al reservar y quedan $56.000 para el día de la cita».
+- **Vale en todos lados:** la página de reservas, el chat, los formularios de WhatsApp y las citas que agenda tu equipo.
+
+**Lo que ve tu cliente**
+- **Siempre las dos cifras:** cuánto paga hoy y cuánto le queda. En la página, el chat, los correos y los recordatorios.
+- **«Pagar lo que falta»** en la página de su cita. Al volver del pago ve que ya entró, aunque la pasarela tarde en avisar.
+- **Cuando termina de pagar** recibe un mensaje que dice que ya no debe nada, o cuánto le queda.
+- **La IA responde «¿cuánto me falta?»** con la cifra exacta y manda el enlace para pagarlo. Nunca hace la cuenta.
+
+**Para tu equipo**
+- **Cada cita dice cuánto pagó y cuánto falta.** Cobra lo que falta con un enlace por el chat, o anota «Ya lo pagó aquí» (efectivo,
+  transferencia o datáfono), completo o por partes. Queda quién lo registró y se puede deshacer.
+- **Al marcar «Asistió»** te pregunta si ya pagó lo que faltaba.
+- **«Falta por cobrar»** en la agenda reúne las citas con saldo, y «Por cobrar» suma lo que te deben de las que ya se cumplieron.
+- **En Cobros** ves el anticipo y el saldo por separado, también lo pagado en el negocio. Si alguien pagó de más, dice cuánto devolverle.
+- **Si se cancela,** la devolución suma todo lo que pagó y dice por dónde entró cada pago.
+- **El perfil y el lead** de cada persona muestran lo que falta por cobrar de sus citas.
+
+**Para plantillas y otros sistemas**
+- **«Lo que falta por pagar»** se puede usar en plantillas y automatizaciones de citas. Si tu recordatorio va con una plantilla oficial de
+  WhatsApp, solo lo dirá si agregas ese dato a la plantilla y Meta la aprueba.
+- **La API y los webhooks** traen el total, lo pagado y lo que falta.
+
+**También**
+- En el celular, la lista de servicios de la página de reservas ya no se corta cuando un texto es largo.
+
+Diseño: `docs/diseno/anticipos-citas.md`. Contrato de eventos: versión 23.
+
 ## 2026-12-22 — Versión 0.81.0: cuenta, equipo y pulido
 
 Con esta versión se cierra la lista de la auditoría de diciembre. Se instala con el botón de actualizar. **Nada que te cueste dinero se

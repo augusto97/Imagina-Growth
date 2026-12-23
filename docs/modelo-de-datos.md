@@ -647,10 +647,10 @@ Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar s
 
 | Columna | Tipo | Para qué |
 |---|---|---|
-| `id`, `workspace_id`, `payment_account_id` | char 26 | `pyl_…` y la cuenta que lo creó |
-| `provider` | varchar 20 | La pasarela |
+| `id`, `workspace_id`, `payment_account_id` | char 26 | `pyl_…` y la cuenta que lo creó (null solo en los `manual`) |
+| `provider` | varchar 20 | La pasarela, o `manual` (0.82.0: pagado en el negocio; nace pagado, sin enlace ni cuenta) |
 | `contact_id`, `conversation_id`, `lead_id`, `message_id` | char 26, null | La persona, el chat, el lead y el mensaje con el enlace |
-| `kind` | varchar 10 | `payment` o `deposit` (anticipo) |
+| `kind` | varchar 10 | `payment`, `deposit` (anticipo) o `balance` (0.82.0: lo que faltaba de una cita que se reservó con un anticipo) |
 | `concept` | varchar 120 | Qué se cobra; lo escribe el equipo |
 | `amount`, `currency` | decimal 14,2, char 3 | El valor pedido, en la moneda de la cuenta |
 | `url`, `external_id` | varchar 500, varchar 64, null | El enlace y la preferencia de Mercado Pago o el enlace de Wompi |
@@ -662,6 +662,7 @@ Migración `2027_05_11_510100_create_payment_links` (`modulos.md` M11 «Cobrar s
 | `checked_at` | timestamp, null | La última vez que el hub buscó el pago en la pasarela sin aviso |
 | `review_reason`, `received_amount` | varchar, decimal 14,2, null | Por qué hay que revisarlo a mano (llegó un pago por menos o repetido) y cuánto llegó (0.81.0, `2027_10_19_810301`) |
 | `reminded_at` | timestamp, null | El último «Recordar» (0.81.0): uno por enlace y por día |
+| `balance_for`, `note` | char 26 null, text null | La cita cuyo saldo paga (0.82.0, índice con `status`; nunca lleva `booking_id`) y la nota de un pago en el negocio, cifrada |
 
 No guarda datos del pagador. `conversation_events` suma `payment_link` (`{link, status, amount, currency, kind,
 provider, concept, method?}`). La exportación de una persona incluye sus `payment_links` sin la URL; borrarla quita la
@@ -1007,6 +1008,15 @@ borran los de quien lo usaba antes.
   synced_at. Único por (espacio de trabajo, teléfono, mes): un número que se vuelve a conectar no se cuenta dos veces.
 - `2027_10_12_800602`: `ai_agent_settings.charges` (JSON: `{enabled, currency, per_person, per_day, items: [{key, concept, amount, kind, when}]}`;
   null = apagado; inteligencia.md §6.21).
+
+### Anticipos (0.82.0)
+
+`docs/diseno/anticipos-citas.md`. Solo agregan columnas; lo que ya existía sigue cobrando todo.
+
+- `2027_10_26_820101`: `booking_services.deposit_type` (`full` de fábrica, `percent` o `fixed`) y `deposit_value` (null con `full`): cuánto se paga para reservar. La cuenta la hace `Bookings\Rules\DepositAmount`.
+- `2027_10_26_820102`: `booking_holds.total`: lo que vale la cita si el enlace cobra solo una parte (`price`); null si cobra todo.
+- `2027_10_26_820103`: `appointments.total` (null: no hubo anticipo), `balance_due` (lo que falta), `balance_paid` (lo que ya pagó del saldo) y `balance_waived` (lo que el negocio decidió no cobrar); índice (`workspace_id`, `balance_due`). `price` sigue siendo lo que pagó para reservar. Las tres últimas solo las escribe `Bookings\Balance\BalanceBook`.
+- `2027_10_26_820104`: `payment_links.balance_for`, `payment_links.note` y `payment_account_id` acepta null (arriba).
 
 ### Primera vez y conexiones (0.81.0)
 

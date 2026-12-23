@@ -304,7 +304,7 @@ y desde ahí le firma los comandos en v2 (§2.3).
     "status": "current"                            // current | update_available | outdated, según la última versión informada
   },
   "signature": { "versions": [1, 2] },            // versiones de la firma que acepta y usa el hub (§2.3); [2] con la v1 apagada
-  "events": { "schema_version": 22 }              // 0.75.0: la última versión del contrato de eventos que acepta el hub (eventos.md §8)
+  "events": { "schema_version": 23 }              // 0.75.0: la última versión del contrato de eventos que acepta el hub (eventos.md §8)
 }
 ```
 
@@ -827,6 +827,7 @@ Sin tracker ni CORS: páginas Blade del hub, enlazadas desde el sitio con `[igr_
 - `GET /p/{key}/reservar` (servicios), `GET /p/{key}/reservar/{servicio}?desde=&dia=&persona=` (días y horarios), `POST /p/{key}/reservar/{servicio}` (formulario: `start` ISO UTC, `persona`, `name`, `phone`, `email`, `notes`, `consent[canal]`, UTM y `aid`): `303` a la gestión de la cita, `422` con errores, `409` si el horario se ocupó. 10 envíos por minuto por IP. Desde la 0.67.0 el formulario lleva el campo trampa `website` y el sello firmado `t` (`FormStamp`): con la trampa llena o un envío de menos de 2 s, `303` al calendario sin reservar; sin sello válido (o de más de 6 horas), `422`. Como mucho 3 citas por venir por persona (`422`) y 10 citas nuevas por red al día en un negocio (`429` con `Retry-After`).
 - **Reglas y enlace personal (0.79.0, `docs/diseno/acciones-chat-citas-pago.md` §8.9):** un servicio para algunas personas, solo del chat o que no se puede cobrar responde el mismo `404` que uno que no existe. `GET|POST /p/{key}/reservar/mi-enlace` (`email`, `website`, `t`) pide el enlace personal: siempre `303` a la misma página, tenga o no acceso (5 por minuto y 20 al día por red: `429`). `GET /p/{key}/reservar/mi/{token}` y `GET|POST /p/{key}/reservar/mi/{token}/{servicio}` son la página de esa persona (sin `name`, `phone`, `email` ni `consent`); vencido, anulado o de otro negocio, el mismo `404`. En un servicio que se paga antes, el `303` lleva a la hora apartada (`/p/{key}/cita/{token}`); `503` si el pago no se pudo abrir.
 - `GET /p/{key}/cita/{token}` (40 caracteres), `POST /p/{key}/cita/{token}/confirmar|reprogramar|cancelar` y `GET /p/{key}/cita/{token}/calendario.ics`.
+- **Lo que falta de una cita con anticipo (0.82.0):** `POST /p/{key}/cita/{token}/saldo` responde `303` al enlace de la pasarela (el mismo si se repite) o la página de la cita con el motivo: `409` (no debe nada, ya hay un pago en proceso, pasaron 30 días o la cita se está cambiando), `429` (10 por minuto por red y 6 por cita) y `503` (la pasarela no respondió). En una cita con anticipo, `GET /p/{key}/cita/{token}/estado` suma `balance` (`due`, `processing`, `closed`, `paid` o null); con `?volvio=1` le pregunta a la pasarela, cada 20 segundos como mucho.
 - `GET /p/_google/calendar/callback`: vuelta del consentimiento de Google Calendar de una persona con el cliente propio de la agenda. Va con la sesión del panel (grupo `web`): el `state` es de un solo uso, vence en 10 minutos y solo lo acepta quien empezó la conexión, que debe seguir pudiendo manejar la agenda (0.42.0).
 
 #### Páginas que sirve el hub (no pasan por el tracker)

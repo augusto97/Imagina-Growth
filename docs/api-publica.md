@@ -114,7 +114,7 @@ Los eventos además son idempotentes por `event_id`.
 | `GET conversations/{cnv_…}/templates` | `conversations:read` | Plantillas aprobadas que pueden salir por el número de ese chat y sus variables |
 | `POST conversations/{cnv_…}/messages` | `conversations:write` | Responde con `text` o con `template_id` + `variables`; `reply_to`, `keep_ai` |
 | `GET booking-services` · `GET booking-services/{bs_…}/slots` | `appointments:read` | Servicios que se pueden agendar y sus horarios libres (`date`, `days` hasta 14, `staff_id`) |
-| `GET appointments` · `GET appointments/{ap_…}` | `appointments:read` | Citas; filtros `from`, `to`, `status`, `contact_id`, `updated_since` |
+| `GET appointments` · `GET appointments/{ap_…}` | `appointments:read` | Citas, con lo que vale, lo pagado y lo que falta (0.82.0); filtros `from`, `to`, `status`, `contact_id`, `updated_since` |
 | `POST appointments` | `appointments:write` | Agenda (`contact_id`, `service_id`, `start`, `staff_id`, `notes`) |
 | `POST appointments/{ap_…}/reschedule` · `…/cancel` | `appointments:write` | Mueve a otro horario libre (`start`) o cancela (`reason`) |
 | `GET payment-links` · `GET payment-links/{pyl_…}` | `payments:read` | Enlaces de pago; filtros `contact_id`, `status`, `updated_since` |
@@ -177,6 +177,7 @@ Idempotency-Key: pedido-1234-listo
 - Pide los horarios (`GET booking-services/{id}/slots?date=2027-01-15&days=7`) y agenda con uno de sus `start`. Son los mismos que ve un cliente en la página de reservas, con su anticipación mínima y su cupo por día. A la persona le llega el mismo aviso que si agendara ella y la cita aparece en la agenda del equipo.
 - `409 slot_taken`: alguien tomó el horario; pide los horarios otra vez. `422 not_allowed`: la regla del servicio no lo permite para esa persona (`message` lo explica y `fields.service_id` trae el motivo).
 - **Un servicio que se paga antes** (`pay_before: true`) todavía no se agenda por la API: `409 payment_required`, y no se aparta la hora ni se manda ningún cobro. Comparte la página de reservas o agéndalo desde la agenda.
+- **Cuánto pagó y cuánto falta (0.82.0):** cada cita trae `total` (lo que vale), `paid` (lo que entró: el anticipo y lo que se haya pagado después, en línea o en el negocio), `balance_due` (lo que falta) y `currency`. Si la cita no se cobró por la agenda, `paid` y `balance_due` son `null`. No los calcules restando: lo que falta puede ser 0 porque el negocio decidió no cobrarlo.
 - Una cita ya pagada no se cancela por la API (`409 paid_appointment`): en la agenda se decide si se devuelve el dinero.
 
 ### Enlaces de pago (0.80.0)
@@ -308,7 +309,8 @@ Eventos: los de eventos.md §4 que llegan a la ingesta o genera el hub (pedidos,
 | `chat.opened`, `chat.closed` (0.80.0) | Se abrió (o reabrió) o se cerró un chat | `conversation_id`, `channel`, `by`; al cerrar, `resolution_seconds` |
 | `chat.assigned` (0.80.0) | El chat quedó a cargo de alguien, o de nadie | `conversation_id`, `channel`, `by`, `assigned_to` |
 | `chat.handoff` (0.80.0) | La IA lo pasó a una persona | `conversation_id`, `channel`, `by`, `reason` |
-| `payment_link.paid`, `payment_link.expired`, `payment_link.refunded` (0.80.0) | Pagaron un enlace, venció sin pagar (hasta una hora y 10 minutos después), o se devolvió ese pago | `payment_link_id`, `kind`, `amount`, `paid_amount`, `currency`, `provider`, `payment_method`, `paid_at`, `conversation_id`, `lead_id`, `appointment_id`; `concept` solo con datos personales |
+| `appointment.*` (0.82.0) | Los eventos de citas (eventos.md §4), si la cita se cobró por la agenda | suman `total`, `paid_amount`, `balance_due` y `currency` como están al mandar el aviso (`paid`, en `appointment.booked`, sigue diciendo solo si pagó al reservar) |
+| `payment_link.paid`, `payment_link.expired`, `payment_link.refunded` (0.80.0) | Pagaron un enlace, venció sin pagar (hasta una hora y 10 minutos después), o se devolvió ese pago | `payment_link_id`, `kind`, `amount`, `paid_amount`, `currency`, `provider`, `payment_method`, `paid_at`, `conversation_id`, `lead_id`, `appointment_id`; `concept` solo con datos personales. Lo que faltaba de una cita llega con `kind: balance`, y lo que se pagó en el negocio, con `provider: manual` (0.82.0) |
 | `webhook.ping` | Prueba | — |
 
 `by` es `team`, `ai`, `contact`, `api` o `system`. Los chats marcados como personales no salen por ningún webhook de chat.
