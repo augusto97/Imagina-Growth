@@ -127,7 +127,7 @@ final class WeeklyReportMail extends Mailable implements ShouldBeEncrypted, Shou
     {
         $notes = [$kind === 'services'
             ? (string) __('Los contactos nuevos son las consultas que llegaron en la semana y los ganados, los que se cerraron como venta.')
-            : (string) __('Las ventas son todo lo que te pagaron en la semana, por la fecha del pago: pedidos, cobros por enlace y clientes ganados sin pedido.')];
+            : (string) __('Las ventas son todo lo que te pagaron en la semana, por la fecha del pago: pedidos, cobros y clientes que marcaste como ganados.')];
         if ($stakes) {
             $notes[] = (string) __('Lo que está en juego es un estimado; en cada recomendación ves cómo se calcula.');
         }

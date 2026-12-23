@@ -166,6 +166,26 @@ it('«Ventas», «Dinero generado», su porcentaje y su comparación dicen lo mi
     GrowthServer::tool(RunMetricQueryTool::class, ['metrics' => ['revenue'], 'from' => '2026-11-01', 'to' => '2026-11-20'])->assertOk()->assertSee(['"totals":{"revenue":1000000', '"compare":"month"']);
 });
 
+it('un negocio que se paga por partes suma cada pago en su fecha, igual en todas las pantallas (0.85.0)', function () {
+    $this->sellingSince('2026-08-03');
+    // Vale 900.000: pagó 200.000 en octubre, lo que lo dejó ganado, y 300.000 este mes. Los 400.000 que faltan no suman todavía.
+    $parts = sameLead($this, 'whatsapp', 900000, '2026-10-06 11:00', ['won_by_payment' => true]);
+    sameCharge($this, 200000, '2026-10-06 11:00', 'lead', $parts);
+    sameCharge($this, 300000, '2026-11-12 11:00', 'lead', $parts);
+    // Este lo marcó ganado el equipo por 400.000: ese día sumó completo y su pago no suma otra vez.
+    $team = sameLead($this, 'whatsapp', 400000, '2026-11-13 09:00');
+    sameCharge($this, 100000, '2026-11-14 09:00', 'lead', $team);
+
+    $figures = sameFigures($this);
+    sameExpect($figures, 'ventas', 700000.0);
+    sameExpect($figures, 'generado', 700000.0);
+    sameExpect($figures, 'pct', 100.0);
+    sameExpect($figures, 'antes', 200000.0);
+    sameExpect($figures, 'generado_antes', 200000.0);
+    $detail = $this->actingAs($this->owner)->getJson('/api/w/'.$this->ws->publicId().'/home/detail?metric=sales&period=month')->assertOk()->json();
+    expect($detail['parts'])->toBe([['kind' => 'charge', 'total' => '300000.00', 'count' => 1], ['kind' => 'lead', 'total' => '400000.00', 'count' => 1]])->and($detail['total'])->toBe(2);
+});
+
 it('«Clientes nuevos» es el primer pedido pagado, por su fecha de pago, en el Inicio, Resultados, Clientes y las cohortes (0.84.0)', function () {
     // Ana compró el 31 de octubre y pagó el 2 de noviembre; Beto, todo en noviembre; Caro pidió y no ha pagado.
     foreach ([['2026-10-31 20:00', '2026-11-02 09:00'], ['2026-11-10 09:00', '2026-11-10 09:05'], ['2026-11-12 09:00', null]] as [$created, $paid]) {

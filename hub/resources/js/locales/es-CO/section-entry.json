@@ -87,7 +87,7 @@
             },
             "won_value": {
                 "label": "Valor ganado",
-                "help": "Lo que suman los contactos que se volvieron clientes este mes."
+                "help": "Lo vendido a tus contactos este mes: el valor de los que marcaste como ganados y lo que van pagando los que pagan por partes."
             },
             "share": {
                 "label": "Parte de la plataforma",

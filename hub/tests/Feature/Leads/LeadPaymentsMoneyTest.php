@@ -5,6 +5,7 @@ use App\Domain\Agency\Queries\MoneyGenerated;
 use App\Domain\Agency\Reports\MonthlyReportFacts;
 use App\Domain\Commerce\Models\Order;
 use App\Domain\Contacts\Models\Contact;
+use App\Domain\ImaginaBase\Support\GrowthWriter;
 use App\Domain\Intelligence\Ai\Features\AskData\MetricQueryTool;
 use App\Domain\Messaging\Models\Conversation;
 use App\Domain\Payments\Actions\ReversePaymentLink;
@@ -26,6 +27,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Feature\Messaging\Support\MessagingFixtures;
+
+require_once dirname(__DIR__).'/Api/ApiHelpers.php';
 
 uses(MessagingFixtures::class);
 
@@ -270,6 +273,23 @@ it('el valor de uno ganado no puede quedar por debajo de lo que ya pagó', funct
     $patch(700000)->assertOk()->assertJsonPath('value', '700000.00');
     // Subirlo no cambia las ventas: cuenta lo que ha pagado.
     expect(($this->november)())->toBe([150000.0, 1]);
+});
+
+it('por la API y desde Imagina Base tampoco, y la API dice cuánto ha pagado', function () {
+    ($this->pay)('150000', 'deposit');
+    $id = $this->lead->publicId();
+    [$token] = apiToken($this->ws, ['leads:read', 'leads:write']);
+    $this->patchJson('/api/v1/leads/'.$id, ['value' => 100000], apiHeaders($token))->assertUnprocessable()->assertJsonPath('error.fields.value.0', 'Ya pagó $150.000: el valor no puede ser menor.');
+    $this->patchJson('/api/v1/leads/'.$id, ['value' => null], apiHeaders($token))->assertUnprocessable();
+    expect($this->lead->refresh()->value_ws)->toBe('500000.00');
+    $this->patchJson('/api/v1/leads/'.$id, ['value' => 600000], apiHeaders($token))->assertOk()->assertJsonPath('data.value', '600000.00')->assertJsonPath('data.paid', '150000.00')->assertJsonPath('data.won_by_payment', true);
+    $this->getJson('/api/v1/leads', apiHeaders($token))->assertOk()->assertJsonPath('data.0.paid', '150000.00');
+
+    $written = ($this->in)(fn () => app(GrowthWriter::class)->lead($this->ws, $this->lead->refresh(), ['value' => 90000, 'service' => 'Diseño del logo']));
+    expect($this->lead->refresh()->value_ws)->toBe('600000.00')->and($written['rejected'])->toBe(['value']);
+    // Uno que no ha pagado nada se puede cambiar sin tope.
+    $free = ($this->newLead)();
+    $this->patchJson('/api/v1/leads/'.$free->publicId(), ['value' => 1000], apiHeaders($token))->assertOk()->assertJsonPath('data.paid', null)->assertJsonPath('data.won_by_payment', false);
 });
 
 it('un pedido que gana el lead cuenta como ese pedido y no suma los pagos dos veces', function () {

@@ -463,8 +463,8 @@
                 "order_other": "{{formatted}} pedidos",
                 "charge_one": "{{formatted}} cobro",
                 "charge_other": "{{formatted}} cobros",
-                "lead_one": "{{formatted}} cliente ganado sin pedido",
-                "lead_other": "{{formatted}} clientes ganados sin pedido"
+                "lead_one": "{{formatted}} cliente marcado como ganado",
+                "lead_other": "{{formatted}} clientes marcados como ganados"
             }
         }
     }

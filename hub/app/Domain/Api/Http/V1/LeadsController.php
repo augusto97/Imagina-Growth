@@ -35,7 +35,8 @@ final class LeadsController
     /**
      * Listar leads
      *
-     * Filtros: `stage`, `contact_id`, `temperature` y `updated_since`. Requiere `leads:read`.
+     * Filtros: `stage`, `contact_id`, `temperature` y `updated_since`. `paid` es lo que ha pagado: si lo ganó un pago
+     * (`won_by_payment`), en las ventas cuenta eso y no `value`. Requiere `leads:read`.
      */
     public function index(Request $request): JsonResponse
     {
@@ -59,7 +60,7 @@ final class LeadsController
             $query->where('updated_at', '>=', $since);
         }
 
-        return $this->paginate($query, $request, fn (Lead $l) => Presenters::lead($l));
+        return $this->paginateMany($query, $request, fn (array $leads): array => Presenters::leads($this->current->get()->id, $leads));
     }
 
     /**
@@ -71,7 +72,7 @@ final class LeadsController
     {
         $model = Lead::findByPublicId($lead);
 
-        return $model === null ? ApiError::make(404, 'not_found', __('No existe ese lead.')) : new JsonResponse(['data' => Presenters::lead($model)]);
+        return $model === null ? ApiError::make(404, 'not_found', __('No existe ese lead.')) : new JsonResponse(['data' => $this->present($model)]);
     }
 
     /**
@@ -144,13 +145,13 @@ final class LeadsController
 
         $created = ! in_array($lead->id, $before, true);
 
-        return new JsonResponse(['data' => Presenters::lead($lead), 'created' => $created], $created ? 201 : 200);
+        return new JsonResponse(['data' => $this->present($lead), 'created' => $created], $created ? 201 : 200);
     }
 
     /**
      * Actualizar un lead
      *
-     * Cambia la etapa (`stage`, con `lost_reason` si se pierde), el valor, el próximo paso o la
+     * Cambia la etapa (`stage`, con `lost_reason` si se pierde), el valor (nunca menos de lo que ya pagó), el próximo paso o la
      * referencia en tu CRM (`external_crm_id`). Requiere `leads:write`.
      */
     public function update(Request $request, string $lead, ChangeLeadStage $change): JsonResponse
@@ -194,6 +195,12 @@ final class LeadsController
             }
         }
 
-        return new JsonResponse(['data' => Presenters::lead($model->refresh())]);
+        return new JsonResponse(['data' => $this->present($model->refresh())]);
+    }
+
+    /** @return array<string, mixed> */
+    private function present(Lead $lead): array
+    {
+        return Presenters::leads($this->current->get()->id, [$lead])[0];
     }
 }

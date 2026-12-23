@@ -82,7 +82,7 @@ final class AnalyticsController
      *
      * Los KPI del tablero (ventas, pedidos, ticket promedio, sesiones, conversión, clientes nuevos y
      * recurrentes, contraentrega pendiente) con su comparación. Las ventas van por fecha de pago e
-     * incluyen los cobros por enlace y los clientes ganados sin pedido. Por mes con `month=AAAA-MM`
+     * incluyen los cobros (por enlace o anotados a mano) y los clientes marcados como ganados. Por mes con `month=AAAA-MM`
      * (para el reporte mensual de Imagina Reports), que se compara con los mismos días del mes pasado,
      * o por rango con `from` y `to`, contra el periodo anterior; sin nada, los últimos 30 días.
      * También van los chats, las ventas que salieron de ellos, los leads y las citas. Con `daily=1`

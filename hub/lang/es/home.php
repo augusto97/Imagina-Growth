@@ -26,7 +26,7 @@ return [
 
     // Los KPI de «Tu negocio»: nombre y cómo se calcula (la ayuda «?»).
     'kpis' => [
-        'revenue' => ['label' => 'Ventas', 'help' => 'Todo lo que te pagaron este mes: pedidos (por la fecha en que se pagaron), cobros por enlace y clientes ganados sin pedido.'],
+        'revenue' => ['label' => 'Ventas', 'help' => 'Todo lo que te pagaron este mes: pedidos (por la fecha en que se pagaron), cobros y clientes que marcaste como ganados. De lo que se paga por partes cuenta cada pago.'],
         'orders' => ['label' => 'Pedidos', 'help' => 'Pedidos que se pagaron este mes, aunque los hayan hecho antes.'],
         'new_customers' => ['label' => 'Clientes nuevos', 'help' => 'Personas cuya primera compra pagada fue este mes.'],
         'returning_customers' => ['label' => 'Volvieron a comprar', 'help' => 'Personas que ya te habían comprado y volvieron este mes.'],
@@ -35,7 +35,7 @@ return [
         'appointments_booked' => ['label' => 'Citas agendadas', 'help' => 'Citas que se agendaron este mes.'],
         'appointments_attended' => ['label' => 'Citas cumplidas', 'help' => 'Citas de este mes a las que la persona llegó.'],
         'close_rate' => ['label' => 'Tasa de cierre', 'help' => 'De los contactos que se cerraron este mes, cuántos se ganaron.'],
-        'won_value' => ['label' => 'Valor ganado', 'help' => 'Lo que suman los contactos ganados este mes.'],
+        'won_value' => ['label' => 'Valor ganado', 'help' => 'Lo vendido a tus contactos este mes: el valor de los que marcaste como ganados y lo que van pagando los que pagan por partes.'],
     ],
 
     // De dónde vienen los contactos (leads.origin).
